@@ -3538,6 +3538,142 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 }
 
 /* Effort slider: --ura-effort-pct (0..1, includes the magnetic tug) drives fill and thumb. */
+/* RangeSlider (ura-range-*): label, muted hint, value pill, thin accent track and a round ringed thumb.
+   Separate from the DetentSlider's ura-effort-* styles. */
+@property --ura-range-pct {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.ura-range {
+  --ura-range-thumb-size: 18px;
+  --ura-range-track-height: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  width: 100%;
+}
+
+.ura-range-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+}
+
+.ura-range-label {
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.ura-range-hint {
+  color: var(--ura-fg-muted);
+  font-weight: 400;
+}
+
+.ura-range-value {
+  flex: none;
+  padding: 3px var(--ura-space-2);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.ura-range-value[data-tone="success"] {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-range-value[data-tone="neutral"] {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-range-slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--ura-range-thumb-size);
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.ura-range-slider:focus-visible {
+  outline: none;
+}
+
+.ura-range-slider[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.ura-range-track {
+  position: relative;
+  width: 100%;
+  height: var(--ura-range-track-height);
+  overflow: hidden;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-range-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--ura-range-pct) * (100% - var(--ura-range-thumb-size)) + var(--ura-range-thumb-size) / 2);
+  border-radius: inherit;
+  background: var(--ura-accent-solid);
+}
+
+.ura-range-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--ura-range-pct) * (100% - var(--ura-range-thumb-size)));
+  width: var(--ura-range-thumb-size);
+  height: var(--ura-range-thumb-size);
+  box-sizing: border-box;
+  border: 3px solid var(--ura-accent-solid);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-cmp-thumb-bg);
+  box-shadow: var(--ura-cmp-thumb-shadow);
+  pointer-events: none;
+  transform: translateY(-50%) scale(1);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-range[data-dragging="true"] .ura-range-thumb {
+  transform: translateY(-50%) scale(1.12);
+}
+
+.ura-range-slider:focus-visible .ura-range-thumb {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+@media (forced-colors: active) {
+  .ura-range-fill {
+    background: Highlight;
+  }
+
+  .ura-range-thumb {
+    border-color: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-range-thumb {
+    transition: none;
+  }
+}
+
 .ura-effort-slider {
   --ura-effort-fill: var(--ura-effort-fill-default);
   --ura-effort-glow: var(--ura-effort-glow-default);

@@ -409,7 +409,8 @@ export const formDocs: readonly ComponentDocEntry[] = [
     name: 'RangeSlider',
     section: 'forms',
     status: 'canonical',
-    summary: 'Continuous numeric range slider with label and formatted valueText.',
+    summary:
+      'Continuous numeric range slider: label with a muted hint, a mono value pill, a thin accent track and a round ringed thumb that grows while dragged. For snapping to fixed stops, use DetentSlider.',
     importStatement: "import { RangeSlider } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/RangeSlider.tsx',
     props: [
@@ -420,23 +421,71 @@ export const formDocs: readonly ComponentDocEntry[] = [
         defaultValue: '0 / 100 / 1',
         description: 'Range bounds and step.',
       },
-      { name: 'valueText', type: 'string', description: 'Formatted readout beside label.' },
+      { name: 'label', type: 'JSX.Element', description: 'Heading above the track.' },
+      {
+        name: 'hint',
+        type: 'string',
+        description: 'Muted words after the label, shown in parentheses, e.g. continuous.',
+      },
+      { name: 'valueText', type: 'string', description: 'Readout in the value pill.' },
+      {
+        name: 'valueTone',
+        type: "'accent' | 'success' | 'neutral'",
+        defaultValue: "'accent'",
+        description: 'Tint of the value pill.',
+      },
     ],
     playground: () => {
-      const [budget, setBudget] = createSignal(65);
+      const [temp, setTemp] = createSignal(0.64);
       return (
         <RangeSlider
-          ariaLabel="Context budget"
-          label="Context Budget"
-          value={budget()}
-          min={10}
-          max={100}
-          step={5}
-          valueText={`${budget()}%`}
-          onChange={setBudget}
+          ariaLabel="Temperature"
+          label="Temperature"
+          hint="continuous"
+          value={temp()}
+          min={0}
+          max={1}
+          step={0.01}
+          valueText={temp().toFixed(2)}
+          onChange={setTemp}
         />
       );
     },
+    examples: [
+      {
+        title: 'Percent with a neutral pill',
+        render: () => {
+          const [budget, setBudget] = createSignal(65);
+          return (
+            <RangeSlider
+              ariaLabel="Context budget"
+              label="Context Budget"
+              value={budget()}
+              min={10}
+              max={100}
+              step={5}
+              valueText={`${budget()}%`}
+              valueTone="neutral"
+              onChange={setBudget}
+            />
+          );
+        },
+      },
+      {
+        title: 'Disabled',
+        render: () => (
+          <RangeSlider
+            ariaLabel="Mic gain"
+            label="Mic gain"
+            hint="locked by policy"
+            value={40}
+            valueText="40%"
+            disabled
+            onChange={() => undefined}
+          />
+        ),
+      },
+    ],
   },
   {
     id: 'number-stepper',

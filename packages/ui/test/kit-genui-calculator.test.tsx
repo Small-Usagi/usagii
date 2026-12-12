@@ -19,7 +19,8 @@ describe('kit Calculator page', () => {
     expect(view.getByText('$10.65')).toBeTruthy();
     expect(view.getByText('−$52')).toBeTruthy();
     expect(view.getByText('$52 (29%)')).toBeTruthy();
-    expect(view.getByText('Active engineers ($seats)')).toBeTruthy();
+    expect(view.getByText('Active engineers')).toBeTruthy();
+    expect(view.getByText('($seats)', { exact: false })).toBeTruthy();
     expect(view.getByRole('button', { name: 'Flash ($0.75/M)' })).toBeTruthy();
   });
 });

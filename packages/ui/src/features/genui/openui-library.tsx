@@ -808,6 +808,12 @@ export const OpenUiCodeSnippetComponent = defineComponent({
   },
 });
 
+/** Splits a trailing "(...)" off a Slider label so it renders as the muted hint, e.g. "Temperature (continuous)". */
+function splitSliderLabel(raw: string): { label: string; hint?: string } {
+  const match = /^(.*\S)\s*\(([^()]+)\)$/.exec(raw);
+  return match?.[1] && match[2] ? { label: match[1], hint: match[2] } : { label: raw };
+}
+
 export const OpenUiSliderComponent = defineComponent({
   name: 'Slider',
   description:
@@ -829,24 +835,21 @@ export const OpenUiSliderComponent = defineComponent({
     };
     const formatted = () =>
       ctx.props.unit ? `${currentValue()} ${ctx.props.unit}` : String(currentValue());
+    const parts = () => splitSliderLabel(ctx.props.label ?? '');
     return (
-      <div class="flex flex-col gap-1.5">
-        <div class="flex items-center justify-between gap-2 text-caption">
-          <span class="font-medium text-fg-primary">{ctx.props.label}</span>
-          <span class="font-code text-fg-secondary tabular-nums">{formatted()}</span>
-        </div>
-        <RangeSlider
-          min={ctx.props.min ?? 0}
-          max={ctx.props.max ?? 100}
-          step={ctx.props.step ?? 1}
-          value={currentValue()}
-          ariaLabel={ctx.props.label ?? 'Slider'}
-          valueText={formatted()}
-          onChange={(next) => {
-            field().setValue(next);
-          }}
-        />
-      </div>
+      <RangeSlider
+        min={ctx.props.min ?? 0}
+        max={ctx.props.max ?? 100}
+        step={ctx.props.step ?? 1}
+        value={currentValue()}
+        label={parts().label}
+        hint={parts().hint}
+        ariaLabel={ctx.props.label ?? 'Slider'}
+        valueText={formatted()}
+        onChange={(next) => {
+          field().setValue(next);
+        }}
+      />
     );
   },
 });

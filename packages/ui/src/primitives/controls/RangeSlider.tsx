@@ -2,7 +2,6 @@ import type { JSX } from '@solidjs/web';
 import { createRenderEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { motionAnimate, stopMotion } from '../motion/animate';
-import { flatPillThumbStyle } from '../motion/flat-pill';
 
 /** Props for {@link RangeSlider}. */
 export interface RangeSliderProps {
@@ -12,19 +11,17 @@ export interface RangeSliderProps {
   readonly max?: number;
   readonly step?: number;
   readonly label?: JSX.Element;
+  /** Muted words after the label, such as "continuous"; shown in parentheses. */
+  readonly hint?: string;
   readonly valueText?: string;
+  /** Tint of the value pill. Defaults to `accent`. */
+  readonly valueTone?: 'accent' | 'success' | 'neutral';
   readonly disabled?: boolean;
   readonly class?: string;
   readonly onChange: (value: number) => void;
 }
 
-const POSITION = '--ura-effort-pct';
-const WIDTH_RATIO = '--ura-effort-pill-w';
-const THUMB_STYLE = flatPillThumbStyle(
-  'var(--ura-effort-thumb)',
-  'var(--ura-effort-thumb-x)',
-  `var(${WIDTH_RATIO}, 1)`,
-);
+const POSITION = '--ura-range-pct';
 
 function clampAndStep(raw: number, min: number, max: number, step: number): number {
   const safeStep = step > 0 ? step : 1;
@@ -38,7 +35,9 @@ function clampAndStep(raw: number, min: number, max: number, step: number): numb
 /**
  * @primitive RangeSlider
  * @invariants
- * - Continuous numeric range slider (`role="slider"`) sharing `flatPillThumbStyle` geometry and `--ura-effort-*` track tokens with `<DetentSlider />`.
+ * - Continuous numeric range slider (`role="slider"`) with its own `ura-range-*` styles, separate from `<DetentSlider />`:
+ *   a header with the label, an optional muted `(hint)` and a mono value pill, over a thin pill track with an accent
+ *   fill and a round white thumb ringed in accent that grows slightly while dragged.
  * - Tracks pointer drag at 60fps without lag; animates track clicks and keyboard adjustments with native `cubic-bezier(0.22, 1.25, 0.36, 1)`.
  * - Full keyboard navigation (`ArrowLeft`/`ArrowRight`/`ArrowUp`/`ArrowDown`, `PageUp`/`PageDown`, `Home`/`End`) and `data-instant-motion` compliance.
  * @consumers Appearance controls (font size, opacity, zoom), audio/mic gain, future parameter forms
@@ -132,7 +131,6 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
 
   const settle = (el: HTMLElement): void => {
     el.style.setProperty(POSITION, String(normalized()));
-    el.style.setProperty(WIDTH_RATIO, dragging() ? '1.12' : '1');
   };
 
   const view = (
@@ -141,17 +139,20 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
       data-range-slider="true"
       data-dragging={dragging() ? 'true' : undefined}
       data-disabled={props.disabled ? 'true' : undefined}
-      class={cn('flex flex-col gap-2 w-full', props.disabled && 'opacity-50', props.class)}
+      class={cn('ura-range', props.disabled && 'opacity-50', props.class)}
     >
       <Show when={props.label !== undefined || props.valueText !== undefined}>
-        <div class="flex items-center justify-between gap-2">
+        <div class="ura-range-head">
           <Show when={props.label !== undefined}>
-            <span class="text-caption font-label text-fg-secondary leading-none">
+            <span class="ura-range-label">
               {props.label}
+              <Show when={props.hint}>
+                <span class="ura-range-hint"> ({props.hint})</span>
+              </Show>
             </span>
           </Show>
           <Show when={props.valueText !== undefined}>
-            <span class="text-caption font-code text-fg-primary leading-none">
+            <span class="ura-range-value" data-tone={props.valueTone ?? 'accent'}>
               {props.valueText}
             </span>
           </Show>
@@ -168,17 +169,17 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
         aria-valuenow={props.value}
         aria-valuetext={props.valueText ?? String(props.value)}
         aria-disabled={props.disabled ? 'true' : undefined}
-        class="ura-effort-slider relative"
+        class="ura-range-slider"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onKeyDown={handleKeyDown}
       >
-        <div class="ura-effort-track">
-          <div class="ura-effort-fill" />
+        <div class="ura-range-track">
+          <div class="ura-range-fill" />
         </div>
-        <div class="ura-effort-thumb" style={THUMB_STYLE} aria-hidden="true" />
+        <div class="ura-range-thumb" aria-hidden="true" />
       </div>
     </div>
   );
@@ -187,19 +188,16 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
   createRenderEffect(
     () => [normalized(), dragging()] as const,
     ([target, isDragging]) => {
-      const targetWidth = isDragging ? 1.12 : 1;
       if (!mounted || isDragging) {
         mounted = true;
         stopMotion(root);
         settle(root);
         return;
       }
-      const visual = getComputedStyle(root);
-      const from = visual.getPropertyValue(POSITION).trim() || String(target);
-      const fromWidth = visual.getPropertyValue(WIDTH_RATIO).trim() || String(targetWidth);
+      const from = getComputedStyle(root).getPropertyValue(POSITION).trim() || String(target);
       motionAnimate(
         root,
-        { [POSITION]: [from, String(target)], [WIDTH_RATIO]: [fromWidth, String(targetWidth)] },
+        { [POSITION]: [from, String(target)] },
         { duration: 0.24, ease: [0.22, 1.25, 0.36, 1], settle },
       );
     },
