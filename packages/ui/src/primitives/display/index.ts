@@ -11,11 +11,6 @@ export {
   type CommitGraphItem,
   type CommitGraphProps,
 } from './CommitGraph';
-export {
-  DataTable,
-  type DataTableProps,
-  type DataTableSort,
-} from './DataTable';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export {
   MediaCard,

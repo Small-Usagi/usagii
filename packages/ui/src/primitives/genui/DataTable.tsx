@@ -34,6 +34,13 @@ function compareCellValues(aRaw: string, bRaw: string): number {
   return aTrim.localeCompare(bTrim, undefined, { numeric: true, sensitivity: 'base' });
 }
 
+/** A number, amount or short measure ("84", "$1,200", "38s", "9999px", "71%") reads in mono. */
+const FIGURE_CELL = /^[-+−]?[$€£¥]?\d[\d,.]*\s?[a-zA-Z%]{0,3}$/;
+
+function isFigureCell(raw: string): boolean {
+  return FIGURE_CELL.test(stripInlineBadgeMarkup(raw).trim());
+}
+
 function nextSortState(current: DataTableSort | null, columnIndex: number): DataTableSort | null {
   if (!current || current.columnIndex !== columnIndex) {
     return { columnIndex, direction: 'asc' };
@@ -47,11 +54,14 @@ function nextSortState(current: DataTableSort | null, columnIndex: number): Data
 /**
  * @primitive DataTable
  * @invariants
- * - Generic, domain-free tabular display primitive with optional column sorting (`asc` -> `desc` -> unsorted).
+ * - GenUI-only tabular display: the GenUI `Table` renders through it, so it lives under `primitives/genui`
+ *   and is documented on the kit's GenUI Table page, not as a general Cards & Display primitive.
+ * - Optional column sorting (`asc` -> `desc` -> unsorted); with `sortable` off, headers are plain text.
+ * - First column and figure cells (numbers, amounts, short measures) read in mono; prose cells in the UI font.
  * - Uses `tabular-nums` alignment, keyboard-operable `<button type="button">` sort headers with `aria-sort`,
  *   and horizontal overflow containment via `<SmartScrollArea />`.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports; zero raw color/length literals in TSX.
- * @consumers GenUI `Table` macro (`GenUiTable.tsx`), Diagnostics/Qualification metric tables, Usage breakdown views
+ * @consumers GenUI `Table` macro (`GenUiTable.tsx`), the component kit's prop and audit tables
  */
 export function DataTable(props: DataTableProps): JSX.Element {
   const [uncontrolledSort, setUncontrolledSort] = createSignal<DataTableSort | null>(null);
@@ -174,7 +184,15 @@ export function DataTable(props: DataTableProps): JSX.Element {
                       const raw = () => row[colIndex()] ?? '';
                       const segments = createMemo(() => parseInlineBadgeSegments(raw()));
                       return (
-                        <td class={colIndex() === 0 ? 'font-ui font-label text-fg-primary' : 'font-code text-caption text-fg-secondary'}>
+                        <td
+                          class={
+                            colIndex() === 0
+                              ? 'font-code font-label text-caption text-fg-primary'
+                              : isFigureCell(raw())
+                                ? 'font-code text-caption text-fg-primary'
+                                : 'font-ui text-caption text-fg-secondary'
+                          }
+                        >
                           <Show when={raw().includes(':badge[')} fallback={raw()}>
                             <For each={segments()}>
                               {(seg) =>

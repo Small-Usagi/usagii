@@ -18,6 +18,7 @@ import {
   GenUiStatRow,
   GenUiStatusCards,
   GenUiSteps,
+  GenUiTable,
   GenUiTabs,
   usagiiOpenUiLibrary,
 } from '../../../features/genui';
@@ -167,6 +168,47 @@ const CALCULATOR_PROGRAM = [
   'tier = Segmented("Model tier ($rate)", $rate, [{label: "Flash ($0.75/M)", value: 0.75}, {label: "Balanced ($3.00/M)", value: 3}, {label: "Frontier ($10.00/M)", value: 10}])',
   'bars = MetricBars(null, [{label: "Uncached input & output", value: 71, display: "$" + @Round($seats * $tokens * $rate * 0.71) + " (71%)", tone: "warning"}, {label: "Saved by frozen prefix cache", value: 29, display: "$" + @Round($seats * $tokens * $rate * 0.29) + " (29%)", tone: "success"}])',
 ].join('\n');
+
+/** Runs a GenUI Table with its `/state` patches applied locally, as the chat block does. */
+function KitTable(props: {
+  readonly title?: string;
+  readonly cols: readonly string[];
+  readonly rows: readonly (readonly string[])[];
+  readonly sortable?: boolean;
+  readonly pageSize?: number;
+}) {
+  const [state, setState] = createSignal<Record<string, unknown>>({});
+  return (
+    <GenUiTable
+      {...props}
+      blockState={state()}
+      onLocalPatch={(patches) =>
+        setState((prev) => {
+          const next = { ...prev };
+          for (const patch of patches) {
+            if (patch.op === 'add' || patch.op === 'replace') {
+              next[patch.path.replace('/state/', '')] = patch.value;
+            }
+          }
+          return next;
+        })
+      }
+      onQuote={quote}
+    />
+  );
+}
+
+const SUITE_TIMINGS: readonly (readonly string[])[] = [
+  ['test:core', 'Shared global (--parallel=6)', '84', '38s'],
+  ['test:ui', 'Isolated DOM (--isolate)', '62', '61s'],
+  ['test:integration', 'Serial isolated processes', '19', '49s'],
+  ['test:engine', 'Shared global (--parallel=4)', '47', '33s'],
+  ['test:shared', 'Shared global', '31', '6s'],
+  ['test:desktop', 'Isolated WebView2 harness', '12', '74s'],
+  ['test:adapters', 'Recorded fixtures', '28', '17s'],
+  ['test:e2e', 'Serial isolated processes', '9', '122s'],
+  ['test:scripts', 'Shared global', '7', '3s'],
+];
 
 export const genuiDocs: readonly ComponentDocEntry[] = [
   {
@@ -655,6 +697,85 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         ]}
       />
     ),
+  },
+  {
+    id: 'genui-table',
+    name: 'GenUiTable (Table)',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'Structured data table for GenUI only. Sorting is optional: with sortable on, headers cycle asc → desc → unsorted and a Sortable badge shows; off, headers stay plain text. pageSize adds a pager.',
+    importStatement: "import { GenUiTable } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiTable.tsx',
+    keywords: ['genui', 'table', 'datatable', 'sortable', 'pagination', 'rows', 'columns'],
+    guidelines: {
+      doUse: [
+        'Turn sortable on when people compare rows by a figure, such as durations or counts.',
+        'Set pageSize once a table runs past about eight rows.',
+        'Put the row name in the first column: it reads in mono and stays primary.',
+      ],
+      avoid: ['Sorting a reference table whose row order carries meaning, such as token scales.'],
+    },
+    props: [
+      { name: 'title', type: 'string', description: 'Heading; the Sortable badge sits beside it.' },
+      { name: 'cols', type: 'readonly string[]', description: 'Header column titles.' },
+      {
+        name: 'rows',
+        type: 'readonly (readonly string[])[]',
+        description: 'Cell rows. Cells may hold :badge[text|tone] markup.',
+      },
+      {
+        name: 'sortable',
+        type: 'boolean',
+        defaultValue: 'false',
+        description:
+          'Optional. Header buttons cycle asc → desc → unsorted; sort state is kept in /state.',
+      },
+      {
+        name: 'pageSize',
+        type: 'number',
+        description: 'Optional. Rows per page; the pager shows once rows exceed it.',
+      },
+    ],
+    playground: () => (
+      <KitTable
+        title="Test Suite Timings"
+        sortable
+        pageSize={3}
+        cols={['Suite', 'Isolation', 'Files', 'Duration']}
+        rows={SUITE_TIMINGS}
+      />
+    ),
+    examples: [
+      {
+        title: 'Static (sortable: false)',
+        description: 'Headers stay plain text with no sort affordance.',
+        render: () => (
+          <KitTable
+            cols={['Radius Token', 'Value', 'Used For']}
+            rows={[
+              ['--ura-radius-pill', '9999px', 'Buttons, badges, switches, segmented tracks'],
+              ['--ura-radius-row', '8px', 'Radio rows, menu items, stacked list rows'],
+              ['--ura-radius-field', '12px', 'Inputs, selects, diagram viewports, OpenUI cards'],
+            ]}
+          />
+        ),
+      },
+      {
+        title: 'Inline badges in cells',
+        render: () => (
+          <KitTable
+            sortable
+            cols={['Primitive', 'Layer', 'Status']}
+            rows={[
+              ['PaneTabBar', 'primitives/tabs', ':badge[canonical|success]'],
+              ['ModalShell', 'primitives/modal', ':badge[canonical|success]'],
+              ['Dialog', 'components/primitives', ':badge[legacy|warning]'],
+            ]}
+          />
+        ),
+      },
+    ],
   },
   {
     id: 'genui-calculator',

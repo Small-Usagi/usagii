@@ -10,7 +10,6 @@ import {
   ChoiceCardGrid,
   CollapsibleCard,
   CommitGraph,
-  DataTable,
   EmptyState,
   MiddleTruncate,
   ProgressBar,
@@ -490,48 +489,6 @@ export const displayDocs: readonly ComponentDocEntry[] = [
         </div>
       );
     },
-  },
-  {
-    id: 'data-table',
-    name: 'DataTable',
-    section: 'display',
-    status: 'canonical',
-    summary:
-      'Sortable data table cycling asc → desc → unsorted with inline :badge[label|tone] cell markup.',
-    importStatement: "import { DataTable } from '../primitives';",
-    sourcePath: 'packages/ui/src/primitives/display/DataTable.tsx',
-    props: [
-      { name: 'columns', type: 'readonly string[]', description: 'Header column titles.' },
-      {
-        name: 'rows',
-        type: 'readonly (readonly string[])[]',
-        description: 'Cell rows (supports :badge[text|tone]).',
-      },
-      {
-        name: 'sortable',
-        type: 'boolean',
-        defaultValue: 'false',
-        description: 'Enables column sort cycling.',
-      },
-      {
-        name: 'emptyMessage',
-        type: 'string',
-        defaultValue: '"No rows"',
-        description: 'Fallback text when rows are empty.',
-      },
-    ],
-    playground: () => (
-      <DataTable
-        sortable
-        columns={['Primitive', 'Layer', 'Status']}
-        rows={[
-          ['PaneTabBar', 'primitives/tabs', ':badge[canonical|success]'],
-          ['ModalShell', 'primitives/modal', ':badge[canonical|success]'],
-          ['Dialog', 'components/primitives', ':badge[legacy|warning]'],
-          ['Tooltip', 'components/primitives', ':badge[drift|warning]'],
-        ]}
-      />
-    ),
   },
   {
     id: 'commit-graph',

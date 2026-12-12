@@ -16,7 +16,7 @@ import {
   MAX_INLINE_TOTAL_DATA_URL_CHARS,
   serializeInlineAttachments,
 } from '../src/primitives/controls/InlineAttachmentBar';
-import { DataTable } from '../src/primitives/display/DataTable';
+import { DataTable } from '../src/primitives/genui/DataTable';
 
 afterEach(() => {
   cleanup();
