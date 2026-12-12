@@ -363,6 +363,12 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
       },
       { name: 'envVar', type: 'string', description: 'Optional target environment variable name.' },
       {
+        name: 'placeholder',
+        type: 'string',
+        description:
+          'Hint in the masked field (e.g. "sk_test_…"). The field opens the native prompt; the secret never enters the WebView.',
+      },
+      {
         name: 'status / onSubmit',
         type: 'GenUiBlockStatus / fn',
         description: 'Submission lifecycle and callback.',
@@ -374,9 +380,9 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         <div class="flex flex-col gap-3">
           <GenUiSecretInput
             onQuote={quote}
-            title="Provide Deploy Token"
-            envVar="CLOUDFLARE_API_TOKEN"
-            description="Used once for this session's preview deployment."
+            title="Staging Stripe API Key"
+            envVar="STRIPE_SECRET_KEY"
+            placeholder="sk_test_…"
             status={submitted() ? 'submitted' : 'ready'}
             submittedValue={submitted()}
             turnActive={false}

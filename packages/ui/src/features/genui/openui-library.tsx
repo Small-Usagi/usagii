@@ -490,6 +490,7 @@ export const OpenUiSecretInputComponent = defineComponent({
         title={ctx.props.title ?? ''}
         envVar={ctx.props.envVar}
         description={ctx.props.description}
+        placeholder={ctx.props.placeholder}
         submitLabel={ctx.props.submitLabel}
         status={host.childStatus ? host.childStatus(scopeKey) : host.status()}
         submittedValue={

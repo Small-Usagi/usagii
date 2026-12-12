@@ -91,6 +91,46 @@ describe('Slice 4 GenUI components', () => {
     }
   });
 
+  test('SecretInput masked field shows the placeholder and opens the native prompt', async () => {
+    const globals = window as unknown as Record<string, unknown>;
+    const previous = globals.__TAURI_INTERNALS__;
+    const inputRef = 'genui:fedcba9876543210fedcba9876543210';
+    const nativePrompt = mock(async (_command: string) => inputRef);
+    globals.__TAURI_INTERNALS__ = { invoke: nativePrompt };
+    const submitted: unknown[] = [];
+    try {
+      const view = renderBlock(
+        {
+          type: 'SecretInput',
+          props: {
+            title: 'Staging Stripe API Key',
+            envVar: 'STRIPE_SECRET_KEY',
+            placeholder: 'sk_test_…',
+          },
+        },
+        {
+          onSubmit: async (value) => {
+            submitted.push(value);
+          },
+        },
+      );
+      const field = view.container.querySelector<HTMLButtonElement>('.ura-masked-field-trigger');
+      expect(field).toBeTruthy();
+      expect(field?.textContent).toContain('sk_test_…');
+      expect(view.container.textContent).toContain('redacted immediately after submit');
+      expect(view.container.querySelector('input')).toBeNull();
+      fireEvent.click(field as HTMLButtonElement);
+      await waitFor(() => {
+        expect(submitted).toEqual([{ inputRef, envVar: 'STRIPE_SECRET_KEY' }]);
+      });
+      expect(nativePrompt).toHaveBeenCalledTimes(1);
+      expect(view.container.textContent).not.toContain(inputRef);
+    } finally {
+      if (previous === undefined) delete globals.__TAURI_INTERNALS__;
+      else globals.__TAURI_INTERNALS__ = previous;
+    }
+  });
+
   test('PagedPrompt steps through multi-page grill session and submits all answers', async () => {
     const submitted: unknown[] = [];
     const view = renderBlock(
