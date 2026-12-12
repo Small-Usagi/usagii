@@ -16961,6 +16961,14 @@ span.ura-thinking-detail {
   border-color: var(--ura-accent-solid);
 }
 
+.ura-genui-multi-desc {
+  display: block;
+  padding-inline-start: var(--ura-space-6);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+  line-height: 1.35;
+}
+
 .ura-genui-form-fields {
   display: flex;
   flex-direction: column;
@@ -17277,6 +17285,43 @@ span.ura-thinking-detail {
   border-radius: 8px;
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   background: var(--ura-element-fill-rest);
+}
+
+/* PagedPrompt header step dots: 22px pending/done pills, 32px accent pill for the current question. */
+.ura-wizard-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+
+.ura-wizard-dot {
+  display: inline-block;
+  width: 22px;
+  height: 4px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-hover);
+  transition:
+    width var(--ura-motion-base) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-wizard-dot[data-state="done"] {
+  background: var(--ura-status-success-fg);
+}
+
+.ura-wizard-dot[data-state="active"] {
+  width: 32px;
+  background: var(--ura-accent-solid);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-wizard-dot {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-wizard-dot {
+  transition: none;
 }
 
 /* StatRow */

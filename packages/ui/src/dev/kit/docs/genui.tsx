@@ -155,9 +155,9 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
                 question: 'Which capabilities should be enabled?',
                 kind: 'multi-choice',
                 opts: [
-                  { id: 'read', label: 'Read files' },
-                  { id: 'tests', label: 'Run tests' },
-                  { id: 'diff', label: 'Git diff' },
+                  { id: 'read', label: 'Read files', desc: 'Inspect source under packages/ui' },
+                  { id: 'tests', label: 'Run tests', desc: 'Runs changed UI specs only' },
+                  { id: 'diff', label: 'Git diff', desc: 'Reads uncommitted hunks' },
                 ],
               },
               { id: 'notes', question: 'Any extra instructions?', kind: 'text', placeholder: 'e.g. Never modify migrations' },
