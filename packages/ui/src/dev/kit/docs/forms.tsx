@@ -36,19 +36,18 @@ const EFFORT_TONES = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export const formDocs: readonly ComponentDocEntry[] = [
   {
-    id: 'input-textarea',
-    name: 'Input & Textarea',
+    id: 'input',
+    name: 'Input',
     section: 'forms',
     status: 'canonical',
     summary:
-      '36px Input (12px --ura-radius-field) with clearable/error states, and auto-growing Textarea (120–360px).',
-    importStatement:
-      "import { Input } from '../primitives';\nimport { Textarea } from '../components/primitives/Textarea';",
+      '36px single-line field on the 12px control radius, with helper text, a clear button, an error state and an eye toggle for passwords.',
+    importStatement: "import { Input } from '../primitives';",
     sourcePath: 'packages/ui/src/components/primitives/Input.tsx',
     props: [
       {
         name: 'label',
-        type: 'string',
+        type: 'JSX.Element',
         description: 'Required accessible label (hide visually with hideLabel).',
       },
       { name: 'value', type: 'string', description: 'Controlled value.' },
@@ -62,15 +61,28 @@ export const formDocs: readonly ComponentDocEntry[] = [
         name: 'clearable',
         type: 'boolean',
         defaultValue: 'false',
-        description: 'Shows trailing clear button when non-empty.',
+        description: 'Shows a trailing clear button when non-empty.',
       },
-      { name: 'error', type: 'string', description: 'Displays inline error state.' },
+      {
+        name: 'revealable',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Password only: adds an eye button that shows or hides the value.',
+      },
+      { name: 'helperText', type: 'string', description: 'Muted line under the field.' },
+      { name: 'error', type: 'string', description: 'Inline error; replaces the helper text.' },
+      {
+        name: 'disabled',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Disables interaction.',
+      },
+      { name: 'onInput', type: '(value: string) => void', description: 'Change callback.' },
     ],
     playground: () => {
       const [url, setUrl] = createSignal('https://api.usagii.dev/v1');
-      const [prompt, setPrompt] = createSignal(
-        'Keep changes consistent with docs/DESIGN_SYSTEM.md.',
-      );
+      const [key, setKey] = createSignal('sk-demo-0000');
+      const [port, setPort] = createSignal('80a0');
       return (
         <div class="flex flex-col gap-3">
           <Input
@@ -78,9 +90,58 @@ export const formDocs: readonly ComponentDocEntry[] = [
             value={url()}
             clearable
             onInput={setUrl}
-            helperText="12px rounded-control radius."
+            helperText="Clear button appears while the field has text."
           />
+          <Input label="API key" type="password" revealable value={key()} onInput={setKey} />
+          <Input label="Port" value={port()} onInput={setPort} error="Use digits only." />
+          <Input label="Workspace" value="usagii" disabled onInput={() => undefined} />
+        </div>
+      );
+    },
+  },
+  {
+    id: 'textarea',
+    name: 'Textarea',
+    section: 'forms',
+    status: 'canonical',
+    summary:
+      'Multi-line field that grows with its text from 120px to 360px, with an optional mono face, helper text, error and length limit.',
+    importStatement: "import { Textarea } from '../components/primitives/Textarea';",
+    sourcePath: 'packages/ui/src/components/primitives/Textarea.tsx',
+    props: [
+      {
+        name: 'label',
+        type: 'JSX.Element',
+        description: 'Required accessible label (hide visually with hideLabel).',
+      },
+      { name: 'value', type: 'string', description: 'Controlled value.' },
+      {
+        name: 'mono',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Uses the code font, for prompts and config.',
+      },
+      { name: 'maxLength', type: 'number', description: 'Caps the length of the text.' },
+      { name: 'helperText', type: 'string', description: 'Muted line under the field.' },
+      { name: 'error', type: 'string', description: 'Inline error; replaces the helper text.' },
+      { name: 'onInput', type: '(value: string) => void', description: 'Change callback.' },
+    ],
+    playground: () => {
+      const [prompt, setPrompt] = createSignal(
+        'Keep changes consistent with docs/DESIGN_SYSTEM.md.',
+      );
+      const [notes, setNotes] = createSignal('');
+      return (
+        <div class="flex flex-col gap-3">
           <Textarea label="System Prompt" mono value={prompt()} onInput={setPrompt} />
+          <Textarea
+            label="Release notes"
+            placeholder="What changed in this build?"
+            maxLength={280}
+            helperText="Up to 280 characters."
+            value={notes()}
+            onInput={setNotes}
+          />
         </div>
       );
     },
@@ -131,22 +192,23 @@ export const formDocs: readonly ComponentDocEntry[] = [
     },
   },
   {
-    id: 'switch-checkbox',
-    name: 'Switch & Checkbox',
+    id: 'switch',
+    name: 'Switch',
     section: 'forms',
     status: 'canonical',
     summary:
-      '36×20px squash-spring Switch (role="switch") and 16×16px 5px-radius Checkbox with indeterminate support.',
-    importStatement:
-      "import { Switch } from '../primitives';\nimport { Checkbox } from '../components/primitives/Checkbox';",
+      '36×20px on/off control (role="switch") whose thumb squashes on the snappy spring, with loading, disabled and error states.',
+    importStatement: "import { Switch } from '../primitives';",
     sourcePath: 'packages/ui/src/components/primitives/Switch.tsx',
     props: [
       { name: 'checked', type: 'boolean', description: 'Controlled state.' },
+      { name: 'label', type: 'JSX.Element', description: 'Visible label to the right.' },
+      { name: 'ariaLabel', type: 'string', description: 'Accessible name when there is no label.' },
       {
-        name: 'indeterminate',
+        name: 'loading',
         type: 'boolean',
         defaultValue: 'false',
-        description: 'Checkbox only: sets aria-checked="mixed".',
+        description: 'Shows progress and blocks toggling while a save runs.',
       },
       {
         name: 'disabled',
@@ -158,11 +220,54 @@ export const formDocs: readonly ComponentDocEntry[] = [
     ],
     playground: () => {
       const [autoVerify, setAutoVerify] = createSignal(true);
+      const [telemetry, setTelemetry] = createSignal(false);
+      return (
+        <div class="flex flex-col gap-2">
+          <Switch label="Auto-verify after edits" checked={autoVerify()} onChange={setAutoVerify} />
+          <Switch label="Share usage data" checked={telemetry()} onChange={setTelemetry} />
+          <Switch label="Saving" checked loading onChange={() => undefined} />
+          <Switch label="Managed by policy" checked disabled onChange={() => undefined} />
+        </div>
+      );
+    },
+  },
+  {
+    id: 'checkbox',
+    name: 'Checkbox',
+    section: 'forms',
+    status: 'canonical',
+    summary:
+      '16×16px box on a 5px radius with a check mark, an indeterminate (mixed) state, and disabled and error states.',
+    importStatement: "import { Checkbox } from '../components/primitives/Checkbox';",
+    sourcePath: 'packages/ui/src/components/primitives/Checkbox.tsx',
+    props: [
+      { name: 'checked', type: 'boolean', description: 'Controlled state.' },
+      { name: 'label', type: 'JSX.Element', description: 'Visible label to the right.' },
+      {
+        name: 'indeterminate',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Sets aria-checked="mixed", for a parent of partly checked rows.',
+      },
+      {
+        name: 'required',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Marks the box as required.',
+      },
+      {
+        name: 'disabled',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Disables interaction.',
+      },
+      { name: 'onChange', type: '(next: boolean) => void', description: 'Change callback.' },
+    ],
+    playground: () => {
       const [untracked, setUntracked] = createSignal(true);
       const [mixed, setMixed] = createSignal(false);
       return (
         <div class="flex flex-col gap-2">
-          <Switch label="Auto-verify after edits" checked={autoVerify()} onChange={setAutoVerify} />
           <Checkbox label="Include untracked files" checked={untracked()} onChange={setUntracked} />
           <Checkbox
             label="Indeterminate selection"
@@ -170,6 +275,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
             indeterminate={!mixed()}
             onChange={setMixed}
           />
+          <Checkbox label="Locked option" checked disabled onChange={() => undefined} />
         </div>
       );
     },
