@@ -280,6 +280,50 @@ describe('openui-solid standalone SolidJS renderer', () => {
     });
   });
 
+  test('still renders saved forms that use the legacy select and boolean field types', () => {
+    const i18n = createI18n('en');
+    const registry = createInlineBlockRegistry();
+    registerGenUiInlineBlocks(registry);
+
+    const openuiSource = [
+      'root = Form("Legacy", [{name: "env", label: "Environment", type: "select", opts: ["dev", "prod"], def: "prod"}, {name: "notify", label: "Notify me", type: "boolean", def: true}])',
+    ].join('\n');
+
+    const [block] = createSignal<GenUiBlockState>({
+      blockId: 'openui-legacy-form',
+      turnId: TURN_ID,
+      threadId: THREAD_ID,
+      sourceTier: 'frontier-spec' as UiCapabilityTier,
+      root: null,
+      elements: {},
+      state: { openuiSource },
+      isComplete: true,
+      status: 'ready',
+    });
+
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <InlineBlockHost<GenUiBlockPayload>
+          id="host-openui-legacy"
+          kind="genui-block"
+          registry={registry}
+          payload={{
+            block: block(),
+            turnActive: true,
+            onSubmit: async () => undefined,
+            onLocalPatch: () => undefined,
+          }}
+        />
+      </PrimitiveI18nProvider>
+    ));
+
+    expect(view.getByText('Environment')).toBeTruthy();
+    expect(view.getByText('prod')).toBeTruthy();
+    expect(view.getByText('dev')).toBeTruthy();
+    const checkbox = view.getByLabelText('Notify me') as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+  });
+
   test('keeps inline and named Choice receipts separate and wraps OpenUI form fields', async () => {
     const submitted: unknown[] = [];
     const i18n = createI18n('en');

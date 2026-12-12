@@ -118,6 +118,9 @@ const FormFieldSchema = z.object({
     'checkbox',
     'date',
     'color',
+    // Legacy aliases kept so saved forms still parse; they render as segmented and checkbox.
+    'select',
+    'boolean',
   ]),
   def: z.unknown().optional(),
   opts: z.array(z.string()).optional(),
