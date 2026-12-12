@@ -4,7 +4,6 @@ import net from 'node:net';
 import {
   type AppearanceSettings,
   type AppearanceState,
-  BUILTIN_THEMES,
   COLOR_TOKEN_VARS,
   DEFAULT_APPEARANCE_SETTINGS,
   decodeMessage,
