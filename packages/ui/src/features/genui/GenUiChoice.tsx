@@ -267,6 +267,7 @@ export function GenUiChoice(props: GenUiChoiceProps): JSX.Element {
       onQuote={props.onQuote}
       footer={
         <GenUiResponseBar
+          hideNote={customAnswerOffered()}
           allowAttachments={customAnswerOffered()}
           readingElsewhere={customReads.reading()}
           attachmentLimit={noteAttachmentLimit()}

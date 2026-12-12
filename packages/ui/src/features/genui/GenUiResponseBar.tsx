@@ -23,6 +23,8 @@ export interface GenUiResponseBarProps {
   readonly attachedNote?: string;
   readonly disabled?: boolean;
   readonly notePlaceholder?: string;
+  /** Hides the `+ Add note` toggle when the answer already has its own free-text/file input. */
+  readonly hideNote?: boolean;
   /**
    * Shows the file/image attachment strip in the note drawer and passes the files to `onSubmit` /
    * `onDismiss`. Off by default: only callers that forward the files to the engine opt in.
@@ -153,15 +155,17 @@ export function GenUiResponseBar(props: GenUiResponseBarProps): JSX.Element {
             </Show>
           }
         >
-          <Button
-            size="xs"
-            variant="ghost"
-            disabled={props.disabled}
-            onClick={() => setNoteOpen((prev) => !prev)}
-          >
-            <Plus class="w-3 h-3 stroke-icon" aria-hidden="true" />
-            <span>{noteOpen() ? 'Hide note' : 'Add note'}</span>
-          </Button>
+          <Show when={!props.hideNote}>
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={props.disabled}
+              onClick={() => setNoteOpen((prev) => !prev)}
+            >
+              <Plus class="w-3 h-3 stroke-icon" aria-hidden="true" />
+              <span>{noteOpen() ? 'Hide note' : 'Add note'}</span>
+            </Button>
+          </Show>
 
           <div class="ura-genui-response-actions">
             <Show when={props.onDismiss}>
