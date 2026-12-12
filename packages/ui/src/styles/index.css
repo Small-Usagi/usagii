@@ -17068,18 +17068,6 @@ span.ura-thinking-detail {
  * Slice 4: InfoCardGrid, MediaCard, SecretInput, PagedPrompt, StatRow, Chart, CodeSnippet
  * ========================================================================== */
 
-.ura-info-grid-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2_5);
-}
-
-.ura-chip-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ura-space-1_5);
-}
-
 .ura-info-chip {
   font-family: var(--ura-font-code);
   font-size: var(--ura-chat-detail-size);
@@ -17091,33 +17079,58 @@ span.ura-thinking-detail {
   font-variant-numeric: tabular-nums;
 }
 
-.ura-info-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--ura-space-2_5);
+/* GenUI InfoCardGrid: chips above the section, then 2–3 column snapshot tiles */
+.ura-genui-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
 }
 
-.ura-info-tile {
+.ura-genui-info-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1_5);
+}
+
+.ura-genui-info-chip {
+  font-size: var(--ura-type-caption);
+  line-height: 1.4;
+  padding: var(--ura-space-1) var(--ura-space-2_5);
+  border-radius: 8px;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ura-genui-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--ura-space-3);
+}
+
+.ura-genui-info-tile {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: var(--ura-space-3);
-  padding: var(--ura-space-3);
-  border-radius: var(--ura-radius-control);
+  gap: var(--ura-space-4);
+  padding: var(--ura-space-4);
+  border-radius: var(--ura-radius-floating);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   background: var(--ura-bg-subtle);
 }
 
-.ura-info-tile-top {
+.ura-genui-info-top {
   display: flex;
   align-items: flex-start;
-  gap: var(--ura-space-2_5);
+  gap: var(--ura-space-3);
 }
 
-.ura-icon-squircle {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+.ura-genui-info-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ura-radius-control);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -17125,61 +17138,62 @@ span.ura-thinking-detail {
   color: var(--ura-fg-secondary);
 }
 
-.ura-icon-squircle[data-tone="info"] {
+.ura-genui-info-icon[data-tone="info"] {
   background: var(--ura-status-info-bg);
   color: var(--ura-status-info-fg);
 }
 
-.ura-icon-squircle[data-tone="success"] {
+.ura-genui-info-icon[data-tone="success"] {
   background: var(--ura-status-success-bg);
   color: var(--ura-status-success-fg);
 }
 
-.ura-icon-squircle[data-tone="accent"],
-.ura-icon-squircle[data-tone="warning"] {
+.ura-genui-info-icon[data-tone="accent"],
+.ura-genui-info-icon[data-tone="warning"] {
   background: var(--ura-accent-subtle);
   color: var(--ura-accent-fg);
 }
 
-.ura-icon-squircle[data-tone="error"] {
+.ura-genui-info-icon[data-tone="error"] {
   background: var(--ura-safety-error-bg);
   color: var(--ura-safety-error-fg);
 }
 
-.ura-info-tile-copy {
+.ura-genui-info-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--ura-space-1);
   min-width: 0;
 }
 
-.ura-info-tile-title {
-  font-size: var(--ura-type-caption);
+.ura-genui-info-title {
+  font-size: var(--ura-type-body);
   font-weight: var(--ura-label-weight);
   color: var(--ura-fg-primary);
   line-height: 1.3;
 }
 
-.ura-info-tile-sub {
-  font-size: var(--ura-chat-meta-size);
+.ura-genui-info-sub {
+  font-size: var(--ura-type-caption);
   color: var(--ura-fg-muted);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
-.ura-info-tile-metric {
+.ura-genui-info-metric {
   display: flex;
   align-items: baseline;
-  gap: var(--ura-space-1_5);
+  flex-wrap: wrap;
+  gap: var(--ura-space-2);
   font-variant-numeric: tabular-nums;
 }
 
-.ura-info-tile-metric-val {
+.ura-genui-info-metric-val {
   font-size: var(--ura-type-body);
   font-weight: 600;
   color: var(--ura-fg-primary);
 }
 
-.ura-info-tile-metric-ctx {
+.ura-genui-info-metric-ctx {
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-muted);
 }

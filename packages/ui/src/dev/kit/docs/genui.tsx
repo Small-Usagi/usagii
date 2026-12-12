@@ -7,6 +7,7 @@ import {
   GenUiChoice,
   GenUiCodeSnippet,
   GenUiForm,
+  GenUiInfoCardGrid,
   GenUiKeyValueCard,
   GenUiMetricBars,
   GenUiMultiChoice,
@@ -634,6 +635,69 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
           { value: '70+', label: 'Doc Pages', delta: '+18', deltaDir: 'up' },
           { value: '0', label: 'Radius Drift', delta: 'resolved', deltaDir: 'up' },
           { value: '68', label: 'Color Tokens', delta: 'WCAG AA', deltaDir: 'flat' },
+        ]}
+      />
+    ),
+  },
+  {
+    id: 'genui-info-card-grid',
+    name: 'GenUiInfoCardGrid',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'GenUI-only snapshot grid: summary chips above 2–3 column tiles with a tinted icon, title, subtitle and a bold metric.',
+    importStatement: "import { GenUiInfoCardGrid } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiInfoCardGrid.tsx',
+    keywords: ['genui', 'info', 'cards', 'snapshot', 'kpi', 'chips'],
+    props: [
+      { name: 'title / subtitle', type: 'string', description: 'Section heading and muted line.' },
+      {
+        name: 'chips',
+        type: 'readonly string[]',
+        description: 'Summary chips shown above the section (branch, counts, versions).',
+      },
+      {
+        name: 'items',
+        type: 'readonly GenUiInfoCardItem[]',
+        description: '{ title, subtitle?, metric?, metricContext?, tone?, icon? }.',
+      },
+      {
+        name: 'items[].icon',
+        type: '"grid" | "clock" | "shield" | "zap" | "sparkles" | "branch" | …',
+        description: 'One of 20 named icons, tinted by tone.',
+      },
+    ],
+    playground: () => (
+      <GenUiInfoCardGrid
+        onQuote={quote}
+        title="Release snapshot"
+        subtitle="The scale and guardrails defining the v0.4 milestone."
+        chips={['dev · f2e65d4', '0 oxlint errors', '111 UI tests', '4 themes']}
+        items={[
+          {
+            title: 'Unified primitives',
+            subtitle: 'Shared across Chat, Inspector & Settings',
+            metric: '42 primitives',
+            metricContext: 'zero classList',
+            tone: 'info',
+            icon: 'grid',
+          },
+          {
+            title: 'Fast verify loop',
+            subtitle: 'Changed-only Biome + isolated UI tests',
+            metric: '26.4s',
+            metricContext: '894 files checked',
+            tone: 'warning',
+            icon: 'clock',
+          },
+          {
+            title: 'Contrast & tokens',
+            subtitle: 'WCAG 2.1 AA across all built-in themes',
+            metric: '100%',
+            metricContext: 'zero raw literals',
+            tone: 'success',
+            icon: 'shield',
+          },
         ]}
       />
     ),

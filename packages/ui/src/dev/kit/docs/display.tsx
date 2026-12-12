@@ -13,7 +13,6 @@ import {
   CommitGraph,
   DataTable,
   EmptyState,
-  InfoCardGrid,
   MiddleTruncate,
   ProgressBar,
   type ProgressBarTone,
@@ -27,7 +26,7 @@ import {
   UsageMeterBar,
   UsageMeterSparkbar,
 } from '../../../primitives';
-import { Bot, Cpu, FolderOpen, GitBranch, Sparkles } from '../../../primitives/icon';
+import { Bot, Cpu, FolderOpen } from '../../../primitives/icon';
 import type { ComponentDocEntry } from '../types';
 
 export const displayDocs: readonly ComponentDocEntry[] = [
@@ -442,54 +441,6 @@ export const displayDocs: readonly ComponentDocEntry[] = [
             description: 'Runs changed tests and reports failures',
             chips: [{ label: 'verify', tone: 'info' }],
             leading: () => <Cpu class="w-4 h-4" />,
-          },
-        ]}
-      />
-    ),
-  },
-  {
-    id: 'info-card-grid',
-    name: 'InfoCardGrid',
-    section: 'display',
-    status: 'canonical',
-    summary: '2–3 column KPI & info cards with 28×28px icon squircles and optional summary chips.',
-    importStatement: "import { InfoCardGrid } from '../primitives';",
-    sourcePath: 'packages/ui/src/primitives/display/InfoCardGrid.tsx',
-    props: [
-      {
-        name: 'items',
-        type: 'readonly InfoCardItem[]',
-        description: '{ title, subtitle?, metric?, metricContext?, tone?, icon? }.',
-      },
-      {
-        name: 'chips',
-        type: 'readonly string[]',
-        description: 'Optional summary chips above the grid.',
-      },
-    ],
-    playground: () => (
-      <InfoCardGrid
-        chips={['Solid 2.0', 'WCAG AA']}
-        items={[
-          {
-            title: 'Primitives',
-            metric: '122',
-            metricContext: '103 + 19 legacy',
-            tone: 'accent',
-            icon: () => <Sparkles class="w-4 h-4" />,
-          },
-          {
-            title: 'Registries',
-            metric: '10',
-            metricContext: '1 omitted from barrel',
-            tone: 'info',
-            icon: () => <GitBranch class="w-4 h-4" />,
-          },
-          {
-            title: 'Drift Items',
-            metric: '11',
-            metricContext: '4 high · 5 med · 2 low',
-            tone: 'warning',
           },
         ]}
       />

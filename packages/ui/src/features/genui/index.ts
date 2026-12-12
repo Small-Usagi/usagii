@@ -28,7 +28,13 @@ export {
   type GenUiFormFieldType,
   type GenUiFormProps,
 } from './GenUiForm';
-export { GenUiInfoCardGrid, type GenUiInfoCardGridProps } from './GenUiInfoCardGrid';
+export {
+  GenUiInfoCardGrid,
+  type GenUiInfoCardGridProps,
+  type GenUiInfoCardIcon,
+  type GenUiInfoCardItem,
+  type GenUiInfoCardTone,
+} from './GenUiInfoCardGrid';
 export {
   GenUiKeyValueCard,
   type GenUiKeyValueCardProps,

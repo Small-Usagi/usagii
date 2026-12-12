@@ -270,11 +270,25 @@ describe('Slice 4 GenUI components', () => {
       props: {
         title: 'Release Snapshot',
         chips: ['dev', '0 errors'],
-        items: [{ title: 'Primitives', metric: '42', metricContext: 'zero classList' }],
+        items: [
+          {
+            title: 'Primitives',
+            metric: '42',
+            metricContext: 'zero classList',
+            tone: 'info',
+            icon: 'grid',
+          },
+        ],
       },
     });
     expect(grid.getByText('Release Snapshot')).toBeTruthy();
     expect(grid.getByText('42')).toBeTruthy();
+    // Chips sit above the section header, not inside its body.
+    const chipRow = grid.container.querySelector('.ura-genui-info-chips');
+    const section = grid.container.querySelector('.ura-genui-info-chips + *');
+    expect(chipRow?.textContent).toContain('0 errors');
+    expect(section?.textContent).toContain('Release Snapshot');
+    expect(grid.container.querySelector('.ura-genui-info-icon[data-tone="info"] svg')).toBeTruthy();
     cleanup();
 
     expect(sanitizeMediaSrc('https://evil.example/tracker.png')).toBeNull();

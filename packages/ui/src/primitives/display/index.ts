@@ -18,12 +18,6 @@ export {
 } from './DataTable';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export {
-  InfoCardGrid,
-  type InfoCardGridProps,
-  type InfoCardItem,
-  type InfoCardTone,
-} from './InfoCardGrid';
-export {
   MediaCard,
   type MediaCardProps,
   type MediaCardVariant,

@@ -1,6 +1,5 @@
 import { createMemo, For } from 'solid-js';
-import { ActionCardGrid, InfoCardGrid } from '../../primitives';
-import { Bot, GitBranch, Sparkles } from '../../primitives/icon';
+import { ActionCardGrid } from '../../primitives';
 import { type ComponentDocEntry, DOC_SECTIONS } from './types';
 
 export interface OverviewPageProps {
@@ -32,34 +31,10 @@ export function OverviewPage(props: OverviewPageProps) {
           sidebar or below to inspect its interactive playground, variants, API table, and usage
           rules.
         </p>
+        <p class="m-0 text-caption text-fg-muted">
+          {props.entries.length} documented pages · {driftCount()} with drift
+        </p>
       </header>
-
-      <InfoCardGrid
-        chips={['Solid 2.0', 'Hugeicons', 'WCAG AA', 'Zero-Drift']}
-        items={[
-          {
-            title: 'Documented Pages',
-            metric: String(props.entries.length),
-            metricContext: 'One page per primitive / system',
-            tone: 'accent',
-            icon: () => <Sparkles class="w-4 h-4" />,
-          },
-          {
-            title: 'Codebase Scale',
-            metric: '122',
-            metricContext: '103 primitives + 19 legacy + 10 registries',
-            tone: 'info',
-            icon: () => <GitBranch class="w-4 h-4" />,
-          },
-          {
-            title: 'Pages With Drift',
-            metric: String(driftCount()),
-            metricContext: 'Toggle "Drift only" in sidebar',
-            tone: 'warning',
-            icon: () => <Bot class="w-4 h-4" />,
-          },
-        ]}
-      />
 
       <For each={sectionsWithEntries()}>
         {(group) => (

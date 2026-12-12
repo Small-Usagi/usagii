@@ -24,10 +24,9 @@ import {
   Attachment01Icon,
   BookmarkAdd01Icon,
   Brain01Icon,
-  BrainIcon as HugeBrainIcon,
   BubbleChatIcon,
-  Chat01Icon,
   Cancel01Icon,
+  Chat01Icon,
   CheckListIcon,
   Clock01Icon,
   CodeIcon,
@@ -37,6 +36,7 @@ import {
   Copy01Icon,
   CpuIcon,
   DashboardSpeed01Icon,
+  DashboardSquare01Icon,
   Delete02Icon,
   Download01Icon,
   DragDropVerticalIcon,
@@ -56,6 +56,7 @@ import {
   HandIcon,
   HistoryIcon,
   Home09Icon,
+  BrainIcon as HugeBrainIcon,
   IdeaIcon,
   Image01Icon,
   InformationCircleIcon,
@@ -181,6 +182,7 @@ export const Info = makeIcon(InformationCircleIcon);
 export const Keyboard = makeIcon(KeyboardIcon);
 export const Laptop = makeIcon(LaptopIcon);
 export const Layers = makeIcon(Layers01Icon);
+export const LayoutGrid = makeIcon(DashboardSquare01Icon);
 export const ListChecks = makeIcon(CheckListIcon);
 export const ListTree = makeIcon(LeftToRightListBulletIcon);
 export const Lock = makeIcon(LockIcon);

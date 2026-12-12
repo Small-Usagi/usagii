@@ -321,12 +321,35 @@ export const ChartSchema = z
     }
   });
 
+export const INFO_CARD_ICONS = [
+  'grid',
+  'clock',
+  'shield',
+  'zap',
+  'sparkles',
+  'branch',
+  'bot',
+  'gauge',
+  'lock',
+  'package',
+  'terminal',
+  'code',
+  'globe',
+  'layers',
+  'activity',
+  'star',
+  'check',
+  'flask',
+  'palette',
+  'cpu',
+] as const;
 const InfoCardGridItemSchema = z.strictObject({
   title: shortText,
   subtitle: text.optional(),
   metric: shortText.optional(),
   metricContext: shortText.optional(),
   tone: VisualToneSchema.optional(),
+  icon: z.enum(INFO_CARD_ICONS).optional(),
 });
 export const InfoCardGridSchema = z.strictObject({
   title: shortText.optional(),
@@ -512,7 +535,7 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
     props = pick(outer.props, ['title', 'subtitle', 'chips', 'items']);
     if (Array.isArray(props.items)) {
       props.items = props.items.map((item) =>
-        pick(item, ['title', 'subtitle', 'metric', 'metricContext', 'tone']),
+        pick(item, ['title', 'subtitle', 'metric', 'metricContext', 'tone', 'icon']),
       );
     }
   } else if (type === 'MediaCards') {

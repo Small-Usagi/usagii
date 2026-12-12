@@ -679,7 +679,8 @@ export const OpenUiChartComponent = defineComponent({
 
 export const OpenUiInfoCardGridComponent = defineComponent({
   name: 'InfoCardGrid',
-  description: 'Compact 2–3 column structured information cards with optional summary chips.',
+  description:
+    'Snapshot grid: optional summary chips above 2–3 column info cards, each with an optional tinted icon (grid, clock, shield, zap, sparkles, branch, bot, gauge, lock, package, terminal, code, globe, layers, activity, star, check, flask, palette, cpu), title, subtitle and a bold metric with context.',
   props: z.object({
     title: z.string().optional(),
     subtitle: z.string().optional(),
@@ -691,6 +692,30 @@ export const OpenUiInfoCardGridComponent = defineComponent({
         metric: z.string().optional(),
         metricContext: z.string().optional(),
         tone: VisualToneSchema.optional(),
+        icon: z
+          .enum([
+            'grid',
+            'clock',
+            'shield',
+            'zap',
+            'sparkles',
+            'branch',
+            'bot',
+            'gauge',
+            'lock',
+            'package',
+            'terminal',
+            'code',
+            'globe',
+            'layers',
+            'activity',
+            'star',
+            'check',
+            'flask',
+            'palette',
+            'cpu',
+          ])
+          .optional(),
       }),
     ),
   }),
