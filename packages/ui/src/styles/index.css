@@ -3920,10 +3920,13 @@ button.ura-cmp-slot[aria-selected="true"]::after {
     border-color var(--ura-motion-base) var(--ura-ease-expo-out);
 }
 
-.ura-thinking[data-expanded="true"],
-.ura-thinking:hover {
+.ura-thinking[data-expanded="true"] {
   background: var(--ura-bg-surface);
   border-color: var(--ura-border-subtle);
+}
+
+.ura-thinking[data-expanded="false"] .ura-thinking-header:hover {
+  background: var(--ura-bg-surface);
 }
 
 .ura-thinking-header {
@@ -4512,10 +4515,13 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 }
 
 .ura-tools-card[data-expanded="true"],
-.ura-tools-card[data-live="true"],
-.ura-tools-card:hover {
+.ura-tools-card[data-live="true"] {
   background: var(--ura-bg-surface);
   border-color: var(--ura-border-subtle);
+}
+
+.ura-tools-card[data-expanded="false"]:not([data-live="true"]) .ura-tools-hdr:hover {
+  background: var(--ura-bg-surface);
 }
 
 .ura-tools-hdr {
@@ -13439,10 +13445,13 @@ span.ura-thinking-detail {
     border-color var(--ura-motion-base) var(--ura-ease-expo-out);
 }
 
-.ura-collapsible-inline[data-open="true"],
-.ura-collapsible-inline:hover {
+.ura-collapsible-inline[data-open="true"] {
   background: var(--ura-bg-surface);
   border-color: var(--ura-border-subtle);
+}
+
+.ura-collapsible-inline[data-open="false"] .ura-collapsible-inline-hdr:hover {
+  background: var(--ura-bg-surface);
 }
 
 .ura-collapsible-inline-hdr {
