@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import { PrimitiveI18nProvider } from '../components/primitives/shared';
+import { createI18n } from '../i18n/catalog';
 import {
   Badge,
   EmptyState,
@@ -148,99 +149,101 @@ export function ComponentKitShowcase() {
     return idx >= 0 && idx < ALL_DOCS.length - 1 ? ALL_DOCS[idx + 1] : undefined;
   });
 
+  const kitI18n = createI18n('en');
+
   const driftCount = createMemo(
     () => ALL_DOCS.filter((e) => e.status === 'drift' || e.status === 'legacy').length,
   );
 
   return (
-    <PrimitiveI18nProvider>
+    <PrimitiveI18nProvider i18n={kitI18n}>
       <div
         data-component-kit-showcase="true"
-      data-mode={mode()}
-      class="h-screen w-full flex flex-col bg-bg-surface text-fg-primary font-ui overflow-hidden"
-    >
-      <header class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 ura-divider-b bg-bg-surface shrink-0">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <Sparkles class="w-4 h-4 text-accent-fg shrink-0" />
-          <h1 class="m-0 text-body font-heading text-fg-primary truncate">
-            @usagii/ui Component Kit
-          </h1>
-          <Badge tone="neutral">{`${ALL_DOCS.length} Pages`}</Badge>
-          <Badge tone="warning">{`${driftCount()} With Drift`}</Badge>
+        data-mode={mode()}
+        class="h-screen w-full flex flex-col bg-bg-surface text-fg-primary font-ui overflow-hidden"
+      >
+        <header class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 ura-divider-b bg-bg-surface shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <Sparkles class="w-4 h-4 text-accent-fg shrink-0" />
+            <h1 class="m-0 text-body font-heading text-fg-primary truncate">
+              @usagii/ui Component Kit
+            </h1>
+            <Badge tone="neutral">{`${ALL_DOCS.length} Pages`}</Badge>
+            <Badge tone="warning">{`${driftCount()} With Drift`}</Badge>
+          </div>
+
+          <SegmentedControl
+            ariaLabel="Showcase color mode"
+            compact
+            value={mode()}
+            onChange={setMode}
+            options={[
+              { value: 'light', label: 'Usagi Light' },
+              { value: 'dark', label: 'Usagi Dark' },
+              { value: 'hc', label: 'High Contrast' },
+            ]}
+          />
+        </header>
+
+        <div class="flex-1 min-h-0 flex gap-2 p-2 overflow-hidden">
+          <aside class="w-sidebar shrink-0 min-h-0 flex flex-col gap-3 p-2 overflow-hidden">
+            <Input
+              label="Search components"
+              hideLabel
+              type="search"
+              value={query()}
+              placeholder="Search components…"
+              clearable
+              onInput={setQuery}
+            />
+            <div class="px-1">
+              <Switch label="Drift / legacy only" checked={driftOnly()} onChange={setDriftOnly} />
+            </div>
+            <SmartScrollArea class="flex-1 min-h-0">
+              <Show
+                when={navItems().length > 0}
+                fallback={
+                  <EmptyState
+                    compact
+                    icon={<Search class="w-4 h-4" />}
+                    description="No matching components."
+                  />
+                }
+              >
+                <VerticalTabList
+                  ariaLabel="Component library navigation"
+                  variant="index"
+                  activeLine
+                  activeId={activeId()}
+                  onSelect={handleSelect}
+                  items={navItems()}
+                />
+              </Show>
+            </SmartScrollArea>
+          </aside>
+
+          <main class="flex-1 min-w-0 min-h-0 rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden flex flex-col">
+            <SmartScrollArea class="flex-1 min-h-0">
+              <div class="p-6 flex justify-center">
+                <Show
+                  when={activeEntry()}
+                  fallback={<OverviewPage entries={filteredDocs()} onSelect={handleSelect} />}
+                >
+                  {(entry) => (
+                    <ComponentDocPage
+                      entry={entry()}
+                      prev={prevEntry()}
+                      next={nextEntry()}
+                      onSelect={handleSelect}
+                    />
+                  )}
+                </Show>
+              </div>
+            </SmartScrollArea>
+          </main>
         </div>
 
-        <SegmentedControl
-          ariaLabel="Showcase color mode"
-          compact
-          value={mode()}
-          onChange={setMode}
-          options={[
-            { value: 'light', label: 'Usagi Light' },
-            { value: 'dark', label: 'Usagi Dark' },
-            { value: 'hc', label: 'High Contrast' },
-          ]}
-        />
-      </header>
-
-      <div class="flex-1 min-h-0 flex gap-2 p-2 overflow-hidden">
-        <aside class="w-sidebar shrink-0 min-h-0 flex flex-col gap-3 p-2 overflow-hidden">
-          <Input
-            label="Search components"
-            hideLabel
-            type="search"
-            value={query()}
-            placeholder="Search components…"
-            clearable
-            onInput={setQuery}
-          />
-          <div class="px-1">
-            <Switch label="Drift / legacy only" checked={driftOnly()} onChange={setDriftOnly} />
-          </div>
-          <SmartScrollArea class="flex-1 min-h-0">
-            <Show
-              when={navItems().length > 0}
-              fallback={
-                <EmptyState
-                  compact
-                  icon={<Search class="w-4 h-4" />}
-                  description="No matching components."
-                />
-              }
-            >
-              <VerticalTabList
-                ariaLabel="Component library navigation"
-                variant="index"
-                activeLine
-                activeId={activeId()}
-                onSelect={handleSelect}
-                items={navItems()}
-              />
-            </Show>
-          </SmartScrollArea>
-        </aside>
-
-        <main class="flex-1 min-w-0 min-h-0 rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden flex flex-col">
-          <SmartScrollArea class="flex-1 min-h-0">
-            <div class="p-6 flex justify-center">
-              <Show
-                when={activeEntry()}
-                fallback={<OverviewPage entries={filteredDocs()} onSelect={handleSelect} />}
-              >
-                {(entry) => (
-                  <ComponentDocPage
-                    entry={entry()}
-                    prev={prevEntry()}
-                    next={nextEntry()}
-                    onSelect={handleSelect}
-                  />
-                )}
-              </Show>
-            </div>
-          </SmartScrollArea>
-        </main>
-      </div>
-
-      <GlassToastHost />
+        <GlassToastHost />
       </div>
     </PrimitiveI18nProvider>
   );

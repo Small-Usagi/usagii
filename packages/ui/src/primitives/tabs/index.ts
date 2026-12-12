@@ -1,5 +1,4 @@
 export {
-  type IndexHeaderSearch,
   type IndexLeaveGuardApi,
   type IndexSearchConfig,
   type IndexSearchHit,
@@ -8,7 +7,6 @@ export {
   IndexTabsHost,
   type IndexTabsHostProps,
   type IndexTint,
-  useIndexHeaderSearch,
   useIndexSubpage,
   useLeaveGuard,
 } from './IndexTabsHost';
