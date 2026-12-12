@@ -278,8 +278,12 @@ describe('GenUI frontend macro components', () => {
     expect(view.getByText('Enter a valid number.')).toBeTruthy();
     expect(submitted).toHaveLength(0);
 
+    // Legacy select and boolean fields render as a SegmentedControl and a Checkbox (no Select, no Switch).
+    expect(view.queryByRole('switch')).toBeNull();
+    expect(view.queryByRole('combobox')).toBeNull();
+    expect(view.getByRole('button', { name: 'eu-west' })).toBeTruthy();
     fireEvent.input(replicasInput, { target: { value: '4' } });
-    fireEvent.click(view.getByRole('switch'));
+    fireEvent.click(view.getByRole('checkbox', { name: 'Canary' }));
     fireEvent.click(view.getByRole('button', { name: 'Submit' }));
 
     await waitFor(() => {

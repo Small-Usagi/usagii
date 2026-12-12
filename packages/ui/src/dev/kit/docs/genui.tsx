@@ -166,13 +166,21 @@ const CALCULATOR_PROGRAM = [
   '$seats = 12',
   '$tokens = 20',
   '$rate = 0.75',
-  'root = Calculator("Monthly API Cost Estimator", [stats, inputs, tier, bars])',
-  'stats = StatRow(null, [{value: "$" + @Round($seats * $tokens * $rate * 0.71), label: "Est. monthly total"}, {value: "$" + @Round($tokens * $rate * 0.71, 2), label: "Per developer"}, {value: "−$" + @Round($seats * $tokens * $rate * 0.29), label: "Prompt-cache savings", delta: "29%", deltaDir: "up"}])',
+  '$cache = true',
+  'root = Calculator("Monthly API Cost Estimator", [totals, inputs, tier, cache, bars, actions])',
+  'totals = Stack([total, per, saved], "horizontal", "sm")',
+  'total = Badge("Est. monthly $" + @Round($seats * $tokens * $rate * ($cache ? 0.71 : 1)), "accent")',
+  'per = Badge("Per developer $" + @Round($tokens * $rate * ($cache ? 0.71 : 1), 2))',
+  'saved = Badge("Cache saves $" + ($cache ? @Round($seats * $tokens * $rate * 0.29) : 0), "success")',
   'inputs = Grid([seats, tokens], 2)',
-  'seats = Slider("Active engineers ($seats)", $seats, 1, 50, 1)',
+  'seats = Stepper("Active engineers", $seats, 1, 50, 1)',
   'tokens = Slider("M tokens / seat / mo ($tokens)", $tokens, 1, 40, 1, "M")',
   'tier = Segmented("Model tier ($rate)", $rate, [{label: "Flash ($0.75/M)", value: 0.75}, {label: "Balanced ($3.00/M)", value: 3}, {label: "Frontier ($10.00/M)", value: 10}])',
-  'bars = MetricBars(null, [{label: "Uncached input & output", value: 71, display: "$" + @Round($seats * $tokens * $rate * 0.71) + " (71%)", tone: "warning"}, {label: "Saved by frozen prefix cache", value: 29, display: "$" + @Round($seats * $tokens * $rate * 0.29) + " (29%)", tone: "success"}])',
+  'cache = Checkbox("Use the frozen prefix cache", $cache, "Cuts about 29% off cached input.")',
+  'bars = Stack([uncached, cachedBar], "vertical", "sm")',
+  'uncached = Progress("Uncached input & output", $cache ? 71 : 100, "$" + @Round($seats * $tokens * $rate * ($cache ? 0.71 : 1)), "warning")',
+  'cachedBar = Progress("Saved by frozen prefix cache", $cache ? 29 : 0, "$" + ($cache ? @Round($seats * $tokens * $rate * 0.29) : 0), "success")',
+  'actions = ActionButton("Reset", @Reset($seats, $tokens, $rate, $cache), "ghost")',
 ].join('\n');
 
 /** Runs a GenUI Table with its `/state` patches applied locally, as the chat block does. */
@@ -485,7 +493,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary:
-      'Dynamic multi-field form block supporting text, textarea, number, stepper, range, select, segmented, switch, checkbox, date, and color fields.',
+      'Dynamic multi-field form block built only from Input, Textarea, Checkbox, SegmentedControl, RangeSlider, NumberStepper, DatePicker and ColorPicker. Legacy select and boolean fields render as a SegmentedControl and a Checkbox.',
     importStatement: "import { GenUiForm } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiForm.tsx',
     keywords: ['genui', 'form', 'fields', 'input', 'date', 'color', 'stepper'],
@@ -494,7 +502,8 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
       {
         name: 'fields',
         type: 'readonly GenUiFormField[]',
-        description: 'Typed field descriptors (11 input types).',
+        description:
+          'Typed field descriptors: text, number, textarea, checkbox, segmented, range, stepper, date, color.',
       },
       {
         name: 'status / onSubmit',
@@ -538,7 +547,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
               },
               { name: 'releaseDate', label: 'Release Date', type: 'date', def: '2026-12-15' },
               { name: 'accent', label: 'Brand Accent', type: 'color', def: '#e5a31a' },
-              { name: 'sign', label: 'Sign installer', type: 'boolean', def: true },
+              { name: 'sign', label: 'Sign installer', type: 'checkbox', def: true },
             ]}
             onSubmit={async (val) => {
               setSubmitted(val);
@@ -898,7 +907,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary:
-      'Live calculator frame for estimators and what-ifs. Sliders, Segmented pickers and Toggles bind to $variables, and the StatRow and MetricBars inside recompute on every change with no LLM round-trip.',
+      'Live calculator frame for estimators and what-ifs. Its controls bind to $variables, and its Badge and Progress read-outs recompute on every change with no LLM round-trip. It renders only Input, TextArea, Checkbox, Segmented, Slider (RangeSlider), Stepper, DatePicker, ColorPicker, Badge, Progress, ActionButton and Tabs, laid out with Stack or Grid; any other component inside it is dropped.',
     importStatement:
       "import { usagiiOpenUiLibrary } from '../features/genui'; // OpenUI Lang: Calculator(...)",
     sourcePath: 'packages/ui/src/features/genui/openui-library.tsx',
@@ -914,12 +923,14 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     ],
     guidelines: {
       doUse: [
-        'Declare each input as a $variable with a sensible default, then bind it to a Slider, Segmented or Toggle.',
+        'Declare each input as a $variable with a sensible default, then bind it to a Slider, Stepper, Segmented, Checkbox, Input, TextArea, DatePicker or ColorPicker.',
+        'Show results with Badge (a figure in a pill) and Progress (a share of a total, 0 to 100).',
         'Compute every figure from the $variables in place, with @Round for money and percentages.',
         'Lay paired sliders out with Grid([...], 2); children sit flush, and only the frame shows Quote.',
       ],
       avoid: [
         'Hard-coding a figure that depends on an input: it stops updating when the input moves.',
+        'StatRow, MetricBars, Toggle, Chart or cards inside a Calculator: they are not drawn there.',
       ],
     },
     props: [
@@ -928,7 +939,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         name: 'children',
         type: 'Element[]',
         description:
-          'StatRow, Grid of Sliders, Segmented, Toggle and MetricBars sharing $variables.',
+          'Allowed controls and read-outs sharing $variables, optionally in Stack or Grid.',
       },
       {
         name: 'badge',
@@ -940,6 +951,36 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         name: 'Segmented(label, $var, options)',
         type: '{ label, value: number | string }[]',
         description: 'Picker whose selected option value is written to the $variable.',
+      },
+      {
+        name: 'Stepper(label, $var, min, max, step?, unit?)',
+        type: 'NumberStepper',
+        description: 'Minus and plus buttons that write a number to the $variable.',
+      },
+      {
+        name: 'Checkbox(label, $var, description?)',
+        type: 'Checkbox',
+        description: 'Writes true or false to the $variable. Toggle is a legacy alias.',
+      },
+      {
+        name: 'Input / TextArea(label, $var, placeholder?)',
+        type: 'Input / Textarea',
+        description: 'Writes the typed text to the $variable.',
+      },
+      {
+        name: 'DatePicker / ColorPicker(label, $var)',
+        type: 'DatePicker / ColorPicker',
+        description: 'Writes an ISO date or a hex colour to the $variable.',
+      },
+      {
+        name: 'Badge(text, tone?)',
+        type: 'Badge',
+        description: 'Read-out pill; text may be an expression over $variables.',
+      },
+      {
+        name: 'Progress(label, value, display?, tone?)',
+        type: 'ProgressBar',
+        description: 'Read-out bar for a 0 to 100 share, with its label and display text.',
       },
     ],
     playground: () => (

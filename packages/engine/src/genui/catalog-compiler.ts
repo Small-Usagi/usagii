@@ -107,9 +107,7 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
               'number',
               'stepper',
               'range',
-              'select',
               'segmented',
-              'boolean',
               'checkbox',
               'date',
               'color',
@@ -403,12 +401,77 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
       component: noopRenderer,
     }),
     defineComponent({
-      name: 'Toggle',
-      description: 'Live reactive $var toggle',
+      name: 'Checkbox',
+      description: 'Live reactive $var checkbox',
       props: z.object({
         label: z.string(),
         checked: reactive(z.boolean()),
         description: z.string().optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Input',
+      description: 'Live reactive $var text field',
+      props: z.object({
+        label: z.string(),
+        value: reactive(z.string()),
+        placeholder: z.string().optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'TextArea',
+      description: 'Live reactive $var multi-line field',
+      props: z.object({
+        label: z.string(),
+        value: reactive(z.string()),
+        placeholder: z.string().optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Stepper',
+      description: 'Live reactive $var number stepper',
+      props: z.object({
+        label: z.string(),
+        value: reactive(z.number()),
+        min: z.number(),
+        max: z.number(),
+        step: z.number().optional(),
+        unit: z.string().optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'DatePicker',
+      description: 'Live reactive $var ISO date',
+      props: z.object({ label: z.string(), value: reactive(z.string()) }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'ColorPicker',
+      description: 'Live reactive $var hex colour',
+      props: z.object({ label: z.string(), value: reactive(z.string()) }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Badge',
+      description: 'Live read-out pill',
+      props: z.object({
+        text: z.union([z.string(), z.number()]),
+        tone: z.enum(['neutral', 'accent', 'info', 'success', 'warning', 'error']).optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Progress',
+      description: 'Live progress bar, value 0-100',
+      props: z.object({
+        label: z.string(),
+        value: z.number(),
+        display: z.union([z.string(), z.number()]).optional(),
+        tone: z.enum(['neutral', 'accent', 'info', 'success', 'warning', 'error']).optional(),
       }),
       component: noopRenderer,
     }),
@@ -424,7 +487,8 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
     }),
     defineComponent({
       name: 'Calculator',
-      description: 'Live calculator frame; children share $vars',
+      description:
+        'Live calculator frame; children share $vars; only live controls, Badge, Progress, ActionButton, Tabs, Stack, Grid',
       props: z.object({
         title: z.string(),
         children: z.array(z.any()),

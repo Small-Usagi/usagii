@@ -4,7 +4,9 @@
  * - Binds Usagii's embedded `--ura-*` SolidJS GenUI components (`Choice`, `Form`, `Table`, `Tabs`,
  *   `Diagram`, `KeyValueCard`, `ArchitectureStack`, `Steps`, `MetricBars`, `StatusCards`,
  *   `SecretInput`, `PagedPrompt`, `StatRow`, `Chart`, `InfoCardGrid`, `MediaCards`, `CodeSnippet`),
- *   live `$variable` controls (`Slider`, `Toggle`, `Segmented`) and the live `Calculator` frame,
+ *   live `$variable` controls (`Slider`, `Segmented`, `Checkbox`, `Input`, `TextArea`, `Stepper`,
+ *   `DatePicker`, `ColorPicker`, legacy `Toggle`), live read-outs (`Badge`, `Progress`) and the live
+ *   `Calculator` frame, which renders only those controls, read-outs, `ActionButton`, `Tabs`, `Stack` and `Grid`,
  *   plus layout wrappers (`Stack`, `Grid`, `Card`) into a single `@openuidev/lang-core` library
  *   via `openui-solid`'s `defineComponent` / `defineLibrary`.
  * - Zero layout chrome (`position: fixed`, custom modal backdrops, resize handles, or raw literals);
@@ -19,7 +21,7 @@ import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp, UiActionRejectionCode } from '@usagii/shared';
 import { createContext, Show, useContext } from 'solid-js';
 import { z } from 'zod';
-import { Badge, Button, SegmentedControl, Switch } from '../../components/primitives';
+import { Badge, Button, SegmentedControl } from '../../components/primitives';
 import { cn } from '../../lib/cn';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
 import { RangeSlider } from '../../primitives/controls/RangeSlider';
@@ -51,6 +53,18 @@ import { GenUiStatusCards } from './GenUiStatusCards';
 import { GenUiSteps } from './GenUiSteps';
 import { GenUiTable } from './GenUiTable';
 import { GenUiTabs } from './GenUiTabs';
+import {
+  OpenUiBadgeComponent,
+  OpenUiCheckboxComponent,
+  OpenUiColorPickerComponent,
+  OpenUiDatePickerComponent,
+  OpenUiInputComponent,
+  OpenUiProgressComponent,
+  OpenUiStepperComponent,
+  OpenUiTextAreaComponent,
+  OpenUiToggleComponent,
+  pruneCalculatorChildren,
+} from './openui-live-controls';
 
 /** Optional host context supplied by `<GenUiBlock />` for interactive block settlement, local patches, and quoting. */
 export interface GenUiOpenUiHostContextValue {
@@ -100,9 +114,7 @@ const FormFieldSchema = z.object({
     'number',
     'stepper',
     'range',
-    'select',
     'segmented',
-    'boolean',
     'checkbox',
     'date',
     'color',
@@ -185,7 +197,7 @@ export const OpenUiChoiceComponent = defineComponent({
 export const OpenUiFormComponent = defineComponent({
   name: 'Form',
   description:
-    'Interactive structured input form supporting text, textarea, number, stepper, range, select, segmented, boolean, checkbox, date, and color fields.',
+    'Interactive structured input form supporting text, textarea, number, stepper, range, segmented, checkbox, date, and color fields.',
   props: z.object({
     title: z.string(),
     fields: z.array(FormFieldSchema),
@@ -854,34 +866,6 @@ export const OpenUiSliderComponent = defineComponent({
   },
 });
 
-export const OpenUiToggleComponent = defineComponent({
-  name: 'Toggle',
-  description: 'Live two-way reactive boolean toggle bound to a $variable.',
-  props: z.object({
-    label: z.string(),
-    checked: reactive(z.boolean()),
-    description: z.string().optional(),
-  }),
-  component: (ctx): JSX.Element => {
-    const fieldName = () => ctx.componentId ?? ctx.statementId ?? ctx.props.label ?? 'toggle';
-    const field = () => ctx.useStateField<boolean>(fieldName(), ctx.props.checked);
-    return (
-      <div class="flex flex-col gap-1">
-        <Switch
-          label={ctx.props.label ?? ''}
-          checked={Boolean(field().value)}
-          onChange={(next) => {
-            field().setValue(next);
-          }}
-        />
-        <Show when={ctx.props.description}>
-          {(desc) => <p class="text-caption text-fg-muted">{desc()}</p>}
-        </Show>
-      </div>
-    );
-  },
-});
-
 export const OpenUiActionButtonComponent = defineComponent({
   name: 'ActionButton',
   description:
@@ -1014,7 +998,7 @@ export const OpenUiSegmentedComponent = defineComponent({
 export const OpenUiCalculatorComponent = defineComponent({
   name: 'Calculator',
   description:
-    'Live calculator frame: titled section with a Live badge whose children (StatRow, Slider, Segmented, Toggle, MetricBars, Grid) share $variables and recompute on every change without an LLM round-trip.',
+    'Live calculator frame: titled section with a Live badge whose children share $variables and recompute on every change without an LLM round-trip. It renders only Input, TextArea, Checkbox, Segmented, Slider, Stepper, DatePicker, ColorPicker, Badge, Progress, ActionButton and Tabs, laid out with Stack or Grid.',
   props: z.object({
     title: z.string(),
     children: z.array(z.any()),
@@ -1034,7 +1018,9 @@ export const OpenUiCalculatorComponent = defineComponent({
           onQuote={host.makeQuoteHandler?.('Calculator', ctx.props.title ?? 'Calculator')}
         >
           <EmbeddedSectionContext value={true}>
-            <div class="flex flex-col gap-4">{ctx.renderNode(ctx.props.children)}</div>
+            <div class="flex flex-col gap-4">
+              {ctx.renderNode(pruneCalculatorChildren(ctx.props.children))}
+            </div>
           </EmbeddedSectionContext>
         </EmbeddedSection>
       </div>
@@ -1065,6 +1051,14 @@ export const usagiiOpenUiLibrary: SolidLibrary = defineLibrary({
     OpenUiCodeSnippetComponent,
     OpenUiSliderComponent,
     OpenUiToggleComponent,
+    OpenUiCheckboxComponent,
+    OpenUiInputComponent,
+    OpenUiTextAreaComponent,
+    OpenUiStepperComponent,
+    OpenUiDatePickerComponent,
+    OpenUiColorPickerComponent,
+    OpenUiBadgeComponent,
+    OpenUiProgressComponent,
     OpenUiSegmentedComponent,
     OpenUiActionButtonComponent,
     OpenUiStackComponent,

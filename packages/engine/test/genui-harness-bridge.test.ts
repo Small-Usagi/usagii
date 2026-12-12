@@ -151,7 +151,7 @@ describe('elicitation mapper: real harness payload shapes -> premade cards', () 
       },
     });
     const fields = formFields(card);
-    expect(fields.map((f) => f.type)).toEqual(['select', 'text']);
+    expect(fields.map((f) => f.type)).toEqual(['segmented', 'text']);
     expect(fields[0]?.label).toBe('Auth');
     expect(fields[0]?.opts).toEqual(['OAuth', 'API key']);
     expect(fields[1]?.label).toBe('Other');
@@ -194,10 +194,10 @@ describe('elicitation mapper: real harness payload shapes -> premade cards', () 
     });
     const fields = formFields(card);
     expect(fields.map((f) => [f.label, f.type])).toEqual([
-      ['Library: Which date library?', 'select'],
+      ['Library: Which date library?', 'segmented'],
       ['Library: Other', 'text'],
-      ['Features: Which features?: Time zones', 'boolean'],
-      ['Features: Which features?: Locales', 'boolean'],
+      ['Features: Which features?: Time zones', 'checkbox'],
+      ['Features: Which features?: Locales', 'checkbox'],
       ['Features: Other', 'text'],
     ]);
     const content = decodeCardAnswer(card, {
@@ -253,7 +253,7 @@ describe('elicitation mapper: real harness payload shapes -> premade cards', () 
     });
     // A required note is not an unconstrained optional companion: it stays a normal field.
     const fields = formFields(card);
-    expect(fields.map((f) => f.type)).toEqual(['select', 'text']);
+    expect(fields.map((f) => f.type)).toEqual(['segmented', 'text']);
     expect(decodeCardAnswer(card, { values: { f0: 'Postgres', f1: '' } })).toEqual({
       db: 'pg',
       'db[note]': '',
@@ -338,10 +338,10 @@ describe('elicitation mapper: real harness payload shapes -> premade cards', () 
     });
     const fields = formFields(card);
     expect(fields.map((f) => [f.type, f.def])).toEqual([
-      ['select', 'node'],
+      ['segmented', 'node'],
       ['text', undefined],
       ['number', 3],
-      ['boolean', true],
+      ['checkbox', true],
     ]);
     expect(decodeCardAnswer(card, { values: { f0: 'bun', f1: '', f2: 4, f3: false } })).toEqual({
       q1: 'bun',

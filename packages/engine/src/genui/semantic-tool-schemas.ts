@@ -60,7 +60,7 @@ export const GENUI_SEMANTIC_TOOLS: readonly SemanticUiTool[] = deepFreeze([
             {
               name: string,
               label: string,
-              type: { type: 'string', enum: ['text', 'number', 'select', 'boolean'] },
+              type: { type: 'string', enum: ['text', 'number', 'segmented', 'checkbox'] },
               def: {},
               opts: array(string),
             },
