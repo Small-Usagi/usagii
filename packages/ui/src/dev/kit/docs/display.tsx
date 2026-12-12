@@ -1,3 +1,4 @@
+import type { JSX } from '@solidjs/web';
 import { createSignal } from 'solid-js';
 import {
   ActionCardGrid,
@@ -170,13 +171,27 @@ export const displayDocs: readonly ComponentDocEntry[] = [
               <Badge tone="elevated">elevated</Badge>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <Badge variant="solid" tone="neutral">neutral</Badge>
-              <Badge variant="solid" tone="accent">accent</Badge>
-              <Badge variant="solid" tone="info">info</Badge>
-              <Badge variant="solid" tone="success">success</Badge>
-              <Badge variant="solid" tone="warning">quota low</Badge>
-              <Badge variant="solid" tone="error">failed</Badge>
-              <Badge variant="solid" tone="elevated">elevated</Badge>
+              <Badge variant="solid" tone="neutral">
+                neutral
+              </Badge>
+              <Badge variant="solid" tone="accent">
+                accent
+              </Badge>
+              <Badge variant="solid" tone="info">
+                info
+              </Badge>
+              <Badge variant="solid" tone="success">
+                success
+              </Badge>
+              <Badge variant="solid" tone="warning">
+                quota low
+              </Badge>
+              <Badge variant="solid" tone="error">
+                failed
+              </Badge>
+              <Badge variant="solid" tone="elevated">
+                elevated
+              </Badge>
             </div>
           </div>
         ),
@@ -195,9 +210,22 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     props: [
       { name: 'ariaLabel', type: 'string', description: 'Accessible region label.' },
       { name: 'title', type: 'JSX.Element', description: 'Card heading.' },
-      { name: 'trailing', type: 'JSX.Element', description: 'Right-aligned header badge or status.' },
-      { name: 'header', type: 'JSX.Element', description: 'Custom header slot (non-idle, non-collapsible).' },
-      { name: 'idle', type: 'boolean', defaultValue: 'false', description: 'Compact single-row idle card.' },
+      {
+        name: 'trailing',
+        type: 'JSX.Element',
+        description: 'Right-aligned header badge or status.',
+      },
+      {
+        name: 'header',
+        type: 'JSX.Element',
+        description: 'Custom header slot (non-idle, non-collapsible).',
+      },
+      {
+        name: 'idle',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Compact single-row idle card.',
+      },
       {
         name: 'collapsible',
         type: 'boolean',
@@ -217,7 +245,11 @@ export const displayDocs: readonly ComponentDocEntry[] = [
         <SectionCard
           ariaLabel="Collapsible section"
           title="Subagents"
-          trailing={<Badge size="xs" tone="accent" showIcon={false}>2 active</Badge>}
+          trailing={
+            <Badge size="xs" tone="accent" showIcon={false}>
+              2 active
+            </Badge>
+          }
           collapsible
           defaultOpen
         >
@@ -249,10 +281,27 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     importStatement: "import { CollapsibleCard } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/inline-block/CollapsibleCard.tsx',
     props: [
-      { name: 'title / subtitle', type: 'JSX.Element', description: 'Header label and optional muted mono subtitle.' },
-      { name: 'variant', type: '"default" | "inline"', defaultValue: '"default"', description: 'Borderless tonal card vs Thought/Tool-Calls inline disclosure.' },
-      { name: 'icon / statusBadge / actions', type: 'JSX.Element', description: 'Optional leading icon, right-side badge, and action controls.' },
-      { name: 'open / defaultOpen / lazy', type: 'boolean', description: 'Controlled or initial open state, plus lazy body mounting.' },
+      {
+        name: 'title / subtitle',
+        type: 'JSX.Element',
+        description: 'Header label and optional muted mono subtitle.',
+      },
+      {
+        name: 'variant',
+        type: '"default" | "inline"',
+        defaultValue: '"default"',
+        description: 'Borderless tonal card vs Thought/Tool-Calls inline disclosure.',
+      },
+      {
+        name: 'icon / statusBadge / actions',
+        type: 'JSX.Element',
+        description: 'Optional leading icon, right-side badge, and action controls.',
+      },
+      {
+        name: 'open / defaultOpen / lazy',
+        type: 'boolean',
+        description: 'Controlled or initial open state, plus lazy body mounting.',
+      },
     ],
     playground: () => {
       const [variant, setVariant] = createSignal<'default' | 'inline'>('inline');
@@ -270,7 +319,8 @@ export const displayDocs: readonly ComponentDocEntry[] = [
             defaultOpen
           >
             <p class="m-0 text-caption text-fg-secondary leading-relaxed">
-              Shared disclosure primitive powering ChecklistBlock, SubagentCard, and inline collapsible blocks across the workspace.
+              Shared disclosure primitive powering ChecklistBlock, SubagentCard, and inline
+              collapsible blocks across the workspace.
             </p>
           </CollapsibleCard>
           <SegmentedControl
@@ -298,9 +348,17 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/controls/ChoiceCardGrid.tsx',
     props: [
       { name: 'ariaLabel', type: 'string', description: 'Accessible radiogroup label.' },
-      { name: 'items', type: 'readonly ChoiceCardItem[]', description: '{ id, label, description?, badges?, media?, disabled? }.' },
+      {
+        name: 'items',
+        type: 'readonly ChoiceCardItem[]',
+        description: '{ id, label, description?, badges?, media?, disabled? }.',
+      },
       { name: 'value', type: 'string | null', description: 'Controlled selected card ID.' },
-      { name: 'busyId', type: 'string | null', description: 'Shows spinner on the card while applying.' },
+      {
+        name: 'busyId',
+        type: 'string | null',
+        description: 'Shows spinner on the card while applying.',
+      },
       { name: 'onChange', type: '(id: string) => void', description: 'Called on card selection.' },
     ],
     playground: () => {
@@ -339,10 +397,27 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/controls/ActionCardGrid.tsx',
     props: [
       { name: 'ariaLabel', type: 'string', description: 'Accessible grid label.' },
-      { name: 'items', type: 'readonly ActionCardItem[]', description: '{ id, label, description?, chips?, leading?, trailing?, footer? }.' },
-      { name: 'leadingAction', type: 'ActionCardLeadingAction', description: 'Optional dashed add-card at index 0.' },
-      { name: 'density', type: '"default" | "tall"', defaultValue: '"default"', description: '72px default or 120px tall rows.' },
-      { name: 'onOpen', type: '(id: string) => void', description: 'Called when a card is activated.' },
+      {
+        name: 'items',
+        type: 'readonly ActionCardItem[]',
+        description: '{ id, label, description?, chips?, leading?, trailing?, footer? }.',
+      },
+      {
+        name: 'leadingAction',
+        type: 'ActionCardLeadingAction',
+        description: 'Optional dashed add-card at index 0.',
+      },
+      {
+        name: 'density',
+        type: '"default" | "tall"',
+        defaultValue: '"default"',
+        description: '72px default or 120px tall rows.',
+      },
+      {
+        name: 'onOpen',
+        type: '(id: string) => void',
+        description: 'Called when a card is activated.',
+      },
     ],
     playground: () => (
       <ActionCardGrid
@@ -381,8 +456,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     importStatement: "import { InfoCardGrid } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/InfoCardGrid.tsx',
     props: [
-      { name: 'items', type: 'readonly InfoCardItem[]', description: '{ title, subtitle?, metric?, metricContext?, tone?, icon? }.' },
-      { name: 'chips', type: 'readonly string[]', description: 'Optional summary chips above the grid.' },
+      {
+        name: 'items',
+        type: 'readonly InfoCardItem[]',
+        description: '{ title, subtitle?, metric?, metricContext?, tone?, icon? }.',
+      },
+      {
+        name: 'chips',
+        type: 'readonly string[]',
+        description: 'Optional summary chips above the grid.',
+      },
     ],
     playground: () => (
       <InfoCardGrid
@@ -423,21 +506,116 @@ export const displayDocs: readonly ComponentDocEntry[] = [
       "import { UsageMeter, UsageMeterBar, UsageMeterSparkbar } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/UsageMeter.tsx',
     props: [
-      { name: 'billing', type: '"quota" | "credit" | "unbounded"', defaultValue: '"quota"', description: 'Meter display model.' },
-      { name: 'shortPctLeft / weeklyPctLeft', type: 'number | null', description: 'Remaining quota percentages (0–100).' },
-      { name: 'size', type: '"sm" | "md" | "lg"', defaultValue: '"md"', description: 'Ring diameter: 26px / 36px / 44px.' },
+      {
+        name: 'billing',
+        type: '"quota" | "credit" | "unbounded"',
+        defaultValue: '"quota"',
+        description: 'Meter display model. "unbounded" draws a dashed overflow ring with no cap.',
+      },
+      {
+        name: 'shortPctLeft / weeklyPctLeft',
+        type: 'number | null',
+        description: 'Remaining quota percentages (0–100).',
+      },
+      {
+        name: 'monthlyPctLeft',
+        type: 'number | null',
+        description: 'Quota only: adds an outer monthly ring.',
+      },
+      {
+        name: 'creditPctLeft',
+        type: 'number',
+        description: 'Credit only: remaining prepaid credit (0–100).',
+      },
+      {
+        name: 'overflowEnabled',
+        type: 'boolean',
+        description: 'Shows the dashed pay-as-you-go ring once the cap is reached.',
+      },
+      {
+        name: 'size',
+        type: '"sm" | "md" | "lg"',
+        defaultValue: '"md"',
+        description: 'Ring diameter: 26px / 36px / 44px.',
+      },
+      {
+        name: 'UsageMeterBar · pctLeft',
+        type: 'number',
+        description: 'Linear bar with the 50% and 20% threshold ticks.',
+      },
+      {
+        name: 'UsageMeterSparkbar · values',
+        type: 'readonly number[]',
+        description: 'Tiny daily-usage bars, e.g. the last 7 days.',
+      },
     ],
-    playground: () => (
-      <div class="flex flex-col gap-4">
-        <div class="flex flex-wrap items-center gap-4">
-          <UsageMeter billing="quota" shortPctLeft={82} weeklyPctLeft={64} size="md" />
-          <UsageMeter billing="quota" shortPctLeft={34} weeklyPctLeft={48} size="md" />
-          <UsageMeter billing="quota" shortPctLeft={12} weeklyPctLeft={18} size="md" />
+    playground: () => {
+      const caption = (text: string) => <span class="text-caption text-fg-muted">{text}</span>;
+      const meter = (label: string, el: JSX.Element) => (
+        <div class="flex flex-col items-center gap-1.5">
+          {el}
+          {caption(label)}
         </div>
-        <UsageMeterBar pctLeft={76} />
-        <UsageMeterSparkbar values={[24, 38, 62, 48, 84, 71, 56]} tone="info" />
-      </div>
-    ),
+      );
+      return (
+        <div class="flex flex-col gap-5">
+          <div class="flex flex-col gap-2">
+            {caption('Quota (5-hour and weekly rings)')}
+            <div class="flex flex-wrap items-end gap-6">
+              {meter(
+                '82% / 64%',
+                <UsageMeter billing="quota" shortPctLeft={82} weeklyPctLeft={64} />,
+              )}
+              {meter(
+                '34% / 48%',
+                <UsageMeter billing="quota" shortPctLeft={34} weeklyPctLeft={48} />,
+              )}
+              {meter(
+                '12% / 18%',
+                <UsageMeter billing="quota" shortPctLeft={12} weeklyPctLeft={18} />,
+              )}
+              {meter(
+                '+ monthly',
+                <UsageMeter
+                  billing="quota"
+                  shortPctLeft={70}
+                  weeklyPctLeft={55}
+                  monthlyPctLeft={40}
+                />,
+              )}
+              {meter(
+                'cap hit, overflow on',
+                <UsageMeter billing="quota" shortPctLeft={0} weeklyPctLeft={0} overflowEnabled />,
+              )}
+            </div>
+          </div>
+          <div class="flex flex-col gap-2">
+            {caption('Credit and unbounded')}
+            <div class="flex flex-wrap items-end gap-6">
+              {meter('credit 72%', <UsageMeter billing="credit" creditPctLeft={72} />)}
+              {meter('credit 9%', <UsageMeter billing="credit" creditPctLeft={9} />)}
+              {meter('unbounded', <UsageMeter billing="unbounded" />)}
+            </div>
+          </div>
+          <div class="flex flex-col gap-2">
+            {caption('Sizes: sm / md / lg')}
+            <div class="flex flex-wrap items-end gap-6">
+              <UsageMeter billing="quota" shortPctLeft={60} weeklyPctLeft={45} size="sm" />
+              <UsageMeter billing="quota" shortPctLeft={60} weeklyPctLeft={45} size="md" />
+              <UsageMeter billing="quota" shortPctLeft={60} weeklyPctLeft={45} size="lg" />
+            </div>
+          </div>
+          <div class="flex flex-col gap-2">
+            {caption('UsageMeterBar: 76% left')}
+            <UsageMeterBar pctLeft={76} />
+          </div>
+          <div class="flex flex-col gap-2">
+            {caption('UsageMeterSparkbar: usage over the last 7 days')}
+            <UsageMeterSparkbar values={[24, 38, 62, 48, 84, 71, 56]} tone="info" />
+          </div>
+        </div>
+      );
+    },
   },
   {
     id: 'progress-bar',
@@ -449,7 +627,12 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/display/ProgressBar.tsx',
     props: [
       { name: 'value', type: 'number', description: 'Progress percentage clamped to 0–100.' },
-      { name: 'tone', type: '"neutral"|"accent"|"info"|"success"|"warning"|"error"', defaultValue: '"info"', description: 'Semantic bar fill.' },
+      {
+        name: 'tone',
+        type: '"neutral"|"accent"|"info"|"success"|"warning"|"error"',
+        defaultValue: '"info"',
+        description: 'Semantic bar fill.',
+      },
       { name: 'ariaLabel', type: 'string', description: 'Accessible progressbar label.' },
     ],
     playground: () => {
@@ -494,9 +677,23 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/display/DataTable.tsx',
     props: [
       { name: 'columns', type: 'readonly string[]', description: 'Header column titles.' },
-      { name: 'rows', type: 'readonly (readonly string[])[]', description: 'Cell rows (supports :badge[text|tone]).' },
-      { name: 'sortable', type: 'boolean', defaultValue: 'false', description: 'Enables column sort cycling.' },
-      { name: 'emptyMessage', type: 'string', defaultValue: '"No rows"', description: 'Fallback text when rows are empty.' },
+      {
+        name: 'rows',
+        type: 'readonly (readonly string[])[]',
+        description: 'Cell rows (supports :badge[text|tone]).',
+      },
+      {
+        name: 'sortable',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Enables column sort cycling.',
+      },
+      {
+        name: 'emptyMessage',
+        type: 'string',
+        defaultValue: '"No rows"',
+        description: 'Fallback text when rows are empty.',
+      },
     ],
     playground: () => (
       <DataTable
@@ -521,10 +718,28 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     importStatement: "import { CommitGraph } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/CommitGraph.tsx',
     props: [
-      { name: 'items', type: 'readonly CommitGraphItem[]', description: 'Commit nodes with optional parents, refs, and diff stats.' },
-      { name: 'variant', type: '"default" | "inline"', defaultValue: '"default"', description: 'Standard panel or borderless inline chat card.' },
-      { name: 'compact', type: 'boolean', defaultValue: 'false', description: 'Omits author column and caps ref pills for narrow cards.' },
-      { name: 'onSelectCommit', type: '(id: string) => void', description: 'Makes commit rows interactive buttons.' },
+      {
+        name: 'items',
+        type: 'readonly CommitGraphItem[]',
+        description: 'Commit nodes with optional parents, refs, and diff stats.',
+      },
+      {
+        name: 'variant',
+        type: '"default" | "inline"',
+        defaultValue: '"default"',
+        description: 'Standard panel or borderless inline chat card.',
+      },
+      {
+        name: 'compact',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Omits author column and caps ref pills for narrow cards.',
+      },
+      {
+        name: 'onSelectCommit',
+        type: '(id: string) => void',
+        description: 'Makes commit rows interactive buttons.',
+      },
     ],
     playground: () => (
       <CommitGraph
@@ -583,10 +798,23 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/display/EmptyState.tsx',
     props: [
       { name: 'description', type: 'string', description: 'Required explanatory copy.' },
-      { name: 'icon', type: 'JSX.Element', description: 'Optional Hugeicons glyph inside the 40×40px well.' },
+      {
+        name: 'icon',
+        type: 'JSX.Element',
+        description: 'Optional Hugeicons glyph inside the 40×40px well.',
+      },
       { name: 'title', type: 'string', description: 'Optional heading above description.' },
-      { name: 'action', type: 'JSX.Element', description: 'Optional primary or secondary CTA button.' },
-      { name: 'compact', type: 'boolean', defaultValue: 'false', description: 'Reduces vertical padding for inline cards.' },
+      {
+        name: 'action',
+        type: 'JSX.Element',
+        description: 'Optional primary or secondary CTA button.',
+      },
+      {
+        name: 'compact',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Reduces vertical padding for inline cards.',
+      },
     ],
     playground: () => {
       const [compact, setCompact] = createSignal(false);
@@ -620,7 +848,12 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     importStatement: "import { MiddleTruncate } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/MiddleTruncate.tsx',
     props: [
-      { name: 'text', type: 'string', description: 'Full string dynamically truncated in the middle when wider than its container.' },
+      {
+        name: 'text',
+        type: 'string',
+        description:
+          'Full string dynamically truncated in the middle when wider than its container.',
+      },
       { name: 'class', type: 'string', description: 'Optional typography or color classes.' },
     ],
     playground: () => {
@@ -658,9 +891,23 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     importStatement: "import { ThemeSwatchPreview } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/ThemeSwatchPreview.tsx',
     props: [
-      { name: 'palette', type: 'SwatchPalette | null', description: 'Structural palette ({ shell, canvas, surface, border, fg, fgMuted, accent, accentFg }).' },
-      { name: 'size', type: '"icon" | "compact" | "card" | "hero"', defaultValue: '"card"', description: 'Preview size tier.' },
-      { name: 'label / tag', type: 'string', description: 'Accessible label and optional mono corner tag.' },
+      {
+        name: 'palette',
+        type: 'SwatchPalette | null',
+        description:
+          'Structural palette ({ shell, canvas, surface, border, fg, fgMuted, accent, accentFg }).',
+      },
+      {
+        name: 'size',
+        type: '"icon" | "compact" | "card" | "hero"',
+        defaultValue: '"card"',
+        description: 'Preview size tier.',
+      },
+      {
+        name: 'label / tag',
+        type: 'string',
+        description: 'Accessible label and optional mono corner tag.',
+      },
     ],
     playground: () => (
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
