@@ -5,7 +5,7 @@ import { createSignal, Show } from 'solid-js';
 import { Badge } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
-import { UnstyledButton } from '../../primitives/controls';
+import { InlineAlert, UnstyledButton } from '../../primitives/controls';
 import { Lock } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { GenUiResponseBar } from './GenUiResponseBar';
@@ -24,7 +24,15 @@ export interface GenUiSecretInputProps {
   /** Receives only the private-pipe reference or `{ dismissed: true }`. */
   readonly onSubmit: (value: Record<string, unknown>) => Promise<void>;
   readonly onQuote?: (anchorEl: HTMLButtonElement) => void;
+  /**
+   * Opens secret entry and resolves to a one-shot reference, or `null` on cancel. Defaults to the
+   * native `genui_secret_prompt`; only a host without Tauri (the component kit) passes a stand-in.
+   */
+  readonly requestSecret?: () => Promise<string | null>;
 }
+
+const nativeSecretPrompt = (): Promise<string | null> =>
+  invoke<string | null>('genui_secret_prompt');
 
 /**
  * Opens native credential entry and submits only its one-shot reference.
@@ -61,7 +69,7 @@ export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
     setLocalError(undefined);
     setPrompting(true);
     const note = pendingNote?.trim();
-    void invoke<string | null>('genui_secret_prompt')
+    void (props.requestSecret ?? nativeSecretPrompt)()
       .then(async (inputRef) => {
         if (!inputRef) return;
         await props.onSubmit({
@@ -95,7 +103,10 @@ export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
       }
       subtitle={props.description}
       badge={
-        <Badge tone={isDismissed() ? 'neutral' : isSubmitted() ? 'success' : 'warning'}>
+        <Badge
+          tone={isDismissed() ? 'neutral' : isSubmitted() ? 'success' : 'accent'}
+          showIcon={false}
+        >
           {isDismissed()
             ? 'Dismissed'
             : isSubmitted()
@@ -143,7 +154,7 @@ export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
               <span class="ura-masked-field-hint">Secure prompt</span>
             </UnstyledButton>
 
-            <Show when={errorMessage()}>{(message) => <p role="alert">{message()}</p>}</Show>
+            <Show when={errorMessage()}>{(message) => <InlineAlert message={message()} />}</Show>
           </div>
         </Show>
 

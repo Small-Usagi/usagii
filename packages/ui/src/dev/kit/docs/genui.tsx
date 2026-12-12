@@ -1,4 +1,5 @@
 import { createSignal } from 'solid-js';
+import { Dialog, Input } from '../../../components/primitives';
 import {
   GenUiArchitectureStack,
   GenUiChart,
@@ -373,9 +374,31 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         type: 'GenUiBlockStatus / fn',
         description: 'Submission lifecycle and callback.',
       },
+      {
+        name: 'requestSecret',
+        type: '() => Promise<string | null>',
+        description:
+          'Opens secret entry and returns a one-shot reference. Defaults to the native prompt; the kit passes a stand-in.',
+      },
     ],
     playground: () => {
       const [submitted, setSubmitted] = createSignal<unknown>(undefined);
+      // Kit-only stand-in for the app's native masked prompt: the typed value is thrown away and
+      // only a fake one-shot reference comes back, as the real prompt does.
+      const [promptOpen, setPromptOpen] = createSignal(false);
+      const [draft, setDraft] = createSignal('');
+      let settlePrompt: ((ref: string | null) => void) | undefined;
+      const closePrompt = (ref: string | null): void => {
+        setDraft('');
+        setPromptOpen(false);
+        settlePrompt?.(ref);
+        settlePrompt = undefined;
+      };
+      const requestSecret = (): Promise<string | null> =>
+        new Promise((resolve) => {
+          settlePrompt = resolve;
+          setPromptOpen(true);
+        });
       return (
         <div class="flex flex-col gap-3">
           <GenUiSecretInput
@@ -386,11 +409,42 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
             status={submitted() ? 'submitted' : 'ready'}
             submittedValue={submitted()}
             turnActive={false}
+            requestSecret={requestSecret}
             onSubmit={async (val) => {
               setSubmitted(val);
               toast.success('Secret submitted (redacted)');
             }}
           />
+          <Dialog
+            open={promptOpen()}
+            title="Usagii — Provide secret for this chat interaction"
+            description="Kit stand-in for the app's native prompt. What you type here is discarded."
+            onClose={() => closePrompt(null)}
+            actions={
+              <>
+                <Button size="xs" variant="secondary" onClick={() => closePrompt(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  size="xs"
+                  variant="primary"
+                  disabled={draft().trim().length === 0}
+                  onClick={() => closePrompt('genui:0000000000000000kitdemo000000000')}
+                >
+                  OK
+                </Button>
+              </>
+            }
+          >
+            <Input
+              label="Secret"
+              type="password"
+              autocomplete="off"
+              placeholder="sk_test_…"
+              value={draft()}
+              onInput={setDraft}
+            />
+          </Dialog>
           {submitted() !== undefined && (
             <div>
               <Button size="xs" variant="secondary" onClick={() => setSubmitted(undefined)}>
