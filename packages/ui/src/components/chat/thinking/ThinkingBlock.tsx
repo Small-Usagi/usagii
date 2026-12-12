@@ -23,11 +23,7 @@ import {
   Terminal,
   Wrench,
 } from '../../../primitives/icon';
-import {
-  Collapse,
-  OrbitalIconSpinner,
-  StreamingText,
-} from '../../../primitives/motion';
+import { Collapse, OrbitalIconSpinner, StreamingText } from '../../../primitives/motion';
 import { Button } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
@@ -237,7 +233,10 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
             onClick={() => setOverride(!expanded())}
           >
             <OrbitalIconSpinner active={thoughtActive()}>
-              <BrainIcon class="ura-thinking-icon stroke-icon size-3.5 shrink-0" aria-hidden="true" />
+              <BrainIcon
+                class="ura-thinking-icon stroke-icon size-3.5 shrink-0"
+                aria-hidden="true"
+              />
             </OrbitalIconSpinner>
             <span class="ura-thinking-label" data-text={labelText()}>
               {labelText()}
@@ -652,57 +651,57 @@ function BorderlessToolRow(props: {
   const [allChips, setAllChips] = createSignal(false);
   const chips = createMemo(() => visibleThinkingChips(props.step.chips, allChips()));
   const isSingleFileRead = () =>
-    props.step.kind === 'read' &&
-    props.step.count === 1 &&
-    Boolean(props.step.chips[0]?.label);
+    props.step.kind === 'read' && props.step.count === 1 && Boolean(props.step.chips[0]?.label);
   const showChips = () => chips().chips.length > 0 && !isSingleFileRead();
 
-  const titleParts = createMemo((): {
-    verb: string;
-    target?: string;
-    filePath?: string;
-  } => {
-    const item = props.step;
-    const active = item.state === 'current';
-    if (item.kind === 'read') {
-      if (item.count === 1 && item.chips[0]?.label) {
+  const titleParts = createMemo(
+    (): {
+      verb: string;
+      target?: string;
+      filePath?: string;
+    } => {
+      const item = props.step;
+      const active = item.state === 'current';
+      if (item.kind === 'read') {
+        if (item.count === 1 && item.chips[0]?.label) {
+          return {
+            verb: active ? 'Reading' : 'Read',
+            target: item.chips[0].label,
+            filePath: item.filePath ?? item.chips[0].detail,
+          };
+        }
+        if (item.count !== undefined) {
+          return {
+            verb: active ? 'Reading' : 'Read',
+            target: `${item.count} files`,
+          };
+        }
+        return { verb: active ? 'Reading' : 'Read', target: item.text };
+      }
+      if (item.kind === 'edit') {
         return {
-          verb: active ? 'Reading' : 'Read',
-          target: item.chips[0].label,
-          filePath: item.filePath ?? item.chips[0].detail,
+          verb: active ? 'Editing' : 'Edited',
+          target: item.value ?? item.text,
+          filePath: item.filePath,
         };
       }
-      if (item.count !== undefined) {
+      if (item.kind === 'search') {
         return {
-          verb: active ? 'Reading' : 'Read',
-          target: `${item.count} files`,
+          verb: active ? 'Searching' : 'Searched',
+          target: item.value ?? item.text,
         };
       }
-      return { verb: active ? 'Reading' : 'Read', target: item.text };
-    }
-    if (item.kind === 'edit') {
-      return {
-        verb: active ? 'Editing' : 'Edited',
-        target: item.value ?? item.text,
-        filePath: item.filePath,
-      };
-    }
-    if (item.kind === 'search') {
-      return {
-        verb: active ? 'Searching' : 'Searched',
-        target: item.value ?? item.text,
-      };
-    }
-    if (item.kind === 'execute') {
-      const raw = item.description || item.value || item.text || '';
-      const cleaned = raw.replace(/^Run\s+/i, '');
-      return {
-        verb: active ? 'Running' : 'Ran',
-        target: cleaned || undefined,
-      };
-    }
-    return { verb: item.text ?? item.kind };
-  });
+      if (item.kind === 'execute') {
+        const raw = item.description || item.value || item.text || '';
+        const cleaned = raw.replace(/^Run\s+/i, '');
+        return {
+          verb: active ? 'Running' : 'Ran',
+          target: cleaned || undefined,
+        };
+      }
+      return { verb: item.text ?? item.kind };
+    },
+  );
 
   const heading = () => {
     const p = titleParts();
@@ -724,9 +723,7 @@ function BorderlessToolRow(props: {
         Boolean(props.step.description) ||
         props.step.exitCode !== undefined)) ||
     showChips() ||
-    (props.step.kind === 'search' &&
-      props.step.text !== heading() &&
-      Boolean(props.step.text));
+    (props.step.kind === 'search' && props.step.text !== heading() && Boolean(props.step.text));
 
   const openFileTarget = (path: string, event: MouseEvent | KeyboardEvent) => {
     event.stopPropagation();
@@ -767,6 +764,8 @@ function BorderlessToolRow(props: {
                             </span>
                           }
                         >
+                          {/* biome-ignore lint/a11y/useFocusableInteractive: Solid 2.0 uses lowercase tabindex */}
+                          {/* biome-ignore lint/a11y/useSemanticElements: opens the file in the app's viewer, not a URL, so there is no href */}
                           <span
                             role="link"
                             tabindex={0}
@@ -918,6 +917,7 @@ function BorderlessToolRow(props: {
               <div class="ura-thinking-chips">
                 <For each={chips().chips}>
                   {(chip) => (
+                    // biome-ignore lint/a11y/noStaticElementInteractions: the chip takes role="link" and tabindex whenever it opens a file
                     <span
                       class={
                         props.step.kind !== 'search' && props.onOpenFile
@@ -976,6 +976,7 @@ function BorderlessToolRow(props: {
           <div class="ura-thinking-chips">
             <For each={chips().chips}>
               {(chip) => (
+                // biome-ignore lint/a11y/noStaticElementInteractions: the chip takes role="link" and tabindex whenever it opens a file
                 <span
                   class={
                     props.step.kind !== 'search' && props.onOpenFile

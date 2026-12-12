@@ -387,9 +387,12 @@ describe('EnginePipeServer appearance service routing (R6, R14, R15, R16, R18)',
       expect(imported.sourcePath).toBe(primaryEntry.themePath);
       expect(imported.slotKind).toBe('dark');
       expect(Object.keys(imported.tokens).sort()).toEqual([...COLOR_TOKEN_VARS].sort());
-      for (const safetyVar of LOCKED_SAFETY_TOKENS) {
-        expect(imported.tokens[safetyVar]).toBe(BUILTIN_THEMES['usagii-dark'][safetyVar]);
-      }
+      // Safety tokens follow the imported theme but are clamped to WCAG AA, so no failing pair touches one.
+      expect(
+        imported.failingAaPairs.filter(
+          (pair) => LOCKED_SAFETY_TOKENS.has(pair.fgVar) || LOCKED_SAFETY_TOKENS.has(pair.bgVar),
+        ),
+      ).toEqual([]);
       expect(imported.failingAaPairs.length).toBeGreaterThan(0);
       expect(imported.tokenColors).toHaveLength(1);
       expect(imported.tokenColors[0]?.settings.foreground).toBe('#C586C0');
@@ -412,11 +415,13 @@ describe('EnginePipeServer appearance service routing (R6, R14, R15, R16, R18)',
       expect(updatedMsg.payload.settings).toEqual(updatedSettings);
       expect(updatedMsg.payload.themes).toHaveLength(1);
 
-      // Re-importing with differently ordered keys and an ignored warning override keeps the same normalized digest.
+      // Re-importing the same colors with differently ordered keys keeps the same normalized digest.
+      // (Warning, error and focus colors now recolour the safety tokens, so they count toward it.)
       currentParsed = createSyntheticDarkParsedTheme({
         colors: {
-          focusBorder: '#abcdef',
-          'editorWarning.foreground': '#fedcba',
+          focusBorder: '#778899',
+          'editorError.foreground': '#445566',
+          'editorWarning.foreground': '#112233',
           'sideBar.background': '#252526',
           'editor.foreground': '#1e1e1e',
           'editor.background': '#1e1e1e',
@@ -636,11 +641,11 @@ describe('EnginePipeServer appearance service routing (R6, R14, R15, R16, R18)',
       expect(importedMsg.payload.theme.sourceApp).toBe('file');
       expect(importedMsg.payload.theme.sourcePath).toBe(directPath);
       expect(importedMsg.payload.theme.slotKind).toBe('light');
-      for (const safetyVar of LOCKED_SAFETY_TOKENS) {
-        expect(importedMsg.payload.theme.tokens[safetyVar]).toBe(
-          BUILTIN_THEMES['usagii-warm-light'][safetyVar],
-        );
-      }
+      expect(
+        importedMsg.payload.theme.failingAaPairs.filter(
+          (pair) => LOCKED_SAFETY_TOKENS.has(pair.fgVar) || LOCKED_SAFETY_TOKENS.has(pair.bgVar),
+        ),
+      ).toEqual([]);
       expect(parseCalls).toHaveLength(1);
       expect(parseCalls[0]?.entryPath).toBe(directPath);
       expect(parseCalls[0]?.options?.allowedRootDir).toBe('C:\\synthetic-files\\custom');

@@ -1357,7 +1357,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         <GenUiTabs
           onQuote={quote}
           blockState={tabState()}
-          onLocalPatch={(patch) => setTabState((prev) => ({ ...prev, ...patch }))}
+          onLocalPatch={(patches) =>
+            setTabState((prev) => {
+              const next = { ...prev };
+              for (const p of patches) {
+                const key = p.path.replace(/^\/state\//, '');
+                if ('value' in p) next[key] = p.value;
+              }
+              return next;
+            })
+          }
           items={[
             { label: 'Overview', body: 'GenUiTabs persists active tab index via blockState.' },
             { label: 'Usage', body: 'Shared across agent comparison cards and inline docs.' },

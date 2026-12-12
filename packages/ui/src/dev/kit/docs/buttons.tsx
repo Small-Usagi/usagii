@@ -161,11 +161,35 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/controls/IconButton.tsx',
     props: [
       { name: 'ariaLabel', type: 'string', description: 'Required accessible label.' },
-      { name: 'icon', type: 'JSX.Element', description: 'Hugeicons glyph (auto-centered via optical centroid).' },
-      { name: 'variant', type: '"primary" | "secondary" | "ghost" | "destructive"', defaultValue: '"ghost"', description: 'Visual emphasis.' },
-      { name: 'size', type: '"xs" | "sm" | "md" | "lg"', defaultValue: '"md"', description: 'Square dimensions: 24 / 28 / 32 / 38px.' },
-      { name: 'radius', type: '"pill" | "row"', defaultValue: '"pill"', description: 'Circular pill vs 8px squircle.' },
-      { name: 'active', type: 'boolean', defaultValue: 'false', description: 'Sets aria-pressed toggle state.' },
+      {
+        name: 'icon',
+        type: 'JSX.Element',
+        description: 'Hugeicons glyph (auto-centered via optical centroid).',
+      },
+      {
+        name: 'variant',
+        type: '"primary" | "secondary" | "ghost" | "destructive"',
+        defaultValue: '"ghost"',
+        description: 'Visual emphasis.',
+      },
+      {
+        name: 'size',
+        type: '"xs" | "sm" | "md" | "lg"',
+        defaultValue: '"md"',
+        description: 'Square dimensions: 24 / 28 / 32 / 38px.',
+      },
+      {
+        name: 'radius',
+        type: '"pill" | "row"',
+        defaultValue: '"pill"',
+        description: 'Circular pill vs 8px squircle.',
+      },
+      {
+        name: 'active',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Sets aria-pressed toggle state.',
+      },
     ],
     playground: () => {
       const [size, setSize] = createSignal<ButtonSize>('md');
@@ -173,10 +197,34 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
       return (
         <div class="flex flex-col gap-4">
           <div class="flex flex-wrap items-center justify-center gap-3 rounded-control border border-solid border-border-subtle bg-bg-canvas p-5">
-            <IconButton ariaLabel="Ghost star" icon={<Star />} variant="ghost" size={size()} radius={radius()} />
-            <IconButton ariaLabel="Secondary star" icon={<Star />} variant="secondary" size={size()} radius={radius()} />
-            <IconButton ariaLabel="Primary star" icon={<Star />} variant="primary" size={size()} radius={radius()} />
-            <IconButton ariaLabel="Destructive trash" icon={<Trash2 />} variant="destructive" size={size()} radius={radius()} />
+            <IconButton
+              ariaLabel="Ghost star"
+              icon={<Star />}
+              variant="ghost"
+              size={size()}
+              radius={radius()}
+            />
+            <IconButton
+              ariaLabel="Secondary star"
+              icon={<Star />}
+              variant="secondary"
+              size={size()}
+              radius={radius()}
+            />
+            <IconButton
+              ariaLabel="Primary star"
+              icon={<Star />}
+              variant="primary"
+              size={size()}
+              radius={radius()}
+            />
+            <IconButton
+              ariaLabel="Destructive trash"
+              icon={<Trash2 />}
+              variant="destructive"
+              size={size()}
+              radius={radius()}
+            />
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <SegmentedControl
@@ -218,10 +266,28 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     props: [
       { name: 'ariaLabel', type: 'string', description: 'Required accessible label.' },
       { name: 'icon', type: '() => JSX.Element', description: 'Hugeicons glyph factory.' },
-      { name: 'variant', type: '"rail" | "nav" | "toolbar"', description: 'Chrome surface role (toolbar defaults to sm 28px; rail/nav to md 32px).' },
-      { name: 'pressed', type: 'boolean', defaultValue: 'false', description: 'Sets aria-pressed selected state.' },
-      { name: 'quietPressed', type: 'boolean', defaultValue: 'false', description: 'Keeps aria-pressed without persistent background fill.' },
-      { name: 'shortcut', type: 'string', description: 'Optional keyboard shortcut hint shown in tooltip.' },
+      {
+        name: 'variant',
+        type: '"rail" | "nav" | "toolbar"',
+        description: 'Chrome surface role (toolbar defaults to sm 28px; rail/nav to md 32px).',
+      },
+      {
+        name: 'pressed',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Sets aria-pressed selected state.',
+      },
+      {
+        name: 'quietPressed',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Keeps aria-pressed without persistent background fill.',
+      },
+      {
+        name: 'shortcut',
+        type: 'string',
+        description: 'Optional keyboard shortcut hint shown in tooltip.',
+      },
     ],
     playground: () => {
       const [pressed, setPressed] = createSignal(true);

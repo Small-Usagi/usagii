@@ -5,6 +5,7 @@ import { ThinkingBlock } from '../src/components/chat/thinking/ThinkingBlock';
 import { ReasoningPillBlock } from '../src/features/chat/ChatInlineBlocks';
 import type { HydratedActivity } from '../src/lib/chat-session';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+import { visibleText } from './fixtures/visible-text';
 
 afterEach(cleanup);
 
@@ -142,10 +143,11 @@ test('separates thinking disclosure from harmonized tool calls card', () => {
 
   fireEvent.click(toolsHdr);
   expect(toolsHdr.getAttribute('aria-expanded')).toBe('true');
-  expect(view.getByText('Edited app.ts')).toBeTruthy();
+  expect(visibleText(view.container)).toContain('Edited app.ts');
   expect(view.container.querySelectorAll('.ura-tool-dur-label').length).toBe(2);
   expect(view.container.querySelectorAll('.ura-tool-dur-fill').length).toBe(0);
-  expect(view.container.querySelector('.ura-tool-row-prefix')?.textContent).toBe('Read:');
+  // 944d239: read rows title the file directly, with no "Read:" prefix chip.
+  expect(view.container.querySelector('.ura-tool-row-prefix')).toBeNull();
 });
 
 test('renders turn-scoped pending approvals inline inside the tool calls card', () => {
@@ -751,7 +753,7 @@ test('grouped read tools render one full-output block per outputRef, toggled ind
   expect(buttons).toHaveLength(2);
   expect(buttons[0]?.textContent).toContain('· 1 KB');
   expect(buttons[1]?.textContent).toContain('· 2 KB');
-  expect(view.container.textContent).toContain('Read 2 files');
+  expect(visibleText(view.container)).toContain('Read 2 files');
   expect(view.queryByText('FULL OUTPUT A')).toBeNull();
   expect(view.queryByText('FULL OUTPUT B')).toBeNull();
   expect(seenDigests).toEqual([]);

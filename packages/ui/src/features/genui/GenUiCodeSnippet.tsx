@@ -68,16 +68,20 @@ export function GenUiCodeSnippet(props: GenUiCodeSnippetProps): JSX.Element {
         props.filename ? (
           <span class="ura-genui-snippet-head">
             <FileTypeIcon path={props.filename} class="ura-genui-snippet-icon" />
-            <MiddleTruncate text={props.filename} class="ura-genui-snippet-file" />
+            <span class="ura-genui-snippet-file">
+              <MiddleTruncate text={props.filename} />
+            </span>
           </span>
         ) : undefined
       }
       badge={
         <Show when={!props.filename && props.language}>
           {(lang) => (
-            <Badge tone="neutral" size="sm" class="ura-genui-snippet-lang">
-              {lang()}
-            </Badge>
+            <span class="ura-genui-snippet-lang">
+              <Badge tone="neutral" size="sm">
+                {lang()}
+              </Badge>
+            </span>
           )}
         </Show>
       }

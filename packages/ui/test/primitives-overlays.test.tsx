@@ -601,7 +601,7 @@ describe('Menu', () => {
 
     const alert = loadingErrorView.getByRole('alert');
     expect(alert.textContent).toContain('Action list is out of sync.');
-    expect(hasClassToken(alert, 'border-safety-error-border')).toBe(true);
+    expect(hasClassToken(alert, 'bg-safety-error-bg')).toBe(true);
     loadingErrorView.unmount();
 
     const [isOpen, setIsOpen] = createSignal(false);
@@ -822,7 +822,7 @@ describe('Sheet', () => {
 
     const alert = getByRole('alert');
     expect(alert.textContent).toContain('Inspector could not read file metadata.');
-    expect(hasClassToken(alert, 'border-safety-error-border')).toBe(true);
+    expect(hasClassToken(alert, 'bg-safety-error-bg')).toBe(true);
   });
 
   test('R9 non-blocking streaming: never blocks concurrent reactive streaming updates or background workspace clicks while open', () => {
@@ -1088,7 +1088,7 @@ describe('Dialog', () => {
 
     const alert = getByRole('alert');
     expect(alert.textContent).toContain('Theme file failed contrast verification.');
-    expect(hasClassToken(alert, 'border-safety-error-border')).toBe(true);
+    expect(hasClassToken(alert, 'bg-safety-error-bg')).toBe(true);
   });
 
   test('R9 non-blocking streaming: never blocks concurrent reactive streaming updates or background workspace clicks while open', () => {

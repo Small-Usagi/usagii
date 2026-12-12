@@ -21,15 +21,30 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Full-width collapsible reasoning disclosure with BrainIcon + OrbitalIconSpinner, transparent resting state when collapsed, vertical chapter trail, and 240px smart-scroll container.',
-    importStatement:
-      "import { ReasoningPillBlock } from '../features/chat/ChatInlineBlocks';",
+    importStatement: "import { ReasoningPillBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/components/chat/thinking/ThinkingBlock.tsx',
     keywords: ['thought', 'thinking', 'reasoning', 'trail', 'brain'],
     props: [
-      { name: 'live', type: 'boolean', description: 'Activates OrbitalIconSpinner + label shimmer and auto-expands.' },
-      { name: 'thoughtText', type: 'string', description: 'Reasoning prose grouped into semantic chapters along a vertical trail.' },
-      { name: 'duration', type: 'number', description: 'Elapsed reasoning duration in milliseconds.' },
-      { name: 'activity', type: 'readonly HydratedActivity[]', description: 'Optional tool calls rendered in a separate Tool Calls card.' },
+      {
+        name: 'live',
+        type: 'boolean',
+        description: 'Activates OrbitalIconSpinner + label shimmer and auto-expands.',
+      },
+      {
+        name: 'thoughtText',
+        type: 'string',
+        description: 'Reasoning prose grouped into semantic chapters along a vertical trail.',
+      },
+      {
+        name: 'duration',
+        type: 'number',
+        description: 'Elapsed reasoning duration in milliseconds.',
+      },
+      {
+        name: 'activity',
+        type: 'readonly HydratedActivity[]',
+        description: 'Optional tool calls rendered in a separate Tool Calls card.',
+      },
     ],
     playground: () => {
       const [live, setLive] = createSignal(false);
@@ -62,14 +77,26 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Harmonized Tool Calls disclosure card (via ThinkingBlock) grouping read, search, edit, and execute steps with stacked kind icons, duration, exit chips, and expandable output.',
-    importStatement:
-      "import { ReasoningPillBlock } from '../features/chat/ChatInlineBlocks';",
+    importStatement: "import { ReasoningPillBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/components/chat/thinking/ThinkingBlock.tsx',
     keywords: ['tool', 'tools', 'exec', 'command', 'output', 'read', 'edit'],
     props: [
-      { name: 'activity', type: 'readonly HydratedActivity[]', description: 'Tool execution entries with kind, title, status, locations, command, and output.' },
-      { name: 'live', type: 'boolean', description: 'Auto-expands while tools are running and auto-collapses when complete.' },
-      { name: 'pendingApprovals', type: 'readonly PendingApprovalItem[]', description: 'Optional inline approval rows docked inside the card.' },
+      {
+        name: 'activity',
+        type: 'readonly HydratedActivity[]',
+        description:
+          'Tool execution entries with kind, title, status, locations, command, and output.',
+      },
+      {
+        name: 'live',
+        type: 'boolean',
+        description: 'Auto-expands while tools are running and auto-collapses when complete.',
+      },
+      {
+        name: 'pendingApprovals',
+        type: 'readonly PendingApprovalItem[]',
+        description: 'Optional inline approval rows docked inside the card.',
+      },
     ],
     playground: () => (
       <ReasoningPillBlock
@@ -126,17 +153,53 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/features/chat/ChatInlineBlocks.tsx',
     keywords: ['checklist', 'todo', 'tasks', 'plan', 'progress'],
     props: [
-      { name: 'title', type: 'string', description: 'Card heading (defaults to localized Task List heading).' },
-      { name: 'plan', type: 'readonly HydratedPlanEntry[]', description: 'Read-only agent plan entries (completed / in_progress / pending).' },
-      { name: 'items', type: 'readonly ChecklistItemPayload[]', description: 'Interactive checkable items with revision tracking.' },
-      { name: 'onToggle', type: '(itemId, revision, nextChecked) => void', description: 'Called when a user toggles a checklist item.' },
-      { name: 'embedded', type: 'boolean', defaultValue: 'false', description: 'Renders the task list without the outer CollapsibleCard frame.' },
+      {
+        name: 'title',
+        type: 'string',
+        description: 'Card heading (defaults to localized Task List heading).',
+      },
+      {
+        name: 'plan',
+        type: 'readonly HydratedPlanEntry[]',
+        description: 'Read-only agent plan entries (completed / in_progress / pending).',
+      },
+      {
+        name: 'items',
+        type: 'readonly ChecklistItemPayload[]',
+        description: 'Interactive checkable items with revision tracking.',
+      },
+      {
+        name: 'onToggle',
+        type: '(itemId, revision, nextChecked) => void',
+        description: 'Called when a user toggles a checklist item.',
+      },
+      {
+        name: 'embedded',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Renders the task list without the outer CollapsibleCard frame.',
+      },
     ],
     playground: () => {
       const [items, setItems] = createSignal([
-        { itemId: '1', label: 'Mount real Solid 2.0 primitives at ?dev=kit', checked: true, revision: 1 },
-        { itemId: '2', label: 'One dedicated doc page per component with playground & API table', checked: true, revision: 1 },
-        { itemId: '3', label: 'Resolve selected drift items & overhaul docs', checked: false, revision: 1 },
+        {
+          itemId: '1',
+          label: 'Mount real Solid 2.0 primitives at ?dev=kit',
+          checked: true,
+          revision: 1,
+        },
+        {
+          itemId: '2',
+          label: 'One dedicated doc page per component with playground & API table',
+          checked: true,
+          revision: 1,
+        },
+        {
+          itemId: '3',
+          label: 'Resolve selected drift items & overhaul docs',
+          checked: false,
+          revision: 1,
+        },
       ]);
       return (
         <ChecklistBlock
@@ -144,7 +207,9 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
           kind="checklist"
           payload={{
             title: 'Component Library Rollout',
-            plan: [{ content: 'Polish inline chat blocks', status: 'in_progress', priority: 'medium' }],
+            plan: [
+              { content: 'Polish inline chat blocks', status: 'in_progress', priority: 'medium' },
+            ],
             items: items(),
             onToggle: (itemId, _rev, nextChecked) => {
               setItems((prev) =>
@@ -171,9 +236,21 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/features/chat/ChatInlineBlocks.tsx',
     keywords: ['approval', 'gate', 'permission', 'security', 'confirm'],
     props: [
-      { name: 'mode', type: '"pending" | "recorded"', description: 'Pending interactive prompt vs immutable recorded decision.' },
-      { name: 'items', type: 'readonly PendingApprovalItem[]', description: 'Pending approval requests (when mode === "pending").' },
-      { name: 'onRespond', type: '(requestId, decision) => void', description: 'Handles allow_once, allow_tool_in_thread, or reject_once.' },
+      {
+        name: 'mode',
+        type: '"pending" | "recorded"',
+        description: 'Pending interactive prompt vs immutable recorded decision.',
+      },
+      {
+        name: 'items',
+        type: 'readonly PendingApprovalItem[]',
+        description: 'Pending approval requests (when mode === "pending").',
+      },
+      {
+        name: 'onRespond',
+        type: '(requestId, decision) => void',
+        description: 'Handles allow_once, allow_tool_in_thread, or reject_once.',
+      },
     ],
     playground: () => {
       const [decision, setDecision] = createSignal<string | null>(null);
@@ -231,8 +308,16 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     props: [
       { name: 'toolCallId', type: 'string', description: 'Associated tool call identifier.' },
       { name: 'filePath', type: 'string', description: 'Relative path of the modified file.' },
-      { name: 'hunks', type: 'readonly InlineDiffHunkItem[]', description: 'Unified diff hunks with line ranges and patch text.' },
-      { name: 'onRevertHunk / onAskHunk', type: 'function', description: 'Optional per-hunk revert and follow-up question handlers.' },
+      {
+        name: 'hunks',
+        type: 'readonly InlineDiffHunkItem[]',
+        description: 'Unified diff hunks with line ranges and patch text.',
+      },
+      {
+        name: 'onRevertHunk / onAskHunk',
+        type: 'function',
+        description: 'Optional per-hunk revert and follow-up question handlers.',
+      },
     ],
     playground: () => (
       <InlineDiffBlock
@@ -273,8 +358,18 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/features/chat/blocks/SubagentCard.tsx',
     keywords: ['subagent', 'worker', 'delegation', 'steps', 'roadmap'],
     props: [
-      { name: 'run', type: 'SubagentRunState', description: 'Live subagent state including status, steps, activeToolActivity, and returnEnvelope.' },
-      { name: 'defaultOpen', type: 'boolean', defaultValue: 'false', description: 'Initial expanded state of the card.' },
+      {
+        name: 'run',
+        type: 'SubagentRunState',
+        description:
+          'Live subagent state including status, steps, activeToolActivity, and returnEnvelope.',
+      },
+      {
+        name: 'defaultOpen',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Initial expanded state of the card.',
+      },
     ],
     playground: () => {
       const [status, setStatus] = createSignal<'running' | 'completed'>('running');
@@ -302,9 +397,22 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
                   status() === 'running' ? 'Scanning packages/ui/src/styles/index.css' : undefined,
                 nextStepLabel: status() === 'running' ? 'Report drift findings' : undefined,
                 steps: [
-                  { index: 1, label: 'Map overlay primitives', status: 'completed', summary: 'Found 5 overlay modules' },
-                  { index: 2, label: 'Inspect CSS token rules', status: status() === 'completed' ? 'completed' : 'running' },
-                  { index: 3, label: 'Report drift findings', status: status() === 'completed' ? 'completed' : 'pending' },
+                  {
+                    index: 1,
+                    label: 'Map overlay primitives',
+                    status: 'completed',
+                    summary: 'Found 5 overlay modules',
+                  },
+                  {
+                    index: 2,
+                    label: 'Inspect CSS token rules',
+                    status: status() === 'completed' ? 'completed' : 'running',
+                  },
+                  {
+                    index: 3,
+                    label: 'Report drift findings',
+                    status: status() === 'completed' ? 'completed' : 'pending',
+                  },
                 ],
               },
             }}
@@ -330,15 +438,22 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Compact 9999px status pill showing automated verification results (running with OrbitalIconSpinner, passed, failed, or cancelled).',
-    importStatement:
-      "import { AutoVerifyReceiptBlock } from '../features/chat/ChatInlineBlocks';",
+    importStatement: "import { AutoVerifyReceiptBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/features/chat/blocks/AutoVerifyReceipt.tsx',
     keywords: ['verify', 'receipt', 'tests', 'status', 'pill'],
     props: [
-      { name: 'status', type: '"running" | "passed" | "failed" | "cancelled"', description: 'Current verification state.' },
+      {
+        name: 'status',
+        type: '"running" | "passed" | "failed" | "cancelled"',
+        description: 'Current verification state.',
+      },
       { name: 'command', type: 'string', description: 'Verification command executed.' },
       { name: 'summary', type: 'string', description: 'One-line outcome summary.' },
-      { name: 'attempt / maxRetries', type: 'number', description: 'Retry counter shown when self-heal retries are configured.' },
+      {
+        name: 'attempt / maxRetries',
+        type: 'number',
+        description: 'Retry counter shown when self-heal retries are configured.',
+      },
     ],
     playground: () => {
       const [status, setStatus] = createSignal<AutoVerifyStatus>('passed');
@@ -389,8 +504,16 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/features/chat/ChatInlineBlocks.tsx',
     keywords: ['git', 'commits', 'graph', 'history', 'branch'],
     props: [
-      { name: 'title / subtitle', type: 'string', description: 'Graph heading and branch summary.' },
-      { name: 'statusLabel / statusTone', type: 'string / tone', description: 'Optional status badge in header.' },
+      {
+        name: 'title / subtitle',
+        type: 'string',
+        description: 'Graph heading and branch summary.',
+      },
+      {
+        name: 'statusLabel / statusTone',
+        type: 'string / tone',
+        description: 'Optional status badge in header.',
+      },
       { name: 'items', type: 'readonly CommitGraphItem[]', description: 'Ordered commit nodes.' },
       { name: 'onOpenGit', type: '() => void', description: 'Opens the full Git pane.' },
     ],
@@ -450,7 +573,8 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
       {
         name: 'text',
         type: 'string',
-        description: 'Markdown source; each ``` fence (with an optional language) becomes one code block.',
+        description:
+          'Markdown source; each ``` fence (with an optional language) becomes one code block.',
       },
       {
         name: 'turnId',

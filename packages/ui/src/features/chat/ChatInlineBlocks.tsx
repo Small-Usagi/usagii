@@ -8,7 +8,13 @@ import type { HydratedActivity, HydratedPlanEntry } from '../../lib/chat-session
 import { cn } from '../../lib/cn';
 import { ActionRow } from '../../primitives/controls/ActionRow';
 import { CommitGraph, type CommitGraphItem } from '../../primitives/display';
-import { Check, FileTypeIcon, GitCommitHorizontal, ListChecks, ShieldAlert } from '../../primitives/icon';
+import {
+  Check,
+  FileTypeIcon,
+  GitCommitHorizontal,
+  ListChecks,
+  ShieldAlert,
+} from '../../primitives/icon';
 import { CollapsibleCard } from '../../primitives/inline-block/CollapsibleCard';
 import { createFlipList } from '../../primitives/motion';
 import type {
@@ -570,7 +576,7 @@ export function ChecklistBlock(
               <span class="ura-checklist-progress-track" aria-hidden="true">
                 <span
                   class="ura-checklist-progress-fill"
-                  style={{ width: `${progressPct()}%` }}
+                  style={{ '--ura-checklist-progress': `${progressPct()}%` }}
                 />
               </span>
               <Badge

@@ -131,8 +131,8 @@ export function Icon(props: IconProps): JSX.Element {
       <span
         class="ura-icon-optical-wrap inline-flex items-center justify-center shrink-0"
         style={wrapperStyle()}
-        data-optical-x={props.opticalOffset?.x ? String(props.opticalOffset.x) : undefined}
-        data-optical-y={props.opticalOffset?.y ? String(props.opticalOffset.y) : undefined}
+        data-optical-x={resolvedOffset()?.x ? String(resolvedOffset()?.x) : undefined}
+        data-optical-y={resolvedOffset()?.y ? String(resolvedOffset()?.y) : undefined}
       >
         {renderSvg()}
       </span>

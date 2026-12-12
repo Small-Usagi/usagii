@@ -54,9 +54,12 @@ describe('SubagentCard (InlineBlockRegistry) & Settings -> Orchestration & Subag
     ));
 
     // Collapsed by default showing the Now + Next pill
+    // 7ffc7de: the collapsed title names the role and previews the live tool activity.
     const pill = container.querySelector('[data-subagent-pill="true"]');
-    expect(pill?.textContent).toBe(
-      '2/5 · Updating protocol.ts (Editing protocol.ts…) → Next: Write migration',
+    expect(pill?.getAttribute('data-subagent-status')).toBe('running');
+    expect(pill?.textContent).toContain('Implement');
+    expect(pill?.querySelector('.ura-subagent-pill-text')?.textContent).toBe(
+      'Editing protocol.ts…',
     );
     const trigger = getByRole('button');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
@@ -71,7 +74,7 @@ describe('SubagentCard (InlineBlockRegistry) & Settings -> Orchestration & Subag
     expect(roadmap).toBeTruthy();
     expect(roadmap?.querySelectorAll('[data-step-index]').length).toBe(5);
     expect(getByText('Checked schemas')).toBeTruthy();
-    expect(getByText('Editing protocol.ts…')).toBeTruthy();
+    expect(roadmap?.textContent).toContain('Editing protocol.ts…');
 
     unregister();
   });

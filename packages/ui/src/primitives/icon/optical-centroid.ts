@@ -18,8 +18,8 @@ interface Accumulator {
 function addSegment(acc: Accumulator, x0: number, y0: number, x1: number, y1: number): void {
   const len = Math.hypot(x1 - x0, y1 - y0);
   if (len <= 0 || !Number.isFinite(len)) return;
-  acc.sumX += ((x0 + x1) * 0.5) * len;
-  acc.sumY += ((y0 + y1) * 0.5) * len;
+  acc.sumX += (x0 + x1) * 0.5 * len;
+  acc.sumY += (y0 + y1) * 0.5 * len;
   acc.totalLen += len;
 }
 

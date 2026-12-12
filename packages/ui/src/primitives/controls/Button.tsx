@@ -146,6 +146,23 @@ export function Button(props: ButtonProps): JSX.Element {
     return ids.length > 0 ? ids.join(' ') : undefined;
   };
 
+  // Focus, blur and mouse enter/leave are not delegated, so an undefined prop would be attached as
+  // a native listener. Always attach a function and forward to the caller's handler when given.
+  const forward =
+    <E extends Event>(pick: () => JSX.EventHandlerUnion<HTMLButtonElement, E> | undefined) =>
+    (event: E & { currentTarget: HTMLButtonElement; target: Element }): void => {
+      const handler = pick();
+      if (typeof handler === 'function') {
+        handler(event);
+      } else if (Array.isArray(handler)) {
+        handler[0](handler[1], event);
+      }
+    };
+  const handleFocus = forward<FocusEvent>(() => props.onFocus);
+  const handleBlur = forward<FocusEvent>(() => props.onBlur);
+  const handleMouseEnter = forward<MouseEvent>(() => props.onMouseEnter);
+  const handleMouseLeave = forward<MouseEvent>(() => props.onMouseLeave);
+
   const handleClick: JSX.EventHandler<HTMLButtonElement, MouseEvent> = (event) => {
     if (isBlocked()) {
       event.preventDefault();
@@ -206,10 +223,10 @@ export function Button(props: ButtonProps): JSX.Element {
         }
         onClick={handleClick}
         onMouseDown={props.onMouseDown}
-        onMouseEnter={props.onMouseEnter}
-        onMouseLeave={props.onMouseLeave}
-        onFocus={props.onFocus}
-        onBlur={props.onBlur}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
         onKeyDown={handleKeyDown}
         class={cn(
           'relative overflow-hidden inline-flex items-center justify-center gap-1.5 h-control-height border border-solid font-ui font-label text-body leading-none cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:bg-element-fill-rest disabled:text-fg-muted disabled:cursor-not-allowed aria-busy:cursor-progress',

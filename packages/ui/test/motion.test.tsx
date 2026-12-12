@@ -204,7 +204,7 @@ describe('motion lifecycle', () => {
     expect(panel.style.willChange).toContain('transform');
     const transform = animations.find((a) => a.name === 'transform');
     const opacity = animations.find((a) => a.name === 'opacity');
-    expect(transform?.frames).toEqual([`scale(${BLOOM_FROM_SCALE})`, 'none']);
+    expect(transform?.frames).toEqual([`scale(${BLOOM_FROM_SCALE})`, 'scale(1)']);
     expect(opacity?.frames).toEqual(['0', '1']);
 
     await finishAll();

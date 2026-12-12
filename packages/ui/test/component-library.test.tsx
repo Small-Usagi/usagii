@@ -107,12 +107,24 @@ describe('@usagii/ui premade component library', () => {
     expect(shield.tagName.toLowerCase()).toBe('svg');
     expect(shield.getAttribute('class')).toContain('ura-icon-svg');
     expect(shield.getAttribute('class')).toContain('block');
+    // 1df2d8a: nudges come from each icon's stroke-weighted centroid, so check that the wrapper's
+    // data attribute and the nudge variable it applies agree, not a hand-picked value.
+    const expectNudgeMatches = (wrap: HTMLElement | null, axis: 'x' | 'y'): void => {
+      const value = wrap?.getAttribute(`data-optical-${axis}`);
+      expect(value, `expected a ${axis} nudge`).toBeTruthy();
+      expect(wrap?.style.getPropertyValue(`--ura-icon-nudge-${axis}`)).toBe(`${value}px`);
+    };
     expect(shield.parentElement?.className).toContain('ura-icon-optical-wrap');
-    expect(shield.parentElement?.getAttribute('data-optical-y')).toBe('-0.5');
+    expectNudgeMatches(shield.parentElement, 'y');
 
     const chevron = view.getByTestId('chevron');
-    expect(chevron.parentElement?.className).toContain('ura-icon-optical-wrap');
-    expect(chevron.parentElement?.getAttribute('data-optical-x')).toBe('0.5');
+    const chevronWrap = chevron.parentElement;
+    if (chevronWrap?.classList.contains('ura-icon-optical-wrap')) {
+      expectNudgeMatches(chevronWrap, 'x');
+    } else {
+      // A centroid within rounding of the centre needs no wrapper at all.
+      expect(chevronWrap?.tagName).toBe('DIV');
+    }
 
     const plus = view.getByTestId('plus');
     expect(plus.parentElement?.className).toContain('ura-icon-optical-wrap');

@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
-import { Button } from './Button';
 import { cn } from '../../lib/cn';
+import { Button } from './Button';
 
 export type IconButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive';
 export type IconButtonSize = 'xs' | 'sm' | 'md' | 'lg';

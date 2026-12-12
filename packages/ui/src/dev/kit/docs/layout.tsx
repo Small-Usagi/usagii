@@ -164,7 +164,8 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
         name: 'size',
         type: '"regular" | "compact"',
         defaultValue: '"regular"',
-        description: '36px regular or 28px compact (legacy variant="compact" maps to size="compact").',
+        description:
+          '36px regular or 28px compact (legacy variant="compact" maps to size="compact").',
       },
       { name: 'onChange', type: '(next: T) => void', description: 'Called on tab selection.' },
     ],
@@ -302,7 +303,13 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
     playground: () => {
       const [page, setPage] = createSignal(2);
       return (
-        <Pagination page={page()} totalPages={12} totalItems={144} pageSize={12} onPageChange={setPage} />
+        <Pagination
+          page={page()}
+          totalPages={12}
+          totalItems={144}
+          pageSize={12}
+          onPageChange={setPage}
+        />
       );
     },
   },

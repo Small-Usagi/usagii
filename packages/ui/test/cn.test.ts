@@ -130,6 +130,8 @@ const DROPPABLE_STYLE_HOOKS: Readonly<Record<string, string>> = {
     'translucent background plus floating shadow; with .ura-glass-tooltip the tooltip background, shadow and backdrop-filter. Never pass another background to a floating surface',
   'scrollbar-ura':
     'on menu/listbox/popover surfaces it hides the scrollbar entirely. Never pass another scrollbar width to those surfaces',
+  'rounded-panel':
+    'on right-pane and chat-pane shells only: padding-box clip, superellipse corners and a top specular hairline. Never pass another radius to those panes',
   'flow-root':
     'animation hook for thinking-block steps; only ever written as a static class, never merged through cn()',
 };

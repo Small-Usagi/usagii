@@ -62,7 +62,8 @@ export const animationDocs: readonly ComponentDocEntry[] = [
       {
         name: 'live',
         type: 'boolean',
-        description: 'When false (or under reduced motion), reveals full plain text immediately with zero spans.',
+        description:
+          'When false (or under reduced motion), reveals full plain text immediately with zero spans.',
       },
       { name: 'class', type: 'string', description: 'Optional typography classes.' },
     ],
@@ -96,7 +97,7 @@ export const animationDocs: readonly ComponentDocEntry[] = [
 
       return (
         <div class="flex flex-col gap-4">
-          <div class="rounded-control border border-solid border-border-subtle bg-bg-canvas p-4 min-h-24">
+          <div class="rounded-control border border-solid border-border-subtle bg-bg-canvas p-4 ura-kit-anim-stage">
             <p class="m-0 text-body text-fg-primary leading-relaxed">
               <StreamingText text={streamedText()} live={live()} />
             </p>
@@ -124,7 +125,10 @@ export const animationDocs: readonly ComponentDocEntry[] = [
             <OrbitalIconSpinner active>
               <BrainIcon class="w-3.5 h-3.5" />
             </OrbitalIconSpinner>
-            <span class="ura-thinking-label text-caption font-label" data-text="Reasoning through architecture…">
+            <span
+              class="ura-thinking-label text-caption font-label"
+              data-text="Reasoning through architecture…"
+            >
               Reasoning through architecture…
             </span>
           </div>
@@ -152,7 +156,8 @@ export const animationDocs: readonly ComponentDocEntry[] = [
         name: 'appear',
         type: 'boolean',
         defaultValue: 'false',
-        description: 'Runs the enter motion when mounted already open. Restored surfaces just appear.',
+        description:
+          'Runs the enter motion when mounted already open. Restored surfaces just appear.',
       },
       {
         name: 'origin',
@@ -162,7 +167,8 @@ export const animationDocs: readonly ComponentDocEntry[] = [
       {
         name: 'enter / exit',
         type: '(el: HTMLElement) => MotionHandle | undefined',
-        description: 'Replace the default bloom in or out. The element stays mounted until the exit handle finishes.',
+        description:
+          'Replace the default bloom in or out. The element stays mounted until the exit handle finishes.',
       },
     ],
     playground: () => {
@@ -177,7 +183,7 @@ export const animationDocs: readonly ComponentDocEntry[] = [
               Origin bloom
             </Badge>
           </div>
-          <div class="min-h-14 flex items-center">
+          <div class="ura-kit-anim-presence flex items-center">
             <Presence when={shown()}>
               <div class="rounded-floating border border-solid border-border-subtle bg-bg-elevated px-4 py-2.5 text-caption text-fg-primary shadow-floating">
                 Retained-exit Presence surface. Click rapidly to test mid-flight reversal.
@@ -202,7 +208,8 @@ export const animationDocs: readonly ComponentDocEntry[] = [
       {
         name: 'open',
         type: 'boolean',
-        description: 'Animates height + opacity via WAAPI (480ms open / 360ms close, cubic-bezier(0.16, 1, 0.3, 1)).',
+        description:
+          'Animates height + opacity via WAAPI (480ms open / 360ms close, cubic-bezier(0.16, 1, 0.3, 1)).',
       },
       {
         name: 'fade',
@@ -227,7 +234,8 @@ export const animationDocs: readonly ComponentDocEntry[] = [
             <div class="text-caption font-label text-fg-primary">WAAPI Collapse Surface</div>
             <Collapse open={expanded()}>
               <p class="m-0 pt-2 text-caption text-fg-secondary leading-relaxed">
-                Measures live scrollHeight, animates height &amp; opacity smoothly on cubic-bezier(0.16, 1, 0.3, 1), and reverses mid-flight if toggled rapidly.
+                Measures live scrollHeight, animates height &amp; opacity smoothly on
+                cubic-bezier(0.16, 1, 0.3, 1), and reverses mid-flight if toggled rapidly.
               </p>
             </Collapse>
           </div>
@@ -282,10 +290,20 @@ export const animationDocs: readonly ComponentDocEntry[] = [
       return (
         <div class="flex flex-col gap-3">
           <div class="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="primary" leadingIcon={<Plus class="w-3.5 h-3.5" />} onClick={addItem}>
+            <Button
+              size="sm"
+              variant="primary"
+              leadingIcon={<Plus class="w-3.5 h-3.5" />}
+              onClick={addItem}
+            >
               Prepend item
             </Button>
-            <Button size="sm" variant="secondary" leadingIcon={<Sparkles class="w-3.5 h-3.5" />} onClick={shuffle}>
+            <Button
+              size="sm"
+              variant="secondary"
+              leadingIcon={<Sparkles class="w-3.5 h-3.5" />}
+              onClick={shuffle}
+            >
               Shuffle order
             </Button>
           </div>
@@ -360,11 +378,31 @@ export const animationDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/motion/springs.ts',
     keywords: ['spring', 'snappy', 'popover', 'soft', 'pane', 'expand', 'exit', 'physics'],
     props: [
-      { name: 'snappy', type: '220ms · bounce 0.14', description: 'Direct button press rebound, checkboxes, icon toggles.' },
-      { name: 'popover', type: '300ms · bounce 0.18', description: 'Origin-blooming popovers and menus.' },
-      { name: 'soft', type: '300ms · bounce 0.08', description: 'Sliding indicators (Tabs, Pagination, RadioRowList, ChoiceCardGrid, FLIP).' },
-      { name: 'pane', type: '380ms · bounce 0', description: 'Workspace split panes and drawers (zero overshoot).' },
-      { name: 'expand / exit', type: '340ms / 240ms · bounce 0', description: 'Accordions and smooth exits.' },
+      {
+        name: 'snappy',
+        type: '220ms · bounce 0.14',
+        description: 'Direct button press rebound, checkboxes, icon toggles.',
+      },
+      {
+        name: 'popover',
+        type: '300ms · bounce 0.18',
+        description: 'Origin-blooming popovers and menus.',
+      },
+      {
+        name: 'soft',
+        type: '300ms · bounce 0.08',
+        description: 'Sliding indicators (Tabs, Pagination, RadioRowList, ChoiceCardGrid, FLIP).',
+      },
+      {
+        name: 'pane',
+        type: '380ms · bounce 0',
+        description: 'Workspace split panes and drawers (zero overshoot).',
+      },
+      {
+        name: 'expand / exit',
+        type: '340ms / 240ms · bounce 0',
+        description: 'Accordions and smooth exits.',
+      },
     ],
     playground: () => {
       const [flipped, setFlipped] = createSignal(false);
@@ -402,7 +440,7 @@ export const animationDocs: readonly ComponentDocEntry[] = [
                 const preset = SPRING_PRESETS[name];
                 return (
                   <div class="flex items-center gap-3 rounded-row bg-bg-subtle px-3 py-2">
-                    <div class="w-24 shrink-0">
+                    <div class="ura-kit-anim-label shrink-0">
                       <div class="text-caption font-label text-fg-primary">{name}</div>
                       <div class="font-code text-caption text-fg-muted">
                         {Math.round(preset.visualDuration * 1000)}ms · b={preset.bounce}
@@ -413,8 +451,7 @@ export const animationDocs: readonly ComponentDocEntry[] = [
                         ref={(el) => {
                           puckRefs[name] = el;
                         }}
-                        class="w-4 h-4 rounded-pill bg-accent-solid"
-                        style={{ 'will-change': 'transform' }}
+                        class="w-4 h-4 rounded-pill bg-accent-solid will-change-transform"
                       />
                     </div>
                   </div>

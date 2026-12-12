@@ -644,8 +644,8 @@ export const displayDocs: readonly ComponentDocEntry[] = [
         <div class="flex flex-col gap-4">
           <div class="flex items-center justify-center rounded-control border border-solid border-border-subtle bg-bg-canvas p-5">
             <div
-              class="rounded-row bg-element-fill-rest px-3 py-2 font-code text-caption text-fg-primary"
-              style={{ width: `${width()}px`, 'max-width': '100%' }}
+              class="ura-kit-truncate-box rounded-row bg-element-fill-rest px-3 py-2 font-code text-caption text-fg-primary"
+              style={{ '--ura-kit-truncate-width': `${width()}px` }}
             >
               <MiddleTruncate text="packages/ui/src/primitives/webview-surface/WebViewPopoverBackdrop.tsx" />
             </div>

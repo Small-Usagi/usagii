@@ -83,8 +83,8 @@ const RAIL_METERS: readonly ProviderUsageMeterEntry[] = [
 
 /** The color scale and the overflow ring, as every meter and bar draws them. */
 function UsageLegend(): JSX.Element {
-  const dot = (color: string): JSX.Element => (
-    <span class="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
+  const dot = (fill: string): JSX.Element => (
+    <span class={`inline-block h-2 w-2 shrink-0 rounded-full ${fill}`} />
   );
   const item = (mark: JSX.Element, label: string): JSX.Element => (
     <span class="inline-flex items-center gap-1.5 text-caption text-fg-secondary">
@@ -94,14 +94,11 @@ function UsageLegend(): JSX.Element {
   );
   return (
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-      {item(dot('var(--ura-status-success-fg)'), '≥ 50% left')}
-      {item(dot('var(--ura-safety-warning-fg)'), '21–49%')}
-      {item(dot('var(--ura-safety-error-fg)'), '≤ 20%')}
+      {item(dot('bg-status-success-fg'), '≥ 50% left')}
+      {item(dot('bg-safety-warning-fg'), '21–49%')}
+      {item(dot('bg-safety-error-fg'), '≤ 20%')}
       {item(
-        <span
-          class="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-          style={{ border: '1.5px dashed var(--ura-status-info-fg)' }}
-        />,
+        <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full ura-kit-usage-overflow-dot" />,
         'Pay-as-you-go / overflow active',
       )}
     </div>
@@ -286,7 +283,7 @@ function UsageLab(): JSX.Element {
             {statusLabel(state())}
           </Badge>
         </div>
-        <div class="flex min-w-60 flex-1 flex-col gap-3">
+        <div class="flex ura-kit-usage-meters flex-1 flex-col gap-3">
           <div class="flex flex-wrap gap-x-4 gap-y-2">
             <Switch
               label="5h short bar"
@@ -417,7 +414,7 @@ export const usageDocs: readonly ComponentDocEntry[] = [
           'Hover or focus a ring to open its card. The first card is drawn open beside the rail.',
         )}
         <div class="flex flex-wrap items-start gap-5">
-          <div class="flex w-14 flex-col items-center rounded-floating border border-solid border-border-subtle bg-bg-subtle py-3">
+          <div class="flex ura-kit-usage-rail flex-col items-center rounded-floating border border-solid border-border-subtle bg-bg-subtle py-3">
             <UsageLimitRings meters={() => RAIL_METERS} onCustomize={() => undefined} />
           </div>
           {cardSurface(<UsageProviderCard entry={GEMINI} onCustomize={() => undefined} />)}

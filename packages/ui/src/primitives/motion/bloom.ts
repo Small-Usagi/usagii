@@ -56,7 +56,7 @@ const latestBloom = new WeakMap<HTMLElement, MotionHandle>();
 /**
  * @primitive animateOriginBloom
  * @invariants
- * - Animates only uniform `transform: scale(0.86)` ↔ `none` and `opacity` through `motionAnimate` using
+ * - Animates only uniform `transform: scale(BLOOM_FROM_SCALE)` ↔ `scale(1)` and `opacity` through `motionAnimate` using
  *   the `popover` spring (`300ms`, `bounce: 0.18`) on open and `BLOOM_CLOSE_EASE` on close, so native
  *   WebView2 `liveBloomCutout` scaling mirrors the HTML surface 1:1 and reversals continue from current values.
  * - A trigger sets a temporary inline `transform-origin` from {@link bloomOrigin}; the previous value is

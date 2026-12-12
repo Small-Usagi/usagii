@@ -32,7 +32,9 @@ describe('NumberStepper primitive', () => {
     const inc = view.getByRole('button', { name: 'Increase Interface font size' });
     const reset = view.getByRole('button', { name: 'Reset size' });
 
-    expect(view.container.textContent).toContain('100');
+    // The value is an editable field now, so it is read from the input, not the text.
+    const field = view.getByRole('textbox', { name: 'Interface font size' }) as HTMLInputElement;
+    expect(field.value).toBe('100');
     expect(view.container.textContent).toContain('%');
     expect((reset as HTMLButtonElement).disabled).toBe(true);
 

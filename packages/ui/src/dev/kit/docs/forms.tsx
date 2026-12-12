@@ -791,7 +791,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
     playground: () => {
       const [date, setDate] = createSignal('2026-12-12');
       return (
-        <div class="flex flex-col gap-2 max-w-xs">
+        <div class="ura-kit-narrow flex flex-col gap-2">
           <DatePicker ariaLabel="Release date" value={date()} onChange={setDate} />
           <span class="text-caption font-code text-fg-muted">Selected: {date()}</span>
         </div>
@@ -823,7 +823,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
     playground: () => {
       const [hex, setHex] = createSignal('#e5a31a');
       return (
-        <div class="flex flex-col gap-2 max-w-xs">
+        <div class="ura-kit-narrow flex flex-col gap-2">
           <ColorPicker ariaLabel="Accent colour" value={hex()} onChange={setHex} />
           <span class="text-caption font-code text-fg-muted">Hex: {hex()}</span>
         </div>

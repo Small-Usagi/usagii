@@ -168,6 +168,7 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
         </Badge>
       }
       actions={
+        // biome-ignore lint/a11y/useSemanticElements: an inline row of step dots in the card header, not a form fieldset
         <span class="ura-wizard-dots" role="group" aria-label={props.title}>
           <For each={props.pages}>
             {(_, index) => (
@@ -307,11 +308,15 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
               disabled={isDisabled() || (isLastPage() && pageReads.reading())}
               onClick={handleNextOrSubmit}
             >
-              {isBusy()
-                ? t('genui.submitting')
-                : isLastPage()
-                  ? `Submit all (${totalPages()}/${totalPages()})`
-                  : 'Next →'}
+              {isBusy() ? (
+                t('genui.submitting')
+              ) : isLastPage() ? (
+                `Submit all (${totalPages()}/${totalPages()})`
+              ) : (
+                <>
+                  Next <span aria-hidden="true">→</span>
+                </>
+              )}
             </Button>
           </div>
         </div>

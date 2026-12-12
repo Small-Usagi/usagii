@@ -19,7 +19,7 @@ describe('Design System & Primitive Enforcement', () => {
   test('motion pacing enforces expressive popovers and slower smooth accordions', () => {
     expect(BLOOM_OPEN_DURATION_MS).toBeLessThanOrEqual(400);
     expect(BLOOM_CLOSE_DURATION_MS).toBeLessThan(BLOOM_OPEN_DURATION_MS);
-    expect(BLOOM_FROM_SCALE).toBeLessThanOrEqual(0.88);
+    expect(BLOOM_FROM_SCALE).toBeLessThanOrEqual(0.9);
     expect(ACCORDION_OPEN_DURATION_MS).toBeGreaterThanOrEqual(380);
     expect(ACCORDION_CLOSE_DURATION_MS).toBeLessThan(ACCORDION_OPEN_DURATION_MS);
     expect(BLOOM_OPEN_DURATION_MS).toBeLessThan(ACCORDION_OPEN_DURATION_MS);

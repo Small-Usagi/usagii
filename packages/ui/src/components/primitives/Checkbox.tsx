@@ -146,10 +146,7 @@ export function Checkbox(props: CheckboxProps): JSX.Element {
               props.disabled && 'text-fg-muted',
             )}
           >
-            <Show
-              when={props.indeterminate}
-              fallback={<CheckIcon />}
-            >
+            <Show when={props.indeterminate} fallback={<CheckIcon />}>
               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <path
                   class="ura-check-dash"

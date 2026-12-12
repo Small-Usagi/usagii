@@ -76,14 +76,12 @@ export function FileTypeIcon(props: FileTypeIconProps): JSX.Element {
   return (
     <Show
       when={badge()}
-      fallback={<File class={cn('size-3.5 shrink-0 text-fg-muted', props.class)} aria-hidden="true" />}
+      fallback={
+        <File class={cn('size-3.5 shrink-0 text-fg-muted', props.class)} aria-hidden="true" />
+      }
     >
       {(b) => (
-        <span
-          class={cn('ura-file-ext-icon', props.class)}
-          data-tone={b().tone}
-          aria-hidden="true"
-        >
+        <span class={cn('ura-file-ext-icon', props.class)} data-tone={b().tone} aria-hidden="true">
           {b().label}
         </span>
       )}

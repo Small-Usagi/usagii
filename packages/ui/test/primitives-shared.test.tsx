@@ -227,7 +227,7 @@ describe('PrimitiveErrorNote', () => {
     expect(alert.textContent).toContain('Theme import failed');
     expect(alert.querySelector('svg')).toBeTruthy();
     const cls = alert.getAttribute('class') ?? '';
-    expect(cls.includes('border-safety-error-border')).toBe(true);
+    expect(cls.includes('bg-safety-error-bg')).toBe(true);
     expect(cls.includes('text-safety-error-fg')).toBe(true);
   });
 });

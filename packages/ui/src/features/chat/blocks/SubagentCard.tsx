@@ -140,6 +140,8 @@ export function SubagentCard(props: InlineBlockComponentProps<SubagentCardPayloa
             when={props.payload.onOpenSideChat}
             fallback={<span class="font-semibold text-fg-primary shrink-0">{roleLabel()}</span>}
           >
+            {/* biome-ignore lint/a11y/useFocusableInteractive: Solid 2.0 uses lowercase tabindex */}
+            {/* biome-ignore lint/a11y/useSemanticElements: opens the side chat in place, not a URL, so there is no href */}
             <span
               role="link"
               tabindex={0}
@@ -162,7 +164,10 @@ export function SubagentCard(props: InlineBlockComponentProps<SubagentCardPayloa
         <span class="ura-subagent-progress-meta" title={statusLabel()}>
           <Show when={elapsedLabel()}>
             {(elapsed) => (
-              <span class="ura-subagent-step-counter font-code tabular-nums" data-subagent-timer="true">
+              <span
+                class="ura-subagent-step-counter font-code tabular-nums"
+                data-subagent-timer="true"
+              >
                 {elapsed()}
               </span>
             )}
@@ -212,7 +217,7 @@ export function SubagentCard(props: InlineBlockComponentProps<SubagentCardPayloa
                       </span>
                     }
                   >
-                    <span class="ura-ctx-spinner mt-0.5" aria-hidden="true" />
+                    <span class="ura-ctx-spinner ura-subagent-step-spinner" aria-hidden="true" />
                   </Show>
                   <div class="ura-subagent-step-body">
                     <div class="ura-subagent-step-head">

@@ -136,12 +136,7 @@ function hasVisibleText(root: Element, expectedText: string): boolean {
 function expectWarningR6(badge: Element, locale: SupportedLocale): void {
   const expectedWord = CATALOGS[locale]['badge.warningLabel'];
   expect(badge.getAttribute('data-tone')).toBe('warning');
-  expectClasses(badge, [
-    'bg-safety-warning-bg',
-    'text-safety-warning-fg',
-    'border-safety-warning-border',
-    'backdrop-blur-safety',
-  ]);
+  expectClasses(badge, ['bg-safety-warning-bg', 'text-safety-warning-fg', 'backdrop-blur-safety']);
   const icon = badge.querySelector('svg');
   expect(icon, 'R6 requires an inline warning SVG icon').toBeTruthy();
   expect(icon?.getAttribute('aria-hidden')).toBe('true');
@@ -185,7 +180,7 @@ describe('Input primitive', () => {
       'border-border-subtle',
       'rounded-control',
       'min-h-control-height',
-      'focus-visible:outline-safety-focus-ring',
+      'focus-visible:border-border-strong',
     ]);
 
     const generated = render(() => (
@@ -644,42 +639,27 @@ describe('Badge primitive', () => {
       { tone: 'neutral', classes: ['bg-element-fill-rest'], label: 'Neutral' },
       {
         tone: 'info',
-        classes: ['bg-status-info-bg', 'text-status-info-fg', 'border-status-info-border'],
+        classes: ['bg-status-info-bg', 'text-status-info-fg'],
         label: 'Info',
       },
       {
         tone: 'success',
-        classes: ['bg-status-success-bg', 'text-status-success-fg', 'border-status-success-border'],
+        classes: ['bg-status-success-bg', 'text-status-success-fg'],
         label: 'Verified',
       },
       {
         tone: 'warning',
-        classes: [
-          'bg-safety-warning-bg',
-          'text-safety-warning-fg',
-          'border-safety-warning-border',
-          'backdrop-blur-safety',
-        ],
+        classes: ['bg-safety-warning-bg', 'text-safety-warning-fg', 'backdrop-blur-safety'],
         label: 'Outside workspace',
       },
       {
         tone: 'error',
-        classes: [
-          'bg-safety-error-bg',
-          'text-safety-error-fg',
-          'border-safety-error-border',
-          'backdrop-blur-safety',
-        ],
+        classes: ['bg-safety-error-bg', 'text-safety-error-fg', 'backdrop-blur-safety'],
         label: 'Blocked',
       },
       {
         tone: 'elevated',
-        classes: [
-          'bg-safety-elevated-bg',
-          'text-safety-elevated-fg',
-          'border-safety-elevated-border',
-          'backdrop-blur-safety',
-        ],
+        classes: ['bg-safety-elevated-bg', 'text-safety-elevated-fg', 'backdrop-blur-safety'],
         label: 'Elevated',
       },
     ];

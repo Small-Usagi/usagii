@@ -202,8 +202,16 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     importStatement: "import { GlassToastHost, toast } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/overlay/GlassToastHost.tsx',
     props: [
-      { name: 'toast.info / success / warning / error', type: '(message: string) => number', description: 'Spawns a frosted toast notification.' },
-      { name: 'toast.dismiss', type: '(id: number) => void', description: 'Programmatically dismisses a toast.' },
+      {
+        name: 'toast.info / success / warning / error',
+        type: '(message: string) => number',
+        description: 'Spawns a frosted toast notification.',
+      },
+      {
+        name: 'toast.dismiss',
+        type: '(id: number) => void',
+        description: 'Programmatically dismisses a toast.',
+      },
     ],
     playground: () => (
       <div class="flex flex-wrap items-center gap-2">
@@ -239,7 +247,8 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
       {
         name: 'content',
         type: 'JSX.Element',
-        description: 'Tooltip content rendered inside the 8px rounded-row surface (auto-wraps; never overflows).',
+        description:
+          'Tooltip content rendered inside the 8px rounded-row surface (auto-wraps; never overflows).',
       },
       {
         name: 'placement',
@@ -352,7 +361,11 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
         type: 'JSX.Element',
         description: 'Optional trailing action button (auto-tinted to match alert tone).',
       },
-      { name: 'id / class', type: 'string', description: 'Optional DOM id and extra layout classes.' },
+      {
+        name: 'id / class',
+        type: 'string',
+        description: 'Optional DOM id and extra layout classes.',
+      },
     ],
     playground: () => {
       const [tone, setTone] = createSignal<'error' | 'warning'>('error');

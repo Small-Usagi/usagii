@@ -42,9 +42,6 @@ const ERROR_ROW_TOKENS = [
   'items-center',
   'gap-2',
   'rounded-control',
-  'border',
-  'border-solid',
-  'border-safety-error-border',
   'bg-safety-error-bg',
   'px-3',
   'py-2',
@@ -101,7 +98,7 @@ describe('InlineAlert primitive', () => {
     const alert = getByRole('alert');
     const classes = classTokens(alert);
     expect(classes.has('bg-safety-warning-bg')).toBe(true);
-    expect(classes.has('border-safety-warning-border')).toBe(true);
+    expect(classes.has('border-safety-warning-border')).toBe(false);
     expect(classes.has('text-safety-warning-fg')).toBe(true);
     expect(classes.has('bg-safety-error-bg')).toBe(false);
     expect(classes.has('text-safety-error-fg')).toBe(false);
