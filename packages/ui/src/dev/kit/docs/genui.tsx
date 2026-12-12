@@ -19,7 +19,9 @@ import { Button, MediaCard, SegmentedControl, toast } from '../../../primitives'
 import type { ComponentDocEntry } from '../types';
 
 // Stands in for the composer quote popover, which only the live chat host mounts.
-const quote = (): void => toast.info('Quote: opens the composer quote popover');
+const quote = (): void => {
+  toast.info('Quote: opens the composer quote popover');
+};
 
 export const genuiDocs: readonly ComponentDocEntry[] = [
   {
@@ -34,10 +36,28 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     keywords: ['genui', 'choice', 'question', 'prompt', 'radio', 'options'],
     props: [
       { name: 'question', type: 'string', description: 'Prompt heading shown above the choices.' },
-      { name: 'options', type: 'readonly GenUiChoiceOption[]', description: 'Selectable options ({ id, label, desc? }).' },
-      { name: 'multiple', type: 'boolean', defaultValue: 'false', description: 'Allows selecting multiple options.' },
-      { name: 'allowCustomAnswer', type: 'boolean', defaultValue: 'false', description: 'Shows an inline custom reply input.' },
-      { name: 'status / onSubmit', type: 'GenUiBlockStatus / fn', description: 'Active vs submitted state and response callback.' },
+      {
+        name: 'options',
+        type: 'readonly GenUiChoiceOption[]',
+        description: 'Selectable options ({ id, label, desc? }).',
+      },
+      {
+        name: 'multiple',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Allows selecting multiple options.',
+      },
+      {
+        name: 'allowCustomAnswer',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Shows an inline custom reply input.',
+      },
+      {
+        name: 'status / onSubmit',
+        type: 'GenUiBlockStatus / fn',
+        description: 'Active vs submitted state and response callback.',
+      },
     ],
     playground: () => {
       const [submitted, setSubmitted] = createSignal<unknown>(undefined);
@@ -51,8 +71,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
             submittedValue={submitted()}
             turnActive={false}
             options={[
-              { id: 'floating', label: '14px Frosted Floating', desc: 'GlassPopover with blur(24px) & WebView2 cutouts' },
-              { id: 'panel', label: '16px Borderless Tonal', desc: 'SectionCard & ChecklistBlock surface' },
+              {
+                id: 'floating',
+                label: '14px Frosted Floating',
+                desc: 'GlassPopover with blur(24px) & WebView2 cutouts',
+              },
+              {
+                id: 'panel',
+                label: '16px Borderless Tonal',
+                desc: 'SectionCard & ChecklistBlock surface',
+              },
               { id: 'row', label: '8px Compact Row', desc: 'Tooltips & stacked list items' },
             ]}
             onSubmit={async (val) => {
@@ -83,8 +111,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     keywords: ['genui', 'form', 'fields', 'input', 'date', 'color', 'stepper'],
     props: [
       { name: 'title', type: 'string', description: 'Form card title.' },
-      { name: 'fields', type: 'readonly GenUiFormField[]', description: 'Typed field descriptors (11 input types).' },
-      { name: 'status / onSubmit', type: 'GenUiBlockStatus / fn', description: 'Submission lifecycle and callback.' },
+      {
+        name: 'fields',
+        type: 'readonly GenUiFormField[]',
+        description: 'Typed field descriptors (11 input types).',
+      },
+      {
+        name: 'status / onSubmit',
+        type: 'GenUiBlockStatus / fn',
+        description: 'Submission lifecycle and callback.',
+      },
     ],
     playground: () => {
       const [submitted, setSubmitted] = createSignal<unknown>(undefined);
@@ -97,9 +133,29 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
             submittedValue={submitted()}
             turnActive={false}
             fields={[
-              { name: 'version', label: 'Target Version', type: 'text', def: '0.12.0', placeholder: 'x.y.z' },
-              { name: 'channel', label: 'Channel', type: 'segmented', opts: ['stable', 'beta', 'canary'], def: 'beta' },
-              { name: 'workers', label: 'Parallel Workers', type: 'stepper', min: 1, max: 12, def: 6, unit: 'workers' },
+              {
+                name: 'version',
+                label: 'Target Version',
+                type: 'text',
+                def: '0.12.0',
+                placeholder: 'x.y.z',
+              },
+              {
+                name: 'channel',
+                label: 'Channel',
+                type: 'segmented',
+                opts: ['stable', 'beta', 'canary'],
+                def: 'beta',
+              },
+              {
+                name: 'workers',
+                label: 'Parallel Workers',
+                type: 'stepper',
+                min: 1,
+                max: 12,
+                def: 6,
+                unit: 'workers',
+              },
               { name: 'releaseDate', label: 'Release Date', type: 'date', def: '2026-12-15' },
               { name: 'accent', label: 'Brand Accent', type: 'color', def: '#e5a31a' },
               { name: 'sign', label: 'Sign installer', type: 'boolean', def: true },
@@ -132,8 +188,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     keywords: ['genui', 'wizard', 'paged', 'steps', 'prompt'],
     props: [
       { name: 'title', type: 'string', description: 'Wizard heading.' },
-      { name: 'pages', type: 'readonly GenUiPagedPromptPage[]', description: 'Ordered prompt steps (choice | multi-choice | text).' },
-      { name: 'status / onSubmit', type: 'GenUiBlockStatus / fn', description: 'Submission lifecycle and callback.' },
+      {
+        name: 'pages',
+        type: 'readonly GenUiPagedPromptPage[]',
+        description: 'Ordered prompt steps (choice | multi-choice | text).',
+      },
+      {
+        name: 'status / onSubmit',
+        type: 'GenUiBlockStatus / fn',
+        description: 'Submission lifecycle and callback.',
+      },
     ],
     playground: () => {
       const [submitted, setSubmitted] = createSignal<unknown>(undefined);
@@ -178,7 +242,12 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
                   { id: 'diff', label: 'Git diff', desc: 'Reads uncommitted hunks' },
                 ],
               },
-              { id: 'notes', question: 'Any extra instructions?', kind: 'text', placeholder: 'e.g. Never modify migrations' },
+              {
+                id: 'notes',
+                question: 'Any extra instructions?',
+                kind: 'text',
+                placeholder: 'e.g. Never modify migrations',
+              },
             ]}
             onSubmit={async (val) => {
               setSubmitted(val);
@@ -207,9 +276,17 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/features/genui/GenUiSecretInput.tsx',
     keywords: ['genui', 'secret', 'password', 'token', 'api key'],
     props: [
-      { name: 'title / description', type: 'string', description: 'Prompt heading and explanation.' },
+      {
+        name: 'title / description',
+        type: 'string',
+        description: 'Prompt heading and explanation.',
+      },
       { name: 'envVar', type: 'string', description: 'Optional target environment variable name.' },
-      { name: 'status / onSubmit', type: 'GenUiBlockStatus / fn', description: 'Submission lifecycle and callback.' },
+      {
+        name: 'status / onSubmit',
+        type: 'GenUiBlockStatus / fn',
+        description: 'Submission lifecycle and callback.',
+      },
     ],
     playground: () => {
       const [submitted, setSubmitted] = createSignal<unknown>(undefined);
@@ -250,9 +327,17 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/features/genui/GenUiChart.tsx',
     keywords: ['genui', 'chart', 'bar', 'line', 'donut', 'radar', 'svg'],
     props: [
-      { name: 'kind', type: '"bar" | "line" | "donut" | "radar"', description: 'Chart visualization type.' },
+      {
+        name: 'kind',
+        type: '"bar" | "line" | "donut" | "radar"',
+        description: 'Chart visualization type.',
+      },
       { name: 'labels', type: 'readonly string[]', description: 'Category or axis labels.' },
-      { name: 'series', type: 'readonly GenUiChartSeries[]', description: 'Data series ({ name, values, tone? }).' },
+      {
+        name: 'series',
+        type: 'readonly GenUiChartSeries[]',
+        description: 'Data series ({ name, values, tone? }).',
+      },
     ],
     playground: () => {
       const [kind, setKind] = createSignal<GenUiChartKind>('bar');
@@ -296,8 +381,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/features/genui/GenUiMetricBars.tsx',
     keywords: ['genui', 'metrics', 'bars', 'kpi', 'stats', 'delta'],
     props: [
-      { name: 'GenUiMetricBars.items', type: 'readonly GenUiMetricBarItem[]', description: '{ label, value, display?, tone? }.' },
-      { name: 'GenUiStatRow.items', type: 'readonly GenUiStatItem[]', description: '{ value, label, delta?, deltaDir? }.' },
+      {
+        name: 'GenUiMetricBars.items',
+        type: 'readonly GenUiMetricBarItem[]',
+        description: '{ label, value, display?, tone? }.',
+      },
+      {
+        name: 'GenUiStatRow.items',
+        type: 'readonly GenUiStatItem[]',
+        description: '{ value, label, delta?, deltaDir? }.',
+      },
     ],
     playground: () => (
       <div class="flex flex-col gap-4">
@@ -333,8 +426,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/features/genui/GenUiStatusCards.tsx',
     keywords: ['genui', 'status', 'cards', 'keyvalue', 'summary'],
     props: [
-      { name: 'GenUiStatusCards.items', type: 'readonly GenUiStatusCardItem[]', description: '{ title, badge?, tone?, description?, bullets? }.' },
-      { name: 'GenUiKeyValueCard.items', type: 'readonly GenUiKeyValueItem[]', description: '{ k, v } pairs supporting inline :badge[...] markup.' },
+      {
+        name: 'GenUiStatusCards.items',
+        type: 'readonly GenUiStatusCardItem[]',
+        description: '{ title, badge?, tone?, description?, bullets? }.',
+      },
+      {
+        name: 'GenUiKeyValueCard.items',
+        type: 'readonly GenUiKeyValueItem[]',
+        description: '{ k, v } pairs supporting inline :badge[...] markup.',
+      },
     ],
     playground: () => (
       <div class="flex flex-col gap-4">
@@ -380,8 +481,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/features/genui/GenUiSteps.tsx',
     keywords: ['genui', 'steps', 'timeline', 'architecture', 'layers'],
     props: [
-      { name: 'GenUiSteps.items', type: 'readonly GenUiStepItem[]', description: '{ title, description?, badge?, tone? }.' },
-      { name: 'GenUiArchitectureStack.layers', type: 'readonly GenUiArchitectureLayer[]', description: 'Stacked horizontal architecture bands.' },
+      {
+        name: 'GenUiSteps.items',
+        type: 'readonly GenUiStepItem[]',
+        description: '{ title, description?, badge?, tone? }.',
+      },
+      {
+        name: 'GenUiArchitectureStack.layers',
+        type: 'readonly GenUiArchitectureLayer[]',
+        description: 'Stacked horizontal architecture bands.',
+      },
     ],
     playground: () => (
       <div class="flex flex-col gap-4">
@@ -389,18 +498,50 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
           onQuote={quote}
           title="Release Flow"
           items={[
-            { title: 'Topic branch → dev', description: 'PR against dev runs verify:ci.', badge: 'Done', tone: 'success' },
-            { title: 'Version bump', description: 'bun run version:bump syncs all 7 manifests.', badge: 'Next', tone: 'info' },
-            { title: 'Tag & Release', description: 'Push vX.Y.Z tag on main for NSIS build.', badge: 'Queued', tone: 'neutral' },
+            {
+              title: 'Topic branch → dev',
+              description: 'PR against dev runs verify:ci.',
+              badge: 'Done',
+              tone: 'success',
+            },
+            {
+              title: 'Version bump',
+              description: 'bun run version:bump syncs all 7 manifests.',
+              badge: 'Next',
+              tone: 'info',
+            },
+            {
+              title: 'Tag & Release',
+              description: 'Push vX.Y.Z tag on main for NSIS build.',
+              badge: 'Queued',
+              tone: 'neutral',
+            },
           ]}
         />
         <GenUiArchitectureStack
           onQuote={quote}
           title="UI Layer Boundaries"
           layers={[
-            { title: 'Features', tone: 'accent', columns: [{ title: 'Chat / Git / Browser', subtitle: 'Consumers only' }] },
-            { title: 'Registries', tone: 'info', columns: [{ title: '10 Typed Registries', subtitle: 'Slot contracts' }] },
-            { title: 'Primitives', tone: 'success', columns: [{ title: 'WorkspaceShell / PopoverPortal / Controls', subtitle: 'Zero feature imports' }] },
+            {
+              title: 'Features',
+              tone: 'accent',
+              columns: [{ title: 'Chat / Git / Browser', subtitle: 'Consumers only' }],
+            },
+            {
+              title: 'Registries',
+              tone: 'info',
+              columns: [{ title: '10 Typed Registries', subtitle: 'Slot contracts' }],
+            },
+            {
+              title: 'Primitives',
+              tone: 'success',
+              columns: [
+                {
+                  title: 'WorkspaceShell / PopoverPortal / Controls',
+                  subtitle: 'Zero feature imports',
+                },
+              ],
+            },
           ]}
         />
       </div>
@@ -417,8 +558,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/features/genui/GenUiCodeSnippet.tsx',
     keywords: ['genui', 'code', 'snippet', 'tabs', 'highlight'],
     props: [
-      { name: 'GenUiCodeSnippet.code / language / filename', type: 'string', description: 'Code content, language, and header filename.' },
-      { name: 'GenUiTabs.items', type: 'readonly GenUiTabEntry[]', description: '{ label, body } tab panes.' },
+      {
+        name: 'GenUiCodeSnippet.code / language / filename',
+        type: 'string',
+        description: 'Code content, language, and header filename.',
+      },
+      {
+        name: 'GenUiTabs.items',
+        type: 'readonly GenUiTabEntry[]',
+        description: '{ label, body } tab panes.',
+      },
     ],
     playground: () => {
       const [tabState, setTabState] = createSignal<Record<string, unknown>>({ activeTab: 0 });
@@ -455,10 +604,27 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/display/MediaCard.tsx',
     keywords: ['genui', 'media', 'card', 'image', 'overlay', 'split'],
     props: [
-      { name: 'variant', type: '"overlay" | "split" | "compact"', defaultValue: '"split"', description: 'Card layout preset.' },
-      { name: 'title / subtitle', type: 'string', description: 'Primary heading and supporting description.' },
-      { name: 'badge / chips', type: 'string / readonly string[]', description: 'Optional status badge and metadata tags.' },
-      { name: 'actionLabel / onAction', type: 'string / () => void', description: 'Optional call-to-action button.' },
+      {
+        name: 'variant',
+        type: '"overlay" | "split" | "compact"',
+        defaultValue: '"split"',
+        description: 'Card layout preset.',
+      },
+      {
+        name: 'title / subtitle',
+        type: 'string',
+        description: 'Primary heading and supporting description.',
+      },
+      {
+        name: 'badge / chips',
+        type: 'string / readonly string[]',
+        description: 'Optional status badge and metadata tags.',
+      },
+      {
+        name: 'actionLabel / onAction',
+        type: 'string / () => void',
+        description: 'Optional call-to-action button.',
+      },
     ],
     playground: () => (
       <MediaCard
