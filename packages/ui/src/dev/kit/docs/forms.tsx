@@ -3,6 +3,7 @@ import { Checkbox } from '../../../components/primitives/Checkbox';
 import { Textarea } from '../../../components/primitives/Textarea';
 import {
   Button,
+  CheckboxRowList,
   ColorPicker,
   DatePicker,
   DetentSlider,
@@ -242,10 +243,23 @@ export const formDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/controls/RadioRowList.tsx',
     props: [
       { name: 'label', type: 'string', description: 'Accessible radiogroup label.' },
-      { name: 'options', type: 'readonly RadioRowOption[]', description: '{ id, label, description?, disabledReason?, disabled? }.' },
+      {
+        name: 'options',
+        type: 'readonly RadioRowOption[]',
+        description: '{ id, label, description?, disabledReason?, disabled? }.',
+      },
       { name: 'value', type: 'string | null', description: 'Controlled selected option ID.' },
-      { name: 'disabled', type: 'boolean', defaultValue: 'false', description: 'Disables all rows while keeping reasons visible.' },
-      { name: 'onChange', type: '(id: string) => void', description: 'Called when a row is chosen.' },
+      {
+        name: 'disabled',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Disables all rows while keeping reasons visible.',
+      },
+      {
+        name: 'onChange',
+        type: '(id: string) => void',
+        description: 'Called when a row is chosen.',
+      },
     ],
     playground: () => {
       const [route, setRoute] = createSignal<string | null>('binary');
@@ -265,6 +279,61 @@ export const formDocs: readonly ComponentDocEntry[] = [
               id: 'enterprise',
               label: 'SSO Proxy',
               disabledReason: 'Requires enterprise license.',
+            },
+          ]}
+        />
+      );
+    },
+  },
+  {
+    id: 'checkbox-row-list',
+    name: 'CheckboxRowList',
+    section: 'forms',
+    status: 'canonical',
+    summary:
+      'Multi-select sibling of RadioRowList: stacked 8px rows with a bold label, description and trailing squircle check; picked rows fill amber with an accent edge.',
+    importStatement: "import { CheckboxRowList } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/controls/CheckboxRowList.tsx',
+    keywords: ['checkbox', 'multi-select', 'multiple choice', 'rows', 'list'],
+    props: [
+      { name: 'label', type: 'string', description: 'Accessible group label.' },
+      {
+        name: 'options',
+        type: 'readonly CheckboxRowOption[]',
+        description: '{ id, label, description?, disabledReason?, disabled? }.',
+      },
+      {
+        name: 'value',
+        type: 'readonly string[]',
+        description: 'Controlled picked option IDs, in pick order.',
+      },
+      {
+        name: 'disabled',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Disables all rows while keeping reasons visible.',
+      },
+      {
+        name: 'onChange',
+        type: '(next, id, checked) => void',
+        description: 'Asks for the next set of picks after a row is toggled.',
+      },
+    ],
+    playground: () => {
+      const [picked, setPicked] = createSignal<readonly string[]>(['read']);
+      return (
+        <CheckboxRowList
+          label="Subagent capabilities"
+          value={picked()}
+          onChange={(next) => setPicked(next)}
+          options={[
+            { id: 'read', label: 'Read files', description: 'Inspect source under packages/ui' },
+            { id: 'tests', label: 'Run tests', description: 'Runs changed UI specs only' },
+            { id: 'diff', label: 'Git diff', description: 'Reads uncommitted hunks' },
+            {
+              id: 'push',
+              label: 'Push branches',
+              disabledReason: 'Needs a connected GitHub account.',
             },
           ]}
         />
@@ -374,17 +443,35 @@ export const formDocs: readonly ComponentDocEntry[] = [
     name: 'NumberStepper',
     section: 'forms',
     status: 'canonical',
-    summary: 'Increment/decrement numeric stepper with unit suffix and optional reset-to-default button.',
+    summary:
+      'Increment/decrement numeric stepper with unit suffix and optional reset-to-default button.',
     importStatement: "import { NumberStepper } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/NumberStepper.tsx',
     props: [
       { name: 'ariaLabel', type: 'string', description: 'Required accessible label.' },
       { name: 'value', type: 'number', description: 'Controlled numeric value.' },
       { name: 'min / max', type: 'number', description: 'Required lower and upper bounds.' },
-      { name: 'step', type: 'number', defaultValue: '1', description: 'Increment step (floored at 1).' },
-      { name: 'unit', type: 'string', description: 'Optional trailing unit label (e.g. "workers", "ms").' },
-      { name: 'defaultValue', type: 'number', description: 'Shows a reset button whenever value differs from default.' },
-      { name: 'onChange', type: '(value: number) => void', description: 'Called on step or reset.' },
+      {
+        name: 'step',
+        type: 'number',
+        defaultValue: '1',
+        description: 'Increment step (floored at 1).',
+      },
+      {
+        name: 'unit',
+        type: 'string',
+        description: 'Optional trailing unit label (e.g. "workers", "ms").',
+      },
+      {
+        name: 'defaultValue',
+        type: 'number',
+        description: 'Shows a reset button whenever value differs from default.',
+      },
+      {
+        name: 'onChange',
+        type: '(value: number) => void',
+        description: 'Called on step or reset.',
+      },
     ],
     playground: () => {
       const [workers, setWorkers] = createSignal(6);
@@ -406,16 +493,30 @@ export const formDocs: readonly ComponentDocEntry[] = [
     name: 'TagChipInput',
     section: 'forms',
     status: 'canonical',
-    summary: 'Multi-tag 9999px pill chip editor inside a recessed 12px control container with Enter/comma commit and Backspace pop.',
+    summary:
+      'Multi-tag 9999px pill chip editor inside a recessed 12px control container with Enter/comma commit and Backspace pop.',
     importStatement: "import { TagChipInput } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/TagChipInput.tsx',
     props: [
       { name: 'tags', type: 'readonly string[]', description: 'Controlled tag list.' },
       { name: 'label', type: 'string', description: 'Optional visible field label.' },
-      { name: 'placeholder', type: 'string', defaultValue: '"Add tag..."', description: 'Placeholder shown when empty.' },
+      {
+        name: 'placeholder',
+        type: 'string',
+        defaultValue: '"Add tag..."',
+        description: 'Placeholder shown when empty.',
+      },
       { name: 'maxTags', type: 'number', description: 'Optional maximum tag count.' },
-      { name: 'disabled / error', type: 'boolean / string', description: 'Disabled or validation error state.' },
-      { name: 'onChange', type: '(nextTags: string[]) => void', description: 'Called on add or remove.' },
+      {
+        name: 'disabled / error',
+        type: 'boolean / string',
+        description: 'Disabled or validation error state.',
+      },
+      {
+        name: 'onChange',
+        type: '(nextTags: string[]) => void',
+        description: 'Called on add or remove.',
+      },
     ],
     playground: () => {
       const [tags, setTags] = createSignal<string[]>(['solid-2.0', 'primitives', 'design-system']);
@@ -427,15 +528,34 @@ export const formDocs: readonly ComponentDocEntry[] = [
     name: 'PropertyGroup & PropertyRow',
     section: 'forms',
     status: 'canonical',
-    summary: '14px --ura-radius-floating settings card with hairline-divided label/description/control rows.',
+    summary:
+      '14px --ura-radius-floating settings card with hairline-divided label/description/control rows.',
     importStatement: "import { PropertyGroup, PropertyRow } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/form/PropertyRow.tsx',
     props: [
       { name: 'label', type: 'JSX.Element', description: 'Group heading or row label.' },
-      { name: 'description', type: 'JSX.Element', description: 'PropertyRow: secondary helper line.' },
-      { name: 'layout', type: '"rows" | "grid" / "inline" | "stacked"', defaultValue: '"rows" / "inline"', description: 'Group or row arrangement.' },
-      { name: 'bare / inset', type: 'boolean', defaultValue: 'false', description: 'PropertyGroup surface framing options.' },
-      { name: 'settingId', type: 'string', description: 'PropertyRow search anchor (data-setting-id).' },
+      {
+        name: 'description',
+        type: 'JSX.Element',
+        description: 'PropertyRow: secondary helper line.',
+      },
+      {
+        name: 'layout',
+        type: '"rows" | "grid" / "inline" | "stacked"',
+        defaultValue: '"rows" / "inline"',
+        description: 'Group or row arrangement.',
+      },
+      {
+        name: 'bare / inset',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'PropertyGroup surface framing options.',
+      },
+      {
+        name: 'settingId',
+        type: 'string',
+        description: 'PropertyRow search anchor (data-setting-id).',
+      },
     ],
     playground: () => {
       const [notify, setNotify] = createSignal(true);
@@ -469,9 +589,22 @@ export const formDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/controls/DatePicker.tsx',
     props: [
       { name: 'value', type: 'string', description: 'Controlled ISO date string (YYYY-MM-DD).' },
-      { name: 'onChange', type: '(value: string) => void', description: 'Called when a date is picked.' },
-      { name: 'placeholder / ariaLabel', type: 'string', description: 'Empty placeholder and accessible label.' },
-      { name: 'disabled', type: 'boolean', defaultValue: 'false', description: 'Disables the trigger.' },
+      {
+        name: 'onChange',
+        type: '(value: string) => void',
+        description: 'Called when a date is picked.',
+      },
+      {
+        name: 'placeholder / ariaLabel',
+        type: 'string',
+        description: 'Empty placeholder and accessible label.',
+      },
+      {
+        name: 'disabled',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Disables the trigger.',
+      },
     ],
     playground: () => {
       const [date, setDate] = createSignal('2026-12-12');
@@ -494,8 +627,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     sourcePath: 'packages/ui/src/primitives/controls/ColorPicker.tsx',
     props: [
       { name: 'value', type: 'string', description: 'Controlled hex colour (#RRGGBB).' },
-      { name: 'onChange', type: '(hex: string) => void', description: 'Called on swatch, saturation, hue, or hex input change.' },
-      { name: 'ariaLabel / disabled', type: 'string / boolean', description: 'Accessible label and disabled state.' },
+      {
+        name: 'onChange',
+        type: '(hex: string) => void',
+        description: 'Called on swatch, saturation, hue, or hex input change.',
+      },
+      {
+        name: 'ariaLabel / disabled',
+        type: 'string / boolean',
+        description: 'Accessible label and disabled state.',
+      },
     ],
     playground: () => {
       const [hex, setHex] = createSignal('#e5a31a');
@@ -517,9 +658,21 @@ export const formDocs: readonly ComponentDocEntry[] = [
     importStatement: "import { InlineAttachmentBar } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/InlineAttachmentBar.tsx',
     props: [
-      { name: 'attachments', type: 'readonly InlineAttachmentItem[]', description: 'Current attached files ({ id, name, mimeType, sizeBytes, dataUrl? }).' },
-      { name: 'onAdd / onRemove', type: 'function', description: 'Callbacks to append or remove attachments.' },
-      { name: 'maxAttachments', type: 'number', description: 'Optional upper cap on attached files.' },
+      {
+        name: 'attachments',
+        type: 'readonly InlineAttachmentItem[]',
+        description: 'Current attached files ({ id, name, mimeType, sizeBytes, dataUrl? }).',
+      },
+      {
+        name: 'onAdd / onRemove',
+        type: 'function',
+        description: 'Callbacks to append or remove attachments.',
+      },
+      {
+        name: 'maxAttachments',
+        type: 'number',
+        description: 'Optional upper cap on attached files.',
+      },
     ],
     playground: () => {
       let seq = 3;
@@ -610,8 +763,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     props: [
       { name: 'items', type: 'readonly T[]', description: 'Ordered items array.' },
       { name: 'getId', type: '(item: T) => string', description: 'Stable key extractor.' },
-      { name: 'onReorder', type: '(nextIds, movedId, from, to) => void', description: 'Called when order changes via drag, arrow keys, or buttons.' },
-      { name: 'renderItem', type: '(item, ctx) => JSX.Element', description: 'Row content renderer.' },
+      {
+        name: 'onReorder',
+        type: '(nextIds, movedId, from, to) => void',
+        description: 'Called when order changes via drag, arrow keys, or buttons.',
+      },
+      {
+        name: 'renderItem',
+        type: '(item, ctx) => JSX.Element',
+        description: 'Row content renderer.',
+      },
     ],
     playground: () => {
       const [items, setItems] = createSignal([

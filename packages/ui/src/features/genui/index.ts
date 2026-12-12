@@ -44,6 +44,7 @@ export {
   GenUiMetricBars,
   type GenUiMetricBarsProps,
 } from './GenUiMetricBars';
+export { GenUiMultiChoice, type GenUiMultiChoiceProps } from './GenUiMultiChoice';
 export {
   GenUiPagedPrompt,
   type GenUiPagedPromptPage,

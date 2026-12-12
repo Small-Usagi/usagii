@@ -9618,6 +9618,125 @@ span.ura-thinking-detail {
   outline: var(--ura-focus-ring-width) solid Highlight;
 }
 
+/* CheckboxRowList: multi-select rows (RadioRowList grammar) with a trailing squircle check; picked rows fill amber. */
+.ura-check-row-list {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+}
+
+.ura-check-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ura-space-3);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-primary);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-check-row:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-check-row[data-checked="true"],
+.ura-check-row[data-checked="true"]:hover {
+  background: var(--ura-accent-subtle);
+  border-color: var(--ura-accent-solid);
+}
+
+.ura-check-row:has(.ura-check-input:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-check-row[data-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.ura-check-row[data-disabled="true"]:not([data-checked="true"]) {
+  color: var(--ura-fg-disabled);
+}
+
+.ura-check-row[data-disabled="true"]:not([data-checked="true"]):hover {
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-check-row .ura-check-input {
+  cursor: inherit;
+}
+
+.ura-check-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ura-check-row-label {
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.ura-check-row-description,
+.ura-check-row-reason {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ura-check-row-reason {
+  color: var(--ura-fg-muted);
+}
+
+.ura-check-row[data-disabled="true"]:not([data-checked="true"]) .ura-check-row-description,
+.ura-check-row[data-disabled="true"]:not([data-checked="true"]) .ura-check-row-reason {
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-check-row {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-check-row {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .ura-check-row[data-checked="true"] {
+    border: var(--ura-focus-ring-width) solid Highlight;
+  }
+
+  .ura-check-row:has(.ura-check-input:focus-visible) {
+    outline: var(--ura-focus-ring-width) solid Highlight;
+  }
+}
+
+[data-forced-colors="true"] .ura-check-row[data-checked="true"] {
+  border: var(--ura-focus-ring-width) solid Highlight;
+}
+
+[data-forced-colors="true"] .ura-check-row:has(.ura-check-input:focus-visible) {
+  outline: var(--ura-focus-ring-width) solid Highlight;
+}
+
 /* ActionCardGrid: the ChoiceCardGrid card grammar on native buttons that open things (no checked ring). */
 .ura-action-grid {
   margin: 0;
@@ -16938,35 +17057,6 @@ span.ura-thinking-detail {
   font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-muted);
-}
-
-.ura-genui-multi-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-1_5);
-}
-
-.ura-genui-multi-row {
-  padding: var(--ura-space-2) var(--ura-space-3);
-  border-radius: 8px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-element-fill-rest);
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-genui-multi-row[data-checked="true"] {
-  background: var(--ura-accent-subtle);
-  border-color: var(--ura-accent-solid);
-}
-
-.ura-genui-multi-desc {
-  display: block;
-  padding-inline-start: var(--ura-space-6);
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-muted);
-  line-height: 1.35;
 }
 
 .ura-genui-form-fields {

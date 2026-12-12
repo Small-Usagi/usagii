@@ -8,6 +8,7 @@ import {
   GenUiForm,
   GenUiKeyValueCard,
   GenUiMetricBars,
+  GenUiMultiChoice,
   GenUiPagedPrompt,
   GenUiSecretInput,
   GenUiStatRow,
@@ -45,7 +46,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         name: 'multiple',
         type: 'boolean',
         defaultValue: 'false',
-        description: 'Allows selecting multiple options.',
+        description: 'Allows several picks by rendering GenUiMultiChoice.',
       },
       {
         name: 'allowCustomAnswer',
@@ -86,6 +87,85 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
             onSubmit={async (val) => {
               setSubmitted(val);
               toast.success('Submitted GenUiChoice');
+            }}
+          />
+          {submitted() !== undefined && (
+            <div>
+              <Button size="xs" variant="secondary" onClick={() => setSubmitted(undefined)}>
+                Reset choice
+              </Button>
+            </div>
+          )}
+        </div>
+      );
+    },
+  },
+  {
+    id: 'genui-multi-choice',
+    name: 'GenUiMultiChoice',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'Multi-select question for picking several options at once: CheckboxRowList rows (title, description, trailing check) that fill amber when picked, a live selected count, and a count on the primary pill. Choice with multiple renders it.',
+    importStatement: "import { GenUiMultiChoice } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiMultiChoice.tsx',
+    keywords: ['genui', 'multi', 'multiple choice', 'multi-select', 'checkbox', 'question'],
+    props: [
+      { name: 'question', type: 'string', description: 'Prompt heading shown above the rows.' },
+      {
+        name: 'options',
+        type: 'readonly GenUiChoiceOption[]',
+        description: 'Selectable options ({ id, label, desc? }).',
+      },
+      {
+        name: 'submitLabel',
+        type: 'string',
+        defaultValue: '"Submit"',
+        description: 'Primary pill text; the pick count is appended, e.g. Continue (2).',
+      },
+      {
+        name: 'allowCustomAnswer',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Adds an Other… row with a free-text answer and attachments.',
+      },
+      {
+        name: 'status / onSubmit',
+        type: 'GenUiBlockStatus / fn',
+        description: 'Lifecycle and callback; submits { choiceIds, customAnswer?, note? }.',
+      },
+    ],
+    playground: () => {
+      const [submitted, setSubmitted] = createSignal<unknown>(undefined);
+      return (
+        <div class="flex flex-col gap-3">
+          <GenUiMultiChoice
+            onQuote={quote}
+            question="Select pre-PR verification gates"
+            submitLabel="Continue"
+            status={submitted() ? 'submitted' : 'ready'}
+            submittedValue={submitted()}
+            turnActive={false}
+            options={[
+              {
+                id: 'tokens',
+                label: 'UI token & motion guardrails',
+                desc: 'Runs check:ui-tokens and check:motion-boundaries (< 2s).',
+              },
+              {
+                id: 'oxlint',
+                label: 'Oxlint type-aware + @shadcn/lint',
+                desc: 'Enforces SolidJS reactivity and per-primitive restyle contracts.',
+              },
+              {
+                id: 'integration',
+                label: 'Full integration test suite',
+                desc: 'Spawns real git, ConPTY, and SQLite worker processes (~50s).',
+              },
+            ]}
+            onSubmit={async (val) => {
+              setSubmitted(val);
+              toast.success('Submitted GenUiMultiChoice');
             }}
           />
           {submitted() !== undefined && (
@@ -182,7 +262,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary:
-      'Multi-step wizard prompt walking the user through sequential choice, multi-choice, and text questions inside one compact card.',
+      'Multi-step wizard prompt walking the user through sequential choice, multi-choice, and text questions inside one compact card. Multi-choice pages use the same CheckboxRowList rows as GenUiMultiChoice.',
     importStatement: "import { GenUiPagedPrompt } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiPagedPrompt.tsx',
     keywords: ['genui', 'wizard', 'paged', 'steps', 'prompt'],

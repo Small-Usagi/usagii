@@ -1,9 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import type { UiActionRejectionCode } from '@usagii/shared';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
-import { Badge, Button, Checkbox, Textarea } from '../../components/primitives';
+import { Badge, Button, Textarea } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
+import { CheckboxRowList } from '../../primitives/controls/CheckboxRowList';
 import {
   appendInlineAttachments,
   createAttachmentReadTracker,
@@ -102,17 +103,6 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
 
   const setAnswer = (pageId: string, value: string | readonly string[]): void => {
     setAnswers((prev) => ({ ...prev, [pageId]: value }));
-  };
-
-  const toggleMulti = (pageId: string, optionId: string, checked: boolean): void => {
-    const existing = answers()[pageId];
-    const list = Array.isArray(existing) ? existing : [];
-    const next = checked
-      ? list.includes(optionId)
-        ? list
-        : [...list, optionId]
-      : list.filter((item) => item !== optionId);
-    setAnswer(pageId, next);
   };
 
   const handleNextOrSubmit = (): void => {
@@ -244,35 +234,19 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
                 </Match>
 
                 <Match when={page.kind === 'multi-choice'}>
-                  <fieldset
-                    class="ura-genui-multi-list border-0 m-0 p-0"
-                    aria-label={page.question}
-                  >
-                    <For each={page.opts ?? []}>
-                      {(opt) => {
-                        const checked = () => {
-                          const val = answers()[page.id];
-                          return Array.isArray(val) && val.includes(opt.id);
-                        };
-                        return (
-                          <div
-                            class="ura-genui-multi-row"
-                            data-checked={checked() ? 'true' : undefined}
-                          >
-                            <Checkbox
-                              label={opt.label}
-                              checked={checked()}
-                              disabled={isDisabled()}
-                              onChange={(next) => toggleMulti(page.id, opt.id, next)}
-                            />
-                            <Show when={opt.desc}>
-                              {(desc) => <span class="ura-genui-multi-desc">{desc()}</span>}
-                            </Show>
-                          </div>
-                        );
-                      }}
-                    </For>
-                  </fieldset>
+                  <CheckboxRowList
+                    label={page.question}
+                    value={
+                      Array.isArray(answers()[page.id]) ? (answers()[page.id] as string[]) : []
+                    }
+                    disabled={isDisabled()}
+                    options={(page.opts ?? []).map((opt) => ({
+                      id: opt.id,
+                      label: opt.label,
+                      description: opt.desc,
+                    }))}
+                    onChange={(next) => setAnswer(page.id, next)}
+                  />
                 </Match>
 
                 <Match when={true}>
