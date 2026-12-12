@@ -2,8 +2,7 @@ import type { JSX } from '@solidjs/web';
 import type { SubagentRunState, SubagentStepStatus } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../../components/primitives/shared';
-import { IconButton } from '../../../primitives/controls/IconButton';
-import { Bot, Check, Clock, PanelRight, X } from '../../../primitives/icon';
+import { Bot, Check, Clock, X } from '../../../primitives/icon';
 import { CollapsibleCard } from '../../../primitives/inline-block/CollapsibleCard';
 import { OrbitalIconSpinner } from '../../../primitives/motion/OrbitalIconSpinner';
 import type {
@@ -177,17 +176,6 @@ export function SubagentCard(props: InlineBlockComponentProps<SubagentCardPayloa
             {clampedStep()}/{totalSteps()}
           </span>
         </span>
-      }
-      actions={
-        <Show when={props.payload.onOpenSideChat}>
-          <IconButton
-            size="xs"
-            variant="ghost"
-            ariaLabel={`Open ${roleLabel()} side chat`}
-            icon={<PanelRight class="w-3.5 h-3.5" />}
-            onClick={(e) => openSideChat(e)}
-          />
-        </Show>
       }
     >
       <section
