@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { Badge, Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
-import { highlightCodeToLineHtml } from '../../lib/markdown';
+import { escapeHtml, highlightCodeToLineHtml } from '../../lib/markdown';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
@@ -26,6 +26,8 @@ export interface GenUiCodeSnippetProps {
 /** Maximum snippet lines mounted in chat before truncating the preview (Copy still copies all). */
 const DEFAULT_PREVIEW_LINES = 200;
 const MAX_EXPANDED_LINES = 1000;
+/** Past this many characters on screen, lines render as plain text so one huge line can't stall the tokenizer. */
+const MAX_HIGHLIGHT_CHARS = 100_000;
 
 /**
  * Embedded GenUI `CodeSnippet` for code composed inside GenUI layouts (`Tabs`, `Card`, `Grid`)
@@ -43,9 +45,11 @@ export function GenUiCodeSnippet(props: GenUiCodeSnippetProps): JSX.Element {
   const lineLimit = createMemo(() => (expanded() ? MAX_EXPANDED_LINES : DEFAULT_PREVIEW_LINES));
   const visibleLines = createMemo(() => allLines().slice(0, lineLimit()));
   // Highlight only what is mounted, so a huge snippet never tokenizes hidden lines.
-  const visibleHtml = createMemo(() =>
-    highlightCodeToLineHtml(visibleLines().join('\n'), props.language ?? ''),
-  );
+  const visibleHtml = createMemo(() => {
+    const text = visibleLines().join('\n');
+    if (text.length > MAX_HIGHLIGHT_CHARS) return visibleLines().map((line) => escapeHtml(line));
+    return highlightCodeToLineHtml(text, props.language ?? '');
+  });
   const firstLine = (): number => Math.max(1, Math.floor(props.startLine ?? 1));
   const hiddenLineCount = createMemo(() => Math.max(0, allLines().length - visibleLines().length));
   const highlighted = createMemo(() => new Set(props.highlightLines ?? []));

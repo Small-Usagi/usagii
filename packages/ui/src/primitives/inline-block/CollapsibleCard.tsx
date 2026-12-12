@@ -103,12 +103,19 @@ export function CollapsibleCard(props: CollapsibleCardProps): JSX.Element {
           <Show when={props.statusBadge}>{(badge) => badge()}</Show>
           <Show when={props.actions}>{(actions) => actions()}</Show>
           <Show when={isInline()}>
-            <ChevronRight
-              class="w-4 h-4 stroke-icon shrink-0 text-fg-muted ura-chevron pointer-events-none"
-              style={{ '--ura-chevron-open-angle': '90deg' }}
-              data-open={isOpen() ? 'true' : 'false'}
+            {/* The trailing chevron toggles too; keyboard users reach the same action through the header button. */}
+            <span
+              class="inline-flex shrink-0 cursor-pointer"
+              data-collapsible-chevron="true"
               aria-hidden="true"
-            />
+              onClick={toggle}
+            >
+              <ChevronRight
+                class="w-4 h-4 stroke-icon shrink-0 text-fg-muted ura-chevron"
+                style={{ '--ura-chevron-open-angle': '90deg' }}
+                data-open={isOpen() ? 'true' : 'false'}
+              />
+            </span>
           </Show>
         </div>
       </div>

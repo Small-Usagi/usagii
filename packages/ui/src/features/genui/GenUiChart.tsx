@@ -210,7 +210,8 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
         <Show when={props.kind === 'donut' && !hasNegativeValues()}>
           <span class="ura-embedded-caption">{props.caption}</span>
           <span class="ura-genui-donut-meta">
-            {`${donutSlices().length} ${props.itemsLabel ?? 'items'} · 100%`}
+            {/* Only a donut with something to share claims the whole; an all-zero one shows just its count. */}
+            {`${donutSlices().length} ${props.itemsLabel ?? 'items'}${donutSlices().some((slice) => slice.val > 0) ? ' · 100%' : ''}`}
           </span>
         </Show>
       }

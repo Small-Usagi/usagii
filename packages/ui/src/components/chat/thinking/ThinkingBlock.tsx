@@ -665,29 +665,32 @@ function BorderlessToolRow(props: {
       if (item.kind === 'read') {
         if (item.count === 1 && item.chips[0]?.label) {
           return {
-            verb: active ? 'Reading' : 'Read',
+            verb: t(active ? 'chat.thinking.verbReading' : 'chat.thinking.verbRead'),
             target: item.chips[0].label,
             filePath: item.filePath ?? item.chips[0].detail,
           };
         }
         if (item.count !== undefined) {
           return {
-            verb: active ? 'Reading' : 'Read',
-            target: `${item.count} files`,
+            verb: t(active ? 'chat.thinking.verbReading' : 'chat.thinking.verbRead'),
+            target: t('chat.thinking.fileCount', { count: item.count }),
           };
         }
-        return { verb: active ? 'Reading' : 'Read', target: item.text };
+        return {
+          verb: t(active ? 'chat.thinking.verbReading' : 'chat.thinking.verbRead'),
+          target: item.text,
+        };
       }
       if (item.kind === 'edit') {
         return {
-          verb: active ? 'Editing' : 'Edited',
+          verb: t(active ? 'chat.thinking.verbEditing' : 'chat.thinking.verbEdited'),
           target: item.value ?? item.text,
           filePath: item.filePath,
         };
       }
       if (item.kind === 'search') {
         return {
-          verb: active ? 'Searching' : 'Searched',
+          verb: t(active ? 'chat.thinking.verbSearching' : 'chat.thinking.verbSearched'),
           target: item.value ?? item.text,
         };
       }
@@ -695,7 +698,7 @@ function BorderlessToolRow(props: {
         const raw = item.description || item.value || item.text || '';
         const cleaned = raw.replace(/^Run\s+/i, '');
         return {
-          verb: active ? 'Running' : 'Ran',
+          verb: t(active ? 'chat.thinking.verbRunning' : 'chat.thinking.verbRan'),
           target: cleaned || undefined,
         };
       }
@@ -723,7 +726,10 @@ function BorderlessToolRow(props: {
         Boolean(props.step.description) ||
         props.step.exitCode !== undefined)) ||
     showChips() ||
-    (props.step.kind === 'search' && props.step.text !== heading() && Boolean(props.step.text));
+    // A grouped read keeps its title-only fallback text, which the detail panel shows below.
+    ((props.step.kind === 'search' || props.step.kind === 'read') &&
+      props.step.text !== heading() &&
+      Boolean(props.step.text));
 
   const openFileTarget = (path: string, event: MouseEvent | KeyboardEvent) => {
     event.stopPropagation();

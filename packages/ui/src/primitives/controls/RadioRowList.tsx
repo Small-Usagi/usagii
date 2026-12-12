@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createUniqueId, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { isInstantMotion, motionAnimate } from '../motion';
+import { isInstantMotion, motionAnimate, stopMotion } from '../motion';
 
 /** One row in a {@link RadioRowList}. */
 export interface RadioRowOption {
@@ -115,6 +115,8 @@ export function RadioRowList(props: RadioRowListProps): JSX.Element {
     highlightEl.style.visibility = 'visible';
 
     if (!animate || Math.abs(currentY - top) < 0.5 || isInstantMotion()) {
+      // Stop a glide in flight first, or it would overwrite this direct placement.
+      stopMotion(highlightEl);
       highlightEl.style.transform = `translateY(${top}px)`;
       return;
     }

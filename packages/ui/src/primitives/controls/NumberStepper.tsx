@@ -47,7 +47,14 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
   let inputEl: HTMLInputElement | undefined;
   let prevValue = props.value;
 
-  const step = (): number => Math.max(1, props.step ?? 1);
+  const step = (): number => (props.step !== undefined && props.step > 0 ? props.step : 1);
+  /** Decimal places of the step, so fractional steps (`0.1`) round cleanly instead of to integers. */
+  const decimals = (): number => {
+    const text = String(step());
+    const dot = text.indexOf('.');
+    return dot < 0 ? 0 : Math.min(10, text.length - dot - 1);
+  };
+  const roundToStep = (next: number): number => Number(next.toFixed(decimals()));
   const isBlocked = (): boolean => Boolean(props.disabled || props.loading);
   const canDecrement = (): boolean => !isBlocked() && props.value > props.min;
   const canIncrement = (): boolean => !isBlocked() && props.value < props.max;
@@ -78,7 +85,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
 
   const commit = (next: number): void => {
     if (isBlocked()) return;
-    const clamped = Math.min(props.max, Math.max(props.min, Math.round(next)));
+    const clamped = Math.min(props.max, Math.max(props.min, roundToStep(next)));
     setDraft(String(clamped));
     if (clamped !== props.value) {
       props.onChange(clamped);
@@ -145,17 +152,22 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
                 inputEl = el;
               }}
               type="text"
-              inputmode="numeric"
+              inputmode={decimals() > 0 ? 'decimal' : 'numeric'}
               aria-label={props.ariaLabel}
               class="ura-stepper-value font-code"
-              value={draft()}
+              // Outside editing, show the accepted value so a rejected change doesn't linger.
+              value={editing() ? draft() : String(props.value)}
               disabled={isBlocked()}
               onFocus={(event) => {
+                setDraft(String(props.value));
                 setEditing(true);
                 event.currentTarget.select();
               }}
               onInput={(event) => {
-                const cleaned = event.currentTarget.value.replace(/[^0-9-]/g, '');
+                const cleaned = event.currentTarget.value.replace(
+                  decimals() > 0 ? /[^0-9.-]/g : /[^0-9-]/g,
+                  '',
+                );
                 setDraft(cleaned);
                 if (cleaned !== event.currentTarget.value) {
                   event.currentTarget.value = cleaned;

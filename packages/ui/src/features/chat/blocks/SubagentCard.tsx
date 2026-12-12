@@ -180,6 +180,12 @@ export function SubagentCard(props: InlineBlockComponentProps<SubagentCardPayloa
           <span class="ura-subagent-step-counter">
             {clampedStep()}/{totalSteps()}
           </span>
+          {/* A stopped run says how it ended, so a cancelled 2/3 doesn't read as still in progress. */}
+          <Show when={run().status === 'failed' || run().status === 'cancelled'}>
+            <span class="ura-subagent-status-label" data-subagent-status={run().status}>
+              {statusLabel()}
+            </span>
+          </Show>
         </span>
       }
     >

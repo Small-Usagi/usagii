@@ -242,13 +242,16 @@ export function GenUiForm(props: GenUiFormProps): JSX.Element {
                 <Match when={field.type === 'segmented' || field.type === 'select'}>
                   <div class="ura-genui-field-group">
                     <span class="ura-genui-field-label">{field.label}</span>
-                    <SegmentedControl
-                      ariaLabel={field.label}
-                      value={String(drafts()[field.name] ?? field.opts?.[0] ?? '')}
-                      disabled={isDisabled()}
-                      options={(field.opts ?? []).map((opt) => ({ value: opt, label: opt }))}
-                      onChange={(val) => setFieldValue(field.name, val)}
-                    />
+                    {/* A long legacy option list scrolls sideways instead of squeezing every segment. */}
+                    <div class="ura-genui-segmented-scroll">
+                      <SegmentedControl
+                        ariaLabel={field.label}
+                        value={String(drafts()[field.name] ?? field.opts?.[0] ?? '')}
+                        disabled={isDisabled()}
+                        options={(field.opts ?? []).map((opt) => ({ value: opt, label: opt }))}
+                        onChange={(val) => setFieldValue(field.name, val)}
+                      />
+                    </div>
                   </div>
                 </Match>
 

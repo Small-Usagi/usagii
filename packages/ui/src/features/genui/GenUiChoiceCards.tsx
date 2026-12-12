@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createUniqueId, For, Show } from 'solid-js';
 import { currentTranslateXY } from '../../primitives/controls/ChoiceCardGrid';
-import { isInstantMotion, motionAnimate } from '../../primitives/motion';
+import { isInstantMotion, motionAnimate, stopMotion } from '../../primitives/motion';
 
 /** One tactile card in {@link GenUiChoiceCards}. */
 export interface GenUiChoiceCardItem {
@@ -41,7 +41,12 @@ export interface GenUiChoiceCardsProps {
  */
 export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
   const groupId = createUniqueId();
-  const cardRefs: Array<HTMLDivElement | undefined> = [];
+  /** Cards by item id, so a reordered list still finds the right card. */
+  const cardRefs = new Map<string, HTMLDivElement>();
+  const cardAt = (index: number): HTMLDivElement | undefined => {
+    const item = props.items[index];
+    return item === undefined ? undefined : cardRefs.get(item.id);
+  };
   let gridEl: HTMLDivElement | undefined;
   let highlightEl: HTMLSpanElement | undefined;
   let prevPos: { x: number; y: number } | null = null;
@@ -50,7 +55,7 @@ export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
   /** Moves the shared accent ring onto the checked card, sliding when it changes cards. */
   const placeHighlight = (animate: boolean): void => {
     if (!highlightEl) return;
-    const active = cardRefs[props.items.findIndex((item) => item.id === props.value)];
+    const active = cardRefs.get(props.value ?? '');
     if (!active || active.offsetWidth <= 0 || active.offsetHeight <= 0) {
       highlightEl.style.visibility = 'hidden';
       prevPos = null;
@@ -65,6 +70,8 @@ export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
     prevPos = { x: left, y: top };
     const moved = Math.abs(current.x - left) >= 0.5 || Math.abs(current.y - top) >= 0.5;
     if (!animate || !moved || isInstantMotion()) {
+      // Stop a glide in flight first, or it would overwrite this direct placement.
+      stopMotion(highlightEl);
       highlightEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
       return;
     }
@@ -82,7 +89,10 @@ export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
 
   createEffect(
     () => ({ value: props.value, ids: props.items.map((item) => item.id).join('|') }),
-    () => {
+    ({ ids }) => {
+      // Forget cards whose items left the list.
+      const live = new Set(ids.split('|'));
+      for (const id of cardRefs.keys()) if (!live.has(id)) cardRefs.delete(id);
       const shouldAnimate = hasInitialized;
       hasInitialized = true;
       placeHighlight(shouldAnimate);
@@ -96,7 +106,10 @@ export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
       if (!gridEl || typeof ResizeObserver === 'undefined') return;
       const ro = new ResizeObserver(() => placeHighlight(false));
       ro.observe(gridEl);
-      return () => ro.disconnect();
+      return () => {
+        ro.disconnect();
+        if (highlightEl) stopMotion(highlightEl);
+      };
     },
   );
 
@@ -116,7 +129,7 @@ export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
     const count = props.items.length;
     if (count === 0) return;
     const next = ((index % count) + count) % count;
-    cardRefs[next]?.focus();
+    cardAt(next)?.focus();
     select(next);
   };
 
@@ -177,7 +190,7 @@ export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
             // biome-ignore lint/a11y/useFocusableInteractive: Solid 2.0 uses lowercase tabindex
             <div
               ref={(el) => {
-                cardRefs[i()] = el;
+                cardRefs.set(item.id, el);
               }}
               role="radio"
               class="ura-genui-choice-card"
@@ -187,7 +200,7 @@ export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
               aria-describedby={item.description ? descId() : undefined}
               data-checked={checked() ? 'true' : undefined}
               onClick={() => {
-                cardRefs[i()]?.focus();
+                cardAt(i())?.focus();
                 select(i());
               }}
               onKeyDown={(event) => handleKeyDown(i(), event)}

@@ -973,10 +973,13 @@ export const OpenUiSegmentedComponent = defineComponent({
     const fieldName = () => ctx.componentId ?? ctx.statementId ?? ctx.props.label ?? 'segmented';
     const field = () => ctx.useStateField<string | number>(fieldName(), ctx.props.value);
     const options = () => ctx.props.options ?? [];
-    const current = () => {
+    // Control ids are positional so numeric `1` and text `"1"` stay distinct options.
+    const optionId = (index: number): string => `o${index}`;
+    // An unmatched bound value shows no selection instead of a fallback the $variable doesn't hold.
+    const current = (): string => {
       const value = field().value;
-      const match = options().find((option) => String(option.value) === String(value));
-      return String(match?.value ?? options()[0]?.value ?? '');
+      const index = options().findIndex((option) => option.value === value);
+      return index >= 0 ? optionId(index) : '';
     };
     return (
       <div class="flex flex-col gap-1.5">
@@ -984,12 +987,12 @@ export const OpenUiSegmentedComponent = defineComponent({
         <SegmentedControl
           ariaLabel={ctx.props.label ?? 'Options'}
           value={current()}
-          options={options().map((option) => ({
-            value: String(option.value),
+          options={options().map((option, index) => ({
+            value: optionId(index),
             label: option.label,
           }))}
           onChange={(next) => {
-            const picked = options().find((option) => String(option.value) === next);
+            const picked = options()[Number(next.slice(1))];
             if (picked) field().setValue(picked.value);
           }}
         />

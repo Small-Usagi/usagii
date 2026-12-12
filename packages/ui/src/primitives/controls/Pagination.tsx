@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { ChevronLeft, ChevronRight } from '../icon';
-import { createFlipList, isInstantMotion, motionAnimate } from '../motion';
+import { createFlipList, isInstantMotion, motionAnimate, stopMotion } from '../motion';
 
 /** Props for {@link Pagination}. */
 export interface PaginationProps {
@@ -105,6 +105,8 @@ export function Pagination(props: PaginationProps): JSX.Element {
     indicatorEl.style.visibility = 'visible';
 
     if (!animate || Math.abs(currentX - left) < 0.5 || isInstantMotion()) {
+      // Stop a glide in flight first, or it would overwrite this direct placement.
+      stopMotion(indicatorEl);
       indicatorEl.style.transform = `translateX(${left}px)`;
       return;
     }

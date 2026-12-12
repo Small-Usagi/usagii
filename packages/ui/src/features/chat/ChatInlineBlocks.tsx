@@ -189,18 +189,21 @@ function splitDiffPath(filePath: string | undefined): { name: string; dir: strin
   return { name: normalized.slice(slash + 1), dir: normalized.slice(0, slash) };
 }
 
+/** `---`/`+++` are file headers only before a hunk starts; inside one they are a removed `--…` or added `++…` line. */
+const DIFF_FILE_HEADER = /^(?:--- |\+\+\+ |diff |index )/;
+
 function parseDiffPatchLines(patch: string): Array<{ kind: 'add' | 'del' | 'ctx'; text: string }> {
+  let inHunk = false;
   return patch
     .replace(/\r\n/g, '\n')
     .split('\n')
     .filter((line, idx, arr) => !(idx === arr.length - 1 && line === ''))
     .map((line) => {
-      if (line.startsWith('+') && !line.startsWith('+++')) {
-        return { kind: 'add' as const, text: line.slice(1) };
-      }
-      if (line.startsWith('-') && !line.startsWith('---')) {
-        return { kind: 'del' as const, text: line.slice(1) };
-      }
+      if (line.startsWith('diff ')) inHunk = false;
+      if (!inHunk && DIFF_FILE_HEADER.test(line)) return { kind: 'ctx' as const, text: line };
+      inHunk = true;
+      if (line.startsWith('+')) return { kind: 'add' as const, text: line.slice(1) };
+      if (line.startsWith('-')) return { kind: 'del' as const, text: line.slice(1) };
       return { kind: 'ctx' as const, text: line.startsWith(' ') ? line.slice(1) : line };
     });
 }

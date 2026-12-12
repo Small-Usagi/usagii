@@ -172,7 +172,8 @@ function syncAnchoredPopoverPosition(
   const viewportMaxW = Math.max(120, Math.floor(window.innerWidth - VIEWPORT_MARGIN_PX * 2));
   const effectiveMaxW =
     opts.maxWidthPx !== undefined
-      ? Math.max(120, Math.min(opts.maxWidthPx, viewportMaxW))
+      ? // An explicit cap is honoured as given (a tooltip may ask for 96px); only the viewport bounds it.
+        Math.max(0, Math.min(opts.maxWidthPx, viewportMaxW))
       : viewportMaxW;
   panel.style.maxWidth = `${effectiveMaxW}px`;
   if (opts.matchAnchorWidth) {

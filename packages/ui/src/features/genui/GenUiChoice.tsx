@@ -218,7 +218,7 @@ function GenUiSingleChoice(props: GenUiChoiceProps): JSX.Element {
       onQuote={props.onQuote}
       footer={
         <GenUiResponseBar
-          hideNote={customAnswerOffered()}
+          hideNote={isCustomActive()}
           allowAttachments={customAnswerOffered()}
           readingElsewhere={customReads.reading()}
           attachmentLimit={noteAttachmentLimit()}

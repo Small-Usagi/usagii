@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createUniqueId, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { isInstantMotion, motionAnimate } from '../motion';
+import { isInstantMotion, motionAnimate, stopMotion } from '../motion';
 
 /** Current translate of an element's transform, for starting a slide where it visually is. */
 export function currentTranslateXY(el: HTMLElement): { x: number; y: number } {
@@ -199,6 +199,8 @@ export function ChoiceCardGrid(props: ChoiceCardGridProps): JSX.Element {
 
     const moved = Math.abs(current.x - left) >= 0.5 || Math.abs(current.y - top) >= 0.5;
     if (!animate || !moved || isInstantMotion()) {
+      // Stop a glide in flight first, or it would overwrite this direct placement.
+      stopMotion(highlightEl);
       highlightEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
       return;
     }
@@ -230,7 +232,10 @@ export function ChoiceCardGrid(props: ChoiceCardGridProps): JSX.Element {
       if (!gridEl || typeof ResizeObserver === 'undefined') return;
       const ro = new ResizeObserver(() => placeHighlight(false));
       ro.observe(gridEl);
-      return () => ro.disconnect();
+      return () => {
+        ro.disconnect();
+        if (highlightEl) stopMotion(highlightEl);
+      };
     },
   );
 

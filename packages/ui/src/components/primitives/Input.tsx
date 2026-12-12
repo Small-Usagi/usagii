@@ -118,7 +118,7 @@ export function Input(props: InputProps): JSX.Element {
           class={cn(
             'ura-input-field w-full min-h-control-height px-control-padding-inline py-control-padding-block rounded-control bg-bg-canvas border border-solid text-body text-fg-primary placeholder:text-fg-muted hover:border-border-strong focus-visible:outline-none focus-visible:border-border-strong disabled:bg-element-fill-rest disabled:text-fg-disabled disabled:cursor-not-allowed transition-colors duration-fast ease-motion',
             hasError() ? 'border-safety-error-border' : 'border-border-subtle',
-            (showClear() || canReveal()) && 'pr-8',
+            showClear() && canReveal() ? 'pr-14' : (showClear() || canReveal()) && 'pr-8',
           )}
           onInput={(event) => props.onInput(event.currentTarget.value)}
         />
@@ -144,7 +144,12 @@ export function Input(props: InputProps): JSX.Element {
           <button
             type="button"
             aria-label={t('primitive.clear')}
-            class="absolute right-2 w-5 h-5 inline-flex items-center justify-center rounded-pill border-0 bg-transparent hover:bg-element-fill-hover text-fg-muted hover:text-fg-primary p-0 cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring active:scale-press active:duration-press active:ease-press transition-colors duration-fast ease-motion"
+            // With Reveal also shown, Clear takes its own slot to the left so the two never overlap.
+            class={cn(
+              'absolute w-5 h-5 inline-flex items-center justify-center rounded-pill border-0 bg-transparent hover:bg-element-fill-hover text-fg-muted hover:text-fg-primary p-0 cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring active:scale-press active:duration-press active:ease-press transition-colors duration-fast ease-motion',
+              canReveal() ? 'right-8' : 'right-2',
+            )}
+            data-input-clear="true"
             onClick={handleClear}
           >
             <X class="w-3 h-3 stroke-icon shrink-0" aria-hidden="true" />

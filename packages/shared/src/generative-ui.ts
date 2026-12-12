@@ -385,7 +385,8 @@ export const CodeSnippetSchema = z.strictObject({
   filename: shortText.optional(),
   language: shortText.optional(),
   code: z.string().min(1).max(65_536),
-  highlightLines: z.array(z.number().int().min(1).max(10_000)).max(64).optional(),
+  /** File line numbers (counted from `startLine`), so the bound follows `startLine`'s range. */
+  highlightLines: z.array(z.number().int().min(1).max(1_100_000)).max(64).optional(),
   /** Number shown on the first line, for a snippet cut from the middle of a file. Defaults to 1. */
   startLine: z.number().int().min(1).max(1_000_000).optional(),
 });

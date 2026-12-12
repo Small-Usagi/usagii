@@ -140,7 +140,9 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
       }
     }
     const pct = pointerPct(event.clientX);
-    const onThumb = event.target === thumb;
+    // The thumb ignores pointer events in CSS, so hit-test it by geometry: a press on the thumb grabs it in place.
+    const box = thumb.getBoundingClientRect();
+    const onThumb = box.width > 0 && event.clientX >= box.left && event.clientX <= box.right;
     if (continuous()) {
       if (!onThumb) latchSnapGlide();
       setDrag({ kind: 'continuous', pct });
@@ -284,7 +286,10 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
     const state = drag();
     if (!state) return normalized();
     if (state.kind === 'continuous') return state.pct;
-    return state.index / stepCount() + state.tug;
+    // Place the detent by its value, so a last step shorter than `step` still lands on the track's end.
+    const span = max() - min();
+    const base = span > 0 ? (valueAt(state.index) - min()) / span : 0;
+    return base + state.tug;
   };
   const widthRatio = (): number => {
     const state = drag();

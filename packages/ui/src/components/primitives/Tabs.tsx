@@ -168,12 +168,14 @@ export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Elemen
   );
 
   createEffect(
-    () => undefined,
+    () => tabIdsKey(),
     () => {
       placeLine(false);
       if (typeof ResizeObserver === 'undefined' || !listEl) return;
       const resize = new ResizeObserver(() => placeLine(false));
       resize.observe(listEl);
+      // A label or badge can change a tab's width without changing the list's, so watch each tab too.
+      for (const tab of tabRefs) if (tab) resize.observe(tab);
       return () => resize.disconnect();
     },
   );
