@@ -623,8 +623,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
         <ReorderList
           ariaLabel="Model priority"
           dragHandleLabel={(item) => `Drag to reorder ${item.label}`}
-          moveUpLabel={(item) => `Move ${item.label} up`}
-          moveDownLabel={(item) => `Move ${item.label} down`}
+          showMoveButtons={false}
           items={items()}
           getId={(item) => item.id}
           onReorder={(nextIds) => {
