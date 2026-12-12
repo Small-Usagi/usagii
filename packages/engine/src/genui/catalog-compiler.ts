@@ -42,6 +42,10 @@ const ChoiceOptionSchema = z.object({
   label: z.string(),
   desc: z.string().optional(),
 });
+const ChoiceCardOptionSchema = ChoiceOptionSchema.extend({
+  meta: z.string().optional(),
+  tag: z.string().optional(),
+});
 
 const OPENUI_GENUI_LIBRARY = createLibrary({
   id: 'usagii-genui',
@@ -80,7 +84,7 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
       description: 'Single/multi/card choice',
       props: z.object({
         q: z.string(),
-        opts: z.array(ChoiceOptionSchema),
+        opts: z.array(ChoiceCardOptionSchema),
         submitLabel: z.string().optional(),
         multiple: z.boolean().optional(),
         layout: z.enum(['list', 'cards']).optional(),

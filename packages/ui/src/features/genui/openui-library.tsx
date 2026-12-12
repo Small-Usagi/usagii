@@ -86,6 +86,10 @@ const ChoiceOptionSchema = z.object({
   label: z.string(),
   desc: z.string().optional(),
 });
+const ChoiceCardOptionSchema = ChoiceOptionSchema.extend({
+  meta: z.string().optional(),
+  tag: z.string().optional(),
+});
 
 const FormFieldSchema = z.object({
   name: z.string(),
@@ -140,7 +144,7 @@ export const OpenUiChoiceComponent = defineComponent({
     'Interactive single-select, multi-select, or card-grid choice that submits the chosen option ID(s).',
   props: z.object({
     q: z.string(),
-    opts: z.array(ChoiceOptionSchema),
+    opts: z.array(ChoiceCardOptionSchema),
     submitLabel: z.string().optional(),
     multiple: z.boolean().optional(),
     layout: z.enum(['list', 'cards']).optional(),

@@ -156,6 +156,12 @@ const chartDocs: readonly ComponentDocEntry[] = CHART_DEMOS.map((demo) => ({
   ),
 }));
 
+export const CHOICE_CARDS_PROGRAM = `root = Choice("Default workspace layout", [
+  {id: "focused", label: "Focused Chat", desc: "Single calm canvas; inspector and terminal stay collapsed until summoned.", meta: "1 pane", tag: "Default"},
+  {id: "split", label: "Chat + Diff Split", desc: "Main chat beside live git diff and file explorer in a right split pane.", meta: "2 panes", tag: "Review"},
+  {id: "studio", label: "Full Studio", desc: "Chat, live WebView2 preview, and docked bottom terminal open together.", meta: "3 panes", tag: "Preview"}
+], "Use layout", false, "cards")`;
+
 const CALCULATOR_PROGRAM = [
   '$seats = 12',
   '$tokens = 20',
@@ -235,6 +241,12 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         description: 'Allows several picks by rendering GenUiMultiChoice.',
       },
       {
+        name: 'layout',
+        type: "'list' | 'cards'",
+        defaultValue: "'list'",
+        description: 'Radio rows, or tactile cards (see the Choice card grid page).',
+      },
+      {
         name: 'allowCustomAnswer',
         type: 'boolean',
         defaultValue: 'false',
@@ -285,6 +297,108 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         </div>
       );
     },
+  },
+  {
+    id: 'genui-choice-cards',
+    name: 'Choice card grid (layout: cards)',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'Choice rendered as tactile card buttons: a title with a radio circle, a description that wraps, and a footer with meta text and a tag. The picked card takes an accent border; Add note, Dismiss and the submit pill sit underneath.',
+    importStatement: "import { GenUiChoice } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiChoiceCards.tsx',
+    keywords: ['genui', 'choice', 'cards', 'card grid', 'layout', 'tactile', 'radio'],
+    guidelines: {
+      doUse: [
+        'Use cards for two to four options that each need a sentence and a short fact, such as layouts or plans.',
+        'Keep meta to a count or size and tag to one word, so the footer stays on one line.',
+      ],
+      avoid: ['Cards for long option lists; radio rows scan faster past four options.'],
+    },
+    props: [
+      {
+        name: "layout: 'cards'",
+        type: 'Choice prop',
+        description: 'Switches Choice to the card grid.',
+      },
+      { name: 'opts[].desc', type: 'string', description: 'Description; wraps to three lines.' },
+      {
+        name: 'opts[].meta',
+        type: 'string',
+        description: 'Optional footer text on the left, such as 2 panes.',
+      },
+      {
+        name: 'opts[].tag',
+        type: 'string',
+        description: 'Optional mono footer tag on the right, such as Default.',
+      },
+      {
+        name: 'submitLabel',
+        type: 'string',
+        description: 'Primary pill text, such as Use layout.',
+      },
+    ],
+    playground: () => {
+      const [submitted, setSubmitted] = createSignal<unknown>(undefined);
+      return (
+        <div class="flex flex-col gap-3">
+          <GenUiChoice
+            onQuote={quote}
+            question="Default workspace layout"
+            layout="cards"
+            submitLabel="Use layout"
+            status={submitted() ? 'submitted' : 'ready'}
+            submittedValue={submitted()}
+            turnActive={false}
+            options={[
+              {
+                id: 'focused',
+                label: 'Focused Chat',
+                desc: 'Single calm canvas; inspector and terminal stay collapsed until summoned.',
+                meta: '1 pane',
+                tag: 'Default',
+              },
+              {
+                id: 'split',
+                label: 'Chat + Diff Split',
+                desc: 'Main chat beside live git diff and file explorer in a right split pane.',
+                meta: '2 panes',
+                tag: 'Review',
+              },
+              {
+                id: 'studio',
+                label: 'Full Studio',
+                desc: 'Chat, live WebView2 preview, and docked bottom terminal open together.',
+                meta: '3 panes',
+                tag: 'Preview',
+              },
+            ]}
+            onSubmit={async (val) => {
+              setSubmitted(val);
+              toast.success('Submitted card Choice');
+            }}
+          />
+          {submitted() !== undefined && (
+            <div>
+              <Button size="xs" variant="secondary" onClick={() => setSubmitted(undefined)}>
+                Reset choice
+              </Button>
+            </div>
+          )}
+        </div>
+      );
+    },
+    examples: [
+      {
+        title: 'OpenUI Lang source',
+        description: 'What the agent writes for the playground above.',
+        render: () => (
+          <pre class="ura-genui-code-block m-0 font-code text-caption text-fg-secondary whitespace-pre-wrap">
+            {CHOICE_CARDS_PROGRAM}
+          </pre>
+        ),
+      },
+    ],
   },
   {
     id: 'genui-multi-choice',

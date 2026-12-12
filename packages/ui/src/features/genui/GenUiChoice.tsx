@@ -4,7 +4,6 @@ import { createEffect, createMemo, createSignal, Match, Show, Switch } from 'sol
 import { Badge, Textarea } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
-import { ChoiceCardGrid } from '../../primitives/controls/ChoiceCardGrid';
 import {
   appendInlineAttachments,
   createAttachmentReadTracker,
@@ -23,6 +22,7 @@ import {
   extractSubmittedChoiceId,
   isDismissedPayload,
 } from './choice-payload';
+import { GenUiChoiceCards } from './GenUiChoiceCards';
 import { GenUiMultiChoice } from './GenUiMultiChoice';
 import { GenUiResponseBar } from './GenUiResponseBar';
 
@@ -33,6 +33,10 @@ export interface GenUiChoiceOption {
   readonly id: string;
   readonly label: string;
   readonly desc?: string;
+  /** Card layout only: footer text on the left, such as "2 panes". */
+  readonly meta?: string;
+  /** Card layout only: footer tag on the right, such as "Default". */
+  readonly tag?: string;
 }
 
 export interface GenUiChoiceProps {
@@ -132,6 +136,8 @@ function GenUiSingleChoice(props: GenUiChoiceProps): JSX.Element {
       id: opt.id,
       label: opt.label,
       description: opt.desc,
+      meta: opt.meta,
+      tag: opt.tag,
     }));
     if (!customAnswerOffered()) return base;
     return [
@@ -259,7 +265,7 @@ function GenUiSingleChoice(props: GenUiChoiceProps): JSX.Element {
     >
       <Switch>
         <Match when={props.layout === 'cards'}>
-          <ChoiceCardGrid
+          <GenUiChoiceCards
             ariaLabel={props.question}
             value={selected()}
             disabled={isDisabled()}

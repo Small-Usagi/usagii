@@ -123,10 +123,15 @@ const ChoiceOptionSchema = z.strictObject({
   label: shortText,
   desc: text.optional(),
 });
+/** A Choice option; `meta` and `tag` fill the card footer when `layout: 'cards'`. */
+const ChoiceMacroOptionSchema = ChoiceOptionSchema.extend({
+  meta: shortText.optional(),
+  tag: shortText.optional(),
+});
 export const ChoiceSchema = z
   .strictObject({
     q: z.string().min(1).max(4096),
-    opts: z.array(ChoiceOptionSchema).min(1).max(128),
+    opts: z.array(ChoiceMacroOptionSchema).min(1).max(128),
     submitLabel: shortText.optional(),
     multiple: z.boolean().optional(),
     layout: z.enum(['list', 'cards']).optional(),
@@ -446,7 +451,7 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
       'allowCustomAnswer',
     ]);
     if (Array.isArray(props.opts))
-      props.opts = props.opts.map((item) => pick(item, ['id', 'label', 'desc']));
+      props.opts = props.opts.map((item) => pick(item, ['id', 'label', 'desc', 'meta', 'tag']));
   } else if (type === 'Form') {
     props = pick(outer.props, ['title', 'fields']);
     if (Array.isArray(props.fields))
