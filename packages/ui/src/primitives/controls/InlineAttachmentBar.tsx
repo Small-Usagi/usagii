@@ -1,8 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
-import { Button } from '../../components/primitives/Button';
 import { cn } from '../../lib/cn';
 import { FileText, Image, Plus, X } from '../icon';
+import { Collapse, createFlipList } from '../motion';
+import { Button } from './Button';
 
 /** Compact file/image attachment captured via clipboard paste or file picker inside an inline prompt. */
 export interface InlinePromptAttachment {
@@ -208,6 +209,7 @@ export function serializeInlineAttachments(
  */
 export function InlineAttachmentBar(props: InlineAttachmentBarProps): JSX.Element {
   let fileInputRef: HTMLInputElement | undefined;
+  const flipRef = createFlipList({ spring: 'soft' });
 
   const handleFilesSelected = (files: FileList | null): void => {
     if (!files || files.length === 0 || props.disabled) return;
@@ -233,13 +235,17 @@ export function InlineAttachmentBar(props: InlineAttachmentBarProps): JSX.Elemen
         }}
       />
 
-      <Show when={props.attachments.length > 0}>
-        <ul class="ura-inline-attach-chips list-none m-0 p-0" aria-label="Attached files">
+      <Collapse open={props.attachments.length > 0}>
+        <ul
+          ref={flipRef}
+          class="ura-inline-attach-chips list-none m-0 p-0 pb-1.5"
+          aria-label="Attached files"
+        >
           <For each={props.attachments}>
             {(item) => {
               const isImage = item.mimeType.startsWith('image/');
               return (
-                <li class="ura-inline-attach-chip">
+                <li class="ura-inline-attach-chip" data-flip-item={item.id}>
                   <Show
                     when={isImage}
                     fallback={
@@ -278,7 +284,7 @@ export function InlineAttachmentBar(props: InlineAttachmentBarProps): JSX.Elemen
             }}
           </For>
         </ul>
-      </Show>
+      </Collapse>
 
       <Show
         when={

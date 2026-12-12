@@ -2,6 +2,7 @@ import { createSignal } from 'solid-js';
 import { Checkbox } from '../../../components/primitives/Checkbox';
 import { Textarea } from '../../../components/primitives/Textarea';
 import {
+  Button,
   ColorPicker,
   DatePicker,
   DetentSlider,
@@ -521,6 +522,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
       { name: 'maxAttachments', type: 'number', description: 'Optional upper cap on attached files.' },
     ],
     playground: () => {
+      let seq = 3;
       const [files, setFiles] = createSignal<
         Array<{ id: string; name: string; mimeType: string; sizeBytes: number; dataUrl?: string }>
       >([
@@ -528,11 +530,33 @@ export const formDocs: readonly ComponentDocEntry[] = [
         { id: 'f2', name: 'screenshot.png', mimeType: 'image/png', sizeBytes: 128400 },
       ]);
       return (
-        <InlineAttachmentBar
-          attachments={files()}
-          onAdd={(added) => setFiles((prev) => [...prev, ...added])}
-          onRemove={(id) => setFiles((prev) => prev.filter((f) => f.id !== id))}
-        />
+        <div class="flex flex-col gap-3">
+          <InlineAttachmentBar
+            attachments={files()}
+            onAdd={(added) => setFiles((prev) => [...prev, ...added])}
+            onRemove={(id) => setFiles((prev) => prev.filter((f) => f.id !== id))}
+          />
+          <div>
+            <Button
+              size="xs"
+              variant="secondary"
+              onClick={() => {
+                const n = seq++;
+                setFiles((prev) => [
+                  ...prev,
+                  {
+                    id: `sample-${n}`,
+                    name: n % 2 === 0 ? `trace-${n}.json` : `capture-${n}.png`,
+                    mimeType: n % 2 === 0 ? 'application/json' : 'image/png',
+                    sizeBytes: 3200 * n,
+                  },
+                ]);
+              }}
+            >
+              Add sample file
+            </Button>
+          </div>
+        </div>
       );
     },
   },

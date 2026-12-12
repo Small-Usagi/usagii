@@ -16835,7 +16835,7 @@ span.ura-thinking-detail {
 .ura-inline-attach-bar {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-1_5);
+  gap: 0;
 }
 
 .ura-inline-attach-chips {
@@ -16879,7 +16879,11 @@ span.ura-thinking-detail {
   color: var(--ura-fg-muted);
   cursor: pointer;
   flex-shrink: 0;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) scale(1);
+  backface-visibility: hidden;
   transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
     background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
     color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
@@ -16887,6 +16891,24 @@ span.ura-thinking-detail {
 .ura-inline-attach-remove:hover {
   background: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
+}
+
+.ura-inline-attach-remove:active {
+  transform: translate3d(0, 0, 0) scale(0.88);
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-inline-attach-remove,
+  .ura-inline-attach-remove:active {
+    transform: none;
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] :is(.ura-inline-attach-remove, .ura-inline-attach-remove:active) {
+  transform: none;
+  transition: none;
 }
 
 .ura-inline-attach-trigger-row {
