@@ -210,8 +210,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | Control | Path | Exports & Purpose |
 |---|---|---|
 | `PropertyGroup` / `PropertyRow` / `PropertyIdentity` | `primitives/form/PropertyRow.tsx` | Settings card (`14px` `--ura-radius-group`) with aligned label/description/control rows. |
-| `StickyActionBar` | `primitives/form/StickyActionBar.tsx` | Pinned bottom bar for contextual form actions. |
-| `StickySaveBar` | `primitives/form/StickySaveBar.tsx` | Dirty-state save/discard bar paired with `useLeaveGuard`. |
+| `StickyActionBar` | `primitives/form/StickyActionBar.tsx` | Pinned bottom bar for contextual actions (save forms pass Discard / Save and pair it with `useLeaveGuard`); rises in and sinks out through `<Presence />`. |
 
 ---
 

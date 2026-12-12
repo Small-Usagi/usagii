@@ -17,7 +17,7 @@ import {
   ReorderList,
   SegmentedControl,
   Select,
-  StickySaveBar,
+  StickyActionBar,
   Switch,
   TagChipInput,
   toast,
@@ -714,38 +714,64 @@ export const formDocs: readonly ComponentDocEntry[] = [
     },
   },
   {
-    id: 'sticky-save-bar',
-    name: 'StickySaveBar & StickyActionBar',
+    id: 'sticky-action-bar',
+    name: 'StickyActionBar',
     section: 'forms',
     status: 'canonical',
     summary:
-      'Floating dirty-state action bar with Discard and Save buttons that slides in when settings or forms have unsaved changes.',
-    importStatement: "import { StickySaveBar, StickyActionBar } from '../primitives';",
-    sourcePath: 'packages/ui/src/primitives/form/StickySaveBar.tsx',
+      'Floating sticky pill bar for contextual actions (Discard/Save on dirty forms, Clear/Send on review comments). Rises in on the popover spring and sinks out on the bloom close curve.',
+    importStatement: "import { StickyActionBar } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/form/StickyActionBar.tsx',
     props: [
-      { name: 'visible', type: 'boolean', description: 'Controls animated reveal of the bar.' },
+      {
+        name: 'visible',
+        type: 'boolean',
+        description: 'Shows the bar; toggling it runs the enter and exit motion.',
+      },
       { name: 'label', type: 'string', description: 'Status message (e.g. "Unsaved changes").' },
-      { name: 'discardLabel / saveLabel', type: 'string', description: 'Button labels.' },
-      { name: 'onDiscard / onSave', type: '() => void', description: 'Discard and Save handlers.' },
+      {
+        name: 'actions',
+        type: 'JSX.Element',
+        description: 'Trailing buttons, e.g. a secondary Discard and a primary Save.',
+      },
+      {
+        name: 'showDot / compact',
+        type: 'boolean',
+        description: 'Leading accent dot (default on) and fit-content width.',
+      },
     ],
     playground: () => {
       const [dirty, setDirty] = createSignal(true);
       return (
         <div class="flex flex-col gap-3">
           <Switch label="Unsaved changes" checked={dirty()} onChange={setDirty} />
-          <StickySaveBar
+          <StickyActionBar
             visible={dirty()}
             label="You have unsaved changes"
-            discardLabel="Discard"
-            saveLabel="Save changes"
-            onDiscard={() => {
-              setDirty(false);
-              toast.info('Discarded changes');
-            }}
-            onSave={() => {
-              setDirty(false);
-              toast.success('Saved changes');
-            }}
+            actions={
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setDirty(false);
+                    toast.info('Discarded changes');
+                  }}
+                >
+                  Discard
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setDirty(false);
+                    toast.success('Saved changes');
+                  }}
+                >
+                  Save changes
+                </Button>
+              </>
+            }
           />
         </div>
       );

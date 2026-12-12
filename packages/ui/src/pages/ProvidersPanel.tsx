@@ -28,7 +28,7 @@ import { getProviderIcon, providerIconTint, providerIconUrl } from '../lib/provi
 import type { ProviderSession } from '../lib/provider-session';
 import { ActionCardGrid, type ActionCardItem } from '../primitives/controls';
 import type { ChoiceCardBadge } from '../primitives/controls/ChoiceCardGrid';
-import { PropertyGroup, PropertyRow, StickySaveBar } from '../primitives/form';
+import { PropertyGroup, PropertyRow, StickyActionBar } from '../primitives/form';
 import { Copy, Plug } from '../primitives/icon';
 import { useIndexSubpage, useLeaveGuard } from '../primitives/tabs';
 import {
@@ -480,7 +480,7 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
 /**
  * "Providers / <name>": identity + Duplicate + Enabled switch, inset Connection & Authentication,
  * 3-column multi-select Assigned Harnesses (works on built-in & custom), unified Models list with
- * Auto-Fill / + Add Model / Switch / Trash delete, and floating StickySaveBar + 3-button leave guard.
+ * Auto-Fill / + Add Model / Switch / Trash delete, and floating StickyActionBar save bar + 3-button leave guard.
  */
 function ProviderDetail(
   props: ProvidersPanelProps & {
@@ -1159,15 +1159,31 @@ function ProviderDetail(
 
           <ProviderActions {...props} record={record()} busy={busy()} />
 
-          <StickySaveBar
+          <StickyActionBar
             visible={isDirty()}
             label={t('settings.unsaved.barLabel')}
-            discardLabel={t('settings.unsaved.discard')}
-            saveLabel={t('settings.unsaved.saveChanges')}
-            busy={busy()}
-            locale={props.locale}
-            onDiscard={discardAll}
-            onSave={() => void saveAll()}
+            actions={
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy()}
+                  locale={props.locale}
+                  onClick={discardAll}
+                >
+                  {t('settings.unsaved.discard')}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={busy()}
+                  locale={props.locale}
+                  onClick={() => void saveAll()}
+                >
+                  {t('settings.unsaved.saveChanges')}
+                </Button>
+              </>
+            }
           />
         </article>
       )}

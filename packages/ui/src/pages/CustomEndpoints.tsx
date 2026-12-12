@@ -15,7 +15,7 @@ import { Switch } from '../components/primitives/Switch';
 import { usePrimitiveTranslate } from '../components/primitives/shared';
 import { HarnessLogo } from '../lib/HarnessLogo';
 import { InlineAlert } from '../primitives/controls';
-import { PropertyGroup, PropertyRow, StickySaveBar } from '../primitives/form';
+import { PropertyGroup, PropertyRow, StickyActionBar } from '../primitives/form';
 import {
   Brain,
   Check,
@@ -1162,7 +1162,7 @@ export function ProviderActions(
 /**
  * Create a new custom endpoint or duplicate an existing provider. Shares the exact Configure
  * layout (Connection & Auth, 3-column Assigned Harnesses grid, Models with Find Models + Add Model)
- * and uses the floating StickySaveBar + 3-button leave guard instead of raw bottom buttons.
+ * and uses the floating StickyActionBar save bar + 3-button leave guard instead of raw bottom buttons.
  */
 export function EndpointEditor(
   props: ProvidersPanelProps & {
@@ -1495,15 +1495,31 @@ export function EndpointEditor(
         <NoHarnessesAlert {...props} />
       </Show>
 
-      <StickySaveBar
+      <StickyActionBar
         visible={isDirty()}
         label={t('settings.unsaved.barLabel')}
-        discardLabel={t('settings.unsaved.discard')}
-        saveLabel={t('settings.unsaved.saveChanges')}
-        busy={busy()}
-        locale={props.locale}
-        onDiscard={props.onClose}
-        onSave={() => void save()}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy()}
+              locale={props.locale}
+              onClick={props.onClose}
+            >
+              {t('settings.unsaved.discard')}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={busy()}
+              locale={props.locale}
+              onClick={() => void save()}
+            >
+              {t('settings.unsaved.saveChanges')}
+            </Button>
+          </>
+        }
       />
     </div>
   );

@@ -10568,7 +10568,8 @@ span.ura-thinking-detail {
   height: 100%;
 }
 
-/* StickySaveBar: floating pill save bar pinned to the bottom of a scrolling settings page. */
+/* StickyActionBar: floating pill action bar pinned to the bottom of a scrolling page.
+ * Enter/exit motion is JS (`<Presence />` in StickyActionBar.tsx), so no CSS animation here. */
 .ura-provider-form-body {
   padding-bottom: calc(var(--ura-space-8) * 2);
 }
@@ -10597,7 +10598,6 @@ span.ura-thinking-detail {
   background: var(--ura-glass-floating-bg);
   backdrop-filter: blur(20px) saturate(125%);
   pointer-events: auto;
-  animation: uraStickyBarIn var(--ura-motion-base) var(--ura-ease-expo-out);
 }
 
 .ura-sticky-save-status {
@@ -10627,13 +10627,6 @@ span.ura-thinking-detail {
   flex: none;
   align-items: center;
   gap: var(--ura-space-2);
-}
-
-@keyframes uraStickyBarIn {
-  from {
-    opacity: 0;
-    transform: translateY(var(--ura-space-2));
-  }
 }
 
 /* Compact pure-color logo mark for 3-col harness pills and provider links inside Harnesses. */
@@ -12305,7 +12298,6 @@ span.ura-thinking-detail {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-sticky-save-bar,
   .ura-harness-select-card,
   .ura-harness-card,
   .ura-harness-chevron,
@@ -12317,7 +12309,6 @@ span.ura-thinking-detail {
   }
 }
 
-[data-reduced-motion="true"] .ura-sticky-save-bar,
 [data-reduced-motion="true"] .ura-harness-select-card,
 [data-reduced-motion="true"] .ura-harness-card,
 [data-reduced-motion="true"] .ura-harness-chevron,
