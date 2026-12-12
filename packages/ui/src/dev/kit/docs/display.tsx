@@ -8,6 +8,7 @@ import {
   type BadgeVariant,
   Button,
   ChoiceCardGrid,
+  CollapsibleCard,
   CommitGraph,
   DataTable,
   EmptyState,
@@ -238,6 +239,54 @@ export const displayDocs: readonly ComponentDocEntry[] = [
         />
       </div>
     ),
+  },
+  {
+    id: 'collapsible-card',
+    name: 'CollapsibleCard',
+    section: 'display',
+    status: 'canonical',
+    summary:
+      'Reusable collapsible disclosure primitive in two presets: default (borderless tonal card) and inline (transparent at rest, darker --ura-bg-surface on hover/open, 4px concentric inset header).',
+    importStatement: "import { CollapsibleCard } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/inline-block/CollapsibleCard.tsx',
+    props: [
+      { name: 'title / subtitle', type: 'JSX.Element', description: 'Header label and optional muted mono subtitle.' },
+      { name: 'variant', type: '"default" | "inline"', defaultValue: '"default"', description: 'Borderless tonal card vs Thought/Tool-Calls inline disclosure.' },
+      { name: 'icon / statusBadge / actions', type: 'JSX.Element', description: 'Optional leading icon, right-side badge, and action controls.' },
+      { name: 'open / defaultOpen / lazy', type: 'boolean', description: 'Controlled or initial open state, plus lazy body mounting.' },
+    ],
+    playground: () => {
+      const [variant, setVariant] = createSignal<'default' | 'inline'>('inline');
+      return (
+        <div class="flex flex-col gap-3">
+          <CollapsibleCard
+            variant={variant()}
+            title="CollapsibleCard Primitive"
+            subtitle="variant demo"
+            statusBadge={
+              <Badge size="xs" tone="accent" showIcon={false}>
+                {variant()}
+              </Badge>
+            }
+            defaultOpen
+          >
+            <p class="m-0 text-caption text-fg-secondary leading-relaxed">
+              Shared disclosure primitive powering ChecklistBlock, SubagentCard, and inline collapsible blocks across the workspace.
+            </p>
+          </CollapsibleCard>
+          <SegmentedControl
+            ariaLabel="CollapsibleCard variant"
+            compact
+            value={variant()}
+            onChange={setVariant}
+            options={[
+              { value: 'inline', label: 'inline' },
+              { value: 'default', label: 'default' },
+            ]}
+          />
+        </div>
+      );
+    },
   },
   {
     id: 'choice-card-grid',

@@ -3922,7 +3922,7 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 
 .ura-thinking[data-expanded="true"],
 .ura-thinking:hover {
-  background: var(--ura-element-fill-rest);
+  background: var(--ura-bg-surface);
   border-color: var(--ura-border-subtle);
 }
 
@@ -4514,7 +4514,7 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 .ura-tools-card[data-expanded="true"],
 .ura-tools-card[data-live="true"],
 .ura-tools-card:hover {
-  background: var(--ura-element-fill-rest);
+  background: var(--ura-bg-surface);
   border-color: var(--ura-border-subtle);
 }
 
@@ -13441,7 +13441,7 @@ span.ura-thinking-detail {
 
 .ura-collapsible-inline[data-open="true"],
 .ura-collapsible-inline:hover {
-  background: var(--ura-element-fill-rest);
+  background: var(--ura-bg-surface);
   border-color: var(--ura-border-subtle);
 }
 
