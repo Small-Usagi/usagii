@@ -38,7 +38,10 @@ const nativeSecretPrompt = (): Promise<string | null> =>
  * Opens native credential entry and submits only its one-shot reference.
  *
  * The masked field is a button styled as an input: the secret is typed into the native
- * prompt, never into the WebView, so there is no value here to reveal or echo.
+ * prompt, never into the WebView, so there is no value here to reveal or echo. The native
+ * prompt (Windows credential UI) carries its own show-password eye. While it is open the
+ * field reads "Secure prompt open" and the pill "Waiting for prompt…"; "Submitting…" is kept
+ * for the hand-off after the prompt returns.
  */
 export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -151,7 +154,9 @@ export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
               <span class="ura-masked-field-placeholder">
                 {props.placeholder ?? 'Enter secret…'}
               </span>
-              <span class="ura-masked-field-hint">Secure prompt</span>
+              <span class="ura-masked-field-hint">
+                {prompting() ? 'Secure prompt open' : 'Secure prompt'}
+              </span>
             </UnstyledButton>
 
             <Show when={errorMessage()}>{(message) => <InlineAlert message={message()} />}</Show>
@@ -160,7 +165,13 @@ export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
 
         <GenUiResponseBar
           submitType="submit"
-          submitLabel={isBusy() ? t('genui.submitting') : (props.submitLabel ?? 'Provide secret')}
+          submitLabel={
+            props.status === 'submitting'
+              ? t('genui.submitting')
+              : prompting()
+                ? 'Waiting for prompt…'
+                : (props.submitLabel ?? 'Provide secret')
+          }
           loading={isBusy()}
           settled={isSubmitted() || isDismissed()}
           dismissed={isDismissed()}

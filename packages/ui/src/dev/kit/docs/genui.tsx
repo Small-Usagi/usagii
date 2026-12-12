@@ -717,7 +717,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
           <Dialog
             open={promptOpen()}
             title="Usagii — Provide secret for this chat interaction"
-            description="Kit stand-in for the app's native prompt. What you type here is discarded."
+            description="Kit stand-in for the app's native prompt, which is Windows' own credential window with its own eye button. What you type here is discarded."
             onClose={() => closePrompt(null)}
             actions={
               <>
@@ -738,6 +738,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
             <Input
               label="Secret"
               type="password"
+              revealable
               autocomplete="off"
               placeholder="sk_test_…"
               value={draft()}

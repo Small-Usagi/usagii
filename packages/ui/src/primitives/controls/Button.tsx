@@ -244,8 +244,11 @@ export function Button(props: ButtonProps): JSX.Element {
           </span>
         </Show>
       </button>
+      {/* The spinner inside the button is the visible cue; the note only announces the wait. */}
       <Show when={props.loading}>
-        <PrimitiveStatusNote loading text={props.loadingLabel} locale={props.locale} />
+        <span class="sr-only">
+          <PrimitiveStatusNote loading text={props.loadingLabel} locale={props.locale} />
+        </span>
       </Show>
       <Show when={hasError()}>
         <PrimitiveErrorNote id={errorId} message={props.error ?? ''} />

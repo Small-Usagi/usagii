@@ -151,6 +151,8 @@ export const JA_CATALOG = {
   'primitive.loading': '読み込み中',
   'primitive.close': '閉じる',
   'primitive.clear': 'クリア',
+  'primitive.showPassword': 'パスワードを表示',
+  'primitive.hidePassword': 'パスワードを隠す',
   'primitive.required': '必須',
   'primitive.selected': '選択済み',
   'primitive.emptyList': '項目がありません',

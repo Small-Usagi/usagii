@@ -142,6 +142,8 @@ export const ZH_HANS_CATALOG = {
   'primitive.loading': '加载中',
   'primitive.close': '关闭',
   'primitive.clear': '清除',
+  'primitive.showPassword': '显示密码',
+  'primitive.hidePassword': '隐藏密码',
   'primitive.required': '必填',
   'primitive.selected': '已选择',
   'primitive.emptyList': '无项目',

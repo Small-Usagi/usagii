@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
 import { cn } from '../../lib/cn';
-import { X } from '../../primitives/icon';
+import { Eye, EyeOff, X } from '../../primitives/icon';
 import {
   createPrimitiveId,
   PrimitiveErrorNote,
@@ -22,6 +22,8 @@ export interface InputProps {
   readonly placeholder?: string;
   readonly type?: 'text' | 'search' | 'url' | 'email' | 'password';
   readonly autocomplete?: 'off';
+  /** With `type: 'password'`, adds an eye button that shows or hides the typed value. */
+  readonly revealable?: boolean;
   readonly spellcheck?: boolean;
   readonly disabled?: boolean;
   /** Selectable, readable value that cannot be edited; unlike disabled it keeps normal contrast. */
@@ -54,6 +56,10 @@ export function Input(props: InputProps): JSX.Element {
 
   const hasHelper = (): boolean => props.helperText !== undefined && props.helperText.length > 0;
   const hasError = (): boolean => props.error !== undefined && props.error.length > 0;
+  const [revealed, setRevealed] = createSignal(false);
+  const canReveal = (): boolean => Boolean(props.revealable) && props.type === 'password';
+  const inputType = (): string => (canReveal() && revealed() ? 'text' : (props.type ?? 'text'));
+
   const showClear = (): boolean =>
     Boolean(
       props.clearable &&
@@ -95,7 +101,7 @@ export function Input(props: InputProps): JSX.Element {
             inputEl = el;
           }}
           id={inputId}
-          type={props.type ?? 'text'}
+          type={inputType()}
           autocomplete={props.autocomplete}
           spellcheck={
             props.spellcheck === undefined ? undefined : props.spellcheck ? 'true' : 'false'
@@ -112,10 +118,28 @@ export function Input(props: InputProps): JSX.Element {
           class={cn(
             'ura-input-field w-full min-h-control-height px-control-padding-inline py-control-padding-block rounded-control bg-bg-canvas border border-solid text-body text-fg-primary placeholder:text-fg-muted hover:border-border-strong focus-visible:outline-none focus-visible:border-border-strong disabled:bg-element-fill-rest disabled:text-fg-disabled disabled:cursor-not-allowed transition-colors duration-fast ease-motion',
             hasError() ? 'border-safety-error-border' : 'border-border-subtle',
-            showClear() && 'pr-8',
+            (showClear() || canReveal()) && 'pr-8',
           )}
           onInput={(event) => props.onInput(event.currentTarget.value)}
         />
+        <Show when={canReveal()}>
+          <button
+            type="button"
+            aria-label={revealed() ? t('primitive.hidePassword') : t('primitive.showPassword')}
+            aria-pressed={revealed() ? 'true' : 'false'}
+            aria-controls={inputId}
+            disabled={props.disabled}
+            class="absolute right-1.5 w-6 h-6 inline-flex items-center justify-center rounded-pill border-0 bg-transparent hover:bg-element-fill-hover text-fg-muted hover:text-fg-primary p-0 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring active:scale-press active:duration-press active:ease-press transition-colors duration-fast ease-motion"
+            onClick={() => setRevealed((prev) => !prev)}
+          >
+            <Show
+              when={revealed()}
+              fallback={<Eye class="w-3.5 h-3.5 stroke-icon shrink-0" aria-hidden="true" />}
+            >
+              <EyeOff class="w-3.5 h-3.5 stroke-icon shrink-0" aria-hidden="true" />
+            </Show>
+          </button>
+        </Show>
         <Show when={showClear()}>
           <button
             type="button"

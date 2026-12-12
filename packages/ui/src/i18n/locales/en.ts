@@ -146,6 +146,8 @@ export const EN_CATALOG = {
   'primitive.loading': 'Loading',
   'primitive.close': 'Close',
   'primitive.clear': 'Clear',
+  'primitive.showPassword': 'Show password',
+  'primitive.hidePassword': 'Hide password',
   'primitive.required': 'Required',
   'primitive.selected': 'Selected',
   'primitive.emptyList': 'No items',

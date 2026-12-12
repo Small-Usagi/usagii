@@ -110,6 +110,8 @@ import {
   Tick02Icon,
   Undo02Icon,
   Video01Icon,
+  ViewIcon,
+  ViewOffSlashIcon,
   VolumeHighIcon,
   WorkflowSquare01Icon,
   Wrench01Icon,
@@ -185,6 +187,8 @@ export const Layers = makeIcon(Layers01Icon);
 export const LayoutGrid = makeIcon(DashboardSquare01Icon);
 export const ListChecks = makeIcon(CheckListIcon);
 export const ListTree = makeIcon(LeftToRightListBulletIcon);
+export const Eye = makeIcon(ViewIcon);
+export const EyeOff = makeIcon(ViewOffSlashIcon);
 export const Lock = makeIcon(LockIcon);
 export const LockOpen = makeIcon(SquareUnlock01Icon);
 export const Maximize = makeIcon(Maximize01Icon);

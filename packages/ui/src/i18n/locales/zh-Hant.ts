@@ -142,6 +142,8 @@ export const ZH_HANT_CATALOG = {
   'primitive.loading': '載入中',
   'primitive.close': '關閉',
   'primitive.clear': '清除',
+  'primitive.showPassword': '顯示密碼',
+  'primitive.hidePassword': '隱藏密碼',
   'primitive.required': '必填',
   'primitive.selected': '已選取',
   'primitive.emptyList': '沒有項目',
