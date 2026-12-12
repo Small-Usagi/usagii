@@ -623,11 +623,17 @@ export const formDocs: readonly ComponentDocEntry[] = [
         <ReorderList
           ariaLabel="Model priority"
           dragHandleLabel={(item) => `Drag to reorder ${item.label}`}
+          moveUpLabel={(item) => `Move ${item.label} up`}
+          moveDownLabel={(item) => `Move ${item.label} down`}
           items={items()}
           getId={(item) => item.id}
           onReorder={(nextIds) => {
-            const byId = new Map(items().map((i) => [i.id, i]));
-            setItems(nextIds.map((id) => byId.get(id)!).filter(Boolean));
+            setItems((prev) => {
+              const byId = new Map(prev.map((i) => [i.id, i]));
+              return nextIds
+                .map((id) => byId.get(id))
+                .filter((i): i is NonNullable<typeof i> => i !== undefined);
+            });
           }}
           renderItem={(item) => (
             <div class="flex items-center justify-between gap-2 w-full">
