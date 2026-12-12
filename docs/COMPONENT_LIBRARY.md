@@ -188,7 +188,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 
 | Control | Path | Key Props & Geometry | Notes |
 |---|---|---|---|
-| `Input` | `primitives/form` *(re-exports `components/primitives/Input.tsx`)* | `label` (req), `hideLabel?`, `value`, `type?: 'text'\|'search'\|'url'\|'email'\|'password'`, `clearable?`, `helperText?`, `error?`, `onInput` | `36px` height, `rounded-field` (`12px`). |
+| `Input` | `primitives/form` *(re-exports `components/primitives/Input.tsx`)* | `label` (req), `hideLabel?`, `value`, `type?: 'text'\|'search'\|'url'\|'email'\|'password'`, `clearable?`, `helperText?`, `error?`, `onInput` | `36px` height, `rounded-control` (`12px`, `--ura-radius-control`). |
 | `Textarea` | `components/primitives/Textarea.tsx` | `label` (req), `value`, `mono?`, `maxLength?`, `helperText?`, `error?`, `onInput`, `onPaste?` | Auto-grows `120–360px` (`ura-autogrow`), `12px` radius. |
 | `UnstyledInput` | `primitives/controls/UnstyledInput.tsx` | Bare accessible input reset | For custom composite fields (e.g., search bars, tag inputs). |
 | `Select` | `primitives/form` *(re-exports `components/primitives/Select.tsx`)* | `label`, `value`, `options: SelectOption<T>[]`, `variant?: 'default'\|'ghost'\|'icon'`, `compact?` (`28px` vs `36px`), `placement`, `align`, `onChange` | `PopoverPortal`-backed listbox with groups, details, and badges. |
@@ -218,14 +218,14 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 
 | Primitive | Path | Key Props & Variants | Visual Grammar |
 |---|---|---|---|
-| `SectionCard` | `primitives/display/SectionCard.tsx` | `ariaLabel`, `title?`, `trailing?`, `header?`, `idle?`, `collapsible?`, `open?`, `defaultOpen? (true)` | `--ura-radius-card` (`20px`) card with idle / static / `<Collapse>` modes; base for Inspector cards. |
+| `SectionCard` | `primitives/display/SectionCard.tsx` | `ariaLabel`, `title?`, `trailing?`, `header?`, `idle?`, `collapsible?`, `open?`, `defaultOpen? (true)` | `rounded-panel` (`16px`, `--ura-radius-panel`) card with idle / static / `<Collapse>` modes; base for Inspector cards. |
 | `CollapsibleCard` | `primitives/inline-block/CollapsibleCard.tsx` | Header, open/defaultOpen, children | Collapsible inline card using `Collapse` (`480ms`/`360ms`). |
 | `EmbeddedSection` | `primitives/inline-block/EmbeddedSection.tsx` | `EmbeddedSectionContext` | Hairline-framed embedded section for GenUI / inline chat blocks. |
 | `ChoiceCardGrid` | `primitives/controls/ChoiceCardGrid.tsx` | `ariaLabel`, `value`, `items: ChoiceCardItem[]`, `busyId?`, `onChange` | `148px` tall, `min 260px` cards (`12px` radius) with `2px` selection ring & badges (`neutral\|info\|success`). |
 | `ActionCardGrid` | `primitives/controls/ActionCardGrid.tsx` | `ariaLabel`, `items: ActionCardItem[]`, `onOpen`, `leadingAction?`, `density?: 'default'(72px)\|'tall'(120px)` | Actionable card grid with optional dashed leading add-card. |
-| `InfoCardGrid` | `primitives/display/InfoCardGrid.tsx` | `chips?`, `items: InfoCardItem[]`, `InfoCardTone ('neutral'\|'accent'\|'info'\|'success'\|'warning'\|'error')` | 2–3 column metric/info cards with `28×28px` icon squircles. |
+| `GenUiInfoCardGrid` | `features/genui/GenUiInfoCardGrid.tsx` (GenUI-only) | `chips?`, `items: InfoCardItem[]`, `InfoCardTone ('neutral'\|'accent'\|'info'\|'success'\|'warning'\|'error')` | 2–3 column metric/info cards with `28×28px` icon squircles. |
 | `MediaCard` | `primitives/display/MediaCard.tsx` | `variant?: 'overlay'\|'split'\|'compact'` (`'split'`), `src?`, `title`, `subtitle?`, `badge?`, `chips?`, `href?`, `actionLabel?` | Sanitized media card (`sanitizeMediaSrc`, http/https only). |
-| `DataTable` | `primitives/display/DataTable.tsx` | `columns`, `rows`, `sortable?`, `sort?`, `onSortChange?`, `caption?`, `emptyMessage?` | Cycles `asc → desc → unsorted`; parses inline `:badge[...]` syntax. |
+| `DataTable` | `primitives/genui/DataTable.tsx` (GenUI-only) | `columns`, `rows`, `sortable?`, `sort?`, `onSortChange?`, `caption?`, `emptyMessage?` | Cycles `asc → desc → unsorted`; parses inline `:badge[...]` syntax. |
 | `CommitGraph` | `primitives/display/CommitGraph.tsx` | `items: CommitGraphItem[]`, `variant?: 'default'\|'inline'`, `compact?`, `onSelectCommit?` | Multi-lane (`MAX_LANES = 5`) SVG git commit rail with diff stats & refs. |
 | `UsageMeter` family | `primitives/display/UsageMeter.tsx` | `UsageMeter` (`billing: 'quota'\|'credit'\|'unbounded'`, `size: 'sm'26\|'md'36\|'lg'44px`), `UsageMeterIcon`, `UsageMeterBar`, `UsageMeterSparkbar`, `usageMeterTone` | Threshold tones: `≥50%` success, `21–49%` warning, `≤20%` error. |
 | `ProgressBar` | `primitives/display/ProgressBar.tsx` | `value` (`0–100`), `tone?: 'neutral'\|'accent'\|'info'\|'success'\|'warning'\|'error'` (`'info'`) | `6px` pill progress track. |
@@ -311,7 +311,7 @@ Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-
 | **Interactive Inputs (6)** | `Choice` (single/multi/card-grid + custom answer), `Form` (text/textarea/number/stepper/range/select/segmented/boolean/checkbox/date/color), `SecretInput` (ephemeral masked input, scrubbed on submit), `PagedPrompt` (multi-step wizard), `Slider` (reactive `$var`), `Toggle` (reactive `$var`) |
 | **Actions (1)** | `ActionButton` (`variant: primary\|secondary\|ghost`, runs `@Set`, `@Reset`, `@ToAssistant`, `@OpenUrl`) |
 | **Data & Viz (7)** | `Table` (wraps `DataTable`, sortable + paginated), `Chart` (pure-SVG `bar\|line\|donut\|radar`), `Diagram` (Pele SVG `flowchart\|sequence\|er`), `StatRow` (KPI strip + deltas), `MetricBars` (horizontal percentage bars), `KeyValueCard` (copyable KV list), `ArchitectureStack` (layered stack diagram) |
-| **Content & Status (6)** | `Tabs` (hairline-underlined markdown panels), `Steps` (numbered vertical timeline), `StatusCards` (card grid with bullets/links), `InfoCardGrid` (wraps primitive `InfoCardGrid`), `MediaCards` (`carousel\|stack\|grid`), `CodeSnippet` (filename, line numbers, highlights, copy) |
+| **Content & Status (6)** | `Tabs` (hairline-underlined markdown panels), `Steps` (numbered vertical timeline), `StatusCards` (card grid with bullets/links), `InfoCardGrid` (renders `GenUiInfoCardGrid`), `MediaCards` (`carousel\|stack\|grid`), `CodeSnippet` (filename, line numbers, highlights, copy) |
 
 ### 10.4 Other Domain Feature Blocks
 
