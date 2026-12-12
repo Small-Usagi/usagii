@@ -15,7 +15,7 @@ import {
   GenUiSteps,
   GenUiTabs,
 } from '../../../features/genui';
-import { Button, SegmentedControl, toast } from '../../../primitives';
+import { Button, MediaCard, SegmentedControl, toast } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
 export const genuiDocs: readonly ComponentDocEntry[] = [
@@ -415,5 +415,33 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         </div>
       );
     },
+  },
+  {
+    id: 'media-card',
+    name: 'MediaCard & GenUiMediaCards',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'Visual media card supporting overlay, split, and compact layouts with sanitized image URLs, badges, chips, and actions.',
+    importStatement: "import { MediaCard } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/display/MediaCard.tsx',
+    keywords: ['genui', 'media', 'card', 'image', 'overlay', 'split'],
+    props: [
+      { name: 'variant', type: '"overlay" | "split" | "compact"', defaultValue: '"split"', description: 'Card layout preset.' },
+      { name: 'title / subtitle', type: 'string', description: 'Primary heading and supporting description.' },
+      { name: 'badge / chips', type: 'string / readonly string[]', description: 'Optional status badge and metadata tags.' },
+      { name: 'actionLabel / onAction', type: 'string / () => void', description: 'Optional call-to-action button.' },
+    ],
+    playground: () => (
+      <MediaCard
+        variant="split"
+        title="Warm Usagi Theme System"
+        subtitle="Concentric 4-step radii, WCAG-AA safety clamping, and expressively sprung primitives."
+        badge="v1.1"
+        chips={['Solid 2.0', 'Hugeicons']}
+        actionLabel="Inspect"
+        onAction={() => toast.info('Opened MediaCard action')}
+      />
+    ),
   },
 ];
