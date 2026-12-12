@@ -225,14 +225,20 @@ function labEntry(state: LabState): ProviderUsageMeterEntry {
       state.monthly == null
         ? undefined
         : { label: 'Monthly', pctLeft: state.monthly, resetLabel: 'resets 18d' },
-    overflowSpend: state.overflow && (state.monthly ?? state.weekly) <= 0 ? '$3.80' : undefined,
+    overflowSpend: state.overflow && quotaExhausted(state) ? '$3.80' : undefined,
   };
+}
+
+/** A quota plan is out when any of its windows is empty, the short 5-hour one included, as `UsageMeter` reads it. */
+function quotaExhausted(state: LabState): boolean {
+  if (state.short != null && state.short <= 0) return true;
+  return (state.monthly ?? state.weekly) <= 0;
 }
 
 function statusLabel(state: LabState): string {
   if (state.billing === 'unbounded') return 'Unbounded pay-as-you-go';
-  const cap = state.billing === 'credit' ? state.credit : (state.monthly ?? state.weekly);
-  if (cap <= 0) return state.overflow ? 'Overflow active' : 'Cap reached';
+  const out = state.billing === 'credit' ? state.credit <= 0 : quotaExhausted(state);
+  if (out) return state.overflow ? 'Overflow active' : 'Cap reached';
   if (state.billing === 'credit') return 'Credit balance active';
   return state.monthly != null ? 'Monthly limit active' : 'Weekly limit active';
 }
@@ -255,7 +261,13 @@ function UsageLab(): JSX.Element {
       current.billing === 'credit' ? 'credit' : current.monthly != null ? 'monthly' : 'weekly';
     patch({ overflow: true });
     timer = setInterval(() => {
-      const value = state()[key] ?? 0;
+      const now = state();
+      // Stop if the plan changed or the draining window was switched off mid-run.
+      if (now.billing !== current.billing || now[key] == null) {
+        stop();
+        return;
+      }
+      const value = now[key] ?? 0;
       const next = Math.max(0, value - 3);
       patch({ [key]: next } as Partial<LabState>);
       if (next <= 0) stop();

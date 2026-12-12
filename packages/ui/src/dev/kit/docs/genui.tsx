@@ -1,3 +1,4 @@
+import type { JsonPatchOp } from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { Dialog, Input } from '../../../components/primitives';
 import {
@@ -183,6 +184,21 @@ const CALCULATOR_PROGRAM = [
   'actions = ActionButton("Reset", @Reset($seats, $tokens, $rate, $cache), "ghost")',
 ].join('\n');
 
+/** Applies GenUI `/state/<key>` JSON Patch ops to a local state bag, as the chat block does. */
+function applyStatePatches(
+  prev: Record<string, unknown>,
+  patches: readonly JsonPatchOp[],
+): Record<string, unknown> {
+  const next = { ...prev };
+  for (const patch of patches) {
+    if (!patch.path.startsWith('/state/')) continue;
+    const key = patch.path.slice('/state/'.length);
+    if (patch.op === 'add' || patch.op === 'replace') next[key] = patch.value;
+    else if (patch.op === 'remove') delete next[key];
+  }
+  return next;
+}
+
 /** Runs a GenUI Table with its `/state` patches applied locally, as the chat block does. */
 function KitTable(props: {
   readonly title?: string;
@@ -196,17 +212,7 @@ function KitTable(props: {
     <GenUiTable
       {...props}
       blockState={state()}
-      onLocalPatch={(patches) =>
-        setState((prev) => {
-          const next = { ...prev };
-          for (const patch of patches) {
-            if (patch.op === 'add' || patch.op === 'replace') {
-              next[patch.path.replace('/state/', '')] = patch.value;
-            }
-          }
-          return next;
-        })
-      }
+      onLocalPatch={(patches) => setState((prev) => applyStatePatches(prev, patches))}
       onQuote={quote}
     />
   );
@@ -880,7 +886,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
             rows={[
               ['--ura-radius-pill', '9999px', 'Buttons, badges, switches, segmented tracks'],
               ['--ura-radius-row', '8px', 'Radio rows, menu items, stacked list rows'],
-              ['--ura-radius-field', '12px', 'Inputs, selects, diagram viewports, OpenUI cards'],
+              ['--ura-radius-control', '12px', 'Inputs, selects, diagram viewports, OpenUI cards'],
             ]}
           />
         ),
@@ -1357,16 +1363,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         <GenUiTabs
           onQuote={quote}
           blockState={tabState()}
-          onLocalPatch={(patches) =>
-            setTabState((prev) => {
-              const next = { ...prev };
-              for (const p of patches) {
-                const key = p.path.replace(/^\/state\//, '');
-                if ('value' in p) next[key] = p.value;
-              }
-              return next;
-            })
-          }
+          onLocalPatch={(patches) => setTabState((prev) => applyStatePatches(prev, patches))}
           items={[
             { label: 'Overview', body: 'GenUiTabs persists active tab index via blockState.' },
             { label: 'Usage', body: 'Shared across agent comparison cards and inline docs.' },

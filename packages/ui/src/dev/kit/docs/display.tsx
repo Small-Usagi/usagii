@@ -1,4 +1,6 @@
+import { BUILTIN_THEMES } from '@usagii/shared';
 import { createSignal } from 'solid-js';
+import { themePalette } from '../../../pages/appearance-palette';
 import {
   ActionCardGrid,
   Badge,
@@ -693,35 +695,18 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     ],
     playground: () => (
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Painted from the built-in theme data the Appearance panel uses, so the preview can't drift. */}
         <ThemeSwatchPreview
           size="card"
           label="Warm Usagi Light"
           tag="built-in"
-          palette={{
-            shell: '#f1eee8',
-            canvas: '#fbfaf8',
-            surface: '#f4f2ee',
-            border: 'rgba(31, 30, 28, 0.1)',
-            fg: '#1f1e1c',
-            fgMuted: '#8b857d',
-            accent: '#e5a31a',
-            accentFg: '#1f1e1c',
-          }}
+          palette={themePalette(BUILTIN_THEMES['usagii-warm-light'])}
         />
         <ThemeSwatchPreview
           size="card"
           label="Warm Usagi Dark"
           tag="built-in"
-          palette={{
-            shell: '#111113',
-            canvas: '#17171a',
-            surface: '#1f1f24',
-            border: 'rgba(242, 239, 233, 0.1)',
-            fg: '#f2efe9',
-            fgMuted: '#827d75',
-            accent: '#e5a31a',
-            accentFg: '#17171a',
-          }}
+          palette={themePalette(BUILTIN_THEMES['usagii-dark'])}
         />
       </div>
     ),

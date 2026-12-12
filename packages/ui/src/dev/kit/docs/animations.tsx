@@ -347,7 +347,8 @@ export const animationDocs: readonly ComponentDocEntry[] = [
               <Button size="xs" variant="secondary" onClick={() => setKey((k) => k + 1)}>
                 Replay cascade
               </Button>
-              <Show when={key() >= 0} keyed>
+              {/* A new key each click (never falsy, "0" included) remounts the rows, so the cascade plays again. */}
+              <Show when={`replay-${key()}`} keyed>
                 <div class="flex flex-col gap-1.5">
                   <For each={[0, 1, 2, 3]}>
                     {(idx) => (

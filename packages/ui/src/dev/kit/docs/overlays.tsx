@@ -1,3 +1,4 @@
+import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
 import {
   Button,
@@ -441,21 +442,20 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     ],
     playground: () => {
       const [crashed, setCrashed] = createSignal(true);
-      const CrashableChild = () => {
-        if (crashed()) {
-          throw new Error('TypeError: Cannot read properties of undefined (reading "paneId")');
-        }
-        return (
-          <div class="flex items-center justify-between gap-3 rounded-control border border-solid border-border-subtle bg-bg-canvas px-4 py-3">
-            <span class="text-caption text-fg-secondary">
-              Surface recovered cleanly inside ErrorBoundaryCard.
-            </span>
-            <Button size="xs" variant="destructive" onClick={() => setCrashed(true)}>
-              Trigger crash
-            </Button>
-          </div>
-        );
+      // Throws as it renders. Mounted from reactive JSX below, so every Trigger crash mounts it again.
+      const Crash = (): JSX.Element => {
+        throw new Error('TypeError: Cannot read properties of undefined (reading "paneId")');
       };
+      const Recovered = () => (
+        <div class="flex items-center justify-between gap-3 rounded-control border border-solid border-border-subtle bg-bg-canvas px-4 py-3">
+          <span class="text-caption text-fg-secondary">
+            Surface recovered cleanly inside ErrorBoundaryCard.
+          </span>
+          <Button size="xs" variant="destructive" onClick={() => setCrashed(true)}>
+            Trigger crash
+          </Button>
+        </div>
+      );
       return (
         <ErrorBoundaryCard
           title="Sample ErrorBoundaryCard"
@@ -465,7 +465,9 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
             toast.success('Reset error boundary');
           }}
         >
-          <CrashableChild />
+          <Show when={crashed()} fallback={<Recovered />}>
+            <Crash />
+          </Show>
         </ErrorBoundaryCard>
       );
     },

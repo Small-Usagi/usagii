@@ -18,10 +18,17 @@ export function ComponentDocPage(props: ComponentDocPageProps) {
     () => DOC_SECTIONS.find((s) => s.id === props.entry.section)?.label ?? props.entry.section,
   );
 
-  const handleCopyImport = () => {
+  const handleCopyImport = async (): Promise<void> => {
     const stmt = props.entry.importStatement;
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(stmt).catch(() => {});
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+        throw new Error('Clipboard unavailable');
+      }
+      // Claim success only once the write lands; on failure Copy stays ready for a retry.
+      await navigator.clipboard.writeText(stmt);
+    } catch {
+      toast.error("Couldn't copy the import statement");
+      return;
     }
     setCopiedImport(true);
     toast.info('Copied import statement');
@@ -75,7 +82,7 @@ export function ComponentDocPage(props: ComponentDocPageProps) {
                 <Check class="w-3.5 h-3.5 text-status-success-fg" />
               </Show>
             }
-            onClick={handleCopyImport}
+            onClick={() => void handleCopyImport()}
           >
             {copiedImport() ? 'Copied' : 'Copy'}
           </Button>
