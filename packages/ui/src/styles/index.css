@@ -10333,34 +10333,55 @@ span.ura-thinking-detail {
 }
 
 /* ChoiceCardGrid: radio group of selectable cards. Checked ring glides via spring highlight; focus is a solid outline. */
-/* GenUI Choice card layout (GenUiChoiceCards): tactile cards with a radio circle and a meta/tag footer. */
+/* GenUI Choice card layout (GenUiChoiceCards): tactile cards with a radio circle and a mono meta/tag footer.
+   The checked ring is one shared element that slides between cards, as in ChoiceCardGrid. */
 .ura-genui-choice-cards {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
   gap: var(--ura-space-2);
 }
 
+.ura-genui-choice-card-highlight {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  border-radius: var(--ura-radius-control);
+  background: color-mix(in srgb, var(--ura-accent-solid) 14%, var(--ura-bg-surface));
+  box-shadow: 0 0 0 1.5px var(--ura-accent-solid);
+  pointer-events: none;
+  visibility: hidden;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
 .ura-genui-choice-card {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-2);
   box-sizing: border-box;
   min-width: 0;
-  padding: var(--ura-space-3);
+  padding: var(--ura-space-3) var(--ura-space-3_5);
   border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-field);
+  border-radius: var(--ura-radius-control);
   background: var(--ura-bg-surface);
   color: var(--ura-fg-primary);
   cursor: pointer;
   user-select: none;
+  will-change: transform;
   transform: translate3d(0, 0, 0) scale(1);
+  backface-visibility: hidden;
   transition:
     transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
     background-color var(--ura-motion-base) var(--ura-ease-expo-out),
     border-color var(--ura-motion-base) var(--ura-ease-expo-out);
 }
 
-.ura-genui-choice-card:hover:not([aria-disabled="true"]) {
+.ura-genui-choice-card:hover:not([aria-disabled="true"]):not([aria-checked="true"]) {
   background: var(--ura-bg-elevated);
   border-color: var(--ura-border-strong);
 }
@@ -10370,9 +10391,10 @@ span.ura-thinking-detail {
   transition: transform 90ms var(--ura-ease-snap-in);
 }
 
+/* The sliding highlight draws the checked fill and ring behind the card. */
 .ura-genui-choice-card[aria-checked="true"] {
-  border-color: var(--ura-accent-solid);
-  background: color-mix(in srgb, var(--ura-accent-solid) 8%, var(--ura-bg-surface));
+  border-color: transparent;
+  background: transparent;
 }
 
 .ura-genui-choice-card:focus-visible {
@@ -10403,34 +10425,12 @@ span.ura-thinking-detail {
 }
 
 .ura-genui-choice-card-radio {
-  position: relative;
-  display: inline-grid;
   flex: none;
-  place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
   border: 1.5px solid color-mix(in srgb, var(--ura-border-strong) 58%, var(--ura-border-subtle));
   border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-canvas);
-  transition: border-color 180ms var(--ura-ease-expo-out);
-}
-
-.ura-genui-choice-card-radio::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-accent-solid);
-  transform: scale(0);
-  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
-}
-
-.ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio {
-  border-color: var(--ura-accent-solid);
-}
-
-.ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio::after {
-  transform: scale(1);
 }
 
 .ura-genui-choice-card-desc {
@@ -10439,7 +10439,7 @@ span.ura-thinking-detail {
   overflow: hidden;
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
-  line-height: 1.45;
+  line-height: 1.5;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
@@ -10452,26 +10452,20 @@ span.ura-thinking-detail {
   margin-top: auto;
   padding-top: var(--ura-space-2);
   border-top: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
 }
 
 .ura-genui-choice-card-meta {
   min-width: 0;
   overflow: hidden;
-  color: var(--ura-fg-secondary);
-  font-size: var(--ura-type-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ura-genui-choice-card-tag {
   flex: none;
-  padding: 2px var(--ura-space-2);
-  border-radius: var(--ura-space-1);
-  background: var(--ura-element-fill-hover);
-  color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  font-weight: 600;
 }
 
 @media (forced-colors: active) {
@@ -10481,9 +10475,7 @@ span.ura-thinking-detail {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-genui-choice-card,
-  .ura-genui-choice-card-radio,
-  .ura-genui-choice-card-radio::after {
+  .ura-genui-choice-card {
     transition: none;
   }
 }

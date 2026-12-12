@@ -3,7 +3,8 @@ import { createEffect, createUniqueId, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { isInstantMotion, motionAnimate } from '../motion';
 
-function currentTranslateXY(el: HTMLElement): { x: number; y: number } {
+/** Current translate of an element's transform, for starting a slide where it visually is. */
+export function currentTranslateXY(el: HTMLElement): { x: number; y: number } {
   if (typeof window === 'undefined' || typeof getComputedStyle !== 'function') {
     return { x: 0, y: 0 };
   }

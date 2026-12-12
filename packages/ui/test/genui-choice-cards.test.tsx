@@ -21,6 +21,8 @@ describe('GenUI Choice card grid', () => {
     ));
     const cards = radios(view.container);
     expect(cards.length).toBe(3);
+    // One shared accent ring slides between cards, as in ChoiceCardGrid.
+    expect(view.container.querySelectorAll('.ura-genui-choice-card-highlight').length).toBe(1);
     expect(view.getByText('2 panes')).toBeTruthy();
     expect(view.getByText('Default')).toBeTruthy();
     expect(view.getByText('Use layout')).toBeTruthy();

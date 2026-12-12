@@ -1,5 +1,7 @@
 import type { JSX } from '@solidjs/web';
-import { createUniqueId, For, Show } from 'solid-js';
+import { createEffect, createUniqueId, For, Show } from 'solid-js';
+import { currentTranslateXY } from '../../primitives/controls/ChoiceCardGrid';
+import { isInstantMotion, motionAnimate } from '../../primitives/motion';
 
 /** One tactile card in {@link GenUiChoiceCards}. */
 export interface GenUiChoiceCardItem {
@@ -25,11 +27,12 @@ export interface GenUiChoiceCardsProps {
  * @primitive GenUiChoiceCards
  * @invariants
  * - GenUI-only card layout for `Choice` (`layout: 'cards'`): a radio group of tactile cards on
- *   `repeat(auto-fit, minmax(min(100%, 176px), 1fr))`. Each card shows its label with a radio circle on the
- *   right, a description that wraps to three lines, and an optional footer with `meta` on the left and a mono
- *   `tag` on the right.
- * - Checked state is an accent border and a faint accent fill, plus the filled radio dot; forced colours keep a
- *   solid outline. Reduced motion removes transitions.
+ *   `repeat(auto-fit, minmax(min(100%, 176px), 1fr))`. Each card is a `--ura-radius-control` (12px) surface with
+ *   its label and a radio circle on the right, a muted description that wraps to three lines, and an optional
+ *   footer under a hairline with mono `meta` on the left and mono `tag` on the right.
+ * - Checked state is one accent ring with a faint accent fill that slides between cards on the `soft` spring,
+ *   the same motion as `ChoiceCardGrid`; cards press to `scale(0.985)`. Forced colours keep a solid outline;
+ *   reduced or instant motion moves the ring without the slide.
  * - Roving tabIndex: the checked card is the single tab stop, or the first card when none is checked. Arrow keys
  *   move (wrapping) and select, Home/End jump to the ends, Space and Enter select; click selects.
  * - Controlled: never changes `value` itself, and never calls `onChange` for the checked card or while disabled.
@@ -38,10 +41,67 @@ export interface GenUiChoiceCardsProps {
 export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
   const groupId = createUniqueId();
   const cardRefs: Array<HTMLDivElement | undefined> = [];
+  let gridEl: HTMLDivElement | undefined;
+  let highlightEl: HTMLSpanElement | undefined;
+  let prevPos: { x: number; y: number } | null = null;
+  let hasInitialized = false;
+
+  /** Moves the shared accent ring onto the checked card, sliding when it changes cards. */
+  const placeHighlight = (animate: boolean): void => {
+    if (!highlightEl) return;
+    const active = cardRefs[props.items.findIndex((item) => item.id === props.value)];
+    if (!active || active.offsetWidth <= 0 || active.offsetHeight <= 0) {
+      highlightEl.style.visibility = 'hidden';
+      prevPos = null;
+      return;
+    }
+    const left = active.offsetLeft;
+    const top = active.offsetTop;
+    const current = prevPos === null ? { x: left, y: top } : currentTranslateXY(highlightEl);
+    highlightEl.style.visibility = 'visible';
+    highlightEl.style.width = `${active.offsetWidth}px`;
+    highlightEl.style.height = `${active.offsetHeight}px`;
+    prevPos = { x: left, y: top };
+    const moved = Math.abs(current.x - left) >= 0.5 || Math.abs(current.y - top) >= 0.5;
+    if (!animate || !moved || isInstantMotion()) {
+      highlightEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+      return;
+    }
+    void motionAnimate(
+      highlightEl,
+      {
+        transform: [
+          `translate3d(${current.x}px, ${current.y}px, 0)`,
+          `translate3d(${left}px, ${top}px, 0)`,
+        ],
+      },
+      { spring: 'soft', settle: 'keep' },
+    );
+  };
+
+  createEffect(
+    () => ({ value: props.value, ids: props.items.map((item) => item.id).join('|') }),
+    () => {
+      const shouldAnimate = hasInitialized;
+      hasInitialized = true;
+      placeHighlight(shouldAnimate);
+    },
+  );
+
+  createEffect(
+    () => undefined,
+    () => {
+      placeHighlight(false);
+      if (!gridEl || typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver(() => placeHighlight(false));
+      ro.observe(gridEl);
+      return () => ro.disconnect();
+    },
+  );
 
   const tabStop = (): number => {
     const checked = props.items.findIndex((item) => item.id === props.value);
-    return checked >= 0 ? checked : 0;
+    return Math.max(checked, 0);
   };
 
   const select = (index: number): void => {
@@ -92,11 +152,21 @@ export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
 
   return (
     <div
+      ref={(el) => {
+        gridEl = el;
+      }}
       role="radiogroup"
       aria-label={props.ariaLabel}
       aria-disabled={props.disabled ? 'true' : undefined}
       class="ura-genui-choice-cards"
     >
+      <span
+        ref={(el) => {
+          highlightEl = el;
+        }}
+        class="ura-genui-choice-card-highlight"
+        aria-hidden="true"
+      />
       <For each={props.items}>
         {(item, i) => {
           const checked = (): boolean => item.id === props.value;
