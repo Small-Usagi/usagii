@@ -10072,12 +10072,14 @@ span.ura-thinking-detail {
   color: var(--ura-fg-disabled);
 }
 
-.ura-action-card-split[data-error="true"] {
+.ura-action-card-split[data-error="true"],
+.ura-action-card.ura-choice-card[data-error="true"] {
   border-color: var(--ura-safety-error-border);
   box-shadow: inset 0 0 0 1px var(--ura-safety-error-bg);
 }
 
-.ura-action-card-split[data-error="true"]:hover:not([data-disabled="true"]) {
+.ura-action-card-split[data-error="true"]:hover:not([data-disabled="true"]),
+.ura-action-card.ura-choice-card[data-error="true"]:hover:not(:disabled) {
   border-color: var(--ura-safety-error-fg);
 }
 
@@ -11330,48 +11332,10 @@ span.ura-thinking-detail {
   border-top: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
 }
 
-.ura-provider-overflow-menu {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 172px;
-  padding: 6px;
-}
-
-.ura-provider-overflow-item {
-  display: flex;
+.ura-provider-overflow-label {
+  display: inline-flex;
   align-items: center;
   gap: var(--ura-space-2);
-  width: 100%;
-  padding: var(--ura-space-2) var(--ura-space-2_5);
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ura-fg-primary);
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-body);
-  font-weight: var(--ura-label-weight);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-provider-overflow-item:hover {
-  background: var(--ura-element-fill-hover);
-}
-
-.ura-provider-overflow-danger {
-  color: var(--ura-safety-error-fg);
-}
-
-.ura-provider-overflow-danger:hover {
-  background: var(--ura-safety-error-bg);
-}
-
-.ura-provider-overflow-sep {
-  height: var(--ura-glass-hairline-width);
-  margin: var(--ura-space-1) var(--ura-space-1_5);
-  background: var(--ura-border-subtle);
 }
 
 .ura-sub-cli-card {
@@ -11871,7 +11835,9 @@ span.ura-thinking-detail {
   background: var(--ura-bg-subtle);
 }
 
-@media (max-width: 720px) {
+/* The well needs about 600px for its four columns (two fixed, two minimums, gaps and padding). Settings keeps its
+   sidebar well past the 720px viewport, so this breaks on the detail panel's own width, not the viewport's. */
+@container harness-detail (max-width: 640px) {
   .ura-harness-meta-well {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -12564,6 +12530,7 @@ span.ura-thinking-detail {
 }
 
 .ura-harness-detail {
+  container: harness-detail / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-3);
