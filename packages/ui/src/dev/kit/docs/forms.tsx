@@ -516,7 +516,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
     section: 'forms',
     status: 'canonical',
     summary:
-      'Continuous numeric range slider: label with a muted hint, a mono value pill, a thin accent track and a round ringed thumb that grows while dragged. For snapping to fixed stops, use DetentSlider.',
+      "Numeric range slider: label with a muted hint, a mono value pill, a thin accent track and a round ringed thumb that grows while dragged. With few steps it is magnetic, using DetentSlider's motion: the thumb leans and stretches toward the pointer, then springs onto the nearest step. With many steps, or continuous set, it follows the pointer 1:1 and eases smoothly when you click the track.",
     importStatement: "import { RangeSlider } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/RangeSlider.tsx',
     props: [
@@ -540,6 +540,13 @@ export const formDocs: readonly ComponentDocEntry[] = [
         defaultValue: "'accent'",
         description: 'Tint of the value pill.',
       },
+      {
+        name: 'continuous',
+        type: 'boolean',
+        defaultValue: 'true when there are more than 50 steps',
+        description:
+          'Smooth motion that follows the pointer. Set false for the magnetic step snap borrowed from DetentSlider.',
+      },
     ],
     playground: () => {
       const [temp, setTemp] = createSignal(0.64);
@@ -558,6 +565,26 @@ export const formDocs: readonly ComponentDocEntry[] = [
       );
     },
     examples: [
+      {
+        title: 'Magnetic steps',
+        render: () => {
+          const [level, setLevel] = createSignal(2);
+          return (
+            <RangeSlider
+              ariaLabel="Effort"
+              label="Effort"
+              hint="magnetic"
+              value={level()}
+              min={0}
+              max={4}
+              step={1}
+              continuous={false}
+              valueText={`Level ${level()}`}
+              onChange={setLevel}
+            />
+          );
+        },
+      },
       {
         title: 'Percent with a neutral pill',
         render: () => {

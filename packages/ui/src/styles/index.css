@@ -3546,9 +3546,17 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   initial-value: 0;
 }
 
+@property --ura-range-width-ratio {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
 .ura-range {
   --ura-range-thumb-size: 18px;
   --ura-range-track-height: 6px;
+  --ura-range-tug-time: var(--ura-cmp-tug-duration, 55ms);
+  --ura-range-snap-time: 240ms;
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-3);
@@ -3636,8 +3644,11 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 .ura-range-thumb {
   position: absolute;
   top: 50%;
-  left: calc(var(--ura-range-pct) * (100% - var(--ura-range-thumb-size)));
-  width: var(--ura-range-thumb-size);
+  left: calc(
+    var(--ura-range-pct) * (100% - var(--ura-range-thumb-size)) - var(--ura-range-thumb-size) *
+    (var(--ura-range-width-ratio, 1) - 1) / 2
+  );
+  width: calc(var(--ura-range-thumb-size) * var(--ura-range-width-ratio, 1));
   height: var(--ura-range-thumb-size);
   box-sizing: border-box;
   border: 3px solid var(--ura-accent-solid);
@@ -3646,11 +3657,48 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   box-shadow: var(--ura-cmp-thumb-shadow);
   pointer-events: none;
   transform: translateY(-50%) scale(1);
-  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    width var(--ura-range-snap-time) var(--ura-ease-spring-soft);
 }
 
 .ura-range[data-dragging="true"] .ura-range-thumb {
   transform: translateY(-50%) scale(1.12);
+}
+
+/* Stepped drag (DetentSlider motion): the lean and stretch follow the pointer in a short linear tug. */
+.ura-range[data-motion="magnetic"][data-dragging="true"] .ura-range-thumb {
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    left var(--ura-range-tug-time) linear,
+    width var(--ura-range-tug-time) linear;
+}
+
+.ura-range[data-motion="magnetic"][data-dragging="true"] .ura-range-fill {
+  transition: width var(--ura-range-tug-time) linear;
+}
+
+/* Snap glide: after a breakaway or a jump to a clicked spot, the thumb glides on the soft spring. */
+.ura-range[data-dragging="true"][data-snapping="true"] .ura-range-thumb {
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    left var(--ura-range-snap-time) var(--ura-ease-spring-soft),
+    width var(--ura-range-snap-time) var(--ura-ease-spring-soft);
+}
+
+.ura-range[data-dragging="true"][data-snapping="true"] .ura-range-fill {
+  transition: width var(--ura-range-snap-time) var(--ura-ease-spring-soft);
+}
+
+/* A continuous slider glides to a clicked spot without overshoot, then follows the pointer 1:1. */
+.ura-range[data-motion="continuous"][data-dragging="true"][data-snapping="true"] .ura-range-thumb {
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    left var(--ura-range-snap-time) var(--ura-ease-expo-out);
+}
+
+.ura-range[data-motion="continuous"][data-dragging="true"][data-snapping="true"] .ura-range-fill {
+  transition: width var(--ura-range-snap-time) var(--ura-ease-expo-out);
 }
 
 .ura-range-slider:focus-visible .ura-range-thumb {
@@ -3669,9 +3717,19 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ura-range {
+    --ura-range-tug-time: 0ms;
+    --ura-range-snap-time: 0ms;
+  }
+
   .ura-range-thumb {
     transition: none;
   }
+}
+
+[data-reduced-motion="true"] .ura-range {
+  --ura-range-tug-time: 0ms;
+  --ura-range-snap-time: 0ms;
 }
 
 .ura-effort-slider {
