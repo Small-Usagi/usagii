@@ -294,6 +294,14 @@ export const ChartSchema = z
     labels: z.array(shortText).min(1).max(48),
     series: z.array(ChartSeriesSchema).min(1).max(6),
     caption: text.optional(),
+    /** Donut only: text before each value and the total, such as "$". */
+    valuePrefix: z.string().min(1).max(8).optional(),
+    /** Donut only: text after each value and the total, such as " ms". */
+    valueSuffix: z.string().min(1).max(8).optional(),
+    /** Donut only: line under the center total, such as "Total sales". Defaults to "Total". */
+    totalLabel: shortText.optional(),
+    /** Donut only: plural noun for the slices in the footer count, such as "regions". */
+    itemsLabel: shortText.optional(),
   })
   .superRefine((val, ctx) => {
     if (val.kind !== 'donut' && val.kind !== 'radar') return;

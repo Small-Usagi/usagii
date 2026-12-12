@@ -37,6 +37,23 @@ const CHART_PROPS = [
     type: 'readonly GenUiChartSeries[]',
     description: 'Data series ({ name, values, tone? }).',
   },
+  {
+    name: 'valuePrefix / valueSuffix',
+    type: 'string',
+    description: 'Donut only: text around each value and the total, such as "$".',
+  },
+  {
+    name: 'totalLabel',
+    type: 'string',
+    defaultValue: '"Total"',
+    description: 'Donut only: line under the center total.',
+  },
+  {
+    name: 'itemsLabel',
+    type: 'string',
+    defaultValue: '"items"',
+    description: 'Donut only: plural noun for the footer count, such as "regions".',
+  },
 ] as const;
 
 interface ChartDemo {
@@ -51,6 +68,9 @@ interface ChartDemo {
     readonly tone?: 'accent' | 'info';
   }[];
   readonly caption: string;
+  readonly valuePrefix?: string;
+  readonly totalLabel?: string;
+  readonly itemsLabel?: string;
 }
 
 const CHART_DEMOS: readonly ChartDemo[] = [
@@ -81,11 +101,15 @@ const CHART_DEMOS: readonly ChartDemo[] = [
   {
     kind: 'donut',
     label: 'Donut',
-    summary: 'A donut for the parts of one whole. Takes one series of non-negative values.',
-    title: 'Verification Time Share',
-    labels: ['Tokens', 'Biome', 'TSC', 'Core', 'UI'],
-    series: [{ name: 'Share', values: [0.4, 1.2, 2.8, 14, 19] }],
-    caption: 'Seconds per suite, out of 37.4 s.',
+    summary:
+      'A donut for the parts of one whole, with the total in the middle and a value and share per slice.',
+    title: 'Revenue by region, 2025',
+    labels: ['North America', 'EMEA', 'APAC', 'LATAM'],
+    series: [{ name: 'Revenue', values: [7_420_000, 4_860_000, 2_750_000, 1_160_000] }],
+    caption: 'Regional revenue breakdown',
+    valuePrefix: '$',
+    totalLabel: 'Total sales',
+    itemsLabel: 'regions',
   },
   {
     kind: 'radar',
@@ -119,6 +143,9 @@ const chartDocs: readonly ComponentDocEntry[] = CHART_DEMOS.map((demo) => ({
       labels={demo.labels}
       series={demo.series}
       caption={demo.caption}
+      valuePrefix={demo.valuePrefix}
+      totalLabel={demo.totalLabel}
+      itemsLabel={demo.itemsLabel}
     />
   ),
 }));

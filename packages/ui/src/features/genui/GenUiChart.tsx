@@ -17,10 +17,27 @@ export interface GenUiChartProps {
   readonly labels: readonly string[];
   readonly series: readonly GenUiChartSeries[];
   readonly caption?: string;
+  /** Donut only: text before each value and the total, such as `"$"`. */
+  readonly valuePrefix?: string;
+  /** Donut only: text after each value and the total, such as `" ms"`. */
+  readonly valueSuffix?: string;
+  /** Donut only: line under the center total. Defaults to `"Total"`. */
+  readonly totalLabel?: string;
+  /** Donut only: plural noun for the footer count, such as `"regions"`. Defaults to `"items"`. */
+  readonly itemsLabel?: string;
   readonly onQuote?: (anchorEl: HTMLButtonElement) => void;
 }
 
 const DEFAULT_TONES: readonly GenUiVisualTone[] = ['info', 'accent', 'success', 'warning', 'error'];
+/** Slice order for donuts: the largest share usually comes first, so it gets the brand accent. */
+const DONUT_TONES: readonly GenUiVisualTone[] = [
+  'accent',
+  'info',
+  'success',
+  'neutral',
+  'warning',
+  'error',
+];
 
 function seriesTone(series: GenUiChartSeries, idx: number): GenUiVisualTone {
   return series.tone ?? DEFAULT_TONES[idx % DEFAULT_TONES.length] ?? 'info';
@@ -31,6 +48,15 @@ function formatAxisTick(n: number): string {
   if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (abs >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+/** Compact value for donut rows and the center total: `7.42M`, `12.5k`, `318`. */
+function formatDonutValue(n: number): string {
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
+  if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (abs >= 10_000) return `${(n / 1_000).toFixed(1)}k`;
+  return Number.isInteger(n) ? n.toLocaleString('en-US') : n.toFixed(1);
 }
 
 /**
@@ -135,10 +161,13 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
   };
 
   // Donut calculations (uses first series)
+  const DONUT_R = 60;
+  const withUnit = (n: number): string =>
+    `${props.valuePrefix ?? ''}${formatDonutValue(n)}${props.valueSuffix ?? ''}`;
   const donutSlices = createMemo(() => {
     const values = props.series[0]?.values ?? [];
     const total = values.reduce((acc, v) => acc + Math.max(0, v), 0) || 1;
-    const radius = 56;
+    const radius = DONUT_R;
     const circumference = 2 * Math.PI * radius;
     let offset = 0;
     return props.labels.map((label, idx) => {
@@ -151,7 +180,7 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
         pct: Math.round(pct),
         dashArray: `${dash.toFixed(1)} ${(circumference - dash).toFixed(1)}`,
         dashOffset: (-offset).toFixed(1),
-        tone: DEFAULT_TONES[idx % DEFAULT_TONES.length] ?? 'info',
+        tone: DONUT_TONES[idx % DONUT_TONES.length] ?? 'info',
       };
       offset += dash;
       return slice;
@@ -176,7 +205,15 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
   return (
     <EmbeddedSection
       title={props.title}
-      caption={props.caption}
+      caption={props.kind === 'donut' ? undefined : props.caption}
+      footer={
+        <Show when={props.kind === 'donut' && !hasNegativeValues()}>
+          <span class="ura-embedded-caption">{props.caption}</span>
+          <span class="ura-genui-donut-meta">
+            {`${donutSlices().length} ${props.itemsLabel ?? 'items'} · 100%`}
+          </span>
+        </Show>
+      }
       onQuote={props.onQuote}
       actions={
         <Show when={props.kind !== 'donut' && props.series.length > 1}>
@@ -212,39 +249,39 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
                   <circle
                     cx="80"
                     cy="80"
-                    r="56"
+                    r={DONUT_R}
                     fill="none"
-                    class="ura-genui-chart-stroke"
+                    class="ura-genui-donut-slice"
                     data-tone={slice.tone}
-                    stroke-width="18"
+                    stroke-width="22"
                     stroke-dasharray={slice.dashArray}
                     stroke-dashoffset={slice.dashOffset}
                     transform="rotate(-90 80 80)"
                   />
                 )}
               </For>
-              <text x="80" y="78" text-anchor="middle" class="ura-genui-svg-kpi">
-                {formatAxisTick(donutTotal())}
+              <text x="80" y="82" text-anchor="middle" class="ura-genui-donut-total">
+                {withUnit(donutTotal())}
               </text>
-              <text x="80" y="95" text-anchor="middle" class="ura-genui-svg-axis">
-                Total
+              <text x="80" y="100" text-anchor="middle" class="ura-genui-donut-sub">
+                {props.totalLabel ?? 'Total'}
               </text>
             </svg>
-            <div class="ura-genui-donut-rows">
+            <ul class="ura-genui-donut-rows">
               <For each={donutSlices()}>
                 {(slice) => (
-                  <div class="ura-genui-donut-row">
-                    <span class="ura-genui-legend-item">
+                  <li class="ura-genui-donut-row">
+                    <span class="ura-genui-donut-label">
                       <span class="ura-genui-legend-dot" data-tone={slice.tone} />
                       <span>{slice.label}</span>
                     </span>
-                    <span class="ura-genui-bar-val">
-                      {formatAxisTick(slice.val)} · {slice.pct}%
+                    <span class="ura-genui-donut-val">
+                      {withUnit(slice.val)} · {slice.pct}%
                     </span>
-                  </div>
+                  </li>
                 )}
               </For>
-            </div>
+            </ul>
           </div>
         </Match>
 

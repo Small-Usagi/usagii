@@ -17578,6 +17578,10 @@ span.ura-thinking-detail {
   background: var(--ura-safety-error-border);
 }
 
+.ura-genui-legend-dot[data-tone="neutral"] {
+  background: var(--ura-fg-muted);
+}
+
 .ura-genui-chart-svg {
   display: block;
   width: 100%;
@@ -17674,9 +17678,53 @@ span.ura-thinking-detail {
   align-items: center;
 }
 
+.ura-genui-donut-layout {
+  column-gap: var(--ura-space-10);
+  padding-block: var(--ura-space-2);
+}
+
 .ura-genui-donut-svg {
   width: 148px;
   height: 148px;
+  overflow: visible;
+}
+
+.ura-genui-donut-slice {
+  stroke: var(--ura-status-info-border);
+}
+
+.ura-genui-donut-slice[data-tone="accent"] {
+  stroke: var(--ura-accent-solid);
+}
+
+.ura-genui-donut-slice[data-tone="success"] {
+  stroke: var(--ura-status-success-border);
+}
+
+.ura-genui-donut-slice[data-tone="neutral"] {
+  stroke: var(--ura-fg-muted);
+}
+
+.ura-genui-donut-slice[data-tone="warning"] {
+  stroke: var(--ura-safety-warning-border);
+}
+
+.ura-genui-donut-slice[data-tone="error"] {
+  stroke: var(--ura-safety-error-border);
+}
+
+.ura-genui-donut-total {
+  fill: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-genui-donut-sub {
+  fill: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
 }
 
 .ura-genui-radar-svg {
@@ -17687,15 +17735,55 @@ span.ura-thinking-detail {
 .ura-genui-donut-rows {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-1_5);
+  gap: var(--ura-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .ura-genui-donut-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ura-space-2);
+  gap: var(--ura-space-4);
+  min-width: 0;
+}
+
+.ura-genui-donut-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2_5);
+  min-width: 0;
+  font-size: var(--ura-type-body);
+  color: var(--ura-fg-primary);
+}
+
+.ura-genui-donut-label > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-genui-donut-label .ura-genui-legend-dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-genui-donut-val {
+  flex-shrink: 0;
+  font-family: var(--ura-font-code);
   font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-secondary);
+  white-space: nowrap;
+}
+
+.ura-genui-donut-meta {
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-chat-meta-size);
+  color: var(--ura-fg-muted);
   font-variant-numeric: tabular-nums;
 }
 

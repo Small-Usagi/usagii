@@ -243,6 +243,27 @@ describe('Slice 4 GenUI components', () => {
       cleanup();
     }
 
+    const donut = renderBlock({
+      type: 'Chart',
+      props: {
+        title: 'Revenue by region',
+        kind: 'donut',
+        labels: ['North America', 'EMEA', 'APAC', 'LATAM'],
+        series: [{ name: 'Revenue', values: [7_420_000, 4_860_000, 2_750_000, 1_160_000] }],
+        caption: 'Regional revenue breakdown',
+        valuePrefix: '$',
+        totalLabel: 'Total sales',
+        itemsLabel: 'regions',
+      },
+    });
+    expect(donut.getByText('$16.19M')).toBeTruthy();
+    expect(donut.getByText('Total sales')).toBeTruthy();
+    expect(donut.getByText('$7.42M · 46%')).toBeTruthy();
+    expect(donut.getByText('$1.16M · 7%')).toBeTruthy();
+    expect(donut.getByText('Regional revenue breakdown')).toBeTruthy();
+    expect(donut.getByText('4 regions · 100%')).toBeTruthy();
+    cleanup();
+
     const grid = renderBlock({
       type: 'InfoCardGrid',
       props: {

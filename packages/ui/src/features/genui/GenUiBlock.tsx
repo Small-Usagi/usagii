@@ -398,6 +398,10 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
               labels={m.props.labels}
               series={m.props.series}
               caption={m.props.caption}
+              valuePrefix={m.props.valuePrefix}
+              valueSuffix={m.props.valueSuffix}
+              totalLabel={m.props.totalLabel}
+              itemsLabel={m.props.itemsLabel}
               onQuote={makeQuoteHandler('Chart', m.props.title ?? `${m.props.kind} chart`)}
             />
           ) : null

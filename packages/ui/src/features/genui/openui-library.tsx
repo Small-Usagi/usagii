@@ -635,6 +635,10 @@ export const OpenUiChartComponent = defineComponent({
         }),
       ),
       caption: z.string().optional(),
+      valuePrefix: z.string().optional(),
+      valueSuffix: z.string().optional(),
+      totalLabel: z.string().optional(),
+      itemsLabel: z.string().optional(),
     })
     .superRefine((val, ctx) => {
       if (val.kind !== 'donut' && val.kind !== 'radar') return;
@@ -663,6 +667,10 @@ export const OpenUiChartComponent = defineComponent({
         labels={Array.isArray(ctx.props.labels) ? ctx.props.labels : []}
         series={Array.isArray(ctx.props.series) ? ctx.props.series : []}
         caption={ctx.props.caption}
+        valuePrefix={ctx.props.valuePrefix}
+        valueSuffix={ctx.props.valueSuffix}
+        totalLabel={ctx.props.totalLabel}
+        itemsLabel={ctx.props.itemsLabel}
         onQuote={host.makeQuoteHandler?.('Chart', ctx.props.title ?? `${kind()} chart`)}
       />
     );
