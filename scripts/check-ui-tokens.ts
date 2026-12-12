@@ -276,8 +276,12 @@ const CANONICAL_RADIUS_TOKENS: Readonly<Record<string, string>> = {
 
 const FORBIDDEN_RADIUS_VALUES = new Set(['20px', '22px', '24px']);
 const RADIUS_DECL_RE = /(--ura-radius-[a-z0-9-]+)\s*:\s*([^;]+);/g;
-const FLOATING_ROLE_BLOCK_RE =
-  /(\[(?:role|data-popover-surface|data-global-tooltip)="[^"]+"\]\.rounded-floating[^{]*)\{([^}]*)\}/g;
+const FLOATING_ROLE_ATTR = String.raw`\[(?:role|data-popover-surface|data-global-tooltip)="[^"]+"\]`;
+/** Same compound selector: no space, comma or combinator between the attribute and `.rounded-floating`, in either order. */
+const FLOATING_ROLE_BLOCK_RE = new RegExp(
+  String.raw`([^{}]*?(?:${FLOATING_ROLE_ATTR}[^\s,{>+~]*\.rounded-floating\b|\.rounded-floating\b[^\s,{>+~]*${FLOATING_ROLE_ATTR})[^{]*)\{([^}]*)\}`,
+  'g',
+);
 
 export function checkRadiusTokensFile(filePath: string, content: string): TokenViolation[] {
   const violations: TokenViolation[] = [];
@@ -330,7 +334,11 @@ export function checkRadiusOverridesFile(filePath: string, content: string): Tok
     if (/\bborder-radius\s*:/.test(body)) {
       violations.push({
         file: filePath,
-        line: lineNumberAt(stripped, match.index ?? 0),
+        // The match may start with the blank lines before the selector; report the selector's own line.
+        line: lineNumberAt(
+          stripped,
+          (match.index ?? 0) + ((match[1] ?? '').length - (match[1] ?? '').trimStart().length),
+        ),
         rule: 'no-floating-radius-override',
         message:
           'Role-based .rounded-floating border-radius overrides are forbidden; use rounded-floating (14px) or rounded-row (8px) directly.',

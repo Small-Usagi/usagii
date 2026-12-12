@@ -118,7 +118,7 @@ export function QualificationPanel(props: QualificationPanelProps): JSX.Element 
         >
           <For each={props.session.backups()}>
             {(bk) => (
-              <div class="rounded-control border border-solid border-border-subtle bg-bg-surface p-2 flex items-center justify-between gap-2 text-caption">
+              <div class="rounded-row border border-solid border-border-subtle bg-bg-surface p-2 flex items-center justify-between gap-2 text-caption">
                 <span class="text-fg-primary">
                   {bk.backupId} · v{bk.schemaVersion} · {bk.sha256.slice(0, 12)}
                 </span>

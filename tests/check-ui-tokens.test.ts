@@ -144,6 +144,36 @@ describe('check-ui-tokens release gate (CLI)', () => {
     expect(result.stderr).toContain('[no-floating-radius-override]');
   });
 
+  test('catches a .rounded-floating override with the class before the attribute', () => {
+    const root = workspace({
+      'packages/ui/src/styles/tokens.css': [
+        ':root {',
+        '  --ura-radius-row: 8px;',
+        '  --ura-radius-control: 12px;',
+        '  --ura-radius-floating: 14px;',
+        '  --ura-radius-panel: 16px;',
+        '  --ura-radius-pill: 9999px;',
+        '}',
+      ].join('\n'),
+      'packages/ui/src/styles/index.css': [
+        '.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {',
+        '  border-radius: 14px;',
+        '}',
+        '[data-popover-surface="true"].rounded-floating {',
+        '  border-radius: 14px;',
+        '}',
+        '.rounded-floating [data-popover-surface="true"] {',
+        '  border-radius: 8px;',
+        '}',
+      ].join('\n'),
+    });
+    const result = runGate(root);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('index.css:1 [no-floating-radius-override]');
+    expect(result.stderr).toContain('index.css:4 [no-floating-radius-override]');
+    expect(result.stderr).not.toContain('index.css:7 [no-floating-radius-override]');
+  });
+
   test('the real repository passes the gate', () => {
     const result = runGate(REPO_ROOT);
     expect(result.stderr).toBe('');

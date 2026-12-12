@@ -2718,7 +2718,6 @@ body,
 
 .ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   max-width: calc(100dvw - var(--ura-space-4));
-  border-radius: var(--ura-cmp-popover-radius);
   padding: var(--ura-cmp-popover-pad);
 }
 
@@ -9960,7 +9959,8 @@ span.ura-thinking-detail {
   width: 100%;
   height: var(--ura-action-card-height);
   padding: var(--ura-space-3) var(--ura-space-3_5);
-  border: 0;
+  /* A transparent border at rest, so the error state's border colour has a border to show on. */
+  border: 1px solid transparent;
   background: var(--ura-bg-subtle);
   font: inherit;
   text-align: start;
@@ -10815,7 +10815,8 @@ span.ura-thinking-detail {
     display: none;
   }
 
-  .ura-choice-card[aria-checked="true"] {
+  .ura-choice-card[aria-checked="true"],
+  .ura-choice-grid[data-has-highlight="true"] .ura-choice-card[aria-checked="true"] {
     box-shadow: none;
     border: var(--ura-choice-card-ring) solid Highlight;
   }
@@ -10829,7 +10830,10 @@ span.ura-thinking-detail {
   display: none;
 }
 
-[data-forced-colors="true"] .ura-choice-card[aria-checked="true"] {
+[data-forced-colors="true"] .ura-choice-card[aria-checked="true"],
+[data-forced-colors="true"]
+  .ura-choice-grid[data-has-highlight="true"]
+  .ura-choice-card[aria-checked="true"] {
   box-shadow: none;
   border: var(--ura-choice-card-ring) solid Highlight;
 }
@@ -10918,6 +10922,11 @@ span.ura-thinking-detail {
 .ura-split-menu:active {
   transform: translate3d(0, 0, 0) scale(0.96);
   transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+/* The pill clips its halves, so an outset ring would be cut off: draw each half's ring inside it. */
+.ura-split-menu > button:focus-visible {
+  outline-offset: calc(-1 * var(--ura-focus-ring-width));
 }
 
 .ura-split-menu-labeled {
@@ -12521,7 +12530,7 @@ span.ura-thinking-detail {
 
 .ura-harness-status-pill[data-status="blocked"] {
   background: var(--ura-status-warning-bg);
-  color: var(--ura-status-warning-fg);
+  color: var(--ura-safety-warning-fg);
 }
 
 .ura-harness-chevron {
@@ -12647,7 +12656,6 @@ span.ura-thinking-detail {
   .ura-harness-card,
   .ura-harness-chevron,
   .ura-harness-provider-pill,
-  .ura-genui-streaming-skeleton,
   .ura-data-table-sort-btn {
     transition: none;
     animation: none;
@@ -12658,7 +12666,6 @@ span.ura-thinking-detail {
 [data-reduced-motion="true"] .ura-harness-card,
 [data-reduced-motion="true"] .ura-harness-chevron,
 [data-reduced-motion="true"] .ura-harness-provider-pill,
-[data-reduced-motion="true"] .ura-genui-streaming-skeleton,
 [data-reduced-motion="true"] .ura-data-table-sort-btn {
   transition: none;
   animation-duration: 0ms;
@@ -13809,6 +13816,17 @@ span.ura-thinking-detail {
   }
 }
 
+/* After the pulse rule, so reduced motion wins at equal specificity. */
+@media (prefers-reduced-motion: reduce) {
+  .ura-genui-streaming-skeleton {
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-genui-streaming-skeleton {
+  animation: none;
+}
+
 .ura-action-row {
   display: flex;
   align-items: center;
@@ -14004,6 +14022,20 @@ span.ura-thinking-detail {
   display: inline-flex;
   align-items: center;
   gap: var(--ura-space-2);
+}
+
+.ura-subagent-status-label {
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-chat-detail-size);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-subagent-status-label[data-subagent-status="failed"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-subagent-status-label[data-subagent-status="cancelled"] {
+  color: var(--ura-safety-warning-fg);
 }
 
 .ura-subagent-segs {
@@ -17511,6 +17543,21 @@ span.ura-thinking-detail {
   gap: var(--ura-space-1_5);
 }
 
+.ura-genui-segmented-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+/* Inside the scroller the track sizes to its widest segment (every column equal, so the gliding pill still fits),
+   and fills the row when the options are short. */
+.ura-genui-segmented-scroll .ura-segmented-track {
+  width: max-content;
+  min-width: 100%;
+  grid-template-columns: repeat(var(--ura-seg-count, 1), 1fr);
+}
+
 .ura-genui-field-label {
   font-family: var(--ura-font-ui);
   font-size: var(--ura-type-caption);
@@ -17828,7 +17875,7 @@ span.ura-thinking-detail {
 }
 
 .ura-genui-secret-lock {
-  color: var(--ura-status-warning-fg);
+  color: var(--ura-safety-warning-fg);
 }
 
 .ura-genui-secret-env {
@@ -17871,6 +17918,14 @@ span.ura-thinking-detail {
   outline: none;
   border-color: color-mix(in srgb, var(--ura-accent-solid) 42%, var(--ura-border-subtle));
   box-shadow: 0 0 0 2px var(--ura-accent-subtle);
+}
+
+/* Forced colours drop box-shadow, so give the focused trigger a system outline there. */
+@media (forced-colors: active) {
+  .ura-masked-field-trigger:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 
 .ura-masked-field-trigger:disabled {
