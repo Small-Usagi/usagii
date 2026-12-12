@@ -11,6 +11,7 @@ import {
 } from '@usagii/shared';
 import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
+import { computeThemeDigest } from '../src/theme/digest';
 
 interface AppearanceStorePort {
   getState(): AppearanceState;
@@ -205,6 +206,24 @@ describe('SqliteAppearanceStore', () => {
         settings: DEFAULT_APPEARANCE_SETTINGS,
         themes: [],
       });
+    });
+  });
+
+  test('recomputes the stored digest when the safety clamp changes a token', async () => {
+    await withTwoMigratedDbs((profileA, _profileB, SqliteAppearanceStore) => {
+      const store = new SqliteAppearanceStore(profileA);
+      const base = makeDarkSnapshotV1();
+      // A near-invisible error colour on the dark canvas, which the store's WCAG clamp must move.
+      const tokens: ThemeColorMap = { ...base.tokens, '--ura-safety-error-fg': '#1A1A1A' };
+      const stored = store.putTheme({
+        ...base,
+        tokens,
+        failingAaPairs: evaluateThemeContrast(tokens),
+      });
+      expect(stored.tokens['--ura-safety-error-fg']).not.toBe('#1A1A1A');
+      expect(stored.digest).not.toBe(base.digest);
+      expect(stored.digest).toBe(computeThemeDigest(stored));
+      expect(store.getState().themes[0]?.digest).toBe(stored.digest);
     });
   });
 

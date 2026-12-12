@@ -292,12 +292,14 @@ export function deriveAaSafetyColors(
   const isDark = relativeLuminance(opaqueCanvas) < 0.35;
   const opaqueBase: RgbaColor = { r: base.r, g: base.g, b: base.b, a: 1 };
 
-  const bgColor: RgbaColor = isHighContrast
+  const rawBg: RgbaColor = isHighContrast
     ? { r: 0, g: 0, b: 0, a: 1 }
     : {
         ...compositeOver({ ...opaqueBase, a: isDark ? 0.16 : 0.12 }, opaqueCanvas),
         a: 0xd9 / 255,
       };
+  // Search against the background as it will be stored (8-bit hex), so rounding can't undo a pass.
+  const bgColor = parseCssColor(formatHexColor(rawBg)) ?? rawBg;
   const resolvedBg = compositeOver(bgColor, opaqueCanvas);
   const fgColor = adjustForContrast(opaqueBase, resolvedBg, 4.5, opaqueCanvas);
   const borderColor = adjustForContrast(opaqueBase, resolvedBg, 3.0, opaqueCanvas);
@@ -394,13 +396,37 @@ export function clampSafetyTokensToAa(
         ? clampedBorder
         : adjustForContrast(clampedBorder, resolvedBg, 3.1, finalBorderCheck.backdrop);
 
-    next[bgVar] = formatHexColor(resolvedBg);
-    next[fgVar] =
-      worstBaseRatio(finalFg, resolvedBg).ratio >= 4.5 ? formatHexColor(finalFg) : fallback[fgVar];
-    next[borderVar] =
+    if (
+      worstBaseRatio(finalFg, resolvedBg).ratio >= 4.5 &&
       worstBaseRatio(finalBorder, resolvedBg).ratio >= 3.0
-        ? formatHexColor(finalBorder)
-        : fallback[borderVar];
+    ) {
+      next[bgVar] = formatHexColor(resolvedBg);
+      next[fgVar] = formatHexColor(finalFg);
+      next[borderVar] = formatHexColor(finalBorder);
+      return;
+    }
+    // A failing pair falls back as a whole group, so the built-in text never sits on the imported background.
+    const groupBg = parseCssColor(fallback[bgVar]);
+    const groupFg = parseCssColor(fallback[fgVar]);
+    const groupBorder = parseCssColor(fallback[borderVar]);
+    if (
+      !groupBg ||
+      !groupFg ||
+      !groupBorder ||
+      (worstBaseRatio(groupFg, groupBg).ratio >= 4.5 &&
+        worstBaseRatio(groupBorder, groupBg).ratio >= 3.0)
+    ) {
+      next[bgVar] = fallback[bgVar];
+      next[fgVar] = fallback[fgVar];
+      next[borderVar] = fallback[borderVar];
+      return;
+    }
+    // The built-in group fails on these surfaces too: flatten its background onto the canvas, so no backdrop can
+    // shift it, then fit the text and border to that one colour.
+    const solidBg = compositeOver(groupBg, { ...canvas, a: 1 });
+    next[bgVar] = formatHexColor(solidBg);
+    next[fgVar] = formatHexColor(adjustForContrast(groupFg, solidBg, 4.6));
+    next[borderVar] = formatHexColor(adjustForContrast(groupBorder, solidBg, 3.1));
   };
 
   clampGroup('--ura-safety-warning-bg', '--ura-safety-warning-fg', '--ura-safety-warning-border');
@@ -417,11 +443,18 @@ export function clampSafetyTokensToAa(
   const errorOnSolid =
     parseCssColor(next['--ura-safety-error-on-solid']) ??
     parseCssColor(fallback['--ura-safety-error-on-solid']);
-  if (errorSolid && errorOnSolid) {
+  const solidPasses = (label: RgbaColor, solid: RgbaColor): boolean =>
+    wcagContrastRatio(label, solid, canvas) >= 4.5;
+  // The label must pass after adjusting; a translucent one can't, so try opaque white and black next.
+  const onSolidLabel =
+    errorSolid && errorOnSolid
+      ? [adjustForContrast(errorOnSolid, errorSolid, 4.5, canvas), OPAQUE_WHITE, OPAQUE_BLACK].find(
+          (label) => solidPasses(label, errorSolid),
+        )
+      : undefined;
+  if (errorSolid && onSolidLabel) {
     next['--ura-safety-error-solid'] = formatHexColor(errorSolid);
-    next['--ura-safety-error-on-solid'] = formatHexColor(
-      adjustForContrast(errorOnSolid, errorSolid, 4.5, canvas),
-    );
+    next['--ura-safety-error-on-solid'] = formatHexColor(onSolidLabel);
   } else {
     next['--ura-safety-error-solid'] = fallback['--ura-safety-error-solid'];
     next['--ura-safety-error-on-solid'] = fallback['--ura-safety-error-on-solid'];
@@ -431,17 +464,30 @@ export function clampSafetyTokensToAa(
     parseCssColor(next['--ura-safety-focus-ring']) ??
     parseCssColor(fallback['--ura-safety-focus-ring']);
   if (rawFocus) {
-    let focus = rawFocus;
+    const minFocusRatio = (focus: RgbaColor): number =>
+      Math.min(
+        wcagContrastRatio(focus, canvas, canvas),
+        wcagContrastRatio(focus, surface, canvas),
+        wcagContrastRatio(focus, subtle, canvas),
+      );
+    let adjusted = rawFocus;
     for (const bg of [canvas, surface, subtle]) {
-      focus = adjustForContrast(focus, bg, 3.0, canvas);
+      adjusted = adjustForContrast(adjusted, bg, 3.0, canvas);
     }
-    const minFocusRatio = Math.min(
-      wcagContrastRatio(focus, canvas, canvas),
-      wcagContrastRatio(focus, surface, canvas),
-      wcagContrastRatio(focus, subtle, canvas),
-    );
-    next['--ura-safety-focus-ring'] =
-      minFocusRatio >= 3.0 ? formatHexColor(focus) : fallback['--ura-safety-focus-ring'];
+    // Every candidate is checked on all three surfaces: the imported ring as adjusted, then the built-in ring,
+    // then white and black. With none passing everywhere, the one with the best worst-case contrast is kept.
+    const builtinRing = parseCssColor(fallback['--ura-safety-focus-ring']);
+    const candidates = [
+      adjusted,
+      ...(builtinRing ? [builtinRing] : []),
+      OPAQUE_WHITE,
+      OPAQUE_BLACK,
+    ];
+    const passing = candidates.find((candidate) => minFocusRatio(candidate) >= 3.0);
+    const best =
+      passing ??
+      candidates.reduce((a, b) => (minFocusRatio(b) > minFocusRatio(a) ? b : a), adjusted);
+    next['--ura-safety-focus-ring'] = formatHexColor(best);
   } else {
     next['--ura-safety-focus-ring'] = fallback['--ura-safety-focus-ring'];
   }

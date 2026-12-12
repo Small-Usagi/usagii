@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  clampSafetyTokensToAa,
   compositeOver,
   evaluateThemeContrast,
   type FailingContrastPair,
@@ -348,5 +349,69 @@ describe('theme contrast', () => {
         requiredRatio: 4.5,
       },
     ]);
+  });
+});
+
+describe('clampSafetyTokensToAa', () => {
+  const dark = BUILTIN_THEMES['usagii-dark'];
+  const ratio = (fg: string, bg: string, backdrop: string): number => {
+    const parsed = [fg, bg, backdrop].map((value) => parseCssColor(value));
+    const [f, b, d] = parsed;
+    if (!f || !b || !d) throw new Error('unparseable colour');
+    return wcagContrastRatio(f, b, d);
+  };
+
+  test('replaces a translucent on-solid label with an opaque one that passes', () => {
+    const next = clampSafetyTokensToAa(
+      {
+        ...dark,
+        '--ura-safety-error-solid': '#000000',
+        '--ura-safety-error-on-solid': '#FFFFFF00',
+      },
+      dark,
+      false,
+    );
+    const canvas = next['--ura-bg-canvas'];
+    expect(
+      ratio(next['--ura-safety-error-on-solid'], next['--ura-safety-error-solid'], canvas),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('never pairs the built-in warning text with an imported background it fails on', () => {
+    const next = clampSafetyTokensToAa(
+      {
+        ...dark,
+        '--ura-bg-canvas': '#777777',
+        '--ura-bg-surface': '#000000',
+        '--ura-bg-elevated': '#FFFFFF',
+        '--ura-safety-warning-bg': '#777777D9',
+        '--ura-safety-warning-fg': '#777777',
+      },
+      dark,
+      false,
+    );
+    const bg = next['--ura-safety-warning-bg'];
+    for (const backdrop of ['#777777', '#000000', '#FFFFFF']) {
+      expect(ratio(next['--ura-safety-warning-fg'], bg, backdrop)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(next['--ura-safety-warning-border'], bg, backdrop)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  test('picks a focus ring that passes on canvas, surface and subtle together', () => {
+    const next = clampSafetyTokensToAa(
+      {
+        ...dark,
+        '--ura-bg-canvas': '#000000',
+        '--ura-bg-subtle': '#000000',
+        '--ura-bg-surface': '#888888',
+        '--ura-safety-focus-ring': '#000000',
+      },
+      dark,
+      false,
+    );
+    const ring = next['--ura-safety-focus-ring'];
+    for (const surface of ['#000000', '#888888']) {
+      expect(ratio(ring, surface, '#000000')).toBeGreaterThanOrEqual(3);
+    }
   });
 });

@@ -91,6 +91,33 @@ describe('VS Code colors mapper (R6, R12, R16)', () => {
     expect(hcLight.tokens['--ura-surface-frosted-bg']).toBe('#FEFEFE');
   });
 
+  test('a clear subtle colour adds no tint to the glass background', () => {
+    const light = mapVsCodeColorsToTokens('vs', { 'list.hoverBackground': '#FF000000' });
+    const glass = light.tokens['--ura-glass-floating-bg'];
+    // Flattened onto the built-in canvas, so the RGB is the canvas, not red.
+    expect(glass.slice(0, 7)).toBe(
+      BUILTIN_THEMES['usagii-warm-light']['--ura-bg-canvas'].toUpperCase(),
+    );
+  });
+
+  test('keeps the built-in diff colours when imported ones would be unreadable', () => {
+    const builtin = BUILTIN_THEMES['usagii-warm-light'];
+    const light = mapVsCodeColorsToTokens('vs', {
+      // The canvas colour as the added count, and the error colour as the deleted-row background.
+      'gitDecoration.addedResourceForeground': builtin['--ura-bg-canvas'],
+      'diffEditor.removedLineBackground': builtin['--ura-safety-error-fg'],
+    });
+    expect(light.tokens['--ura-diff-add-fg']).toBe(builtin['--ura-diff-add-fg']);
+    expect(light.tokens['--ura-diff-remove-bg']).toBe(builtin['--ura-diff-remove-bg']);
+
+    const readable = mapVsCodeColorsToTokens('vs', {
+      'gitDecoration.addedResourceForeground': '#0B5A2E',
+      'diffEditor.removedLineBackground': '#FDE8E8',
+    });
+    expect(readable.tokens['--ura-diff-add-fg']).toBe('#0B5A2E');
+    expect(readable.tokens['--ura-diff-remove-bg']).toBe('#FDE8E8');
+  });
+
   test('falls back to the same-mode built-in theme across all 4 uiTheme values when keys are missing', () => {
     const cases: readonly (readonly [VsCodeUiTheme, ThemeSlotKind, BuiltinThemeId])[] = [
       ['vs', 'light', 'usagii-warm-light'],

@@ -14,6 +14,7 @@ import {
   relativeLuminance,
   type ThemeColorMap,
   type ThemeSlotKind,
+  wcagContrastRatio,
 } from '@usagii/shared';
 import type { VsCodeUiTheme } from './parser';
 
@@ -333,12 +334,31 @@ export function mapVsCodeColorsToTokens(
     'gitDecoration.addedResourceForeground',
     'terminal.ansiGreen',
   ]);
-  if (diffAddFg) tokens['--ura-diff-add-fg'] = formatHexColor(diffAddFg);
+  // Imported diff colours must stay readable where they paint; a failing one leaves the built-in colour.
+  const tokenOrFallback = (name: ColorTokenVar): RgbaColor | null =>
+    parseCssColor(tokens[name]) ?? parseCssColor(fallbackTokens[name]);
+  const diffCanvas = tokenOrFallback('--ura-bg-canvas');
+  const opaqueCanvas = diffCanvas === null ? undefined : { ...diffCanvas, a: 1 };
+  // The `+N` count is text on the canvas.
+  if (
+    diffAddFg &&
+    (opaqueCanvas === undefined || wcagContrastRatio(diffAddFg, opaqueCanvas) >= 4.5)
+  ) {
+    tokens['--ura-diff-add-fg'] = formatHexColor(diffAddFg);
+  }
   const diffRemoveBg = firstValidColor(validColors, [
     'diffEditor.removedTextBackground',
     'diffEditor.removedLineBackground',
   ]);
-  if (diffRemoveBg) tokens['--ura-diff-remove-bg'] = formatHexColor(diffRemoveBg);
+  if (diffRemoveBg) {
+    // Deleted rows paint code in the primary ink, and the `-` marker and line numbers in the error colour.
+    const ink = tokenOrFallback('--ura-fg-primary');
+    const errorFg = tokenOrFallback('--ura-safety-error-fg');
+    const readable =
+      (ink === null || wcagContrastRatio(ink, diffRemoveBg, opaqueCanvas) >= 4.5) &&
+      (errorFg === null || wcagContrastRatio(errorFg, diffRemoveBg, opaqueCanvas) >= 3);
+    if (readable) tokens['--ura-diff-remove-bg'] = formatHexColor(diffRemoveBg);
+  }
 
   // Derive glass-floating-bg, element-fill-*, and element-opaque-* from mapped canvas/ink.
   const canvas =
@@ -349,10 +369,12 @@ export function mapVsCodeColorsToTokens(
   if (canvas && subtle && !isHc) {
     const isDark = relativeLuminance(canvas) < 0.35;
     if (mappedVars.has('--ura-bg-subtle') || mappedVars.has('--ura-bg-canvas')) {
+      // A translucent subtle colour is flattened onto the canvas first, so a clear `#FF000000` adds no tint.
+      const subtleRgb = subtle.a < 1 ? compositeOver(subtle, { ...canvas, a: 1 }) : subtle;
       tokens['--ura-glass-floating-bg'] = formatHexColor({
-        r: subtle.r,
-        g: subtle.g,
-        b: subtle.b,
+        r: subtleRgb.r,
+        g: subtleRgb.g,
+        b: subtleRgb.b,
         a: isDark ? 0x8a / 255 : 0x8f / 255,
       });
     }

@@ -4,6 +4,7 @@ import net from 'node:net';
 import {
   type AppearanceSettings,
   type AppearanceState,
+  BUILTIN_THEMES,
   COLOR_TOKEN_VARS,
   DEFAULT_APPEARANCE_SETTINGS,
   decodeMessage,
@@ -392,6 +393,14 @@ describe('EnginePipeServer appearance service routing (R6, R14, R15, R16, R18)',
           (pair) => LOCKED_SAFETY_TOKENS.has(pair.fgVar) || LOCKED_SAFETY_TOKENS.has(pair.bgVar),
         ),
       ).toEqual([]);
+      // The imported error and warning colours recolour the safety tokens instead of the built-in ones.
+      const builtinDark = BUILTIN_THEMES['usagii-dark'];
+      expect(imported.tokens['--ura-safety-error-fg']).not.toBe(
+        builtinDark['--ura-safety-error-fg'],
+      );
+      expect(imported.tokens['--ura-safety-warning-fg']).not.toBe(
+        builtinDark['--ura-safety-warning-fg'],
+      );
       expect(imported.failingAaPairs.length).toBeGreaterThan(0);
       expect(imported.tokenColors).toHaveLength(1);
       expect(imported.tokenColors[0]?.settings.foreground).toBe('#C586C0');

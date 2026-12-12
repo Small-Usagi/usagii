@@ -3,6 +3,7 @@ import {
   type AppearanceState,
   COLOR_TOKEN_VARS,
   type ColorTokenVar,
+  compositeOver,
   DEFAULT_APPEARANCE_SETTINGS,
   formatHexColor,
   parseCssColor,
@@ -42,6 +43,26 @@ function resolveOpaqueFrostedBg(tokens: ThemeColorMap): string | null {
   return null;
 }
 
+const CANVAS_BG_VAR: ColorTokenVar = '--ura-bg-canvas';
+
+/** Safety backgrounds (`--ura-safety-*-bg`) may be imported translucent; opaque mode flattens them. */
+function isSafetyBackground(tokenVar: ColorTokenVar): boolean {
+  return tokenVar.startsWith('--ura-safety-') && tokenVar.endsWith('-bg');
+}
+
+/**
+ * Flattens a translucent safety background onto the theme's canvas, so opaque mode renders the same colour its
+ * contrast was checked against over the canvas, without letting the stylesheet's built-in colour replace it.
+ */
+function resolveOpaqueOverCanvas(tokens: ThemeColorMap, raw: string): string | null {
+  const color = parseCssColor(raw);
+  if (color === null) return null;
+  if (color.a >= 1) return raw;
+  const canvas = parseCssColor(tokens[CANVAS_BG_VAR]);
+  if (canvas === null) return null;
+  return formatHexColor(compositeOver(color, { ...canvas, a: 1 }));
+}
+
 function collectInlineColorVars(resolved: ResolvedAppearance): Map<ColorTokenVar, string> {
   const nextVars = new Map<ColorTokenVar, string>();
   const { activeTheme } = resolved;
@@ -61,6 +82,11 @@ function collectInlineColorVars(resolved: ResolvedAppearance): Map<ColorTokenVar
     }
 
     const rawValue = activeTheme.tokens[tokenVar];
+    if (opaqueFrosted && isSafetyBackground(tokenVar) && typeof rawValue === 'string') {
+      const opaque = resolveOpaqueOverCanvas(activeTheme.tokens, rawValue);
+      if (opaque !== null) nextVars.set(tokenVar, opaque);
+      continue;
+    }
     if (typeof rawValue === 'string' && parseCssColor(rawValue) !== null) {
       nextVars.set(tokenVar, rawValue);
     }
