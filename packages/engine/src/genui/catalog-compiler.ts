@@ -409,6 +409,26 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
       component: noopRenderer,
     }),
     defineComponent({
+      name: 'Segmented',
+      description: 'Live reactive $var segmented picker',
+      props: z.object({
+        label: z.string(),
+        value: reactive(z.union([z.string(), z.number()])),
+        options: z.array(z.object({ label: z.string(), value: z.union([z.string(), z.number()]) })),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Calculator',
+      description: 'Live calculator frame; children share $vars',
+      props: z.object({
+        title: z.string(),
+        children: z.array(z.any()),
+        badge: z.string().optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
       name: 'ActionButton',
       description: 'ActionPlan button (@Set/@Reset/@ToAssistant/@OpenUrl)',
       props: z.object({

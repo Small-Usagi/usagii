@@ -37,9 +37,10 @@ describe('GenUI frozen catalog budgets', () => {
           expect(bundle.systemBlock.length).toBeGreaterThan(0);
         }
         if (!disabled && tier === 'frontier-spec') {
+          // 500 since the live Calculator frame and Segmented picker joined the catalog (481 today).
           expect(
             new TokenCounter().countTokens(bundle.systemBlock, 'anthropic'),
-          ).toBeLessThanOrEqual(480);
+          ).toBeLessThanOrEqual(500);
           for (const macro of ['Diagram', 'Table', 'Choice', 'Form', 'Tabs', 'KeyValueCard']) {
             expect(bundle.systemBlock).toContain(macro);
           }

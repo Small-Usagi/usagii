@@ -348,11 +348,12 @@ describe('openui-solid standalone SolidJS renderer', () => {
     );
   });
 
-  test('usagiiOpenUiLibrary registers all 23 GenUI primitives, reactive controls, and layout wrappers', () => {
+  test('usagiiOpenUiLibrary registers all 25 GenUI primitives, reactive controls, and layout wrappers', () => {
     const names = Object.keys(usagiiOpenUiLibrary.components).sort();
     expect(names).toEqual([
       'ActionButton',
       'ArchitectureStack',
+      'Calculator',
       'Card',
       'Chart',
       'Choice',
@@ -366,6 +367,7 @@ describe('openui-solid standalone SolidJS renderer', () => {
       'MetricBars',
       'PagedPrompt',
       'SecretInput',
+      'Segmented',
       'Slider',
       'Stack',
       'StatRow',
@@ -375,6 +377,46 @@ describe('openui-solid standalone SolidJS renderer', () => {
       'Tabs',
       'Toggle',
     ]);
+  });
+
+  test('Calculator recomputes its stats and bars live as its Slider and Segmented $variables change', () => {
+    const i18n = createI18n('en');
+    const program = [
+      '$seats = 12',
+      '$tokens = 20',
+      '$rate = 0.75',
+      'root = Calculator("Monthly API Cost Estimator", [stats, inputs, tier, bars])',
+      'stats = StatRow(null, [{value: "$" + @Round($seats * $tokens * $rate * 0.71), label: "Est. monthly total"}, {value: "$" + @Round($tokens * $rate * 0.71, 2), label: "Per developer"}])',
+      'inputs = Grid([seats, tokens], 2)',
+      'seats = Slider("Active engineers", $seats, 1, 50, 1)',
+      'tokens = Slider("M tokens / seat / mo", $tokens, 1, 40, 1, "M")',
+      'tier = Segmented("Model tier", $rate, [{label: "Flash", value: 0.75}, {label: "Balanced", value: 3}, {label: "Frontier", value: 10}])',
+      'bars = MetricBars(null, [{label: "Uncached input & output", value: 71, display: "$" + @Round($seats * $tokens * $rate * 0.71) + " (71%)", tone: "warning"}])',
+    ].join('\n');
+
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <OpenUiRenderer library={usagiiOpenUiLibrary} streamText={program} isStreaming={false} />
+      </PrimitiveI18nProvider>
+    ));
+
+    expect(view.getByText('Monthly API Cost Estimator')).toBeTruthy();
+    expect(view.getByText('Live')).toBeTruthy();
+    expect(view.getByText('$128')).toBeTruthy();
+    expect(view.getByText('$10.65')).toBeTruthy();
+    expect(view.getByText('$128 (71%)')).toBeTruthy();
+    // Children sit flush inside the frame: nested sections, and only the frame offers Quote.
+    const nested = view.container.querySelectorAll('[data-openui-calculator] [data-nested="true"]');
+    expect(nested.length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.keyDown(view.getByRole('slider', { name: 'Active engineers' }), {
+      key: 'ArrowRight',
+    });
+    expect(view.getByText('$138')).toBeTruthy();
+
+    fireEvent.click(view.getByRole('button', { name: 'Balanced' }));
+    expect(view.getByText('$554')).toBeTruthy();
+    expect(view.getByText('$42.6')).toBeTruthy();
   });
 
   test('supports live two-way reactive($var) Slider/Toggle bindings and ActionPlan (@Set, @Reset, @ToAssistant) without LLM round-trips', async () => {

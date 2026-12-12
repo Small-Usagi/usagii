@@ -19,8 +19,10 @@ import {
   GenUiStatusCards,
   GenUiSteps,
   GenUiTabs,
+  usagiiOpenUiLibrary,
 } from '../../../features/genui';
 import { Button, MediaCard, toast } from '../../../primitives';
+import { OpenUiRenderer } from '../../../primitives/genui/openui-solid';
 import type { ComponentDocEntry } from '../types';
 
 // Stands in for the composer quote popover, which only the live chat host mounts.
@@ -152,6 +154,19 @@ const chartDocs: readonly ComponentDocEntry[] = CHART_DEMOS.map((demo) => ({
     />
   ),
 }));
+
+const CALCULATOR_PROGRAM = [
+  '$seats = 12',
+  '$tokens = 20',
+  '$rate = 0.75',
+  'root = Calculator("Monthly API Cost Estimator", [stats, inputs, tier, bars])',
+  'stats = StatRow(null, [{value: "$" + @Round($seats * $tokens * $rate * 0.71), label: "Est. monthly total"}, {value: "$" + @Round($tokens * $rate * 0.71, 2), label: "Per developer"}, {value: "−$" + @Round($seats * $tokens * $rate * 0.29), label: "Prompt-cache savings", delta: "29%", deltaDir: "up"}])',
+  'inputs = Grid([seats, tokens], 2)',
+  'seats = Slider("Active engineers ($seats)", $seats, 1, 50, 1)',
+  'tokens = Slider("M tokens / seat / mo ($tokens)", $tokens, 1, 40, 1, "M")',
+  'tier = Segmented("Model tier ($rate)", $rate, [{label: "Flash ($0.75/M)", value: 0.75}, {label: "Balanced ($3.00/M)", value: 3}, {label: "Frontier ($10.00/M)", value: 10}])',
+  'bars = MetricBars(null, [{label: "Uncached input & output", value: 71, display: "$" + @Round($seats * $tokens * $rate * 0.71) + " (71%)", tone: "warning"}, {label: "Saved by frozen prefix cache", value: 29, display: "$" + @Round($seats * $tokens * $rate * 0.29) + " (29%)", tone: "success"}])',
+].join('\n');
 
 export const genuiDocs: readonly ComponentDocEntry[] = [
   {
@@ -640,6 +655,74 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         ]}
       />
     ),
+  },
+  {
+    id: 'genui-calculator',
+    name: 'Calculator (live $variables)',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'Live calculator frame for estimators and what-ifs. Sliders, Segmented pickers and Toggles bind to $variables, and the StatRow and MetricBars inside recompute on every change with no LLM round-trip.',
+    importStatement:
+      "import { usagiiOpenUiLibrary } from '../features/genui'; // OpenUI Lang: Calculator(...)",
+    sourcePath: 'packages/ui/src/features/genui/openui-library.tsx',
+    keywords: [
+      'genui',
+      'calculator',
+      'estimator',
+      'live',
+      'reactive',
+      'variables',
+      'slider',
+      'openui',
+    ],
+    guidelines: {
+      doUse: [
+        'Declare each input as a $variable with a sensible default, then bind it to a Slider, Segmented or Toggle.',
+        'Compute every figure from the $variables in place, with @Round for money and percentages.',
+        'Lay paired sliders out with Grid([...], 2); children sit flush, and only the frame shows Quote.',
+      ],
+      avoid: [
+        'Hard-coding a figure that depends on an input: it stops updating when the input moves.',
+      ],
+    },
+    props: [
+      { name: 'title', type: 'string', description: 'Heading of the frame.' },
+      {
+        name: 'children',
+        type: 'Element[]',
+        description:
+          'StatRow, Grid of Sliders, Segmented, Toggle and MetricBars sharing $variables.',
+      },
+      {
+        name: 'badge',
+        type: 'string',
+        defaultValue: '"Live"',
+        description: 'Badge text beside the title.',
+      },
+      {
+        name: 'Segmented(label, $var, options)',
+        type: '{ label, value: number | string }[]',
+        description: 'Picker whose selected option value is written to the $variable.',
+      },
+    ],
+    playground: () => (
+      <OpenUiRenderer
+        library={usagiiOpenUiLibrary}
+        streamText={CALCULATOR_PROGRAM}
+        isStreaming={false}
+      />
+    ),
+    examples: [
+      {
+        title: 'OpenUI Lang source',
+        render: () => (
+          <pre class="ura-genui-code-block m-0 font-code text-caption text-fg-secondary whitespace-pre-wrap">
+            {CALCULATOR_PROGRAM}
+          </pre>
+        ),
+      },
+    ],
   },
   {
     id: 'genui-diagram',

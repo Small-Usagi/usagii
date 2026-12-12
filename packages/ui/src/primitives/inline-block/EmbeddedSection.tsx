@@ -41,12 +41,15 @@ export interface EmbeddedSectionProps {
  *   top/bottom hairlines instead of heavy boxed card frames.
  * - Reads `EmbeddedSectionContext` (or `nested`) and sets `data-nested="true"` so nested
  *   compositions inside `Card` / `Grid` / `Stack` never produce double-bordered boxes-inside-boxes.
+ * - A nested section hides its own Quote button; the enclosing `Card` / `Calculator` quotes it.
  * - Uses `cn()` from `packages/ui/src/lib/cn.ts` exclusively (zero `classList`, zero feature/domain imports).
  * @consumers `GenUi*` components, `OpenUiCardComponent`, `AutoVerifyReceipt`, `ChecklistBlock`
  */
 export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
   const inheritedNested = useContext(EmbeddedSectionContext);
   const isNested = (): boolean => props.nested ?? inheritedNested;
+  /** A nested section is quoted through its parent, so it shows no Quote button of its own. */
+  const quote = () => (isNested() ? undefined : props.onQuote);
 
   const resolvedTitle = children(() => props.title);
   const resolvedSubtitle = children(() => props.subtitle);
@@ -57,11 +60,7 @@ export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
 
   const hasHeader = (): boolean =>
     Boolean(
-      resolvedTitle() ||
-        resolvedSubtitle() ||
-        resolvedBadge() ||
-        resolvedActions() ||
-        props.onQuote,
+      resolvedTitle() || resolvedSubtitle() || resolvedBadge() || resolvedActions() || quote(),
     );
 
   return (
@@ -87,10 +86,10 @@ export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
             </Show>
           </div>
 
-          <Show when={resolvedActions() || props.onQuote}>
+          <Show when={resolvedActions() || quote()}>
             <div class="ura-embedded-actions">
               {resolvedActions()}
-              <Show when={props.onQuote}>
+              <Show when={quote()}>
                 {(onQuote) => (
                   <Button
                     size="xs"

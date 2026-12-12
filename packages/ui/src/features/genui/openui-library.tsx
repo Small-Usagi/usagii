@@ -3,7 +3,8 @@
  * @invariants
  * - Binds Usagii's embedded `--ura-*` SolidJS GenUI components (`Choice`, `Form`, `Table`, `Tabs`,
  *   `Diagram`, `KeyValueCard`, `ArchitectureStack`, `Steps`, `MetricBars`, `StatusCards`,
- *   `SecretInput`, `PagedPrompt`, `StatRow`, `Chart`, `InfoCardGrid`, `MediaCards`, `CodeSnippet`)
+ *   `SecretInput`, `PagedPrompt`, `StatRow`, `Chart`, `InfoCardGrid`, `MediaCards`, `CodeSnippet`),
+ *   live `$variable` controls (`Slider`, `Toggle`, `Segmented`) and the live `Calculator` frame,
  *   plus layout wrappers (`Stack`, `Grid`, `Card`) into a single `@openuidev/lang-core` library
  *   via `openui-solid`'s `defineComponent` / `defineLibrary`.
  * - Zero layout chrome (`position: fixed`, custom modal backdrops, resize handles, or raw literals);
@@ -18,7 +19,7 @@ import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp, UiActionRejectionCode } from '@usagii/shared';
 import { createContext, Show, useContext } from 'solid-js';
 import { z } from 'zod';
-import { Button, Switch } from '../../components/primitives';
+import { Badge, Button, SegmentedControl, Switch } from '../../components/primitives';
 import { cn } from '../../lib/cn';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
 import { RangeSlider } from '../../primitives/controls/RangeSlider';
@@ -29,7 +30,10 @@ import {
   reactive,
   type SolidLibrary,
 } from '../../primitives/genui/openui-solid';
-import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import {
+  EmbeddedSection,
+  EmbeddedSectionContext,
+} from '../../primitives/inline-block/EmbeddedSection';
 import { GenUiArchitectureStack } from './GenUiArchitectureStack';
 import { GenUiChart } from './GenUiChart';
 import { GenUiChoice } from './GenUiChoice';
@@ -953,7 +957,78 @@ export const OpenUiCardComponent = defineComponent({
           title={ctx.props.title}
           onQuote={host.makeQuoteHandler?.('Card', ctx.props.title ?? 'Card')}
         >
-          <div class="flex flex-col gap-3">{ctx.renderNode(ctx.props.children)}</div>
+          <EmbeddedSectionContext value={true}>
+            <div class="flex flex-col gap-3">{ctx.renderNode(ctx.props.children)}</div>
+          </EmbeddedSectionContext>
+        </EmbeddedSection>
+      </div>
+    );
+  },
+});
+
+export const OpenUiSegmentedComponent = defineComponent({
+  name: 'Segmented',
+  description:
+    'Live two-way reactive segmented picker bound to a $variable; each option value (number or text) is what the $variable holds.',
+  props: z.object({
+    label: z.string(),
+    value: reactive(z.union([z.string(), z.number()])),
+    options: z.array(z.object({ label: z.string(), value: z.union([z.string(), z.number()]) })),
+  }),
+  component: (ctx): JSX.Element => {
+    const fieldName = () => ctx.componentId ?? ctx.statementId ?? ctx.props.label ?? 'segmented';
+    const field = () => ctx.useStateField<string | number>(fieldName(), ctx.props.value);
+    const options = () => ctx.props.options ?? [];
+    const current = () => {
+      const value = field().value;
+      const match = options().find((option) => String(option.value) === String(value));
+      return String(match?.value ?? options()[0]?.value ?? '');
+    };
+    return (
+      <div class="flex flex-col gap-1.5">
+        <span class="text-caption font-medium text-fg-primary">{ctx.props.label}</span>
+        <SegmentedControl
+          ariaLabel={ctx.props.label ?? 'Options'}
+          value={current()}
+          options={options().map((option) => ({
+            value: String(option.value),
+            label: option.label,
+          }))}
+          onChange={(next) => {
+            const picked = options().find((option) => String(option.value) === next);
+            if (picked) field().setValue(picked.value);
+          }}
+        />
+      </div>
+    );
+  },
+});
+
+export const OpenUiCalculatorComponent = defineComponent({
+  name: 'Calculator',
+  description:
+    'Live calculator frame: titled section with a Live badge whose children (StatRow, Slider, Segmented, Toggle, MetricBars, Grid) share $variables and recompute on every change without an LLM round-trip.',
+  props: z.object({
+    title: z.string(),
+    children: z.array(z.any()),
+    badge: z.string().optional(),
+  }),
+  component: (ctx): JSX.Element => {
+    const host = useContext(GenUiOpenUiHostContext);
+    return (
+      <div data-openui-calculator="true">
+        <EmbeddedSection
+          title={ctx.props.title}
+          badge={
+            <Badge tone="info" size="xs" showIcon={false}>
+              {ctx.props.badge ?? 'Live'}
+            </Badge>
+          }
+          onQuote={host.makeQuoteHandler?.('Calculator', ctx.props.title ?? 'Calculator')}
+        >
+          <EmbeddedSectionContext value={true}>
+            <div class="flex flex-col gap-4">{ctx.renderNode(ctx.props.children)}</div>
+          </EmbeddedSectionContext>
         </EmbeddedSection>
       </div>
     );
@@ -983,9 +1058,11 @@ export const usagiiOpenUiLibrary: SolidLibrary = defineLibrary({
     OpenUiCodeSnippetComponent,
     OpenUiSliderComponent,
     OpenUiToggleComponent,
+    OpenUiSegmentedComponent,
     OpenUiActionButtonComponent,
     OpenUiStackComponent,
     OpenUiGridComponent,
     OpenUiCardComponent,
+    OpenUiCalculatorComponent,
   ],
 });
