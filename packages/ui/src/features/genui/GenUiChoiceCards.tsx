@@ -30,8 +30,9 @@ export interface GenUiChoiceCardsProps {
  *   `repeat(auto-fit, minmax(min(100%, 176px), 1fr))`. Each card is a `--ura-radius-control` (12px) surface with
  *   its label and a radio circle on the right, a muted description that wraps to three lines, and an optional
  *   footer under a hairline with mono `meta` on the left and mono `tag` on the right.
- * - Checked state is one accent ring with a faint accent fill that slides between cards on the `soft` spring,
- *   the same motion as `ChoiceCardGrid`; cards press to `scale(0.985)`. Forced colours keep a solid outline;
+ * - Checked state is one accent ring with a see-through accent fill, laid over the cards so it stays in front while
+ *   it slides between them on the `soft` spring, and the radio fills with an accent dot. The slide is
+ *   the same motion as `ChoiceCardGrid`. Cards press to `scale(0.985)`. Forced colours keep a solid outline;
  *   reduced or instant motion moves the ring without the slide.
  * - Roving tabIndex: the checked card is the single tab stop, or the first card when none is checked. Arrow keys
  *   move (wrapping) and select, Home/End jump to the ends, Space and Enter select; click selects.

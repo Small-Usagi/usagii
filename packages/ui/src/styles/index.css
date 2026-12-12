@@ -10346,11 +10346,11 @@ span.ura-thinking-detail {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 0;
+  z-index: 2;
   box-sizing: border-box;
   border-radius: var(--ura-radius-control);
-  background: color-mix(in srgb, var(--ura-accent-solid) 14%, var(--ura-bg-surface));
-  box-shadow: 0 0 0 1.5px var(--ura-accent-solid);
+  background: color-mix(in srgb, var(--ura-accent-solid) 10%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--ura-accent-solid);
   pointer-events: none;
   visibility: hidden;
   will-change: transform;
@@ -10391,10 +10391,10 @@ span.ura-thinking-detail {
   transition: transform 90ms var(--ura-ease-snap-in);
 }
 
-/* The sliding highlight draws the checked fill and ring behind the card. */
+/* The sliding highlight lays a see-through accent fill and ring over the checked card, so it stays in front
+   of every card while it glides. */
 .ura-genui-choice-card[aria-checked="true"] {
   border-color: transparent;
-  background: transparent;
 }
 
 .ura-genui-choice-card:focus-visible {
@@ -10429,8 +10429,31 @@ span.ura-thinking-detail {
   width: 16px;
   height: 16px;
   box-sizing: border-box;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
   border: 1.5px solid color-mix(in srgb, var(--ura-border-strong) 58%, var(--ura-border-subtle));
   border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-canvas);
+  transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-genui-choice-card-radio::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+  transform: scale(0);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio {
+  border-color: var(--ura-accent-solid);
+}
+
+.ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio::after {
+  transform: scale(1);
 }
 
 .ura-genui-choice-card-desc {
@@ -10475,7 +10498,9 @@ span.ura-thinking-detail {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-genui-choice-card {
+  .ura-genui-choice-card,
+  .ura-genui-choice-card-radio,
+  .ura-genui-choice-card-radio::after {
     transition: none;
   }
 }
