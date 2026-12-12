@@ -275,32 +275,52 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
       { name: 'run', type: 'SubagentRunState', description: 'Live subagent state including status, steps, activeToolActivity, and returnEnvelope.' },
       { name: 'defaultOpen', type: 'boolean', defaultValue: 'false', description: 'Initial expanded state of the card.' },
     ],
-    playground: () => (
-      <SubagentCard
-        id="kit-subagent-demo"
-        kind="subagent-card"
-        payload={{
-          defaultOpen: true,
-          run: {
-            runId: 'run-kit-1',
-            profileId: 'explore',
-            profileName: 'Explore Scout',
-            roleKind: 'explore',
-            executionMode: 'in_process',
-            status: 'running',
-            currentStep: 2,
-            totalSteps: 3,
-            activeToolActivity: 'Scanning packages/ui/src/styles/index.css',
-            nextStepLabel: 'Report drift findings',
-            steps: [
-              { index: 1, label: 'Map overlay primitives', status: 'completed', summary: 'Found 5 overlay modules' },
-              { index: 2, label: 'Inspect CSS token rules', status: 'running' },
-              { index: 3, label: 'Report drift findings', status: 'pending' },
-            ],
-          },
-        }}
-      />
-    ),
+    playground: () => {
+      const [status, setStatus] = createSignal<'running' | 'completed'>('running');
+      const startedAt = Date.now() - 12_000;
+      return (
+        <div class="flex flex-col gap-3">
+          <SubagentCard
+            id="kit-subagent-demo"
+            kind="subagent-card"
+            payload={{
+              defaultOpen: true,
+              onOpenSideChat: (runId) => toast.info(`Opened sidepane chat for ${runId}`),
+              run: {
+                runId: 'run-kit-1',
+                profileId: 'explore',
+                profileName: 'Explore Scout',
+                roleKind: 'explore',
+                executionMode: 'in_process',
+                status: status(),
+                currentStep: status() === 'completed' ? 3 : 2,
+                totalSteps: 3,
+                startedAt,
+                finishedAt: status() === 'completed' ? startedAt + 18_000 : undefined,
+                activeToolActivity:
+                  status() === 'running' ? 'Scanning packages/ui/src/styles/index.css' : undefined,
+                nextStepLabel: status() === 'running' ? 'Report drift findings' : undefined,
+                steps: [
+                  { index: 1, label: 'Map overlay primitives', status: 'completed', summary: 'Found 5 overlay modules' },
+                  { index: 2, label: 'Inspect CSS token rules', status: status() === 'completed' ? 'completed' : 'running' },
+                  { index: 3, label: 'Report drift findings', status: status() === 'completed' ? 'completed' : 'pending' },
+                ],
+              },
+            }}
+          />
+          <SegmentedControl
+            ariaLabel="Subagent status"
+            compact
+            value={status()}
+            onChange={setStatus}
+            options={[
+              { value: 'running', label: 'running (live timer)' },
+              { value: 'completed', label: 'completed (18s)' },
+            ]}
+          />
+        </div>
+      );
+    },
   },
   {
     id: 'auto-verify-receipt',
