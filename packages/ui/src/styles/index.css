@@ -16973,11 +16973,6 @@ span.ura-thinking-detail {
   min-width: 0;
 }
 
-.ura-inline-attach-size {
-  font-size: var(--ura-chat-meta-size);
-  flex-shrink: 0;
-}
-
 .ura-inline-attach-remove {
   display: inline-flex;
   align-items: center;

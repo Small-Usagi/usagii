@@ -314,7 +314,7 @@ describe('PR 59 review fixes', () => {
     expect(appendInlineAttachments([], make(9), 10)).toHaveLength(6);
   });
 
-  test('files past the shared data budget are kept as name only, so the answer fits', () => {
+  test('files past the shared data budget are kept without their content, so the answer fits', () => {
     const big = (i: number) => ({
       id: `big-${i}`,
       name: `file-${i}.txt`,

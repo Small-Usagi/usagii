@@ -60,18 +60,11 @@ export const MAX_INLINE_ATTACHMENT_COUNT = 6;
 /**
  * Most data URL characters one whole answer carries, across every attachment list it sends. A GenUI
  * submit is at most 64 KiB of JSON, so this leaves room for the answer's other fields; a file that
- * would go past it is kept as "name only".
+ * would go past it is kept without its content (only its name, type and size are sent).
  */
 export const MAX_INLINE_TOTAL_DATA_URL_CHARS = 40_000;
 
 let nextAttachmentSeq = 0;
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${Math.round(kb)} KB`;
-  return `${(kb / 1024).toFixed(1)} MB`;
-}
 
 /** Length of `data:<mime>;base64,<payload>` for a file of `sizeBytes`. */
 function estimatedDataUrlLength(sizeBytes: number, mimeType: string): number {
@@ -158,7 +151,7 @@ export function inlineDataUrlChars(attachments: readonly InlinePromptAttachment[
  * Appends newly captured attachments, keeping at most `limit` in total (default
  * `MAX_INLINE_ATTACHMENT_COUNT`, never more). `dataUrlCharsElsewhere` counts data URLs the same
  * answer already carries in other lists; a new file whose content would push the answer past
- * `MAX_INLINE_TOTAL_DATA_URL_CHARS` is kept without its data URL, so its chip reads "name only".
+ * `MAX_INLINE_TOTAL_DATA_URL_CHARS` is kept without its data URL (only its name, type and size are sent).
  */
 export function appendInlineAttachments(
   current: readonly InlinePromptAttachment[],
@@ -203,8 +196,8 @@ export function serializeInlineAttachments(
  * - Generic, domain-free file/image attachment strip for inline prompt inputs (clipboard paste + file picker).
  * - Owns the hidden `<input type="file" />` inside `primitives/controls/*` so feature modules never render raw inputs.
  * - Caps attached items (`MAX_INLINE_ATTACHMENT_COUNT` in total, enforced by `appendInlineAttachments`) and inline
- *   data URLs (by encoded length) to stay inside GenUI JSON payload bounds; a chip whose file was too large to
- *   inline is marked "name only" so the user knows its content is not sent. Uses Warm Usagi tokens only.
+ *   data URLs (by encoded length) to stay inside GenUI JSON payload bounds. Chips show only the type icon, the
+ *   file name and a remove button (no size, no "name only" note). Uses Warm Usagi tokens only.
  * @consumers `GenUiChoice`, `GenUiResponseBar`, `GenUiPagedPrompt`
  */
 export function InlineAttachmentBar(props: InlineAttachmentBarProps): JSX.Element {
@@ -258,17 +251,6 @@ export function InlineAttachmentBar(props: InlineAttachmentBarProps): JSX.Elemen
                     <Image class="w-3 h-3 stroke-icon shrink-0 text-fg-muted" aria-hidden="true" />
                   </Show>
                   <span class="ura-inline-attach-name truncate">{item.name}</span>
-                  <span class="ura-inline-attach-size font-code text-fg-muted">
-                    {formatBytes(item.sizeBytes)}
-                  </span>
-                  <Show when={!item.dataUrl}>
-                    <span
-                      class="ura-inline-attach-size text-fg-muted"
-                      title="Too large to include with this answer, so only the file name and size are sent"
-                    >
-                      name only
-                    </span>
-                  </Show>
                   <Show when={!props.disabled}>
                     <button
                       type="button"
