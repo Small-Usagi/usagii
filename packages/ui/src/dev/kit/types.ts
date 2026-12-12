@@ -8,6 +8,7 @@ export type DocSectionId =
   | 'forms'
   | 'overlays'
   | 'display'
+  | 'usage'
   | 'animations'
   | 'motion-blocks'
   | 'genui'
@@ -60,6 +61,7 @@ export const DOC_SECTIONS: readonly DocSectionMeta[] = [
   { id: 'forms', label: 'Form Controls' },
   { id: 'overlays', label: 'Overlays & Feedback' },
   { id: 'display', label: 'Cards & Display' },
+  { id: 'usage', label: 'Usage Meters' },
   { id: 'animations', label: 'Animations' },
   { id: 'motion-blocks', label: 'Chat Blocks' },
   { id: 'genui', label: 'GenUI' },

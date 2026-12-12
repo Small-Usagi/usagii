@@ -24,6 +24,7 @@ import { genuiDocs } from './kit/docs/genui';
 import { layoutDocs } from './kit/docs/layout';
 import { motionAndBlockDocs } from './kit/docs/motionAndBlocks';
 import { overlayDocs } from './kit/docs/overlays';
+import { usageDocs } from './kit/docs/usage';
 import { OverviewPage } from './kit/OverviewPage';
 import { type ComponentDocEntry, DOC_SECTIONS } from './kit/types';
 
@@ -36,6 +37,7 @@ const ALL_DOCS: readonly ComponentDocEntry[] = [
   ...formDocs,
   ...overlayDocs,
   ...displayDocs,
+  ...usageDocs,
   ...animationDocs,
   ...motionAndBlockDocs,
   ...genuiDocs,

@@ -1,4 +1,3 @@
-import type { JSX } from '@solidjs/web';
 import { createSignal } from 'solid-js';
 import {
   ActionCardGrid,
@@ -22,9 +21,6 @@ import {
   Switch,
   ThemeSwatchPreview,
   toast,
-  UsageMeter,
-  UsageMeterBar,
-  UsageMeterSparkbar,
 } from '../../../primitives';
 import { Bot, Cpu, FolderOpen } from '../../../primitives/icon';
 import type { ComponentDocEntry } from '../types';
@@ -445,128 +441,6 @@ export const displayDocs: readonly ComponentDocEntry[] = [
         ]}
       />
     ),
-  },
-  {
-    id: 'usage-meter',
-    name: 'UsageMeter',
-    section: 'display',
-    status: 'canonical',
-    summary:
-      'Quota/credit ring meters, linear threshold bars, and sparkbars (≥50% success, 21–49% warning, ≤20% error).',
-    importStatement:
-      "import { UsageMeter, UsageMeterBar, UsageMeterSparkbar } from '../primitives';",
-    sourcePath: 'packages/ui/src/primitives/display/UsageMeter.tsx',
-    props: [
-      {
-        name: 'billing',
-        type: '"quota" | "credit" | "unbounded"',
-        defaultValue: '"quota"',
-        description: 'Meter display model. "unbounded" draws a dashed overflow ring with no cap.',
-      },
-      {
-        name: 'shortPctLeft / weeklyPctLeft',
-        type: 'number | null',
-        description: 'Remaining quota percentages (0–100).',
-      },
-      {
-        name: 'monthlyPctLeft',
-        type: 'number | null',
-        description: 'Quota only: adds an outer monthly ring.',
-      },
-      {
-        name: 'creditPctLeft',
-        type: 'number',
-        description: 'Credit only: remaining prepaid credit (0–100).',
-      },
-      {
-        name: 'overflowEnabled',
-        type: 'boolean',
-        description: 'Shows the dashed pay-as-you-go ring once the cap is reached.',
-      },
-      {
-        name: 'size',
-        type: '"sm" | "md" | "lg"',
-        defaultValue: '"md"',
-        description: 'Ring diameter: 26px / 36px / 44px.',
-      },
-      {
-        name: 'UsageMeterBar · pctLeft',
-        type: 'number',
-        description: 'Linear bar with the 50% and 20% threshold ticks.',
-      },
-      {
-        name: 'UsageMeterSparkbar · values',
-        type: 'readonly number[]',
-        description: 'Tiny daily-usage bars, e.g. the last 7 days.',
-      },
-    ],
-    playground: () => {
-      const caption = (text: string) => <span class="text-caption text-fg-muted">{text}</span>;
-      const meter = (label: string, el: JSX.Element) => (
-        <div class="flex flex-col items-center gap-1.5">
-          {el}
-          {caption(label)}
-        </div>
-      );
-      return (
-        <div class="flex flex-col gap-5">
-          <div class="flex flex-col gap-2">
-            {caption('Quota (5-hour and weekly rings)')}
-            <div class="flex flex-wrap items-end gap-6">
-              {meter(
-                '82% / 64%',
-                <UsageMeter billing="quota" shortPctLeft={82} weeklyPctLeft={64} />,
-              )}
-              {meter(
-                '34% / 48%',
-                <UsageMeter billing="quota" shortPctLeft={34} weeklyPctLeft={48} />,
-              )}
-              {meter(
-                '12% / 18%',
-                <UsageMeter billing="quota" shortPctLeft={12} weeklyPctLeft={18} />,
-              )}
-              {meter(
-                '+ monthly',
-                <UsageMeter
-                  billing="quota"
-                  shortPctLeft={70}
-                  weeklyPctLeft={55}
-                  monthlyPctLeft={40}
-                />,
-              )}
-              {meter(
-                'cap hit, overflow on',
-                <UsageMeter billing="quota" shortPctLeft={0} weeklyPctLeft={0} overflowEnabled />,
-              )}
-            </div>
-          </div>
-          <div class="flex flex-col gap-2">
-            {caption('Credit and unbounded')}
-            <div class="flex flex-wrap items-end gap-6">
-              {meter('credit 72%', <UsageMeter billing="credit" creditPctLeft={72} />)}
-              {meter('credit 9%', <UsageMeter billing="credit" creditPctLeft={9} />)}
-              {meter('unbounded', <UsageMeter billing="unbounded" />)}
-            </div>
-          </div>
-          <div class="flex flex-col gap-2">
-            {caption('Sizes: sm / md / lg')}
-            <div class="flex flex-wrap items-end gap-6">
-              <UsageMeter billing="quota" shortPctLeft={60} weeklyPctLeft={45} size="sm" />
-              <UsageMeter billing="quota" shortPctLeft={60} weeklyPctLeft={45} size="md" />
-              <UsageMeter billing="quota" shortPctLeft={60} weeklyPctLeft={45} size="lg" />
-            </div>
-          </div>
-          <div class="flex flex-col gap-2">
-            {caption('UsageMeterBar: 76% left')}
-            <UsageMeterBar pctLeft={76} />
-          </div>
-          <div class="flex flex-col gap-2">
-            {caption('UsageMeterSparkbar: usage over the last 7 days')}
-            <UsageMeterSparkbar values={[24, 38, 62, 48, 84, 71, 56]} tone="info" />
-          </div>
-        </div>
-      );
-    },
   },
   {
     id: 'progress-bar',

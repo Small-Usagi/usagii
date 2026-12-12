@@ -14887,6 +14887,12 @@ span.ura-thinking-detail {
   height: 44px;
 }
 
+/* Component kit's usage lab: the meter drawn large so its arcs can be read. */
+.ura-usage-meter.ura-kit-usage-hero {
+  width: 112px;
+  height: 112px;
+}
+
 .ura-usage-meter-svg {
   display: block;
   width: 100%;
