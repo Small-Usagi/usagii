@@ -17,13 +17,111 @@ import {
   GenUiSteps,
   GenUiTabs,
 } from '../../../features/genui';
-import { Button, MediaCard, SegmentedControl, toast } from '../../../primitives';
+import { Button, MediaCard, toast } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
 // Stands in for the composer quote popover, which only the live chat host mounts.
 const quote = (): void => {
   toast.info('Quote: opens the composer quote popover');
 };
+
+const CHART_PROPS = [
+  {
+    name: 'kind',
+    type: '"bar" | "line" | "donut" | "radar"',
+    description: 'Chart visualization type.',
+  },
+  { name: 'labels', type: 'readonly string[]', description: 'Category or axis labels.' },
+  {
+    name: 'series',
+    type: 'readonly GenUiChartSeries[]',
+    description: 'Data series ({ name, values, tone? }).',
+  },
+] as const;
+
+interface ChartDemo {
+  readonly kind: GenUiChartKind;
+  readonly label: string;
+  readonly summary: string;
+  readonly title: string;
+  readonly labels: readonly string[];
+  readonly series: readonly {
+    readonly name: string;
+    readonly values: readonly number[];
+    readonly tone?: 'accent' | 'info';
+  }[];
+  readonly caption: string;
+}
+
+const CHART_DEMOS: readonly ChartDemo[] = [
+  {
+    kind: 'bar',
+    label: 'Bar',
+    summary: 'Grouped bars for comparing values across categories.',
+    title: 'Verification Duration by Suite (s)',
+    labels: ['Tokens', 'Biome', 'TSC', 'Core', 'UI'],
+    series: [
+      { name: 'Current', values: [0.4, 1.2, 2.8, 14, 19], tone: 'accent' },
+      { name: 'Baseline', values: [0.5, 1.5, 3.6, 18, 24], tone: 'info' },
+    ],
+    caption: 'Lower is faster.',
+  },
+  {
+    kind: 'line',
+    label: 'Line',
+    summary: 'Lines for a trend over ordered steps such as days or builds.',
+    title: 'UI Test Runtime by Day (s)',
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+    series: [
+      { name: 'Current', values: [24, 22, 21, 19, 18], tone: 'accent' },
+      { name: 'Baseline', values: [24, 24, 23, 24, 23], tone: 'info' },
+    ],
+    caption: 'Lower is faster.',
+  },
+  {
+    kind: 'donut',
+    label: 'Donut',
+    summary: 'A donut for the parts of one whole. Takes one series of non-negative values.',
+    title: 'Verification Time Share',
+    labels: ['Tokens', 'Biome', 'TSC', 'Core', 'UI'],
+    series: [{ name: 'Share', values: [0.4, 1.2, 2.8, 14, 19] }],
+    caption: 'Seconds per suite, out of 37.4 s.',
+  },
+  {
+    kind: 'radar',
+    label: 'Radar',
+    summary: 'A radar for comparing a few series across the same set of axes.',
+    title: 'Kit Coverage by Area',
+    labels: ['Tokens', 'Motion', 'A11y', 'Docs', 'Tests'],
+    series: [
+      { name: 'Current', values: [9, 7, 8, 9, 6], tone: 'accent' },
+      { name: 'Baseline', values: [6, 4, 6, 5, 5], tone: 'info' },
+    ],
+    caption: 'Scored out of 10.',
+  },
+];
+
+const chartDocs: readonly ComponentDocEntry[] = CHART_DEMOS.map((demo) => ({
+  id: `genui-chart-${demo.kind}`,
+  name: `GenUiChart · ${demo.label}`,
+  section: 'genui',
+  status: 'canonical',
+  summary: `${demo.summary} Pure SVG with tokenized colors and hover tooltips.`,
+  importStatement: "import { GenUiChart } from '../features/genui';",
+  sourcePath: 'packages/ui/src/features/genui/GenUiChart.tsx',
+  keywords: ['genui', 'chart', demo.kind, 'svg'],
+  props: CHART_PROPS,
+  playground: () => (
+    <GenUiChart
+      onQuote={quote}
+      title={demo.title}
+      kind={demo.kind}
+      labels={demo.labels}
+      series={demo.series}
+      caption={demo.caption}
+    />
+  ),
+}));
 
 export const genuiDocs: readonly ComponentDocEntry[] = [
   {
@@ -456,255 +554,255 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
       );
     },
   },
-  {
-    id: 'genui-chart',
-    name: 'GenUiChart',
-    section: 'genui',
-    status: 'canonical',
-    summary:
-      'Pure-SVG tokenized data charts supporting bar, line, donut, and radar modes with interactive hover tooltips.',
-    importStatement: "import { GenUiChart } from '../features/genui';",
-    sourcePath: 'packages/ui/src/features/genui/GenUiChart.tsx',
-    keywords: ['genui', 'chart', 'bar', 'line', 'donut', 'radar', 'svg'],
-    props: [
-      {
-        name: 'kind',
-        type: '"bar" | "line" | "donut" | "radar"',
-        description: 'Chart visualization type.',
-      },
-      { name: 'labels', type: 'readonly string[]', description: 'Category or axis labels.' },
-      {
-        name: 'series',
-        type: 'readonly GenUiChartSeries[]',
-        description: 'Data series ({ name, values, tone? }).',
-      },
-    ],
-    playground: () => {
-      const [kind, setKind] = createSignal<GenUiChartKind>('bar');
-      return (
-        <div class="flex flex-col gap-3">
-          <GenUiChart
-            onQuote={quote}
-            title="Verification Duration by Suite (s)"
-            kind={kind()}
-            labels={['Tokens', 'Biome', 'TSC', 'Core', 'UI']}
-            series={[
-              { name: 'Current', values: [0.4, 1.2, 2.8, 14, 19], tone: 'accent' },
-              { name: 'Baseline', values: [0.5, 1.5, 3.6, 18, 24], tone: 'info' },
-            ]}
-            caption="Lower is faster."
-          />
-          <SegmentedControl
-            ariaLabel="Chart kind"
-            compact
-            value={kind()}
-            onChange={setKind}
-            options={[
-              { value: 'bar', label: 'bar' },
-              { value: 'line', label: 'line' },
-              { value: 'donut', label: 'donut' },
-              { value: 'radar', label: 'radar' },
-            ]}
-          />
-        </div>
-      );
-    },
-  },
+  ...chartDocs,
   {
     id: 'genui-metric-bars',
-    name: 'GenUiMetricBars & GenUiStatRow',
+    name: 'GenUiMetricBars',
     section: 'genui',
     status: 'canonical',
-    summary:
-      'Proportional horizontal metric bars and KPI stat strip with directional delta indicators.',
-    importStatement: "import { GenUiMetricBars, GenUiStatRow } from '../features/genui';",
+    summary: 'Proportional horizontal metric bars with a value readout and semantic tone per row.',
+    importStatement: "import { GenUiMetricBars } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiMetricBars.tsx',
-    keywords: ['genui', 'metrics', 'bars', 'kpi', 'stats', 'delta'],
+    keywords: ['genui', 'metrics', 'bars', 'share', 'percent'],
     props: [
       {
-        name: 'GenUiMetricBars.items',
+        name: 'items',
         type: 'readonly GenUiMetricBarItem[]',
         description: '{ label, value, display?, tone? }.',
       },
+    ],
+    playground: () => (
+      <GenUiMetricBars
+        onQuote={quote}
+        title="Bundle Share by Layer"
+        items={[
+          { label: 'Primitives', value: 82, display: '82%', tone: 'accent' },
+          { label: 'Features', value: 58, display: '58%', tone: 'info' },
+          { label: 'Legacy', value: 14, display: '14%', tone: 'warning' },
+        ]}
+      />
+    ),
+  },
+  {
+    id: 'genui-stat-row',
+    name: 'GenUiStatRow',
+    section: 'genui',
+    status: 'canonical',
+    summary: 'KPI stat strip with directional delta indicators.',
+    importStatement: "import { GenUiStatRow } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiStatRow.tsx',
+    keywords: ['genui', 'kpi', 'stats', 'delta'],
+    props: [
       {
-        name: 'GenUiStatRow.items',
+        name: 'items',
         type: 'readonly GenUiStatItem[]',
         description: '{ value, label, delta?, deltaDir? }.',
       },
     ],
     playground: () => (
-      <div class="flex flex-col gap-4">
-        <GenUiStatRow
-          onQuote={quote}
-          title="Component Kit Health"
-          items={[
-            { value: '70+', label: 'Doc Pages', delta: '+18', deltaDir: 'up' },
-            { value: '0', label: 'Radius Drift', delta: 'resolved', deltaDir: 'up' },
-            { value: '68', label: 'Color Tokens', delta: 'WCAG AA', deltaDir: 'flat' },
-          ]}
-        />
-        <GenUiMetricBars
-          onQuote={quote}
-          title="Bundle Share by Layer"
-          items={[
-            { label: 'Primitives', value: 82, display: '82%', tone: 'accent' },
-            { label: 'Features', value: 58, display: '58%', tone: 'info' },
-            { label: 'Legacy', value: 14, display: '14%', tone: 'warning' },
-          ]}
-        />
-      </div>
+      <GenUiStatRow
+        onQuote={quote}
+        title="Component Kit Health"
+        items={[
+          { value: '70+', label: 'Doc Pages', delta: '+18', deltaDir: 'up' },
+          { value: '0', label: 'Radius Drift', delta: 'resolved', deltaDir: 'up' },
+          { value: '68', label: 'Color Tokens', delta: 'WCAG AA', deltaDir: 'flat' },
+        ]}
+      />
     ),
   },
   {
     id: 'genui-status-cards',
-    name: 'GenUiStatusCards & GenUiKeyValueCard',
+    name: 'GenUiStatusCards',
     section: 'genui',
     status: 'canonical',
-    summary:
-      'Status summary cards with semantic badges & bullet points, paired with structured key-value inspection cards.',
-    importStatement: "import { GenUiStatusCards, GenUiKeyValueCard } from '../features/genui';",
+    summary: 'Status summary cards with semantic badges and bullet points.',
+    importStatement: "import { GenUiStatusCards } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiStatusCards.tsx',
-    keywords: ['genui', 'status', 'cards', 'keyvalue', 'summary'],
+    keywords: ['genui', 'status', 'cards', 'summary'],
     props: [
       {
-        name: 'GenUiStatusCards.items',
+        name: 'items',
         type: 'readonly GenUiStatusCardItem[]',
         description: '{ title, badge?, tone?, description?, bullets? }.',
       },
+    ],
+    playground: () => (
+      <GenUiStatusCards
+        onQuote={quote}
+        title="Release Readiness"
+        items={[
+          {
+            title: 'UI Primitives',
+            badge: 'Ready',
+            tone: 'success',
+            description: 'All concentric radius and motion invariants verified.',
+            bullets: ['Zero pixel shift on buttons', 'Zero-snap SectionCard collapse'],
+          },
+          {
+            title: 'Integration Suite',
+            badge: 'Pending',
+            tone: 'warning',
+            description: 'Deferred until UI polish pass concludes.',
+          },
+        ]}
+      />
+    ),
+  },
+  {
+    id: 'genui-key-value-card',
+    name: 'GenUiKeyValueCard',
+    section: 'genui',
+    status: 'canonical',
+    summary: 'Structured key-value inspection card with inline badge markup.',
+    importStatement: "import { GenUiKeyValueCard } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiKeyValueCard.tsx',
+    keywords: ['genui', 'keyvalue', 'card', 'inspect'],
+    props: [
       {
-        name: 'GenUiKeyValueCard.items',
+        name: 'items',
         type: 'readonly GenUiKeyValueItem[]',
         description: '{ k, v } pairs supporting inline :badge[...] markup.',
       },
     ],
     playground: () => (
-      <div class="flex flex-col gap-4">
-        <GenUiStatusCards
-          onQuote={quote}
-          title="Release Readiness"
-          items={[
-            {
-              title: 'UI Primitives',
-              badge: 'Ready',
-              tone: 'success',
-              description: 'All concentric radius and motion invariants verified.',
-              bullets: ['Zero pixel shift on buttons', 'Zero-snap SectionCard collapse'],
-            },
-            {
-              title: 'Integration Suite',
-              badge: 'Pending',
-              tone: 'warning',
-              description: 'Deferred until UI polish pass concludes.',
-            },
-          ]}
-        />
-        <GenUiKeyValueCard
-          onQuote={quote}
-          title="Active Branch"
-          items={[
-            { k: 'Branch', v: 'docs/component-library-and-radii' },
-            { k: 'Target', v: 'dev :badge[PR #72|info]' },
-            { k: 'Token Gate', v: ':badge[Passing|success]' },
-          ]}
-        />
-      </div>
+      <GenUiKeyValueCard
+        onQuote={quote}
+        title="Active Branch"
+        items={[
+          { k: 'Branch', v: 'docs/component-library-and-radii' },
+          { k: 'Target', v: 'dev :badge[PR #72|info]' },
+          { k: 'Token Gate', v: ':badge[Passing|success]' },
+        ]}
+      />
     ),
   },
   {
     id: 'genui-steps',
-    name: 'GenUiSteps & GenUiArchitectureStack',
+    name: 'GenUiSteps',
     section: 'genui',
     status: 'canonical',
-    summary:
-      'Ordered vertical step timelines and layered system architecture stack diagrams rendered inline.',
-    importStatement: "import { GenUiSteps, GenUiArchitectureStack } from '../features/genui';",
+    summary: 'Ordered vertical step timeline with a badge and tone per step.',
+    importStatement: "import { GenUiSteps } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiSteps.tsx',
-    keywords: ['genui', 'steps', 'timeline', 'architecture', 'layers'],
+    keywords: ['genui', 'steps', 'timeline'],
     props: [
       {
-        name: 'GenUiSteps.items',
+        name: 'items',
         type: 'readonly GenUiStepItem[]',
         description: '{ title, description?, badge?, tone? }.',
       },
+    ],
+    playground: () => (
+      <GenUiSteps
+        onQuote={quote}
+        title="Release Flow"
+        items={[
+          {
+            title: 'Topic branch → dev',
+            description: 'PR against dev runs verify:ci.',
+            badge: 'Done',
+            tone: 'success',
+          },
+          {
+            title: 'Version bump',
+            description: 'bun run version:bump syncs all 7 manifests.',
+            badge: 'Next',
+            tone: 'info',
+          },
+          {
+            title: 'Tag & Release',
+            description: 'Push vX.Y.Z tag on main for NSIS build.',
+            badge: 'Queued',
+            tone: 'neutral',
+          },
+        ]}
+      />
+    ),
+  },
+  {
+    id: 'genui-architecture-stack',
+    name: 'GenUiArchitectureStack',
+    section: 'genui',
+    status: 'canonical',
+    summary: 'Layered system architecture diagram of stacked horizontal bands.',
+    importStatement: "import { GenUiArchitectureStack } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiArchitectureStack.tsx',
+    keywords: ['genui', 'architecture', 'layers', 'diagram'],
+    props: [
       {
-        name: 'GenUiArchitectureStack.layers',
+        name: 'layers',
         type: 'readonly GenUiArchitectureLayer[]',
         description: 'Stacked horizontal architecture bands.',
       },
     ],
     playground: () => (
-      <div class="flex flex-col gap-4">
-        <GenUiSteps
-          onQuote={quote}
-          title="Release Flow"
-          items={[
-            {
-              title: 'Topic branch → dev',
-              description: 'PR against dev runs verify:ci.',
-              badge: 'Done',
-              tone: 'success',
-            },
-            {
-              title: 'Version bump',
-              description: 'bun run version:bump syncs all 7 manifests.',
-              badge: 'Next',
-              tone: 'info',
-            },
-            {
-              title: 'Tag & Release',
-              description: 'Push vX.Y.Z tag on main for NSIS build.',
-              badge: 'Queued',
-              tone: 'neutral',
-            },
-          ]}
-        />
-        <GenUiArchitectureStack
-          onQuote={quote}
-          title="UI Layer Boundaries"
-          layers={[
-            {
-              title: 'Features',
-              tone: 'accent',
-              columns: [{ title: 'Chat / Git / Browser', subtitle: 'Consumers only' }],
-            },
-            {
-              title: 'Registries',
-              tone: 'info',
-              columns: [{ title: '10 Typed Registries', subtitle: 'Slot contracts' }],
-            },
-            {
-              title: 'Primitives',
-              tone: 'success',
-              columns: [
-                {
-                  title: 'WorkspaceShell / PopoverPortal / Controls',
-                  subtitle: 'Zero feature imports',
-                },
-              ],
-            },
-          ]}
-        />
-      </div>
+      <GenUiArchitectureStack
+        onQuote={quote}
+        title="UI Layer Boundaries"
+        layers={[
+          {
+            title: 'Features',
+            tone: 'accent',
+            columns: [{ title: 'Chat / Git / Browser', subtitle: 'Consumers only' }],
+          },
+          {
+            title: 'Registries',
+            tone: 'info',
+            columns: [{ title: '10 Typed Registries', subtitle: 'Slot contracts' }],
+          },
+          {
+            title: 'Primitives',
+            tone: 'success',
+            columns: [
+              {
+                title: 'WorkspaceShell / PopoverPortal / Controls',
+                subtitle: 'Zero feature imports',
+              },
+            ],
+          },
+        ]}
+      />
     ),
   },
   {
     id: 'genui-code-snippet',
-    name: 'GenUiCodeSnippet & GenUiTabs',
+    name: 'GenUiCodeSnippet',
     section: 'genui',
     status: 'canonical',
-    summary:
-      'Syntax-highlighted code block with line highlighting and copy button, plus stateful inline GenUiTabs.',
-    importStatement: "import { GenUiCodeSnippet, GenUiTabs } from '../features/genui';",
+    summary: 'Syntax-highlighted code block with line highlighting and a copy button.',
+    importStatement: "import { GenUiCodeSnippet } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiCodeSnippet.tsx',
-    keywords: ['genui', 'code', 'snippet', 'tabs', 'highlight'],
+    keywords: ['genui', 'code', 'snippet', 'highlight'],
     props: [
       {
-        name: 'GenUiCodeSnippet.code / language / filename',
+        name: 'code / language / filename',
         type: 'string',
         description: 'Code content, language, and header filename.',
       },
+    ],
+    playground: () => (
+      <GenUiCodeSnippet
+        onQuote={quote}
+        filename="springs.ts"
+        language="typescript"
+        highlightLines={[2]}
+        code={`export const SPRING_PRESETS = {\n  snappy: { visualDuration: 0.22, bounce: 0.14 },\n  popover: { visualDuration: 0.3, bounce: 0.18 },\n} as const;`}
+      />
+    ),
+  },
+  {
+    id: 'genui-tabs',
+    name: 'GenUiTabs',
+    section: 'genui',
+    status: 'canonical',
+    summary: 'Stateful inline tabs that keep the active tab in the block state.',
+    importStatement: "import { GenUiTabs } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiTabs.tsx',
+    keywords: ['genui', 'tabs', 'panes'],
+    props: [
       {
-        name: 'GenUiTabs.items',
+        name: 'items',
         type: 'readonly GenUiTabEntry[]',
         description: '{ label, body } tab panes.',
       },
@@ -712,24 +810,15 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     playground: () => {
       const [tabState, setTabState] = createSignal<Record<string, unknown>>({ activeTab: 0 });
       return (
-        <div class="flex flex-col gap-4">
-          <GenUiCodeSnippet
-            onQuote={quote}
-            filename="springs.ts"
-            language="typescript"
-            highlightLines={[2]}
-            code={`export const SPRING_PRESETS = {\n  snappy: { visualDuration: 0.22, bounce: 0.14 },\n  popover: { visualDuration: 0.3, bounce: 0.18 },\n} as const;`}
-          />
-          <GenUiTabs
-            onQuote={quote}
-            blockState={tabState()}
-            onLocalPatch={(patch) => setTabState((prev) => ({ ...prev, ...patch }))}
-            items={[
-              { label: 'Overview', body: 'GenUiTabs persists active tab index via blockState.' },
-              { label: 'Usage', body: 'Shared across agent comparison cards and inline docs.' },
-            ]}
-          />
-        </div>
+        <GenUiTabs
+          onQuote={quote}
+          blockState={tabState()}
+          onLocalPatch={(patch) => setTabState((prev) => ({ ...prev, ...patch }))}
+          items={[
+            { label: 'Overview', body: 'GenUiTabs persists active tab index via blockState.' },
+            { label: 'Usage', body: 'Shared across agent comparison cards and inline docs.' },
+          ]}
+        />
       );
     },
   },
