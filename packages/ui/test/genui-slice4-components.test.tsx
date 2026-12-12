@@ -320,7 +320,13 @@ describe('Slice 4 GenUI components', () => {
         highlightLines: [2],
       },
     });
-    expect(code.getByText('EmbeddedSection.tsx')).toBeTruthy();
+    // The path is cut in the middle when it doesn't fit, with a file-type icon in place of the language badge.
+    const head = code.container.querySelector('.ura-genui-snippet-head');
+    expect(head?.querySelector('[data-middle-truncate="true"]')?.getAttribute('title')).toBe(
+      'EmbeddedSection.tsx',
+    );
+    expect(head?.querySelector('.ura-file-ext-icon')?.textContent).toBe('TX');
+    expect(code.queryByText('TSX')).toBeNull();
     expect(code.container.querySelectorAll('[data-highlighted="true"]').length).toBe(1);
     cleanup();
 

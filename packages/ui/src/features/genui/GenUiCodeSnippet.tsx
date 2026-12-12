@@ -4,8 +4,10 @@ import { Badge, Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { highlightCodeToLineHtml } from '../../lib/markdown';
 import { IconButton } from '../../primitives/controls/IconButton';
+import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { Check, Copy, TextWrap } from '../../primitives/icon';
+import { FileTypeIcon } from '../../primitives/icon/FileTypeIcon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 
 export interface GenUiCodeSnippetProps {
@@ -63,10 +65,15 @@ export function GenUiCodeSnippet(props: GenUiCodeSnippetProps): JSX.Element {
   return (
     <EmbeddedSection
       title={
-        props.filename ? <span class="ura-genui-snippet-file">{props.filename}</span> : undefined
+        props.filename ? (
+          <span class="ura-genui-snippet-head">
+            <FileTypeIcon path={props.filename} class="ura-genui-snippet-icon" />
+            <MiddleTruncate text={props.filename} class="ura-genui-snippet-file" />
+          </span>
+        ) : undefined
       }
       badge={
-        <Show when={props.language}>
+        <Show when={!props.filename && props.language}>
           {(lang) => (
             <Badge tone="neutral" size="sm" class="ura-genui-snippet-lang">
               {lang()}

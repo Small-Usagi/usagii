@@ -17870,7 +17870,25 @@ span.ura-thinking-detail {
 }
 
 /* CodeSnippet */
+/* The title is a file path: language icon on the left, path cut in the middle so the file name stays */
+.ura-embedded-heading > .ura-embedded-title:has(> .ura-genui-snippet-head) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ura-genui-snippet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-genui-snippet-icon {
+  flex-shrink: 0;
+}
+
 .ura-genui-snippet-file {
+  flex: 1 1 auto;
   font-family: var(--ura-font-code);
   font-size: var(--ura-type-body);
   font-weight: 650;
