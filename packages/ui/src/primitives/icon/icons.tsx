@@ -26,6 +26,7 @@ import {
   Brain01Icon,
   BrainIcon as HugeBrainIcon,
   BubbleChatIcon,
+  Chat01Icon,
   Cancel01Icon,
   CheckListIcon,
   Clock01Icon,
@@ -189,6 +190,7 @@ export const Maximize2 = makeIcon(Maximize02Icon);
 export const MessageSquare = makeIcon(BubbleChatIcon);
 export const MessageSquarePlus = makeIcon(MessageAdd01Icon);
 export const MessageSquareQuote = makeIcon(QuoteDownIcon);
+export const QuoteChat = makeIcon(Chat01Icon);
 export const Mic = makeIcon(Mic01Icon);
 export const Minimize = makeIcon(Minimize01Icon);
 export const Minus = makeIcon(MinusSignIcon);

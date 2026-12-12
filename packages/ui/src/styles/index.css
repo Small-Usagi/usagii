@@ -9465,9 +9465,10 @@ span.ura-thinking-detail {
   left: 0;
   right: 0;
   top: 0;
-  z-index: 0;
+  /* Drawn above the rows as a translucent tint so a checked row keeps its own fill while the glide catches up. */
+  z-index: 2;
   border-radius: var(--ura-radius-row);
-  background: var(--ura-accent-subtle);
+  background: color-mix(in srgb, var(--ura-accent-solid) 12%, transparent);
   border: var(--ura-glass-hairline-width) solid var(--ura-accent-solid);
   pointer-events: none;
   visibility: hidden;
@@ -9500,7 +9501,6 @@ span.ura-thinking-detail {
 }
 
 .ura-radio-row[data-checked="true"] {
-  background: transparent;
   border-color: transparent;
 }
 

@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { children, createContext, Show, useContext } from 'solid-js';
 import { Button } from '../../components/primitives/Button';
 import { cn } from '../../lib/cn';
-import { MessageSquareQuote } from '../icon';
+import { QuoteChat } from '../icon';
 
 /**
  * Context propagated by composition containers (e.g. OpenUI `Card` / `Grid`) so child
@@ -98,7 +98,7 @@ export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
                     class="ura-embedded-quote-btn"
                     onClick={(event) => onQuote()(event.currentTarget)}
                   >
-                    <MessageSquareQuote class="w-3 h-3 stroke-icon" aria-hidden="true" />
+                    <QuoteChat class="w-3 h-3 stroke-icon" aria-hidden="true" />
                     <span>{props.quoteLabel ?? 'Quote'}</span>
                   </Button>
                 )}
