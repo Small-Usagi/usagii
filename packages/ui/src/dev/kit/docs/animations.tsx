@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   Collapse,
-  CollapsibleCard,
   createFlipList,
   motionAnimate,
   OrbitalIconSpinner,
@@ -134,28 +133,79 @@ export const animationDocs: readonly ComponentDocEntry[] = [
     ],
   },
   {
-    id: 'open-close-animations',
-    name: 'Open & Close (Presence & Collapse)',
+    id: 'presence-animations',
+    name: 'Presence (open & close)',
     section: 'animations',
     status: 'canonical',
     summary:
-      'Retained-exit <Presence /> origin bloom (scale 0.9 ↔ 1, interruptible mid-flight) and <Collapse /> 480ms/360ms accordion height glide.',
-    importStatement: "import { Collapse, CollapsibleCard, Presence } from '../primitives';",
-    sourcePath: 'packages/ui/src/primitives/motion/Collapse.tsx',
-    keywords: ['presence', 'collapse', 'accordion', 'bloom', 'open', 'close', 'modal', 'popover'],
+      'Retained-exit <Presence /> origin bloom: scale 0.9 ↔ 1 with opacity, interruptible mid-flight, used by popovers, menus and modals.',
+    importStatement: "import { Presence } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/motion/RetainedPresence.tsx',
+    keywords: ['presence', 'bloom', 'open', 'close', 'exit', 'modal', 'popover'],
     props: [
       {
-        name: 'Presence.when',
+        name: 'when',
         type: 'boolean',
         description: 'Controls mount/unmount while retaining the node through its exit animation.',
       },
       {
-        name: 'Collapse.open',
+        name: 'appear',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Runs the enter motion when mounted already open. Restored surfaces just appear.',
+      },
+      {
+        name: 'origin',
+        type: 'Element | BloomRect',
+        description: 'Trigger the default origin bloom grows out of.',
+      },
+      {
+        name: 'enter / exit',
+        type: '(el: HTMLElement) => MotionHandle | undefined',
+        description: 'Replace the default bloom in or out. The element stays mounted until the exit handle finishes.',
+      },
+    ],
+    playground: () => {
+      const [shown, setShown] = createSignal(true);
+      return (
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setShown((v) => !v)}>
+              {shown() ? 'Bloom out' : 'Bloom in'}
+            </Button>
+            <Badge size="xs" tone="accent" showIcon={false}>
+              Origin bloom
+            </Badge>
+          </div>
+          <div class="min-h-14 flex items-center">
+            <Presence when={shown()}>
+              <div class="rounded-floating border border-solid border-border-subtle bg-bg-elevated px-4 py-2.5 text-caption text-fg-primary shadow-floating">
+                Retained-exit Presence surface. Click rapidly to test mid-flight reversal.
+              </div>
+            </Presence>
+          </div>
+        </div>
+      );
+    },
+  },
+  {
+    id: 'collapse-animations',
+    name: 'Collapse (accordion)',
+    section: 'animations',
+    status: 'canonical',
+    summary:
+      '<Collapse /> accordion height glide: 480ms open / 360ms close via WAAPI, reversing mid-flight. CollapsibleCard is built on it.',
+    importStatement: "import { Collapse } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/motion/Collapse.tsx',
+    keywords: ['collapse', 'accordion', 'height', 'expand', 'disclosure'],
+    props: [
+      {
+        name: 'open',
         type: 'boolean',
         description: 'Animates height + opacity via WAAPI (480ms open / 360ms close, cubic-bezier(0.16, 1, 0.3, 1)).',
       },
       {
-        name: 'Collapse.fade',
+        name: 'fade',
         type: 'boolean',
         defaultValue: 'true',
         description: 'Pairs opacity fade with height reveal.',
@@ -163,61 +213,27 @@ export const animationDocs: readonly ComponentDocEntry[] = [
     ],
     playground: () => {
       const [expanded, setExpanded] = createSignal(true);
-      const [shown, setShown] = createSignal(true);
       return (
-        <div class="flex flex-col gap-4">
-          <div class="flex flex-col gap-2">
-            <div class="flex items-center gap-2">
-              <Button size="sm" variant="secondary" onClick={() => setExpanded((v) => !v)}>
-                {expanded() ? 'Collapse accordion' : 'Expand accordion'}
-              </Button>
-              <Badge size="xs" tone="info" showIcon={false}>
-                480ms / 360ms
-              </Badge>
-            </div>
-            <div class="rounded-control bg-bg-subtle p-3">
-              <div class="text-caption font-label text-fg-primary">WAAPI Collapse Surface</div>
-              <Collapse open={expanded()}>
-                <p class="m-0 pt-2 text-caption text-fg-secondary leading-relaxed">
-                  Measures live scrollHeight, animates height &amp; opacity smoothly on cubic-bezier(0.16, 1, 0.3, 1), and reverses mid-flight if toggled rapidly.
-                </p>
-              </Collapse>
-            </div>
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setExpanded((v) => !v)}>
+              {expanded() ? 'Collapse accordion' : 'Expand accordion'}
+            </Button>
+            <Badge size="xs" tone="info" showIcon={false}>
+              480ms / 360ms
+            </Badge>
           </div>
-
-          <div class="flex flex-col gap-2">
-            <div class="flex items-center gap-2">
-              <Button size="sm" variant="secondary" onClick={() => setShown((v) => !v)}>
-                {shown() ? 'Bloom out' : 'Bloom in'}
-              </Button>
-              <Badge size="xs" tone="accent" showIcon={false}>
-                Origin bloom
-              </Badge>
-            </div>
-            <div class="min-h-14 flex items-center">
-              <Presence when={shown()}>
-                <div class="rounded-floating border border-solid border-border-subtle bg-bg-elevated px-4 py-2.5 text-caption text-fg-primary shadow-floating">
-                  Retained-exit Presence surface — click rapidly to test mid-flight reversal.
-                </div>
-              </Presence>
-            </div>
+          <div class="rounded-control bg-bg-subtle p-3">
+            <div class="text-caption font-label text-fg-primary">WAAPI Collapse Surface</div>
+            <Collapse open={expanded()}>
+              <p class="m-0 pt-2 text-caption text-fg-secondary leading-relaxed">
+                Measures live scrollHeight, animates height &amp; opacity smoothly on cubic-bezier(0.16, 1, 0.3, 1), and reverses mid-flight if toggled rapidly.
+              </p>
+            </Collapse>
           </div>
         </div>
       );
     },
-    examples: [
-      {
-        title: 'CollapsibleCard',
-        description: 'Inline card combining header toggle with <Collapse />.',
-        render: () => (
-          <CollapsibleCard title="Tool execution log" defaultOpen={false}>
-            <div class="font-code text-caption text-fg-secondary">
-              bun run check:ui-tokens → 0 violations
-            </div>
-          </CollapsibleCard>
-        ),
-      },
-    ],
   },
   {
     id: 'list-flip-animations',
