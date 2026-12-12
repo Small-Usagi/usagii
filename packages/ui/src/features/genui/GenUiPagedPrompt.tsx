@@ -15,6 +15,7 @@ import {
   serializeInlineAttachments,
 } from '../../primitives/controls/InlineAttachmentBar';
 import { RadioRowList } from '../../primitives/controls/RadioRowList';
+import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import type { GenUiChoiceOption } from './GenUiChoice';
 
@@ -180,7 +181,14 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
         <span class="ura-wizard-dots" role="group" aria-label={props.title}>
           <For each={props.pages}>
             {(_, index) => (
-              <span class="ura-wizard-dot" data-state={dotState(index())} aria-hidden="true" />
+              <UnstyledButton
+                variant="wizard-dot"
+                data-state={dotState(index())}
+                aria-label={`Question ${index() + 1}`}
+                aria-current={dotState(index()) === 'active' ? 'step' : undefined}
+                disabled={isSettled() || isBusy()}
+                onClick={() => setStepIndex(index())}
+              />
             )}
           </For>
         </span>

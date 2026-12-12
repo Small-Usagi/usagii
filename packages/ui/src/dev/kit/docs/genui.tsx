@@ -18,6 +18,9 @@ import {
 import { Button, MediaCard, SegmentedControl, toast } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
+// Stands in for the composer quote popover, which only the live chat host mounts.
+const quote = (): void => toast.info('Quote: opens the composer quote popover');
+
 export const genuiDocs: readonly ComponentDocEntry[] = [
   {
     id: 'genui-choice',
@@ -41,6 +44,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
       return (
         <div class="flex flex-col gap-3">
           <GenUiChoice
+            onQuote={quote}
             question="Which surface grammar should floating overlays use?"
             allowCustomAnswer
             status={submitted() ? 'submitted' : 'ready'}
@@ -87,6 +91,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
       return (
         <div class="flex flex-col gap-3">
           <GenUiForm
+            onQuote={quote}
             title="Configure Release Build"
             status={submitted() ? 'submitted' : 'ready'}
             submittedValue={submitted()}
@@ -135,6 +140,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
       return (
         <div class="flex flex-col gap-3">
           <GenUiPagedPrompt
+            onQuote={quote}
             title="New Subagent Wizard"
             status={submitted() ? 'submitted' : 'ready'}
             submittedValue={submitted()}
@@ -145,9 +151,21 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
                 question: 'What role should this worker take?',
                 kind: 'choice',
                 opts: [
-                  { id: 'explore', label: 'Explore (read-only)' },
-                  { id: 'implementer', label: 'Implementer' },
-                  { id: 'reviewer', label: 'Reviewer' },
+                  {
+                    id: 'explore',
+                    label: 'Explore (read-only)',
+                    desc: 'Maps code and reports findings without editing files',
+                  },
+                  {
+                    id: 'implementer',
+                    label: 'Implementer',
+                    desc: 'Edits files and runs the changed tests',
+                  },
+                  {
+                    id: 'reviewer',
+                    label: 'Reviewer',
+                    desc: 'Checks finished work against the spec and the plan',
+                  },
                 ],
               },
               {
@@ -198,6 +216,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
       return (
         <div class="flex flex-col gap-3">
           <GenUiSecretInput
+            onQuote={quote}
             title="Provide Deploy Token"
             envVar="CLOUDFLARE_API_TOKEN"
             description="Used once for this session's preview deployment."
@@ -240,6 +259,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
       return (
         <div class="flex flex-col gap-3">
           <GenUiChart
+            onQuote={quote}
             title="Verification Duration by Suite (s)"
             kind={kind()}
             labels={['Tokens', 'Biome', 'TSC', 'Core', 'UI']}
@@ -282,6 +302,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     playground: () => (
       <div class="flex flex-col gap-4">
         <GenUiStatRow
+          onQuote={quote}
           title="Component Kit Health"
           items={[
             { value: '70+', label: 'Doc Pages', delta: '+18', deltaDir: 'up' },
@@ -290,6 +311,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
           ]}
         />
         <GenUiMetricBars
+          onQuote={quote}
           title="Bundle Share by Layer"
           items={[
             { label: 'Primitives', value: 82, display: '82%', tone: 'accent' },
@@ -317,6 +339,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     playground: () => (
       <div class="flex flex-col gap-4">
         <GenUiStatusCards
+          onQuote={quote}
           title="Release Readiness"
           items={[
             {
@@ -335,6 +358,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
           ]}
         />
         <GenUiKeyValueCard
+          onQuote={quote}
           title="Active Branch"
           items={[
             { k: 'Branch', v: 'docs/component-library-and-radii' },
@@ -362,6 +386,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     playground: () => (
       <div class="flex flex-col gap-4">
         <GenUiSteps
+          onQuote={quote}
           title="Release Flow"
           items={[
             { title: 'Topic branch → dev', description: 'PR against dev runs verify:ci.', badge: 'Done', tone: 'success' },
@@ -370,6 +395,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
           ]}
         />
         <GenUiArchitectureStack
+          onQuote={quote}
           title="UI Layer Boundaries"
           layers={[
             { title: 'Features', tone: 'accent', columns: [{ title: 'Chat / Git / Browser', subtitle: 'Consumers only' }] },
@@ -399,12 +425,14 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
       return (
         <div class="flex flex-col gap-4">
           <GenUiCodeSnippet
+            onQuote={quote}
             filename="springs.ts"
             language="typescript"
             highlightLines={[2]}
             code={`export const SPRING_PRESETS = {\n  snappy: { visualDuration: 0.22, bounce: 0.14 },\n  popover: { visualDuration: 0.3, bounce: 0.18 },\n} as const;`}
           />
           <GenUiTabs
+            onQuote={quote}
             blockState={tabState()}
             onLocalPatch={(patch) => setTabState((prev) => ({ ...prev, ...patch }))}
             items={[

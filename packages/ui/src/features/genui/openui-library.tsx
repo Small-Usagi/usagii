@@ -906,13 +906,19 @@ export const OpenUiCardComponent = defineComponent({
     title: z.string().optional(),
     children: z.array(z.any()),
   }),
-  component: (ctx): JSX.Element => (
-    <div data-openui-card="true">
-      <EmbeddedSection title={ctx.props.title}>
-        <div class="flex flex-col gap-3">{ctx.renderNode(ctx.props.children)}</div>
-      </EmbeddedSection>
-    </div>
-  ),
+  component: (ctx): JSX.Element => {
+    const host = useContext(GenUiOpenUiHostContext);
+    return (
+      <div data-openui-card="true">
+        <EmbeddedSection
+          title={ctx.props.title}
+          onQuote={host.makeQuoteHandler?.('Card', ctx.props.title ?? 'Card')}
+        >
+          <div class="flex flex-col gap-3">{ctx.renderNode(ctx.props.children)}</div>
+        </EmbeddedSection>
+      </div>
+    );
+  },
 });
 
 /** Canonical Usagii OpenUI Lang component library bound to embedded `--ura-*` SolidJS primitives. */

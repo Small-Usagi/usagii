@@ -20,7 +20,8 @@ export type UnstyledButtonVariant =
   | 'section-accordion-toggle'
   | 'file-row'
   | 'ghost-tile-trigger'
-  | 'canvas-surface';
+  | 'canvas-surface'
+  | 'wizard-dot';
 
 const FOCUS_RING =
   'focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
@@ -47,4 +48,5 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   'file-row': 'ura-ctx-diff-file',
   'ghost-tile-trigger': `ura-usage-trigger w-control-height h-control-height inline-flex shrink-0 items-center justify-center rounded-control border border-solid border-transparent bg-transparent hover:bg-element-fill-hover aria-expanded:bg-element-fill-hover text-fg-primary cursor-pointer ${FOCUS_RING}`,
   'canvas-surface': `w-full p-2 rounded-control bg-bg-canvas border border-solid border-border-subtle ${FOCUS_RING}`,
+  'wizard-dot': `ura-wizard-dot cursor-pointer border-0 p-0 ${FOCUS_RING} disabled:cursor-not-allowed`,
 };
