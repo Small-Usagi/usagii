@@ -797,24 +797,52 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     name: 'GenUiCodeSnippet',
     section: 'genui',
     status: 'canonical',
-    summary: 'Syntax-highlighted code block with line highlighting and a copy button.',
+    summary:
+      'Code inside a GenUI layout: file path and language header, syntax colors, line numbers that can start mid-file, highlighted lines, a wrap toggle (on by default), Copy, and Quote.',
     importStatement: "import { GenUiCodeSnippet } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiCodeSnippet.tsx',
-    keywords: ['genui', 'code', 'snippet', 'highlight'],
+    keywords: ['genui', 'code', 'snippet', 'highlight', 'wrap'],
     props: [
       {
         name: 'code / language / filename',
         type: 'string',
-        description: 'Code content, language, and header filename.',
+        description: 'Code content, language badge, and header file path.',
+      },
+      {
+        name: 'highlightLines',
+        type: 'readonly number[]',
+        description: 'File line numbers to highlight, counted from startLine.',
+      },
+      {
+        name: 'startLine',
+        type: 'number',
+        defaultValue: '1',
+        description: 'Number shown on the first line, for a snippet cut from the middle of a file.',
+      },
+      {
+        name: 'defaultWrapped',
+        type: 'boolean',
+        defaultValue: 'true',
+        description: 'Whether long lines wrap at first; the header wrap button toggles it.',
       },
     ],
     playground: () => (
       <GenUiCodeSnippet
         onQuote={quote}
-        filename="springs.ts"
-        language="typescript"
-        highlightLines={[2]}
-        code={`export const SPRING_PRESETS = {\n  snappy: { visualDuration: 0.22, bounce: 0.14 },\n  popover: { visualDuration: 0.3, bounce: 0.18 },\n} as const;`}
+        filename="packages/ui/src/primitives/inline-block/EmbeddedSection.tsx"
+        language="tsx"
+        startLine={12}
+        highlightLines={[13]}
+        code={[
+          'export function EmbeddedSection(props: EmbeddedSectionProps) {',
+          '  const isNested = useContext(EmbeddedSectionContext);',
+          '  return (',
+          "    <section class={cn('ura-embedded', props.class)} data-nested={isNested ? 'true' : undefined}>",
+          '      {props.children}',
+          '    </section>',
+          '  );',
+          '}',
+        ].join('\n')}
       />
     ),
   },

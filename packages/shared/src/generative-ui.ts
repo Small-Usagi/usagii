@@ -357,6 +357,8 @@ export const CodeSnippetSchema = z.strictObject({
   language: shortText.optional(),
   code: z.string().min(1).max(65_536),
   highlightLines: z.array(z.number().int().min(1).max(10_000)).max(64).optional(),
+  /** Number shown on the first line, for a snippet cut from the middle of a file. Defaults to 1. */
+  startLine: z.number().int().min(1).max(1_000_000).optional(),
 });
 
 export const UiMacroSchema = z
@@ -492,7 +494,17 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
       props.items = props.items.map((item) => pick(item, ['value', 'label', 'delta', 'deltaDir']));
     }
   } else if (type === 'Chart') {
-    props = pick(outer.props, ['title', 'kind', 'labels', 'series', 'caption']);
+    props = pick(outer.props, [
+      'title',
+      'kind',
+      'labels',
+      'series',
+      'caption',
+      'valuePrefix',
+      'valueSuffix',
+      'totalLabel',
+      'itemsLabel',
+    ]);
     if (Array.isArray(props.series)) {
       props.series = props.series.map((s) => pick(s, ['name', 'values', 'tone']));
     }
@@ -511,7 +523,7 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
       );
     }
   } else if (type === 'CodeSnippet') {
-    props = pick(outer.props, ['filename', 'language', 'code', 'highlightLines']);
+    props = pick(outer.props, ['filename', 'language', 'code', 'highlightLines', 'startLine']);
   } else throw new Error('unsupported GenUI component');
   return UiMacroSchema.parse({ type, props });
 }

@@ -2,6 +2,7 @@ import './setup-dom';
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { UiCapabilityTier } from '@usagii/shared';
+import { flush } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { type GenUiBlockPayload, registerGenUiInlineBlocks } from '../src/features/genui';
 import { createI18n } from '../src/i18n/catalog';
@@ -307,5 +308,34 @@ describe('Slice 4 GenUI components', () => {
     });
     expect(code.getByText('EmbeddedSection.tsx')).toBeTruthy();
     expect(code.container.querySelectorAll('[data-highlighted="true"]').length).toBe(1);
+    cleanup();
+
+    const midFile = renderBlock({
+      type: 'CodeSnippet',
+      props: {
+        filename: 'EmbeddedSection.tsx',
+        language: 'tsx',
+        code: "export function A() {\n  return 'a';\n}",
+        highlightLines: [13],
+        startLine: 12,
+      },
+    });
+    const box = midFile.container.querySelector('.ura-genui-snippet-box');
+    expect(box?.getAttribute('data-wrapped')).toBe('true');
+    const numbers = Array.from(
+      midFile.container.querySelectorAll('.ura-genui-snippet-ln'),
+      (el) => el.textContent,
+    );
+    expect(numbers).toEqual(['12', '13', '14']);
+    const marked = midFile.container.querySelector('[data-highlighted="true"]');
+    expect(marked?.querySelector('.ura-genui-snippet-ln')?.textContent).toBe('13');
+    expect(midFile.container.querySelector('.ura-tok-keyword')?.textContent).toBe('export');
+    expect(midFile.container.querySelector('.ura-tok-string')?.textContent).toBe("'a'");
+    const wrap = midFile.getByRole('button', { name: 'Wrap lines' });
+    expect(wrap.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(wrap);
+    flush();
+    expect(box?.getAttribute('data-wrapped')).toBe('false');
+    expect(wrap.getAttribute('aria-pressed')).toBe('false');
   });
 });

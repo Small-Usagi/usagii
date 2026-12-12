@@ -356,6 +356,7 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
         language: z.string().optional(),
         code: z.string(),
         highlightLines: z.array(z.number()).optional(),
+        startLine: z.number().optional(),
       }),
       component: noopRenderer,
     }),

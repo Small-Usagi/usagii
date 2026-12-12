@@ -1,5 +1,6 @@
 import type { AutoVerifyStatus } from '@usagii/shared';
 import { createSignal } from 'solid-js';
+import { MarkdownReplyBody } from '../../../components/chat/timeline/MarkdownReplyBody';
 import {
   ApprovalGateBlock,
   AutoVerifyReceiptBlock,
@@ -431,6 +432,42 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
             },
           ],
         }}
+      />
+    ),
+  },
+  {
+    id: 'code-block',
+    name: 'Code Block (markdown fence)',
+    section: 'motion-blocks',
+    status: 'canonical',
+    summary:
+      'The .ura-code-block every fenced block in an assistant reply renders as: language header, line numbers, syntax colors, and Wrap and Copy buttons. Not a GenUI component: it comes from markdown, so agents get it by writing a ``` fence.',
+    importStatement:
+      "import { MarkdownReplyBody } from '../components/chat/timeline/MarkdownReplyBody';",
+    sourcePath: 'packages/ui/src/lib/markdown.ts',
+    keywords: ['code', 'block', 'fence', 'markdown', 'wrap', 'copy', 'syntax'],
+    props: [
+      {
+        name: 'text',
+        type: 'string',
+        description: 'Markdown source; each ``` fence (with an optional language) becomes one code block.',
+      },
+      {
+        name: 'turnId',
+        type: 'string',
+        description: 'Reply id used for passage anchors.',
+      },
+    ],
+    playground: () => (
+      <MarkdownReplyBody
+        turnId="kit-code-block-demo"
+        text={[
+          '```typescript',
+          'export const cn = createCn(CN_THEME_EXTENSION);',
+          '// Automatically resolves --ura-* theme scales & @utility classes without dropping tokens',
+          "const label = 'Wrap and Copy sit in the header';",
+          '```',
+        ].join('\n')}
       />
     ),
   },

@@ -441,6 +441,7 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
               language={m.props.language}
               code={m.props.code}
               highlightLines={m.props.highlightLines}
+              startLine={m.props.startLine}
               onQuote={makeQuoteHandler(
                 'CodeSnippet',
                 m.props.filename ?? m.props.language ?? 'Code',

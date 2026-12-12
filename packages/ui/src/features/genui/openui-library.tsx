@@ -746,17 +746,19 @@ export const OpenUiMediaCardsComponent = defineComponent({
 export const OpenUiCodeSnippetComponent = defineComponent({
   name: 'CodeSnippet',
   description:
-    'Embedded code snippet with filename, line numbers, optional highlighted lines, and copy button.',
+    'Embedded code snippet with filename, syntax colors, line numbers, optional highlighted lines, wrap toggle, and copy button.',
   props: z.object({
     filename: z.string().optional(),
     language: z.string().optional(),
     code: z.string(),
     highlightLines: z.array(z.number()).optional(),
+    startLine: z.number().optional(),
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
     return (
       <GenUiCodeSnippet
+        startLine={ctx.props.startLine}
         filename={ctx.props.filename}
         language={ctx.props.language}
         code={ctx.props.code ?? ''}
