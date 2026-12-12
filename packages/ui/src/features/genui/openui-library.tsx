@@ -313,10 +313,12 @@ export const OpenUiTabsComponent = defineComponent({
 
 export const OpenUiDiagramComponent = defineComponent({
   name: 'Diagram',
-  description: 'Synchronous themed SVG diagram (flowchart, sequence, or er) rendered via Pele.',
+  description:
+    'Synchronous themed SVG diagram (flowchart, sequence, or er) rendered via Pele, with an optional title. In node labels, <br/> adds a muted mono detail line, and `class X accent` highlights one node.',
   props: z.object({
     kind: z.enum(['flowchart', 'sequence', 'er']),
     code: z.string(),
+    title: z.string().optional(),
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
@@ -325,7 +327,8 @@ export const OpenUiDiagramComponent = defineComponent({
       <GenUiDiagram
         kind={kind()}
         code={ctx.props.code ?? ''}
-        onQuote={host.makeQuoteHandler?.('Diagram', `${kind()} diagram`)}
+        title={ctx.props.title}
+        onQuote={host.makeQuoteHandler?.('Diagram', ctx.props.title ?? `${kind()} diagram`)}
       />
     );
   },

@@ -6,6 +6,7 @@ import {
   type GenUiChartKind,
   GenUiChoice,
   GenUiCodeSnippet,
+  GenUiDiagram,
   GenUiForm,
   GenUiInfoCardGrid,
   GenUiKeyValueCard,
@@ -13,6 +14,7 @@ import {
   GenUiMultiChoice,
   GenUiPagedPrompt,
   GenUiSecretInput,
+  GenUiSkeleton,
   GenUiStatRow,
   GenUiStatusCards,
   GenUiSteps,
@@ -638,6 +640,69 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         ]}
       />
     ),
+  },
+  {
+    id: 'genui-diagram',
+    name: 'GenUiDiagram',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'Mermaid flowchart, sequence or ER diagram rendered synchronously by Pele, with a Visual / Source switch and copyable source.',
+    importStatement: "import { GenUiDiagram } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiDiagram.tsx',
+    keywords: ['genui', 'diagram', 'mermaid', 'pele', 'flowchart', 'pipeline'],
+    props: [
+      {
+        name: 'kind',
+        type: '"flowchart" | "sequence" | "er"',
+        description: 'Diagram type, shown as the badge.',
+      },
+      { name: 'code', type: 'string', description: 'Mermaid source.' },
+      {
+        name: 'title',
+        type: 'string',
+        description: 'Optional heading, e.g. "GenUI Stream Pipeline".',
+      },
+      {
+        name: 'code: <br/>',
+        type: 'label syntax',
+        description: 'A second line in a node label renders as a muted mono detail.',
+      },
+      {
+        name: 'code: class X accent',
+        type: 'label syntax',
+        description: 'Highlights one node in the accent color.',
+      },
+    ],
+    playground: () => (
+      <GenUiDiagram
+        onQuote={quote}
+        kind="flowchart"
+        title="GenUI Stream Pipeline"
+        code={[
+          'flowchart LR',
+          '  A["Stream Parser<br/>```openui / ```spec"] --> B["ui_spec_patch<br/>RFC 6902 / state"]',
+          '  B --> C["GenUiBlock<br/>InlineBlockHost"]',
+          '  C --> D["Embedded<br/>10 widgets"]',
+          '  class B accent',
+        ].join('\n')}
+      />
+    ),
+  },
+  {
+    id: 'genui-skeleton',
+    name: 'GenUiSkeleton',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'Calm placeholder while a GenUI block streams its first complete element: title, tier badge and three soft pulsing lines.',
+    importStatement: "import { GenUiSkeleton } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiSkeleton.tsx',
+    keywords: ['genui', 'skeleton', 'loading', 'streaming', 'placeholder'],
+    props: [
+      { name: 'tier', type: 'string', description: 'Capability tier badge, e.g. "frontier-spec".' },
+    ],
+    playground: () => <GenUiSkeleton tier="frontier-spec" />,
   },
   {
     id: 'genui-info-card-grid',

@@ -107,6 +107,42 @@ describe('GenUI frontend macro components', () => {
     expect(er.getByText('TURN')).toBeTruthy();
   });
 
+  test('Diagram shows its title, highlights an accent node and keeps the Visual / Source switch', () => {
+    const view = renderBlock(
+      makeBlock({
+        type: 'Diagram',
+        props: {
+          kind: 'flowchart',
+          title: 'GenUI Stream Pipeline',
+          code: 'flowchart LR\n  A["Stream Parser<br/>openui"] --> B["ui_spec_patch<br/>RFC 6902"]\n  class B accent',
+        },
+      }),
+    );
+    expect(view.getByText('GenUI Stream Pipeline')).toBeTruthy();
+    expect(view.container.querySelector('.pele-node.accent')?.textContent).toContain(
+      'ui_spec_patch',
+    );
+    expect(view.getByText('RFC 6902')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Visual' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(view.getByRole('button', { name: 'Source' }));
+    expect(view.container.querySelector('.ura-genui-diagram-source')?.textContent).toContain(
+      'class B accent',
+    );
+  });
+
+  test('a streaming block with no root yet shows the calm skeleton with its tier', () => {
+    const view = renderBlock(
+      makeBlock(undefined as unknown as GenUiBlockState['elements'][string], {
+        elements: {},
+        isComplete: false,
+        status: 'streaming',
+      }),
+    );
+    expect(view.getByText('Generating view…')).toBeTruthy();
+    expect(view.getByText('frontier-spec')).toBeTruthy();
+    expect(view.container.querySelectorAll('.ura-genui-streaming-skeleton').length).toBe(3);
+  });
+
   test('Table sorts via DataTable and emits non-blocking /state patches', () => {
     const patches: JsonPatchOp[][] = [];
     const view = renderBlock(

@@ -68,6 +68,7 @@ export {
 } from './GenUiReferencedTray';
 export { GenUiResponseBar, type GenUiResponseBarProps } from './GenUiResponseBar';
 export { GenUiSecretInput, type GenUiSecretInputProps } from './GenUiSecretInput';
+export { GenUiSkeleton, type GenUiSkeletonProps } from './GenUiSkeleton';
 export {
   GenUiStatRow,
   type GenUiStatRowItem,

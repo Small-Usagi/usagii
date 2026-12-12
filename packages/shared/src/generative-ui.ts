@@ -92,6 +92,7 @@ const uuid = z
 export const DiagramSchema = z.strictObject({
   kind: z.enum(['flowchart', 'sequence', 'er']),
   code: z.string().min(1).max(65_536),
+  title: shortText.optional(),
 });
 export const TableSchema = z
   .strictObject({
@@ -432,7 +433,7 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
   const outer = pick(candidate, ['type', 'props']);
   const type = outer.type;
   let props: Record<string, unknown>;
-  if (type === 'Diagram') props = pick(outer.props, ['kind', 'code']);
+  if (type === 'Diagram') props = pick(outer.props, ['kind', 'code', 'title']);
   else if (type === 'Table')
     props = pick(outer.props, ['title', 'cols', 'rows', 'sortable', 'pageSize']);
   else if (type === 'Choice') {

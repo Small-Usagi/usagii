@@ -12420,8 +12420,23 @@ span.ura-thinking-detail {
   flex-shrink: 0;
 }
 
+.ura-genui-diagram-frame {
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  overflow: hidden;
+}
+
 .ura-genui-diagram-viewport {
-  padding: var(--ura-space-1) 0;
+  padding: var(--ura-space-3) 0;
+}
+
+.ura-genui-diagram-source {
+  margin: 0;
+  padding: var(--ura-space-3) var(--ura-space-4);
+  overflow-x: auto;
+  white-space: pre;
+  line-height: 1.65;
 }
 
 .ura-genui-pele-host {
@@ -12435,16 +12450,41 @@ span.ura-thinking-detail {
   --pele-fg: var(--ura-fg-primary);
   --pele-muted: var(--ura-fg-muted);
   --pele-line: var(--ura-border-strong);
-  --pele-surface: var(--ura-bg-canvas);
+  --pele-surface: var(--ura-bg-elevated);
   --pele-surface-alt: var(--ura-bg-elevated);
   --pele-border: var(--ura-border-subtle);
   --pele-accent: var(--ura-accent-fg);
   --pele-font: var(--ura-font-ui);
-  --pele-mono: var(--ura-font-code);
+  --pele-font-mono: var(--ura-font-code);
   --pele-radius: 10px;
   display: block;
   flex-shrink: 0;
   height: auto;
+}
+
+/* Node label: first line is the name, any <br/> lines are a muted mono detail */
+.ura-genui-pele-host .pele-node .pele-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ura-genui-pele-host .pele-node .pele-label tspan + tspan {
+  font-family: var(--ura-font-code);
+  font-size: 11.5px;
+  font-weight: 400;
+  fill: var(--ura-fg-muted);
+}
+
+/* `class X accent` marks the highlighted step */
+.ura-genui-pele-host .pele-node.accent > rect,
+.ura-genui-pele-host .pele-node.accent > polygon,
+.ura-genui-pele-host .pele-node.accent > path {
+  fill: color-mix(in srgb, var(--ura-accent-solid) 14%, var(--ura-bg-canvas));
+  stroke: var(--ura-accent-solid);
+}
+
+.ura-genui-pele-host .pele-node.accent .pele-label tspan:first-child {
+  fill: var(--ura-accent-fg);
 }
 
 .ura-genui-diagram-svg {
@@ -13386,11 +13426,32 @@ span.ura-thinking-detail {
   }
 }
 
+.ura-genui-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2_5);
+  padding-block: var(--ura-space-1);
+}
+
 .ura-genui-streaming-skeleton {
-  height: 36px;
-  border-radius: var(--ura-space-2);
+  height: 12px;
+  border-radius: var(--ura-radius-pill);
   background: var(--ura-element-fill-rest);
   animation: uraGenuiPulse 1.4s var(--ura-ease-spring-soft) infinite;
+}
+
+.ura-genui-streaming-skeleton[data-line="1"] {
+  width: 68%;
+}
+
+.ura-genui-streaming-skeleton[data-line="2"] {
+  width: 92%;
+  animation-delay: 120ms;
+}
+
+.ura-genui-streaming-skeleton[data-line="3"] {
+  width: 54%;
+  animation-delay: 240ms;
 }
 
 @keyframes uraGenuiPulse {

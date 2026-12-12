@@ -148,6 +148,7 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
       props: z.object({
         kind: z.enum(['flowchart', 'sequence', 'er']),
         code: z.string(),
+        title: z.string().optional(),
       }),
       component: noopRenderer,
     }),
