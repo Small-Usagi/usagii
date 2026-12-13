@@ -11,9 +11,10 @@ import { ThreadSidebar } from '../../../components/chat/ThreadSidebar';
 import { type ChatSession, createChatSession } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
+import { createOrderedDraft } from '../../../lib/ordered-draft';
 import { createSyncedSignal } from '../../../lib/sync-signal';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
-import { Button, SegmentedControl, Switch } from '../../../primitives';
+import { Button, SegmentedControl, Switch, toast } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
 const MINUTE = 60_000;
@@ -313,6 +314,13 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
     pinThread: async (threadId, pinned) => update(threadId, { pinned }),
     archiveThread: async (threadId, archived) => update(threadId, { archived }),
     createAndOpenThread: async (title) => addThread(title),
+    // There is no composer on this page, so attaching a session says what it attached.
+    updateCurrentDraft: (updater) => {
+      const attached = updater(createOrderedDraft()).parts.find(
+        (part) => part.kind === 'forge_ref',
+      );
+      if (attached && 'label' in attached) toast.info(`Attached ${attached.label} as context`);
+    },
   };
 
   const workspace = {
@@ -379,6 +387,7 @@ function SessionsDemo(): JSX.Element {
   const [empty, setEmpty] = createSignal(false);
   const [withProjects, setWithProjects] = createSignal(true);
   const [collapsed, setCollapsed] = createSignal(false);
+  const [pane, setPane] = createSignal<'sessions' | 'archive'>('sessions');
   const kit = createKitSessions({ empty });
   return (
     <div class="flex flex-col gap-3">
@@ -407,16 +416,34 @@ function SessionsDemo(): JSX.Element {
             </div>
           }
         >
-          <ThreadSidebar
-            session={kit.session}
-            workspaceSession={withProjects() ? kit.workspace : undefined}
-            onCreateProjectThread={withProjects() ? kit.createProjectThread : undefined}
-            envKind={env()}
-            onToggleEnv={() => setEnv((prev) => (prev === 'local' ? 'wsl' : 'local'))}
-            onCollapse={() => setCollapsed(true)}
-            onDeleteThread={kit.deleteThread}
-            onRemoveProject={withProjects() ? kit.removeProject : undefined}
-          />
+          {/* The archived pane is a second left pane, so it takes the sidebar's place. */}
+          <Show
+            when={pane() === 'archive'}
+            fallback={
+              <ThreadSidebar
+                session={kit.session}
+                workspaceSession={withProjects() ? kit.workspace : undefined}
+                onCreateProjectThread={withProjects() ? kit.createProjectThread : undefined}
+                envKind={env()}
+                onToggleEnv={() => setEnv((prev) => (prev === 'local' ? 'wsl' : 'local'))}
+                onCollapse={() => setCollapsed(true)}
+                onDeleteThread={kit.deleteThread}
+                onRemoveProject={withProjects() ? kit.removeProject : undefined}
+                onToggleArchive={() => setPane('archive')}
+              />
+            }
+          >
+            <ThreadSidebar
+              mode="archive"
+              session={kit.session}
+              workspaceSession={withProjects() ? kit.workspace : undefined}
+              envKind={env()}
+              onToggleEnv={() => setEnv((prev) => (prev === 'local' ? 'wsl' : 'local'))}
+              onCollapse={() => setCollapsed(true)}
+              onDeleteThread={kit.deleteThread}
+              onToggleArchive={() => setPane('sessions')}
+            />
+          </Show>
         </Show>,
       )}
     </div>
@@ -430,7 +457,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'The sessions pane on the left of the chat. Under the search box, New project and New group sit side by side above a full-width New session button. An Active and Archive switch heads the list and picks which sessions it shows. Active shows pinned sessions first, then Workspace (sessions with no project), then your groups and projects; Archive shows the archived sessions filed the same way, each with a restore button. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree, and a check when you mark it as done. Drag a session onto another project, a project into or out of a group, or a group to a new place; everything springs into place, and the order is saved between visits. Click a project or group line to open or close it; its folder icon turns into the open arrow on hover. The ••• menus, which right-clicking also opens, do the same moves from the keyboard, with Move to opening a nested menu, and Archive and Delete last. The button at the top right collapses the pane. The sample sessions live in memory, so pinning, archiving, deleting, new sessions, groups, dragging and search all work here.',
+      "The sessions pane on the left of the chat. Under the search box, New project and New group sit side by side above a full-width New session button. An Active and Done switch heads the list: Active shows pinned sessions first, then Workspace (sessions with no project), then your groups and projects, and Done shows the sessions you marked as done, filed the same way. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree. Drag a session onto another project, a project into or out of a group, or a group to a new place; everything springs into place, and the order is saved between visits. Click a project or group line to open or close it; its folder icon turns into the open arrow on hover. The ••• menus, which right-clicking also opens, are context menus: Attach session as context (when another session is open), Move to with a nested menu, and Archive and Delete last. The bottom row has an archive button, which opens the archived sessions pane in the sidebar's place, and an environment button whose icon shows Local or WSL and whose menu switches between them. The button at the top right collapses the pane. The sample sessions live in memory, so pinning, archiving, deleting, new sessions, groups, dragging and search all work here.",
     importStatement: "import { ThreadSidebar } from '../components/chat/ThreadSidebar';",
     sourcePath: 'packages/ui/src/components/chat/ThreadSidebar.tsx',
     props: [
@@ -488,10 +515,22 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
         type: '(projectId: string) => void',
         description: 'Optional. Adds Remove project, in red and last, to each project menu.',
       },
+      {
+        name: 'mode',
+        type: "'sessions' | 'archive'",
+        description:
+          "Optional. 'archive' makes it the archived sessions pane: a back button and title at the top, the archived sessions filed by project, and no new-session buttons. In the app it is its own left pane.",
+      },
+      {
+        name: 'onToggleArchive',
+        type: '() => void',
+        description:
+          'Optional. Adds the archive button to the bottom row, beside the environment button. It opens the archived pane, and in the archived pane it and the back button go back.',
+      },
     ],
     guidelines: {
       doUse: [
-        'Give it a parent with a fixed height: the list scrolls inside and the switcher stays at the bottom.',
+        'Give it a parent with a fixed height: the list scrolls inside and the bottom row stays at the bottom.',
         'Share one chat session with the timeline, so selecting a row opens that chat.',
         'Use groups for projects you work on together; groups hold projects, and projects hold sessions.',
       ],

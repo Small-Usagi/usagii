@@ -36,6 +36,7 @@ import {
   CommandLineIcon,
   CompassIcon,
   ComputerIcon,
+  ComputerTerminal01Icon,
   Copy01Icon,
   CpuIcon,
   DashboardSpeed01Icon,
@@ -143,7 +144,7 @@ function makeIcon(
 
 export const Activity = makeIcon(Activity01Icon);
 export const Archive = makeIcon(ArchiveIcon);
-/** @primitive Archive2 @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Workspace section, sessions with no project). */
+/** @primitive Archive2 @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Workspace section, sessions with no project), `SidebarFooter` (archived sessions button). */
 export const Archive2 = makeIcon(Archive02Icon);
 /** @primitive ArchiveRestore @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (restore an archived session). */
 export const ArchiveRestore = makeIcon(ArchiveRestoreIcon);
@@ -222,6 +223,8 @@ export const Mic = makeIcon(Mic01Icon);
 export const Minimize = makeIcon(Minimize01Icon);
 export const Minus = makeIcon(MinusSignIcon);
 export const Monitor = makeIcon(ComputerIcon);
+/** @primitive ComputerTerminal @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `SidebarFooter` (the WSL environment). */
+export const ComputerTerminal = makeIcon(ComputerTerminal01Icon);
 export const Moon = makeIcon(Moon02Icon);
 export const Package = makeIcon(PackageIcon);
 export const Palette = makeIcon(PaintBoardIcon);

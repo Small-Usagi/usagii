@@ -1528,14 +1528,14 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('menuitem', { name: 'Archive session' }));
     await flush();
 
-    // The Archive side of the switch under New session lists the archived sessions.
-    const sidebar = within(view.getByRole('complementary', { name: 'Sessions' }));
-    const archiveView = sidebar.getByRole('button', { name: 'Archive' });
-    fireEvent.click(archiveView);
+    // The archive button in the bottom row opens the archived sessions in the left pane, and its
+    // back button returns to the sessions.
+    fireEvent.click(view.getByRole('button', { name: 'Archived sessions' }));
     await flush();
-    expect(archiveView.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(sidebar.getByRole('button', { name: 'Active' }));
+    expect(view.getByRole('heading', { name: 'Archived sessions' })).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'Back to sessions' }));
     await flush();
+    expect(view.queryByRole('heading', { name: 'Archived sessions' })).toBeNull();
 
     // Sort toggle inside the unified Filter & Sort popover, then close it.
     fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
@@ -1545,13 +1545,12 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     await flush();
 
     // Local -> WSL switcher, no fabricated usage rings, and header toggles.
-    const envBtn = view.getByRole('button', { name: 'Switch execution environment' });
-    expect(envBtn.textContent).toContain('Local');
+    const envBtn = view.getByRole('button', { name: 'Environment: Local' });
     fireEvent.click(envBtn);
     await flush();
     fireEvent.click(view.getByRole('menuitemradio', { name: 'WSL' }));
     await flush();
-    expect(envBtn.textContent).toContain('WSL');
+    expect(envBtn.getAttribute('aria-label')).toBe('Environment: WSL');
 
     // No usage source is registered, so the rail shows no usage tracker at all (issue #39).
     expect(view.queryByRole('group', { name: 'Usage' })).toBeNull();

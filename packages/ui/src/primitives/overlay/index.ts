@@ -1,3 +1,12 @@
+export {
+  ContextMenu,
+  ContextMenuItem,
+  type ContextMenuItemProps,
+  type ContextMenuProps,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  type ContextMenuSubProps,
+} from './ContextMenu';
 export { GlassMenu, type GlassMenuItem, type GlassMenuProps } from './GlassMenu';
 export { GlassPopover, type GlassPopoverProps } from './GlassPopover';
 export {

@@ -210,7 +210,7 @@ test('ThreadSidebar collapses pinned and active rows without listing standalone 
   }
 });
 
-test('ThreadSidebar keeps orphaned chats visible and honors Active and per-project collapse', () => {
+test('ThreadSidebar keeps orphaned chats visible and honors Active, Done and per-project collapse', () => {
   const projectThread: ThreadListItem = {
     threadId: 'assigned',
     title: 'Project chat',
@@ -265,8 +265,8 @@ test('ThreadSidebar keeps orphaned chats visible and honors Active and per-proje
     expect(view.queryByRole('button', { name: /Project chat/ })).toBeNull();
     fireEvent.click(trigger);
     expect(view.getByRole('button', { name: /Project chat/ })).toBe(projectRow);
-    // The Archive side of the switch under New session lists only archived sessions.
-    fireEvent.click(view.getByRole('button', { name: 'Archive' }));
+    // The Done side of the switch lists only the sessions marked as done.
+    fireEvent.click(view.getByRole('button', { name: 'Done' }));
     expect(view.queryByRole('button', { name: /Project chat/ })).toBeNull();
     expect(view.queryByRole('button', { name: /Orphan chat/ })).toBeNull();
   } finally {

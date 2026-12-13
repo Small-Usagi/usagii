@@ -3,6 +3,7 @@ import type { SearchHitItem, ThreadListItem, ThreadReviewStatus } from '@usagii/
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import type { ChatSession } from '../../lib/chat-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
+import { insertForgeRefAt } from '../../lib/ordered-draft';
 import type { ParallelSession } from '../../lib/parallel-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Button } from '../../primitives/controls/Button';
@@ -11,6 +12,7 @@ import {
   Archive2,
   ArrowUpDown,
   Check,
+  ChevronLeft,
   ChevronRight,
   FolderPlus,
   Folders,
@@ -28,7 +30,7 @@ import { FloatingScrollbar } from '../primitives/FloatingScrollbar';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
-import { SidebarEnvSwitcher } from './sidebar/SidebarEnvSwitcher';
+import { SidebarFooter } from './sidebar/SidebarFooter';
 import { SidebarGroupBlock } from './sidebar/SidebarGroupBlock';
 import {
   createSidebarDrag,
@@ -68,6 +70,13 @@ export interface ThreadSidebarProps {
   readonly onDeleteThread?: (threadId: string) => void;
   /** Shows "Remove project" (destructive, last) in each project's menu when given. */
   readonly onRemoveProject?: (projectId: string) => void;
+  /**
+   * `'archive'` shows the archived sessions pane: the archived sessions filed by project, under a
+   * back button, with no new-session actions. Defaults to `'sessions'`.
+   */
+  readonly mode?: 'sessions' | 'archive';
+  /** Shows the archive button in the bottom row; it opens the archived pane, or goes back from it. */
+  readonly onToggleArchive?: () => void;
 }
 
 const localStore = (): Storage | undefined => {
@@ -115,10 +124,13 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   let filterAnchorEl: HTMLButtonElement | undefined;
   const [sortByTitle, setSortByTitle] = createSignal(false);
   const [showPinned, setShowPinned] = createSignal(true);
-  // The pane lists either the active sessions (with projects and groups) or the archived ones.
-  const [view, setView] = createSignal<'active' | 'archive'>('active');
-  const showActive = (): boolean => view() === 'active';
-  const showArchived = (): boolean => view() === 'archive';
+  // The archived pane lists archived sessions; the sessions pane lists the active ones or, under
+  // Done, the ones marked as done.
+  const archiveMode = (): boolean => props.mode === 'archive';
+  const [view, setView] = createSignal<'active' | 'done'>('active');
+  // The full tree (every project and group, empty ones too) shows only for active sessions.
+  const showActive = (): boolean => !archiveMode() && view() === 'active';
+  const showDone = (): boolean => !archiveMode() && view() === 'done';
   const [doneThreads, setDoneThreads] = createSignal<Record<string, string>>(
     readStoredMap('usagii.threadDone'),
   );
@@ -300,10 +312,24 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const canAddProject = (): boolean =>
     Boolean(props.workspaceSession || props.onCreateProjectThread);
 
-  const switchView = (next: 'active' | 'archive'): void => {
-    if (next === view()) return;
-    setView(next);
-    void props.session.setFilter(next === 'archive' ? 'archived' : 'active');
+  // The archived pane asks the session for archived sessions while it shows, and hands the list
+  // back to the active sessions when it goes.
+  createEffect(archiveMode, (archived) => {
+    if (!archived) return undefined;
+    void props.session.setFilter('archived');
+    return () => {
+      void props.session.setFilter('active');
+    };
+  });
+
+  const attachThread = (item: ThreadListItem): void => {
+    props.session.updateCurrentDraft((prev) =>
+      insertForgeRefAt(prev, {
+        refId: `session:${item.threadId}`,
+        label: displayTitle(item),
+        kindTag: 'session',
+      }),
+    );
   };
 
   const handleNewThread = (): void => {
@@ -409,20 +435,23 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     return 'idle';
   };
 
+  const isDone = (item: ThreadListItem): boolean => Boolean(doneThreads()[item.threadId]);
+
   const pinnedThreads = (): ThreadListItem[] =>
-    sortThreads(visibleThreads().filter((item) => item.pinned && !item.archived));
+    sortThreads(visibleThreads().filter((item) => item.pinned && !item.archived && !isDone(item)));
 
-  const activeThreads = (): ThreadListItem[] =>
-    sortThreads(
-      visibleThreads().filter((item) => !item.archived && (!showPinned() || !item.pinned)),
+  // The list the pane shows, filed by project: archived sessions in the archived pane, else the
+  // active sessions (less the pinned ones, which have their own section) or the done ones.
+  const viewThreads = createMemo((): ThreadListItem[] => {
+    if (archiveMode()) return sortThreads(visibleThreads().filter((item) => item.archived));
+    if (showDone())
+      return sortThreads(visibleThreads().filter((item) => !item.archived && isDone(item)));
+    return sortThreads(
+      visibleThreads().filter(
+        (item) => !item.archived && !isDone(item) && (!showPinned() || !item.pinned),
+      ),
     );
-
-  const archivedThreads = (): ThreadListItem[] =>
-    sortThreads(visibleThreads().filter((item) => item.archived));
-
-  // The list the pane shows: active sessions, or archived ones; either way filed by project.
-  const viewThreads = (): ThreadListItem[] =>
-    showArchived() ? archivedThreads() : activeThreads();
+  });
 
   const workspaceThreads = createMemo(() =>
     viewThreads().filter((item) => !projectIds().has(threadProjects()[item.threadId] ?? '')),
@@ -458,8 +487,13 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       onRenameDraftChange={setRenameDraft}
       onCommitRename={() => commitRename(item.threadId)}
       onCancelRename={() => setRenamingThreadId(null)}
-      done={Boolean(doneThreads()[item.threadId])}
+      done={isDone(item)}
       onDoneToggle={() => toggleDone(item.threadId)}
+      onAttach={
+        props.session.activeThreadId() !== null && props.session.activeThreadId() !== item.threadId
+          ? () => attachThread(item)
+          : undefined
+      }
       onDelete={props.onDeleteThread ? () => props.onDeleteThread?.(item.threadId) : undefined}
     />
   );
@@ -544,7 +578,27 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       class="w-sidebar shrink-0 h-full min-h-0 flex flex-col gap-2 px-3 pb-3 pt-0 bg-bg-subtle overflow-hidden"
     >
       {/* Keeps the titlebar row clear for the sidebar toggle; the collapse button sits at its right. */}
-      <div class="ura-sidebar-header shrink-0 flex items-center justify-end">
+      <div class="ura-sidebar-header shrink-0 flex items-center justify-end gap-1">
+        <Show when={archiveMode()}>
+          <div class="ura-sidebar-pane-title flex-1 min-w-0 flex items-center gap-1">
+            <Show when={props.onToggleArchive}>
+              {(onBack) => (
+                <ChromeIconButton
+                  variant="toolbar"
+                  ariaLabel={t('chat.threads.archivedBack')}
+                  title={t('chat.threads.archivedBack')}
+                  onClick={() => onBack()()}
+                  icon={() => (
+                    <ChevronLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                  )}
+                />
+              )}
+            </Show>
+            <h2 class="m-0 truncate text-caption font-label text-fg-primary">
+              {t('chat.threads.archivedPane')}
+            </h2>
+          </div>
+        </Show>
         <Show when={props.onCollapse}>
           {(onCollapse) => (
             <ChromeIconButton
@@ -637,64 +691,66 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         </GlassPopover>
       </div>
 
-      <div class="ura-sidebar-actions shrink-0">
-        <div class="ura-sidebar-actions-row">
-          <div class="flex-1 min-w-0">
-            <Button
-              ref={(el) => {
-                addProjectAnchorEl = el;
-              }}
-              variant="secondary"
-              size="sm"
-              radius="row"
-              fullWidth
-              ariaLabel={t('chat.threads.newProject')}
-              dataTooltip={t('chat.threads.newProject')}
-              ariaHasPopup="menu"
-              ariaExpanded={addProjectOpen()}
-              disabled={addingProject() || !canAddProject()}
-              onClick={() => setAddProjectOpen((prev) => !prev)}
-              leadingIcon={<FolderPlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-            />
+      <Show when={!archiveMode()}>
+        <div class="ura-sidebar-actions shrink-0">
+          <div class="ura-sidebar-actions-row">
+            <div class="flex-1 min-w-0">
+              <Button
+                ref={(el) => {
+                  addProjectAnchorEl = el;
+                }}
+                variant="secondary"
+                size="sm"
+                radius="row"
+                fullWidth
+                ariaLabel={t('chat.threads.newProject')}
+                dataTooltip={t('chat.threads.newProject')}
+                ariaHasPopup="menu"
+                ariaExpanded={addProjectOpen()}
+                disabled={addingProject() || !canAddProject()}
+                onClick={() => setAddProjectOpen((prev) => !prev)}
+                leadingIcon={<FolderPlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              />
+            </div>
+            <Show when={canAddProject()}>
+              <AddProjectPopover
+                open={addProjectOpen()}
+                anchorEl={() => addProjectAnchorEl}
+                workspaceSession={props.workspaceSession}
+                pickDirectory={props.pickDirectory}
+                activeProjectId={activeProjectId()}
+                hasCreateProjectThread={Boolean(props.onCreateProjectThread)}
+                creatingProjectThread={props.creatingProjectThread}
+                onCreateWorktree={(projectId) => void createProjectThread(projectId, true)}
+                onBusyChange={setAddingProject}
+                onClose={() => setAddProjectOpen(false)}
+              />
+            </Show>
+            <div class="flex-1 min-w-0">
+              <Button
+                variant="secondary"
+                size="sm"
+                radius="row"
+                fullWidth
+                ariaLabel={t('chat.threads.newGroup')}
+                dataTooltip={t('chat.threads.newGroup')}
+                disabled={showDone()}
+                onClick={handleNewGroup}
+                leadingIcon={<Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              />
+            </div>
           </div>
-          <Show when={canAddProject()}>
-            <AddProjectPopover
-              open={addProjectOpen()}
-              anchorEl={() => addProjectAnchorEl}
-              workspaceSession={props.workspaceSession}
-              pickDirectory={props.pickDirectory}
-              activeProjectId={activeProjectId()}
-              hasCreateProjectThread={Boolean(props.onCreateProjectThread)}
-              creatingProjectThread={props.creatingProjectThread}
-              onCreateWorktree={(projectId) => void createProjectThread(projectId, true)}
-              onBusyChange={setAddingProject}
-              onClose={() => setAddProjectOpen(false)}
-            />
-          </Show>
-          <div class="flex-1 min-w-0">
-            <Button
-              variant="secondary"
-              size="sm"
-              radius="row"
-              fullWidth
-              ariaLabel={t('chat.threads.newGroup')}
-              dataTooltip={t('chat.threads.newGroup')}
-              disabled={showArchived()}
-              onClick={handleNewGroup}
-              leadingIcon={<Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-            />
-          </div>
+          <Button
+            variant="secondary"
+            radius="row"
+            fullWidth
+            onClick={handleNewThread}
+            leadingIcon={<SquarePen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+          >
+            {t('chat.threads.new')}
+          </Button>
         </div>
-        <Button
-          variant="secondary"
-          radius="row"
-          fullWidth
-          onClick={handleNewThread}
-          leadingIcon={<SquarePen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-        >
-          {t('chat.threads.new')}
-        </Button>
-      </div>
+      </Show>
 
       <div class="ura-scrollbar-frame ura-sidebar-scroll flex-1 min-h-0 flex flex-col">
         <div
@@ -705,18 +761,20 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             when={props.session.searchQuery().trim().length > 0}
             fallback={
               <div class="flex flex-col gap-1">
-                <div class="ura-sidebar-view shrink-0">
-                  <SegmentedControl
-                    ariaLabel={t('chat.threads.viewLabel')}
-                    compact
-                    value={view()}
-                    onChange={switchView}
-                    options={[
-                      { value: 'active', label: t('chat.threads.viewActive') },
-                      { value: 'archive', label: t('chat.threads.viewArchive') },
-                    ]}
-                  />
-                </div>
+                <Show when={!archiveMode()}>
+                  <div class="ura-sidebar-view shrink-0">
+                    <SegmentedControl
+                      ariaLabel={t('chat.threads.viewLabel')}
+                      compact
+                      value={view()}
+                      onChange={setView}
+                      options={[
+                        { value: 'active', label: t('chat.threads.viewActive') },
+                        { value: 'done', label: t('chat.threads.done') },
+                      ]}
+                    />
+                  </div>
+                </Show>
                 <Show when={showActive() && showPinned() && pinnedThreads().length > 0}>
                   <div class="ura-sidebar-group">
                     <button
@@ -802,9 +860,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                   </For>
                 </div>
 
-                <Show when={showArchived() && archivedThreads().length === 0}>
+                <Show when={!showActive() && viewThreads().length === 0}>
                   <p class="m-0 px-2 py-1.5 text-caption text-fg-muted">
-                    {t('chat.threads.archiveEmpty')}
+                    {archiveMode() ? t('chat.threads.archiveEmpty') : t('chat.threads.doneEmpty')}
                   </p>
                 </Show>
               </div>
@@ -838,7 +896,12 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         <FloatingScrollbar viewport={() => listEl} />
       </div>
 
-      <SidebarEnvSwitcher envKind={props.envKind} onToggleEnv={props.onToggleEnv} />
+      <SidebarFooter
+        envKind={props.envKind}
+        onToggleEnv={props.onToggleEnv}
+        onToggleArchive={props.onToggleArchive}
+        archiveOpen={archiveMode()}
+      />
     </aside>
   );
 }

@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
 import { ChevronRight, Ellipsis, Folders, Pencil, Trash2 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
-import { GlassPopover } from '../../../primitives/overlay';
+import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from '../../../primitives/overlay';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface SidebarGroupBlockProps {
@@ -137,44 +137,33 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
             </button>
           </div>
         </div>
-        <GlassPopover
+        <ContextMenu
           open={props.menuOpen}
           onClose={() => props.onCloseMenu()}
-          role="menu"
           ariaLabel={t('chat.threads.groupMore', { group: props.name })}
-          placement="down"
-          align="end"
-          shadow
           anchorEl={() => menuAnchorEl}
-          class="ura-thread-menu p-1 flex flex-col gap-1"
         >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={(ev) => {
-              ev.stopPropagation();
+          <ContextMenuItem
+            icon={<Pencil class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            onSelect={() => {
               props.onCloseMenu();
               props.onStartRename();
             }}
-            class="ura-thread-menu-item"
           >
-            <Pencil class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('chat.threads.groupRename')}</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={(ev) => {
-              ev.stopPropagation();
+            {t('chat.threads.groupRename')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            danger
+            icon={<Trash2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            onSelect={() => {
               props.onCloseMenu();
               props.onDelete();
             }}
-            class="ura-thread-menu-item is-danger"
           >
-            <Trash2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('chat.threads.groupDelete')}</span>
-          </button>
-        </GlassPopover>
+            {t('chat.threads.groupDelete')}
+          </ContextMenuItem>
+        </ContextMenu>
       </div>
       <Collapse id={bodyId} open={props.open}>
         <div class="ura-sidebar-group-body">

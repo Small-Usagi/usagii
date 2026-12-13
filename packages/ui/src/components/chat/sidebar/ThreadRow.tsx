@@ -12,13 +12,18 @@ import {
   FolderOpen,
   GitBranch,
   GitWorktree,
+  Paperclip,
   Pencil,
   Pin,
   Trash2,
 } from '../../../primitives/icon';
-import { GlassPopover } from '../../../primitives/overlay';
+import {
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+} from '../../../primitives/overlay';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
-import { SidebarSubmenu } from './SidebarSubmenu';
 
 function formatShortRelativeTime(ts: number): string {
   if (!Number.isFinite(ts) || ts <= 0) return '';
@@ -54,8 +59,10 @@ export interface ThreadRowProps {
   readonly onCloseMenu: () => void;
   readonly onPinToggle: () => void;
   readonly onArchiveToggle: () => void;
-  /** Marked as done in this sidebar (a check before the name). */
+  /** Marked as done in this sidebar (listed under Done). */
   readonly done?: boolean;
+  /** Shows "Attach session as context" first in the menu when given (another session is open). */
+  readonly onAttach?: () => void;
   /** Shows "Mark as done" / "Mark as not done" in the menu when given. */
   readonly onDoneToggle?: () => void;
   /** Shows the destructive "Delete session" item, last in the menu, when given. */
@@ -81,8 +88,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
   const t = usePrimitiveTranslate();
   let menuAnchorEl: HTMLButtonElement | undefined;
   const closeMenu = (): void => props.onCloseMenu();
-  const menuItem = (run: () => void) => (ev: MouseEvent) => {
-    ev.stopPropagation();
+  const menuItem = (run: () => void) => () => {
     closeMenu();
     run();
   };
@@ -127,16 +133,6 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                   'text-fg-secondary': !props.selected,
                 })}
               >
-                <Show when={props.done}>
-                  <span
-                    role="img"
-                    aria-label={t('chat.threads.done')}
-                    title={t('chat.threads.done')}
-                    class="ura-thread-done-mark"
-                  >
-                    <CircleCheck class="stroke-icon w-3 h-3" aria-hidden="true" />
-                  </span>
-                </Show>
                 <span class="truncate">{props.title}</span>
               </span>
               <Show when={props.branch}>
@@ -242,118 +238,100 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
             <Ellipsis class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           </button>
         </span>
-        <GlassPopover
+        <ContextMenu
           open={props.menuOpen}
           onClose={() => closeMenu()}
-          role="menu"
           ariaLabel={t('chat.threads.more')}
-          placement="down"
-          align="end"
-          shadow
           anchorEl={() => menuAnchorEl}
-          class="ura-thread-menu p-1 flex flex-col gap-1"
         >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={menuItem(() => props.onPinToggle())}
-            class="ura-thread-menu-item"
-          >
-            <Pin class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{props.item.pinned ? t('chat.threads.unpin') : t('chat.threads.pin')}</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={menuItem(() => props.onStartRename())}
-            class="ura-thread-menu-item"
-          >
-            <Pencil class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('chat.threads.renameLocal')}</span>
-          </button>
-          <Show when={props.onDoneToggle}>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={menuItem(() => props.onDoneToggle?.())}
-              class="ura-thread-menu-item"
+          <Show when={props.onAttach}>
+            <ContextMenuItem
+              icon={<Paperclip class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={menuItem(() => props.onAttach?.())}
             >
-              <CircleCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{props.done ? t('chat.threads.markNotDone') : t('chat.threads.markDone')}</span>
-            </button>
+              {t('chat.threads.attachAsContext')}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+          </Show>
+          <ContextMenuItem
+            icon={<Pin class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            onSelect={menuItem(() => props.onPinToggle())}
+          >
+            {props.item.pinned ? t('chat.threads.unpin') : t('chat.threads.pin')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            icon={<Pencil class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            onSelect={menuItem(() => props.onStartRename())}
+          >
+            {t('chat.threads.renameLocal')}
+          </ContextMenuItem>
+          <Show when={props.onDoneToggle}>
+            <ContextMenuItem
+              icon={<CircleCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={menuItem(() => props.onDoneToggle?.())}
+            >
+              {props.done ? t('chat.threads.markNotDone') : t('chat.threads.markDone')}
+            </ContextMenuItem>
           </Show>
           <Show when={(props.moveTargets?.length ?? 0) > 0}>
-            <hr class="ura-thread-menu-sep" />
-            <SidebarSubmenu
+            <ContextMenuSeparator />
+            <ContextMenuSub
               menuOpen={props.menuOpen}
               label={t('chat.threads.moveTo')}
               icon={<Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
             >
               <For each={props.moveTargets}>
                 {(target) => (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={menuItem(() => props.onMove?.(target.projectId))}
-                    class="ura-thread-menu-item"
-                  >
-                    <Show
-                      when={target.projectId !== null}
-                      fallback={
+                  <ContextMenuItem
+                    icon={
+                      target.projectId !== null ? (
+                        <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                      ) : (
                         <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                      }
-                    >
-                      <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                    </Show>
-                    <span class="truncate">{target.label}</span>
-                  </button>
+                      )
+                    }
+                    onSelect={menuItem(() => props.onMove?.(target.projectId))}
+                  >
+                    {target.label}
+                  </ContextMenuItem>
                 )}
               </For>
-            </SidebarSubmenu>
+            </ContextMenuSub>
           </Show>
-          <hr class="ura-thread-menu-sep" />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={menuItem(() => {
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            icon={<Copy class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            onSelect={menuItem(() => {
               if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
                 void navigator.clipboard.writeText(props.item.threadId).catch(() => undefined);
               }
             })}
-            class="ura-thread-menu-item"
           >
-            <Copy class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('chat.threads.copyId')}</span>
-          </button>
-          <hr class="ura-thread-menu-sep" />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={menuItem(() => props.onArchiveToggle())}
-            class="ura-thread-menu-item"
+            {t('chat.threads.copyId')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            icon={
+              props.item.archived ? (
+                <ArchiveRestore class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+              )
+            }
+            onSelect={menuItem(() => props.onArchiveToggle())}
           >
-            <Show
-              when={props.item.archived}
-              fallback={<Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-            >
-              <ArchiveRestore class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            </Show>
-            <span>
-              {props.item.archived ? t('chat.threads.unarchive') : t('chat.threads.archive')}
-            </span>
-          </button>
+            {props.item.archived ? t('chat.threads.unarchive') : t('chat.threads.archive')}
+          </ContextMenuItem>
           <Show when={props.onDelete}>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={menuItem(() => props.onDelete?.())}
-              class="ura-thread-menu-item is-danger"
+            <ContextMenuItem
+              danger
+              icon={<Trash2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={menuItem(() => props.onDelete?.())}
             >
-              <Trash2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t('chat.threads.deleteSession')}</span>
-            </button>
+              {t('chat.threads.deleteSession')}
+            </ContextMenuItem>
           </Show>
-        </GlassPopover>
+        </ContextMenu>
       </div>
     </li>
   );

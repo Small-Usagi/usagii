@@ -8,6 +8,7 @@ import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession } from '../src/lib/chat-session';
+import { createOrderedDraft, type OrderedDraftState } from '../src/lib/ordered-draft';
 import { createSyncedSignal } from '../src/lib/sync-signal';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
 
@@ -72,10 +73,23 @@ interface SidebarOptions {
   readonly filters?: string[];
   readonly noWorkspace?: boolean;
   readonly archived?: readonly string[];
+  readonly mode?: 'sessions' | 'archive';
+  readonly onToggleArchive?: () => void;
+  readonly active?: string;
+  readonly drafts?: unknown[];
 }
 
 function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
   const { session, workspace } = makeSessions(options.archived);
+  if (options.active) void session.selectThread(options.active);
+  if (options.drafts) {
+    const drafts = options.drafts;
+    (session as unknown as { updateCurrentDraft: unknown }).updateCurrentDraft = (
+      updater: (prev: OrderedDraftState) => OrderedDraftState,
+    ) => {
+      drafts.push(updater(createOrderedDraft()));
+    };
+  }
   if (options.filters) {
     const filters = options.filters;
     (session as unknown as { setFilter: (f: string) => Promise<void> }).setFilter = async (f) => {
@@ -94,6 +108,8 @@ function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
         onCollapse={onCollapse}
         onDeleteThread={options.onDeleteThread}
         onRemoveProject={options.onRemoveProject}
+        mode={options.mode}
+        onToggleArchive={options.onToggleArchive}
       />
     </PrimitiveI18nProvider>
   ));
@@ -284,10 +300,12 @@ describe('ThreadSidebar redesign', () => {
     if (!more) throw new Error('no menu button');
     fireEvent.click(more);
     const menu = await waitFor(() => getByRole('menu', { name: 'More session actions' }));
+    // A context menu, not a plain popover: its own tighter surface.
+    expect(menu.classList.contains('ura-context-menu')).toBe(true);
     const items = [...menu.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent);
     expect(items).toEqual([
       'Pin session',
-      'Rename in this sidebar',
+      'Rename session',
       'Mark as done',
       'Move to',
       'Copy session ID',
@@ -319,21 +337,64 @@ describe('ThreadSidebar redesign', () => {
     expect(queryByRole('menuitem', { name: 'Delete session' })).toBeNull();
   });
 
-  test('Mark as done puts a check on the row and keeps it between visits', async () => {
+  test('Mark as done moves a session under Done, with no tick, and keeps it between visits', async () => {
     const { container, getByRole } = renderSidebar();
-    const row = rowOf(container, 'Loose session');
-    const more = row.querySelector<HTMLButtonElement>('.ura-thread-more-btn');
+    const more = rowOf(container, 'Loose session').querySelector<HTMLButtonElement>(
+      '.ura-thread-more-btn',
+    );
     if (!more) throw new Error('no menu button');
     fireEvent.click(more);
     fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Mark as done' })));
-    await waitFor(() => expect(rowOf(container, 'Loose session').dataset.done).toBe('true'));
-    expect(rowOf(container, 'Loose session').querySelector('[aria-label="Done"]')).not.toBeNull();
+    // It leaves the active list.
+    await waitFor(() =>
+      expect(
+        [...container.querySelectorAll('.ura-thread-row')].some((el) =>
+          el.textContent?.includes('Loose session'),
+        ),
+      ).toBe(false),
+    );
     expect(JSON.parse(window.localStorage.getItem('usagii.threadDone') ?? '{}')).toEqual({
       't-loose': '1',
     });
-    fireEvent.click(more);
+    // Done lists it, filed under Workspace, with no tick before its name.
+    fireEvent.click(getByRole('button', { name: 'Done' }));
+    const row = await waitFor(() => rowOf(container, 'Loose session'));
+    expect(row.querySelector('.ura-thread-row-title svg')).toBeNull();
+    expect(container.querySelector('[data-sb-loose]')?.contains(row)).toBe(true);
+    const doneMore = row.querySelector<HTMLButtonElement>('.ura-thread-more-btn');
+    if (!doneMore) throw new Error('no menu button');
+    fireEvent.click(doneMore);
     fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Mark as not done' })));
-    await waitFor(() => expect(rowOf(container, 'Loose session').dataset.done).toBeUndefined());
+    await waitFor(() => expect(container.textContent).toContain('No done sessions'));
+  });
+
+  test('Attach session as context shows for a session other than the open one', async () => {
+    const drafts: unknown[] = [];
+    const { container, getByRole, queryByRole } = renderSidebar(undefined, {
+      active: 't-main',
+      drafts,
+    });
+    const openMenu = async (title: string) => {
+      const more = rowOf(container, title).querySelector<HTMLButtonElement>('.ura-thread-more-btn');
+      if (!more) throw new Error('no menu button');
+      fireEvent.click(more);
+      return waitFor(() => getByRole('menu', { name: 'More session actions' }));
+    };
+    // The open session's own menu has no attach item.
+    await openMenu('Main folder session');
+    expect(queryByRole('menuitem', { name: 'Attach session as context' })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(queryByRole('menu', { name: 'More session actions' })).toBeNull());
+
+    const menu = await openMenu('Loose session');
+    const first = menu.querySelector('[role="menuitem"]');
+    expect(first?.textContent).toBe('Attach session as context');
+    if (first) fireEvent.click(first);
+    expect(drafts).toHaveLength(1);
+    const parts = (drafts[0] as OrderedDraftState).parts;
+    expect(parts).toContainEqual(
+      expect.objectContaining({ kind: 'forge_ref', refId: 'session:t-loose', kindTag: 'session' }),
+    );
   });
 
   test('right-clicking a session, a project or a group opens its menu', async () => {
@@ -393,23 +454,23 @@ describe('ThreadSidebar redesign', () => {
     expect(removed).toEqual(['p-site']);
   });
 
-  test('the Active and Archive switch heads the scrolling list and swaps it', async () => {
+  test('the Active and Done switch heads the scrolling list and swaps it', async () => {
     const filters: string[] = [];
     const { container, getByRole } = renderSidebar(undefined, { filters });
     const view = container.querySelector('.ura-sidebar-view');
     expect(container.querySelector('.ura-sidebar-actions')?.contains(view)).toBe(false);
     expect(container.querySelector('.ura-scrollbar-viewport')?.contains(view)).toBe(true);
     expect(container.querySelector('[data-sb-project="p-app"]')).not.toBeNull();
-    fireEvent.click(getByRole('button', { name: 'Archive' }));
+    fireEvent.click(getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(container.querySelector('[data-sb-project="p-app"]')).toBeNull());
-    expect(filters).toEqual(['archived']);
-    expect(container.textContent).toContain('No archived sessions');
+    expect(container.textContent).toContain('No done sessions');
     expect((getByRole('button', { name: 'New group' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(getByRole('button', { name: 'Active' }));
     await waitFor(() =>
       expect(container.querySelector('[data-sb-project="p-app"]')).not.toBeNull(),
     );
-    expect(filters).toEqual(['archived', 'active']);
+    // Done is kept in this sidebar, so switching asks the session for nothing.
+    expect(filters).toEqual([]);
   });
 
   test('Workspace sits right under Pinned, above the projects', () => {
@@ -421,22 +482,65 @@ describe('ThreadSidebar redesign', () => {
     ).toBeTruthy();
   });
 
-  test('archived sessions stay filed by project, each with a restore button', async () => {
-    const { container, getByRole } = renderSidebar(undefined, { archived: ['t-main'] });
-    fireEvent.click(getByRole('button', { name: 'Archive' }));
+  test('the archived pane files archived sessions by project, under a back button', async () => {
+    const filters: string[] = [];
+    let toggles = 0;
+    const { container, getByRole, queryByRole, unmount } = renderSidebar(undefined, {
+      archived: ['t-main'],
+      mode: 'archive',
+      filters,
+      onToggleArchive: () => {
+        toggles += 1;
+      },
+    });
+    expect(filters).toEqual(['archived']);
     await waitFor(() => {
       const app = container.querySelector('[data-sb-project="p-app"]');
       expect(app?.textContent).toContain('Main folder session');
     });
-    // Projects and Workspace with nothing archived stay out of the way.
+    expect(getByRole('heading', { name: 'Archived sessions' })).toBeTruthy();
+    // Projects and Workspace with nothing archived stay out of the way, and so do the
+    // new-session buttons and the Active and Done switch.
     expect(container.querySelector('[data-sb-project="p-site"]')).toBeNull();
     expect(container.querySelector('[data-sb-loose]')).toBeNull();
-    // An archived project shows no new-session buttons.
-    expect(
-      container.querySelector('[data-sb-project="p-app"] [aria-label="New session in app"]'),
-    ).toBeNull();
+    expect(container.querySelector('.ura-sidebar-actions')).toBeNull();
+    expect(container.querySelector('.ura-sidebar-view')).toBeNull();
+    expect(queryByRole('button', { name: 'New session' })).toBeNull();
     const row = rowOf(container, 'Main folder session');
     expect(row.querySelector('button[aria-label="Restore session"]')).not.toBeNull();
+    fireEvent.click(getByRole('button', { name: 'Back to sessions' }));
+    expect(toggles).toBe(1);
+    // The archive button in the bottom row is lit here, and goes back too.
+    const archiveBtn = getByRole('button', { name: 'Archived sessions' });
+    expect(archiveBtn.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(archiveBtn);
+    expect(toggles).toBe(2);
+    unmount();
+    expect(filters).toEqual(['archived', 'active']);
+  });
+
+  test('the bottom row: the archive button, then an environment button with a menu', async () => {
+    let toggles = 0;
+    const { container, getByRole } = renderSidebar(undefined, {
+      onToggleArchive: () => {
+        toggles += 1;
+      },
+    });
+    const footer = container.querySelector<HTMLElement>('.ura-sidebar-footer');
+    const buttons = [...(footer?.querySelectorAll('button') ?? [])].map((el) =>
+      el.getAttribute('aria-label'),
+    );
+    expect(buttons).toEqual(['Archived sessions', 'Environment: Local']);
+    fireEvent.click(getByRole('button', { name: 'Archived sessions' }));
+    expect(toggles).toBe(1);
+    fireEvent.click(getByRole('button', { name: 'Environment: Local' }));
+    const menu = await waitFor(() => getByRole('menu', { name: 'Switch execution environment' }));
+    expect(menu.classList.contains('ura-context-menu')).toBe(true);
+    const local = getByRole('menuitemradio', { name: 'Local' });
+    const wsl = getByRole('menuitemradio', { name: 'WSL' });
+    expect(local.getAttribute('aria-checked')).toBe('true');
+    // Local and WSL have different icons.
+    expect(local.querySelector('svg')?.innerHTML).not.toBe(wsl.querySelector('svg')?.innerHTML);
   });
 
   test('a selected session name is not bold', () => {

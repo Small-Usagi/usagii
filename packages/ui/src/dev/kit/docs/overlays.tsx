@@ -2,6 +2,10 @@ import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
 import {
   Button,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
   ErrorBoundaryCard,
   GlassMenu,
   GlassPopover,
@@ -11,7 +15,77 @@ import {
   Tooltip,
   toast,
 } from '../../../primitives';
+import { Archive, Folder, Paperclip, Pencil, Pin, Trash2 } from '../../../primitives/icon';
 import type { ComponentDocEntry } from '../types';
+
+function ContextMenuDemo(): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  const [pinned, setPinned] = createSignal(false);
+  let anchor: HTMLDivElement | undefined;
+  const pick = (what: string) => () => {
+    setOpen(false);
+    toast.info(what);
+  };
+  const icon = (Glyph: typeof Pin): JSX.Element => (
+    <Glyph class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+  );
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: right-click is a pointer shortcut to the button beside it, which keyboard users reach directly
+    <div
+      ref={anchor}
+      onContextMenu={(ev) => {
+        ev.preventDefault();
+        setOpen(true);
+      }}
+      class="flex flex-col items-start gap-2"
+    >
+      <Button variant="secondary" size="sm" onClick={() => setOpen((prev) => !prev)}>
+        Open the menu
+      </Button>
+      <span class="text-caption text-fg-muted">Right-clicking here opens it too.</span>
+      <ContextMenu
+        open={open()}
+        onClose={() => setOpen(false)}
+        ariaLabel="Session actions"
+        align="start"
+        anchorEl={() => anchor}
+      >
+        <ContextMenuItem icon={icon(Paperclip)} onSelect={pick('Attached as context')}>
+          Attach session as context
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          icon={icon(Pin)}
+          onSelect={() => {
+            setPinned((prev) => !prev);
+            setOpen(false);
+          }}
+        >
+          {pinned() ? 'Unpin' : 'Pin'}
+        </ContextMenuItem>
+        <ContextMenuItem icon={icon(Pencil)} onSelect={pick('Rename')}>
+          Rename session
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuSub menuOpen={open()} label="Move to" icon={icon(Folder)}>
+          <ContextMenuItem icon={icon(Folder)} onSelect={pick('Moved to usagii')}>
+            usagii
+          </ContextMenuItem>
+          <ContextMenuItem icon={icon(Folder)} onSelect={pick('Moved to website')}>
+            website
+          </ContextMenuItem>
+        </ContextMenuSub>
+        <ContextMenuSeparator />
+        <ContextMenuItem icon={icon(Archive)} onSelect={pick('Archived')}>
+          Archive session
+        </ContextMenuItem>
+        <ContextMenuItem danger icon={icon(Trash2)} onSelect={pick('Deleted')}>
+          Delete session
+        </ContextMenuItem>
+      </ContextMenu>
+    </div>
+  );
+}
 
 export const overlayDocs: readonly ComponentDocEntry[] = [
   {
@@ -84,6 +158,57 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
         </div>
       );
     },
+  },
+  {
+    id: 'context-menu',
+    name: 'ContextMenu',
+    section: 'overlays',
+    status: 'canonical',
+    summary:
+      "A menu of actions on one thing, such as a session, a project or a group, opened from a ••• button or a right-click. It is tighter than a popover: the model picker's 3px inset, 1px between rows, rows with corners that follow the menu's own, and a little more width so labels stay on one line. ContextMenuSub opens a nested menu beside its row on hover, click or the right arrow key. Popovers that hold settings, forms or pickers stay GlassPopovers.",
+    importStatement:
+      "import { ContextMenu, ContextMenuItem, ContextMenuSeparator, ContextMenuSub } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/overlay/ContextMenu.tsx',
+    props: [
+      { name: 'open', type: 'boolean', description: 'Whether the menu shows.' },
+      {
+        name: 'onClose',
+        type: '() => void',
+        description: 'Escape, or a click outside the menu and its anchor.',
+      },
+      { name: 'ariaLabel', type: 'string', description: 'What the menu acts on.' },
+      {
+        name: 'anchorEl',
+        type: '() => HTMLElement | undefined',
+        description: 'The ••• button or row the menu opens from.',
+      },
+      {
+        name: 'placement / align',
+        type: "'down' | 'up' | 'left' | 'right' / 'start' | 'end'",
+        defaultValue: "'down' / 'end'",
+        description: 'Where it opens next to the anchor.',
+      },
+      {
+        name: 'ContextMenuItem',
+        type: '{ icon?, onSelect, danger?, disabled?, checked?, children }',
+        description:
+          'One row. danger makes it red, for actions that remove something; checked makes it a radio row with a check.',
+      },
+      {
+        name: 'ContextMenuSub',
+        type: '{ menuOpen, label, icon?, children }',
+        description: 'A row that opens a nested menu beside it; it closes with the outer menu.',
+      },
+    ],
+    guidelines: {
+      doUse: [
+        'Use it for ••• menus and right-click menus on a row.',
+        'Put the action that removes something last, with danger, after a separator.',
+      ],
+      avoid: ['Do not put inputs, toggles or pickers in it: use a GlassPopover for those.'],
+    },
+    playground: () => <ContextMenuDemo />,
+    keywords: ['context menu', 'right-click', 'menu', 'actions', 'submenu', 'more'],
   },
   {
     id: 'glass-menu',

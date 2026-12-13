@@ -53,7 +53,7 @@ describe('Design System & Primitive Enforcement', () => {
     expect(src).not.toContain('ura-chat-retry-pill');
   });
 
-  test('ThreadSidebar keeps a calm top header with only the collapse button, actions under search, and GlassPopover filter/sort', () => {
+  test('ThreadSidebar keeps a calm top header with only the collapse (and archived back) button, actions under search, and GlassPopover filter/sort', () => {
     const src = readRepoFile('packages/ui/src/components/chat/ThreadSidebar.tsx');
     const headerStart = src.indexOf('class="ura-sidebar-header');
     const searchStart = src.indexOf('class="ura-sidebar-search', headerStart);
@@ -61,11 +61,13 @@ describe('Design System & Primitive Enforcement', () => {
     const listStart = src.indexOf('overflow-y-auto', actionsStart);
     expect(headerStart).toBeGreaterThan(-1);
     expect(searchStart).toBeGreaterThan(headerStart);
-    // The titlebar row stays clear for the sidebar toggle; only the collapse button sits at its right.
+    // The titlebar row stays clear for the sidebar toggle; only the collapse button sits at its
+    // right, and the archived pane adds a back button before its title.
     const headerBlock = src.slice(headerStart, searchStart);
     expect((headerBlock.match(/<button\b|<Button\b/g) ?? []).length).toBe(0);
-    expect((headerBlock.match(/<ChromeIconButton\b/g) ?? []).length).toBe(1);
+    expect((headerBlock.match(/<ChromeIconButton\b/g) ?? []).length).toBe(2);
     expect(headerBlock).toContain('chat.threads.collapsePane');
+    expect(headerBlock).toContain('chat.threads.archivedBack');
     // New project + New group, then New session: three buttons, under the search box.
     expect(actionsStart).toBeGreaterThan(searchStart);
     const actionsBlock = src

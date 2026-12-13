@@ -160,6 +160,7 @@ import {
 } from './primitives';
 import {
   Activity,
+  Archive2,
   Bot,
   Columns2,
   FolderOpen,
@@ -1063,6 +1064,28 @@ export function AppShell(props: AppShellProps): JSX.Element {
           envKind={envKind()}
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
           onCollapse={() => layout.setLeftOpen(false)}
+          onToggleArchive={() => openDrawer('archive')}
+        />
+      ),
+    },
+    {
+      id: 'archive',
+      label: i18n.t('chat.threads.archivedPane'),
+      order: 1.5,
+      hideHeader: true,
+      hideFromRail: true,
+      icon: () => <Archive2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      component: () => (
+        <ThreadSidebar
+          mode="archive"
+          session={chatSession}
+          workspaceSession={workspaceSession}
+          parallelSession={parallelSession}
+          pickDirectory={props.pickDirectory}
+          envKind={envKind()}
+          onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
+          onCollapse={() => layout.setLeftOpen(false)}
+          onToggleArchive={() => openDrawer('threads')}
         />
       ),
     },
@@ -2604,7 +2627,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           <ActivityRail
             ariaLabel={i18n.t('shell.navLabel')}
             registry={shellDrawerRegistry}
-            activeDrawerId={drawerPanel()}
+            activeDrawerId={drawerPanel() === 'archive' ? 'threads' : drawerPanel()}
             drawerOpen={sidebarOpen()}
             onSelectDrawer={(id) => {
               const drawerMap: Partial<Record<string, DrawerPanel>> = {

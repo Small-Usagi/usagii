@@ -1,7 +1,14 @@
 import { createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from './sync-signal';
 
-export type LeftPanelId = 'threads' | 'explorer' | 'parallel' | 'git' | 'extensions' | 'automation';
+export type LeftPanelId =
+  | 'threads'
+  | 'archive'
+  | 'explorer'
+  | 'parallel'
+  | 'git'
+  | 'extensions'
+  | 'automation';
 export type SplitPanelId =
   | 'preview'
   | 'terminal'
@@ -31,6 +38,7 @@ export const DEFAULT_LAYOUT_STORAGE_KEY = 'usagii.layout.v1';
 
 const LEFT_PANEL_IDS: ReadonlySet<LeftPanelId> = new Set([
   'threads',
+  'archive',
   'explorer',
   'parallel',
   'git',
