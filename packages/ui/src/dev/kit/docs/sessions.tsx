@@ -1,0 +1,440 @@
+import type { JSX } from '@solidjs/web';
+import type { ProjectRecord, SearchHitItem, ThreadFilter, ThreadListItem } from '@usagii/shared';
+import { createSignal } from 'solid-js';
+import { ThreadSidebar } from '../../../components/chat/ThreadSidebar';
+import { type ChatSession, createChatSession } from '../../../lib/chat-session';
+import type { ComposerStoragePort } from '../../../lib/composer-preferences';
+import { createEngineIpc } from '../../../lib/engine-ipc';
+import type { WorkspaceSession } from '../../../lib/workspace-session';
+import { SegmentedControl, Switch } from '../../../primitives';
+import type { ComponentDocEntry } from '../types';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Sample projects for the kit. Their ids start with kit- so they never match a real project. */
+const KIT_PROJECTS: readonly ProjectRecord[] = [
+  {
+    projectId: 'kit-usagii',
+    name: 'usagii',
+    rootPath: 'C:/Users/you/projects/usagii',
+    envKind: 'windows',
+    distro: null,
+    defaultBranch: 'dev',
+    createdAt: 0,
+    updatedAt: 0,
+  },
+  {
+    projectId: 'kit-notes',
+    name: 'nihongo-notes',
+    rootPath: 'C:/Users/you/projects/nihongo-notes',
+    envKind: 'windows',
+    distro: null,
+    defaultBranch: 'main',
+    createdAt: 0,
+    updatedAt: 0,
+  },
+];
+
+interface KitThread extends ThreadListItem {
+  /** The sample project this chat belongs to, if any. */
+  readonly project?: string;
+  /** The worktree branch shown on the row, if any. */
+  readonly worktree?: string;
+}
+
+function sampleThreads(now: number): KitThread[] {
+  const base = { archived: false, pinned: false, activeTurnId: null } as const;
+  return [
+    {
+      ...base,
+      threadId: 'kit-composer',
+      title: 'Composer and model picker redesign',
+      updatedAt: now - 2 * MINUTE,
+      activeTurnId: 'kit-turn',
+      project: 'kit-usagii',
+      worktree: 'feat/composer-redesign',
+      diffStats: { additions: 1840, deletions: 612 },
+    },
+    {
+      ...base,
+      threadId: 'kit-explorer',
+      title: 'Folder tree file explorer',
+      updatedAt: now - 25 * MINUTE,
+      reviewStatus: 'needs_review',
+      project: 'kit-usagii',
+      diffStats: { additions: 420, deletions: 96 },
+    },
+    {
+      ...base,
+      threadId: 'kit-approval',
+      title: 'Add Experiential Labs to providers',
+      updatedAt: now - 3 * HOUR,
+      reviewStatus: 'needs_input',
+      project: 'kit-usagii',
+    },
+    {
+      ...base,
+      threadId: 'kit-kana',
+      title: 'Spaced repetition for kana cards',
+      updatedAt: now - 2 * DAY,
+      project: 'kit-notes',
+    },
+    {
+      ...base,
+      threadId: 'kit-pinned',
+      title: 'Release checklist',
+      pinned: true,
+      updatedAt: now - 5 * DAY,
+    },
+    {
+      ...base,
+      threadId: 'kit-loose',
+      title: 'Quick question about Solid effects',
+      updatedAt: now - 40 * MINUTE,
+    },
+    {
+      ...base,
+      threadId: 'kit-old',
+      title: 'Old CI timeout investigation',
+      archived: true,
+      updatedAt: now - 20 * DAY,
+      project: 'kit-usagii',
+    },
+  ];
+}
+
+/**
+ * The sidebar remembers which project and worktree each chat belongs to in local storage. The kit
+ * adds its own kit- chats to those maps, keeping every other entry, so the sample chats sit under
+ * their projects without touching real ones.
+ */
+function seedStoredMap(key: string, entries: Record<string, string>): void {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : {};
+    const current =
+      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    window.localStorage.setItem(key, JSON.stringify({ ...current, ...entries }));
+  } catch {
+    // Storage may be off; the chats then show under Chats instead of their projects.
+  }
+}
+
+function seedThreadMaps(threads: readonly KitThread[]): void {
+  const projects: Record<string, string> = {};
+  const worktrees: Record<string, string> = {};
+  for (const thread of threads) {
+    if (thread.project) projects[thread.threadId] = thread.project;
+    if (thread.worktree) worktrees[thread.threadId] = thread.worktree;
+  }
+  seedStoredMap('usagii.threadProjects', projects);
+  seedStoredMap('usagii.threadWorktrees', worktrees);
+}
+
+const strip = ({ project: _p, worktree: _w, ...item }: KitThread): ThreadListItem => item;
+
+/**
+ * A chat session for the sidebar, backed by the sample chats above. Selecting, pinning, archiving,
+ * new chats and search change the list in memory the way the engine's replies would. Every other
+ * request fails, as the kit has no engine.
+ */
+function createKitSessions(options: { readonly empty: () => boolean }): {
+  readonly session: ChatSession;
+  readonly workspace: WorkspaceSession;
+  readonly createProjectThread: (projectId: string) => Promise<{ threadId: string } | null>;
+} {
+  const initial = sampleThreads(Date.now());
+  seedThreadMaps(initial);
+  const [threads, setThreads] = createSignal<readonly ThreadListItem[]>(initial.map(strip));
+  const [activeId, setActiveId] = createSignal<string | null>('kit-composer');
+  const [filter, setFilterValue] = createSignal<ThreadFilter>('active');
+  const [query, setQuery] = createSignal('');
+  const [projects, setProjects] = createSignal<readonly ProjectRecord[]>(KIT_PROJECTS);
+  const [activeProject, setActiveProject] = createSignal<string | null>('kit-usagii');
+  let counter = 0;
+
+  let saved: string | null = null;
+  const composerStorage: ComposerStoragePort = {
+    load: () => saved,
+    save: (preferences) => {
+      saved = JSON.stringify(preferences);
+    },
+  };
+  const base = createChatSession(
+    createEngineIpc(async () => {
+      throw new Error('The component kit has no engine.');
+    }),
+    { composerStorage },
+  );
+
+  const visible = (): readonly ThreadListItem[] => {
+    if (options.empty()) return [];
+    const list = threads();
+    switch (filter()) {
+      case 'all':
+        return list;
+      case 'archived':
+        return list.filter((item) => item.archived);
+      case 'pinned':
+        return list.filter((item) => item.pinned && !item.archived);
+      default:
+        return list.filter((item) => !item.archived);
+    }
+  };
+  const update = (threadId: string, change: Partial<ThreadListItem>): void => {
+    setThreads((list) =>
+      list.map((item) => (item.threadId === threadId ? { ...item, ...change } : item)),
+    );
+  };
+  const addThread = (title: string): string => {
+    counter += 1;
+    const threadId = `kit-new-${counter}`;
+    setThreads((list) => [
+      {
+        threadId,
+        title,
+        archived: false,
+        pinned: false,
+        updatedAt: Date.now(),
+        activeTurnId: null,
+      },
+      ...list,
+    ]);
+    setActiveId(threadId);
+    return threadId;
+  };
+  const hits = (): readonly SearchHitItem[] => {
+    const q = query().trim().toLowerCase();
+    if (!q) return [];
+    return visible()
+      .filter((item) => item.title.toLowerCase().includes(q))
+      .slice(0, 8)
+      .map((item, index) => ({
+        sourceId: `kit-hit-${index}`,
+        threadId: item.threadId,
+        seq: String(index),
+        caret: 0,
+        title: item.title,
+        excerpt: `…a message in ${item.title} that mentions ${query().trim()}…`,
+      }));
+  };
+
+  const session: ChatSession = {
+    ...base,
+    threads: visible,
+    activeThreadId: activeId,
+    activeThread: () => null,
+    pendingApprovals: () => [],
+    filter,
+    setFilter: async (next) => {
+      setFilterValue(next);
+    },
+    searchQuery: query,
+    searchHits: hits,
+    search: async (next) => {
+      setQuery(next);
+    },
+    jumpToSearchHit: async (hit) => {
+      setActiveId(hit.threadId);
+      setQuery('');
+    },
+    selectThread: async (threadId) => {
+      setActiveId(threadId);
+    },
+    pinThread: async (threadId, pinned) => update(threadId, { pinned }),
+    archiveThread: async (threadId, archived) => update(threadId, { archived }),
+    createAndOpenThread: async (title) => addThread(title),
+  };
+
+  const workspace = {
+    projects,
+    activeProjectId: activeProject,
+    activeWorktreePath: () => null,
+    gitStatus: () => null,
+    errorCode: () => null,
+    selectProject: async (projectId: string) => {
+      setActiveProject(projectId);
+    },
+    importProject: async (rootPath: string) => {
+      const name = rootPath.split(/[\\/]/).filter(Boolean).pop() ?? rootPath;
+      counter += 1;
+      setProjects((list) => [
+        ...list,
+        { ...KIT_PROJECTS[0], projectId: `kit-added-${counter}`, name, rootPath } as ProjectRecord,
+      ]);
+      return true;
+    },
+    createProject: async (input: { rootPath: string; name?: string }) => {
+      const name = input.name ?? input.rootPath.split(/[\\/]/).filter(Boolean).pop() ?? 'project';
+      counter += 1;
+      setProjects((list) => [
+        ...list,
+        {
+          ...KIT_PROJECTS[0],
+          projectId: `kit-added-${counter}`,
+          name,
+          rootPath: input.rootPath,
+        } as ProjectRecord,
+      ]);
+      return true;
+    },
+  } as unknown as WorkspaceSession;
+
+  const createProjectThread = async (projectId: string): Promise<{ threadId: string } | null> => {
+    const threadId = addThread('New chat');
+    seedStoredMap('usagii.threadProjects', { [threadId]: projectId });
+    return { threadId };
+  };
+
+  return { session, workspace, createProjectThread };
+}
+
+/** A bordered box of the app's sidebar height, since the pane fills its parent. */
+const frame = (body: JSX.Element, height = 'h-[560px]'): JSX.Element => (
+  <div
+    class={`${height} w-fit flex rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden`}
+  >
+    {body}
+  </div>
+);
+
+function SessionsDemo(): JSX.Element {
+  const [env, setEnv] = createSignal<'local' | 'wsl'>('local');
+  const [empty, setEmpty] = createSignal(false);
+  const [withProjects, setWithProjects] = createSignal(true);
+  const kit = createKitSessions({ empty });
+  return (
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-4">
+        <SegmentedControl
+          ariaLabel="Environment"
+          compact
+          value={env()}
+          onChange={setEnv}
+          options={[
+            { value: 'local', label: 'Local' },
+            { value: 'wsl', label: 'WSL' },
+          ]}
+        />
+        <Switch label="Projects" checked={withProjects()} onChange={setWithProjects} />
+        <Switch label="No chats" checked={empty()} onChange={setEmpty} />
+      </div>
+      {frame(
+        <ThreadSidebar
+          session={kit.session}
+          workspaceSession={withProjects() ? kit.workspace : undefined}
+          onCreateProjectThread={withProjects() ? kit.createProjectThread : undefined}
+          envKind={env()}
+          onToggleEnv={() => setEnv((prev) => (prev === 'local' ? 'wsl' : 'local'))}
+        />,
+      )}
+    </div>
+  );
+}
+
+export const sessionsDocs: readonly ComponentDocEntry[] = [
+  {
+    id: 'thread-sidebar',
+    name: 'ThreadSidebar',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      "The sessions pane on the left of the chat. Pinned chats come first, then each project's chats, then chats with no project, and archived chats when the filter shows them. A row shows its status (running, needs input, ready for review), its worktree branch and its age, and its menu pins, renames or archives it. The search box finds messages across chats. The sample chats live in memory, so pinning, archiving, new chats and search all work here.",
+    importStatement: "import { ThreadSidebar } from '../components/chat/ThreadSidebar';",
+    sourcePath: 'packages/ui/src/components/chat/ThreadSidebar.tsx',
+    props: [
+      {
+        name: 'session',
+        type: 'ChatSession',
+        description:
+          'Supplies the chats, the selected chat, the filter and search, and the actions to select, pin, archive and start chats.',
+      },
+      {
+        name: 'workspaceSession',
+        type: 'WorkspaceSession',
+        description:
+          'Optional. Supplies the projects for the project groups and the Add project menu. Without it, all chats sit under one group.',
+      },
+      {
+        name: 'onCreateProjectThread',
+        type: '(projectId: string, worktree: boolean) => Promise<{ threadId: string; branch?: string } | null>',
+        description:
+          'Optional. Adds a New chat button to each project group, and a new worktree option to the Add project menu.',
+      },
+      {
+        name: 'creatingProjectThread',
+        type: 'boolean',
+        description: 'Disables the project New chat buttons while a chat is being made.',
+      },
+      {
+        name: 'pickDirectory',
+        type: 'DirectoryPickerFn',
+        description:
+          'Optional. Opens the system folder picker for Add project. Without it, the menu asks for a path instead.',
+      },
+      {
+        name: 'envKind',
+        type: "'local' | 'wsl'",
+        description: 'Which environment the switcher at the bottom shows.',
+      },
+      {
+        name: 'onToggleEnv',
+        type: '() => void',
+        description: 'Called when the environment switcher is pressed.',
+      },
+    ],
+    guidelines: {
+      doUse: [
+        'Give it a parent with a fixed height: the list scrolls inside and the switcher stays at the bottom.',
+        'Share one chat session with the timeline, so selecting a row opens that chat.',
+      ],
+      avoid: [
+        'Do not set its width: it uses the sidebar width token so it lines up with the drawer.',
+        'Do not filter the chat list before passing it in: the pane splits pinned, project and archived chats itself.',
+      ],
+    },
+    playground: () => <SessionsDemo />,
+    examples: [
+      {
+        title: 'Without projects',
+        description: 'With no workspace session, every chat sits under one Chats group.',
+        render: () => {
+          const kit = createKitSessions({ empty: () => false });
+          return frame(
+            <ThreadSidebar session={kit.session} envKind="local" onToggleEnv={() => undefined} />,
+            'h-[420px]',
+          );
+        },
+      },
+      {
+        title: 'No chats yet',
+        render: () => {
+          const kit = createKitSessions({ empty: () => true });
+          return frame(
+            <ThreadSidebar
+              session={kit.session}
+              workspaceSession={kit.workspace}
+              envKind="local"
+              onToggleEnv={() => undefined}
+            />,
+            'h-[320px]',
+          );
+        },
+      },
+    ],
+    keywords: [
+      'sessions',
+      'threads',
+      'chats',
+      'sidebar',
+      'projects',
+      'pinned',
+      'archived',
+      'search',
+    ],
+  },
+];
