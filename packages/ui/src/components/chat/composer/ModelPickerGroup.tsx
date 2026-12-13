@@ -116,7 +116,6 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                   onClick={() => props.onSelect(model)}
                   onKeyDown={props.onRowKey}
                 >
-                  <span class="ura-cmp-dot" data-on={selected(model)} aria-hidden="true" />
                   <span class="ura-cmp-model-name" title={model.displayName}>
                     {model.displayName}
                   </span>

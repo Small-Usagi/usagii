@@ -449,3 +449,18 @@ test('provider names carry the provider icon, and favorites keep the star', () =
   const beta = ui.getByRole('button', { name: /Beta/ });
   expect(beta.querySelector('.ura-cmp-provider-plug, .ura-cmp-provider-mark')).toBeTruthy();
 });
+
+test('the favorite star leads each row, empty stars only on hover, and no selection dot', () => {
+  const { ui } = picker({
+    models: [{ modelId: 'one', displayName: 'First', provider: 'Alpha' }],
+  });
+  expect(ui.container.querySelector('.ura-cmp-dot')).toBeNull();
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const star = css.slice(css.indexOf('.ura-cmp-star {'));
+  const rule = star.slice(0, star.indexOf('}'));
+  expect(rule).toContain('inset-inline-start');
+  expect(rule).not.toContain('inset-inline-end');
+  expect(rule).toContain('opacity: 0');
+  expect(css).toContain('.ura-cmp-model-row:hover .ura-cmp-star');
+  expect(css).toContain('.ura-cmp-star[aria-pressed="true"] {\n  opacity: 1;');
+});

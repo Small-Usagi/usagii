@@ -3426,25 +3426,18 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   width: 100%;
   height: var(--ura-cmp-row-min-h);
   min-height: var(--ura-cmp-row-min-h);
-  padding-inline-end: calc(var(--ura-space-8) + var(--ura-space-1));
   border-radius: var(--ura-cmp-row-radius);
+}
+
+/* The favorite star takes the row's leading slot: a favorite always shows its filled star, and the
+   empty star appears there only while the row is hovered or the star has keyboard focus. */
+.ura-cmp-model-row .ura-cmp-model {
+  padding-inline-start: calc(var(--ura-space-6) + 2px);
 }
 
 .ura-cmp-model-row:hover .ura-cmp-model:not([aria-selected="true"]) {
   background-color: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
-}
-
-.ura-cmp-dot {
-  flex-shrink: 0;
-  width: var(--ura-cmp-dot-size);
-  height: var(--ura-cmp-dot-size);
-  border-radius: var(--ura-radius-pill);
-  background-color: var(--ura-cmp-idle-dot);
-}
-
-.ura-cmp-dot[data-on="true"] {
-  background-color: var(--ura-cmp-live-dot);
 }
 
 .ura-cmp-model-name {
@@ -3475,15 +3468,15 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 
 .ura-cmp-star {
   position: absolute;
-  inset-inline-end: var(--ura-space-1);
+  inset-inline-start: 2px;
   inset-block: 0;
   margin-block: auto;
   z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--ura-space-6);
-  height: var(--ura-space-6);
+  width: var(--ura-space-5);
+  height: var(--ura-space-5);
   padding: 0;
   border: 0;
   border-radius: var(--ura-radius-pill);
@@ -3491,10 +3484,18 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   color: var(--ura-cmp-star-off);
   line-height: 1;
   cursor: pointer;
+  opacity: 0;
   transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
     color var(--ura-motion-fast) var(--ura-motion-ease),
     background-color var(--ura-motion-fast) var(--ura-motion-ease),
     transform var(--ura-press-duration) var(--ura-press-ease);
+}
+
+.ura-cmp-model-row:hover .ura-cmp-star,
+.ura-cmp-star:focus-visible,
+.ura-cmp-star[aria-pressed="true"] {
+  opacity: 1;
 }
 
 .ura-cmp-star:hover {
