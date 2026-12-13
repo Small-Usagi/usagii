@@ -16,9 +16,13 @@ export interface SidebarFooterProps {
 
 const envIcon = (kind: 'local' | 'wsl'): JSX.Element =>
   kind === 'wsl' ? (
-    <ComputerTerminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+    <ComputerTerminal
+      class="stroke-icon w-4 h-4 shrink-0"
+      opticalWeight="area"
+      aria-hidden="true"
+    />
   ) : (
-    <Laptop class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+    <Laptop class="stroke-icon w-4 h-4 shrink-0" opticalWeight="area" aria-hidden="true" />
   );
 
 /**
@@ -43,7 +47,13 @@ export function SidebarFooter(props: SidebarFooterProps): JSX.Element {
             title={t('chat.threads.archivedPane')}
             pressed={Boolean(props.archiveOpen)}
             onClick={() => onToggleArchive()()}
-            icon={() => <Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            icon={() => (
+              <Archive
+                class="stroke-icon w-4 h-4 shrink-0"
+                opticalWeight="area"
+                aria-hidden="true"
+              />
+            )}
           />
         )}
       </Show>
