@@ -455,7 +455,8 @@ describe('AppShell views', () => {
     } finally {
       window.localStorage.removeItem(settingsKey);
     }
-  }, 15_000);
+    // This test took about 13s on a CI runner, so a 15s limit failed on a slower one.
+  }, 30_000);
   // Slow under full-suite load (mounts the whole shell); explicit headroom over the 5s default.
 
   test('frameless title bar keeps its drag region and window controls', async () => {
