@@ -34,7 +34,8 @@ export interface ContextMenuProps {
  * - Rows are `<ContextMenuItem />`, groups are split by `<ContextMenuSeparator />` or headed by `<ContextMenuGroup />`,
  *   and `<ContextMenuSub />` opens a nested menu beside its row.
  * - Keyboard: ArrowUp/ArrowDown move between enabled rows (wrapping), Home/End jump to the ends, Enter and Space
- *   activate natively, ArrowRight opens a nested menu and focuses its first row, ArrowLeft closes it again.
+ *   activate natively. While focus is still on the trigger that opened the menu, ArrowDown/Home focus the first row
+ *   and ArrowUp/End the last, ArrowRight opens a nested menu and focuses its first row, ArrowLeft closes it again.
  * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<ProjectFolderBlock />`, `<SidebarGroupBlock />`, `<SidebarFooter />`, `<ThreadSidebar />` (sort and filter), `<AddProjectPopover />`
  */
 export function ContextMenu(props: ContextMenuProps): JSX.Element {
@@ -48,8 +49,15 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element {
       const onKeyDown = (ev: KeyboardEvent): void => {
         const menu = document.getElementById(menuId());
         const target = ev.target;
-        if (!menu || !(target instanceof Node) || !menu.contains(target)) return;
-        if (ev.key === 'ArrowLeft' && props.onNavigateBack) {
+        if (!menu || !(target instanceof Node)) return;
+        const inMenu = menu.contains(target);
+        // A menu opened from its trigger with Enter or Space leaves focus on the trigger: let the arrow keys move it
+        // into the menu. A nested menu's trigger is a row of its parent menu, which handles that key itself.
+        const anchor = props.anchorEl?.();
+        const onTrigger =
+          !inMenu && !!anchor && anchor.contains(target) && !anchor.closest('[role="menu"]');
+        if (!inMenu && !onTrigger) return;
+        if (ev.key === 'ArrowLeft' && inMenu && props.onNavigateBack) {
           ev.preventDefault();
           props.onNavigateBack();
           return;

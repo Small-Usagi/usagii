@@ -85,3 +85,33 @@ test('focus that moves on before the nested menu shows stays where the user put 
   await new Promise((resolve) => setTimeout(resolve, 100));
   expect(document.activeElement?.textContent).toBe('Delete');
 });
+
+test('arrow keys on the trigger move focus into a menu opened from the keyboard', () => {
+  let trigger: HTMLButtonElement | undefined;
+  render(() => (
+    <>
+      <button ref={trigger} type="button">
+        More
+      </button>
+      <ContextMenu
+        open
+        onClose={() => undefined}
+        ariaLabel="Session actions"
+        anchorEl={() => trigger}
+      >
+        <ContextMenuItem onSelect={() => undefined}>Rename</ContextMenuItem>
+        <ContextMenuItem onSelect={() => undefined}>Delete</ContextMenuItem>
+      </ContextMenu>
+    </>
+  ));
+  const button = trigger as HTMLButtonElement;
+  button.focus();
+  fireEvent.keyDown(button, { key: 'ArrowDown' });
+  expect(document.activeElement?.textContent).toBe('Rename');
+  button.focus();
+  fireEvent.keyDown(button, { key: 'ArrowUp' });
+  expect(document.activeElement?.textContent).toBe('Delete');
+  button.focus();
+  fireEvent.keyDown(button, { key: 'ArrowLeft' });
+  expect(document.activeElement).toBe(button);
+});
