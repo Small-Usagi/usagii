@@ -165,6 +165,9 @@ describe('check-ui-tokens release gate (CLI)', () => {
         '.rounded-floating [data-popover-surface="true"] {',
         '  border-radius: 8px;',
         '}',
+        '.rounded-floating[data-popover-surface="true"] .item {',
+        '  border-radius: 8px;',
+        '}',
       ].join('\n'),
     });
     const result = runGate(root);
@@ -172,6 +175,7 @@ describe('check-ui-tokens release gate (CLI)', () => {
     expect(result.stderr).toContain('index.css:1 [no-floating-radius-override]');
     expect(result.stderr).toContain('index.css:4 [no-floating-radius-override]');
     expect(result.stderr).not.toContain('index.css:7 [no-floating-radius-override]');
+    expect(result.stderr).not.toContain('index.css:10 [no-floating-radius-override]');
   });
 
   test('the real repository passes the gate', () => {

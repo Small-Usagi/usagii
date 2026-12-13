@@ -17555,6 +17555,7 @@ span.ura-thinking-detail {
 .ura-genui-segmented-scroll .ura-segmented-track {
   width: max-content;
   min-width: 100%;
+  max-width: none;
   grid-template-columns: repeat(var(--ura-seg-count, 1), 1fr);
 }
 

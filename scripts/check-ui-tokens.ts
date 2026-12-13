@@ -277,11 +277,19 @@ const CANONICAL_RADIUS_TOKENS: Readonly<Record<string, string>> = {
 const FORBIDDEN_RADIUS_VALUES = new Set(['20px', '22px', '24px']);
 const RADIUS_DECL_RE = /(--ura-radius-[a-z0-9-]+)\s*:\s*([^;]+);/g;
 const FLOATING_ROLE_ATTR = String.raw`\[(?:role|data-popover-surface|data-global-tooltip)="[^"]+"\]`;
-/** Same compound selector: no space, comma or combinator between the attribute and `.rounded-floating`, in either order. */
-const FLOATING_ROLE_BLOCK_RE = new RegExp(
-  String.raw`([^{}]*?(?:${FLOATING_ROLE_ATTR}[^\s,{>+~]*\.rounded-floating\b|\.rounded-floating\b[^\s,{>+~]*${FLOATING_ROLE_ATTR})[^{]*)\{([^}]*)\}`,
-  'g',
-);
+const FLOATING_ROLE_ATTR_RE = new RegExp(FLOATING_ROLE_ATTR);
+const CSS_RULE_RE = /([^{}]*)\{([^}]*)\}/g;
+
+/**
+ * True when a selector's target, its last compound (after the last space or combinator), carries both
+ * `.rounded-floating` and a floating role attribute, in either order. A descendant such as
+ * `.rounded-floating[data-popover-surface="true"] .item` targets `.item`, not the surface.
+ */
+function targetsFloatingRoleSurface(selector: string): boolean {
+  const compounds = selector.trim().split(/\s*[>+~]\s*|\s+/);
+  const target = compounds[compounds.length - 1] ?? '';
+  return /\.rounded-floating\b/.test(target) && FLOATING_ROLE_ATTR_RE.test(target);
+}
 
 export function checkRadiusTokensFile(filePath: string, content: string): TokenViolation[] {
   const violations: TokenViolation[] = [];
@@ -329,9 +337,10 @@ export function checkRadiusOverridesFile(filePath: string, content: string): Tok
   const violations: TokenViolation[] = [];
   const stripped = stripCommentsPreserveLines(content, true);
 
-  for (const match of stripped.matchAll(FLOATING_ROLE_BLOCK_RE)) {
+  for (const match of stripped.matchAll(CSS_RULE_RE)) {
     const body = match[2] ?? '';
-    if (/\bborder-radius\s*:/.test(body)) {
+    const selectors = (match[1] ?? '').split(',');
+    if (selectors.some(targetsFloatingRoleSurface) && /\bborder-radius\s*:/.test(body)) {
       violations.push({
         file: filePath,
         // The match may start with the blank lines before the selector; report the selector's own line.
