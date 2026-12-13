@@ -92,6 +92,7 @@ import {
   RotateClockwiseIcon,
   Search01Icon,
   Settings01Icon,
+  Settings05Icon,
   Shield01Icon,
   ShieldEnergyIcon,
   SidebarLeftIcon,
@@ -224,6 +225,7 @@ export const RotateCwSquare = makeIcon(RotateClockwiseIcon);
 export const Rows2 = makeIcon(LayoutTwoRowIcon);
 export const Search = makeIcon(Search01Icon);
 export const Settings = makeIcon(Settings01Icon);
+export const Settings05 = makeIcon(Settings05Icon);
 export const ShieldCheck = makeIcon(Shield01Icon);
 export const ShieldAlert = makeIcon(ShieldEnergyIcon);
 export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);

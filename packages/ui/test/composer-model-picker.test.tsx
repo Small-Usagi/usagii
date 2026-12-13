@@ -595,3 +595,39 @@ test('the footer leaves out settings buttons that have no handler', () => {
   const footer = ui.container.ownerDocument.querySelector<HTMLElement>('.ura-cmp-footer');
   expect(footer?.querySelectorAll('button').length).toBe(1);
 });
+
+test('resting on a row arrow opens its levels after a short delay, and passing over it opens nothing', async () => {
+  const { ui } = picker({
+    models: [{ modelId: 'one', displayName: 'First', provider: 'Alpha', efforts: ['low', 'high'] }],
+    onSelectEffort: () => {},
+  });
+  const doc = ui.container.ownerDocument;
+  const arrow = doc.querySelector<HTMLButtonElement>('.ura-cmp-levels-btn') as HTMLButtonElement;
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  // Passing over: in and out before the delay.
+  fireEvent.pointerEnter(arrow, { pointerType: 'mouse' });
+  await wait(40);
+  fireEvent.pointerLeave(arrow, { pointerType: 'mouse' });
+  await wait(300);
+  expect(arrow.getAttribute('aria-expanded')).toBe('false');
+  // Resting on it.
+  fireEvent.pointerEnter(arrow, { pointerType: 'mouse' });
+  await wait(40);
+  expect(arrow.getAttribute('aria-expanded')).toBe('false');
+  await wait(250);
+  expect(arrow.getAttribute('aria-expanded')).toBe('true');
+});
+
+test('the filter button and footer buttons carry the app tooltip, and stars use the theme colour', () => {
+  const { ui } = picker({ onOpenProviders: () => {}, onOpenHarnesses: () => {} });
+  const doc = ui.container.ownerDocument;
+  expect(doc.querySelector('.ura-cmp-filter-btn')?.getAttribute('data-tooltip')).toBe(
+    'Filter by provider',
+  );
+  for (const button of doc.querySelectorAll('.ura-cmp-footer-btn')) {
+    expect(button.getAttribute('data-tooltip')).toBe(button.getAttribute('aria-label'));
+  }
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  expect(css).toContain('.ura-cmp-favorite-icon {\n  color: var(--ura-accent-solid);');
+  expect(css).not.toContain('color: var(--ura-cmp-amber);\n}\n\n/* Starred');
+});

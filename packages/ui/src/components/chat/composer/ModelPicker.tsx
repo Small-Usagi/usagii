@@ -9,15 +9,7 @@ import {
   Show,
 } from 'solid-js';
 import { InlineAlert } from '../../../primitives/controls';
-import {
-  Check,
-  Filter,
-  Plus,
-  Search,
-  Settings,
-  SlidersHorizontal,
-  X,
-} from '../../../primitives/icon';
+import { Check, Filter, Plus, Search, Settings, Settings05, X } from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
 import { Button } from '../../primitives';
 import { FloatingScrollbar } from '../../primitives/FloatingScrollbar';
@@ -70,6 +62,8 @@ const SETTLE_MS = 900;
 
 /** How long the levels panel waits before closing, so the pointer can cross from arrow to panel. */
 const LEVELS_GRACE_MS = 220;
+/** How long the pointer rests on a row's arrow before its levels open, so passing over doesn't. */
+const LEVELS_HOVER_DELAY_MS = 180;
 /** Gap between the picker's edge and the levels panel. */
 const LEVELS_GAP_PX = 6;
 
@@ -146,6 +140,18 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     keepLevels();
     const current = levels();
     if (current && current.arrow === arrow && how === 'hover') return;
+    if (how !== 'hover') {
+      showLevels(model, arrow, how);
+      return;
+    }
+    // Leaving the arrow first (leaveLevels) clears this, so passing over it opens nothing.
+    levelsTimer = setTimeout(() => {
+      levelsTimer = undefined;
+      if (arrow.isConnected) showLevels(model, arrow, how);
+    }, LEVELS_HOVER_DELAY_MS);
+  }
+
+  function showLevels(model: PickerModel, arrow: HTMLButtonElement, how: LevelsTrigger) {
     const row = arrow.parentElement ?? arrow;
     const surface = arrow.closest('.ura-cmp-picker') ?? row;
     const surfaceRight = surface.getBoundingClientRect().right;
@@ -654,6 +660,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
             type="button"
             class="ura-cmp-filter-btn"
             aria-label={t('chat.composer.model.filterProviders')}
+            data-tooltip={t('chat.composer.model.filterProviders')}
             title={t('chat.composer.model.filterProviders')}
             aria-haspopup="listbox"
             aria-expanded={providersOpen() ? 'true' : 'false'}
@@ -814,7 +821,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
               props.onOpenProviders?.();
             }}
           >
-            <SlidersHorizontal class="ura-cmp-icon-sm" aria-hidden="true" />
+            <Settings05 class="ura-cmp-icon-sm" aria-hidden="true" />
           </button>
         </Show>
         <Show when={props.onOpenHarnesses}>
