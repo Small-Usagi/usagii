@@ -649,6 +649,7 @@ export const ZH_HANT_CATALOG = {
   'git.block.stage': '暫存區塊',
   'git.block.unstage': '取消暫存區塊',
   'git.file.revert': '還原檔案',
+  'git.file.confirmRevert': '要捨棄 {file} 的所有未暫存變更嗎？',
   'git.file.revertLabel': '還原 {file}',
   'git.file.askFix': '詢問並修正檔案',
   'git.file.askFixLabel': '詢問並修正 {file}',

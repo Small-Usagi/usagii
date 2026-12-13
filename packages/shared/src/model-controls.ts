@@ -148,7 +148,7 @@ const sessionConfigValueSchema = z.string().min(1).max(64);
  *   (`session/set_config_option`) instead of CLI flags (`claude-agent-acp`, `codex-acp`).
  * - `model`: the config option id that takes the model id; the id must pass `modelIdSchema`.
  * - `effort`: the config option id and the value sent per non-default level; unmapped levels set nothing.
- * - `readOnly`: the config option id and value that make the session read-only.
+ * - `readOnly`: the config option id and value that make the session read-only, and optional normalValue for resumed turns.
  * - `buildHarnessSessionConfig` is pure; entries come out in model, effort, read-only order, so a
  *   model switch never resets an effort sent after it.
  * @consumers `packages/shared/src/acp-manifest.ts`, `withTurnArgs` in `packages/engine/src/turns/durable-chat.ts`,
@@ -169,7 +169,11 @@ export const harnessSessionConfigSchema = z.strictObject({
     })
     .optional(),
   readOnly: z
-    .strictObject({ configId: sessionConfigIdSchema, value: sessionConfigValueSchema })
+    .strictObject({
+      configId: sessionConfigIdSchema,
+      value: sessionConfigValueSchema,
+      normalValue: sessionConfigValueSchema.optional(),
+    })
     .optional(),
 });
 export type HarnessSessionConfig = z.infer<typeof harnessSessionConfigSchema>;
@@ -198,8 +202,10 @@ export function buildHarnessSessionConfig(
     const value = sessionConfig.effort.values[input.effort];
     if (value) out.push({ configId: sessionConfig.effort.configId, value });
   }
-  if (input.readOnly && sessionConfig.readOnly) {
-    out.push({ configId: sessionConfig.readOnly.configId, value: sessionConfig.readOnly.value });
+  if (sessionConfig.readOnly) {
+    const { configId, value, normalValue } = sessionConfig.readOnly;
+    const mode = input.readOnly ? value : normalValue;
+    if (mode) out.push({ configId, value: mode });
   }
   return out;
 }

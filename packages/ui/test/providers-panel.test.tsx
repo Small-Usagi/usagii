@@ -1184,6 +1184,35 @@ describe('S5.8 Add provider catalog', () => {
     session.dispose();
   });
 
+  test('a failed disable leaves the provider visible for retry', async () => {
+    globalThis.localStorage?.removeItem('usagii.providers.removed.v1');
+    const fake = createFakeProviderIpc();
+    await fake.ipc.setProviderEnabled('anthropic', true);
+    const session = createProviderSession(fake.ipc);
+    await session.load();
+    const view = renderPanel({ session, locale: 'en' });
+    openCard(view, 'Anthropic');
+    spyOn(fake.ipc, 'setProviderEnabled').mockRejectedValueOnce(new Error('save failed'));
+    const card = view.getByRole('article', { name: 'Anthropic' });
+    fireEvent.click(within(card).getByRole('button', { name: 'More actions' }));
+    fireEvent.click(view.getByRole('menuitem', { name: 'Remove from list' }));
+    await within(card).findByRole('alert');
+    expect(session.providers().find((p) => p.providerId === 'anthropic')?.enabled).toBe(true);
+    expect(view.getByRole('article', { name: 'Anthropic' })).toBeTruthy();
+    backToGrid(view);
+    openCard(view, 'Anthropic');
+    fireEvent.click(
+      within(view.getByRole('article', { name: 'Anthropic' })).getByRole('button', {
+        name: 'More actions',
+      }),
+    );
+    fireEvent.click(view.getByRole('menuitem', { name: 'Remove from list' }));
+    await view.findByRole('list', { name: 'Providers' });
+    expect(view.queryByText('Anthropic')).toBeNull();
+    globalThis.localStorage?.removeItem('usagii.providers.removed.v1');
+    session.dispose();
+  });
+
   test('Remove from list hides a built-in provider from the grid and re-opening it from Add provider restores it', async () => {
     globalThis.localStorage?.removeItem('usagii.providers.removed.v1');
     const session = createProviderSession(createFakeProviderIpc().ipc);
@@ -1199,8 +1228,14 @@ describe('S5.8 Add provider catalog', () => {
     fireEvent.click(within(anthropicEl).getByRole('button', { name: 'More actions' }));
     fireEvent.click(view.getByRole('menuitem', { name: 'Remove from list' }));
 
-    // Returned to grid and Anthropic is hidden
-    expect(view.getByRole('list', { name: 'Providers' })).toBeTruthy();
+    // Return only once the paired records have been disabled.
+    expect(await view.findByRole('list', { name: 'Providers' })).toBeTruthy();
+    expect(
+      session
+        .providers()
+        .filter((p) => ['anthropic', 'claude-subscription'].includes(p.providerId))
+        .every((p) => !p.enabled),
+    ).toBe(true);
     expect(view.queryByText('Anthropic')).toBeNull();
 
     // Re-add from Add provider Popular section; back steps to Add provider first, then Providers.

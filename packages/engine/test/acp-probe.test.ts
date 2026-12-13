@@ -140,8 +140,9 @@ describe('ACP CLI startup probe', () => {
   });
 
   test('adapters for a vendor-owned login need a confirmed vendor CLI login, not just a version', async () => {
+    const registry = new HarnessRegistry();
     const probe = (auth: 'authenticated' | 'auth_required' | 'unknown') =>
-      probeInstalledHarnesses(new HarnessRegistry(), {
+      probeInstalledHarnesses(registry, {
         todayIso: () => '2026-12-11',
         resolveBinary: (_candidate, id) =>
           id === 'claude-code'
@@ -157,6 +158,10 @@ describe('ACP CLI startup probe', () => {
       });
     for (const auth of ['unknown', 'auth_required'] as const) {
       const outcomes = await probe(auth);
+      expect(() => registry.resolveLaunchable('claude-code')).toThrow();
+      const endpoint = () => registry.resolveLaunchable('claude-code', undefined, 'anthropic');
+      if (auth === 'unknown') expect(endpoint().manifest.harnessId).toBe('claude-code');
+      else expect(endpoint).toThrow();
       for (const id of ['claude-code', 'codex']) {
         expect(outcomes.find((o) => o.harnessId === id)).toMatchObject({
           state: 'unavailable',

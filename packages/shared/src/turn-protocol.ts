@@ -501,6 +501,7 @@ export const harnessSummarySchema = z.strictObject({
   harnessId: itemId,
   displayName: utf8Bytes(1, 64),
   availability: z.enum(['available', 'unavailable']),
+  endpointOnly: z.literal(true).optional(),
   blocker: harnessBlockerCodeSchema.nullable(),
   verifiedVersion: z.string().min(1).max(64).nullable(),
   enforceableReadOnly: z.boolean(),

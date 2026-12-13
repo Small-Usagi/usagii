@@ -145,7 +145,8 @@ export interface GitWorkspaceProps {
   readonly session: WorkspaceSession;
   /** Which focused Git section to render (`'changes'` or `'history'`). Defaults to `'changes'`. */
   readonly section?: 'changes' | 'history';
-  readonly onAskDiffReference?: (reference: string) => void;
+  readonly onAskDiffReference?: (reference: string, commentId?: string) => void;
+  readonly confirmRevertFile?: (path: string) => Promise<boolean>;
   readonly onOpenFilePreview?: (relPath: string) => void;
   readonly onOpenHistory?: () => void;
   readonly onOpenChanges?: () => void;
@@ -234,6 +235,10 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
   const [commitLimit, setCommitLimit] = createSignal(INITIAL_COMMIT_BATCH);
   const [blameLimit, setBlameLimit] = createSignal(INITIAL_BLAME_BATCH);
 
+  const requestedScope = () => props.session.requestedDiffStaged?.() ?? props.session.diffStaged();
+  const changingScope = () => requestedScope() !== props.session.diffStaged();
+  let previousScope: readonly unknown[] | undefined;
+  const commentIds = new Map<string, string>();
   // Reset pagination, collapsed state & saved comments when switching repo, worktree, branch, or staged scope.
   createEffect(
     () => [
@@ -242,7 +247,10 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
       props.session.gitStatus()?.branch ?? null,
       props.session.diffStaged(),
     ],
-    () => {
+    (scope) => {
+      if (previousScope && scope.every((value, i) => value === previousScope?.[i])) return;
+      previousScope = scope;
+      commentIds.clear();
       setFileLimit(INITIAL_FILE_BATCH);
       setExpandedFiles({});
       setHunkLimits({});
@@ -431,7 +439,12 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
           toast.info(t('git.toast.committedCheckoutBeforePush'));
           return;
         }
-        const pushed = await props.session.syncGit('push', undefined, targetWorktree ?? undefined);
+        const pushed = await props.session.syncGit(
+          'push',
+          undefined,
+          targetWorktree ?? undefined,
+          targetBranch,
+        );
         toast.info(
           pushed
             ? t('git.toast.committedPushed', { branch: targetBranch })
@@ -442,7 +455,12 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
           toast.info(t('git.toast.committedCheckoutBeforeSync'));
           return;
         }
-        const pulled = await props.session.syncGit('pull', undefined, targetWorktree ?? undefined);
+        const pulled = await props.session.syncGit(
+          'pull',
+          undefined,
+          targetWorktree ?? undefined,
+          targetBranch,
+        );
         if (!pulled) {
           toast.info(t('git.toast.committedPullFailed', { branch: targetBranch }));
           return;
@@ -451,7 +469,12 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
           toast.info(t('git.toast.pulledCheckoutBeforePush'));
           return;
         }
-        const pushed = await props.session.syncGit('push', undefined, targetWorktree ?? undefined);
+        const pushed = await props.session.syncGit(
+          'push',
+          undefined,
+          targetWorktree ?? undefined,
+          targetBranch,
+        );
         toast.info(
           pushed
             ? t('git.toast.committedSynced', { branch: targetBranch })
@@ -485,7 +508,9 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
     if (!target || !body) return;
     setLineComments((prev) => ({ ...prev, [target.key]: body }));
     const sideLabel = target.key.includes('::old::') ? 'old ' : '';
-    props.onAskDiffReference?.(`${target.filePath}:${sideLabel}L${target.lineNum} — ${body}`);
+    const id = commentIds.get(target.key) ?? crypto.randomUUID();
+    commentIds.set(target.key, id);
+    props.onAskDiffReference?.(`${target.filePath}:${sideLabel}L${target.lineNum} — ${body}`, id);
     setActiveComment(null);
     setCommentDraft('');
     toast.info(
@@ -498,6 +523,9 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
   const deleteLineComment = (): void => {
     const target = activeComment();
     if (!target) return;
+    const id = commentIds.get(target.key);
+    if (id) props.onAskDiffReference?.('', id);
+    commentIds.delete(target.key);
     setLineComments((prev) => {
       const next = { ...prev };
       delete next[target.key];
@@ -575,6 +603,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
           <div class="flex items-center gap-1 shrink-0">
             <Show when={!props.session.diffStaged()}>
               <IconButton
+                disabled={changingScope()}
                 ariaLabel={t('git.block.revert')}
                 title={t('git.block.revert')}
                 size="xs"
@@ -601,6 +630,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
             </Show>
             <Show when={showStageBlock}>
               <IconButton
+                disabled={changingScope()}
                 ariaLabel={t(props.session.diffStaged() ? 'git.block.unstage' : 'git.block.stage')}
                 title={t(props.session.diffStaged() ? 'git.block.unstage' : 'git.block.stage')}
                 size="xs"
@@ -825,7 +855,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                   <SegmentedControl<'unstaged' | 'staged'>
                     ariaLabel={t('git.tabs.changes')}
                     compact
-                    value={props.session.diffStaged() ? 'staged' : 'unstaged'}
+                    value={requestedScope() ? 'staged' : 'unstaged'}
                     options={[
                       {
                         value: 'unstaged',
@@ -891,6 +921,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                         type="button"
                         role="menuitem"
                         class="ura-git-menu-row"
+                        disabled={changingScope()}
                         onClick={() => {
                           setOverflowOpen(false);
                           void props.session.applyHunk(
@@ -1604,6 +1635,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                                 <div class="ura-git-diff-head-actions">
                                   <Show when={!props.session.diffStaged()}>
                                     <IconButton
+                                      disabled={changingScope()}
                                       ariaLabel={t('git.file.revertLabel', { file: parts.base })}
                                       title={t('git.file.revert')}
                                       size="xs"
@@ -1616,7 +1648,21 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                                       }
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        void props.session.applyHunk('revert_file', file.newPath);
+                                        const summary = props.session.diffFiles();
+                                        void props
+                                          .confirmRevertFile?.(file.newPath)
+                                          .then((confirmed) => {
+                                            if (
+                                              confirmed &&
+                                              summary === props.session.diffFiles() &&
+                                              !changingScope()
+                                            ) {
+                                              void props.session.applyHunk(
+                                                'revert_file',
+                                                file.newPath,
+                                              );
+                                            }
+                                          });
                                       }}
                                     />
                                   </Show>
@@ -1663,6 +1709,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                                     )}
                                   </Show>
                                   <IconButton
+                                    disabled={changingScope()}
                                     ariaLabel={stageFileLabel()}
                                     title={stageFileLabel()}
                                     size="xs"
@@ -1685,6 +1732,13 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                                       void props.session.applyHunk(
                                         props.session.diffStaged() ? 'unstage_file' : 'stage_file',
                                         file.newPath,
+                                        undefined,
+                                        undefined,
+                                        props.session.diffStaged() &&
+                                          file.status === 'renamed' &&
+                                          file.oldPath !== file.newPath
+                                          ? file.oldPath
+                                          : undefined,
                                       );
                                     }}
                                   />

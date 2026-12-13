@@ -676,6 +676,7 @@ export const JA_CATALOG = {
   'git.block.stage': 'ブロックをステージ',
   'git.block.unstage': 'ブロックのステージを解除',
   'git.file.revert': 'ファイルを元に戻す',
+  'git.file.confirmRevert': '{file} のステージされていない変更をすべて破棄しますか？',
   'git.file.revertLabel': '{file} を元に戻す',
   'git.file.askFix': 'ファイルについて質問・修正',
   'git.file.askFixLabel': '{file} について質問・修正',

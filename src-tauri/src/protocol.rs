@@ -1175,6 +1175,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     "repoPath",
                     "mode",
                     "filePath",
+                    "oldFilePath",
                     "hunkPatch",
                     "expectedIndexVersion",
                     "distro",
@@ -1204,6 +1205,9 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     }
                 }
                 _ => return Err(durable_rejected()),
+            }
+            if !optional_relative_worktree_path(obj.get("oldFilePath")) {
+                return Err(durable_rejected());
             }
             if obj.contains_key("hunkPatch") && !bounded_text(obj.get("hunkPatch"), 0, 262_144) {
                 return Err(durable_rejected());
@@ -1251,8 +1255,21 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "git.sync" => {
-            require_only(obj, &["repoPath", "action", "branch", "distro"])?;
-            if !bounded_text(obj.get("repoPath"), 1, 1024) {
+            require_only(
+                obj,
+                &[
+                    "repoPath",
+                    "action",
+                    "branch",
+                    "distro",
+                    "expectedRepoPath",
+                    "expectedBranch",
+                ],
+            )?;
+            if !bounded_text(obj.get("repoPath"), 1, 1024)
+                || (obj.contains_key("expectedRepoPath")
+                    && !bounded_text(obj.get("expectedRepoPath"), 1, 1024))
+            {
                 return Err(durable_rejected());
             }
             match require_str(obj, "action")? {
@@ -1260,16 +1277,20 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                 | "stash_pop" => {}
                 _ => return Err(durable_rejected()),
             }
-            if let Some(branch_val) = obj.get("branch") {
+            for branch_val in [obj.get("branch"), obj.get("expectedBranch")]
+                .into_iter()
+                .flatten()
+            {
                 let Some(branch) = branch_val.as_str() else {
                     return Err(durable_rejected());
                 };
                 if !bounded_text(Some(branch_val), 1, 128)
                     || branch.starts_with('-')
                     || branch.contains("..")
-                    || branch
-                        .chars()
-                        .any(|c| c.is_whitespace() || matches!(c, '\0' | '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
+                    || branch.chars().any(|c| {
+                        c.is_whitespace()
+                            || matches!(c, '\0' | '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+                    })
                 {
                     return Err(durable_rejected());
                 }
@@ -2964,6 +2985,18 @@ mod tests {
     #[test]
     fn git_hunk_apply_bulk_modes_need_no_file_path() {
         let sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        accepts(
+            "git.hunk.apply",
+            &format!(
+                r#"{{"repoPath":"repo","mode":"unstage_file","filePath":"new","oldFilePath":"old","expectedIndexVersion":"{sha}"}}"#
+            ),
+        );
+        rejects(
+            "git.hunk.apply",
+            &format!(
+                r#"{{"repoPath":"repo","mode":"unstage_file","filePath":"new","oldFilePath":"../old","expectedIndexVersion":"{sha}"}}"#
+            ),
+        );
         for mode in ["stage_all", "unstage_all"] {
             accepts(
                 "git.hunk.apply",
@@ -3036,6 +3069,14 @@ mod tests {
         accepts(
             "git.sync",
             r#"{"repoPath":"C:\\repo","action":"push","branch":"feat/x"}"#,
+        );
+        accepts(
+            "git.sync",
+            r#"{"repoPath":"repo","action":"push","expectedRepoPath":"repo","expectedBranch":"topic"}"#,
+        );
+        rejects(
+            "git.sync",
+            r#"{"repoPath":"repo","action":"pull","expectedBranch":"--all"}"#,
         );
         rejects("git.sync", r#"{"repoPath":"C:\\repo","action":"reset"}"#);
         rejects(

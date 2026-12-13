@@ -63,6 +63,7 @@ import {
 export interface ProvidersPanelProps {
   readonly session: ProviderSession;
   readonly locale?: SupportedLocale;
+  readonly requestLeave?: (proceed: () => void) => void;
   readonly initialProviderId?: string | null;
   readonly onConsumedInitialProvider?: () => void;
   readonly onRunCommand?: (command: string) => void;
@@ -156,13 +157,22 @@ function createEnableControl(session: ProviderSession, t: Translate) {
     pending: (id: string): boolean => pending()[id] === true,
     failure: (id: string): string | undefined => failed()[id],
     firstFailure: (): string | undefined => Object.values(failed())[0],
-    async set(id: string, enabled: boolean): Promise<void> {
-      if (pending()[id] === true || session.busy()) return;
+    async set(id: string, enabled: boolean): Promise<boolean> {
+      if (pending()[id] === true || session.busy()) return false;
+      if (session.providers().find((record) => record.providerId === id)?.enabled === enabled)
+        return true;
       setPending((current) => ({ ...current, [id]: true }));
       setFailed((current) => without(current, id));
-      const saved = await session.setProviderEnabled(id, enabled);
-      setPending((current) => without(current, id));
-      if (!saved) setFailed((current) => ({ ...current, [id]: t('providers.enable.failed') }));
+      try {
+        const saved = await session.setProviderEnabled(id, enabled);
+        if (saved?.enabled === enabled) return true;
+      } catch {
+        // A rejected transport and a refused write both leave the saved record authoritative.
+      } finally {
+        setPending((current) => without(current, id));
+      }
+      setFailed((current) => ({ ...current, [id]: t('providers.enable.failed') }));
+      return false;
     },
   };
 }
@@ -296,17 +306,18 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
     }
   };
 
-  const removeFromList = (id: string): void => {
-    const nextRemoved = new Set(removedIds());
-    const nextAdded = new Set(addedIds());
+  const removeFromList = async (id: string): Promise<void> => {
     const apiPeer = unifiedApiPeerId(id);
     const oauthPeer = unifiedOAuthPeerId(id);
     const targets = [id, apiPeer, oauthPeer].filter((x): x is string => Boolean(x));
     for (const targetId of targets) {
+      if (providerById(targetId)?.enabled && !(await enable.set(targetId, false))) return;
+    }
+    const nextRemoved = new Set(removedIds());
+    const nextAdded = new Set(addedIds());
+    for (const targetId of targets) {
       nextRemoved.add(targetId);
       nextAdded.delete(targetId);
-      const rec = providerById(targetId);
-      if (rec?.enabled) void props.session.setProviderEnabled(targetId, false);
     }
     setRemovedIds(nextRemoved);
     setAddedIds(nextAdded);
@@ -569,12 +580,25 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
   // Active and Disabled split on the saved enabled value, so a temporary issue (missing CLI,
   // sign-in needed) shows as an error on an Active card rather than as a saved disable. The
   // Switch shows the saved value; an issue only blocks turning a provider on, never off.
+  const toggleProvider = async (
+    provider: ProviderRecord,
+    peer: ProviderRecord | undefined,
+    next: boolean,
+  ) => {
+    markAdded(provider.providerId);
+    if (!(await enable.set(provider.providerId, next))) return;
+    if (peer && (!next || subscriptionIssueFor(peer, props.session.harnesses(), t) === null)) {
+      await enable.set(peer.providerId, next);
+    }
+  };
   const providerItems = (active: boolean): ActionCardItem[] =>
     visibleProviders()
       .filter((provider) => isSavedEnabled(provider) === active)
       .map((provider) => {
         const peer = oauthPeerOf(provider);
         const issue = peer ? null : subscriptionIssueFor(provider, props.session.harnesses(), t);
+        const failure =
+          enable.failure(provider.providerId) ?? (peer && enable.failure(peer.providerId));
         const checked = isSavedEnabled(provider);
         const lockedOff = !checked && (!provider.available || issue !== null);
         const isPending =
@@ -583,8 +607,8 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
           id: provider.providerId,
           label: provider.displayName,
           description: cardSubtitle(provider),
-          error: issue !== null,
-          title: issue?.message,
+          error: issue !== null || Boolean(failure),
+          title: failure ?? issue?.message,
           leading: () => <ProviderLogo record={provider} />,
           trailing: () => (
             <Switch
@@ -594,13 +618,7 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
               loading={isPending}
               locale={props.locale}
               onChange={(next) => {
-                if (next && lockedOff) return;
-                markAdded(provider.providerId);
-                void enable.set(provider.providerId, next);
-                if (peer) {
-                  const peerIssue = subscriptionIssueFor(peer, props.session.harnesses(), t);
-                  if (!next || peerIssue === null) void enable.set(peer.providerId, next);
-                }
+                if (!next || !lockedOff) void toggleProvider(provider, peer, next);
               }}
             />
           ),
@@ -927,7 +945,7 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
               });
             }}
             onDuplicate={(source) => setView({ kind: 'custom', template: source })}
-            onRemoveFromList={removeFromList}
+            onRemoveFromList={(id) => void removeFromList(id)}
           />
         )}
       </Show>
@@ -1356,6 +1374,13 @@ function ProviderDetail(
     () => saving(),
   );
 
+  const switchPeer = (nextId: string) => {
+    if (saving()) return;
+    const proceed = () => props.onSwitchPeer(nextId);
+    if (props.requestLeave) props.requestLeave(proceed);
+    else if (!isDirty()) proceed();
+  };
+
   const fetchDiffText = createMemo(() => {
     const diff = props.session.lastDiff();
     if (!diff || diff.providerId !== props.providerId) return null;
@@ -1439,7 +1464,7 @@ function ProviderDetail(
               onSelect: () => {
                 if (isDualAuth()) setDualTab('oauth');
                 else if (oauthRec.providerId !== props.providerId) {
-                  props.onSwitchPeer(oauthRec.providerId);
+                  switchPeer(oauthRec.providerId);
                 }
               },
             });
@@ -1453,7 +1478,7 @@ function ProviderDetail(
               onSelect: () => {
                 if (isDualAuth()) setDualTab('api');
                 else if (apiRec && apiRec.providerId !== props.providerId) {
-                  props.onSwitchPeer(apiRec.providerId);
+                  switchPeer(apiRec.providerId);
                 }
               },
             });
@@ -1554,7 +1579,13 @@ function ProviderDetail(
                   />
                 </div>
               </PropertyRow>
-              <Show when={props.enable.failure(props.providerId)}>
+              <Show
+                when={
+                  props.enable.failure(props.providerId) ??
+                  props.enable.failure(oauthPeerRecord()?.providerId ?? '') ??
+                  props.enable.failure(apiPeerRecord()?.providerId ?? '')
+                }
+              >
                 {(message) => (
                   <p role="alert" class="ura-provider-enable-error ura-provider-detail-error">
                     {message()}
@@ -1913,37 +1944,41 @@ function ProviderDetail(
               />
             </PropertyGroup>
 
-            <ModelListSection
-              locale={props.locale}
-              items={mergedModels()}
-              busy={busy()}
-              readOnly={showingOAuthView()}
-              canFetch={record().available && !showingOAuthView()}
-              fetchLabelKey="providers.detail.autoFill"
-              fetchDiffText={fetchDiffText()}
-              onFetch={() => void props.session.fetchModels(props.providerId)}
-              onToggleEnabled={(item, next) =>
-                setHiddenOverrides((prev) => ({ ...prev, [item.modelId]: !next }))
-              }
-              onAddModel={(entry) => {
-                setRemovedModelIds((prev) => prev.filter((id) => id !== entry.modelId));
-                setAddedModels((prev) => [
-                  ...prev.filter((m) => m.modelId !== entry.modelId),
-                  entry,
-                ]);
-              }}
-              onUpdateModel={(entry) => {
-                setRemovedModelIds((prev) => prev.filter((id) => id !== entry.modelId));
-                setAddedModels((prev) => [
-                  ...prev.filter((m) => m.modelId !== entry.modelId),
-                  entry,
-                ]);
-              }}
-              onRemoveModel={(modelId) => {
-                setAddedModels((prev) => prev.filter((m) => m.modelId !== modelId));
-                setRemovedModelIds((prev) => (prev.includes(modelId) ? prev : [...prev, modelId]));
-              }}
-            />
+            <Show when={!isDualAuth() || showingOAuthView()}>
+              <ModelListSection
+                locale={props.locale}
+                items={mergedModels()}
+                busy={busy()}
+                readOnly={showingOAuthView()}
+                canFetch={record().available && !showingOAuthView()}
+                fetchLabelKey="providers.detail.autoFill"
+                fetchDiffText={fetchDiffText()}
+                onFetch={() => void props.session.fetchModels(props.providerId)}
+                onToggleEnabled={(item, next) =>
+                  setHiddenOverrides((prev) => ({ ...prev, [item.modelId]: !next }))
+                }
+                onAddModel={(entry) => {
+                  setRemovedModelIds((prev) => prev.filter((id) => id !== entry.modelId));
+                  setAddedModels((prev) => [
+                    ...prev.filter((m) => m.modelId !== entry.modelId),
+                    entry,
+                  ]);
+                }}
+                onUpdateModel={(entry) => {
+                  setRemovedModelIds((prev) => prev.filter((id) => id !== entry.modelId));
+                  setAddedModels((prev) => [
+                    ...prev.filter((m) => m.modelId !== entry.modelId),
+                    entry,
+                  ]);
+                }}
+                onRemoveModel={(modelId) => {
+                  setAddedModels((prev) => prev.filter((m) => m.modelId !== modelId));
+                  setRemovedModelIds((prev) =>
+                    prev.includes(modelId) ? prev : [...prev, modelId],
+                  );
+                }}
+              />
+            </Show>
 
             <Show when={saveError()}>
               <p role="alert" class="mt-4 mb-0 text-caption text-safety-error-fg">

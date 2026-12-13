@@ -791,6 +791,7 @@ export class GitService {
       | 'stage_all'
       | 'unstage_all';
     readonly filePath?: string;
+    readonly oldFilePath?: string;
     readonly hunkPatch?: string;
     readonly expectedIndexVersion: string;
     readonly distro?: string;
@@ -855,7 +856,13 @@ export class GitService {
         if (headCheck.exitCode === 0) {
           await this.runGit(
             input.repoPath,
-            ['reset', 'HEAD', '--', `:(literal)${input.filePath}`],
+            [
+              'reset',
+              'HEAD',
+              '--',
+              `:(literal)${input.filePath}`,
+              ...(input.oldFilePath ? [`:(literal)${input.oldFilePath}`] : []),
+            ],
             mut,
           );
         } else {
@@ -940,6 +947,8 @@ export class GitService {
       | 'fetch_origin'
       | 'stash_push'
       | 'stash_pop';
+    readonly expectedRepoPath?: string;
+    readonly expectedBranch?: string;
     readonly branch?: string;
     readonly distro?: string;
   }): Promise<{
@@ -949,6 +958,13 @@ export class GitService {
     readonly oid: string | null;
   }> {
     return this.withIndexLock(input.repoPath, input.distro, async () => {
+      if (input.expectedRepoPath !== undefined && input.expectedRepoPath !== input.repoPath) {
+        throw new GitServiceError('git_failed');
+      }
+      const currentBranch = async () =>
+        (
+          await this.runGit(input.repoPath, ['branch', '--show-current'], { distro: input.distro })
+        ).stdout.trim();
       let prevStashOid: string | null = null;
       if (input.action === 'stash_push') {
         const prevStash = await this.runGit(
@@ -966,11 +982,22 @@ export class GitService {
         case 'pull_origin':
           args = ['pull', 'origin'];
           break;
-        case 'push':
-          args = input.branch
-            ? ['push', 'origin', `refs/heads/${input.branch}:refs/heads/${input.branch}`]
-            : ['push'];
+        case 'push': {
+          const branch = input.branch ?? (await currentBranch());
+          const ref = `refs/heads/${branch}`;
+          if (input.branch) args = ['push', 'origin', `${ref}:${ref}`];
+          else if (
+            branch &&
+            !(
+              await this.runGit(input.repoPath, ['for-each-ref', '--format=%(upstream)', ref], {
+                distro: input.distro,
+              })
+            ).stdout.trim()
+          ) {
+            args = ['push', '--set-upstream', 'origin', `${ref}:${ref}`];
+          } else args = ['push'];
           break;
+        }
         case 'fetch':
           args = input.branch ? ['fetch', 'origin', input.branch] : ['fetch', 'origin'];
           break;
@@ -983,6 +1010,9 @@ export class GitService {
         case 'stash_pop':
           args = ['stash', 'pop'];
           break;
+      }
+      if (input.expectedBranch !== undefined && (await currentBranch()) !== input.expectedBranch) {
+        throw new GitServiceError('git_failed');
       }
       await this.runGit(input.repoPath, args, {
         distro: input.distro,

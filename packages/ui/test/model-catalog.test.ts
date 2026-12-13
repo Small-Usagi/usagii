@@ -7,6 +7,7 @@ import {
   type ProviderRecord,
 } from '@usagii/shared';
 import {
+  catalogWithHarnessDefault,
   harnessTabs,
   missingKey,
   modelCatalog,
@@ -181,6 +182,38 @@ describe('composer model catalog', () => {
         ...overrides,
       };
     }
+
+    test('an endpoint-only adapter offers compatible endpoint models without native defaults', () => {
+      const harness: HarnessSummary = {
+        ...gemini,
+        availability: 'unavailable',
+        blocker: 'auth_required',
+        endpointOnly: true,
+        customEndpointStyles: ['openai'],
+      };
+      const rows = catalogWithHarnessDefault({
+        tab: {
+          id: harness.harnessId,
+          harnessId: harness.harnessId,
+          name: 'Adapter',
+          route: 'acp',
+          available: true,
+        },
+        harnesses: [harness],
+        models: [],
+        providers: [
+          endpoint({ useWith: harness.harnessId }),
+          endpoint({
+            providerId: 'custom:wrong',
+            useWith: harness.harnessId,
+            apiStyle: 'anthropic',
+          }),
+        ],
+        defaultModelId: 'default',
+        defaultLabel: 'Default',
+      });
+      expect(rows.map((row) => row.providerId)).toEqual(['custom:acme', 'custom:acme']);
+    });
 
     test('legacy direct endpoints are not shown on any harness tab', () => {
       const providers = [

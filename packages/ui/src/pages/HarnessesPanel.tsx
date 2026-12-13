@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import {
   type CustomAcpHarness,
+  customAcpHarnessSchema,
   type HarnessRosterEntry,
   type ProviderRecord,
   providerBindingsOf,
@@ -78,6 +79,36 @@ function statusKindFor(entry: HarnessRosterEntry): UnifiedHarnessRow['statusKind
  */
 export function HarnessesPanel(props: HarnessesPanelProps): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);
+  const [custom, setCustom] = createSignal({ id: '', name: '', command: '', args: '' });
+  const [adding, setAdding] = createSignal(false);
+  const [registering, setRegistering] = createSignal(false);
+  const [registrationError, setRegistrationError] = createSignal('');
+  const register = async () => {
+    if (!props.onAddCustomHarness || registering()) return;
+    const { id, name, command, args } = custom();
+    const parsed = customAcpHarnessSchema.safeParse({
+      harnessId: `custom:${id.trim().replace(/^custom:/, '')}`,
+      displayName: name.trim(),
+      command: command.trim(),
+      args: args.trim().split(/\s+/).filter(Boolean),
+      envAllowlist: [],
+    });
+    if (!parsed.success) {
+      setRegistrationError(t('genui.error.invalid_value'));
+      return;
+    }
+    setRegistering(true);
+    setRegistrationError('');
+    try {
+      await props.onAddCustomHarness(parsed.data);
+      setCustom({ id: '', name: '', command: '', args: '' });
+      setAdding(false);
+    } catch {
+      setRegistrationError(t('providers.enable.failed'));
+    } finally {
+      setRegistering(false);
+    }
+  };
   const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set());
   const [query, setQuery] = createSignal('');
   const [notInstalledVisible, setNotInstalledVisible] = createSignal(HARNESS_INITIAL_VISIBLE);
@@ -579,6 +610,42 @@ export function HarnessesPanel(props: HarnessesPanelProps): JSX.Element {
       class="flex flex-col text-fg-primary font-ui"
       data-setting-id="harnesses.roster"
     >
+      <Show when={props.onAddCustomHarness}>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={registering()}
+          onClick={() => setAdding(!adding())}
+        >
+          {t(adding() ? 'chat.rewind.cancel' : 'harnesses.custom.title')}
+        </Button>
+        <Show when={adding()}>
+          <PropertyGroup label={t('harnesses.custom.title')} inset>
+            <For each={['id', 'name', 'command', 'args'] as const}>
+              {(field) => (
+                <Input
+                  label={t(`harnesses.custom.${field}`)}
+                  locale={props.locale}
+                  value={custom()[field]}
+                  disabled={registering()}
+                  onInput={(value) => setCustom((prev) => ({ ...prev, [field]: value }))}
+                />
+              )}
+            </For>
+            <Show when={registrationError()}>
+              <p role="alert">{registrationError()}</p>
+            </Show>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={registering()}
+              onClick={() => void register()}
+            >
+              {t('providers.endpoint.save')}
+            </Button>
+          </PropertyGroup>
+        </Show>
+      </Show>
       <Show when={!setHeaderSearch}>
         <div class="ura-harnesses-toolbar" data-setting-id="harnesses.header">
           <div class="ura-providers-search">

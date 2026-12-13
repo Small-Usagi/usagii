@@ -9,7 +9,7 @@ import type {
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import { AppearanceIpcError, type PayloadOf, type WorkspaceSessionIpc } from './engine-ipc';
-import { createSyncedSignal } from './sync-signal';
+import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
 export interface ExplorerPreviewFile {
   readonly relPath: string;
@@ -26,6 +26,7 @@ export interface WorkspaceSession {
   readonly explorerEntries: Accessor<readonly ExplorerEntry[]>;
   readonly previewFile: Accessor<ExplorerPreviewFile | null>;
   readonly gitStatus: Accessor<PayloadOf<'git.status.result'> | null>;
+  readonly requestedDiffStaged: Accessor<boolean>;
   readonly diffStaged: Accessor<boolean>;
   readonly diffLayout: Accessor<'unified' | 'split'>;
   readonly diffFiles: Accessor<readonly GitDiffFile[]>;
@@ -73,6 +74,7 @@ export interface WorkspaceSession {
     filePath?: string,
     hunkPatch?: string,
     threadId?: string,
+    oldFilePath?: string,
   ) => Promise<void>;
   readonly commit: (message: string) => Promise<boolean>;
   readonly loadBranches: () => Promise<void>;
@@ -82,6 +84,7 @@ export interface WorkspaceSession {
     action: PayloadOf<'git.sync'>['action'],
     branch?: string,
     expectedRepoPath?: string,
+    expectedBranch?: string,
   ) => Promise<boolean>;
   readonly loadLog: (filePath?: string) => Promise<void>;
   readonly loadBlame: (filePath: string) => Promise<void>;
@@ -109,6 +112,9 @@ export function createWorkspaceSession(
   const [explorerEntries, setExplorerEntries] = createSyncedSignal<readonly ExplorerEntry[]>([]);
   const [previewFile, setPreviewFile] = createSyncedSignal<ExplorerPreviewFile | null>(null);
   const [gitStatus, setGitStatus] = createSyncedSignal<PayloadOf<'git.status.result'> | null>(null);
+  let summaryRequest = 0;
+  let generation = 0;
+  const [requestedDiffStaged, requestScope] = createSyncedSignal(false);
   const [diffStaged, setDiffStagedSignal] = createSyncedSignal(false);
   const [diffLayout, setDiffLayout] = createSyncedSignal<'unified' | 'split'>('unified');
   const emptyDict = <T>(): Record<string, T> => Object.create(null) as Record<string, T>;
@@ -221,36 +227,44 @@ export function createWorkspaceSession(
     request: number,
   ): Promise<boolean> => {
     const distro = project.distro ?? undefined;
+    const staged = requestedDiffStaged();
     const [expRes, statusRes, diffRes, logRes] = await Promise.all([
       ipc.listExplorer(rootPath, ''),
       ipc.getGitStatus(rootPath, distro).catch(() => null),
-      ipc
-        .getGitDiff({ repoPath: rootPath, staged: diffStaged(), summaryOnly: true, distro })
-        .catch(() => null),
+      ipc.getGitDiff({ repoPath: rootPath, staged, summaryOnly: true, distro }).catch(() => null),
       ipc.getGitLog({ repoPath: rootPath, limit: 50, distro }).catch(() => null),
     ]);
     if (!isCurrentWorktreeRequest(request)) return false;
-    setActiveProjectId(project.projectId);
-    setActiveWorktreePath(rootPath);
-    setExplorerRelPath('');
-    setExplorerEntries(expRes.entries);
-    previewRequest += 1;
-    setPreviewFile(null);
-    setGitStatus(statusRes);
-    setDiffFiles(diffRes?.files ?? []);
-    setDiffFileDetails(emptyDict<GitDiffFile>());
-    setLoadingDiffFiles(emptyDict<boolean>());
-    setFailedDiffFiles(emptyDict<boolean>());
-    setIndexVersion(diffRes?.indexVersion ?? statusRes?.indexVersion ?? null);
-    setStaleWarning(false);
-    setCommits(logRes?.commits ?? []);
-    setBlameFile(null);
-    setBlameLines([]);
+    withoutSyncFlush(() => {
+      ++summaryRequest;
+      ++generation;
+      setDiffStagedSignal(staged);
+      setActiveProjectId(project.projectId);
+      setActiveWorktreePath(rootPath);
+      setExplorerRelPath('');
+      setExplorerEntries(expRes.entries);
+      previewRequest += 1;
+      setPreviewFile(null);
+      setGitStatus(statusRes);
+      setDiffFiles(diffRes?.files ?? []);
+      setDiffFileDetails(emptyDict<GitDiffFile>());
+      setLoadingDiffFiles(emptyDict<boolean>());
+      setFailedDiffFiles(emptyDict<boolean>());
+      setIndexVersion(diffRes?.indexVersion ?? statusRes?.indexVersion ?? null);
+      setStaleWarning(false);
+      setCommits(logRes?.commits ?? []);
+      setBlameFile(null);
+      setBlameLines([]);
+    });
+    syncFlush();
+    if (staged !== requestedDiffStaged()) await refreshGit();
 
     return true;
   };
 
   const refreshGit = async (): Promise<void> => {
+    const request = ++summaryRequest;
+    const staged = requestedDiffStaged();
     const repoPath = activeWorktreePath();
     if (!repoPath) return;
     const distro = activeDistro();
@@ -258,18 +272,25 @@ export function createWorkspaceSession(
       setErrorCode(null);
       const [statusRes, diffRes, logRes] = await Promise.all([
         ipc.getGitStatus(repoPath, distro),
-        ipc.getGitDiff({ repoPath, staged: diffStaged(), summaryOnly: true, distro }),
+        ipc.getGitDiff({ repoPath, staged, summaryOnly: true, distro }),
         ipc.getGitLog({ repoPath, limit: 50, distro }),
       ]);
-      if (disposed || repoPath !== activeWorktreePath()) return;
-      setGitStatus(statusRes);
-      setDiffFiles(diffRes.files);
-      setDiffFileDetails(emptyDict<GitDiffFile>());
-      setLoadingDiffFiles(emptyDict<boolean>());
-      setFailedDiffFiles(emptyDict<boolean>());
-      setIndexVersion(diffRes.indexVersion);
-      setCommits(logRes.commits);
+      if (disposed || request !== summaryRequest || repoPath !== activeWorktreePath()) return;
+      withoutSyncFlush(() => {
+        ++generation;
+        setDiffStagedSignal(staged);
+        setGitStatus(statusRes);
+        setDiffFiles(diffRes.files);
+        setDiffFileDetails(emptyDict<GitDiffFile>());
+        setLoadingDiffFiles(emptyDict<boolean>());
+        setFailedDiffFiles(emptyDict<boolean>());
+        setIndexVersion(diffRes.indexVersion);
+        setCommits(logRes.commits);
+      });
+      syncFlush();
     } catch (err) {
+      if (disposed || request !== summaryRequest) return;
+      requestScope(diffStaged());
       captureError(err);
     }
   };
@@ -390,7 +411,7 @@ export function createWorkspaceSession(
   };
 
   const setDiffStaged = async (staged: boolean): Promise<void> => {
-    setDiffStagedSignal(staged);
+    requestScope(staged);
     await refreshGit();
   };
 
@@ -398,6 +419,9 @@ export function createWorkspaceSession(
     filePath: string,
     oldFilePath?: string,
   ): Promise<GitDiffFile | null> => {
+    const version = generation;
+    const current = () => !disposed && version === generation;
+    if (Object.hasOwn(loadingDiffFiles(), filePath)) return null;
     const details = diffFileDetails();
     if (Object.hasOwn(details, filePath)) {
       const existing = details[filePath];
@@ -427,10 +451,13 @@ export function createWorkspaceSession(
         ...(resolvedOldPath ? { oldFilePath: resolvedOldPath } : {}),
         distro,
       });
-      if (disposed || repoPath !== activeWorktreePath() || staged !== diffStaged()) {
+      if (!current()) {
         return null;
       }
-      const match = res.files.find((f) => f.newPath === filePath) ?? res.files[0] ?? null;
+      const match =
+        res.indexVersion === indexVersion()
+          ? (res.files.find((f) => f.newPath === filePath) ?? null)
+          : null;
       if (match) {
         setDiffFileDetails((prev) => withDictEntry(prev, filePath, match));
       } else {
@@ -438,13 +465,12 @@ export function createWorkspaceSession(
       }
       return match;
     } catch (err) {
-      if (!disposed && repoPath === activeWorktreePath() && staged === diffStaged()) {
-        setFailedDiffFiles((prev) => withDictEntry(prev, filePath, true));
-      }
+      if (!current()) return null;
+      setFailedDiffFiles((prev) => withDictEntry(prev, filePath, true));
       captureError(err);
       return null;
     } finally {
-      if (!disposed) {
+      if (current()) {
         setLoadingDiffFiles((prev) => withoutDictEntry(prev, filePath));
       }
     }
@@ -463,7 +489,9 @@ export function createWorkspaceSession(
     filePath?: string,
     hunkPatch?: string,
     threadId?: string,
+    oldFilePath?: string,
   ): Promise<void> => {
+    if (diffStaged() !== requestedDiffStaged()) return;
     const repoPath = activeWorktreePath();
     const expectedIndexVersion = indexVersion();
     if (!repoPath || !expectedIndexVersion) return;
@@ -473,6 +501,7 @@ export function createWorkspaceSession(
         repoPath,
         mode,
         ...(filePath !== undefined ? { filePath } : {}),
+        ...(oldFilePath ? { oldFilePath } : {}),
         ...(hunkPatch !== undefined ? { hunkPatch } : {}),
         expectedIndexVersion,
         ...(activeDistro() ? { distro: activeDistro() } : {}),
@@ -538,15 +567,19 @@ export function createWorkspaceSession(
     action: PayloadOf<'git.sync'>['action'],
     branch?: string,
     expectedRepoPath?: string,
+    expectedBranch?: string,
   ): Promise<boolean> => {
     const repoPath = activeWorktreePath();
     if (!repoPath || !ipc.gitSync) return false;
     if (expectedRepoPath !== undefined && repoPath !== expectedRepoPath) return false;
+    if (expectedBranch !== undefined && gitStatus()?.branch !== expectedBranch) return false;
     try {
       setErrorCode(null);
       const res = await ipc.gitSync({
         repoPath,
         action,
+        ...(expectedRepoPath ? { expectedRepoPath } : {}),
+        ...(expectedBranch ? { expectedBranch } : {}),
         ...(branch ? { branch } : {}),
         ...(activeDistro() ? { distro: activeDistro() } : {}),
       });
@@ -759,6 +792,7 @@ export function createWorkspaceSession(
     previewFile,
     gitStatus,
     diffStaged,
+    requestedDiffStaged,
     diffLayout,
     diffFiles,
     diffFileDetails,

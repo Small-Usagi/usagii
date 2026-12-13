@@ -12,7 +12,7 @@ import {
   diffLineCommentSchema,
   type GitDiffFile,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { Input, SegmentedControl } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { ActionRow } from '../../primitives/controls/ActionRow';
@@ -42,6 +42,9 @@ export interface DraftLineAnchor {
 }
 
 export interface DiffWalkthroughPaneProps {
+  readonly onVisibleFile?: (file: GitDiffFile) => void;
+  readonly failedFiles?: Readonly<Record<string, boolean>>;
+  readonly loadedFiles?: Readonly<Record<string, GitDiffFile>>;
   readonly files: readonly GitDiffFile[];
   /** Thread the pending review comments belong to; a change discards comments and the draft. */
   readonly activeThreadId?: string | null;
@@ -326,6 +329,23 @@ export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Elemen
     },
   );
 
+  const pendingCards = new WeakMap<Element, GitDiffFile>();
+  let visibility: IntersectionObserver | undefined;
+  onCleanup(() => visibility?.disconnect());
+  const observeCard = (card: Element, file: GitDiffFile) => {
+    if (!props.onVisibleFile || file.isBinary || file.hunks.length) return;
+    visibility ??= new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const summary = pendingCards.get(entry.target);
+        if (!entry.isIntersecting || !summary) continue;
+        pendingCards.delete(entry.target);
+        visibility?.unobserve(entry.target);
+        props.onVisibleFile?.(summary);
+      }
+    });
+    pendingCards.set(card, file);
+    visibility.observe(card);
+  };
   const totalAdded = createMemo(() => props.files.reduce((sum, file) => sum + file.addedCount, 0));
   const totalRemoved = createMemo(() =>
     props.files.reduce((sum, file) => sum + file.removedCount, 0),
@@ -481,11 +501,25 @@ export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Elemen
             <div class="ura-diff-walkthrough-list">
               <For each={props.files}>
                 {(file) => {
+                  let card: HTMLElement | undefined;
+                  onCleanup(() => {
+                    if (card) {
+                      pendingCards.delete(card);
+                      visibility?.unobserve(card);
+                    }
+                  });
                   const path = (): string => file.newPath || file.oldPath;
                   const parts = (): { readonly dir: string; readonly base: string } =>
                     splitFilePath(path());
                   return (
-                    <article class="ura-git-diff-card" data-diff-card={path()}>
+                    <article
+                      ref={(el) => {
+                        card = el;
+                        observeCard(el, file);
+                      }}
+                      class="ura-git-diff-card"
+                      data-diff-card={path()}
+                    >
                       <div class="ura-git-diff-head">
                         <div class="ura-diff-file-identity">
                           <FileText
@@ -506,6 +540,22 @@ export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Elemen
                       </div>
 
                       <div class="ura-git-diff-body">
+                        <Show
+                          when={
+                            props.onVisibleFile &&
+                            !file.isBinary &&
+                            !file.hunks.length &&
+                            !Object.hasOwn(props.loadedFiles ?? {}, path())
+                          }
+                        >
+                          <span>
+                            {t(
+                              props.failedFiles?.[path()]
+                                ? 'git.file.loadFailed'
+                                : 'primitive.loading',
+                            )}
+                          </span>
+                        </Show>
                         <Show when={file.hunks.length > 0}>
                           <div class="ura-diff-hunk-strip">
                             <For each={file.hunks}>
@@ -535,17 +585,16 @@ export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Elemen
                               }}
                             </For>
                           </div>
+                          <PierreFileDiffHost
+                            file={file}
+                            viewMode={viewMode()}
+                            comments={commentsForFile(path())}
+                            onGutterClick={openDraftForLine}
+                            onRemoveComment={removeComment}
+                            reviewNoteLabel={t('diff.walkthrough.reviewNote')}
+                            removeLabel={t('diff.walkthrough.removeComment')}
+                          />
                         </Show>
-
-                        <PierreFileDiffHost
-                          file={file}
-                          viewMode={viewMode()}
-                          comments={commentsForFile(path())}
-                          onGutterClick={openDraftForLine}
-                          onRemoveComment={removeComment}
-                          reviewNoteLabel={t('diff.walkthrough.reviewNote')}
-                          removeLabel={t('diff.walkthrough.removeComment')}
-                        />
 
                         <Show
                           when={(() => {

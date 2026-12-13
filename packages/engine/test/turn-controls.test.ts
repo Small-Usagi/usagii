@@ -402,6 +402,9 @@ describe('turn control helpers', () => {
       { configId: 'effort', value: 'max' },
       { configId: 'mode', value: 'plan' },
     ]);
+    expect(
+      withTurnArgs(launch, { modelId: null, effort: 'default', permission: 'full' }).sessionConfig,
+    ).toEqual([{ configId: 'mode', value: 'default' }]);
   });
 
   test('model ids that could inject flags or shell syntax are ignored', () => {

@@ -661,6 +661,7 @@ export const EN_CATALOG = {
   'git.block.stage': 'Stage block',
   'git.block.unstage': 'Unstage block',
   'git.file.revert': 'Revert file',
+  'git.file.confirmRevert': 'Discard all unstaged edits to {file}?',
   'git.file.revertLabel': 'Revert {file}',
   'git.file.askFix': 'Ask & Fix file',
   'git.file.askFixLabel': 'Ask & Fix {file}',

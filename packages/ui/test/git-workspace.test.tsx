@@ -10,6 +10,13 @@ import {
 import { AppShell, createNoopChatIpc, createNoopWorkspaceIpc } from '../src/AppShell';
 import type { AppearanceSessionIpc } from '../src/lib/appearance-session';
 import { createEngineIpc, type WorkspaceSessionIpc } from '../src/lib/engine-ipc';
+import {
+  createOrderedDraft,
+  insertTextAt,
+  toPlainPrompt,
+  updateDiffComment,
+} from '../src/lib/ordered-draft';
+import { createWorkspaceSession } from '../src/lib/workspace-session';
 import type { MediaQueryListLike, MediaQueryPort } from '../src/theme/media-queries';
 
 function createStaticMediaPort(): MediaQueryPort {
@@ -275,6 +282,50 @@ async function flush(): Promise<void> {
 }
 
 describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
+  test('outdated scopes and details cannot replace current results or clear loading', async () => {
+    const { ipc } = createStatefulWorkspaceIpc();
+    const original = ipc.getGitDiff;
+    const pending: (() => void)[] = [];
+    const session = createWorkspaceSession({
+      ...ipc,
+      async getGitDiff(input) {
+        const response = await original(input);
+        if (input.staged || input.filePath)
+          await new Promise<void>((resolve) => pending.push(resolve));
+        return response;
+      },
+    });
+    await session.importProject('C:/repo');
+    const staged = session.setDiffStaged(true);
+    expect(session.diffStaged()).toBe(false);
+    await session.applyHunk('stage_all');
+    await session.setDiffStaged(false);
+    pending.shift()?.();
+    await staged;
+    expect(session.diffFiles()).toHaveLength(1);
+    const file = 'src/index.ts';
+    const old = session.loadFileDiff(file);
+    await session.refreshGit();
+    const fresh = session.loadFileDiff(file);
+    await flush();
+    pending.shift()?.();
+    expect(await old).toBeNull();
+    expect(session.loadingDiffFiles()[file]).toBe(true);
+    expect(session.diffFileDetails()[file]).toBeUndefined();
+    pending.shift()?.();
+    expect((await fresh)?.hunks).toHaveLength(1);
+    session.dispose();
+  });
+
+  test('editing or deleting one comment preserves identical unrelated text', () => {
+    let draft = updateDiffComment(createOrderedDraft('same '), 'one', 'same');
+    draft = updateDiffComment(draft, 'two', 'same');
+    draft = insertTextAt(draft, 'tail');
+    draft = updateDiffComment(draft, 'one', 'edited');
+    expect(toPlainPrompt(draft)).toBe('same edited same tail');
+    expect(toPlainPrompt(updateDiffComment(draft, 'two', ''))).toBe('same edited tail');
+  });
+
   test('createEngineIpc round-trips all 15 M4 commands', async () => {
     const ipc = createEngineIpc(async (_cmd, args) => {
       const frame = JSON.parse(String(args?.rawJson));
@@ -575,6 +626,14 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     await flush();
     const gitDrawer = view.getByRole('complementary', { name: 'Git' });
     expect(gitDrawer.textContent).toContain('main');
+
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'Revert index.ts' }));
+    const dialog = await view.findByRole('dialog', { name: 'Revert file' });
+    expect(dialog.textContent).toContain('Discard all unstaged edits to src/index.ts?');
+    expect(ws.calls.applyHunk).toBe(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await flush();
+    expect(ws.calls.applyHunk).toBe(0);
 
     // File starts collapsed — zero diff hunks mounted and no detail request before expanding.
     expect(document.querySelector('[data-diff-hunk]')).toBeNull();

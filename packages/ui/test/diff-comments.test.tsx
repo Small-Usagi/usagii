@@ -266,6 +266,56 @@ describe('DiffCommentBar', () => {
 });
 
 describe('DiffWalkthroughPane', () => {
+  test('requests details only for intersecting nonbinary summaries', () => {
+    const original = globalThis.IntersectionObserver;
+    const visible = new Map<Element, () => void>();
+    class Observer {
+      constructor(private callback: IntersectionObserverCallback) {}
+      observe(el: Element) {
+        visible.set(el, () =>
+          this.callback(
+            [{ target: el, isIntersecting: true } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          ),
+        );
+      }
+      unobserve(el: Element) {
+        visible.delete(el);
+      }
+      disconnect() {
+        visible.clear();
+      }
+    }
+    globalThis.IntersectionObserver = Observer as unknown as typeof IntersectionObserver;
+    try {
+      const requests: string[] = [];
+      const files = ['a', 'b', 'c'].map((path) => ({
+        ...SAMPLE_FILE,
+        newPath: path,
+        oldPath: path,
+        isBinary: path === 'c',
+        hunks: [],
+      }));
+      const view = render(() => (
+        <PrimitiveI18nProvider i18n={i18n}>
+          <DiffWalkthroughPane
+            files={files}
+            onVisibleFile={(file) => requests.push(file.newPath)}
+          />
+        </PrimitiveI18nProvider>
+      ));
+      expect(requests).toEqual([]);
+      expect(visible.size).toBe(2);
+      const card = view.container.querySelector('[data-diff-card="b"]');
+      if (!card) throw new Error('missing diff card');
+      visible.get(card)?.();
+      expect(requests).toEqual(['b']);
+      view.unmount();
+      expect(visible.size).toBe(0);
+    } finally {
+      globalThis.IntersectionObserver = original;
+    }
+  });
   test('extracts symbols, toggles Unified/Split, triggers hunk actions and symbol revert', () => {
     const symbols = extractDiffSymbols([SAMPLE_FILE]);
     expect(symbols).toEqual([

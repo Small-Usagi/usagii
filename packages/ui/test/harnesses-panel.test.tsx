@@ -431,6 +431,48 @@ describe('Harnesses settings section', () => {
     session.dispose();
   });
 
+  test('registers a validated custom ACP binary from the roster', async () => {
+    const session = createProviderSession(createFakeProviderIpc().ipc);
+    const chat = createChat();
+    await session.load();
+    const registrations: unknown[] = [];
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <HarnessesPanel
+          session={session}
+          chat={chat}
+          locale="en"
+          onAddCustomHarness={async (value) => {
+            registrations.push(value);
+          }}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    fireEvent.click(view.getByRole('button', { name: 'Add custom ACP binary' }));
+    for (const [name, value] of [
+      ['Harness ID', 'demo'],
+      ['Display name', 'Demo'],
+      ['Command', 'demo.exe'],
+      ['Arguments (space-separated)', '--acp --verbose'],
+    ] as const) {
+      fireEvent.input(view.getByLabelText(name), { target: { value } });
+    }
+    fireEvent.click(view.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(registrations).toEqual([
+        {
+          harnessId: 'custom:demo',
+          displayName: 'Demo',
+          command: 'demo.exe',
+          args: ['--acp', '--verbose'],
+          envAllowlist: [],
+        },
+      ]),
+    );
+    chat.dispose();
+    session.dispose();
+  });
+
   test('the toolbar holds search only without Scan PATH, Custom ACP, or unimplemented pool controls', async () => {
     const session = createProviderSession(createFakeProviderIpc().ipc);
     const chat = createChat();

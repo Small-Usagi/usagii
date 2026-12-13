@@ -5381,7 +5381,12 @@ export class DurableChatService implements ContextChatDelegate {
               throw new DurableChatError('harness_unavailable');
             }
             try {
-              this.registry.resolveLaunchable(targetHarnessId);
+              const endpoint = await this.resolveEndpoint(
+                targetRoute,
+                targetHarnessId,
+                targetProviderId ?? null,
+              );
+              this.registry.resolveLaunchable(targetHarnessId, undefined, endpoint?.apiStyle);
             } catch (err) {
               if (err instanceof AcpUnavailableError) {
                 throw new DurableChatError('harness_unavailable');
@@ -7665,7 +7670,7 @@ export class DurableChatService implements ContextChatDelegate {
         throw new DurableChatError('harness_unavailable');
       }
       try {
-        launch = this.registry.resolveLaunchable(harnessId);
+        launch = this.registry.resolveLaunchable(harnessId, undefined, endpoint?.apiStyle);
       } catch (err) {
         if (err instanceof AcpUnavailableError) {
           throw new DurableChatError('harness_unavailable');
@@ -7865,6 +7870,7 @@ export class DurableChatService implements ContextChatDelegate {
       harnessId: m.harnessId,
       displayName: m.displayName,
       availability: m.certification.state,
+      ...(this.registry.isEndpointOnly(m.harnessId) ? { endpointOnly: true as const } : {}),
       blocker: m.certification.blocker,
       verifiedVersion: m.certification.verifiedVersion,
       enforceableReadOnly: m.capabilities.enforceableReadOnly,

@@ -35,11 +35,13 @@ export function compareSemver(a: string, b: string): number {
 }
 
 /**
- * Stores versioned built-in + custom ACP harness manifests and enforces
- * fail-closed certification checks before constructing any subprocess route.
+ * @primitive HarnessRegistry — stores versioned built-in and custom ACP manifests.
+ * @invariants Unknown vendor login permits only a verified binary with a matching endpoint style.
+ * @consumers DurableChatService and probeInstalledHarnesses.
  */
 export class HarnessRegistry {
   private readonly builtins = new Map<string, HarnessManifest>();
+  private readonly endpointOnly = new Set<string>();
   private readonly certifications = new Map<string, HarnessCertification>();
   private readonly resolvedBinaries = new Map<string, string>();
   private readonly customs = new Map<string, CustomAcpHarness>();
@@ -55,12 +57,15 @@ export class HarnessRegistry {
     harnessId: string,
     certification: HarnessCertification,
     binaryPath?: string,
+    endpointOnly = false,
   ): void {
     const parsed = harnessCertificationSchema.parse(certification);
     if (!this.builtins.has(harnessId) && !this.customs.has(harnessId)) {
       throw new AcpUnavailableError('binary_not_found');
     }
     this.certifications.set(harnessId, parsed);
+    if (endpointOnly) this.endpointOnly.add(harnessId);
+    else this.endpointOnly.delete(harnessId);
     if (binaryPath !== undefined) {
       this.resolvedBinaries.set(harnessId, binaryPath);
     }
@@ -105,16 +110,28 @@ export class HarnessRegistry {
     return custom ? this.customToManifest(custom) : undefined;
   }
 
+  isEndpointOnly(harnessId: string): boolean {
+    return this.endpointOnly.has(harnessId);
+  }
+
   resolveLaunchable(
     harnessId: string,
     rawRouteOverride?: Readonly<Record<string, unknown>>,
+    endpointStyle?: string,
   ): LaunchResolution {
     const manifest = this.getManifest(harnessId);
     if (!manifest) {
       throw new AcpUnavailableError('binary_not_found');
     }
     const cert = manifest.certification;
-    if (cert.state !== 'available' || cert.blocker !== null || !cert.verifiedVersion) {
+    const endpointAllowed =
+      cert.blocker === 'auth_required' &&
+      this.endpointOnly.has(harnessId) &&
+      manifest.customEndpoint?.styles.some((style) => style === endpointStyle);
+    if (
+      !cert.verifiedVersion ||
+      (!endpointAllowed && (cert.state !== 'available' || cert.blocker !== null))
+    ) {
       const blocker: HarnessBlockerCode = cert.blocker ?? 'uncertified_build';
       throw new AcpUnavailableError(blocker);
     }

@@ -6,7 +6,12 @@ import type { BlobMediaType } from '@usagii/shared';
  */
 
 export type DraftPart =
-  | { readonly id: string; readonly kind: 'text'; readonly text: string }
+  | {
+      readonly id: string;
+      readonly kind: 'text';
+      readonly text: string;
+      readonly diffReference?: string;
+    }
   | {
       readonly id: string;
       readonly kind: 'image';
@@ -80,7 +85,7 @@ function normalizeParts(
         continue;
       }
       const prev = merged[merged.length - 1];
-      if (prev && prev.kind === 'text') {
+      if (prev && prev.kind === 'text' && !prev.diffReference && !part.diffReference) {
         merged[merged.length - 1] = {
           id: prev.id,
           kind: 'text',
@@ -175,6 +180,29 @@ export function insertTextAt(
   }
   const { id, nextSeq } = nextId(state, 'text');
   return insertPartAtPosition({ ...state, nextSeq }, { id, kind: 'text', text }, pos);
+}
+
+/** Keep review references distinct even when adjacent text is normalized. */
+export function updateDiffComment(
+  state: OrderedDraftState,
+  commentId: string,
+  reference: string,
+): OrderedDraftState {
+  const id = `diff:${commentId}`;
+  const text = reference ? `${reference} ` : '';
+  const part = state.parts.find((candidate) => candidate.id === id);
+  if (part?.kind === 'text' && part.diffReference) {
+    const start = part.text.indexOf(part.diffReference);
+    if (start < 0) return state; // The composer user manually replaced this reference.
+    const next =
+      part.text.slice(0, start) + text + part.text.slice(start + part.diffReference.length);
+    const parts = state.parts.map((item) =>
+      item === part ? { ...part, text: next, diffReference: text } : item,
+    );
+    return pushUndoSnapshot(state, parts, state.nextSeq);
+  }
+  if (!reference || part) return state;
+  return insertPartAtPosition(state, { id, kind: 'text', text, diffReference: text });
 }
 
 /** Replaces the text contents of a specific text part (or appends/replaces whole single text). */

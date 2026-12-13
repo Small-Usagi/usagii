@@ -179,6 +179,8 @@ export const harnessManifestSchema = z.strictObject({
    * (`claude-agent-acp`, `codex-acp`). The probe certifies such a harness only when the vendor
    * CLI's own non-interactive login status reports signed in; an unknown or failed check keeps
    * it unavailable (`auth_required`) instead of granting the official-binary route on version alone.
+   * An inconclusive check still permits a compatible independently authenticated endpoint;
+   * an explicit sign-out blocks both routes.
    */
   requiresVendorLogin: z.boolean().optional(),
   capabilities: harnessCapabilitiesSchema,
@@ -378,7 +380,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
         configId: 'effort',
         values: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },
       },
-      readOnly: { configId: 'mode', value: 'plan' },
+      readOnly: { configId: 'mode', value: 'plan', normalValue: 'default' },
     },
     // Verified: Claude Code 2.1.323 + https://code.claude.com/docs/en/env-vars (2026-11-24).
     customEndpoint: {

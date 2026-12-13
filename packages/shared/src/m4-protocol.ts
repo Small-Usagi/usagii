@@ -286,6 +286,7 @@ const gitHunkApply = m4Envelope(
         'unstage_all',
       ]),
       filePath: relPath.optional(),
+      oldFilePath: relPath.optional(),
       hunkPatch: z.string().max(262_144).optional(),
       expectedIndexVersion: hexDigest,
       distro: distroOpt,
@@ -348,6 +349,8 @@ const gitSync = m4Envelope(
       'stash_pop',
     ]),
     branch: branchName.optional(),
+    expectedRepoPath: pathText.optional(),
+    expectedBranch: branchName.optional(),
     distro: distroOpt,
   }),
 );

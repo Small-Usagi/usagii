@@ -76,7 +76,7 @@ import {
   resolveWorkspaceIpc,
   type ShellIpcInput,
 } from './lib/noop-ipc';
-import { insertTextAt } from './lib/ordered-draft';
+import { insertTextAt, updateDiffComment } from './lib/ordered-draft';
 import { createParallelSession } from './lib/parallel-session';
 import { createPreviewHistory } from './lib/preview-history';
 import { connectKeyRelay, type PreviewIpcPort } from './lib/preview-ipc';
@@ -742,9 +742,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
     });
   }
   const [pendingRewind, setPendingRewind] = createSignal<{
-    readonly turnId: string;
+    readonly turnId?: string;
+    readonly filePath?: string;
     readonly resolve: (confirmed: boolean) => void;
   } | null>(null);
+  const confirmRevertFile = (filePath: string) =>
+    new Promise<boolean>((resolve) => {
+      if (pendingRewind()) settleRewindConfirm(false);
+      setPendingRewind({ filePath, resolve });
+    });
   const settleRewindConfirm = (confirmed: boolean): void => {
     const req = pendingRewind();
     setPendingRewind(null);
@@ -1091,8 +1097,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
           <LazyGitWorkspace
             section="changes"
             session={workspaceSession}
-            onAskDiffReference={(ref) => {
-              chatSession.updateCurrentDraft((prev) => insertTextAt(prev, `${ref} `));
+            confirmRevertFile={confirmRevertFile}
+            onAskDiffReference={(ref, commentId) => {
+              chatSession.updateCurrentDraft((prev) =>
+                commentId ? updateDiffComment(prev, commentId, ref) : insertTextAt(prev, `${ref} `),
+              );
             }}
             onOpenFilePreview={(relPath) => {
               void workspaceSession.openExplorerFile(relPath).then((ok) => {
@@ -1262,16 +1271,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }
           return null;
         };
-        createEffect(
-          () => workspaceSession.diffFiles(),
-          (summaries) => {
-            for (const f of summaries) {
-              if (!f.isBinary && f.hunks.length === 0) {
-                void workspaceSession.loadFileDiff(f.newPath, f.oldPath);
-              }
-            }
-          },
-        );
         const resolvedDiffFiles = () => {
           const details = workspaceSession.diffFileDetails();
           return workspaceSession
@@ -1281,6 +1280,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
         return (
           <DiffWalkthroughPane
             files={resolvedDiffFiles()}
+            onVisibleFile={(file) => {
+              if (
+                workspaceSession.diffFiles().includes(file) &&
+                !Object.hasOwn(workspaceSession.diffFileDetails(), file.newPath)
+              ) {
+                void workspaceSession.loadFileDiff(file.newPath, file.oldPath);
+              }
+            }}
+            failedFiles={workspaceSession.failedDiffFiles?.()}
+            loadedFiles={workspaceSession.diffFileDetails()}
             activeThreadId={chatSession.activeThreadId()}
             checkpointTurnId={latestCheckpointTurnId()}
             onRevertHunk={(filePath, patch) => {
@@ -1352,8 +1361,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
           <LazyGitWorkspace
             section="changes"
             session={workspaceSession}
-            onAskDiffReference={(ref) => {
-              chatSession.updateCurrentDraft((prev) => insertTextAt(prev, `${ref} `));
+            confirmRevertFile={confirmRevertFile}
+            onAskDiffReference={(ref, commentId) => {
+              chatSession.updateCurrentDraft((prev) =>
+                commentId ? updateDiffComment(prev, commentId, ref) : insertTextAt(prev, `${ref} `),
+              );
             }}
             onOpenFilePreview={(relPath) => {
               void workspaceSession.openExplorerFile(relPath).then((ok) => {
@@ -1741,6 +1753,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       group: settingsGroups.ai,
       component: () => (
         <ProvidersPanel
+          requestLeave={leaveSettings}
           session={providerSession}
           locale={i18n.locale()}
           initialProviderId={pendingProviderId()}
@@ -2085,10 +2098,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     {
       id: 'confirm-rewind',
       get title() {
-        return i18n.t('chat.rewind.confirmTitle');
+        return i18n.t(pendingRewind()?.filePath ? 'git.file.revert' : 'chat.rewind.confirmTitle');
       },
       get description() {
-        return i18n.t('chat.rewind.confirmBody');
+        const file = pendingRewind()?.filePath;
+        return file
+          ? i18n.t('git.file.confirmRevert', { file })
+          : i18n.t('chat.rewind.confirmBody');
       },
       size: 'sm',
       dismissible: true,
@@ -2098,7 +2114,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             {i18n.t('chat.rewind.cancel')}
           </Button>
           <Button variant="destructive" onClick={() => settleRewindConfirm(true)}>
-            {i18n.t('chat.rewind.confirmAction')}
+            {i18n.t(pendingRewind()?.filePath ? 'git.file.revert' : 'chat.rewind.confirmAction')}
           </Button>
         </div>
       ),

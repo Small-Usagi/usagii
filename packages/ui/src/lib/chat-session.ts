@@ -1379,7 +1379,7 @@ export function createChatSession(
     const currentId = selectedHarnessId();
     const current = list.find((h) => h.harnessId === currentId);
     setHarnesses(list);
-    if (current?.availability === 'available') return;
+    if (current?.availability === 'available' || (current?.endpointOnly && providerId())) return;
 
     // The selected harness is missing or unavailable (uninstalled, or a restored target from an
     // older build). Auto-select the first available harness so Send is never silently blocked;
@@ -1564,7 +1564,9 @@ export function createChatSession(
         pinnedDefault &&
         (pinnedDefault.route !== 'acp' ||
           harnesses().some(
-            (h) => h.harnessId === pinnedDefault.harnessId && h.availability === 'available',
+            (h) =>
+              h.harnessId === pinnedDefault.harnessId &&
+              (h.availability === 'available' || (h.endpointOnly && !!pinnedDefault.providerId)),
           ))
       ) {
         const harnessId = pinnedDefault.route === 'acp' ? (pinnedDefault.harnessId ?? null) : null;

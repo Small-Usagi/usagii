@@ -649,6 +649,7 @@ export const ZH_HANS_CATALOG = {
   'git.block.stage': '暂存代码块',
   'git.block.unstage': '取消暂存代码块',
   'git.file.revert': '还原文件',
+  'git.file.confirmRevert': '要放弃 {file} 的所有未暂存更改吗？',
   'git.file.revertLabel': '还原 {file}',
   'git.file.askFix': '询问并修复文件',
   'git.file.askFixLabel': '询问并修复 {file}',

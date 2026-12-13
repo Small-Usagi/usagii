@@ -275,6 +275,60 @@ describe('GitService workspace actions: summaries, bulk index modes, branches an
     expect(await argsFor('stash_pop')).toEqual(['stash', 'pop']);
   });
 
+  test('a configured tracking branch keeps the default push destination', async () => {
+    const calls: string[][] = [];
+    const git = scriptedService(
+      (argv) =>
+        argv.includes('--show-current')
+          ? ok('topic')
+          : argv.includes('for-each-ref')
+            ? ok('refs/remotes/team/topic')
+            : undefined,
+      calls,
+    );
+    await git.sync({ repoPath: REPO, action: 'push' });
+    expect(calls.filter((c) => c.includes('push')).map((c) => gitArgs(c, 'push'))).toEqual([
+      ['push'],
+    ]);
+  });
+
+  test('publishes an untracked branch and refuses follow-ups after a checkout change', async () => {
+    const calls: string[][] = [];
+    let branch = 'topic';
+    const git = scriptedService(
+      (argv) => (argv.includes('--show-current') ? ok(branch) : undefined),
+      calls,
+    );
+    const guard = { repoPath: REPO, expectedRepoPath: REPO, expectedBranch: 'topic' };
+    await git.sync({ ...guard, action: 'push' });
+    expect(calls.find((c) => c.includes('push'))?.slice(-4)).toEqual([
+      'push',
+      '--set-upstream',
+      'origin',
+      'refs/heads/topic:refs/heads/topic',
+    ]);
+    calls.length = 0;
+    branch = 'other';
+    for (const action of ['pull', 'push'] as const)
+      await expect(git.sync({ ...guard, action })).rejects.toThrow();
+    expect(calls.some((c) => c.includes('pull') || c.includes('push'))).toBe(false);
+  });
+
+  test('unstages both sides of a rename in one literal reset', async () => {
+    const calls: string[][] = [];
+    const git = scriptedService(() => undefined, calls);
+    await git.applyHunk({
+      repoPath: REPO,
+      mode: 'unstage_file',
+      filePath: 'new',
+      oldFilePath: 'old',
+      expectedIndexVersion: await git.computeIndexVersion(REPO),
+    });
+    expect(calls.filter((c) => c.includes('reset')).map((c) => c.slice(-3))).toEqual([
+      ['--', ':(literal)new', ':(literal)old'],
+    ]);
+  });
+
   test('stash_push reports applied only when git creates a new stash', async () => {
     const stashService = (before: string | null, after: string | null): GitService => {
       let pushed = false;

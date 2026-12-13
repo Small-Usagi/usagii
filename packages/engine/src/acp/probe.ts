@@ -270,6 +270,9 @@ function createDefaultCheckAuth(
 }
 
 /**
+ * @primitive probeInstalledHarnesses
+ * @consumers Engine startup and ProviderRegistryService
+ * @invariants Unknown login cannot certify an official launch. Explicit sign-out blocks both routes.
  * Probes installed official CLI binaries (`--version` plus official non-interactive CLI
  * auth status subcommands; never reads or harvests credential files) and promotes matching
  * harnesses in `registry` when they satisfy `minimumVersion`.
@@ -377,6 +380,8 @@ export async function probeInstalledHarnesses(
             capabilityTestDate: parsedVersion ? today : null,
           },
           resolvedPath,
+          // Only an inconclusive vendor check permits an independently authenticated endpoint.
+          authState === 'unknown' && isCertifiable && !!manifest.customEndpoint,
         );
         return {
           harnessId: manifest.harnessId,
