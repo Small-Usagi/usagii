@@ -66,6 +66,25 @@ describe('FileExplorerPane folder tree', () => {
     expect(view.container.textContent).not.toContain("Couldn't read this folder.");
   });
 
+  test("a folder's icon and its arrow share one spot, and files have no arrow", async () => {
+    const view = renderPane(
+      makeSession((relPath) =>
+        Promise.resolve(relPath === '' ? [dir('src'), file('index.ts')] : []),
+      ),
+    );
+    await waitFor(() => expect(row(view, 'src')).not.toBeNull());
+    const folderSwap = row(view, 'src')?.querySelector('.ura-explorer-swap');
+    expect(folderSwap?.getAttribute('data-nest')).toBe('true');
+    expect(folderSwap?.querySelector('.ura-explorer-swap-rest')).not.toBeNull();
+    expect(folderSwap?.querySelector('.ura-explorer-swap-hover')).not.toBeNull();
+    // No separate arrow column before the icon.
+    expect(row(view, 'src')?.querySelectorAll('.ura-explorer-chevron').length).toBe(1);
+    const fileSwap = row(view, 'index.ts')?.querySelector('.ura-explorer-swap');
+    expect(fileSwap?.hasAttribute('data-nest')).toBe(false);
+    expect(fileSwap?.querySelector('.ura-explorer-swap-hover')).toBeNull();
+    expect(row(view, 'index.ts')?.querySelector('.ura-explorer-chevron')).toBeNull();
+  });
+
   test('a folder that failed to load tries again when reopened, and the root has a retry row', async () => {
     let fail = true;
     const view = renderPane(

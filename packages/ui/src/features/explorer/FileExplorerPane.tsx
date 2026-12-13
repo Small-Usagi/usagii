@@ -414,27 +414,35 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
             }
           }}
         >
-          <span class="ura-explorer-chevron" data-open={isOpen() ? 'true' : undefined}>
-            <Show when={canNest()}>
-              <ChevronRight class="size-3 shrink-0" aria-hidden="true" />
+          <span class="ura-explorer-swap" data-nest={isDir && canNest() ? 'true' : undefined}>
+            <Show when={isDir} fallback={<FileTypeIcon path={rowProps.entry.name} />}>
+              {/* A folder's icon turns into its open/close arrow while the row is hovered or focused. */}
+              <span class="ura-explorer-swap-rest">
+                <Show
+                  when={isOpen()}
+                  fallback={
+                    <Folder
+                      class="ura-explorer-folder-icon stroke-icon size-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                  }
+                >
+                  <FolderOpen
+                    class="ura-explorer-folder-icon stroke-icon size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                </Show>
+              </span>
+              <Show when={canNest()}>
+                <span
+                  class="ura-explorer-swap-hover ura-explorer-chevron"
+                  data-open={isOpen() ? 'true' : undefined}
+                >
+                  <ChevronRight class="size-3 shrink-0" aria-hidden="true" />
+                </span>
+              </Show>
             </Show>
           </span>
-          <Show when={isDir} fallback={<FileTypeIcon path={rowProps.entry.name} />}>
-            <Show
-              when={isOpen()}
-              fallback={
-                <Folder
-                  class="ura-explorer-folder-icon stroke-icon size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-              }
-            >
-              <FolderOpen
-                class="ura-explorer-folder-icon stroke-icon size-3.5 shrink-0"
-                aria-hidden="true"
-              />
-            </Show>
-          </Show>
           <span class="ura-explorer-name">{rowProps.entry.name}</span>
           <Show when={rowProps.showParent && parent()}>
             {(dir) => <span class="ura-explorer-parent">{dir()}</span>}

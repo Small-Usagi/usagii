@@ -19307,7 +19307,7 @@ span.ura-thinking-detail {
   list-style: none;
 }
 
-/* Each nested folder steps in and draws one hairline guide under its parent's chevron. */
+/* Each nested folder steps in and draws one hairline guide under its parent's icon. */
 .ura-explorer-list .ura-explorer-list {
   position: relative;
   margin-inline-start: var(--ura-explorer-indent);
@@ -19316,7 +19316,13 @@ span.ura-thinking-detail {
 .ura-explorer-list .ura-explorer-list::before {
   position: absolute;
   inset-block: 0;
-  inset-inline-start: calc(var(--ura-explorer-chevron) / 2 + var(--ura-space-1) - 1px);
+  inset-inline-start: calc(
+    var(--ura-space-1) +
+    var(--ura-explorer-chevron) /
+    2 -
+    var(--ura-explorer-indent) -
+    0.5px
+  );
   inline-size: 1px;
   background-color: var(--ura-border-subtle);
   content: "";
@@ -19379,6 +19385,40 @@ span.ura-thinking-detail {
 
 .ura-explorer-chevron[data-open="true"] {
   transform: rotate(90deg);
+}
+
+/* The icon column: a file's type icon, or a folder icon that turns into the arrow on hover. */
+.ura-explorer-swap {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--ura-explorer-chevron);
+}
+
+.ura-explorer-swap > * {
+  grid-area: 1 / 1;
+}
+
+.ura-explorer-swap .ura-explorer-swap-rest {
+  display: inline-flex;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease));
+}
+
+.ura-explorer-swap .ura-explorer-swap-hover {
+  opacity: 0;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease)),
+    transform var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease));
+}
+
+.ura-explorer-row:is(:hover, :focus-visible)
+  .ura-explorer-swap[data-nest="true"]
+  .ura-explorer-swap-rest {
+  opacity: 0;
+}
+
+.ura-explorer-row:is(:hover, :focus-visible) .ura-explorer-swap .ura-explorer-swap-hover {
+  opacity: 1;
 }
 
 .ura-explorer-folder-icon {
@@ -19458,7 +19498,7 @@ span.ura-thinking-detail {
 .ura-explorer-note {
   margin: 0;
   padding-block: var(--ura-space-1);
-  padding-inline: calc(var(--ura-explorer-chevron) + var(--ura-space-2) + var(--ura-space-1));
+  padding-inline: calc(var(--ura-explorer-chevron) + var(--ura-space-1) * 2.5);
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
   list-style: none;
@@ -19573,12 +19613,16 @@ span.ura-thinking-detail {
 
 @media (prefers-reduced-motion: reduce) {
   .ura-explorer-row,
-  .ura-explorer-chevron {
+  .ura-explorer-chevron,
+  .ura-explorer-swap .ura-explorer-swap-rest,
+  .ura-explorer-swap .ura-explorer-swap-hover {
     transition: none;
   }
 }
 
 [data-reduced-motion="true"] .ura-explorer-row,
-[data-reduced-motion="true"] .ura-explorer-chevron {
+[data-reduced-motion="true"] .ura-explorer-chevron,
+[data-reduced-motion="true"] .ura-explorer-swap .ura-explorer-swap-rest,
+[data-reduced-motion="true"] .ura-explorer-swap .ura-explorer-swap-hover {
   transition: none;
 }
