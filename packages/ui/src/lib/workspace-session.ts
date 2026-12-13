@@ -120,6 +120,8 @@ export function createWorkspaceSession(
   const [gitStatus, setGitStatus] = createSyncedSignal<PayloadOf<'git.status.result'> | null>(null);
   let summaryRequest = 0;
   let generation = 0;
+  // Bumped each time a worktree is shown, so folder listings from an earlier visit report nothing.
+  let worktreeVisit = 0;
   const [requestedDiffStaged, requestScope] = createSyncedSignal(false);
   const [diffStaged, setDiffStagedSignal] = createSyncedSignal(false);
   const [diffLayout, setDiffLayout] = createSyncedSignal<'unified' | 'split'>('unified');
@@ -251,6 +253,9 @@ export function createWorkspaceSession(
     withoutSyncFlush(() => {
       ++summaryRequest;
       ++generation;
+      ++worktreeVisit;
+      failedListings.clear();
+      latestListing.clear();
       setDiffStagedSignal(staged);
       setActiveProjectId(project.projectId);
       setActiveWorktreePath(rootPath);
@@ -400,53 +405,53 @@ export function createWorkspaceSession(
     }
   };
 
-  // Folder listings that failed, by worktree and folder. When the last of the active worktree's
-  // recovers, the error shown is cleared, but only if a listing failure published it and no other
-  // operation has shown an error since.
+  // Folder listings that failed in this visit to the worktree. When the last one recovers, the
+  // error shown is cleared, but only if a listing failure published it and no other operation has
+  // shown an error since.
   const failedListings = new Set<string>();
   let listingErrorSeq = -1;
   // The newest listing request for each folder: an older one that finishes late must not change
   // the error state that a newer request for the same folder has set.
   const latestListing = new Map<string, number>();
   let listingRequestSeq = 0;
-  // The worktree the latest listing was for, and the first request of that visit: a request from
-  // an earlier visit that finishes after the user switched away and back reports nothing.
-  let visitRoot = '';
-  let visitStart = 0;
-  const forgetOtherWorktrees = (prefix: string): void => {
-    for (const key of failedListings) if (!key.startsWith(prefix)) failedListings.delete(key);
+  const clearListingError = (): void => {
+    if (failedListings.size === 0 && listingErrorSeq === errorSeq && errorCode() !== null) {
+      setErrorCode(null);
+    }
   };
   const listExplorerDir = async (relPath: string): Promise<readonly ExplorerEntry[] | null> => {
     const rootPath = activeWorktreePath();
     if (!rootPath) return null;
-    const prefix = `${rootPath}\0`;
-    const key = `${prefix}${relPath}`;
+    const visit = worktreeVisit;
     const request = ++listingRequestSeq;
-    if (rootPath !== visitRoot) {
-      visitRoot = rootPath;
-      visitStart = request;
-    }
-    latestListing.set(key, request);
+    latestListing.set(relPath, request);
+    // A request from an earlier visit, or one a newer request for this folder overtook, reports nothing.
     const isLatest = (): boolean =>
-      latestListing.get(key) === request && visitRoot === rootPath && request >= visitStart;
+      !disposed && visit === worktreeVisit && latestListing.get(relPath) === request;
     try {
       const res = await ipc.listExplorer(rootPath, relPath);
       if (disposed || activeWorktreePath() !== rootPath) return null;
       if (!isLatest()) return res.entries;
-      latestListing.delete(key);
-      forgetOtherWorktrees(prefix);
-      if (failedListings.delete(key) && failedListings.size === 0) {
-        if (listingErrorSeq === errorSeq && errorCode() !== null) setErrorCode(null);
+      latestListing.delete(relPath);
+      const hadFailures = failedListings.size > 0;
+      failedListings.delete(relPath);
+      // A failed folder this listing no longer shows (removed or renamed) has nothing left to retry.
+      const base = relPath === '' ? '' : `${relPath}/`;
+      const dirs = res.entries.filter((e) => e.isDir).map((e) => e.relPath);
+      for (const failed of failedListings) {
+        if (!failed.startsWith(base) || failed === relPath) continue;
+        if (!dirs.some((dir) => failed === dir || failed.startsWith(`${dir}/`))) {
+          failedListings.delete(failed);
+        }
       }
+      if (hadFailures) clearListingError();
       return res.entries;
     } catch (err) {
-      // A listing for a worktree that is no longer shown has nothing to report.
       if (disposed || activeWorktreePath() !== rootPath || !isLatest()) return null;
-      latestListing.delete(key);
+      latestListing.delete(relPath);
       captureError(err);
       listingErrorSeq = errorSeq;
-      forgetOtherWorktrees(prefix);
-      failedListings.add(key);
+      failedListings.add(relPath);
       return null;
     }
   };
