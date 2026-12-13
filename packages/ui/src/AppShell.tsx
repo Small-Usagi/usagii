@@ -160,6 +160,7 @@ import {
 } from './primitives';
 import {
   Activity,
+  Archive,
   Bot,
   Columns2,
   FolderOpen,
@@ -1062,6 +1063,29 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onOpenGit={() => layout.openSplit('git')}
           envKind={envKind()}
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
+          onCollapse={() => layout.setLeftOpen(false)}
+          onToggleArchive={() => openDrawer('archive')}
+        />
+      ),
+    },
+    {
+      id: 'archive',
+      label: i18n.t('chat.threads.archivedPane'),
+      order: 1.5,
+      hideHeader: true,
+      hideFromRail: true,
+      icon: () => <Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      component: () => (
+        <ThreadSidebar
+          mode="archive"
+          session={chatSession}
+          workspaceSession={workspaceSession}
+          parallelSession={parallelSession}
+          pickDirectory={props.pickDirectory}
+          envKind={envKind()}
+          onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
+          onCollapse={() => layout.setLeftOpen(false)}
+          onToggleArchive={() => openDrawer('threads')}
         />
       ),
     },
@@ -1673,6 +1697,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             label: i18n.t('appearance.activeTurnSendMode.label'),
           },
           { id: 'appearance.reduceMotion', label: i18n.t('appearance.reduceMotion.label') },
+          { id: 'appearance.buttonRipple', label: i18n.t('appearance.buttonRipple.label') },
           { id: 'appearance.highContrast', label: i18n.t('appearance.highContrast.label') },
           {
             id: 'appearance.reduceTransparency',
@@ -1846,6 +1871,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             void providerSession.toggleFavorite(routeId);
           }}
           onAddProvider={() => openSettingsOn('providers')}
+          onOpenProviders={() => openSettingsOn('providers')}
           onOpenHarnesses={() => openSettingsOn('harnesses')}
           onSyncRepoAgents={
             subagentDispatchIpc ? (origin) => void scanRepoAgents(true, origin) : undefined
@@ -2602,7 +2628,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           <ActivityRail
             ariaLabel={i18n.t('shell.navLabel')}
             registry={shellDrawerRegistry}
-            activeDrawerId={drawerPanel()}
+            activeDrawerId={drawerPanel() === 'archive' ? 'threads' : drawerPanel()}
             drawerOpen={sidebarOpen()}
             onSelectDrawer={(id) => {
               const drawerMap: Partial<Record<string, DrawerPanel>> = {
@@ -2743,6 +2769,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                     void providerSession.toggleFavorite(routeId);
                   },
                   onAddProvider: () => openSettingsOn('providers'),
+                  onOpenProviders: () => openSettingsOn('providers'),
                   onOpenHarnesses: () => openSettingsOn('harnesses'),
                 }}
               />

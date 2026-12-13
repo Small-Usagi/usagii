@@ -122,6 +122,8 @@ function makeBaseChatSession(
     stopActiveTurn: async () => {},
     selectThread: async () => {},
     createAndOpenThread: async () => 'thread-2',
+    startNewSession: () => {},
+    filter: () => 'active',
     setFilter: async () => {},
     search: async () => {},
     setThreadArchived: async () => {},

@@ -62,6 +62,7 @@ export {
   slideAnchor,
 } from './presence';
 export { Presence, type PresenceProps } from './RetainedPresence';
+export { ShimmerText, type ShimmerTextProps } from './ShimmerText';
 export { StreamingText, type StreamingTextProps } from './StreamingText';
 export {
   installSpringTokens,

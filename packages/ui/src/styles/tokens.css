@@ -4,7 +4,7 @@
   --ura-thinking-dot-size: calc(var(--ura-space-1) * 1.5);
   --ura-thinking-chip-radius: var(--ura-space-2);
   --ura-thinking-step-enter: 220ms;
-  --ura-thinking-shimmer: 2400ms;
+  --ura-shimmer-duration: 2200ms;
   --ura-stream-token-enter: 240ms;
 }
 
@@ -457,6 +457,7 @@
   --ura-cmp-pill-size: 32px;
   --ura-cmp-capsule-height: 28px;
   --ura-cmp-popover-pad: 6px;
+  --ura-cmp-picker-pad: 3px;
   --ura-cmp-header-radius: 10px;
   --ura-cmp-row-radius: 8px;
   --ura-cmp-row-min-h: 30px;
@@ -465,12 +466,18 @@
   --ura-cmp-picker-width: 332px;
   --ura-cmp-effort-width: 296px;
   --ura-cmp-effort-pad: 14px;
-  --ura-cmp-tab-height: 34px;
-  --ura-cmp-filter-height: 33px;
-  --ura-cmp-list-max-h: 230px;
+  --ura-cmp-tab-height: 28px;
+  --ura-cmp-tab-width: 36px;
+  --ura-cmp-strip-pad: 2px;
+  --ura-cmp-filter-btn-size: 24px;
+  --ura-cmp-provider-menu-w: 220px;
+  --ura-cmp-levels-w: 168px;
+  --ura-cmp-levels-inset: 3px;
+  --ura-cmp-provider-mark-size: 14px;
+  --ura-cmp-filter-height: 32px;
+  --ura-cmp-list-max-h: 320px;
   --ura-cmp-dot-size: 6px;
   --ura-cmp-dot-inset: 5px;
-  --ura-cmp-underline: 2px;
   --ura-cmp-hairline: 1px;
   --ura-cmp-chevron-width: 24px;
   --ura-cmp-model-max-w: 148px;
@@ -490,6 +497,7 @@
   --ura-cmp-type-label: 12px;
   --ura-cmp-type-desc: 10.5px;
   --ura-cmp-type-model: 12.5px;
+  --ura-cmp-type-group: 11.5px;
   --ura-cmp-type-mono: 10px;
   --ura-cmp-type-tag: 9.5px;
   --ura-cmp-type-tick: 9.5px;
@@ -524,11 +532,9 @@
   --ura-cmp-live-dot: #1b8754;
   --ura-cmp-idle-dot: #44382633;
   --ura-cmp-field-bg: #4438260a;
-  --ura-cmp-footer-bg: #44382608;
   --ura-cmp-divider: #44382612;
   --ura-cmp-hairline-color: #44382617;
   --ura-cmp-tag-bg: #44382612;
-  --ura-cmp-tab-active-bg: #44382614;
   --ura-cmp-star-off: #4438264d;
   --ura-cmp-listening: #c93b3b;
   --ura-cmp-listening-bg: #c93b3b1a;
@@ -590,11 +596,9 @@
   --ura-cmp-live-dot: #34d399;
   --ura-cmp-idle-dot: #f4efe633;
   --ura-cmp-field-bg: #0000004d;
-  --ura-cmp-footer-bg: #00000033;
   --ura-cmp-divider: #f4efe612;
   --ura-cmp-hairline-color: #f4efe617;
   --ura-cmp-tag-bg: #f4efe612;
-  --ura-cmp-tab-active-bg: #f4efe61a;
   --ura-cmp-star-off: #f4efe64d;
   --ura-cmp-listening: #f87171;
   --ura-cmp-listening-bg: #f871711f;
@@ -616,11 +620,9 @@
   --ura-cmp-live-dot: #75ffb0;
   --ura-cmp-idle-dot: #949494;
   --ura-cmp-field-bg: #000000;
-  --ura-cmp-footer-bg: #000000;
   --ura-cmp-divider: #ffffff;
   --ura-cmp-hairline-color: #ffffff;
   --ura-cmp-tag-bg: #292929;
-  --ura-cmp-tab-active-bg: #3d3d3d;
   --ura-cmp-star-off: #949494;
   --ura-cmp-listening: #ff9999;
   --ura-cmp-listening-bg: #000000;

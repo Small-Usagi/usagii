@@ -3,7 +3,12 @@ import { createSignal, Show } from 'solid-js';
 import type { DirectoryPickerFn } from '../../../lib/file-picker';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
 import { Folder, GitBranch, Plus } from '../../../primitives/icon';
-import { GlassPopover } from '../../../primitives/overlay';
+import {
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  GlassPopover,
+} from '../../../primitives/overlay';
 import { Button, Input } from '../../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../../primitives/shared';
 
@@ -109,162 +114,145 @@ export function AddProjectPopover(props: AddProjectPopoverProps): JSX.Element {
   };
 
   return (
-    <GlassPopover
-      open={props.open}
-      onClose={closeReset}
-      role="dialog"
-      ariaLabel={t('chat.threads.addProject')}
-      placement="down"
-      align="start"
-      shadow
-      originBloom
-      anchorEl={props.anchorEl}
-      class="ura-add-project-popover p-2 flex flex-col gap-1"
-    >
-      <Show
-        when={mode() === 'menu'}
-        fallback={
-          <form
-            aria-busy={adding() ? 'true' : 'false'}
-            class="flex flex-col gap-2 p-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submitForm();
-            }}
-          >
-            <Show when={mode() === 'git'}>
-              <Input
-                label={t('chat.threads.addProject.git')}
-                value={inputUrl()}
-                onInput={setInputUrl}
-                placeholder={t('chat.threads.addProject.urlPlaceholder')}
-                disabled={adding()}
-                required
-                spellcheck={false}
-              />
-            </Show>
-            <Show when={mode() === 'blank'}>
-              <Input
-                label={t('chat.threads.addProject.namePlaceholder')}
-                value={inputName()}
-                onInput={setInputName}
-                placeholder={t('chat.threads.addProject.namePlaceholder')}
-                disabled={adding()}
-              />
-            </Show>
-            <Input
-              label={t(
-                mode() === 'local'
-                  ? 'chat.threads.addProject.pathPlaceholder'
-                  : 'chat.threads.addProject.destination',
-              )}
-              value={inputPath()}
-              onInput={setInputPath}
-              placeholder={t('chat.threads.addProject.pathPlaceholder')}
-              disabled={adding()}
-              required
-            />
-            <Show when={error()}>
-              <p role="alert" class="m-0 text-caption text-fg-primary">
-                {error()}
-              </p>
-            </Show>
-            <div class="flex items-center justify-end gap-2">
-              <Button
-                size="xs"
-                variant="ghost"
-                disabled={adding()}
-                onClick={() => {
-                  setError(null);
-                  setMode('menu');
-                }}
-              >
-                {t('preview.dialog.cancel')}
-              </Button>
-              <Button
-                type="submit"
-                size="xs"
-                variant="primary"
-                disabled={
-                  adding() || !inputPath().trim() || (mode() === 'git' && !inputUrl().trim())
-                }
-              >
-                {t(
-                  adding() ? 'chat.threads.addProject.pending' : 'chat.threads.addProject.confirm',
-                )}
-              </Button>
-            </div>
-          </form>
-        }
+    <>
+      <ContextMenu
+        open={props.open && mode() === 'menu'}
+        onClose={closeReset}
+        ariaLabel={t('chat.threads.addProject')}
+        placement="down"
+        align="start"
+        anchorEl={props.anchorEl}
       >
         <Show when={props.hasCreateProjectThread}>
-          <button
-            type="button"
+          <ContextMenuItem
             disabled={!props.activeProjectId || props.creatingProjectThread}
-            onClick={() => {
+            icon={<GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            onSelect={() => {
               const projectId = props.activeProjectId;
               if (projectId) {
                 props.onClose();
                 props.onCreateWorktree(projectId);
               }
             }}
-            class="ura-thread-menu-item"
           >
-            <GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('chat.threads.newWorktree')}</span>
-          </button>
+            {t('chat.threads.newWorktree')}
+          </ContextMenuItem>
           <Show when={props.workspaceSession}>
-            <hr class="ura-thread-menu-sep" />
+            <ContextMenuSeparator />
           </Show>
         </Show>
         <Show when={props.workspaceSession}>
-          <button
-            type="button"
-            onClick={() => {
+          <ContextMenuItem
+            icon={<Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            description={t('chat.threads.addProject.localDesc')}
+            onSelect={() => {
               void handleImportLocalProject();
             }}
-            class="ura-thread-menu-item"
           >
-            <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span class="flex flex-col min-w-0">
-              <span>{t('chat.threads.addProject.local')}</span>
-              <span class="text-caption text-fg-muted">
-                {t('chat.threads.addProject.localDesc')}
-              </span>
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
+            {t('chat.threads.addProject.local')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            icon={<GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            description={t('chat.threads.addProject.gitDesc')}
+            onSelect={() => {
               setError(null);
               setMode('git');
             }}
-            class="ura-thread-menu-item"
           >
-            <GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span class="flex flex-col min-w-0">
-              <span>{t('chat.threads.addProject.git')}</span>
-              <span class="text-caption text-fg-muted">{t('chat.threads.addProject.gitDesc')}</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
+            {t('chat.threads.addProject.git')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            icon={<Plus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            description={t('chat.threads.addProject.blankDesc')}
+            onSelect={() => {
               setError(null);
               setMode('blank');
             }}
-            class="ura-thread-menu-item"
           >
-            <Plus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span class="flex flex-col min-w-0">
-              <span>{t('chat.threads.addProject.blank')}</span>
-              <span class="text-caption text-fg-muted">
-                {t('chat.threads.addProject.blankDesc')}
-              </span>
-            </span>
-          </button>
+            {t('chat.threads.addProject.blank')}
+          </ContextMenuItem>
         </Show>
-      </Show>
-    </GlassPopover>
+      </ContextMenu>
+      <GlassPopover
+        open={props.open && mode() !== 'menu'}
+        onClose={closeReset}
+        role="dialog"
+        ariaLabel={t('chat.threads.addProject')}
+        placement="down"
+        align="start"
+        shadow
+        originBloom
+        anchorEl={props.anchorEl}
+        class="ura-add-project-popover p-1 flex flex-col gap-1"
+      >
+        <form
+          aria-busy={adding() ? 'true' : 'false'}
+          class="flex flex-col gap-2 p-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitForm();
+          }}
+        >
+          <Show when={mode() === 'git'}>
+            <Input
+              label={t('chat.threads.addProject.git')}
+              value={inputUrl()}
+              onInput={setInputUrl}
+              placeholder={t('chat.threads.addProject.urlPlaceholder')}
+              disabled={adding()}
+              required
+              spellcheck={false}
+            />
+          </Show>
+          <Show when={mode() === 'blank'}>
+            <Input
+              label={t('chat.threads.addProject.namePlaceholder')}
+              value={inputName()}
+              onInput={setInputName}
+              placeholder={t('chat.threads.addProject.namePlaceholder')}
+              disabled={adding()}
+            />
+          </Show>
+          <Input
+            label={t(
+              mode() === 'local'
+                ? 'chat.threads.addProject.pathPlaceholder'
+                : 'chat.threads.addProject.destination',
+            )}
+            value={inputPath()}
+            onInput={setInputPath}
+            placeholder={t('chat.threads.addProject.pathPlaceholder')}
+            disabled={adding()}
+            required
+          />
+          <Show when={error()}>
+            <p role="alert" class="m-0 text-caption text-fg-primary">
+              {error()}
+            </p>
+          </Show>
+          <div class="flex items-center justify-end gap-2">
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={adding()}
+              onClick={() => {
+                setError(null);
+                setMode('menu');
+              }}
+            >
+              {t('preview.dialog.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              size="xs"
+              variant="primary"
+              disabled={adding() || !inputPath().trim() || (mode() === 'git' && !inputUrl().trim())}
+            >
+              {t(adding() ? 'chat.threads.addProject.pending' : 'chat.threads.addProject.confirm')}
+            </Button>
+          </div>
+        </form>
+      </GlassPopover>
+    </>
   );
 }

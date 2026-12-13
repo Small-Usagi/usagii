@@ -56,6 +56,12 @@ export interface WorkspaceSession {
   readonly selectProject: (projectId: string, worktreePath?: string) => Promise<void>;
   readonly selectWorktree: (path: string) => Promise<void>;
   readonly openExplorerDir: (relPath: string) => Promise<void>;
+  /**
+   * Lists one folder of the active worktree without changing `explorerRelPath`, so the file
+   * tree can show several folders open at once. Resolves `null` when it could not be read.
+   * Optional: a session without it falls back to one folder at a time.
+   */
+  readonly listExplorerDir?: (relPath: string) => Promise<readonly ExplorerEntry[] | null>;
   readonly openExplorerFile: (relPath: string) => Promise<boolean>;
   readonly refreshGit: () => Promise<void>;
   readonly setDiffStaged: (staged: boolean) => Promise<void>;
@@ -114,6 +120,8 @@ export function createWorkspaceSession(
   const [gitStatus, setGitStatus] = createSyncedSignal<PayloadOf<'git.status.result'> | null>(null);
   let summaryRequest = 0;
   let generation = 0;
+  // Bumped each time a worktree is shown, so folder listings from an earlier visit report nothing.
+  let worktreeVisit = 0;
   const [requestedDiffStaged, requestScope] = createSyncedSignal(false);
   const [diffStaged, setDiffStagedSignal] = createSyncedSignal(false);
   const [diffLayout, setDiffLayout] = createSyncedSignal<'unified' | 'split'>('unified');
@@ -159,7 +167,14 @@ export function createWorkspaceSession(
   const [defaultExternalAppId, setDefaultExternalAppId] = createSyncedSignal<ExternalAppId | null>(
     null,
   );
-  const [errorCode, setErrorCode] = createSyncedSignal<string | null>(null);
+  const [errorCode, writeErrorCode] = createSyncedSignal<string | null>(null);
+  // Counts every error shown, restored ones included, so a recovering operation can tell whether
+  // the error on screen is still the one it published.
+  let errorSeq = 0;
+  const setErrorCode = (code: string | null): void => {
+    if (code !== null) errorSeq += 1;
+    writeErrorCode(code);
+  };
   let externalAppsLoaded = false;
 
   let disposed = false;
@@ -238,6 +253,11 @@ export function createWorkspaceSession(
     withoutSyncFlush(() => {
       ++summaryRequest;
       ++generation;
+      ++worktreeVisit;
+      // Listings from the visit that ends here no longer count; neither does an error they showed.
+      failedListings.clear();
+      latestListing.clear();
+      clearListingError();
       setDiffStagedSignal(staged);
       setActiveProjectId(project.projectId);
       setActiveWorktreePath(rootPath);
@@ -384,6 +404,59 @@ export function createWorkspaceSession(
       setExplorerEntries(res.entries);
     } catch (err) {
       captureError(err);
+    }
+  };
+
+  // Folder listings that failed in this visit to the worktree. When the last one recovers, the
+  // error shown is cleared, but only if a listing failure published it and no other operation has
+  // shown an error since.
+  const failedListings = new Set<string>();
+  const EXPLORER_ENTRY_CAP = 500;
+  let listingErrorSeq = -1;
+  // The newest listing request for each folder: an older one that finishes late must not change
+  // the error state that a newer request for the same folder has set.
+  const latestListing = new Map<string, number>();
+  let listingRequestSeq = 0;
+  const clearListingError = (): void => {
+    if (failedListings.size === 0 && listingErrorSeq === errorSeq && errorCode() !== null) {
+      setErrorCode(null);
+    }
+  };
+  const listExplorerDir = async (relPath: string): Promise<readonly ExplorerEntry[] | null> => {
+    const rootPath = activeWorktreePath();
+    if (!rootPath) return null;
+    const visit = worktreeVisit;
+    const request = ++listingRequestSeq;
+    latestListing.set(relPath, request);
+    // A request from an earlier visit, or one a newer request for this folder overtook, reports nothing.
+    const isLatest = (): boolean =>
+      !disposed && visit === worktreeVisit && latestListing.get(relPath) === request;
+    try {
+      const res = await ipc.listExplorer(rootPath, relPath);
+      if (disposed || activeWorktreePath() !== rootPath) return null;
+      if (!isLatest()) return res.entries;
+      latestListing.delete(relPath);
+      failedListings.delete(relPath);
+      // A failed folder this listing no longer shows (removed or renamed) has nothing left to retry.
+      // A listing at the engine's entry cap may leave out folders that still exist, so it proves nothing.
+      const base = relPath === '' ? '' : `${relPath}/`;
+      const dirs = res.entries.filter((e) => e.isDir).map((e) => e.relPath);
+      const complete = res.entries.length < EXPLORER_ENTRY_CAP;
+      for (const failed of complete ? failedListings : []) {
+        if (!failed.startsWith(base) || failed === relPath) continue;
+        if (!dirs.some((dir) => failed === dir || failed.startsWith(`${dir}/`))) {
+          failedListings.delete(failed);
+        }
+      }
+      clearListingError();
+      return res.entries;
+    } catch (err) {
+      if (disposed || activeWorktreePath() !== rootPath || !isLatest()) return null;
+      latestListing.delete(relPath);
+      captureError(err);
+      listingErrorSeq = errorSeq;
+      failedListings.add(relPath);
+      return null;
     }
   };
 
@@ -789,6 +862,7 @@ export function createWorkspaceSession(
     activeWorktreePath,
     explorerRelPath,
     explorerEntries,
+    listExplorerDir,
     previewFile,
     gitStatus,
     diffStaged,

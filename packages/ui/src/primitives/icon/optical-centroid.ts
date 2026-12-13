@@ -8,14 +8,70 @@ const DEADZONE_PX = 0.25;
 const MAX_NUDGE_PX = 1.5;
 
 const centroidCache = new WeakMap<IconSvgElement, IconOpticalOffset | null>();
+const areaCentroidCache = new WeakMap<IconSvgElement, IconOpticalOffset | null>();
+
+/** Running shoelace sums for one subpath, closed back to its start when it ends. */
+interface AreaState {
+  open: boolean;
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastY: number;
+  cross: number;
+  crossX: number;
+  crossY: number;
+  totalArea: number;
+  sumAreaX: number;
+  sumAreaY: number;
+}
 
 interface Accumulator {
   sumX: number;
   sumY: number;
   totalLen: number;
+  /** Present only for the area-weighted centroid (`computeAreaOpticalOffset`). */
+  area?: AreaState;
+}
+
+/** Shapes smaller than this (in viewBox units²), such as a single stroke, add no area. */
+const MIN_SUBPATH_AREA = 0.5;
+
+function addCross(area: AreaState, x0: number, y0: number, x1: number, y1: number): void {
+  const c = x0 * y1 - x1 * y0;
+  area.cross += c;
+  area.crossX += (x0 + x1) * c;
+  area.crossY += (y0 + y1) * c;
+}
+
+function finishSubpath(area: AreaState): void {
+  if (!area.open) return;
+  addCross(area, area.lastX, area.lastY, area.startX, area.startY);
+  const signed = area.cross / 2;
+  const size = Math.abs(signed);
+  if (size > MIN_SUBPATH_AREA) {
+    area.totalArea += size;
+    area.sumAreaX += size * (area.crossX / (6 * signed));
+    area.sumAreaY += size * (area.crossY / (6 * signed));
+  }
+  area.open = false;
+  area.cross = 0;
+  area.crossX = 0;
+  area.crossY = 0;
 }
 
 function addSegment(acc: Accumulator, x0: number, y0: number, x1: number, y1: number): void {
+  const area = acc.area;
+  if (area) {
+    if (!area.open || Math.abs(area.lastX - x0) > 1e-6 || Math.abs(area.lastY - y0) > 1e-6) {
+      finishSubpath(area);
+      area.open = true;
+      area.startX = x0;
+      area.startY = y0;
+    }
+    addCross(area, x0, y0, x1, y1);
+    area.lastX = x1;
+    area.lastY = y1;
+  }
   const len = Math.hypot(x1 - x0, y1 - y0);
   if (len <= 0 || !Number.isFinite(len)) return;
   acc.sumX += (x0 + x1) * 0.5 * len;
@@ -112,6 +168,8 @@ function accumulatePath(acc: Accumulator, d: string): void {
 
     if (upper === 'Z') {
       addSegment(acc, cx, cy, sx, sy);
+      // A closed subpath ends here, even when the next one starts at the same point.
+      if (acc.area) finishSubpath(acc.area);
       cx = sx;
       cy = sy;
       continue;
@@ -120,6 +178,8 @@ function accumulatePath(acc: Accumulator, d: string): void {
     if (!hasNum()) break;
 
     if (upper === 'M') {
+      // A move starts a new subpath, even when it lands where the last one ended.
+      if (acc.area?.open) finishSubpath(acc.area);
       const nx = nextNum() + (rel ? cx : 0);
       const ny = nextNum() + (rel ? cy : 0);
       cx = nx;
@@ -271,4 +331,64 @@ export function computeOpticalOffset(icon: IconSvgElement): IconOpticalOffset | 
   const offset: IconOpticalOffset = { ...(x !== 0 ? { x } : {}), ...(y !== 0 ? { y } : {}) };
   centroidCache.set(icon, offset);
   return offset;
+}
+
+/**
+ * Like {@link computeOpticalOffset}, but weighs each glyph by the area its closed shapes cover
+ * instead of by stroke length, so a box with a detailed lid or a screen over a wide base balances
+ * by its overall mass. Use it where two different glyphs sit side by side and stroke-length
+ * centring pulls them apart (the sidebar footer's archive and environment buttons). Falls back
+ * to no nudge for glyphs with no closed area. Cached per icon reference.
+ */
+export function computeAreaOpticalOffset(icon: IconSvgElement): IconOpticalOffset | undefined {
+  if (areaCentroidCache.has(icon)) {
+    return areaCentroidCache.get(icon) ?? undefined;
+  }
+  const area: AreaState = {
+    open: false,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    cross: 0,
+    crossX: 0,
+    crossY: 0,
+    totalArea: 0,
+    sumAreaX: 0,
+    sumAreaY: 0,
+  };
+  const acc: Accumulator = { sumX: 0, sumY: 0, totalLen: 0, area };
+  for (const [tag, attrs] of icon) {
+    if (tag === 'path' && typeof attrs.d === 'string') {
+      accumulatePath(acc, attrs.d);
+      finishSubpath(area);
+    } else if (tag === 'circle') {
+      const r = Number(attrs.r ?? 0);
+      const size = Math.PI * r * r;
+      if (size > MIN_SUBPATH_AREA) {
+        area.totalArea += size;
+        area.sumAreaX += Number(attrs.cx ?? 0) * size;
+        area.sumAreaY += Number(attrs.cy ?? 0) * size;
+      }
+    } else if (tag === 'rect') {
+      const w = Number(attrs.width ?? 0);
+      const h = Number(attrs.height ?? 0);
+      const size = w * h;
+      if (size > MIN_SUBPATH_AREA) {
+        area.totalArea += size;
+        area.sumAreaX += (Number(attrs.x ?? 0) + w * 0.5) * size;
+        area.sumAreaY += (Number(attrs.y ?? 0) + h * 0.5) * size;
+      }
+    }
+  }
+  if (area.totalArea <= 0) {
+    areaCentroidCache.set(icon, null);
+    return undefined;
+  }
+  const x = quantizeNudge((VIEWBOX_CENTER - area.sumAreaX / area.totalArea) * SCALE);
+  const y = quantizeNudge((VIEWBOX_CENTER - area.sumAreaY / area.totalArea) * SCALE);
+  const offset: IconOpticalOffset | null =
+    x === 0 && y === 0 ? null : { ...(x !== 0 ? { x } : {}), ...(y !== 0 ? { y } : {}) };
+  areaCentroidCache.set(icon, offset);
+  return offset ?? undefined;
 }

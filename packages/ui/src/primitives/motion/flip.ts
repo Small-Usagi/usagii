@@ -46,7 +46,7 @@ function boxOf(el: HTMLElement): Box {
  * - Layout positions use `offsetLeft/Top` (transform-free) and in-flight transforms are folded in, so
  *   interrupted moves never jump.
  * - No-op under reduced motion or without WAAPI.
- * @consumers `PaneTabBar`, `BrowserTabStrip`, `Tabs`, `ModelHarnessStrip`
+ * @consumers `PaneTabBar`, `BrowserTabStrip`, `Tabs`, `ModelHarnessStrip`, `ThreadSidebar`, `ProjectThreadGroup`, `SidebarGroupBlock`
  */
 export function createFlipList(options: FlipListOptions = {}): (el: HTMLElement) => void {
   const spring = options.spring ?? 'soft';

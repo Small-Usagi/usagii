@@ -19,12 +19,14 @@ import { auditDocs } from './kit/docs/audit';
 import { buttonDocs } from './kit/docs/buttons';
 import { chatDocs } from './kit/docs/chat';
 import { displayDocs } from './kit/docs/display';
+import { explorerDocs } from './kit/docs/explorer';
 import { formDocs } from './kit/docs/forms';
 import { foundationDocs } from './kit/docs/foundations';
 import { genuiDocs } from './kit/docs/genui';
 import { layoutDocs } from './kit/docs/layout';
 import { motionAndBlockDocs } from './kit/docs/motionAndBlocks';
 import { overlayDocs } from './kit/docs/overlays';
+import { sessionsDocs } from './kit/docs/sessions';
 import { usageDocs } from './kit/docs/usage';
 import { OverviewPage } from './kit/OverviewPage';
 import { type ComponentDocEntry, DOC_SECTIONS } from './kit/types';
@@ -34,6 +36,7 @@ type ShowcaseMode = 'light' | 'dark' | 'hc';
 const ALL_DOCS: readonly ComponentDocEntry[] = [
   ...foundationDocs,
   ...layoutDocs,
+  ...explorerDocs,
   ...buttonDocs,
   ...formDocs,
   ...overlayDocs,
@@ -41,6 +44,7 @@ const ALL_DOCS: readonly ComponentDocEntry[] = [
   ...usageDocs,
   ...animationDocs,
   ...chatDocs,
+  ...sessionsDocs,
   ...motionAndBlockDocs,
   ...genuiDocs,
   ...auditDocs,

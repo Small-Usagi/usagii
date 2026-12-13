@@ -10,7 +10,7 @@ import {
   type GenUiQuotedReference,
   GenUiQuotePopover,
   type GenUiQuoteRequest,
-  GenUiReferencedTray,
+  GenUiReferenceChips,
   registerGenUiInlineBlocks,
 } from '../src/features/genui';
 import { createI18n } from '../src/i18n/catalog';
@@ -21,7 +21,7 @@ import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry
 afterEach(cleanup);
 
 describe('Slice 5: Quote-to-Composer flow', () => {
-  test('clicking Quote opens GlassPopover, commits comment to docked tray, and supports remove/clear', () => {
+  test('clicking Quote opens GlassPopover, commits comment to an inline chip, shows it on hover, and supports remove', () => {
     const i18n = createI18n('en');
     const registry = createInlineBlockRegistry();
     registerGenUiInlineBlocks(registry);
@@ -68,10 +68,9 @@ describe('Slice 5: Quote-to-Composer flow', () => {
           onClose={() => setQuoteReq(null)}
           onCommit={(ref) => setRefs((prev) => [...prev, ref])}
         />
-        <GenUiReferencedTray
+        <GenUiReferenceChips
           references={refs()}
           onRemove={(id) => setRefs((prev) => prev.filter((r) => r.id !== id))}
-          onClearAll={() => setRefs([])}
         />
       </PrimitiveI18nProvider>
     ));
@@ -81,11 +80,28 @@ describe('Slice 5: Quote-to-Composer flow', () => {
     fireEvent.input(commentBox, { target: { value: 'Break this down by region' } });
     fireEvent.click(view.getByRole('button', { name: 'Add to composer' }));
 
-    expect(view.getByText('Referenced blocks (1)')).toBeTruthy();
-    expect(view.getByText('Break this down by region')).toBeTruthy();
+    const chips = view.getByRole('list', { name: 'Referenced blocks (1)' });
+    expect(chips.textContent).toContain('2025 YTD Summary');
+    expect(view.queryByText('Break this down by region')).toBeNull();
+
+    const label = view.getByRole('button', { name: '2025 YTD Summary' });
+    fireEvent.pointerEnter(label);
+    const tooltip = view.getByRole('tooltip');
+    expect(tooltip.textContent).toContain('Break this down by region');
+    expect(label.getAttribute('aria-describedby')).toBe(tooltip.id);
     expect(formatQuotedReferencesForPrompt(refs())).toContain('Break this down by region');
 
     fireEvent.click(view.getByRole('button', { name: 'Remove reference 2025 YTD Summary' }));
-    expect(view.queryByText('Referenced blocks (1)')).toBeNull();
+    expect(view.queryByRole('list', { name: 'Referenced blocks (1)' })).toBeNull();
   });
+});
+
+test('the quote peek is padded once, snugly, by its own surface', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  expect(css).toMatch(
+    /\[data-popover-surface="true"\]\[role="tooltip"\]\.rounded-floating:has\(\s*> \.ura-chat-ref-popover-body\s*\) \{\s*padding: var\(--ura-space-2\) var\(--ura-space-2_5\);/,
+  );
+  const body = css.slice(css.indexOf('.ura-chat-ref-popover-body {'));
+  expect(body.slice(0, body.indexOf('}'))).not.toContain('padding');
 });

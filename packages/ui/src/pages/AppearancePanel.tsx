@@ -63,6 +63,7 @@ type Field =
   | 'visualResponses'
   | 'activeTurnSendMode'
   | 'reduceMotion'
+  | 'buttonRipple'
   | 'highContrast'
   | 'reduceTransparency'
   | 'import'
@@ -763,6 +764,19 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                   disabled={!ready()}
                   error={errorFor('reduceMotion')}
                   onChange={(reduceMotion) => save('reduceMotion', { reduceMotion })}
+                />
+              </PropertyRow>
+              <PropertyRow
+                label={t('appearance.buttonRipple.label')}
+                info={t('appearance.buttonRipple.info')}
+                settingId="appearance.buttonRipple"
+              >
+                <Switch
+                  ariaLabel={t('appearance.buttonRipple.label')}
+                  checked={settings().buttonRipple}
+                  disabled={!ready()}
+                  error={errorFor('buttonRipple')}
+                  onChange={(buttonRipple) => save('buttonRipple', { buttonRipple })}
                 />
               </PropertyRow>
               <PropertyRow

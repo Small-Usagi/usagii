@@ -455,7 +455,8 @@ describe('AppShell views', () => {
     } finally {
       window.localStorage.removeItem(settingsKey);
     }
-  }, 15_000);
+    // This test took about 13s on a CI runner, so a 15s limit failed on a slower one.
+  }, 30_000);
   // Slow under full-suite load (mounts the whole shell); explicit headroom over the 5s default.
 
   test('frameless title bar keeps its drag region and window controls', async () => {
@@ -536,9 +537,9 @@ describe('AppShell views', () => {
     expect(server.counts.attach).toBe(1);
 
     expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
-    fireEvent.click(view.getByRole('button', { name: 'Add project' }));
-    expect(view.getByRole('button', { name: 'New worktree session' })).toBeTruthy();
-    fireEvent.click(view.getByRole('button', { name: 'Add project' }));
+    fireEvent.click(view.getByRole('button', { name: 'New project' }));
+    expect(view.getByRole('menuitem', { name: 'New worktree session' })).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'New project' }));
     expect(view.getByLabelText('Message composer')).toBeTruthy();
 
     fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
@@ -1103,7 +1104,7 @@ describe('AppShell settings hub integration', () => {
     await flush();
     fireEvent.click(
       await view.findByRole('button', {
-        name: `${translate('en', 'chat.composer.model.addProvider')} ${translate('en', 'chat.composer.model.providerHint')}`,
+        name: translate('en', 'chat.composer.model.addProvider'),
       }),
     );
     await flush();

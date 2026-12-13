@@ -2,8 +2,9 @@ import './setup-dom';
 import { describe, expect, test } from 'bun:test';
 import type { QueuedFollowUpItem } from '@usagii/shared';
 import { createNoopChatIpc } from '../src/AppShell';
-import { createChatSession } from '../src/lib/chat-session';
+import { createChatSession, fitSessionContext } from '../src/lib/chat-session';
 import type { PayloadOf } from '../src/lib/engine-ipc';
+import { createOrderedDraft, insertForgeRefAt, toPlainPrompt } from '../src/lib/ordered-draft';
 
 const THREAD = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -101,6 +102,177 @@ describe('chat-session queue state', () => {
     try {
       expect(await session.promoteQueued('q-1', THREAD)).toBe(true);
       expect(seen).toEqual([THREAD]);
+    } finally {
+      session.dispose();
+    }
+  });
+});
+
+describe('chat-session drafts across a blank-session send', () => {
+  test('a first-message send leaves text typed into a newer blank session alone', async () => {
+    let resolveCreate!: (value: { threadId: string }) => void;
+    const noop = createNoopChatIpc();
+    const session = createChatSession({
+      ...noop,
+      createThread: () =>
+        new Promise((resolve) => {
+          resolveCreate = (value) =>
+            resolve(value as Awaited<ReturnType<typeof noop.createThread>>);
+        }),
+    });
+    try {
+      session.updateCurrentDraft(() => createOrderedDraft('first message'));
+      const sending = session.sendCurrentDraft();
+      // While the first send waits for its thread, the person opens a new blank session and types.
+      session.startNewSession();
+      session.updateCurrentDraft(() => createOrderedDraft('second draft'));
+      resolveCreate({ threadId: THREAD });
+      await sending;
+      session.startNewSession();
+      expect(toPlainPrompt(session.currentDraft())).toBe('second draft');
+    } finally {
+      session.dispose();
+    }
+  });
+});
+
+describe('chat-session attached sessions', () => {
+  test('an attached session reaches the model as its transcript', async () => {
+    const OTHER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const OTHER_TURN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const otherRow = (seq: string, kind: string, payload: Record<string, unknown>) => ({
+      seq,
+      turnId: OTHER_TURN,
+      kind,
+      presetId: 'builder' as const,
+      presetVersion: 1,
+      createdAt: Number(seq),
+      payloadJson: JSON.stringify(payload),
+    });
+    const sent: string[] = [];
+    const noop = createNoopChatIpc();
+    const session = createChatSession({
+      ...noop,
+      openThread: async (threadId, afterSeq, limit) =>
+        threadId === OTHER
+          ? {
+              threadId,
+              title: 'Pricing chat',
+              archived: false,
+              pinned: false,
+              rows: [
+                otherRow('1', 'turn.started', { prompt: 'What does the pro plan cost?' }),
+                otherRow('2', 'text.range', { startByte: 0, text: 'It is 12 a month.' }),
+              ],
+              nextAfterSeq: null,
+            }
+          : noop.openThread(threadId, afterSeq, limit),
+      sendTurn: async (input) => {
+        sent.push(input.prompt);
+        return noop.sendTurn(input);
+      },
+    });
+    try {
+      session.updateCurrentDraft(() =>
+        insertForgeRefAt(createOrderedDraft('Summarise this: '), {
+          refId: `session:${OTHER}`,
+          label: 'Pricing chat',
+          kindTag: 'session',
+        }),
+      );
+      expect(await session.sendCurrentDraft()).not.toBe('rejected');
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toStartWith('Summarise this:');
+      expect(sent[0]).toContain('Context from the attached session "Pricing chat"');
+      expect(sent[0]).toContain('User: What does the pro plan cost?');
+      expect(sent[0]).toContain('Assistant: It is 12 a month.');
+    } finally {
+      session.dispose();
+    }
+  });
+});
+
+describe('fitSessionContext', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+
+  test('long transcripts share the send limit and keep their newest end', () => {
+    const out = fitSessionContext('Compare these', [
+      { header: 'A:\n', transcript: `old ${'a'.repeat(10_000)} newest-a` },
+      { header: 'B:\n', transcript: `old ${'b'.repeat(10_000)} newest-b` },
+    ]);
+    expect(bytes(out)).toBeLessThanOrEqual(16_384);
+    expect(out).toStartWith('Compare these');
+    expect(out).toContain('newest-a');
+    expect(out).toContain('newest-b');
+  });
+
+  test('multi-byte text is cut on a character boundary', () => {
+    const out = fitSessionContext('要約して', [{ header: 'S:\n', transcript: 'あ'.repeat(8_000) }]);
+    expect(bytes(out)).toBeLessThanOrEqual(16_384);
+    expect(out).not.toContain('\uFFFD');
+    expect(out).toContain('S:\n…あ');
+  });
+
+  test('a short transcript is kept whole beside a long one', () => {
+    const out = fitSessionContext('Hi', [
+      { header: 'Short:\n', transcript: 'User: one line' },
+      { header: 'Long:\n', transcript: 'x'.repeat(40_000) },
+    ]);
+    expect(out).toContain('Short:\nUser: one line');
+    expect(bytes(out)).toBeLessThanOrEqual(16_384);
+  });
+
+  test('no room left keeps the prompt as typed', () => {
+    const prompt = 'p'.repeat(16_380);
+    expect(fitSessionContext(prompt, [{ header: 'S:\n', transcript: 'more' }])).toBe(prompt);
+  });
+});
+
+describe('chat-session long attached sessions', () => {
+  test('the newest turn of a session past 64 pages reaches the model', async () => {
+    const OTHER = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const TURNS = 1_100; // 1,100 pages of one row each, well past the 64-page view load
+    const sent: string[] = [];
+    const noop = createNoopChatIpc();
+    const session = createChatSession({
+      ...noop,
+      openThread: async (threadId, afterSeq, limit) => {
+        if (threadId !== OTHER) return noop.openThread(threadId, afterSeq, limit);
+        const n = afterSeq === null ? 0 : Number(afterSeq);
+        return {
+          threadId,
+          title: 'Long chat',
+          archived: false,
+          pinned: false,
+          rows: [
+            {
+              seq: String(n + 1),
+              turnId: `turn-${n}`,
+              kind: 'turn.started',
+              presetId: 'builder' as const,
+              presetVersion: 1,
+              createdAt: n + 1,
+              payloadJson: JSON.stringify({ prompt: `question ${n}` }),
+            },
+          ],
+          nextAfterSeq: n + 1 < TURNS ? String(n + 1) : null,
+        };
+      },
+      sendTurn: async (input) => {
+        sent.push(input.prompt);
+        return noop.sendTurn(input);
+      },
+    });
+    try {
+      session.updateCurrentDraft(() =>
+        insertForgeRefAt(createOrderedDraft('Go on from: '), {
+          refId: `session:${OTHER}`,
+          label: 'Long chat',
+          kindTag: 'session',
+        }),
+      );
+      expect(await session.sendCurrentDraft()).not.toBe('rejected');
+      expect(sent[0]).toContain(`User: question ${TURNS - 1}`);
     } finally {
       session.dispose();
     }

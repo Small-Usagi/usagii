@@ -53,7 +53,7 @@ export function ComposerSendButton(props: ComposerSendButtonProps): JSX.Element 
               aria-label={t('chat.composer.stop')}
               data-tooltip={t('chat.composer.stop')}
               onClick={() => props.onStopActiveTurn(runningTurnId())}
-              class="w-8 h-8 shrink-0 rounded-pill border border-solid border-safety-error-border bg-safety-error-bg text-safety-error-fg hover:bg-safety-error-solid hover:text-safety-error-on-solid inline-flex items-center justify-center cursor-pointer active:scale-press transition-colors duration-fast ease-motion focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
+              class="w-8 h-8 shrink-0 rounded-pill border-0 bg-safety-error-bg text-safety-error-fg hover:bg-safety-error-solid hover:text-safety-error-on-solid inline-flex items-center justify-center cursor-pointer active:scale-press transition-colors duration-fast ease-motion focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
             >
               <Square class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
             </button>

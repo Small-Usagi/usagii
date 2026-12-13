@@ -23,7 +23,12 @@ import {
   Terminal,
   Wrench,
 } from '../../../primitives/icon';
-import { Collapse, OrbitalIconSpinner, StreamingText } from '../../../primitives/motion';
+import {
+  Collapse,
+  OrbitalIconSpinner,
+  ShimmerText,
+  StreamingText,
+} from '../../../primitives/motion';
 import { Button } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
@@ -238,7 +243,11 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                 aria-hidden="true"
               />
             </OrbitalIconSpinner>
-            <span class="ura-thinking-label" data-text={labelText()}>
+            <span
+              class="ura-thinking-label ura-shimmer-text"
+              data-text={labelText()}
+              data-shimmer={thoughtActive() ? 'true' : undefined}
+            >
               {labelText()}
             </span>
             <Show when={seconds() !== undefined}>
@@ -307,7 +316,12 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                   <span class="ura-tool-overflow-badge">+{overflowToolKinds()}</span>
                 </Show>
               </span>
-              <span class="ura-tool-group-label">{toolsSummaryLabel()}</span>
+              <span
+                class="ura-tool-group-label ura-shimmer-text"
+                data-shimmer={anyToolActive() ? 'true' : undefined}
+              >
+                {toolsSummaryLabel()}
+              </span>
             </span>
 
             <span class="ura-tools-hdr-right">
@@ -621,7 +635,7 @@ function FullOutputBlock(props: {
                   void handleRefToggle(ref);
                 }}
               >
-                <span>{label()}</span>
+                <ShimmerText active={state().loading}>{label()}</ShimmerText>
               </Button>
               <Show when={state().open && state().fetched !== undefined}>
                 <pre
@@ -752,7 +766,11 @@ function BorderlessToolRow(props: {
           <Show
             when={showInlineCommand()}
             fallback={
-              <span class="ura-tool-row-title" title={heading()}>
+              <span
+                class="ura-tool-row-title ura-shimmer-text"
+                title={heading()}
+                data-shimmer={props.step.state === 'current' ? 'true' : undefined}
+              >
                 <span class="ura-tool-row-verb">{titleParts().verb}</span>
                 <Show when={titleParts().target}>
                   {(target) => (
@@ -1061,7 +1079,14 @@ function ThinkingChapterRow(props: {
       </span>
       <div class="ura-thinking-step-content">
         <Show when={props.chapter.title}>
-          {(title) => <span class="ura-thinking-step-title">{title()}</span>}
+          {(title) => (
+            <span
+              class="ura-thinking-step-title ura-shimmer-text"
+              data-shimmer={props.live && props.chapter.state === 'current' ? 'true' : undefined}
+            >
+              {title()}
+            </span>
+          )}
         </Show>
         <For each={props.chapter.steps}>
           {(step) => {

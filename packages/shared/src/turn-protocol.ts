@@ -331,6 +331,8 @@ export const threadListItemSchema = z.strictObject({
   archived: z.boolean(),
   pinned: z.boolean(),
   updatedAt: safeNonnegative,
+  /** Creation order of the thread: a larger value was created later. */
+  createdSeq: safeNonnegative.optional(),
   activeTurnId: nullableTurnId,
   reviewStatus: threadReviewStatusSchema.optional(),
   diffStats: threadDiffStatsSchema.optional(),

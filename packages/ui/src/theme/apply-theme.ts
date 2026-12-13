@@ -130,6 +130,7 @@ function setOrClearVar(root: HTMLElement, name: string, value: string | null): v
 
 function applyAppearancePreferences(root: HTMLElement, settings: AppearanceSettings): void {
   root.setAttribute('data-font-weight', settings.interfaceFontWeight);
+  root.setAttribute('data-button-ripple', String(settings.buttonRipple));
 
   setOrClearVar(root, '--ura-font-ui', INTERFACE_FONT_FAMILIES[settings.interfaceFont]);
   setOrClearVar(root, '--ura-font-code', CODE_FONT_FAMILIES[settings.codeFont]);

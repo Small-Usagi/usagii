@@ -2,6 +2,11 @@ import type { JSX } from '@solidjs/web';
 import { createSignal, Show } from 'solid-js';
 import {
   Button,
+  ContextMenu,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
   ErrorBoundaryCard,
   GlassMenu,
   GlassPopover,
@@ -11,7 +16,168 @@ import {
   Tooltip,
   toast,
 } from '../../../primitives';
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  Clock,
+  Folder,
+  Paperclip,
+  Pencil,
+  Pin,
+  Trash2,
+} from '../../../primitives/icon';
 import type { ComponentDocEntry } from '../types';
+
+function ContextMenuDemo(): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  const [pinned, setPinned] = createSignal(false);
+  let anchor: HTMLDivElement | undefined;
+  const pick = (what: string) => () => {
+    setOpen(false);
+    toast.info(what);
+  };
+  const icon = (Glyph: typeof Pin): JSX.Element => (
+    <Glyph class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+  );
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: right-click is a pointer shortcut to the button beside it, which keyboard users reach directly
+    <div
+      ref={anchor}
+      onContextMenu={(ev) => {
+        ev.preventDefault();
+        setOpen(true);
+      }}
+      class="flex flex-col items-start gap-2"
+    >
+      <Button variant="secondary" size="sm" onClick={() => setOpen((prev) => !prev)}>
+        Open the menu
+      </Button>
+      <span class="text-caption text-fg-muted">Right-clicking here opens it too.</span>
+      <ContextMenu
+        open={open()}
+        onClose={() => setOpen(false)}
+        ariaLabel="Session actions"
+        align="start"
+        anchorEl={() => anchor}
+      >
+        <ContextMenuItem icon={icon(Paperclip)} onSelect={pick('Attached as context')}>
+          Attach session as context
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          icon={icon(Pin)}
+          onSelect={() => {
+            setPinned((prev) => !prev);
+            setOpen(false);
+          }}
+        >
+          {pinned() ? 'Unpin' : 'Pin'}
+        </ContextMenuItem>
+        <ContextMenuItem icon={icon(Pencil)} onSelect={pick('Rename')}>
+          Rename session
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuSub menuOpen={open()} label="Move to" icon={icon(Folder)}>
+          <ContextMenuItem icon={icon(Folder)} onSelect={pick('Moved to usagii')}>
+            usagii
+          </ContextMenuItem>
+          <ContextMenuItem icon={icon(Folder)} onSelect={pick('Moved to website')}>
+            website
+          </ContextMenuItem>
+        </ContextMenuSub>
+        <ContextMenuSeparator />
+        <ContextMenuItem icon={icon(Archive)} onSelect={pick('Archived')}>
+          Archive session
+        </ContextMenuItem>
+        <ContextMenuItem danger icon={icon(Trash2)} onSelect={pick('Deleted')}>
+          Delete session
+        </ContextMenuItem>
+      </ContextMenu>
+    </div>
+  );
+}
+
+type DemoSort = 'newest' | 'az' | 'za';
+
+function ContextMenuChoicesDemo(): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  const [sort, setSort] = createSignal<DemoSort>('newest');
+  const [pinned, setPinned] = createSignal(true);
+  let anchor: HTMLButtonElement | undefined;
+  const icon = (Glyph: typeof Pin): JSX.Element => (
+    <Glyph class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+  );
+  return (
+    <div class="flex flex-col items-start gap-2">
+      <Button
+        ref={(el) => {
+          anchor = el;
+        }}
+        variant="secondary"
+        size="sm"
+        ariaHasPopup="menu"
+        ariaExpanded={open()}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        Sort and filter
+      </Button>
+      <ContextMenu
+        open={open()}
+        onClose={() => setOpen(false)}
+        ariaLabel="Session filter"
+        align="start"
+        anchorEl={() => anchor}
+      >
+        <ContextMenuGroup heading="Sort by">
+          <ContextMenuItem
+            checked={sort() === 'newest'}
+            icon={icon(Clock)}
+            onSelect={() => setSort('newest')}
+          >
+            Newest
+          </ContextMenuItem>
+          <ContextMenuItem
+            checked={sort() === 'az'}
+            icon={icon(ArrowDown)}
+            hint="A-Z"
+            onSelect={() => setSort('az')}
+          >
+            Ascending
+          </ContextMenuItem>
+          <ContextMenuItem
+            checked={sort() === 'za'}
+            icon={icon(ArrowUp)}
+            hint="Z-A"
+            onSelect={() => setSort('za')}
+          >
+            Descending
+          </ContextMenuItem>
+        </ContextMenuGroup>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          kind="checkbox"
+          checked={pinned()}
+          icon={icon(Pin)}
+          onSelect={() => setPinned((prev) => !prev)}
+        >
+          Pinned
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          icon={icon(Folder)}
+          description="Pick an existing folder on disk"
+          onSelect={() => {
+            setOpen(false);
+            toast.info('Import from local folder');
+          }}
+        >
+          Import from local folder
+        </ContextMenuItem>
+      </ContextMenu>
+    </div>
+  );
+}
 
 export const overlayDocs: readonly ComponentDocEntry[] = [
   {
@@ -84,6 +250,68 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
         </div>
       );
     },
+  },
+  {
+    id: 'context-menu',
+    name: 'ContextMenu',
+    section: 'overlays',
+    status: 'canonical',
+    summary:
+      "A menu of actions on one thing, such as a session, a project or a group, opened from a ••• button or a right-click. It is tighter than a popover: the model picker's 3px inset, 1px between rows, rows with corners that follow the menu's own, and a little more width so labels stay on one line. ContextMenuSub opens a nested menu beside its row on hover, click or the right arrow key. ContextMenuGroup puts rows under a small heading, such as Sort by. Rows can be radio choices, on/off checkboxes, carry a second line or a small hint like A-Z. The sidebar's session, project, group, filter, new project and environment menus all use it. Popovers that hold forms stay GlassPopovers.",
+    importStatement:
+      "import { ContextMenu, ContextMenuGroup, ContextMenuItem, ContextMenuSeparator, ContextMenuSub } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/overlay/ContextMenu.tsx',
+    props: [
+      { name: 'open', type: 'boolean', description: 'Whether the menu shows.' },
+      {
+        name: 'onClose',
+        type: '() => void',
+        description: 'Escape, or a click outside the menu and its anchor.',
+      },
+      { name: 'ariaLabel', type: 'string', description: 'What the menu acts on.' },
+      {
+        name: 'anchorEl',
+        type: '() => HTMLElement | undefined',
+        description: 'The ••• button or row the menu opens from.',
+      },
+      {
+        name: 'placement / align',
+        type: "'down' | 'up' | 'left' | 'right' / 'start' | 'end'",
+        defaultValue: "'down' / 'end'",
+        description: 'Where it opens next to the anchor.',
+      },
+      {
+        name: 'ContextMenuItem',
+        type: '{ icon?, onSelect, danger?, disabled?, checked?, kind?, description?, hint?, children }',
+        description:
+          'One row. danger makes it red, for actions that remove something; checked makes it a radio row with a check (kind="checkbox" for an on/off row); description adds a quieter second line; hint shows a small note such as A-Z at the right.',
+      },
+      {
+        name: 'ContextMenuGroup',
+        type: '{ heading, children }',
+        description: 'Rows under a small heading, such as the choices under Sort by.',
+      },
+      {
+        name: 'ContextMenuSub',
+        type: '{ menuOpen, label, icon?, children }',
+        description: 'A row that opens a nested menu beside it; it closes with the outer menu.',
+      },
+    ],
+    guidelines: {
+      doUse: [
+        'Use it for ••• menus and right-click menus on a row.',
+        'Put the action that removes something last, with danger, after a separator.',
+      ],
+      avoid: ['Do not put inputs, toggles or pickers in it: use a GlassPopover for those.'],
+    },
+    playground: () => <ContextMenuDemo />,
+    examples: [
+      {
+        title: 'Heading, choices, an on/off row and a second line',
+        render: () => <ContextMenuChoicesDemo />,
+      },
+    ],
+    keywords: ['context menu', 'right-click', 'menu', 'actions', 'submenu', 'more'],
   },
   {
     id: 'glass-menu',

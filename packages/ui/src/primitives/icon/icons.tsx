@@ -9,8 +9,10 @@ import {
   Activity01Icon,
   Add01Icon,
   AddCircleIcon,
+  Archive02Icon,
   ArchiveArrowUpIcon,
   ArchiveIcon,
+  ArchiveRestoreIcon,
   ArrowDataTransferVerticalIcon,
   ArrowDown01Icon,
   ArrowDown02Icon,
@@ -28,11 +30,15 @@ import {
   Cancel01Icon,
   Chat01Icon,
   CheckListIcon,
+  CheckmarkCircle02Icon,
+  CheckUnread01Icon,
   Clock01Icon,
+  ClockFadingIcon,
   CodeIcon,
   CommandLineIcon,
   CompassIcon,
   ComputerIcon,
+  ComputerTerminal01Icon,
   Copy01Icon,
   CpuIcon,
   DashboardSpeed01Icon,
@@ -44,10 +50,15 @@ import {
   Eraser01Icon,
   File01Icon,
   File02Icon,
+  FilterHorizontalIcon,
+  FilterIcon,
   FlashIcon,
   Folder01Icon,
+  Folder02Icon,
   FolderAddIcon,
   FolderOpenIcon,
+  FolderRemoveIcon,
+  FoldersIcon,
   GitBranchIcon,
   GitCommitIcon,
   GitForkIcon,
@@ -67,6 +78,8 @@ import {
   LayoutTwoRowIcon,
   LeftToRightListBulletIcon,
   LinkSquare01Icon,
+  ListCollapseIcon,
+  ListSettingIcon,
   LockIcon,
   Maximize01Icon,
   Maximize02Icon,
@@ -78,6 +91,7 @@ import {
   MoreHorizontalIcon,
   PackageIcon,
   PaintBoardIcon,
+  PanelLeftOpenIcon,
   PencilEdit01Icon,
   PencilEdit02Icon,
   PencilLineIcon,
@@ -91,6 +105,7 @@ import {
   RotateClockwiseIcon,
   Search01Icon,
   Settings01Icon,
+  Settings05Icon,
   Shield01Icon,
   ShieldEnergyIcon,
   SidebarLeftIcon,
@@ -107,8 +122,10 @@ import {
   TextFontIcon,
   TextWrapIcon,
   ThumbsUpIcon,
+  Tick01Icon,
   Tick02Icon,
   Undo02Icon,
+  UnfoldMoreIcon,
   Video01Icon,
   ViewIcon,
   ViewOffSlashIcon,
@@ -133,7 +150,12 @@ function makeIcon(
 }
 
 export const Activity = makeIcon(Activity01Icon);
+/** @primitive Archive @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Archive), `SidebarFooter` and the archive drawer (archived sessions). */
 export const Archive = makeIcon(ArchiveIcon);
+/** @primitive Archive2 @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Workspace section, sessions with no project). */
+export const Archive2 = makeIcon(Archive02Icon);
+/** @primitive ArchiveRestore @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (restore an archived session). */
+export const ArchiveRestore = makeIcon(ArchiveRestoreIcon);
 /** @primitive ArchiveArrowUp @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (pop stash). */
 export const ArchiveArrowUp = makeIcon(ArchiveArrowUpIcon);
 /** @primitive ArrowDataTransferVertical @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (sync menu). */
@@ -148,6 +170,12 @@ export const Bot = makeIcon(RoboticIcon);
 export const Brain = makeIcon(Brain01Icon);
 export const BrainIcon = makeIcon(HugeBrainIcon);
 export const Check = makeIcon(Tick02Icon);
+/** @primitive CircleCheck @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers None in the sidebar now; kept for done states elsewhere. */
+export const CircleCheck = makeIcon(CheckmarkCircle02Icon);
+/** @primitive MarkDone @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Mark as done). */
+export const MarkDone = makeIcon(Tick01Icon);
+/** @primitive MarkNotDone @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Mark as not done). */
+export const MarkNotDone = makeIcon(CheckUnread01Icon);
 export const ChevronDown = makeIcon(ArrowDown01Icon);
 export const ChevronLeft = makeIcon(ArrowLeft01Icon);
 export const ChevronRight = makeIcon(ArrowRight01Icon);
@@ -169,8 +197,12 @@ export const FlaskConical = makeIcon(TestTube01Icon);
 export const Folder = makeIcon(Folder01Icon);
 export const FolderOpen = makeIcon(FolderOpenIcon);
 export const FolderPlus = makeIcon(FolderAddIcon);
+/** A stack of folders: a group of projects in the sessions pane. */
+export const Folders = makeIcon(FoldersIcon);
 export const Gauge = makeIcon(DashboardSpeed01Icon);
 export const GitBranch = makeIcon(GitBranchIcon);
+/** A forked branch: marks a session that runs in its own git worktree. */
+export const GitWorktree = makeIcon(GitForkIcon);
 export const GitCommitHorizontal = makeIcon(GitCommitIcon);
 export const GitPullRequest = makeIcon(GitPullRequestIcon);
 export const Globe = makeIcon(Globe02Icon);
@@ -186,6 +218,8 @@ export const Laptop = makeIcon(LaptopIcon);
 export const Layers = makeIcon(Layers01Icon);
 export const LayoutGrid = makeIcon(DashboardSquare01Icon);
 export const ListChecks = makeIcon(CheckListIcon);
+/** @primitive ListCollapse @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `FileExplorerPane` (collapse all folders). */
+export const ListCollapse = makeIcon(ListCollapseIcon);
 export const ListTree = makeIcon(LeftToRightListBulletIcon);
 export const Eye = makeIcon(ViewIcon);
 export const EyeOff = makeIcon(ViewOffSlashIcon);
@@ -201,10 +235,14 @@ export const Mic = makeIcon(Mic01Icon);
 export const Minimize = makeIcon(Minimize01Icon);
 export const Minus = makeIcon(MinusSignIcon);
 export const Monitor = makeIcon(ComputerIcon);
+/** @primitive ComputerTerminal @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `SidebarFooter` (the WSL environment). */
+export const ComputerTerminal = makeIcon(ComputerTerminal01Icon);
 export const Moon = makeIcon(Moon02Icon);
 export const Package = makeIcon(PackageIcon);
 export const Palette = makeIcon(PaintBoardIcon);
 export const PanelLeft = makeIcon(SidebarLeftIcon);
+/** @primitive PanelLeftOpen @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (collapse the sessions pane). */
+export const PanelLeftOpen = makeIcon(PanelLeftOpenIcon);
 export const PanelRight = makeIcon(SidebarRightIcon);
 /** @primitive Paperclip @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (line-comment attach). */
 export const Paperclip = makeIcon(Attachment01Icon);
@@ -223,9 +261,13 @@ export const RotateCwSquare = makeIcon(RotateClockwiseIcon);
 export const Rows2 = makeIcon(LayoutTwoRowIcon);
 export const Search = makeIcon(Search01Icon);
 export const Settings = makeIcon(Settings01Icon);
+/** @primitive Settings05 @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider settings footer button). */
+export const Settings05 = makeIcon(Settings05Icon);
 export const ShieldCheck = makeIcon(Shield01Icon);
 export const ShieldAlert = makeIcon(ShieldEnergyIcon);
 export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);
+/** @primitive Filter @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider filter button beside the model search). */
+export const Filter = makeIcon(FilterIcon);
 export const Smartphone = makeIcon(SmartPhone01Icon);
 export const Sparkles = makeIcon(SparklesIcon);
 export const Split = makeIcon(GitForkIcon);
@@ -238,6 +280,18 @@ export const Target = makeIcon(Target01Icon);
 export const Terminal = makeIcon(CommandLineIcon);
 export const ThumbsUp = makeIcon(ThumbsUpIcon);
 export const Trash2 = makeIcon(Delete02Icon);
+/** @primitive FolderRemove @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProjectThreadGroup` (remove a project from the sidebar). */
+export const FolderRemove = makeIcon(FolderRemoveIcon);
+/** @primitive ClockFading @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Sort by: Time created). */
+export const ClockFading = makeIcon(ClockFadingIcon);
+/** @primitive FilterHorizontal @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Session sort button). */
+export const FilterHorizontal = makeIcon(FilterHorizontalIcon);
+/** @primitive ListSetting @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Display mode button). */
+export const ListSetting = makeIcon(ListSettingIcon);
+/** @primitive ProjectFolder @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProjectFolderBlock` (a folder of sessions inside a project). */
+export const ProjectFolder = makeIcon(Folder02Icon);
+/** @primitive UnfoldMore @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `SidebarFooter` (segmented project picker). */
+export const UnfoldMore = makeIcon(UnfoldMoreIcon);
 export const Type = makeIcon(TextFontIcon);
 /** @primitive TextWrap @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (wrap lines toggle). */
 export const TextWrap = makeIcon(TextWrapIcon);

@@ -112,6 +112,7 @@ export interface SubagentsSettingsPanelProps {
   readonly providers?: readonly ProviderRecord[];
   readonly onToggleFavorite?: (routeId: string) => void;
   readonly onAddProvider?: () => void;
+  readonly onOpenProviders?: () => void;
   readonly onOpenHarnesses?: () => void;
   /**
    * Manual **Sync Repo Agents**: the shell scans `.usagii/agents` (+ foreign folders) and opens the
@@ -563,6 +564,7 @@ export function SubagentsSettingsPanel(props: SubagentsSettingsPanelProps): JSX.
                   providers={props.providers ?? []}
                   onToggleFavorite={props.onToggleFavorite}
                   onAddProvider={props.onAddProvider}
+                  onOpenProviders={props.onOpenProviders}
                   onOpenHarnesses={props.onOpenHarnesses}
                   onPatch={(patch) => {
                     const result = props.store.updateProfile(profile().id, patch);
@@ -595,6 +597,7 @@ interface SubagentModelFieldProps {
   readonly t: TranslateFn;
   readonly onToggleFavorite?: (routeId: string) => void;
   readonly onAddProvider?: () => void;
+  readonly onOpenProviders?: () => void;
   readonly onOpenHarnesses?: () => void;
   readonly onChange: (next: {
     readonly harnessId: string;
@@ -724,6 +727,14 @@ function SubagentModelField(props: SubagentModelFieldProps): JSX.Element {
         setPickerOpen(false);
         props.onAddProvider?.();
       }}
+      onOpenProviders={
+        props.onOpenProviders
+          ? () => {
+              setPickerOpen(false);
+              props.onOpenProviders?.();
+            }
+          : undefined
+      }
       onOpenHarnesses={
         props.onOpenHarnesses
           ? () => {
@@ -762,6 +773,7 @@ interface SubagentRoleEditorProps {
   readonly providers: readonly ProviderRecord[];
   readonly onToggleFavorite?: (routeId: string) => void;
   readonly onAddProvider?: () => void;
+  readonly onOpenProviders?: () => void;
   readonly onOpenHarnesses?: () => void;
   readonly onPatch: (patch: ProfilePatch) => boolean;
   readonly onDelete: () => boolean;
@@ -1450,6 +1462,7 @@ function SubagentRoleEditor(props: SubagentRoleEditorProps): JSX.Element {
               t={t}
               onToggleFavorite={props.onToggleFavorite}
               onAddProvider={props.onAddProvider}
+              onOpenProviders={props.onOpenProviders}
               onOpenHarnesses={props.onOpenHarnesses}
               onChange={(next) => {
                 setLastPinnedModel(next);
@@ -1527,6 +1540,7 @@ function SubagentRoleEditor(props: SubagentRoleEditorProps): JSX.Element {
                           t={t}
                           onToggleFavorite={props.onToggleFavorite}
                           onAddProvider={props.onAddProvider}
+                          onOpenProviders={props.onOpenProviders}
                           onOpenHarnesses={props.onOpenHarnesses}
                           onChange={(next) => {
                             const idx = ctx.index();

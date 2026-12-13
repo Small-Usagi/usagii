@@ -1,13 +1,17 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, For } from 'solid-js';
+import { createMemo, createSignal, For } from 'solid-js';
 import { Composer } from '../../../components/chat/Composer';
 import { ComposerContextRing } from '../../../components/chat/composer/ComposerContextRing';
+import { ComposerPlanDock } from '../../../components/chat/composer/ComposerPlanDock';
 import { ComposerSendButton } from '../../../components/chat/composer/ComposerSendButton';
+import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
+import { ModelEffortCapsule } from '../../../components/chat/composer/ModelEffortCapsule';
+import type { PickerModel } from '../../../components/chat/composer/ModelPickerGroup';
 import type { GenUiQuotedReference } from '../../../features/genui/GenUiQuotePopover';
-import { createChatSession } from '../../../lib/chat-session';
+import { createChatSession, type HydratedPlanEntry } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
-import { RangeSlider, SegmentedControl } from '../../../primitives';
+import { Button, RangeSlider, SegmentedControl } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
 /**
@@ -65,6 +69,279 @@ function SendButtonDemo(props: { readonly state: SendState }): JSX.Element {
   );
 }
 
+/** Sample harnesses for the model picker demo, in the order they are added. */
+const KIT_HARNESSES: readonly { id: string; name: string }[] = [
+  { id: 'fake', name: 'Fake' },
+  { id: 'claude-code', name: 'Claude Code' },
+  { id: 'codex', name: 'Codex' },
+  { id: 'gemini-cli', name: 'Gemini CLI' },
+  { id: 'opencode', name: 'OpenCode' },
+  { id: 'copilot-cli', name: 'Copilot CLI' },
+  { id: 'cursor-agent', name: 'Cursor Agent' },
+  { id: 'goose', name: 'Goose' },
+  { id: 'aider', name: 'Aider' },
+  { id: 'amp', name: 'Amp' },
+];
+
+/** Sample providers and their models for the model picker demo, in the order they are added. */
+const KIT_PROVIDERS: readonly {
+  id: string;
+  name: string;
+  models: readonly Omit<PickerModel, 'provider' | 'providerId'>[];
+}[] = [
+  { id: 'local', name: 'Local', models: [{ modelId: 'fake-v1', displayName: 'Fake v1' }] },
+  {
+    id: 'anthropic',
+    name: 'Anthropic',
+    models: [
+      {
+        modelId: 'opus',
+        displayName: 'Opus',
+        contextWindow: '1M',
+        tag: 'Smart',
+        efforts: ['default', 'low', 'medium', 'high', 'xhigh', 'max'],
+      },
+      {
+        modelId: 'sonnet',
+        displayName: 'Sonnet',
+        contextWindow: '1M',
+        efforts: ['default', 'low', 'medium', 'high'],
+      },
+      {
+        modelId: 'haiku',
+        displayName: 'Haiku',
+        contextWindow: '200K',
+        tag: 'Fast',
+        efforts: ['default', 'low', 'medium'],
+      },
+    ],
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    models: [
+      {
+        modelId: 'gpt-large',
+        displayName: 'GPT Large',
+        contextWindow: '400K',
+        efforts: ['low', 'medium', 'high', 'xhigh'],
+      },
+      {
+        modelId: 'gpt-mini',
+        displayName: 'GPT Mini',
+        contextWindow: '400K',
+        tag: 'Fast',
+        efforts: ['low', 'medium', 'high'],
+      },
+    ],
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    models: [
+      { modelId: 'or-qwen', displayName: 'Qwen Coder', contextWindow: '256K' },
+      { modelId: 'or-kimi', displayName: 'Kimi', contextWindow: '128K' },
+      { modelId: 'or-glm', displayName: 'GLM', contextWindow: '128K', needsKey: true },
+    ],
+  },
+  {
+    id: 'google',
+    name: 'Google',
+    models: [
+      {
+        modelId: 'gemini-pro',
+        displayName: 'Gemini Pro',
+        contextWindow: '1M',
+        efforts: ['default', 'low', 'high'],
+      },
+    ],
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral',
+    models: [
+      { modelId: 'devstral', displayName: 'Devstral', contextWindow: '128K', needsKey: true },
+    ],
+  },
+];
+
+/** The model and effort buttons with sliders for how many harnesses and providers the picker lists. */
+function ModelPickerDemo(): JSX.Element {
+  const [harnessCount, setHarnessCount] = createSignal(4);
+  const [providerCount, setProviderCount] = createSignal(3);
+  const [activeHarness, setActiveHarness] = createSignal('fake');
+  const [selected, setSelected] = createSignal({ modelId: 'fake-v1', providerId: 'local' });
+  const [favorites, setFavorites] = createSignal<ReadonlySet<string>>(
+    new Set(['anthropic/sonnet']),
+  );
+  const [effort, setEffort] = createSignal(2);
+  const [pickerOpen, setPickerOpen] = createSignal(false);
+  const [effortOpen, setEffortOpen] = createSignal(false);
+  const harnesses = createMemo(() =>
+    KIT_HARNESSES.slice(0, harnessCount()).map((harness) => ({
+      id: harness.id,
+      name: harness.name,
+      icon: <HarnessIcon id={harness.id} />,
+      inUse: harness.id === 'fake',
+    })),
+  );
+  const models = createMemo<readonly PickerModel[]>(() =>
+    KIT_PROVIDERS.slice(0, providerCount()).flatMap((provider) =>
+      provider.models.map((model) => ({
+        ...model,
+        provider: provider.name,
+        providerId: provider.id,
+        favorite: favorites().has(`${provider.id}/${model.modelId}`),
+      })),
+    ),
+  );
+  const modelName = () =>
+    models().find(
+      (model) => model.modelId === selected().modelId && model.providerId === selected().providerId,
+    )?.displayName ?? 'Fake v1';
+  return (
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap gap-6">
+        <RangeSlider
+          ariaLabel="Harnesses"
+          label="Harnesses"
+          value={harnessCount()}
+          min={1}
+          max={KIT_HARNESSES.length}
+          step={1}
+          valueText={String(harnessCount())}
+          onChange={(value) => {
+            setHarnessCount(value);
+            if (!KIT_HARNESSES.slice(0, value).some((harness) => harness.id === activeHarness()))
+              setActiveHarness('fake');
+          }}
+        />
+        <RangeSlider
+          ariaLabel="Providers"
+          label="Providers"
+          value={providerCount()}
+          min={1}
+          max={KIT_PROVIDERS.length}
+          step={1}
+          valueText={String(providerCount())}
+          onChange={setProviderCount}
+        />
+      </div>
+      <div class="flex justify-end">
+        <ModelEffortCapsule
+          harnesses={harnesses()}
+          activeHarnessId={activeHarness()}
+          onSelectTab={setActiveHarness}
+          models={models()}
+          modelName={modelName()}
+          selectedModelId={selected().modelId}
+          selectedProviderId={selected().providerId}
+          onSelectModel={(_harness, modelId, providerId) =>
+            setSelected({ modelId, providerId: providerId ?? 'local' })
+          }
+          onToggleFavorite={(_harness, modelId, providerId) =>
+            setFavorites((prev) => {
+              const key = `${providerId ?? 'local'}/${modelId}`;
+              const next = new Set(prev);
+              if (next.has(key)) next.delete(key);
+              else next.add(key);
+              return next;
+            })
+          }
+          onAddProvider={() => undefined}
+          onOpenProviders={() => undefined}
+          onOpenHarnesses={() => undefined}
+          effort={effort()}
+          onEffortChange={setEffort}
+          pickerOpen={pickerOpen()}
+          setPickerOpen={setPickerOpen}
+          effortOpen={effortOpen()}
+          setEffortOpen={setEffortOpen}
+        />
+      </div>
+      {caption(
+        'Open the model button to see the picker. Every harness here shows the same sample models.',
+      )}
+    </div>
+  );
+}
+
+/** The sample plan for the plan dock demo. */
+const KIT_PLAN_STEPS: readonly string[] = [
+  'Read how the composer lays out its shell',
+  'Dock the plan as a tab on the composer',
+  'Open it for approval, then close it again',
+  'Add the dock to the component kit',
+  'Run the checks and update the kit',
+];
+
+/**
+ * Plays a plan the way an agent would: Ask for approval opens the dock, a decision closes it, and Next step
+ * moves the plan on. Open the dock yourself first to see that it then stays open.
+ */
+function PlanDockDemo(props: { readonly withComposer?: boolean }): JSX.Element {
+  const [step, setStep] = createSignal(1);
+  const [awaiting, setAwaiting] = createSignal(false);
+  const [log, setLog] = createSignal('Nothing decided yet.');
+  const entries = createMemo<readonly HydratedPlanEntry[]>(() =>
+    KIT_PLAN_STEPS.map((content, index) => ({
+      content,
+      priority: 'medium',
+      status: index < step() ? 'completed' : index === step() ? 'in_progress' : 'pending',
+    })),
+  );
+  const decide = (what: string) => {
+    setAwaiting(false);
+    setLog(what);
+  };
+  const plan = () => ({
+    entries: entries(),
+    live: step() < KIT_PLAN_STEPS.length,
+    awaitingDecision: awaiting(),
+    onApprove: () => decide('Approved the plan.'),
+    onDecline: () => decide('Declined the plan.'),
+    onAdjust: (note: string) => decide(`Asked for a change: ${note}`),
+  });
+  return (
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={awaiting()}
+          onClick={() => setAwaiting(true)}
+        >
+          Ask for approval
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={step() >= KIT_PLAN_STEPS.length}
+          onClick={() => setStep((value) => value + 1)}
+        >
+          Next step
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setStep(1)}>
+          Restart
+        </Button>
+        {caption(log())}
+      </div>
+      {props.withComposer ? (
+        <Composer session={kitChatSession()} plan={plan()} />
+      ) : (
+        <div>
+          <div class="ura-chat-column ura-chat-composer-dock">
+            <ComposerPlanDock {...plan()} />
+          </div>
+          <div class="ura-chat-column ura-chat-composer-shell p-4 text-caption text-fg-muted">
+            Composer
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const chatDocs: readonly ComponentDocEntry[] = [
   {
     id: 'composer',
@@ -72,13 +349,13 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'The chat composer: a rich draft field with @ file references, / commands and pasted images, over one toolbar row. The left group holds Attach, the Permissions and Agent preset pills; the right group holds the model and effort capsule, the context ring, dictation and the Send button. Below the container width the two pills fold into one menu. Shown here with no engine, so it sits idle on the fake harness.',
+      'The chat composer: a rich draft field with @ file references, / commands and pasted images, over one toolbar row. The left group holds Attach, the Permissions pill, the context ring and the Agent preset pill; the right group holds the model and effort capsule, dictation and the Send button. Quoted GenUI blocks sit as inline chips at the top of the draft. Below the container width the Permissions and Agent preset pills fold into one menu. Shown here with no engine, so it sits idle on the fake harness.',
     importStatement: "import { Composer } from '../components/chat/Composer';",
     sourcePath: 'packages/ui/src/components/chat/Composer.tsx',
     guidelines: {
       doUse: [
         'One composer per chat surface, docked under the timeline.',
-        'Pass quotedReferences to dock GenUI block quotes above the draft.',
+        'Pass quotedReferences to show GenUI block quotes as inline chips in the draft.',
         'Let the session own the draft, model, effort and send queue.',
       ],
       avoid: [
@@ -116,14 +393,16 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       {
         name: 'quotedReferences',
         type: 'readonly GenUiQuotedReference[]',
-        description: 'GenUI block quotes docked above the draft, removable one by one.',
+        description:
+          'GenUI block quotes shown as inline chips; hover or focus one to read its comment.',
       },
     ],
     playground: () => <Composer session={kitChatSession()} />,
     examples: [
       {
         title: 'With quoted GenUI blocks',
-        description: 'Quotes from GenUI blocks dock above the draft and go out with the next send.',
+        description:
+          'Quotes from GenUI blocks sit as chips at the top of the draft. Hover one to read its comment; they go out with the next send.',
         render: () => {
           const [quotes, setQuotes] = createSignal<readonly GenUiQuotedReference[]>([
             {
@@ -146,7 +425,6 @@ export const chatDocs: readonly ComponentDocEntry[] = [
               session={kitChatSession()}
               quotedReferences={quotes()}
               onRemoveQuotedReference={(id) => setQuotes((prev) => prev.filter((q) => q.id !== id))}
-              onClearQuotedReferences={() => setQuotes([])}
             />
           );
         },
@@ -226,12 +504,112 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     keywords: ['send', 'stop', 'steer', 'queue'],
   },
   {
+    id: 'composer-plan-dock',
+    name: 'ComposerPlanDock',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      "The agent's plan, docked as a tab on top of the composer instead of inline in the timeline. Collapsed, its header names the step in progress and its number, like the thinking block. It opens by itself when the plan needs your approval, decline or adjustment, and closes again once you decide, unless you opened it yourself, in which case it stays open until you close it.",
+    importStatement:
+      "import { ComposerPlanDock } from '../components/chat/composer/ComposerPlanDock';",
+    sourcePath: 'packages/ui/src/components/chat/composer/ComposerPlanDock.tsx',
+    guidelines: {
+      doUse: [
+        "Let the composer show it: by default it docks the latest turn's plan while the turn runs or has steps left.",
+        "Pass the composer's plan prop to drive the decision buttons yourself.",
+      ],
+      avoid: [
+        'Rendering the plan inline in the timeline as well. The timeline keeps plans only for finished turns.',
+      ],
+    },
+    props: [
+      {
+        name: 'entries',
+        type: 'readonly HydratedPlanEntry[]',
+        description: 'The plan steps, each completed, in_progress or pending.',
+      },
+      {
+        name: 'live',
+        type: 'boolean',
+        description: 'The agent is working the plan: the header shimmers and its icon spins.',
+      },
+      {
+        name: 'awaitingDecision',
+        type: 'boolean',
+        description:
+          'The plan waits on you. The dock opens by itself and shows Approve, Adjust and Decline.',
+      },
+      {
+        name: 'onApprove / onDecline',
+        type: '() => void',
+        description: 'Each button shows only when its handler is set.',
+      },
+      {
+        name: 'onAdjust',
+        type: '(note: string) => void',
+        description: 'Adjust opens a note field; Send changes calls this with the note.',
+      },
+    ],
+    playground: () => <PlanDockDemo withComposer />,
+    examples: [
+      {
+        title: 'Dock on its own',
+        description: 'The same dock over a stand-in for the composer shell.',
+        render: () => <PlanDockDemo />,
+      },
+    ],
+    keywords: ['plan', 'checklist', 'todo', 'approval', 'dock', 'composer'],
+  },
+  {
+    id: 'model-picker',
+    name: 'ModelPicker',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      "The model button's popover. Harness tabs run along the top, then a filter field, then each provider's models in a collapsible group, with starred models gathered under Favorites. Use the sliders to add harnesses and providers.",
+    importStatement:
+      "import { ModelEffortCapsule } from '../components/chat/composer/ModelEffortCapsule';",
+    sourcePath: 'packages/ui/src/components/chat/composer/ModelPicker.tsx',
+    props: [
+      {
+        name: 'harnesses',
+        type: 'readonly PickerHarness[]',
+        description: 'One tab each, always shown, even for a single harness.',
+      },
+      {
+        name: 'models',
+        type: 'readonly PickerModel[]',
+        description: "The active harness's models, grouped by their provider.",
+      },
+      {
+        name: 'onAddProvider',
+        type: '() => void',
+        description:
+          'The plus button at the right of the footer; the shell opens provider settings.',
+      },
+      {
+        name: 'onOpenProviders',
+        type: '() => void',
+        description:
+          'Optional. The provider settings button beside it; left out without a handler.',
+      },
+      {
+        name: 'onOpenHarnesses',
+        type: '() => void',
+        description:
+          'Optional. The harness settings button, last in the footer; left out without a handler.',
+      },
+    ],
+    playground: () => <ModelPickerDemo />,
+    keywords: ['model', 'harness', 'provider', 'favorites', 'picker'],
+  },
+  {
     id: 'composer-context-ring',
     name: 'ComposerContextRing',
     section: 'chat',
     status: 'canonical',
     summary:
-      "A small ring in the composer toolbar that fills as the conversation uses up the model's context window. Its tooltip gives the exact count.",
+      "A small ring on the left of the composer toolbar, beside the Permissions pill, that fills as the conversation uses up the model's context window. Its tooltip gives the exact count.",
     importStatement:
       "import { ComposerContextRing } from '../components/chat/composer/ComposerContextRing';",
     sourcePath: 'packages/ui/src/components/chat/composer/ComposerContextRing.tsx',

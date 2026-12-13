@@ -107,7 +107,8 @@ describe('Button primitive', () => {
 
     expect(button.getAttribute('type')).toBe('button');
     expect(button.getAttribute('data-variant')).toBe('secondary');
-    expect(classes.has('bg-bg-elevated')).toBe(true);
+    expect(classes.has('border-border-subtle')).toBe(true);
+    expect(classes.has('shadow-floating')).toBe(false);
     expect(classes.has('rounded-pill')).toBe(true);
     expect(classes.has('h-control-height')).toBe(true);
     expect(classes.has('ura-pressable')).toBe(true);
@@ -123,7 +124,7 @@ describe('Button primitive', () => {
       readonly expectedClasses: readonly string[];
     }> = [
       { variant: 'primary', expectedClasses: ['bg-accent-solid', 'text-accent-on-solid'] },
-      { variant: 'secondary', expectedClasses: ['bg-bg-elevated', 'border-transparent'] },
+      { variant: 'secondary', expectedClasses: ['border-border-subtle', 'bg-transparent'] },
       { variant: 'ghost', expectedClasses: ['bg-transparent'] },
       {
         variant: 'destructive',

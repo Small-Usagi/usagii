@@ -1,7 +1,7 @@
 import { Dynamic, type JSX } from '@solidjs/web';
 import { For, omit, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { computeOpticalOffset } from './optical-centroid';
+import { computeAreaOpticalOffset, computeOpticalOffset } from './optical-centroid';
 
 /** Tuple structure exported by `@hugeicons/core-free-icons`. */
 export type IconSvgElement = readonly (readonly [
@@ -22,6 +22,12 @@ export interface IconProps extends Omit<JSX.SvgSVGAttributes<SVGSVGElement>, 'ch
   readonly color?: string;
   /** Optional optical balance nudge (`0.5px–1.5px`) for directional or bottom-heavy glyphs. */
   readonly opticalOffset?: IconOpticalOffset;
+  /**
+   * How the automatic nudge weighs the glyph when `opticalOffset` is not given: `stroke` (default)
+   * by stroke length, `area` by the area its closed shapes cover. Use `area` where unlike glyphs
+   * sit side by side and should line up by their overall mass.
+   */
+  readonly opticalWeight?: 'stroke' | 'area';
 }
 
 const CAMEL_CASE_SVG_ATTRS = new Set([
@@ -78,15 +84,29 @@ function mapSvgElementAttrs(
  * @primitive Icon
  * @invariants
  * - Domain-free Solid 2.0 SVG renderer for `@hugeicons/core-free-icons` (`stroke-rounded`) using `color="currentColor"`, `display: block` (`.ura-icon-svg`), and default `strokeWidth={1.75}`.
+ * - `opticalWeight="area"` switches the automatic nudge from stroke-length to filled-area weighting, for unlike glyphs that sit side by side.
  * - Optical centering nudges (`opticalOffset`) are isolated onto an outer wrapper `<span>` (`.ura-icon-optical-wrap`) via `--ura-icon-nudge-x` / `--ura-icon-nudge-y` so inner `<svg>` hover/active `translate3d(0, 0, 0) scale(...)` animations never overwrite or fight the optical offset.
  * - Sizing is controlled via CSS/Tailwind utility classes (`class="w-4 h-4"`, `size-3`, etc.) with zero hardcoded `#hex` literals.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports.
  * @consumers All `primitives/*`, `components/*`, `features/*`, `pages/*`, and `AppShell.tsx`
  */
 export function Icon(props: IconProps): JSX.Element {
-  const rest = omit(props, 'icon', 'strokeWidth', 'color', 'opticalOffset', 'class', 'style');
-  const resolvedOffset = (): IconOpticalOffset | undefined =>
-    props.opticalOffset !== undefined ? props.opticalOffset : computeOpticalOffset(props.icon);
+  const rest = omit(
+    props,
+    'icon',
+    'strokeWidth',
+    'color',
+    'opticalOffset',
+    'opticalWeight',
+    'class',
+    'style',
+  );
+  const resolvedOffset = (): IconOpticalOffset | undefined => {
+    if (props.opticalOffset !== undefined) return props.opticalOffset;
+    return props.opticalWeight === 'area'
+      ? computeAreaOpticalOffset(props.icon)
+      : computeOpticalOffset(props.icon);
+  };
   const hasOpticalOffset = (): boolean => {
     const offset = resolvedOffset();
     return Boolean(offset && (offset.x || offset.y));

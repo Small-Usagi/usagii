@@ -583,9 +583,9 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     // Import project via Left Sidebar + Add Project menu.
     fireEvent.click(view.getByRole('button', { name: 'Chat' }));
     await flush();
-    fireEvent.click(view.getByRole('button', { name: 'Add project' }));
+    fireEvent.click(view.getByRole('button', { name: 'New project' }));
     await flush();
-    fireEvent.click(view.getByRole('button', { name: /Import from local folder/ }));
+    fireEvent.click(view.getByRole('menuitem', { name: /Import from local folder/ }));
     await flush();
     const importBox = view.getByPlaceholderText('Folder path') as HTMLInputElement;
     fireEvent.input(importBox, { target: { value: 'C:\\repo\\demo' } });
