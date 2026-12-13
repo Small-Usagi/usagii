@@ -314,6 +314,13 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
     pinThread: async (threadId, pinned) => update(threadId, { pinned }),
     archiveThread: async (threadId, archived) => update(threadId, { archived }),
     createAndOpenThread: async (title) => addThread(title),
+    // The thread only exists once a message is sent, so the kit just leaves the open session.
+    startNewSession: () => {
+      setActiveId(null);
+      toast.info(
+        'New session: a blank chat opens, and the session is created on the first message',
+      );
+    },
     // There is no composer on this page, so attaching a session says what it attached.
     updateCurrentDraft: (updater) => {
       const attached = updater(createOrderedDraft()).parts.find(

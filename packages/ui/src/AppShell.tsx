@@ -160,7 +160,7 @@ import {
 } from './primitives';
 import {
   Activity,
-  Archive2,
+  Archive,
   Bot,
   Columns2,
   FolderOpen,
@@ -1074,7 +1074,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       order: 1.5,
       hideHeader: true,
       hideFromRail: true,
-      icon: () => <Archive2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       component: () => (
         <ThreadSidebar
           mode="archive"

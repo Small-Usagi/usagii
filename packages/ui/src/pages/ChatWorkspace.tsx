@@ -86,6 +86,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [localQueued, setLocalQueued] = createSignal<readonly QueuedFollowUpItem[]>([]);
   const activeThreadId = () => props.session.activeThread()?.threadId ?? 'default';
+  /** A new session before its first message: no thread yet, so the composer sits in the middle. */
+  const isBlankSession = (): boolean =>
+    props.session.activeThreadId() === null && props.session.activeThread() === null;
   const isTurnRunning = () =>
     Boolean(props.session.activeThread()?.turns.some((turn) => turn.status === 'open'));
   const displayedQueued = (): readonly QueuedFollowUpItem[] =>
@@ -271,7 +274,10 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
           </Show>
         </header>
       </Show>
-      <div class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+      <div
+        data-chat-blank={isBlankSession() ? 'true' : undefined}
+        class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden"
+      >
         {/* Always mounted with hideHeader so an empty/blank title never collapses it (no 36px layout shift). */}
         <Show when={props.hideHeader}>
           <div
@@ -289,34 +295,40 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
           {(code) => <InlineAlert class="ura-chat-error-banner mx-6" message={errorText(code())} />}
         </Show>
 
-        <Timeline
-          session={props.session}
-          workspaceSession={props.workspaceSession}
-          onOpenGit={props.onOpenGit}
-          onOpenParallel={props.onOpenParallel}
-          onOpenFile={props.onOpenFile}
-          onOpenSettings={props.composerModels?.onAddProvider}
-          followStreaming={props.followStreaming}
-          collapseLongUserMessages={props.collapseLongUserMessages}
-          stickyUserHeader={props.stickyUserHeader}
-          promptNavigator={props.promptNavigator}
-          inlineAssistantActions={props.inlineAssistantActions}
-          timeFormat={props.timeFormat}
-          checkpointTurnIds={props.checkpointTurnIds}
-          onRewindTurn={canRewind() ? executeRewind : undefined}
-          pendingSteers={pendingSteers()}
-          onEditSteer={handleEditBuffered}
-          onCancelSteer={deleteQueued}
-          onQuoteGenUiBlock={handleQuoteGenUiBlock}
-        />
-        <QueuedFollowUpStrip
-          items={displayedQueued()}
-          running={isTurnRunning()}
-          onPromoteToSteer={handlePromoteToSteer}
-          onEdit={handleEditBuffered}
-          onCancel={deleteQueued}
-        />
-        <div class="relative">
+        <Show when={isBlankSession()}>
+          <div class="ura-chat-blank-spacer" aria-hidden="true" />
+          <h2 class="ura-chat-blank-heading">{t('chat.blank.heading')}</h2>
+        </Show>
+        <Show when={!isBlankSession()}>
+          <Timeline
+            session={props.session}
+            workspaceSession={props.workspaceSession}
+            onOpenGit={props.onOpenGit}
+            onOpenParallel={props.onOpenParallel}
+            onOpenFile={props.onOpenFile}
+            onOpenSettings={props.composerModels?.onAddProvider}
+            followStreaming={props.followStreaming}
+            collapseLongUserMessages={props.collapseLongUserMessages}
+            stickyUserHeader={props.stickyUserHeader}
+            promptNavigator={props.promptNavigator}
+            inlineAssistantActions={props.inlineAssistantActions}
+            timeFormat={props.timeFormat}
+            checkpointTurnIds={props.checkpointTurnIds}
+            onRewindTurn={canRewind() ? executeRewind : undefined}
+            pendingSteers={pendingSteers()}
+            onEditSteer={handleEditBuffered}
+            onCancelSteer={deleteQueued}
+            onQuoteGenUiBlock={handleQuoteGenUiBlock}
+          />
+          <QueuedFollowUpStrip
+            items={displayedQueued()}
+            running={isTurnRunning()}
+            onPromoteToSteer={handlePromoteToSteer}
+            onEdit={handleEditBuffered}
+            onCancel={deleteQueued}
+          />
+        </Show>
+        <div class="relative" data-chat-composer-slot="true">
           <Composer
             session={props.session}
             models={props.composerModels}
@@ -337,6 +349,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             }}
           />
         </div>
+        <Show when={isBlankSession()}>
+          <div class="ura-chat-blank-spacer is-after" aria-hidden="true" />
+        </Show>
       </div>
 
       <Inspector

@@ -27,9 +27,9 @@ export interface ContextMenuProps {
  * - Tighter than a popover: the model picker's 3px inset (`--ura-cmp-picker-pad`) and 1px between rows, with rows
  *   whose corners are concentric with the surface (`--ura-radius-floating` minus the inset and the hairline).
  * - At least `--ura-context-menu-min-width` (216px) wide, so the longest everyday labels stay on one line.
- * - Rows are `<ContextMenuItem />`, groups are split by `<ContextMenuSeparator />`, and `<ContextMenuSub />` opens a
- *   nested menu beside its row.
- * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<SidebarGroupBlock />`, `<SidebarEnvSwitcher />`
+ * - Rows are `<ContextMenuItem />`, groups are split by `<ContextMenuSeparator />` or headed by `<ContextMenuGroup />`,
+ *   and `<ContextMenuSub />` opens a nested menu beside its row.
+ * @consumers `<ThreadRow />`, `<ProjectThreadGroup />`, `<SidebarGroupBlock />`, `<SidebarFooter />`, `<ThreadSidebar />` (sort and filter), `<AddProjectPopover />`
  */
 export function ContextMenu(props: ContextMenuProps): JSX.Element {
   return (
@@ -59,8 +59,14 @@ export interface ContextMenuItemProps {
   /** Red row for an action that removes something. */
   readonly danger?: boolean;
   readonly disabled?: boolean;
-  /** Makes the row a `menuitemradio` and shows a check when true. */
+  /** Makes the row a `menuitemradio` (or `menuitemcheckbox` with `kind="checkbox"`) and shows a check when true. */
   readonly checked?: boolean;
+  /** With `checked`: `radio` (default) for one choice of a group, `checkbox` for an on/off row. */
+  readonly kind?: 'radio' | 'checkbox';
+  /** A second, quieter line under the label. */
+  readonly description?: string;
+  /** A small hint at the row's right end, such as `A-Z`, shown before the check. */
+  readonly hint?: string;
   readonly children: JSX.Element;
 }
 
@@ -74,8 +80,32 @@ export function ContextMenuItem(props: ContextMenuItemProps): JSX.Element {
   const content = (): JSX.Element => (
     <>
       {props.icon}
-      <span class="ura-context-menu-label">{props.children}</span>
+      <Show
+        when={props.description}
+        fallback={<span class="ura-context-menu-label">{props.children}</span>}
+      >
+        {(description) => (
+          <span class="ura-context-menu-label has-description">
+            <span class="ura-context-menu-label-text">{props.children}</span>
+            <span class="ura-context-menu-description">{description()}</span>
+          </span>
+        )}
+      </Show>
+      <Show when={props.hint}>
+        {(hint) => (
+          <span class="ura-context-menu-hint" aria-hidden="true">
+            {hint()}
+          </span>
+        )}
+      </Show>
     </>
+  );
+  const checkMark = (): JSX.Element => (
+    <span class="ura-context-menu-check" aria-hidden="true">
+      <Show when={props.checked}>
+        <Check class="stroke-icon w-3.5 h-3.5 shrink-0 text-accent-fg" />
+      </Show>
+    </span>
   );
   return (
     <Show
@@ -92,20 +122,59 @@ export function ContextMenuItem(props: ContextMenuItemProps): JSX.Element {
         </button>
       }
     >
-      <button
-        type="button"
-        role="menuitemradio"
-        aria-checked={props.checked ? 'true' : 'false'}
-        disabled={props.disabled}
-        onClick={select}
-        class={itemClass()}
+      <Show
+        when={props.kind === 'checkbox'}
+        fallback={
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={props.checked ? 'true' : 'false'}
+            disabled={props.disabled}
+            onClick={select}
+            class={itemClass()}
+          >
+            {content()}
+            {checkMark()}
+          </button>
+        }
       >
-        {content()}
-        <Show when={props.checked}>
-          <Check class="stroke-icon w-3.5 h-3.5 shrink-0 text-accent-fg" aria-hidden="true" />
-        </Show>
-      </button>
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={props.checked ? 'true' : 'false'}
+          disabled={props.disabled}
+          onClick={select}
+          class={itemClass()}
+        >
+          {content()}
+          {checkMark()}
+        </button>
+      </Show>
     </Show>
+  );
+}
+
+/** Props for {@link ContextMenuGroup}. */
+export interface ContextMenuGroupProps {
+  /** A small heading over the rows, which also names the group for screen readers. */
+  readonly heading: string;
+  readonly children: JSX.Element;
+}
+
+let groupSeq = 0;
+
+/** Rows under a small heading, such as the choices of how to sort, in a {@link ContextMenu}. */
+export function ContextMenuGroup(props: ContextMenuGroupProps): JSX.Element {
+  groupSeq += 1;
+  const headingId = `ura-context-menu-group-${groupSeq}`;
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a group of menu rows inside role="menu", not a form fieldset
+    <div role="group" aria-labelledby={headingId} class="ura-context-menu-group">
+      <div id={headingId} class="ura-context-menu-heading">
+        {props.heading}
+      </div>
+      {props.children}
+    </div>
   );
 }
 

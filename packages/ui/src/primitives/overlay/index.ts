@@ -1,5 +1,7 @@
 export {
   ContextMenu,
+  ContextMenuGroup,
+  type ContextMenuGroupProps,
   ContextMenuItem,
   type ContextMenuItemProps,
   type ContextMenuProps,

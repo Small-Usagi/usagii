@@ -1537,10 +1537,25 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     await flush();
     expect(view.queryByRole('heading', { name: 'Archived sessions' })).toBeNull();
 
-    // Sort toggle inside the unified Filter & Sort popover, then close it.
+    // The session filter is a context menu: sort under a "Sort by" heading, then close it.
     fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
     await flush();
-    fireEvent.click(view.getByRole('button', { name: 'Sort sessions' }));
+    const sortGroup = view.getByRole('group', { name: 'Sort by' });
+    expect(
+      within(sortGroup)
+        .getAllByRole('menuitemradio')
+        .map((el) => el.textContent?.replace(/(A-Z|Z-A)$/, '')),
+    ).toEqual(['Newest', 'Oldest', 'Time created', 'Ascending', 'Descending']);
+    expect(
+      within(sortGroup).getByRole('menuitemradio', { name: 'Newest' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    fireEvent.click(within(sortGroup).getByRole('menuitemradio', { name: 'Ascending' }));
+    expect(
+      within(sortGroup)
+        .getByRole('menuitemradio', { name: 'Ascending' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+    fireEvent.click(within(sortGroup).getByRole('menuitemradio', { name: 'Newest' }));
     fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
     await flush();
 
@@ -2032,7 +2047,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     // Manual worktree settings popover is removed; instead the Threads sidebar creates worktree threads directly.
     expect(view.queryByRole('button', { name: 'Project settings' })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'New project' }));
-    fireEvent.click(view.getByRole('button', { name: 'New worktree session' }));
+    fireEvent.click(view.getByRole('menuitem', { name: 'New worktree session' }));
     await flush();
 
     // When all harnesses become unavailable, ACP Send fails closed.

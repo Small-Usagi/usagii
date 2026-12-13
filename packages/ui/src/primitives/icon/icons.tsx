@@ -31,6 +31,7 @@ import {
   Chat01Icon,
   CheckListIcon,
   CheckmarkCircle02Icon,
+  CheckUnread01Icon,
   Clock01Icon,
   CodeIcon,
   CommandLineIcon,
@@ -117,6 +118,7 @@ import {
   TextFontIcon,
   TextWrapIcon,
   ThumbsUpIcon,
+  Tick01Icon,
   Tick02Icon,
   Undo02Icon,
   Video01Icon,
@@ -143,8 +145,9 @@ function makeIcon(
 }
 
 export const Activity = makeIcon(Activity01Icon);
+/** @primitive Archive @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Archive), `SidebarFooter` and the archive drawer (archived sessions). */
 export const Archive = makeIcon(ArchiveIcon);
-/** @primitive Archive2 @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Workspace section, sessions with no project), `SidebarFooter` (archived sessions button). */
+/** @primitive Archive2 @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Workspace section, sessions with no project). */
 export const Archive2 = makeIcon(Archive02Icon);
 /** @primitive ArchiveRestore @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (restore an archived session). */
 export const ArchiveRestore = makeIcon(ArchiveRestoreIcon);
@@ -162,8 +165,12 @@ export const Bot = makeIcon(RoboticIcon);
 export const Brain = makeIcon(Brain01Icon);
 export const BrainIcon = makeIcon(HugeBrainIcon);
 export const Check = makeIcon(Tick02Icon);
-/** @primitive CircleCheck @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (session marked as done). */
+/** @primitive CircleCheck @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers None in the sidebar now; kept for done states elsewhere. */
 export const CircleCheck = makeIcon(CheckmarkCircle02Icon);
+/** @primitive MarkDone @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Mark as done). */
+export const MarkDone = makeIcon(Tick01Icon);
+/** @primitive MarkNotDone @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (Mark as not done). */
+export const MarkNotDone = makeIcon(CheckUnread01Icon);
 export const ChevronDown = makeIcon(ArrowDown01Icon);
 export const ChevronLeft = makeIcon(ArrowLeft01Icon);
 export const ChevronRight = makeIcon(ArrowRight01Icon);

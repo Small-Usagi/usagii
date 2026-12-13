@@ -790,6 +790,8 @@ export interface ChatSession {
   readonly setThreadWorktree: (rootPath: string) => Promise<boolean>;
   readonly setFilter: (next: ThreadFilter) => Promise<void>;
   readonly createAndOpenThread: (title: string) => Promise<string | null>;
+  /** Opens a blank chat with no thread; the thread is created when the first message is sent. */
+  readonly startNewSession: () => void;
   readonly selectThread: (threadId: string) => Promise<void>;
   readonly archiveThread: (threadId: string, archived: boolean) => Promise<void>;
   readonly pinThread: (threadId: string, pinned: boolean) => Promise<void>;
@@ -1554,34 +1556,56 @@ export function createChatSession(
     }
   };
 
+  /** Applies the pinned default route, harness and model for a fresh session, when one is set and usable. */
+  const applyDefaultNewSession = (): void => {
+    const pinnedDefault = defaultNewSession();
+    if (
+      pinnedDefault &&
+      (pinnedDefault.route !== 'acp' ||
+        harnesses().some(
+          (h) =>
+            h.harnessId === pinnedDefault.harnessId &&
+            (h.availability === 'available' || (h.endpointOnly && !!pinnedDefault.providerId)),
+        ))
+    ) {
+      const harnessId = pinnedDefault.route === 'acp' ? (pinnedDefault.harnessId ?? null) : null;
+      setRouteSignal(pinnedDefault.route);
+      setSelectedHarnessIdSignal(harnessId);
+      if (pinnedDefault.modelId !== undefined) {
+        setModelSelection(
+          {
+            modelId: pinnedDefault.modelId ?? null,
+            providerId: pinnedDefault.providerId ?? null,
+          },
+          { route: pinnedDefault.route, harnessId },
+        );
+      }
+    }
+  };
+
+  /**
+   * Leaves the open thread for a blank chat. No thread exists until the first message is sent:
+   * sending with no active thread creates one titled from the prompt.
+   */
+  const startNewSession = (): void => {
+    hydrationSelection += 1;
+    requestedThreadId = null;
+    setErrorCode(null);
+    applyDefaultNewSession();
+    setActiveThreadId(null);
+    setActiveThread(null);
+    setChecklistTurnId(null);
+    setChecklistItems([]);
+    setChecklistStale(false);
+    setPendingApprovals([]);
+  };
+
   const createAndOpenThread = async (title: string): Promise<string | null> => {
     try {
       setErrorCode(null);
       const cleanTitle = title.trim() || 'New conversation';
       const accepted = await ipc.createThread(cleanTitle);
-      const pinnedDefault = defaultNewSession();
-      if (
-        pinnedDefault &&
-        (pinnedDefault.route !== 'acp' ||
-          harnesses().some(
-            (h) =>
-              h.harnessId === pinnedDefault.harnessId &&
-              (h.availability === 'available' || (h.endpointOnly && !!pinnedDefault.providerId)),
-          ))
-      ) {
-        const harnessId = pinnedDefault.route === 'acp' ? (pinnedDefault.harnessId ?? null) : null;
-        setRouteSignal(pinnedDefault.route);
-        setSelectedHarnessIdSignal(harnessId);
-        if (pinnedDefault.modelId !== undefined) {
-          setModelSelection(
-            {
-              modelId: pinnedDefault.modelId ?? null,
-              providerId: pinnedDefault.providerId ?? null,
-            },
-            { route: pinnedDefault.route, harnessId },
-          );
-        }
-      }
+      applyDefaultNewSession();
       await refreshThreads();
       await hydrateThread(accepted.threadId);
       return accepted.threadId;
@@ -2427,6 +2451,7 @@ export function createChatSession(
     setThreadWorktree,
     setFilter,
     createAndOpenThread,
+    startNewSession,
     selectThread,
     archiveThread,
     pinThread,

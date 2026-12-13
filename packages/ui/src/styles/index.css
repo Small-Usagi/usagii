@@ -5019,6 +5019,27 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
    session button's corner radius (12px). The pill and segments sit 3px in (2px padding + 1px
    border), so their radius is 12 - 3 = 9px to stay concentric. */
 /* The sessions pane's bottom row: the archived sessions button, then the environment button. */
+/* New session before its first message: heading and composer centred, a touch above the middle. */
+.ura-chat-blank-spacer {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+
+.ura-chat-blank-spacer.is-after {
+  flex-grow: 1.4;
+}
+
+.ura-chat-blank-heading {
+  margin: 0 auto 16px;
+  padding-inline: 24px;
+  max-inline-size: var(--ura-chat-column-width, 760px);
+  text-align: center;
+  font-size: calc(var(--ura-type-title) * 1.3);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ura-fg-primary);
+}
+
 .ura-sidebar-footer {
   display: flex;
   align-items: center;
@@ -6246,6 +6267,53 @@ aside[data-dragging] * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ura-context-menu-label.has-description {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: normal;
+}
+
+.ura-context-menu-label-text,
+.ura-context-menu-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-context-menu-description {
+  color: var(--ura-fg-muted);
+  font-weight: 400;
+}
+
+.ura-context-menu-hint {
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  font-size: calc(var(--ura-type-caption) - 1px);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.ura-context-menu-check {
+  display: inline-flex;
+  flex-shrink: 0;
+  inline-size: 14px;
+  justify-content: center;
+}
+
+.ura-context-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-context-menu-heading {
+  padding: 6px 9px 3px;
+  color: var(--ura-fg-muted);
+  font-size: calc(var(--ura-type-caption) - 1px);
+  font-weight: var(--ura-label-weight);
 }
 
 .ura-context-menu-sep {

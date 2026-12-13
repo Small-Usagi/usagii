@@ -5,13 +5,14 @@ import { cn } from '../../../lib/cn';
 import {
   Archive,
   ArchiveRestore,
-  CircleCheck,
   Copy,
   Ellipsis,
   Folder,
   FolderOpen,
   GitBranch,
   GitWorktree,
+  MarkDone,
+  MarkNotDone,
   Paperclip,
   Pencil,
   Pin,
@@ -267,7 +268,13 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           </ContextMenuItem>
           <Show when={props.onDoneToggle}>
             <ContextMenuItem
-              icon={<CircleCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              icon={
+                props.done ? (
+                  <MarkNotDone class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <MarkDone class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                )
+              }
               onSelect={menuItem(() => props.onDoneToggle?.())}
             >
               {props.done ? t('chat.threads.markNotDone') : t('chat.threads.markDone')}

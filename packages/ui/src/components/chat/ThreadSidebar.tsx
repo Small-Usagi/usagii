@@ -10,12 +10,15 @@ import { Button } from '../../primitives/controls/Button';
 import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
 import {
   Archive2,
-  ArrowUpDown,
-  Check,
+  ArrowDown,
+  ArrowUp,
   ChevronLeft,
   ChevronRight,
+  CirclePlus,
+  Clock,
   FolderPlus,
   Folders,
+  History,
   PanelLeftOpen,
   Pin,
   Search,
@@ -24,7 +27,12 @@ import {
   X,
 } from '../../primitives/icon';
 import { Collapse, createFlipList } from '../../primitives/motion';
-import { GlassPopover } from '../../primitives/overlay';
+import {
+  ContextMenu,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from '../../primitives/overlay';
 import { SegmentedControl } from '../primitives';
 import { FloatingScrollbar } from '../primitives/FloatingScrollbar';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
@@ -98,6 +106,60 @@ function writeStoredMap(key: string, value: Record<string, string>): void {
 const newGroupId = (): string =>
   `group-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+/** How the session lists are ordered. */
+export type ThreadSortMode = 'newest' | 'oldest' | 'created' | 'az' | 'za';
+
+const SORT_STORAGE_KEY = 'usagii.threadSort';
+
+const SORT_OPTIONS: readonly {
+  readonly mode: ThreadSortMode;
+  readonly labelKey:
+    | 'chat.threads.sort.newest'
+    | 'chat.threads.sort.oldest'
+    | 'chat.threads.sort.created'
+    | 'chat.threads.sort.ascending'
+    | 'chat.threads.sort.descending';
+  readonly hint?: string;
+  readonly icon: () => JSX.Element;
+}[] = [
+  {
+    mode: 'newest',
+    labelKey: 'chat.threads.sort.newest',
+    icon: () => <Clock class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+  },
+  {
+    mode: 'oldest',
+    labelKey: 'chat.threads.sort.oldest',
+    icon: () => <History class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+  },
+  {
+    mode: 'created',
+    labelKey: 'chat.threads.sort.created',
+    icon: () => <CirclePlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+  },
+  {
+    mode: 'az',
+    labelKey: 'chat.threads.sort.ascending',
+    hint: 'A-Z',
+    icon: () => <ArrowDown class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+  },
+  {
+    mode: 'za',
+    labelKey: 'chat.threads.sort.descending',
+    hint: 'Z-A',
+    icon: () => <ArrowUp class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+  },
+];
+
+function readStoredSort(): ThreadSortMode {
+  try {
+    const raw = window.localStorage.getItem(SORT_STORAGE_KEY);
+    return SORT_OPTIONS.some((option) => option.mode === raw) ? (raw as ThreadSortMode) : 'newest';
+  } catch {
+    return 'newest';
+  }
+}
+
 function readStoredMap(key: string): Record<string, string> {
   try {
     const raw = window.localStorage.getItem(key);
@@ -122,7 +184,15 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const groupId = createUniqueId();
   const [filterMenuOpen, setFilterMenuOpen] = createSignal(false);
   let filterAnchorEl: HTMLButtonElement | undefined;
-  const [sortByTitle, setSortByTitle] = createSignal(false);
+  const [sortMode, setSortModeSignal] = createSignal<ThreadSortMode>(readStoredSort());
+  const setSortMode = (mode: ThreadSortMode): void => {
+    setSortModeSignal(mode);
+    try {
+      window.localStorage.setItem(SORT_STORAGE_KEY, mode);
+    } catch {
+      // Storage can be unavailable; the choice still holds for this visit.
+    }
+  };
   const [showPinned, setShowPinned] = createSignal(true);
   // The archived pane lists archived sessions; the sessions pane lists the active ones or, under
   // Done, the ones marked as done.
@@ -332,8 +402,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     );
   };
 
+  // A new session is only a blank chat until its first message creates the thread.
   const handleNewThread = (): void => {
-    void props.session.createAndOpenThread(t('chat.threads.newTitle'));
+    props.session.startNewSession();
   };
 
   const handleNewGroup = (): void => {
@@ -409,8 +480,22 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   const sortThreads = (list: readonly ThreadListItem[]): ThreadListItem[] => {
     const copy = [...list];
-    if (sortByTitle()) {
-      copy.sort((a, b) => displayTitle(a).localeCompare(displayTitle(b)));
+    switch (sortMode()) {
+      case 'newest':
+        copy.sort((a, b) => b.updatedAt - a.updatedAt);
+        break;
+      case 'oldest':
+        copy.sort((a, b) => a.updatedAt - b.updatedAt);
+        break;
+      case 'created':
+        copy.sort((a, b) => (b.createdSeq ?? 0) - (a.createdSeq ?? 0));
+        break;
+      case 'az':
+        copy.sort((a, b) => displayTitle(a).localeCompare(displayTitle(b)));
+        break;
+      case 'za':
+        copy.sort((a, b) => displayTitle(b).localeCompare(displayTitle(a)));
+        break;
     }
     return copy;
   };
@@ -642,53 +727,48 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           ref={filterAnchorEl}
           type="button"
           aria-label={t('chat.threads.filterLabel')}
-          aria-haspopup="dialog"
+          aria-haspopup="menu"
           aria-expanded={filterMenuOpen() ? 'true' : 'false'}
           title={t('chat.threads.filterLabel')}
           data-icon-size="14"
-          data-active={sortByTitle() || !showPinned() ? 'true' : undefined}
+          data-active={sortMode() !== 'newest' || !showPinned() ? 'true' : undefined}
           onClick={() => setFilterMenuOpen((prev) => !prev)}
           class="ura-sidebar-filter-btn ura-icon-pressable"
         >
           <SlidersHorizontal class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
         </button>
-        <GlassPopover
+        <ContextMenu
           open={filterMenuOpen()}
           onClose={() => setFilterMenuOpen(false)}
-          role="dialog"
           ariaLabel={t('chat.threads.filterLabel')}
           placement="down"
           align="end"
-          shadow
           anchorEl={() => filterAnchorEl}
-          class="ura-thread-menu p-1 flex flex-col gap-1"
         >
-          <button
-            type="button"
-            aria-pressed={sortByTitle() ? 'true' : 'false'}
-            onClick={() => setSortByTitle((prev) => !prev)}
-            class="ura-thread-menu-item"
+          <ContextMenuGroup heading={t('chat.threads.sortBy')}>
+            <For each={SORT_OPTIONS}>
+              {(option) => (
+                <ContextMenuItem
+                  checked={sortMode() === option.mode}
+                  icon={option.icon()}
+                  hint={option.hint}
+                  onSelect={() => setSortMode(option.mode)}
+                >
+                  {t(option.labelKey)}
+                </ContextMenuItem>
+              )}
+            </For>
+          </ContextMenuGroup>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            kind="checkbox"
+            checked={showPinned()}
+            icon={<Pin class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            onSelect={() => setShowPinned((prev) => !prev)}
           >
-            <ArrowUpDown class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span class="flex-1 min-w-0 truncate">{t('chat.threads.sort')}</span>
-            <Show when={sortByTitle()}>
-              <Check class="stroke-icon w-3.5 h-3.5 shrink-0 text-accent-fg" aria-hidden="true" />
-            </Show>
-          </button>
-          <hr class="ura-thread-menu-sep" />
-          <button
-            type="button"
-            aria-pressed={showPinned() ? 'true' : 'false'}
-            onClick={() => setShowPinned((prev) => !prev)}
-            class="ura-thread-menu-item"
-          >
-            <Pin class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span class="flex-1 min-w-0 truncate">{t('chat.threads.filter.pinned')}</span>
-            <Show when={showPinned()}>
-              <Check class="stroke-icon w-3.5 h-3.5 shrink-0 text-accent-fg" aria-hidden="true" />
-            </Show>
-          </button>
-        </GlassPopover>
+            {t('chat.threads.filter.pinned')}
+          </ContextMenuItem>
+        </ContextMenu>
       </div>
 
       <Show when={!archiveMode()}>

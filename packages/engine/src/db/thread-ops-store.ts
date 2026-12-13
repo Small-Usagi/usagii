@@ -424,11 +424,13 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             archived_at: number | null;
             pinned_rank: number | null;
             updated_at: number;
+            created_seq: number;
             active_turn_id: string | null;
           },
           [string, number, number]
         >(
           `SELECT t.thread_id, t.title, tf.archived_at, tf.pinned_rank, t.updated_at,
+                  t.rowid AS created_seq,
                   (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id
            FROM thread t
            LEFT JOIN thread_filter tf ON tf.thread_id = t.thread_id
@@ -447,6 +449,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
           archived: r.archived_at !== null,
           pinned: r.pinned_rank !== null,
           updatedAt: r.updated_at,
+          createdSeq: r.created_seq,
           activeTurnId: r.active_turn_id,
         })),
         nextCursor: hasMore ? String(offset + sliced.length) : null,

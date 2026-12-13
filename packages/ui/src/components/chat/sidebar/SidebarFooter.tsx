@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
 import { ChromeIconButton } from '../../../primitives/controls/ChromeIconButton';
-import { Archive2, ComputerTerminal, Laptop } from '../../../primitives/icon';
+import { Archive, ComputerTerminal, Laptop } from '../../../primitives/icon';
 import { ContextMenu, ContextMenuItem } from '../../../primitives/overlay';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
@@ -43,7 +43,7 @@ export function SidebarFooter(props: SidebarFooterProps): JSX.Element {
             title={t('chat.threads.archivedPane')}
             pressed={Boolean(props.archiveOpen)}
             onClick={() => onToggleArchive()()}
-            icon={() => <Archive2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            icon={() => <Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
           />
         )}
       </Show>

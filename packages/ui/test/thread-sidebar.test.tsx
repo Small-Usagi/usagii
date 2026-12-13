@@ -55,6 +55,7 @@ function makeSessions(archived: readonly string[] = []) {
     pinThread: async () => {},
     archiveThread: async () => {},
     createAndOpenThread: async () => 't-new',
+    startNewSession: () => setActive(null),
   } as unknown as ChatSession;
   const workspace = {
     projects: () => [project('p-app', 'app'), project('p-site', 'site')],
@@ -619,6 +620,83 @@ describe('dragging in the sessions pane', () => {
     } finally {
       document.elementFromPoint = original;
     }
+  });
+});
+
+describe('ThreadSidebar sort menu and new session', () => {
+  // A drag test before this one leaves its one-shot click swallower until the next tick.
+  beforeEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  afterEach(() => cleanup());
+
+  test('the session filter is a context menu with a Sort by heading, kept between visits', async () => {
+    const view = renderSidebar();
+    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
+    const menu = await waitFor(() => view.getByRole('menu', { name: 'Session filter' }));
+    expect(menu.classList.contains('ura-context-menu')).toBe(true);
+    const group = view.getByRole('group', { name: 'Sort by' });
+    const radios = [...group.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+    expect(radios.map((el) => el.querySelector('.ura-context-menu-label')?.textContent)).toEqual([
+      'Newest',
+      'Oldest',
+      'Time created',
+      'Ascending',
+      'Descending',
+    ]);
+    expect(
+      radios.map((el) => el.querySelector('.ura-context-menu-hint')?.textContent ?? ''),
+    ).toEqual(['', '', '', 'A-Z', 'Z-A']);
+    expect(radios[0]?.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(view.getByRole('menuitemradio', { name: 'Descending' }));
+    expect(
+      view.getByRole('menuitemradio', { name: 'Descending' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(window.localStorage.getItem('usagii.threadSort')).toBe('za');
+    expect(
+      view.getByRole('menuitemcheckbox', { name: 'Pinned' }).getAttribute('aria-checked'),
+    ).toBe('true');
+  });
+
+  test('the chosen sort is read back on the next visit', async () => {
+    window.localStorage.setItem('usagii.threadSort', 'oldest');
+    const view = renderSidebar();
+    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
+    await waitFor(() => view.getByRole('menu', { name: 'Session filter' }));
+    expect(view.getByRole('menuitemradio', { name: 'Oldest' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+  });
+
+  test('Descending lists sessions Z to A', async () => {
+    window.localStorage.removeItem('usagii.threadProjects');
+    window.localStorage.setItem('usagii.threadSort', 'za');
+    const { container } = renderSidebar();
+    const titles = [...container.querySelectorAll<HTMLElement>('.ura-thread-row')].map(
+      (row) => row.textContent ?? '',
+    );
+    const order = ['Worktree session', 'Main folder session', 'Loose session'].map((title) =>
+      titles.findIndex((text) => text.includes(title)),
+    );
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  test('New session leaves the open session for a blank chat instead of creating one', () => {
+    const view = renderSidebar(undefined, { active: 't-main' });
+    const current = () => view.container.querySelector('[aria-current="true"]');
+    expect(current()?.textContent).toContain('Main folder session');
+    fireEvent.click(view.getByRole('button', { name: 'New session' }));
+    expect(current()).toBeNull();
+  });
+
+  test('the new project menu is a context menu with a second line per row', async () => {
+    const view = renderSidebar();
+    fireEvent.click(view.getByRole('button', { name: 'New project' }));
+    const menu = await waitFor(() => view.getByRole('menu', { name: 'Add project' }));
+    expect(menu.classList.contains('ura-context-menu')).toBe(true);
+    const local = view.getByRole('menuitem', { name: /Import from local folder/ });
+    expect(local.querySelector('.ura-context-menu-description')?.textContent).toBe(
+      'Pick an existing folder on disk',
+    );
   });
 });
 
