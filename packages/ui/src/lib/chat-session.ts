@@ -317,6 +317,8 @@ function toolActivityMetadata(payload: Record<string, unknown>, previous?: ToolA
 /** `thread.send`'s prompt limit in UTF-8 bytes (see `turn-protocol.ts`). */
 const THREAD_SEND_PROMPT_MAX_BYTES = 16_384;
 const CONTEXT_SEPARATOR = '\n\n---\n\n';
+/** Pages of 16 rows read from an attached session: far past any real session, still bounded. */
+const ATTACHED_SESSION_MAX_PAGES = 4_096;
 const CONTEXT_ELLIPSIS = '…';
 
 const utf8Length = (text: string): number => new TextEncoder().encode(text).length;
@@ -1209,6 +1211,7 @@ export function createChatSession(
 
   const fetchAllThreadRows = async (
     threadId: string,
+    maxPages = 64,
   ): Promise<{
     title: string;
     archived: boolean;
@@ -1221,7 +1224,7 @@ export function createChatSession(
     let archived = false;
     let pinned = false;
 
-    for (let page = 0; page < 64; page++) {
+    for (let page = 0; page < maxPages; page++) {
       const snap = await ipc.openThread(threadId, afterSeq, 16);
       title = snap.title;
       archived = Boolean(snap.archived);
@@ -1796,7 +1799,8 @@ export function createChatSession(
       if (!threadId || seen.has(threadId)) continue;
       seen.add(threadId);
       try {
-        const { title, rows } = await fetchAllThreadRows(threadId);
+        // Read to the end: rows come oldest first, and the newest turns are the ones kept.
+        const { title, rows } = await fetchAllThreadRows(threadId, ATTACHED_SESSION_MAX_PAGES);
         const transcript = parseRowsIntoTurns(rows, new Map(), threadId)
           .map((turn) =>
             [

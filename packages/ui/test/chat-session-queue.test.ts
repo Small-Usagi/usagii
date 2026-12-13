@@ -227,3 +227,54 @@ describe('fitSessionContext', () => {
     expect(fitSessionContext(prompt, [{ header: 'S:\n', transcript: 'more' }])).toBe(prompt);
   });
 });
+
+describe('chat-session long attached sessions', () => {
+  test('the newest turn of a session past 64 pages reaches the model', async () => {
+    const OTHER = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const TURNS = 1_100; // 1,100 pages of one row each, well past the 64-page view load
+    const sent: string[] = [];
+    const noop = createNoopChatIpc();
+    const session = createChatSession({
+      ...noop,
+      openThread: async (threadId, afterSeq, limit) => {
+        if (threadId !== OTHER) return noop.openThread(threadId, afterSeq, limit);
+        const n = afterSeq === null ? 0 : Number(afterSeq);
+        return {
+          threadId,
+          title: 'Long chat',
+          archived: false,
+          pinned: false,
+          rows: [
+            {
+              seq: String(n + 1),
+              turnId: `turn-${n}`,
+              kind: 'turn.started',
+              presetId: 'builder' as const,
+              presetVersion: 1,
+              createdAt: n + 1,
+              payloadJson: JSON.stringify({ prompt: `question ${n}` }),
+            },
+          ],
+          nextAfterSeq: n + 1 < TURNS ? String(n + 1) : null,
+        };
+      },
+      sendTurn: async (input) => {
+        sent.push(input.prompt);
+        return noop.sendTurn(input);
+      },
+    });
+    try {
+      session.updateCurrentDraft(() =>
+        insertForgeRefAt(createOrderedDraft('Go on from: '), {
+          refId: `session:${OTHER}`,
+          label: 'Long chat',
+          kindTag: 'session',
+        }),
+      );
+      expect(await session.sendCurrentDraft()).not.toBe('rejected');
+      expect(sent[0]).toContain(`User: question ${TURNS - 1}`);
+    } finally {
+      session.dispose();
+    }
+  });
+});
