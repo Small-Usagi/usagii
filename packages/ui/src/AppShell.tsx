@@ -1697,6 +1697,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             label: i18n.t('appearance.activeTurnSendMode.label'),
           },
           { id: 'appearance.reduceMotion', label: i18n.t('appearance.reduceMotion.label') },
+          { id: 'appearance.buttonRipple', label: i18n.t('appearance.buttonRipple.label') },
           { id: 'appearance.highContrast', label: i18n.t('appearance.highContrast.label') },
           {
             id: 'appearance.reduceTransparency',

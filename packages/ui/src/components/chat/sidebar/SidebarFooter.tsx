@@ -64,7 +64,7 @@ export function SidebarFooter(props: SidebarFooterProps): JSX.Element {
         onClose={() => setEnvMenuOpen(false)}
         ariaLabel={t('shell.env.switchLabel')}
         placement="up"
-        align="start"
+        align="end"
         anchorEl={() => envAnchorEl}
       >
         <For each={['local', 'wsl'] as const}>

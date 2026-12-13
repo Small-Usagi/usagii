@@ -276,6 +276,8 @@ export const JA_CATALOG = {
   'appearance.reduceMotion.label': 'モーションを減らす',
   'appearance.reduceMotion.system': 'システム',
   'appearance.reduceMotion.on': '常にオン',
+  'appearance.buttonRipple.label': 'ボタンの波紋',
+  'appearance.buttonRipple.info': 'ボタンをクリックした位置にリングを表示します。',
   'appearance.highContrast.label': 'ハイコントラスト',
   'appearance.highContrast.system': 'システム',
   'appearance.highContrast.on': '常にオン',

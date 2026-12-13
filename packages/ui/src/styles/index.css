@@ -5022,6 +5022,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-sidebar-footer {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
   margin-top: auto;
 }

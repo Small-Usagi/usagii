@@ -262,6 +262,8 @@ export const ZH_HANS_CATALOG = {
   'appearance.reduceMotion.label': '减少动态效果',
   'appearance.reduceMotion.system': '跟随系统',
   'appearance.reduceMotion.on': '始终开启',
+  'appearance.buttonRipple.label': '按钮波纹',
+  'appearance.buttonRipple.info': '在点击按钮的位置显示一个圆环。',
   'appearance.highContrast.label': '高对比度',
   'appearance.highContrast.system': '跟随系统',
   'appearance.highContrast.on': '始终开启',

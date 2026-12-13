@@ -270,6 +270,8 @@ export const EN_CATALOG = {
   'appearance.reduceMotion.label': 'Reduce motion',
   'appearance.reduceMotion.system': 'System',
   'appearance.reduceMotion.on': 'Always on',
+  'appearance.buttonRipple.label': 'Button ripple',
+  'appearance.buttonRipple.info': 'Show a ring where you click a button.',
   'appearance.highContrast.label': 'High contrast',
   'appearance.highContrast.system': 'System',
   'appearance.highContrast.on': 'Always on',

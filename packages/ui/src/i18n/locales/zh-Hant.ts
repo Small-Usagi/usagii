@@ -262,6 +262,8 @@ export const ZH_HANT_CATALOG = {
   'appearance.reduceMotion.label': '減少動態效果',
   'appearance.reduceMotion.system': '依系統設定',
   'appearance.reduceMotion.on': '一律開啟',
+  'appearance.buttonRipple.label': '按鈕波紋',
+  'appearance.buttonRipple.info': '在點擊按鈕的位置顯示一個圓環。',
   'appearance.highContrast.label': '高對比',
   'appearance.highContrast.system': '依系統設定',
   'appearance.highContrast.on': '一律開啟',
