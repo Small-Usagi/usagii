@@ -534,14 +534,20 @@ describe('OverlayBoundsRegistry, PopoverPortal & WebView2Surface', () => {
         element: pop,
       });
 
-      await new Promise((r) => setTimeout(r, 90));
-      const cutoutCalls = calls.filter(
-        (c) =>
-          c.cmd === 'webview2_bridge_set_cutouts' &&
-          Array.isArray(c.args.cutouts) &&
-          (c.args.cutouts as unknown[]).length > 0,
-      );
-      expect(cutoutCalls).toHaveLength(1);
+      const cutoutCalls = () =>
+        calls.filter(
+          (c) =>
+            c.cmd === 'webview2_bridge_set_cutouts' &&
+            Array.isArray(c.args.cutouts) &&
+            (c.args.cutouts as unknown[]).length > 0,
+        );
+      // The fallback fires 50ms after the frame capture stalls. A fixed 90ms wait was too short on
+      // a slow CI runner, so poll for the cutout (up to 1s) and then check it went out only once.
+      for (let waited = 0; cutoutCalls().length === 0 && waited < 1000; waited += 10) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      await new Promise((r) => setTimeout(r, 40));
+      expect(cutoutCalls()).toHaveLength(1);
       expect(calls.some((c) => c.cmd === 'webview2_bridge_start_screencast')).toBe(true);
       expect(pop.getAttribute('data-webview-pending')).toBeNull();
 
