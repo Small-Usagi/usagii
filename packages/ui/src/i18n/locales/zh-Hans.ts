@@ -307,6 +307,7 @@ export const ZH_HANS_CATALOG = {
   'chat.threads.rename': '重命名会话',
   'chat.threads.renameLocal': '重命名此侧栏中的会话',
   'chat.threads.copyId': '复制会话 ID',
+  'chat.threads.collapsePane': '收起侧边栏',
   'chat.threads.newProject': '新建项目',
   'chat.threads.newGroup': '新建分组',
   'chat.threads.groupDefaultName': '新分组',

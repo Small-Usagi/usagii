@@ -64,7 +64,7 @@ function makeSessions() {
   return { session, workspace };
 }
 
-function renderSidebar() {
+function renderSidebar(onCollapse?: () => void) {
   const { session, workspace } = makeSessions();
   const i18n = createI18n('en');
   return render(() => (
@@ -75,6 +75,7 @@ function renderSidebar() {
         onCreateProjectThread={async () => null}
         envKind="local"
         onToggleEnv={() => {}}
+        onCollapse={onCollapse}
       />
     </PrimitiveI18nProvider>
   ));
@@ -137,6 +138,44 @@ describe('ThreadSidebar redesign', () => {
         ? search.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING
         : 0,
     ).toBeTruthy();
+  });
+
+  test('the collapse button sits at the top right and hides the pane', () => {
+    let collapsed = 0;
+    const { container, getByRole } = renderSidebar(() => {
+      collapsed += 1;
+    });
+    const button = getByRole('button', { name: 'Collapse sidebar' });
+    expect(container.querySelector('.ura-sidebar-header')?.contains(button)).toBe(true);
+    fireEvent.click(button);
+    expect(collapsed).toBe(1);
+  });
+
+  test('without onCollapse the header stays empty', () => {
+    const { queryByRole } = renderSidebar();
+    expect(queryByRole('button', { name: 'Collapse sidebar' })).toBeNull();
+  });
+
+  test('headers show no counts, and the folder icon and arrow share one spot', () => {
+    const { container } = renderSidebar();
+    expect(container.querySelector('.ura-sidebar-group-count')).toBeNull();
+    const header = container.querySelector('[data-sb-project] .ura-sidebar-group-header');
+    const toggle = header?.querySelector('.ura-sidebar-group-toggle');
+    const swap = toggle?.querySelector('.ura-sidebar-swap');
+    expect(swap?.querySelector('.ura-sidebar-swap-rest')).not.toBeNull();
+    expect(swap?.querySelector('.ura-sidebar-swap-hover')).not.toBeNull();
+    // No second folder icon beside the name.
+    expect(header?.querySelectorAll('svg').length).toBe(
+      (header?.querySelectorAll('.ura-sidebar-project-actions svg').length ?? 0) + 2,
+    );
+  });
+
+  test("the list scrolls under a floating scrollbar in the pane's edge", () => {
+    const { container } = renderSidebar();
+    const frame = container.querySelector('.ura-sidebar-scroll');
+    expect(frame?.classList.contains('ura-scrollbar-frame')).toBe(true);
+    expect(frame?.querySelector(':scope > .ura-scrollbar-viewport')).not.toBeNull();
+    expect(frame?.querySelector(':scope > .ura-scrollbar-track')).not.toBeNull();
   });
 
   test('New group adds a group, asks for its name, and keeps it between visits', async () => {

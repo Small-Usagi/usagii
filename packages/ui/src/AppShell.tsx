@@ -1062,6 +1062,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onOpenGit={() => layout.openSplit('git')}
           envKind={envKind()}
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
+          onCollapse={() => layout.setLeftOpen(false)}
         />
       ),
     },

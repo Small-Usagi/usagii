@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import type { ProjectRecord, SearchHitItem, ThreadFilter, ThreadListItem } from '@usagii/shared';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import {
   addGroup,
   moveProject,
@@ -13,7 +13,7 @@ import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
 import { createSyncedSignal } from '../../../lib/sync-signal';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
-import { SegmentedControl, Switch } from '../../../primitives';
+import { Button, SegmentedControl, Switch } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
 const MINUTE = 60_000;
@@ -369,6 +369,7 @@ function SessionsDemo(): JSX.Element {
   const [env, setEnv] = createSignal<'local' | 'wsl'>('local');
   const [empty, setEmpty] = createSignal(false);
   const [withProjects, setWithProjects] = createSignal(true);
+  const [collapsed, setCollapsed] = createSignal(false);
   const kit = createKitSessions({ empty });
   return (
     <div class="flex flex-col gap-3">
@@ -387,13 +388,25 @@ function SessionsDemo(): JSX.Element {
         <Switch label="No chats" checked={empty()} onChange={setEmpty} />
       </div>
       {frame(
-        <ThreadSidebar
-          session={kit.session}
-          workspaceSession={withProjects() ? kit.workspace : undefined}
-          onCreateProjectThread={withProjects() ? kit.createProjectThread : undefined}
-          envKind={env()}
-          onToggleEnv={() => setEnv((prev) => (prev === 'local' ? 'wsl' : 'local'))}
-        />,
+        <Show
+          when={!collapsed()}
+          fallback={
+            <div class="p-3">
+              <Button variant="secondary" size="sm" onClick={() => setCollapsed(false)}>
+                Show sidebar
+              </Button>
+            </div>
+          }
+        >
+          <ThreadSidebar
+            session={kit.session}
+            workspaceSession={withProjects() ? kit.workspace : undefined}
+            onCreateProjectThread={withProjects() ? kit.createProjectThread : undefined}
+            envKind={env()}
+            onToggleEnv={() => setEnv((prev) => (prev === 'local' ? 'wsl' : 'local'))}
+            onCollapse={() => setCollapsed(true)}
+          />
+        </Show>,
       )}
     </div>
   );
@@ -406,7 +419,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'The sessions pane on the left of the chat. Under the search box, New project and New group sit side by side above a full-width New session button. Pinned sessions come first, then your groups and projects, then sessions with no project, and archived sessions when the filter shows them. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree. Drag a session onto another project, a project into or out of a group, or a group to a new place; everything springs into place, and the order is saved between visits. The ••• menus do the same moves from the keyboard. The sample sessions live in memory, so pinning, archiving, new sessions, groups, dragging and search all work here.',
+      "The sessions pane on the left of the chat. Under the search box, New project and New group sit side by side above a full-width New session button. Pinned sessions come first, then your groups and projects, then sessions with no project, and archived sessions when the filter shows them. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree. Drag a session onto another project, a project into or out of a group, or a group to a new place; everything springs into place, and the order is saved between visits. A header's folder icon turns into its open arrow on hover, and the button at the top right collapses the pane. The ••• menus do the same moves from the keyboard. The sample sessions live in memory, so pinning, archiving, new sessions, groups, dragging and search all work here.",
     importStatement: "import { ThreadSidebar } from '../components/chat/ThreadSidebar';",
     sourcePath: 'packages/ui/src/components/chat/ThreadSidebar.tsx',
     props: [

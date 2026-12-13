@@ -324,6 +324,7 @@ export const JA_CATALOG = {
   'chat.threads.rename': 'セッション名を変更',
   'chat.threads.renameLocal': 'このサイドバーでの表示名を変更',
   'chat.threads.copyId': 'セッション ID をコピー',
+  'chat.threads.collapsePane': 'サイドバーを折りたたむ',
   'chat.threads.newProject': '新しいプロジェクト',
   'chat.threads.newGroup': '新しいグループ',
   'chat.threads.groupDefaultName': '新しいグループ',

@@ -5208,10 +5208,17 @@ aside[data-dragging] * {
 
 .ura-sidebar-swap > * {
   grid-area: 1 / 1;
-  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-sidebar-swap > .ura-sidebar-swap-hover {
+/* Descendant selectors: an icon with an optical offset is wrapped in a span. */
+.ura-sidebar-swap .ura-sidebar-swap-rest,
+.ura-sidebar-swap .ura-sidebar-swap-hover {
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-sidebar-swap .ura-sidebar-swap-hover {
   opacity: 0;
 }
 
@@ -5221,7 +5228,7 @@ aside[data-dragging] * {
     .ura-sidebar-group-header:has(:focus-visible)
   )
   .ura-sidebar-swap
-  > .ura-sidebar-swap-rest {
+  .ura-sidebar-swap-rest {
   opacity: 0;
 }
 
@@ -5231,8 +5238,18 @@ aside[data-dragging] * {
     .ura-sidebar-group-header:has(:focus-visible)
   )
   .ura-sidebar-swap
-  > .ura-sidebar-swap-hover {
+  .ura-sidebar-swap-hover {
   opacity: 1;
+}
+
+/* The list's scrollbar runs in the pane's right padding, so it never sits over a row. */
+.ura-sidebar-scroll {
+  margin-inline-end: calc(-1 * var(--ura-space-3));
+  padding-inline-end: var(--ura-space-3);
+}
+
+.ura-sidebar-scroll > .ura-scrollbar-track {
+  inset-inline-end: 1px;
 }
 
 .ura-sidebar-project-actions {

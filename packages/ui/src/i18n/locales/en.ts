@@ -310,6 +310,7 @@ export const EN_CATALOG = {
   'chat.threads.rename': 'Rename session',
   'chat.threads.renameLocal': 'Rename in this sidebar',
   'chat.threads.copyId': 'Copy session ID',
+  'chat.threads.collapsePane': 'Collapse sidebar',
   'chat.threads.newProject': 'New project',
   'chat.threads.newGroup': 'New group',
   'chat.threads.groupDefaultName': 'New group',

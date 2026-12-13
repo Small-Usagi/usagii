@@ -307,6 +307,7 @@ export const ZH_HANT_CATALOG = {
   'chat.threads.rename': '重新命名工作階段',
   'chat.threads.renameLocal': '重新命名此側欄中的工作階段',
   'chat.threads.copyId': '複製工作階段 ID',
+  'chat.threads.collapsePane': '收合側邊欄',
   'chat.threads.newProject': '新增專案',
   'chat.threads.newGroup': '新增群組',
   'chat.threads.groupDefaultName': '新群組',

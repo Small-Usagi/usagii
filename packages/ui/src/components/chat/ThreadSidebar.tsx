@@ -6,6 +6,7 @@ import type { DirectoryPickerFn } from '../../lib/file-picker';
 import type { ParallelSession } from '../../lib/parallel-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Button } from '../../primitives/controls/Button';
+import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
 import {
   Archive,
   ArrowUpDown,
@@ -13,6 +14,7 @@ import {
   Folder,
   FolderPlus,
   Folders,
+  PanelLeft,
   Pin,
   Search,
   SlidersHorizontal,
@@ -60,6 +62,8 @@ export interface ThreadSidebarProps {
   readonly onOpenGit?: () => void;
   readonly envKind: 'local' | 'wsl';
   readonly onToggleEnv: () => void;
+  /** Shows a collapse button at the pane's top right that hides the sidebar. */
+  readonly onCollapse?: () => void;
 }
 
 const localStore = (): Storage | undefined => {
@@ -505,8 +509,20 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       aria-label={t('chat.threads.heading')}
       class="w-sidebar shrink-0 h-full min-h-0 flex flex-col gap-2 px-3 pb-3 pt-0 bg-bg-subtle overflow-hidden"
     >
-      {/* Keeps the titlebar row clear for the sidebar toggle. */}
-      <div class="ura-sidebar-header shrink-0" aria-hidden="true" />
+      {/* Keeps the titlebar row clear for the sidebar toggle; the collapse button sits at its right. */}
+      <div class="ura-sidebar-header shrink-0 flex items-center justify-end">
+        <Show when={props.onCollapse}>
+          {(onCollapse) => (
+            <ChromeIconButton
+              variant="toolbar"
+              ariaLabel={t('chat.threads.collapsePane')}
+              title={t('chat.threads.collapsePane')}
+              onClick={() => onCollapse()()}
+              icon={() => <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            />
+          )}
+        </Show>
+      </div>
 
       <div class="ura-sidebar-search shrink-0">
         <Search class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
