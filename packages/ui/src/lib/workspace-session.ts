@@ -254,8 +254,10 @@ export function createWorkspaceSession(
       ++summaryRequest;
       ++generation;
       ++worktreeVisit;
+      // Listings from the visit that ends here no longer count; neither does an error they showed.
       failedListings.clear();
       latestListing.clear();
+      clearListingError();
       setDiffStagedSignal(staged);
       setActiveProjectId(project.projectId);
       setActiveWorktreePath(rootPath);
@@ -409,6 +411,7 @@ export function createWorkspaceSession(
   // error shown is cleared, but only if a listing failure published it and no other operation has
   // shown an error since.
   const failedListings = new Set<string>();
+  const EXPLORER_ENTRY_CAP = 500;
   let listingErrorSeq = -1;
   // The newest listing request for each folder: an older one that finishes late must not change
   // the error state that a newer request for the same folder has set.
@@ -433,18 +436,19 @@ export function createWorkspaceSession(
       if (disposed || activeWorktreePath() !== rootPath) return null;
       if (!isLatest()) return res.entries;
       latestListing.delete(relPath);
-      const hadFailures = failedListings.size > 0;
       failedListings.delete(relPath);
       // A failed folder this listing no longer shows (removed or renamed) has nothing left to retry.
+      // A listing at the engine's entry cap may leave out folders that still exist, so it proves nothing.
       const base = relPath === '' ? '' : `${relPath}/`;
       const dirs = res.entries.filter((e) => e.isDir).map((e) => e.relPath);
-      for (const failed of failedListings) {
+      const complete = res.entries.length < EXPLORER_ENTRY_CAP;
+      for (const failed of complete ? failedListings : []) {
         if (!failed.startsWith(base) || failed === relPath) continue;
         if (!dirs.some((dir) => failed === dir || failed.startsWith(`${dir}/`))) {
           failedListings.delete(failed);
         }
       }
-      if (hadFailures) clearListingError();
+      clearListingError();
       return res.entries;
     } catch (err) {
       if (disposed || activeWorktreePath() !== rootPath || !isLatest()) return null;

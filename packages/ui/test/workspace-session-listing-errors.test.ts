@@ -87,3 +87,22 @@ describe('workspace-session folder listing errors', () => {
     });
   });
 });
+
+describe('workspace-session folder listing errors across a refresh', () => {
+  test('showing the worktree again clears a listing error', async () => {
+    const state = { failing: new Set(['src']), rootDirs: ['src'] };
+    const ipc = createEngineIpc(fakeEngine(state));
+    await createRoot(async (dispose) => {
+      try {
+        const session = createWorkspaceSession(ipc);
+        await session.load();
+        await session.listExplorerDir?.('src');
+        expect(session.errorCode()).not.toBeNull();
+        await session.load();
+        expect(session.errorCode()).toBeNull();
+      } finally {
+        dispose();
+      }
+    });
+  });
+});
