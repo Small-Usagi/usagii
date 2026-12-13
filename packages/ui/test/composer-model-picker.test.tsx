@@ -464,3 +464,59 @@ test('the favorite star leads each row, empty stars only on hover, and no select
   expect(css).toContain('.ura-cmp-model-row:hover .ura-cmp-star');
   expect(css).toContain('.ura-cmp-star[aria-pressed="true"] {\n  opacity: 1;');
 });
+
+test('a row arrow opens the model reasoning levels beside the picker and picking one selects both', async () => {
+  const onSelectEffort = mock(() => {});
+  const { ui } = picker({
+    models: [
+      {
+        modelId: 'one',
+        displayName: 'First',
+        provider: 'Alpha',
+        providerId: 'alpha',
+        efforts: ['low', 'high'],
+      },
+      { modelId: 'two', displayName: 'Second', provider: 'Beta' },
+    ],
+    selectedModelId: 'one',
+    selectedProviderId: 'alpha',
+    selectedEffort: 'high',
+    onSelectEffort,
+  });
+  const doc = ui.container.ownerDocument;
+  // Only a model with reasoning levels gets the arrow.
+  const arrows = doc.querySelectorAll<HTMLButtonElement>('.ura-cmp-levels-btn');
+  expect(arrows).toHaveLength(1);
+  const arrow = arrows[0] as HTMLButtonElement;
+  expect(arrow.getAttribute('aria-label')).toBe('Reasoning levels for First');
+  fireEvent.click(arrow);
+  await Promise.resolve();
+  const menu = doc.querySelector<HTMLElement>('.ura-cmp-levels');
+  expect(menu?.getAttribute('role')).toBe('menu');
+  expect(menu?.getAttribute('data-cmp-subpanel')).toBe('true');
+  expect(arrow.getAttribute('aria-expanded')).toBe('true');
+  const items = [...(menu?.querySelectorAll('[role="menuitemradio"]') ?? [])];
+  expect(items.map((item) => item.textContent)).toEqual(['Low', 'High']);
+  expect(items[1]?.getAttribute('aria-checked')).toBe('true');
+  // A press inside the levels panel doesn't count as outside the picker.
+  fireEvent.pointerDown(items[0] as Element);
+  expect(doc.querySelector('.ura-cmp-picker')).not.toBeNull();
+  // Escape closes only the levels panel.
+  fireEvent.keyDown(items[0] as Element, { key: 'Escape' });
+  expect(arrow.getAttribute('aria-expanded')).toBe('false');
+  expect(ui.queryByRole('dialog')).not.toBeNull();
+  fireEvent.click(arrow);
+  await Promise.resolve();
+  const low = doc.querySelector<HTMLElement>('.ura-cmp-levels [role="menuitemradio"]');
+  fireEvent.click(low as Element);
+  expect(onSelectEffort).toHaveBeenCalledWith('codex', 'one', 'low', 'alpha');
+});
+
+test('rows without a reasoning handler show no level arrow, and providers are spaced apart', () => {
+  const { ui } = picker({
+    models: [{ modelId: 'one', displayName: 'First', provider: 'Alpha', efforts: ['low'] }],
+  });
+  expect(ui.container.ownerDocument.querySelector('.ura-cmp-levels-btn')).toBeNull();
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  expect(css).toContain('.ura-cmp-list > * + * {\n  margin-top: var(--ura-space-3);');
+});

@@ -3374,7 +3374,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 }
 
 .ura-cmp-list > * + * {
-  margin-top: var(--ura-space-1);
+  margin-top: var(--ura-space-3);
 }
 
 .ura-cmp-group-head {
@@ -3496,6 +3496,72 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-cmp-star:focus-visible,
 .ura-cmp-star[aria-pressed="true"] {
   opacity: 1;
+}
+
+/* The arrow at the row's end opens the model's reasoning levels beside the picker. It shows on row
+   hover, on keyboard focus, and while its panel is open; the row keeps room for it so nothing shifts. */
+.ura-cmp-model-row:has(.ura-cmp-levels-btn) .ura-cmp-model {
+  padding-inline-end: calc(var(--ura-space-6) + 2px);
+}
+
+.ura-cmp-levels-btn {
+  position: absolute;
+  inset-inline-end: 2px;
+  inset-block: 0;
+  margin-block: auto;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ura-space-5);
+  height: var(--ura-space-5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-cmp-row-radius);
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-model-row:hover .ura-cmp-levels-btn,
+.ura-cmp-levels-btn:focus-visible,
+.ura-cmp-levels-btn[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.ura-cmp-levels-btn:hover,
+.ura-cmp-levels-btn[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+/* The reasoning levels panel beside the model picker. */
+.ura-cmp-levels.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
+  min-width: var(--ura-cmp-levels-w);
+  padding: var(--ura-cmp-picker-pad);
+}
+
+.ura-cmp-levels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-cmp-levels-title {
+  padding: var(--ura-space-1) var(--ura-space-2);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-cmp-type-group);
+  font-weight: 500;
+}
+
+.ura-cmp-level {
+  width: 100%;
+  font-size: var(--ura-cmp-type-model);
 }
 
 .ura-cmp-star:hover {

@@ -437,6 +437,7 @@ export const ZH_HANS_CATALOG = {
   'chat.composer.model.clearFilter': '清除模型筛选',
   'chat.composer.model.filterProviders': '按提供商筛选',
   'chat.composer.model.allProviders': '所有提供商',
+  'chat.composer.model.levels': '{model} 的推理强度',
   'chat.composer.model.favorites': '收藏',
   'chat.composer.model.empty': '没有匹配的模型',
   'chat.composer.model.addFavorite': '收藏 {model}',

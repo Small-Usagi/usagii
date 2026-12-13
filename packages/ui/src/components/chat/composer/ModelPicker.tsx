@@ -1,13 +1,22 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import { InlineAlert } from '../../../primitives/controls';
 import { Check, Filter, Plus, Search, X } from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
 import { Button } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
+import { type EffortLevelId, effortMeta } from './effort-levels';
 import { ModelHarnessStrip, type PickerHarness } from './ModelHarnessStrip';
-import { ModelPickerGroup, type PickerModel } from './ModelPickerGroup';
+import { type LevelsTrigger, ModelPickerGroup, type PickerModel } from './ModelPickerGroup';
 import { ProviderMark } from './ProviderMark';
 
 export { getHarnessOverflow, type PickerHarness } from './ModelHarnessStrip';
@@ -24,6 +33,30 @@ export interface ModelPickerDataProps {
   onToggleFavorite: (harnessId: string, modelId: string, providerId?: string) => void;
   onAddProvider: () => void;
   onOpenHarnesses?: () => void;
+  /** The reasoning level in use, checked in the selected model's levels panel. */
+  selectedEffort?: EffortLevelId;
+  /**
+   * Picks a model at one of its reasoning levels. With it, rows whose model lists `efforts` show an
+   * arrow that opens those levels beside the picker.
+   */
+  onSelectEffort?: (
+    harnessId: string,
+    modelId: string,
+    effort: EffortLevelId,
+    providerId?: string,
+  ) => void;
+}
+
+/** How long the levels panel waits before closing, so the pointer can cross from arrow to panel. */
+const LEVELS_GRACE_MS = 220;
+/** Gap between the picker's edge and the levels panel. */
+const LEVELS_GAP_PX = 6;
+
+interface OpenLevels {
+  model: PickerModel;
+  arrow: HTMLButtonElement;
+  how: LevelsTrigger;
+  offset: number;
 }
 
 export interface ModelPickerProps extends ModelPickerDataProps {
@@ -61,6 +94,116 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   let list!: HTMLDivElement;
 
   let pin!: HTMLDivElement;
+
+  /** The model whose reasoning levels show beside the picker. */
+  const [levels, setLevels] = createSignal<OpenLevels>();
+  /** Last opened levels, kept so the panel's content stays while it animates out. */
+  const [shownLevels, setShownLevels] = createSignal<OpenLevels>();
+  let levelsTimer: ReturnType<typeof setTimeout> | undefined;
+  let levelsMenu: HTMLDivElement | undefined;
+
+  function keepLevels() {
+    if (levelsTimer !== undefined) clearTimeout(levelsTimer);
+    levelsTimer = undefined;
+  }
+
+  function openLevels(model: PickerModel, arrow: HTMLButtonElement, how: LevelsTrigger) {
+    keepLevels();
+    const current = levels();
+    if (current && current.arrow === arrow && how === 'hover') return;
+    const row = arrow.parentElement ?? arrow;
+    const surface = arrow.closest('.ura-cmp-picker') ?? row;
+    const offset =
+      Math.max(0, surface.getBoundingClientRect().right - row.getBoundingClientRect().right) +
+      LEVELS_GAP_PX;
+    const next = { model, arrow, how, offset };
+    setShownLevels(next);
+    setLevels(next);
+    if (how === 'keyboard') queueMicrotask(() => focusLevel());
+  }
+
+  function closeLevels(refocus = false) {
+    keepLevels();
+    const current = levels();
+    setLevels(undefined);
+    if (refocus) current?.arrow.focus();
+  }
+
+  function leaveLevels() {
+    keepLevels();
+    levelsTimer = setTimeout(() => closeLevels(), LEVELS_GRACE_MS);
+  }
+
+  /** Focus the checked level, or the first one. */
+  function focusLevel() {
+    const items = [
+      ...(levelsMenu?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []),
+    ];
+    (items.find((item) => item.getAttribute('aria-checked') === 'true') ?? items[0])?.focus();
+  }
+
+  function moveLevel(event: KeyboardEvent) {
+    const items = [
+      ...(levelsMenu?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []),
+    ];
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      closeLevels(true);
+      return;
+    }
+    const current = items.indexOf(event.target as HTMLButtonElement);
+    const next = {
+      ArrowDown: (current + 1) % items.length,
+      ArrowUp: current <= 0 ? items.length - 1 : current - 1,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key];
+    if (typeof next !== 'number') return;
+    event.preventDefault();
+    items[next]?.focus();
+  }
+
+  function levelChecked(model: PickerModel, effort: EffortLevelId) {
+    return (
+      model.modelId === props.selectedModelId &&
+      model.providerId === props.selectedProviderId &&
+      props.selectedEffort === effort
+    );
+  }
+
+  function pickLevel(model: PickerModel, effort: EffortLevelId) {
+    closeLevels();
+    if (model.providerId)
+      props.onSelectEffort?.(props.activeHarnessId, model.modelId, effort, model.providerId);
+    else props.onSelectEffort?.(props.activeHarnessId, model.modelId, effort);
+    props.onClose();
+    props.anchor?.()?.focus();
+  }
+
+  createEffect(
+    () => Boolean(levels()),
+    (open) => {
+      if (!open) return;
+      // Escape closes only the levels panel while it is open, ahead of the picker's own handler.
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        const inside = levelsMenu?.contains(document.activeElement) ?? false;
+        closeLevels(inside);
+      };
+      document.addEventListener('keydown', onKey, true);
+      return () => document.removeEventListener('keydown', onKey, true);
+    },
+  );
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) closeLevels();
+    },
+  );
+  onCleanup(keepLevels);
+
   const copies = new Map<HTMLElement, HTMLElement>();
 
   /** A visual copy of a provider name; a click on it goes to the real one. */
@@ -373,7 +516,16 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       <div class="ura-cmp-list-wrap">
         {/* Visual copies only: a click goes to the real provider name, which screen readers reach. */}
         <div ref={pin} class="ura-cmp-pin" aria-hidden="true" />
-        <div ref={list} id={panelId} {...panelAria()} class="ura-cmp-list" onScroll={syncPin}>
+        <div
+          ref={list}
+          id={panelId}
+          {...panelAria()}
+          class="ura-cmp-list"
+          onScroll={() => {
+            syncPin();
+            if (levels()) closeLevels();
+          }}
+        >
           <Show
             when={groups().size > 0 && !activeUnavailable()}
             fallback={
@@ -434,6 +586,9 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                     else props.onToggleFavorite(props.activeHarnessId, model.modelId);
                   }}
                   onRowKey={moveRow}
+                  onLevels={props.onSelectEffort ? openLevels : undefined}
+                  onLevelsLeave={leaveLevels}
+                  levelsArrow={levels()?.arrow}
                 />
               )}
             </For>
@@ -454,6 +609,54 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
           <span class="ura-cmp-mono ml-auto">{t('chat.composer.model.providerHint')}</span>
         </button>
       </div>
+      <ComposerPopover
+        open={Boolean(levels())}
+        onClose={() => closeLevels()}
+        anchor={() => levels()?.arrow.parentElement ?? undefined}
+        placement="right"
+        offsetPx={shownLevels()?.offset}
+        subpanel
+        role="menu"
+        label={t('chat.composer.model.levels', {
+          model: shownLevels()?.model.displayName ?? '',
+        })}
+        class="ura-cmp-levels"
+        onPointerEnter={keepLevels}
+        onPointerLeave={() => {
+          if (levels()?.how === 'hover') leaveLevels();
+        }}
+      >
+        <div ref={levelsMenu} class="ura-cmp-levels-list">
+          <div class="ura-cmp-levels-title">{t('chat.composer.effort.label')}</div>
+          <For each={shownLevels()?.model.efforts ?? []}>
+            {(effort) => {
+              const meta = effortMeta(effort);
+              const model = () => shownLevels()?.model;
+              return (
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  class="ura-cmp-option ura-cmp-level"
+                  onKeyDown={moveLevel}
+                  tabindex={-1}
+                  aria-checked={
+                    model() && levelChecked(model() as PickerModel, effort) ? 'true' : 'false'
+                  }
+                  onClick={() => {
+                    const target = model();
+                    if (target) pickLevel(target, effort);
+                  }}
+                >
+                  <span class={meta.toneClass}>{t(meta.labelKey)}</span>
+                  <Show when={model() && levelChecked(model() as PickerModel, effort)}>
+                    <Check class="ura-cmp-icon-sm ml-auto" aria-hidden="true" />
+                  </Show>
+                </button>
+              );
+            }}
+          </For>
+        </div>
+      </ComposerPopover>
     </ComposerPopover>
   );
 }

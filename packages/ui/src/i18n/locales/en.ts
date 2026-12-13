@@ -446,6 +446,7 @@ export const EN_CATALOG = {
   'chat.composer.model.clearFilter': 'Clear model filter',
   'chat.composer.model.filterProviders': 'Filter by provider',
   'chat.composer.model.allProviders': 'All providers',
+  'chat.composer.model.levels': 'Reasoning levels for {model}',
   'chat.composer.model.favorites': 'Favorites',
   'chat.composer.model.empty': 'No models match',
   'chat.composer.model.addFavorite': 'Add {model} to favorites',

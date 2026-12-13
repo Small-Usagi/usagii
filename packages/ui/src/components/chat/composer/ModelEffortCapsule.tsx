@@ -3,7 +3,7 @@ import { createUniqueId, Show } from 'solid-js';
 import { ChevronDown, Gauge } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { EffortPopover } from './EffortPopover';
-import { effortIdAt, effortMeta } from './effort-levels';
+import { EFFORT_LEVEL_IDS, effortIdAt, effortMeta } from './effort-levels';
 import { HarnessIcon } from './harness-icons';
 import { ModelPicker, type ModelPickerDataProps } from './ModelPicker';
 
@@ -116,6 +116,17 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
           onToggleFavorite={props.onToggleFavorite}
           onAddProvider={props.onAddProvider}
           onOpenHarnesses={props.onOpenHarnesses}
+          selectedEffort={effortIdAt(props.effort)}
+          onSelectEffort={
+            // Each row's own levels decide; the current model's effort setting doesn't hide them.
+            props.disabled
+              ? undefined
+              : (harnessId, modelId, effort, providerId) => {
+                  if (providerId) props.onSelectModel(harnessId, modelId, providerId);
+                  else props.onSelectModel(harnessId, modelId);
+                  props.onEffortChange(EFFORT_LEVEL_IDS.indexOf(effort));
+                }
+          }
           open={props.pickerOpen}
           onClose={() => props.setPickerOpen(false)}
         />

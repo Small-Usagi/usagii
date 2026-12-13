@@ -93,17 +93,45 @@ const KIT_PROVIDERS: readonly {
     id: 'anthropic',
     name: 'Anthropic',
     models: [
-      { modelId: 'opus', displayName: 'Opus', contextWindow: '1M', tag: 'Smart' },
-      { modelId: 'sonnet', displayName: 'Sonnet', contextWindow: '1M' },
-      { modelId: 'haiku', displayName: 'Haiku', contextWindow: '200K', tag: 'Fast' },
+      {
+        modelId: 'opus',
+        displayName: 'Opus',
+        contextWindow: '1M',
+        tag: 'Smart',
+        efforts: ['default', 'low', 'medium', 'high', 'xhigh', 'max'],
+      },
+      {
+        modelId: 'sonnet',
+        displayName: 'Sonnet',
+        contextWindow: '1M',
+        efforts: ['default', 'low', 'medium', 'high'],
+      },
+      {
+        modelId: 'haiku',
+        displayName: 'Haiku',
+        contextWindow: '200K',
+        tag: 'Fast',
+        efforts: ['default', 'low', 'medium'],
+      },
     ],
   },
   {
     id: 'openai',
     name: 'OpenAI',
     models: [
-      { modelId: 'gpt-large', displayName: 'GPT Large', contextWindow: '400K' },
-      { modelId: 'gpt-mini', displayName: 'GPT Mini', contextWindow: '400K', tag: 'Fast' },
+      {
+        modelId: 'gpt-large',
+        displayName: 'GPT Large',
+        contextWindow: '400K',
+        efforts: ['low', 'medium', 'high', 'xhigh'],
+      },
+      {
+        modelId: 'gpt-mini',
+        displayName: 'GPT Mini',
+        contextWindow: '400K',
+        tag: 'Fast',
+        efforts: ['low', 'medium', 'high'],
+      },
     ],
   },
   {
@@ -118,7 +146,14 @@ const KIT_PROVIDERS: readonly {
   {
     id: 'google',
     name: 'Google',
-    models: [{ modelId: 'gemini-pro', displayName: 'Gemini Pro', contextWindow: '1M' }],
+    models: [
+      {
+        modelId: 'gemini-pro',
+        displayName: 'Gemini Pro',
+        contextWindow: '1M',
+        efforts: ['default', 'low', 'high'],
+      },
+    ],
   },
   {
     id: 'mistral',

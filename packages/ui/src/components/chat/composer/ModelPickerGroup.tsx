@@ -1,8 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createUniqueId, For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
-import { ChevronDown, Star } from '../../../primitives/icon';
+import { ChevronDown, ChevronRight, Star } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import type { EffortLevelId } from './effort-levels';
 import { ProviderMark } from './ProviderMark';
 
 export interface PickerModel {
@@ -15,7 +16,12 @@ export interface PickerModel {
   contextWindow?: number | string;
   tag?: string;
   favorite?: boolean;
+  /** Reasoning levels the model accepts, lowest first; none means it has no reasoning setting. */
+  efforts?: readonly EffortLevelId[];
 }
+
+/** How the reasoning-levels panel was asked for: a hover opens it without moving focus. */
+export type LevelsTrigger = 'hover' | 'keyboard';
 
 interface ModelPickerGroupProps {
   label: string;
@@ -30,6 +36,11 @@ interface ModelPickerGroupProps {
   onSelect: (model: PickerModel) => void;
   onFavorite: (model: PickerModel) => void;
   onRowKey: JSX.EventHandler<HTMLButtonElement, KeyboardEvent>;
+  /** Opens the reasoning-levels panel beside the picker; rows show an arrow only when given. */
+  onLevels?: (model: PickerModel, arrow: HTMLButtonElement, how: LevelsTrigger) => void;
+  onLevelsLeave?: () => void;
+  /** The arrow whose levels panel is open, for its expanded state. */
+  levelsArrow?: HTMLButtonElement;
 }
 
 /** Only the first rows cascade in; long lists (OpenRouter has hundreds) appear at once. */
@@ -88,67 +99,93 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
       <Show when={!props.collapsed}>
         <div id={id} role="listbox" aria-labelledby={`${id}-head`} class="ura-cmp-model-list">
           <For each={props.models}>
-            {(model, index) => (
-              <div
-                role="presentation"
-                class={cn('ura-cmp-model-row', cascade(index()).classList)}
-                style={cascade(index()).style}
-              >
-                <button
-                  type="button"
-                  role="option"
-                  class="ura-cmp-option ura-cmp-model"
-                  aria-label={model.displayName}
-                  aria-description={
-                    [
-                      model.contextWindow == null
-                        ? ''
-                        : t('chat.composer.model.context', {
-                            count: compactContext(model.contextWindow),
-                          }),
-                      model.tag,
-                      model.needsKey ? t('chat.composer.model.keyHint') : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ') || undefined
-                  }
-                  aria-selected={selected(model) ? 'true' : 'false'}
-                  onClick={() => props.onSelect(model)}
-                  onKeyDown={props.onRowKey}
+            {(model, index) => {
+              let arrow: HTMLButtonElement | undefined;
+              return (
+                <div
+                  role="presentation"
+                  class={cn('ura-cmp-model-row', cascade(index()).classList)}
+                  style={cascade(index()).style}
                 >
-                  <span class="ura-cmp-model-name" title={model.displayName}>
-                    {model.displayName}
-                  </span>
-                  <Show when={model.contextWindow !== undefined}>
-                    <span class="ura-cmp-mono">{compactContext(model.contextWindow ?? 0)}</span>
+                  <button
+                    type="button"
+                    role="option"
+                    class="ura-cmp-option ura-cmp-model"
+                    aria-label={model.displayName}
+                    aria-description={
+                      [
+                        model.contextWindow == null
+                          ? ''
+                          : t('chat.composer.model.context', {
+                              count: compactContext(model.contextWindow),
+                            }),
+                        model.tag,
+                        model.needsKey ? t('chat.composer.model.keyHint') : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || undefined
+                    }
+                    aria-selected={selected(model) ? 'true' : 'false'}
+                    onClick={() => props.onSelect(model)}
+                    onKeyDown={props.onRowKey}
+                  >
+                    <span class="ura-cmp-model-name" title={model.displayName}>
+                      {model.displayName}
+                    </span>
+                    <Show when={model.contextWindow !== undefined}>
+                      <span class="ura-cmp-mono">{compactContext(model.contextWindow ?? 0)}</span>
+                    </Show>
+                    <Show when={model.tag}>
+                      <span class="ura-cmp-tag">{model.tag}</span>
+                    </Show>
+                    <Show when={model.needsKey}>
+                      <span class="ura-cmp-tag">{t('chat.composer.model.keyHint')}</span>
+                    </Show>
+                  </button>
+                  <button
+                    type="button"
+                    class="ura-cmp-star"
+                    aria-pressed={model.favorite ? 'true' : 'false'}
+                    aria-label={t(
+                      model.favorite
+                        ? 'chat.composer.model.removeFavorite'
+                        : 'chat.composer.model.addFavorite',
+                      { model: model.displayName },
+                    )}
+                    onClick={() => {
+                      // Removing a star from Favorites may remove the focused row immediately.
+                      if (props.favorite) document.getElementById(`${id}-head`)?.focus();
+                      props.onFavorite(model);
+                    }}
+                  >
+                    <Star class="ura-cmp-icon-sm" aria-hidden="true" />
+                  </button>
+                  <Show when={props.onLevels && model.efforts?.length}>
+                    <button
+                      type="button"
+                      class="ura-cmp-levels-btn"
+                      aria-haspopup="menu"
+                      ref={arrow}
+                      aria-expanded={arrow && props.levelsArrow === arrow ? 'true' : 'false'}
+                      aria-label={t('chat.composer.model.levels', { model: model.displayName })}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType !== 'touch')
+                          props.onLevels?.(model, event.currentTarget, 'hover');
+                      }}
+                      onPointerLeave={() => props.onLevelsLeave?.()}
+                      onClick={(event) => props.onLevels?.(model, event.currentTarget, 'keyboard')}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'ArrowRight') return;
+                        event.preventDefault();
+                        props.onLevels?.(model, event.currentTarget, 'keyboard');
+                      }}
+                    >
+                      <ChevronRight class="ura-cmp-icon-sm" aria-hidden="true" />
+                    </button>
                   </Show>
-                  <Show when={model.tag}>
-                    <span class="ura-cmp-tag">{model.tag}</span>
-                  </Show>
-                  <Show when={model.needsKey}>
-                    <span class="ura-cmp-tag">{t('chat.composer.model.keyHint')}</span>
-                  </Show>
-                </button>
-                <button
-                  type="button"
-                  class="ura-cmp-star"
-                  aria-pressed={model.favorite ? 'true' : 'false'}
-                  aria-label={t(
-                    model.favorite
-                      ? 'chat.composer.model.removeFavorite'
-                      : 'chat.composer.model.addFavorite',
-                    { model: model.displayName },
-                  )}
-                  onClick={() => {
-                    // Removing a star from Favorites may remove the focused row immediately.
-                    if (props.favorite) document.getElementById(`${id}-head`)?.focus();
-                    props.onFavorite(model);
-                  }}
-                >
-                  <Star class="ura-cmp-icon-sm" aria-hidden="true" />
-                </button>
-              </div>
-            )}
+                </div>
+              );
+            }}
           </For>
         </div>
       </Show>

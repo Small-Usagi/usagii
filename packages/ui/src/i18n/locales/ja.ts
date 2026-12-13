@@ -457,6 +457,7 @@ export const JA_CATALOG = {
   'chat.composer.model.clearFilter': 'モデルの絞り込みを解除',
   'chat.composer.model.filterProviders': 'プロバイダーで絞り込む',
   'chat.composer.model.allProviders': 'すべてのプロバイダー',
+  'chat.composer.model.levels': '{model} の推論強度',
   'chat.composer.model.favorites': 'お気に入り',
   'chat.composer.model.empty': '一致するモデルがありません',
   'chat.composer.model.addFavorite': '{model} をお気に入りに追加',

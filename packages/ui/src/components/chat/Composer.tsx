@@ -51,6 +51,7 @@ import { ComposerSendButton } from './composer/ComposerSendButton';
 import type { IconPillMenuGroup } from './composer/IconPillMenu';
 import {
   type ComposerTone,
+  EFFORT_LEVEL_IDS,
   effortIdAt,
   effortIndexOf,
   HarnessIcon,
@@ -535,6 +536,12 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Same tab as the one in use: reuse its catalog instead of building it a second time.
     return tab.id === currentTabId() ? currentCatalog() : catalogFor(tab);
   });
+  // Models whose harness or route takes a reasoning level offer every level beside the picker.
+  const pickerRows = createMemo(() =>
+    pickerModels().map((model) =>
+      model.reasoningEffort === 'supported' ? { ...model, efforts: EFFORT_LEVEL_IDS } : model,
+    ),
+  );
   const pickerHarnesses = createMemo<readonly PickerHarness[]>(() =>
     visibleTabs().map((tab) => ({
       id: tab.id,
@@ -1135,7 +1142,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               harnesses={pickerHarnesses()}
               activeHarnessId={pickerTabId()}
               onSelectTab={setPickerTabId}
-              models={pickerModels()}
+              models={pickerRows()}
               selectedModelId={pickerTabId() === currentTabId() ? currentModelId() : undefined}
               selectedProviderId={props.session.providerId() ?? undefined}
               onSelectModel={selectModel}
