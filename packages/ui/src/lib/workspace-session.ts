@@ -405,6 +405,10 @@ export function createWorkspaceSession(
   // operation has shown an error since.
   const failedListings = new Set<string>();
   let listingErrorSeq = -1;
+  // The newest listing request for each folder: an older one that finishes late must not change
+  // the error state that a newer request for the same folder has set.
+  const latestListing = new Map<string, number>();
+  let listingRequestSeq = 0;
   const forgetOtherWorktrees = (prefix: string): void => {
     for (const key of failedListings) if (!key.startsWith(prefix)) failedListings.delete(key);
   };
@@ -413,9 +417,14 @@ export function createWorkspaceSession(
     if (!rootPath) return null;
     const prefix = `${rootPath}\0`;
     const key = `${prefix}${relPath}`;
+    const request = ++listingRequestSeq;
+    latestListing.set(key, request);
+    const isLatest = (): boolean => latestListing.get(key) === request;
     try {
       const res = await ipc.listExplorer(rootPath, relPath);
       if (disposed || activeWorktreePath() !== rootPath) return null;
+      if (!isLatest()) return res.entries;
+      latestListing.delete(key);
       forgetOtherWorktrees(prefix);
       if (failedListings.delete(key) && failedListings.size === 0) {
         if (listingErrorSeq === errorSeq && errorCode() !== null) setErrorCode(null);
@@ -423,7 +432,8 @@ export function createWorkspaceSession(
       return res.entries;
     } catch (err) {
       // A listing for a worktree that is no longer shown has nothing to report.
-      if (disposed || activeWorktreePath() !== rootPath) return null;
+      if (disposed || activeWorktreePath() !== rootPath || !isLatest()) return null;
+      latestListing.delete(key);
       captureError(err);
       listingErrorSeq = errorSeq;
       forgetOtherWorktrees(prefix);

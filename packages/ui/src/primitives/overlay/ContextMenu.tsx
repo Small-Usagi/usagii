@@ -328,6 +328,8 @@ export function ContextMenuSub(props: ContextMenuSubProps): JSX.Element {
       let frame = 0;
       let tries = 0;
       const attempt = (): void => {
+        // The user moved on (ArrowDown to another row, say): leave their focus where it is.
+        if (tries > 0 && document.activeElement !== anchorEl) return;
         const menu = document.getElementById(subId);
         const row = menu ? menuRows(menu)[0] : undefined;
         row?.focus();
