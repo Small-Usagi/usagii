@@ -89,7 +89,9 @@ test('the mode trigger has no pill fill or border, and the permissions trigger i
   // The Bun DOM does not compute cascaded styles, so read the composer-scoped rules directly.
   const css = await Bun.file(new URL('../src/styles/index.css', import.meta.url)).text();
   const rule = (selector: string): string | undefined =>
-    css.match(new RegExp(`${selector.replace(/[.[\]"=]/g, '\\$&')}[^{]*\\{([^}]+)\\}`))?.[1];
+    css.match(
+      new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\"=]/g, '\\$&')}[^{]*\\{([^}]+)\\}`),
+    )?.[1];
   const mode = rule('.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted ');
   expect(mode).toContain('background-color: transparent;');
   expect(mode).toContain('border-color: transparent;');
