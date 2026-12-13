@@ -72,6 +72,29 @@ test('renders in the popover portal layer, outside a clipping (overflow: hidden)
   expect(surface?.hasAttribute('data-anchor')).toBe(false);
 });
 
+test('a single harness shows no tab strip and names the model list after the harness', () => {
+  const ui = render(() => (
+    <ModelPicker
+      harnesses={[{ id: 'fake', name: 'Fake', icon: <span /> }]}
+      activeHarnessId="fake"
+      onSelectTab={() => {}}
+      models={[{ modelId: 'one', displayName: 'Fake v1', provider: 'Local' }]}
+      onSelectModel={() => {}}
+      onToggleFavorite={() => {}}
+      onAddProvider={() => {}}
+      open
+      onClose={() => {}}
+      anchor={() => undefined}
+    />
+  ));
+  expect(ui.queryByRole('tablist')).toBeNull();
+  expect(ui.container.querySelector('.ura-cmp-slot')).toBeNull();
+  const panel = ui.getByRole('group', { name: 'Fake' });
+  expect(panel.hasAttribute('aria-labelledby')).toBe(false);
+  expect(ui.getByRole('searchbox')).toBeTruthy();
+  expect(ui.getByRole('option', { name: 'Fake v1' })).toBeTruthy();
+});
+
 test('groups favorites first and retains collapsible provider groups', () => {
   const { ui } = picker();
   const favorites = ui.getByRole('button', { name: /Favorites/ });
@@ -124,7 +147,8 @@ test('stars do not select and strip keyboard navigation keeps the picker open', 
   fireEvent.click(ui.getByRole('button', { name: 'Add Second to favorites' }));
   expect(onToggleFavorite).toHaveBeenCalledWith('codex', 'two');
   expect(onSelectModel).not.toHaveBeenCalled();
-  expect(ui.container.querySelectorAll('.ura-cmp-slot')).toHaveLength(6);
+  // One tab per harness, with no empty placeholder slots.
+  expect(ui.container.querySelectorAll('.ura-cmp-slot')).toHaveLength(2);
   fireEvent.keyDown(ui.getByRole('tab', { name: 'Codex' }), { key: 'ArrowRight' });
   expect(ui.getByRole('tab', { name: 'Claude' }).getAttribute('aria-selected')).toBe('true');
   expect(ui.getByRole('dialog')).toBeTruthy();

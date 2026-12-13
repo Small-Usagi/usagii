@@ -52,6 +52,15 @@ function OpenModelPicker(props: ModelPickerProps): JSX.Element {
   let list!: HTMLDivElement;
   const activeIndex = () =>
     props.harnesses.findIndex((harness) => harness.id === props.activeHarnessId);
+  const showStrip = () => props.harnesses.length > 1;
+  /** A tab panel under the harness tabs; with one harness, a group named after it. */
+  const panelAria = () =>
+    showStrip()
+      ? {
+          role: 'tabpanel' as const,
+          'aria-labelledby': activeIndex() >= 0 ? `${panelId}-tab-${activeIndex()}` : undefined,
+        }
+      : { role: 'group' as const, 'aria-label': props.harnesses[activeIndex()]?.name };
   const activeUnavailable = () => props.harnesses[activeIndex()]?.unavailable;
   const noAvailableHarnesses = () =>
     props.harnesses.length === 0 ||
@@ -127,12 +136,15 @@ function OpenModelPicker(props: ModelPickerProps): JSX.Element {
       focusFirst={() => filter.focus()}
     >
       <div class="ura-cmp-header">
-        <ModelHarnessStrip
-          harnesses={props.harnesses}
-          activeHarnessId={props.activeHarnessId}
-          onSelectTab={props.onSelectTab}
-          panelId={panelId}
-        />
+        {/* One harness leaves nothing to switch to, so the tab strip only shows for two or more. */}
+        <Show when={showStrip()}>
+          <ModelHarnessStrip
+            harnesses={props.harnesses}
+            activeHarnessId={props.activeHarnessId}
+            onSelectTab={props.onSelectTab}
+            panelId={panelId}
+          />
+        </Show>
         <div class="ura-cmp-filter">
           <Search class="ura-cmp-icon-sm" aria-hidden="true" />
           <input
@@ -160,13 +172,7 @@ function OpenModelPicker(props: ModelPickerProps): JSX.Element {
           </Show>
         </div>
       </div>
-      <div
-        ref={list}
-        id={panelId}
-        role="tabpanel"
-        aria-labelledby={activeIndex() >= 0 ? `${panelId}-tab-${activeIndex()}` : undefined}
-        class="ura-cmp-list"
-      >
+      <div ref={list} id={panelId} {...panelAria()} class="ura-cmp-list">
         <Show
           when={groups().size > 0 && !activeUnavailable()}
           fallback={
@@ -236,7 +242,9 @@ function OpenModelPicker(props: ModelPickerProps): JSX.Element {
             props.onAddProvider();
           }}
         >
-          <Plus class="ura-cmp-icon-sm" aria-hidden="true" />
+          <span class="ura-cmp-add-icon" aria-hidden="true">
+            <Plus class="ura-cmp-icon-sm" />
+          </span>
           {t('chat.composer.model.addProvider')}
           <span class="ura-cmp-mono ml-auto">{t('chat.composer.model.providerHint')}</span>
         </button>

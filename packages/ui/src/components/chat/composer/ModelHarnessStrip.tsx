@@ -20,8 +20,6 @@ interface ModelHarnessStripProps {
   panelId: string;
 }
 
-const VISIBLE_SLOTS = 6;
-
 export function getHarnessOverflow(scrollLeft: number, clientWidth: number, scrollWidth: number) {
   // CSS lays out fractional slots; ignore subpixel rounding at either edge.
   return {
@@ -35,7 +33,6 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [overflow, setOverflow] = createSignal({ start: false, end: false });
   let strip!: HTMLDivElement;
-  const blanks = () => Array.from({ length: Math.max(0, VISIBLE_SLOTS - props.harnesses.length) });
   const sync = () =>
     setOverflow(getHarnessOverflow(strip.scrollLeft, strip.clientWidth, strip.scrollWidth));
 
@@ -80,11 +77,7 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
         );
         if (raw < 0 ? !directions.start : !directions.end) return;
         const unit =
-          event.deltaMode === 1
-            ? strip.clientWidth / VISIBLE_SLOTS
-            : event.deltaMode === 2
-              ? strip.clientWidth
-              : 1;
+          event.deltaMode === 1 ? slotWidth() : event.deltaMode === 2 ? strip.clientWidth : 1;
         event.preventDefault();
         strip.scrollLeft += raw * unit;
         sync();
@@ -110,8 +103,13 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
     },
   );
 
+  /** One tab's width, the step for a chevron press or a line of wheel scroll. */
+  function slotWidth() {
+    return strip.querySelector<HTMLElement>('[role="tab"]')?.offsetWidth || strip.clientWidth / 6;
+  }
+
   function nudge(direction: -1 | 1) {
-    strip.scrollLeft += (direction * strip.clientWidth) / VISIBLE_SLOTS;
+    strip.scrollLeft += direction * slotWidth();
     sync();
     const edges = overflow();
     if (direction === -1 ? !edges.start : !edges.end) {
@@ -176,7 +174,6 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
             </button>
           )}
         </For>
-        <For each={blanks()}>{() => <span class="ura-cmp-slot" aria-hidden="true" />}</For>
       </div>
       <Show when={overflow().start}>
         <button
