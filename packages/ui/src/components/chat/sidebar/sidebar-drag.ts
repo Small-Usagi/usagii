@@ -8,6 +8,7 @@ import { type Accessor, createEffect, createSignal } from 'solid-js';
  *
  * The pane marks its parts with data attributes, and this module reads only those:
  * - `data-sb-drag="thread|project|group"` + `data-sb-id` + `data-sb-label` on what can be picked up;
+ * - `data-sb-folder="<id>"` + `data-sb-folder-project` on a folder of sessions inside a project;
  * - `data-sb-project="<id>"` on a project block, with `data-sb-container` (its group id, or empty at
  *   the top level) and `data-sb-index` (its place in that list);
  * - `data-sb-group="<id>"` on a group block, with `data-sb-count` (its number of projects);
@@ -28,6 +29,8 @@ export interface SidebarDragItem {
 export type SidebarDropTarget =
   /** A session dropped on a project: it joins that project. */
   | { readonly kind: 'project'; readonly projectId: string }
+  /** A session dropped on a folder inside a project: it joins that project and folder. */
+  | { readonly kind: 'folder'; readonly projectId: string; readonly folderId: string }
   /** A session dropped on the loose section: it leaves its project. */
   | { readonly kind: 'loose' }
   /** A project or group dropped at a place (index as the list is before the move). */
@@ -78,6 +81,12 @@ export function resolveSidebarDrop(
   const loose = el.closest<HTMLElement>('[data-sb-loose]');
 
   if (item.kind === 'thread') {
+    const folder = el.closest<HTMLElement>('[data-sb-folder]');
+    if (folder) {
+      const folderId = folder.getAttribute('data-sb-folder') ?? '';
+      const projectId = folder.getAttribute('data-sb-folder-project') ?? '';
+      return { target: { kind: 'folder', projectId, folderId }, marker: folder, position: 'into' };
+    }
     const project = el.closest<HTMLElement>('[data-sb-project]');
     if (project) {
       const projectId = project.getAttribute('data-sb-project') ?? '';

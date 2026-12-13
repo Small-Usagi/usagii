@@ -33,6 +33,7 @@ import {
   CheckmarkCircle02Icon,
   CheckUnread01Icon,
   Clock01Icon,
+  ClockFadingIcon,
   CodeIcon,
   CommandLineIcon,
   CompassIcon,
@@ -49,9 +50,11 @@ import {
   Eraser01Icon,
   File01Icon,
   File02Icon,
+  FilterHorizontalIcon,
   FilterIcon,
   FlashIcon,
   Folder01Icon,
+  Folder02Icon,
   FolderAddIcon,
   FolderOpenIcon,
   FolderRemoveIcon,
@@ -76,6 +79,7 @@ import {
   LeftToRightListBulletIcon,
   LinkSquare01Icon,
   ListCollapseIcon,
+  ListSettingIcon,
   LockIcon,
   Maximize01Icon,
   Maximize02Icon,
@@ -121,6 +125,7 @@ import {
   Tick01Icon,
   Tick02Icon,
   Undo02Icon,
+  UnfoldMoreIcon,
   Video01Icon,
   ViewIcon,
   ViewOffSlashIcon,
@@ -277,6 +282,16 @@ export const ThumbsUp = makeIcon(ThumbsUpIcon);
 export const Trash2 = makeIcon(Delete02Icon);
 /** @primitive FolderRemove @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProjectThreadGroup` (remove a project from the sidebar). */
 export const FolderRemove = makeIcon(FolderRemoveIcon);
+/** @primitive ClockFading @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Sort by: Time created). */
+export const ClockFading = makeIcon(ClockFadingIcon);
+/** @primitive FilterHorizontal @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Session sort button). */
+export const FilterHorizontal = makeIcon(FilterHorizontalIcon);
+/** @primitive ListSetting @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Display mode button). */
+export const ListSetting = makeIcon(ListSettingIcon);
+/** @primitive ProjectFolder @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProjectFolderBlock` (a folder of sessions inside a project). */
+export const ProjectFolder = makeIcon(Folder02Icon);
+/** @primitive UnfoldMore @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `SidebarFooter` (segmented project picker). */
+export const UnfoldMore = makeIcon(UnfoldMoreIcon);
 export const Type = makeIcon(TextFontIcon);
 /** @primitive TextWrap @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (wrap lines toggle). */
 export const TextWrap = makeIcon(TextWrapIcon);

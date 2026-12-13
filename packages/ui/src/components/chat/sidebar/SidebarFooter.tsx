@@ -1,7 +1,14 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
 import { ChromeIconButton } from '../../../primitives/controls/ChromeIconButton';
-import { Archive, ComputerTerminal, Laptop } from '../../../primitives/icon';
+import {
+  Archive,
+  Archive2,
+  ComputerTerminal,
+  Folder,
+  Laptop,
+  UnfoldMore,
+} from '../../../primitives/icon';
 import { ContextMenu, ContextMenuItem } from '../../../primitives/overlay';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
@@ -12,7 +19,25 @@ export interface SidebarFooterProps {
   readonly onToggleArchive?: () => void;
   /** True while the archived sessions pane is the one showing. */
   readonly archiveOpen?: boolean;
+  /**
+   * In segmented display mode, the project picker at the row's left: which project's sessions the
+   * pane shows. An option with an empty id is the Workspace (sessions in no project).
+   */
+  readonly segment?: SidebarSegmentPicker;
 }
+
+export interface SidebarSegmentPicker {
+  readonly value: string;
+  readonly options: readonly { readonly id: string; readonly label: string }[];
+  readonly onChange: (id: string) => void;
+}
+
+const segmentIcon = (id: string): JSX.Element =>
+  id === '' ? (
+    <Archive2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+  ) : (
+    <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+  );
 
 const envIcon = (kind: 'local' | 'wsl'): JSX.Element =>
   kind === 'wsl' ? (
@@ -26,19 +51,68 @@ const envIcon = (kind: 'local' | 'wsl'): JSX.Element =>
   );
 
 /**
- * The sessions pane's bottom row: an archive button that opens the archived sessions pane, and an
+ * The sessions pane's bottom row: in segmented display mode a project picker at the left, then an
+ * archive button that opens the archived sessions pane, and an
  * environment button whose icon shows where sessions run (a laptop for Local, a terminal screen for
  * WSL) and which opens a context menu to switch between them.
  */
 export function SidebarFooter(props: SidebarFooterProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [envMenuOpen, setEnvMenuOpen] = createSignal(false);
+  const [segmentMenuOpen, setSegmentMenuOpen] = createSignal(false);
+  let segmentAnchorEl: HTMLButtonElement | undefined;
+  const segmentLabel = (): string =>
+    props.segment?.options.find((option) => option.id === props.segment?.value)?.label ?? '';
   let envAnchorEl: HTMLButtonElement | undefined;
   const envName = (kind: 'local' | 'wsl'): string =>
     kind === 'wsl' ? t('shell.env.wsl') : t('shell.env.local');
 
   return (
     <div class="ura-sidebar-footer shrink-0">
+      <Show when={props.segment}>
+        {(segment) => (
+          <>
+            <button
+              ref={(el) => {
+                segmentAnchorEl = el;
+              }}
+              type="button"
+              class="ura-sidebar-segment-select"
+              aria-label={t('chat.threads.segmentPicker', { project: segmentLabel() })}
+              aria-haspopup="menu"
+              aria-expanded={segmentMenuOpen() ? 'true' : 'false'}
+              onClick={() => setSegmentMenuOpen((prev) => !prev)}
+            >
+              {segmentIcon(segment().value)}
+              <span class="ura-sidebar-segment-label">{segmentLabel()}</span>
+              <UnfoldMore class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </button>
+            <ContextMenu
+              open={segmentMenuOpen()}
+              onClose={() => setSegmentMenuOpen(false)}
+              ariaLabel={t('chat.threads.segmentMenu')}
+              placement="up"
+              align="start"
+              anchorEl={() => segmentAnchorEl}
+            >
+              <For each={segment().options}>
+                {(option) => (
+                  <ContextMenuItem
+                    icon={segmentIcon(option.id)}
+                    checked={segment().value === option.id}
+                    onSelect={() => {
+                      setSegmentMenuOpen(false);
+                      if (option.id !== segment().value) segment().onChange(option.id);
+                    }}
+                  >
+                    {option.label}
+                  </ContextMenuItem>
+                )}
+              </For>
+            </ContextMenu>
+          </>
+        )}
+      </Show>
       <Show when={props.onToggleArchive}>
         {(onToggleArchive) => (
           <ChromeIconButton

@@ -6,6 +6,7 @@ import {
   Ellipsis,
   Folder,
   FolderOpen,
+  FolderPlus,
   FolderRemove,
   Folders,
   GitBranch,
@@ -48,6 +49,10 @@ export interface ProjectThreadGroupProps {
   readonly onMoveToGroup: (groupId: string | null) => void;
   /** Shows the destructive "Remove project" item, last in the menu, when given. */
   readonly onRemoveProject?: () => void;
+  /** Shows "New folder" first in the menu, when given. */
+  readonly onNewFolder?: () => void;
+  /** The project's folders of sessions, shown above its other sessions. */
+  readonly folders?: JSX.Element;
   readonly onSelectProject: () => void;
   readonly onCreateThread: (worktree: boolean) => void;
   readonly renderThreadRow: (item: ThreadListItem) => JSX.Element;
@@ -64,7 +69,9 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
   const flipRef = createFlipList();
   let menuAnchorEl: HTMLButtonElement | undefined;
   const hasMenu = (): boolean =>
-    props.moveTargets.length > 0 || props.onRemoveProject !== undefined;
+    props.moveTargets.length > 0 ||
+    props.onRemoveProject !== undefined ||
+    props.onNewFolder !== undefined;
   const menuItem = (run: () => void) => () => {
     props.onCloseMenu();
     run();
@@ -183,6 +190,17 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           ariaLabel={t('chat.threads.projectMore', { project: props.projectName })}
           anchorEl={() => menuAnchorEl}
         >
+          <Show when={props.onNewFolder}>
+            <ContextMenuItem
+              icon={<FolderPlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={menuItem(() => props.onNewFolder?.())}
+            >
+              {t('chat.threads.newFolder')}
+            </ContextMenuItem>
+            <Show when={props.moveTargets.length > 0}>
+              <ContextMenuSeparator />
+            </Show>
+          </Show>
           <Show when={props.moveTargets.length > 0}>
             <ContextMenuSub
               menuOpen={props.menuOpen}
@@ -208,7 +226,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
             </ContextMenuSub>
           </Show>
           <Show when={props.onRemoveProject}>
-            <Show when={props.moveTargets.length > 0}>
+            <Show when={props.moveTargets.length > 0 || props.onNewFolder}>
               <ContextMenuSeparator />
             </Show>
             <ContextMenuItem
@@ -223,6 +241,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
       </div>
       <Collapse id={projectGroupId} open={props.showActive && props.open}>
         <div class="ura-sidebar-group-body">
+          {props.folders}
           <ul class="ura-thread-list" ref={flipRef}>
             <For each={props.threads}>{(item) => props.renderThreadRow(item)}</For>
           </ul>

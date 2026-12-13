@@ -1538,7 +1538,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(view.queryByRole('heading', { name: 'Archived sessions' })).toBeNull();
 
     // The session filter is a context menu: sort under a "Sort by" heading, then close it.
-    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
     await flush();
     const sortGroup = view.getByRole('group', { name: 'Sort by' });
     expect(
@@ -1556,7 +1556,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         .getAttribute('aria-checked'),
     ).toBe('true');
     fireEvent.click(within(sortGroup).getByRole('menuitemradio', { name: 'Newest' }));
-    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
     await flush();
 
     // Local -> WSL switcher, no fabricated usage rings, and header toggles.

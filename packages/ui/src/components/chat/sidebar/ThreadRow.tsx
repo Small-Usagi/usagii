@@ -16,6 +16,7 @@ import {
   Paperclip,
   Pencil,
   Pin,
+  ProjectFolder,
   Trash2,
 } from '../../../primitives/icon';
 import {
@@ -49,7 +50,8 @@ export interface ThreadRowProps {
   readonly worktree: boolean;
   /** Projects the session can move to from its menu; `null` is "out of any project". */
   readonly moveTargets?: readonly ThreadMoveTarget[];
-  readonly onMove?: (projectId: string | null) => void;
+  /** Moves the session to a project (null: out of any project), and into a folder there if given. */
+  readonly onMove?: (projectId: string | null, folderId?: string | null) => void;
   readonly status: ThreadReviewStatus;
   readonly selected: boolean;
   readonly menuOpen: boolean;
@@ -78,6 +80,8 @@ export interface ThreadRowProps {
 export interface ThreadMoveTarget {
   readonly projectId: string | null;
   readonly label: string;
+  /** A folder inside `projectId` to move into; null moves out of the session's folder. */
+  readonly folderId?: string | null;
 }
 
 /**
@@ -291,13 +295,15 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
                 {(target) => (
                   <ContextMenuItem
                     icon={
-                      target.projectId !== null ? (
+                      typeof target.folderId === 'string' ? (
+                        <ProjectFolder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                      ) : target.projectId !== null && target.folderId !== null ? (
                         <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
                       ) : (
                         <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
                       )
                     }
-                    onSelect={menuItem(() => props.onMove?.(target.projectId))}
+                    onSelect={menuItem(() => props.onMove?.(target.projectId, target.folderId))}
                   >
                     {target.label}
                   </ContextMenuItem>

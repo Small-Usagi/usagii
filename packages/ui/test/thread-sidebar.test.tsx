@@ -3,6 +3,17 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { ProjectRecord, ThreadListItem } from '@usagii/shared';
 import { resolveSidebarDrop } from '../src/components/chat/sidebar/sidebar-drag';
+import {
+  addFolder,
+  EMPTY_FOLDERS,
+  folderOfThread,
+  foldersOfProject,
+  readFolderState,
+  removeFolder,
+  renameFolder,
+  setThreadFolder,
+  writeFolderState,
+} from '../src/components/chat/sidebar/sidebar-folders';
 import { readSidebarLayout } from '../src/components/chat/sidebar/sidebar-layout';
 import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
@@ -630,8 +641,8 @@ describe('ThreadSidebar sort menu and new session', () => {
 
   test('the session filter is a context menu with a Sort by heading, kept between visits', async () => {
     const view = renderSidebar();
-    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
-    const menu = await waitFor(() => view.getByRole('menu', { name: 'Session filter' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
+    const menu = await waitFor(() => view.getByRole('menu', { name: 'Session sort' }));
     expect(menu.classList.contains('ura-context-menu')).toBe(true);
     const group = view.getByRole('group', { name: 'Sort by' });
     const radios = [...group.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
@@ -659,8 +670,8 @@ describe('ThreadSidebar sort menu and new session', () => {
   test('the chosen sort is read back on the next visit', async () => {
     window.localStorage.setItem('usagii.threadSort', 'oldest');
     const view = renderSidebar();
-    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
-    await waitFor(() => view.getByRole('menu', { name: 'Session filter' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
+    await waitFor(() => view.getByRole('menu', { name: 'Session sort' }));
     expect(view.getByRole('menuitemradio', { name: 'Oldest' }).getAttribute('aria-checked')).toBe(
       'true',
     );
@@ -784,5 +795,103 @@ describe('resolveSidebarDrop', () => {
       pane,
     );
     expect(after?.target).toEqual({ kind: 'slot', groupId: null, index: 2 });
+  });
+});
+
+describe('folders inside projects', () => {
+  beforeEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  afterEach(() => cleanup());
+
+  test('folder state helpers add, rename, move into and delete a folder', () => {
+    let state = addFolder(EMPTY_FOLDERS, 'f1', 'p-app', 'Docs');
+    state = renameFolder(state, 'f1', '  Notes  ');
+    expect(foldersOfProject(state, 'p-app').map((f) => f.name)).toEqual(['Notes']);
+    expect(renameFolder(state, 'f1', '   ')).toBe(state);
+    state = setThreadFolder(state, 't-main', 'f1');
+    expect(folderOfThread(state, 't-main', 'p-app')).toBe('f1');
+    // A folder only holds a session while the session stays in that folder's project.
+    expect(folderOfThread(state, 't-main', 'p-site')).toBeNull();
+    state = removeFolder(state, 'f1');
+    expect(foldersOfProject(state, 'p-app')).toEqual([]);
+    expect(folderOfThread(state, 't-main', 'p-app')).toBeNull();
+    writeFolderState(window.localStorage, setThreadFolder(state, 't-wt', null));
+    expect(readFolderState(window.localStorage)).toEqual({ folders: [], threadFolders: {} });
+  });
+
+  test('a saved folder shows its sessions under the project and not with the loose ones', () => {
+    writeFolderState(window.localStorage, {
+      folders: [{ id: 'f1', projectId: 'p-app', name: 'Docs' }],
+      threadFolders: { 't-main': 'f1' },
+    });
+    const { container } = renderSidebar();
+    const folder = container.querySelector('[data-sb-project="p-app"] [data-sb-folder="f1"]');
+    expect(folder?.textContent).toContain('Docs');
+    expect(folder?.textContent).toContain('Main folder session');
+    const projectRows = container.querySelectorAll(
+      '[data-sb-project="p-app"] [data-sb-folder] .ura-thread-row',
+    );
+    expect(projectRows.length).toBe(1);
+  });
+
+  test('New folder in the project menu adds a folder and starts its rename', async () => {
+    const view = renderSidebar();
+    fireEvent.click(view.getAllByRole('button', { name: 'Options for app' })[0] as HTMLElement);
+    fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: 'New folder' })));
+    const input = (await waitFor(() =>
+      view.getByRole('textbox', { name: 'Folder name' }),
+    )) as HTMLInputElement;
+    fireEvent.input(input, { target: { value: 'Specs' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const saved = readFolderState(window.localStorage);
+    expect(saved.folders.map((f) => [f.projectId, f.name])).toEqual([['p-app', 'Specs']]);
+  });
+
+  test('a session dropped on a folder lands in that folder', () => {
+    const pane = document.createElement('aside');
+    pane.innerHTML = `
+      <div data-sb-root data-sb-count="1">
+        <div data-sb-project="p1" data-sb-container="" data-sb-index="0" data-sb-entry>
+          <div data-sb-head></div>
+          <div data-sb-folder="f1" data-sb-folder-project="p1"><p>Docs</p></div>
+        </div>
+      </div>`;
+    const drop = resolveSidebarDrop(
+      { kind: 'thread', id: 't9' },
+      pane.querySelector('[data-sb-folder] p'),
+      0,
+      pane,
+    );
+    expect(drop?.target).toEqual({ kind: 'folder', projectId: 'p1', folderId: 'f1' });
+  });
+});
+
+describe('sidebar display mode', () => {
+  beforeEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  afterEach(() => cleanup());
+
+  test('Segmented projects shows one project at a time with a picker in the footer', async () => {
+    const view = renderSidebar();
+    expect(view.queryByRole('button', { name: /Project to show/ })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Display mode' }));
+    const menu = await waitFor(() => view.getByRole('menu', { name: 'Display mode' }));
+    expect(menu.classList.contains('ura-context-menu')).toBe(true);
+    expect(
+      view
+        .getByRole('menuitemradio', { name: 'All projects by group' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+    fireEvent.click(view.getByRole('menuitemradio', { name: 'Segmented projects' }));
+    expect(window.localStorage.getItem('usagii.sidebarDisplayMode')).toBe('segmented');
+
+    const picker = await waitFor(() => view.getByRole('button', { name: 'Project to show: app' }));
+    expect(view.container.textContent).toContain('Main folder session');
+    expect(view.container.textContent).not.toContain('Loose session');
+    expect(view.getByRole('button', { name: 'New group' }).hasAttribute('disabled')).toBe(true);
+
+    fireEvent.click(picker);
+    fireEvent.click(await waitFor(() => view.getByRole('menuitemradio', { name: 'Workspace' })));
+    await waitFor(() => view.getByRole('button', { name: 'Project to show: Workspace' }));
+    expect(view.container.textContent).toContain('Loose session');
+    expect(view.container.textContent).not.toContain('Main folder session');
   });
 });
