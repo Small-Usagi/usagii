@@ -3,6 +3,7 @@ import { createUniqueId, For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
 import { ChevronDown, Star } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import { ProviderMark } from './ProviderMark';
 
 export interface PickerModel {
   modelId: string;
@@ -20,6 +21,8 @@ interface ModelPickerGroupProps {
   label: string;
   models: readonly PickerModel[];
   favorite?: boolean;
+  /** The provider's catalog id, for its icon beside the name. */
+  providerId?: string;
   collapsed: boolean;
   onCollapse: () => void;
   selectedModelId?: string;
@@ -77,7 +80,7 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
         onClick={() => props.onCollapse()}
       >
         <ChevronDown class="ura-cmp-icon-sm ura-cmp-group-chevron" aria-hidden="true" />
-        <Show when={props.favorite}>
+        <Show when={props.favorite} fallback={<ProviderMark providerId={props.providerId} />}>
           <Star class="ura-cmp-icon-sm ura-cmp-favorite-icon" aria-hidden="true" />
         </Show>
         <span>{props.label}</span>

@@ -3388,7 +3388,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   background-color: transparent;
   color: var(--ura-fg-muted);
   font-family: var(--ura-font-ui);
-  font-size: var(--ura-cmp-type-desc);
+  font-size: var(--ura-cmp-type-group);
   font-weight: 500;
   text-align: left;
   cursor: pointer;

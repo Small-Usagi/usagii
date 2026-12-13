@@ -473,7 +473,7 @@
   --ura-cmp-provider-menu-w: 220px;
   --ura-cmp-provider-mark-size: 14px;
   --ura-cmp-filter-height: 32px;
-  --ura-cmp-list-max-h: 230px;
+  --ura-cmp-list-max-h: 320px;
   --ura-cmp-dot-size: 6px;
   --ura-cmp-dot-inset: 5px;
   --ura-cmp-hairline: 1px;
@@ -495,6 +495,7 @@
   --ura-cmp-type-label: 12px;
   --ura-cmp-type-desc: 10.5px;
   --ura-cmp-type-model: 12.5px;
+  --ura-cmp-type-group: 11.5px;
   --ura-cmp-type-mono: 10px;
   --ura-cmp-type-tag: 9.5px;
   --ura-cmp-type-tick: 9.5px;

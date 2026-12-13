@@ -435,3 +435,17 @@ test('the filter button lists the harness providers with their model counts and 
   expect(ui.queryByRole('listbox', { name: 'Filter by provider' })).toBeNull();
   expect(ui.getByRole('dialog')).toBeTruthy();
 });
+
+test('provider names carry the provider icon, and favorites keep the star', () => {
+  const { ui } = picker({
+    models: [
+      { modelId: 'one', displayName: 'First', provider: 'Alpha', favorite: true },
+      { modelId: 'two', displayName: 'Second', provider: 'Beta', providerId: 'custom-beta' },
+    ],
+  });
+  const favorites = ui.getByRole('button', { name: /Favorites/ });
+  expect(favorites.querySelector('.ura-cmp-favorite-icon')).toBeTruthy();
+  // A provider the catalog has no logo for shows the plug mark beside its name.
+  const beta = ui.getByRole('button', { name: /Beta/ });
+  expect(beta.querySelector('.ura-cmp-provider-plug, .ura-cmp-provider-mark')).toBeTruthy();
+});
