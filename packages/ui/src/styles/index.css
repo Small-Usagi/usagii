@@ -18943,12 +18943,16 @@ span.ura-thinking-detail {
   outline-offset: var(--ura-focus-ring-offset);
 }
 
+/* The quote peek is a small tooltip: the surface alone pads it, snugly, instead of a dialog's roomy inset. */
+[data-popover-surface="true"][role="tooltip"].rounded-floating:has(> .ura-chat-ref-popover-body) {
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+}
+
 .ura-chat-ref-popover-body {
   max-width: 320px;
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-1);
-  padding: var(--ura-space-2) var(--ura-space-3);
 }
 
 .ura-chat-ref-chips + .ura-chat-textarea,

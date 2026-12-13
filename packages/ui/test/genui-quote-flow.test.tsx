@@ -95,3 +95,13 @@ describe('Slice 5: Quote-to-Composer flow', () => {
     expect(view.queryByRole('list', { name: 'Referenced blocks (1)' })).toBeNull();
   });
 });
+
+test('the quote peek is padded once, snugly, by its own surface', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  expect(css).toMatch(
+    /\[data-popover-surface="true"\]\[role="tooltip"\]\.rounded-floating:has\(\s*> \.ura-chat-ref-popover-body\s*\) \{\s*padding: var\(--ura-space-2\) var\(--ura-space-2_5\);/,
+  );
+  const body = css.slice(css.indexOf('.ura-chat-ref-popover-body {'));
+  expect(body.slice(0, body.indexOf('}'))).not.toContain('padding');
+});
