@@ -4,6 +4,7 @@ import { For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
 import {
   Archive,
+  CircleCheck,
   Copy,
   Ellipsis,
   Folder,
@@ -12,9 +13,11 @@ import {
   GitWorktree,
   Pencil,
   Pin,
+  Trash2,
 } from '../../../primitives/icon';
 import { GlassPopover } from '../../../primitives/overlay';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
+import { SidebarSubmenu } from './SidebarSubmenu';
 
 function formatShortRelativeTime(ts: number): string {
   if (!Number.isFinite(ts) || ts <= 0) return '';
@@ -50,6 +53,12 @@ export interface ThreadRowProps {
   readonly onCloseMenu: () => void;
   readonly onPinToggle: () => void;
   readonly onArchiveToggle: () => void;
+  /** Marked as done in this sidebar (a check before the name). */
+  readonly done?: boolean;
+  /** Shows "Mark as done" / "Mark as not done" in the menu when given. */
+  readonly onDoneToggle?: () => void;
+  /** Shows the destructive "Delete session" item, last in the menu, when given. */
+  readonly onDelete?: () => void;
   readonly onStartRename: () => void;
   readonly onRenameDraftChange: (value: string) => void;
   readonly onCommitRename: () => void;
@@ -70,6 +79,12 @@ export interface ThreadMoveTarget {
 export function ThreadRow(props: ThreadRowProps): JSX.Element {
   const t = usePrimitiveTranslate();
   let menuAnchorEl: HTMLButtonElement | undefined;
+  const closeMenu = (): void => props.onCloseMenu();
+  const menuItem = (run: () => void) => (ev: MouseEvent) => {
+    ev.stopPropagation();
+    closeMenu();
+    run();
+  };
 
   const isRunning = () => props.item.activeTurnId !== null || props.status === 'running';
   const relativeAge = () => formatShortRelativeTime(props.item.updatedAt);
@@ -85,9 +100,15 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
       data-two-line={props.branch ? 'true' : undefined}
       data-status={props.status}
       data-menu-open={props.menuOpen ? 'true' : undefined}
+      data-done={props.done ? 'true' : undefined}
       class={cn('ura-thread-row', {
         'is-selected': props.selected,
       })}
+      onContextMenu={(ev) => {
+        if (props.renaming) return;
+        ev.preventDefault();
+        if (!props.menuOpen) props.onToggleMenu();
+      }}
     >
       <Show
         when={props.renaming}
@@ -100,12 +121,22 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           >
             <span class="ura-thread-row-text">
               <span
-                class={cn('ura-thread-row-title truncate', {
+                class={cn('ura-thread-row-title', {
                   'text-fg-primary font-heading': props.selected,
                   'text-fg-secondary font-label': !props.selected,
                 })}
               >
-                {props.title}
+                <Show when={props.done}>
+                  <span
+                    role="img"
+                    aria-label={t('chat.threads.done')}
+                    title={t('chat.threads.done')}
+                    class="ura-thread-done-mark"
+                  >
+                    <CircleCheck class="stroke-icon w-3 h-3" aria-hidden="true" />
+                  </span>
+                </Show>
+                <span class="truncate">{props.title}</span>
               </span>
               <Show when={props.branch}>
                 {(branch) => (
@@ -196,7 +227,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
         </span>
         <GlassPopover
           open={props.menuOpen}
-          onClose={() => props.onCloseMenu()}
+          onClose={() => closeMenu()}
           role="menu"
           ariaLabel={t('chat.threads.more')}
           placement="down"
@@ -208,11 +239,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           <button
             type="button"
             role="menuitem"
-            onClick={(ev) => {
-              ev.stopPropagation();
-              props.onCloseMenu();
-              props.onPinToggle();
-            }}
+            onClick={menuItem(() => props.onPinToggle())}
             class="ura-thread-menu-item"
           >
             <Pin class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
@@ -221,11 +248,71 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           <button
             type="button"
             role="menuitem"
-            onClick={(ev) => {
-              ev.stopPropagation();
-              props.onCloseMenu();
-              props.onArchiveToggle();
-            }}
+            onClick={menuItem(() => props.onStartRename())}
+            class="ura-thread-menu-item"
+          >
+            <Pencil class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('chat.threads.renameLocal')}</span>
+          </button>
+          <Show when={props.onDoneToggle}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={menuItem(() => props.onDoneToggle?.())}
+              class="ura-thread-menu-item"
+            >
+              <CircleCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{props.done ? t('chat.threads.markNotDone') : t('chat.threads.markDone')}</span>
+            </button>
+          </Show>
+          <Show when={(props.moveTargets?.length ?? 0) > 0}>
+            <hr class="ura-thread-menu-sep" />
+            <SidebarSubmenu
+              menuOpen={props.menuOpen}
+              label={t('chat.threads.moveTo')}
+              icon={<Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            >
+              <For each={props.moveTargets}>
+                {(target) => (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={menuItem(() => props.onMove?.(target.projectId))}
+                    class="ura-thread-menu-item"
+                  >
+                    <Show
+                      when={target.projectId !== null}
+                      fallback={
+                        <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                      }
+                    >
+                      <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                    </Show>
+                    <span class="truncate">{target.label}</span>
+                  </button>
+                )}
+              </For>
+            </SidebarSubmenu>
+          </Show>
+          <hr class="ura-thread-menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={menuItem(() => {
+              if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                void navigator.clipboard.writeText(props.item.threadId).catch(() => undefined);
+              }
+            })}
+            class="ura-thread-menu-item"
+          >
+            <Copy class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('chat.threads.copyId')}</span>
+          </button>
+          <hr class="ura-thread-menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={menuItem(() => props.onArchiveToggle())}
             class="ura-thread-menu-item"
           >
             <Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
@@ -233,62 +320,17 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
               {props.item.archived ? t('chat.threads.unarchive') : t('chat.threads.archive')}
             </span>
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={(ev) => {
-              ev.stopPropagation();
-              props.onCloseMenu();
-              props.onStartRename();
-            }}
-            class="ura-thread-menu-item"
-          >
-            <Pencil class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('chat.threads.renameLocal')}</span>
-          </button>
-          <Show when={(props.moveTargets?.length ?? 0) > 0}>
-            <hr class="ura-thread-menu-sep" />
-            <For each={props.moveTargets}>
-              {(target) => (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={(ev) => {
-                    ev.stopPropagation();
-                    props.onCloseMenu();
-                    props.onMove?.(target.projectId);
-                  }}
-                  class="ura-thread-menu-item"
-                >
-                  <Show
-                    when={target.projectId !== null}
-                    fallback={
-                      <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                    }
-                  >
-                    <Folder class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                  </Show>
-                  <span class="truncate">{target.label}</span>
-                </button>
-              )}
-            </For>
-            <hr class="ura-thread-menu-sep" />
+          <Show when={props.onDelete}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={menuItem(() => props.onDelete?.())}
+              class="ura-thread-menu-item is-danger"
+            >
+              <Trash2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t('chat.threads.deleteSession')}</span>
+            </button>
           </Show>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={(ev) => {
-              ev.stopPropagation();
-              props.onCloseMenu();
-              if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                void navigator.clipboard.writeText(props.item.threadId).catch(() => undefined);
-              }
-            }}
-            class="ura-thread-menu-item"
-          >
-            <Copy class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('chat.threads.copyId')}</span>
-          </button>
         </GlassPopover>
       </div>
     </li>

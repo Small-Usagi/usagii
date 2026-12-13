@@ -20,8 +20,8 @@ export interface GlassPopoverProps {
    */
   readonly role?: 'menu' | 'listbox' | 'dialog' | 'tooltip';
   readonly ariaLabel?: string;
-  /** Forwarded to `<PopoverPortal placement />`; `'left'` sits beside the anchor and flips right when cramped. */
-  readonly placement?: 'down' | 'up' | 'left';
+  /** Forwarded to `<PopoverPortal placement />`; `'left'` / `'right'` sit beside the anchor and flip to the other side when cramped. */
+  readonly placement?: 'down' | 'up' | 'left' | 'right';
   readonly align?: 'start' | 'end';
   readonly originBloom?: boolean;
   readonly shadow?: boolean;

@@ -6,6 +6,7 @@ import {
   Ellipsis,
   Folder,
   FolderOpen,
+  FolderRemove,
   Folders,
   GitBranch,
   Plus,
@@ -13,6 +14,7 @@ import {
 import { Collapse, createFlipList } from '../../../primitives/motion';
 import { GlassPopover } from '../../../primitives/overlay';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import { SidebarSubmenu } from './SidebarSubmenu';
 
 /** A group a project can move to from its menu; `null` is the top level (out of any group). */
 export interface ProjectMoveTarget {
@@ -40,6 +42,8 @@ export interface ProjectThreadGroupProps {
   readonly onCloseMenu: () => void;
   readonly moveTargets: readonly ProjectMoveTarget[];
   readonly onMoveToGroup: (groupId: string | null) => void;
+  /** Shows the destructive "Remove project" item, last in the menu, when given. */
+  readonly onRemoveProject?: () => void;
   readonly onSelectProject: () => void;
   readonly onCreateThread: (worktree: boolean) => void;
   readonly renderThreadRow: (item: ThreadListItem) => JSX.Element;
@@ -55,6 +59,13 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
   const projectGroupId = createUniqueId();
   const flipRef = createFlipList();
   let menuAnchorEl: HTMLButtonElement | undefined;
+  const hasMenu = (): boolean =>
+    props.moveTargets.length > 0 || props.onRemoveProject !== undefined;
+  const menuItem = (run: () => void) => (ev: MouseEvent) => {
+    ev.stopPropagation();
+    props.onCloseMenu();
+    run();
+  };
 
   return (
     <div
@@ -65,6 +76,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
       data-sb-index={String(props.index)}
       data-sb-entry={props.topLevel ? '' : undefined}
     >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: right-click is a pointer shortcut to the header's ••• menu button, which keyboard users reach directly */}
       <div
         class="ura-sidebar-group-header ura-sidebar-project-header"
         data-sb-head
@@ -72,6 +84,11 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
         data-sb-id={props.projectId}
         data-sb-label={props.projectName}
         data-menu-open={props.menuOpen ? 'true' : undefined}
+        onContextMenu={(ev) => {
+          if (!hasMenu()) return;
+          ev.preventDefault();
+          if (!props.menuOpen) props.onToggleMenu();
+        }}
       >
         <Show when={props.showActive}>
           <button
@@ -94,7 +111,12 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
         </Show>
         <button
           type="button"
-          onClick={() => props.onSelectProject()}
+          aria-expanded={props.showActive ? (props.open ? 'true' : 'false') : undefined}
+          aria-controls={props.showActive ? projectGroupId : undefined}
+          onClick={() => {
+            props.onSelectProject();
+            if (props.showActive) props.onToggleOpen();
+          }}
           class="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
         >
           <Show when={!props.showActive}>
@@ -132,7 +154,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
                 <Plus class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
               </button>
             </Show>
-            <Show when={props.moveTargets.length > 0}>
+            <Show when={hasMenu()}>
               <button
                 ref={menuAnchorEl}
                 type="button"
@@ -163,28 +185,48 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           anchorEl={() => menuAnchorEl}
           class="ura-thread-menu p-1 flex flex-col gap-1"
         >
-          <For each={props.moveTargets}>
-            {(target) => (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  props.onCloseMenu();
-                  props.onMoveToGroup(target.groupId);
-                }}
-                class="ura-thread-menu-item"
-              >
-                <Show
-                  when={target.groupId !== null}
-                  fallback={<FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-                >
-                  <Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                </Show>
-                <span class="truncate">{target.label}</span>
-              </button>
-            )}
-          </For>
+          <Show when={props.moveTargets.length > 0}>
+            <SidebarSubmenu
+              menuOpen={props.menuOpen}
+              label={t('chat.threads.moveTo')}
+              icon={<Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            >
+              <For each={props.moveTargets}>
+                {(target) => (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={menuItem(() => props.onMoveToGroup(target.groupId))}
+                    class="ura-thread-menu-item"
+                  >
+                    <Show
+                      when={target.groupId !== null}
+                      fallback={
+                        <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                      }
+                    >
+                      <Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                    </Show>
+                    <span class="truncate">{target.label}</span>
+                  </button>
+                )}
+              </For>
+            </SidebarSubmenu>
+          </Show>
+          <Show when={props.onRemoveProject}>
+            <Show when={props.moveTargets.length > 0}>
+              <hr class="ura-thread-menu-sep" />
+            </Show>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={menuItem(() => props.onRemoveProject?.())}
+              class="ura-thread-menu-item is-danger"
+            >
+              <FolderRemove class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t('chat.threads.removeProject')}</span>
+            </button>
+          </Show>
         </GlassPopover>
       </div>
       <Collapse id={projectGroupId} open={props.showActive && props.open}>

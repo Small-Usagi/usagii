@@ -185,7 +185,7 @@ test('ThreadSidebar collapses pinned and active rows without listing standalone 
   const branch = view.getByText('feature');
   const meta = branch.closest('.ura-thread-row-meta');
   expect(meta?.querySelector('[role="img"][aria-label="Worktree"]')).not.toBeNull();
-  expect(meta?.previousElementSibling).toBe(view.getByText('Active thread'));
+  expect(meta?.previousElementSibling?.contains(view.getByText('Active thread'))).toBe(true);
   expect(active.contains(branch)).toBe(true);
 
   for (const [group, text] of [
@@ -265,8 +265,8 @@ test('ThreadSidebar keeps orphaned chats visible and honors Active and per-proje
     expect(view.queryByRole('button', { name: /Project chat/ })).toBeNull();
     fireEvent.click(trigger);
     expect(view.getByRole('button', { name: /Project chat/ })).toBe(projectRow);
-    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
-    fireEvent.click(view.getByRole('checkbox', { name: 'Active' }));
+    // The Archive side of the switch under New session lists only archived sessions.
+    fireEvent.click(view.getByRole('button', { name: 'Archive' }));
     expect(view.queryByRole('button', { name: /Project chat/ })).toBeNull();
     expect(view.queryByRole('button', { name: /Orphan chat/ })).toBeNull();
   } finally {

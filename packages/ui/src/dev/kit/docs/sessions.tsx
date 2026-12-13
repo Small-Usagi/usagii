@@ -209,6 +209,8 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
   readonly session: ChatSession;
   readonly workspace: WorkspaceSession;
   readonly createProjectThread: (projectId: string) => Promise<{ threadId: string } | null>;
+  readonly deleteThread: (threadId: string) => void;
+  readonly removeProject: (projectId: string) => void;
 } {
   const initial = sampleThreads(Date.now());
   seedThreadMaps(initial);
@@ -353,7 +355,14 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
     return { threadId };
   };
 
-  return { session, workspace, createProjectThread };
+  const deleteThread = (threadId: string): void => {
+    setThreads((list) => list.filter((item) => item.threadId !== threadId));
+  };
+  const removeProject = (projectId: string): void => {
+    setProjects((list) => list.filter((project) => project.projectId !== projectId));
+  };
+
+  return { session, workspace, createProjectThread, deleteThread, removeProject };
 }
 
 /** A bordered box of the app's sidebar height, since the pane fills its parent. */
@@ -405,6 +414,8 @@ function SessionsDemo(): JSX.Element {
             envKind={env()}
             onToggleEnv={() => setEnv((prev) => (prev === 'local' ? 'wsl' : 'local'))}
             onCollapse={() => setCollapsed(true)}
+            onDeleteThread={kit.deleteThread}
+            onRemoveProject={withProjects() ? kit.removeProject : undefined}
           />
         </Show>,
       )}
@@ -419,7 +430,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The sessions pane on the left of the chat. Under the search box, New project and New group sit side by side above a full-width New session button. Pinned sessions come first, then your groups and projects, then sessions with no project, and archived sessions when the filter shows them. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree. Drag a session onto another project, a project into or out of a group, or a group to a new place; everything springs into place, and the order is saved between visits. A header's folder icon turns into its open arrow on hover, and the button at the top right collapses the pane. The ••• menus do the same moves from the keyboard. The sample sessions live in memory, so pinning, archiving, new sessions, groups, dragging and search all work here.",
+      'The sessions pane on the left of the chat. Under the search box, New project and New group sit side by side above a full-width New session button, and under that an Active and Archive switch picks which sessions the list shows. Active shows pinned sessions first, then your groups and projects, then sessions with no project; Archive shows the archived sessions. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree, and a check when you mark it as done. Drag a session onto another project, a project into or out of a group, or a group to a new place; everything springs into place, and the order is saved between visits. Click a project or group line to open or close it; its folder icon turns into the open arrow on hover. The ••• menus, which right-clicking also opens, do the same moves from the keyboard, with Move to opening a nested menu, and Archive and Delete last. The button at the top right collapses the pane. The sample sessions live in memory, so pinning, archiving, deleting, new sessions, groups, dragging and search all work here.',
     importStatement: "import { ThreadSidebar } from '../components/chat/ThreadSidebar';",
     sourcePath: 'packages/ui/src/components/chat/ThreadSidebar.tsx',
     props: [
@@ -461,6 +472,21 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
         name: 'onToggleEnv',
         type: '() => void',
         description: 'Called when the environment switcher is pressed.',
+      },
+      {
+        name: 'onCollapse',
+        type: '() => void',
+        description: 'Optional. Shows the collapse button at the top right, which hides the pane.',
+      },
+      {
+        name: 'onDeleteThread',
+        type: '(threadId: string) => void',
+        description: 'Optional. Adds Delete session, in red and last, to each session menu.',
+      },
+      {
+        name: 'onRemoveProject',
+        type: '(projectId: string) => void',
+        description: 'Optional. Adds Remove project, in red and last, to each project menu.',
       },
     ],
     guidelines: {

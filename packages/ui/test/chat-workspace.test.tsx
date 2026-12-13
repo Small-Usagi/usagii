@@ -1528,13 +1528,18 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('menuitem', { name: 'Archive session' }));
     await flush();
 
-    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
+    // The Archive side of the switch under New session lists the archived sessions.
+    const sidebar = within(view.getByRole('complementary', { name: 'Sessions' }));
+    const archiveView = sidebar.getByRole('button', { name: 'Archive' });
+    fireEvent.click(archiveView);
     await flush();
-    fireEvent.click(view.getByLabelText('Archived'));
+    expect(archiveView.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(sidebar.getByRole('button', { name: 'Active' }));
     await flush();
-    expect(document.body.textContent).toContain('Archived');
 
     // Sort toggle inside the unified Filter & Sort popover, then close it.
+    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
+    await flush();
     fireEvent.click(view.getByRole('button', { name: 'Sort sessions' }));
     fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
     await flush();

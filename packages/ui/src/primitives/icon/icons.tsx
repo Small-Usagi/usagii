@@ -28,6 +28,7 @@ import {
   Cancel01Icon,
   Chat01Icon,
   CheckListIcon,
+  CheckmarkCircle02Icon,
   Clock01Icon,
   CodeIcon,
   CommandLineIcon,
@@ -49,6 +50,7 @@ import {
   Folder01Icon,
   FolderAddIcon,
   FolderOpenIcon,
+  FolderRemoveIcon,
   FoldersIcon,
   GitBranchIcon,
   GitCommitIcon,
@@ -81,6 +83,7 @@ import {
   MoreHorizontalIcon,
   PackageIcon,
   PaintBoardIcon,
+  PanelLeftOpenIcon,
   PencilEdit01Icon,
   PencilEdit02Icon,
   PencilLineIcon,
@@ -152,6 +155,8 @@ export const Bot = makeIcon(RoboticIcon);
 export const Brain = makeIcon(Brain01Icon);
 export const BrainIcon = makeIcon(HugeBrainIcon);
 export const Check = makeIcon(Tick02Icon);
+/** @primitive CircleCheck @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (session marked as done). */
+export const CircleCheck = makeIcon(CheckmarkCircle02Icon);
 export const ChevronDown = makeIcon(ArrowDown01Icon);
 export const ChevronLeft = makeIcon(ArrowLeft01Icon);
 export const ChevronRight = makeIcon(ArrowRight01Icon);
@@ -215,6 +220,8 @@ export const Moon = makeIcon(Moon02Icon);
 export const Package = makeIcon(PackageIcon);
 export const Palette = makeIcon(PaintBoardIcon);
 export const PanelLeft = makeIcon(SidebarLeftIcon);
+/** @primitive PanelLeftOpen @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (collapse the sessions pane). */
+export const PanelLeftOpen = makeIcon(PanelLeftOpenIcon);
 export const PanelRight = makeIcon(SidebarRightIcon);
 /** @primitive Paperclip @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (line-comment attach). */
 export const Paperclip = makeIcon(Attachment01Icon);
@@ -252,6 +259,8 @@ export const Target = makeIcon(Target01Icon);
 export const Terminal = makeIcon(CommandLineIcon);
 export const ThumbsUp = makeIcon(ThumbsUpIcon);
 export const Trash2 = makeIcon(Delete02Icon);
+/** @primitive FolderRemove @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProjectThreadGroup` (remove a project from the sidebar). */
+export const FolderRemove = makeIcon(FolderRemoveIcon);
 export const Type = makeIcon(TextFontIcon);
 /** @primitive TextWrap @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (wrap lines toggle). */
 export const TextWrap = makeIcon(TextWrapIcon);

@@ -64,18 +64,33 @@ function makeSessions() {
   return { session, workspace };
 }
 
-function renderSidebar(onCollapse?: () => void) {
+interface SidebarOptions {
+  readonly onDeleteThread?: (threadId: string) => void;
+  readonly onRemoveProject?: (projectId: string) => void;
+  readonly filters?: string[];
+  readonly noWorkspace?: boolean;
+}
+
+function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
   const { session, workspace } = makeSessions();
+  if (options.filters) {
+    const filters = options.filters;
+    (session as unknown as { setFilter: (f: string) => Promise<void> }).setFilter = async (f) => {
+      filters.push(f);
+    };
+  }
   const i18n = createI18n('en');
   return render(() => (
     <PrimitiveI18nProvider i18n={i18n}>
       <ThreadSidebar
         session={session}
-        workspaceSession={workspace}
-        onCreateProjectThread={async () => null}
+        workspaceSession={options.noWorkspace ? undefined : workspace}
+        onCreateProjectThread={options.noWorkspace ? undefined : async () => null}
         envKind="local"
         onToggleEnv={() => {}}
         onCollapse={onCollapse}
+        onDeleteThread={options.onDeleteThread}
+        onRemoveProject={options.onRemoveProject}
       />
     </PrimitiveI18nProvider>
   ));
@@ -208,7 +223,8 @@ describe('ThreadSidebar redesign', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     fireEvent.click(getByRole('button', { name: 'Options for site' }));
-    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move to Work' })));
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move to' })));
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Work' })));
     await waitFor(() => {
       const group = container.querySelector('[data-sb-group]');
       expect(group?.querySelector('[data-sb-project="p-site"]')).not.toBeNull();
@@ -216,6 +232,7 @@ describe('ThreadSidebar redesign', () => {
     });
 
     fireEvent.click(getByRole('button', { name: 'Options for site' }));
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move to' })));
     fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move out of group' })));
     await waitFor(() => {
       const site = container.querySelector('[data-sb-project="p-site"]');
@@ -234,12 +251,14 @@ describe('ThreadSidebar redesign', () => {
       fireEvent.click(more);
     };
     openMenu();
-    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move to site' })));
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move to' })));
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'site' })));
     await waitFor(() => {
       const site = container.querySelector('[data-sb-project="p-site"]');
       expect(site?.textContent).toContain('Main folder session');
     });
     openMenu();
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move to' })));
     fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move out of project' })));
     await waitFor(() => {
       expect(container.querySelector('[data-sb-loose]')?.textContent).toContain(
@@ -249,6 +268,151 @@ describe('ThreadSidebar redesign', () => {
     expect(JSON.parse(window.localStorage.getItem('usagii.threadProjects') ?? '{}')).toEqual({
       't-wt': 'p-app',
     });
+  });
+
+  test('the session menu: Move to opens a nested menu, Archive and Delete come last', async () => {
+    const deleted: string[] = [];
+    const { container, getByRole, getAllByRole } = renderSidebar(undefined, {
+      onDeleteThread: (id) => deleted.push(id),
+    });
+    const more = rowOf(container, 'Main folder session').querySelector<HTMLButtonElement>(
+      '.ura-thread-more-btn',
+    );
+    if (!more) throw new Error('no menu button');
+    fireEvent.click(more);
+    const menu = await waitFor(() => getByRole('menu', { name: 'More session actions' }));
+    const items = [...menu.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent);
+    expect(items).toEqual([
+      'Pin session',
+      'Rename in this sidebar',
+      'Mark as done',
+      'Move to',
+      'Copy session ID',
+      'Archive session',
+      'Delete session',
+    ]);
+    // The projects are not in the menu itself, only in the nested one.
+    expect(getAllByRole('menuitem').some((el) => el.textContent === 'site')).toBe(false);
+    const moveTo = getByRole('menuitem', { name: 'Move to' });
+    expect(moveTo.getAttribute('aria-haspopup')).toBe('menu');
+    fireEvent.click(moveTo);
+    await waitFor(() => getByRole('menu', { name: 'Move to' }));
+    expect(moveTo.getAttribute('aria-expanded')).toBe('true');
+
+    const del = getByRole('menuitem', { name: 'Delete session' });
+    expect(del.classList.contains('is-danger')).toBe(true);
+    fireEvent.click(del);
+    expect(deleted).toEqual(['t-main']);
+  });
+
+  test('without onDeleteThread the menu has no Delete', async () => {
+    const { container, getByRole, queryByRole } = renderSidebar();
+    const more = rowOf(container, 'Loose session').querySelector<HTMLButtonElement>(
+      '.ura-thread-more-btn',
+    );
+    if (!more) throw new Error('no menu button');
+    fireEvent.click(more);
+    await waitFor(() => getByRole('menuitem', { name: 'Archive session' }));
+    expect(queryByRole('menuitem', { name: 'Delete session' })).toBeNull();
+  });
+
+  test('Mark as done puts a check on the row and keeps it between visits', async () => {
+    const { container, getByRole } = renderSidebar();
+    const row = rowOf(container, 'Loose session');
+    const more = row.querySelector<HTMLButtonElement>('.ura-thread-more-btn');
+    if (!more) throw new Error('no menu button');
+    fireEvent.click(more);
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Mark as done' })));
+    await waitFor(() => expect(rowOf(container, 'Loose session').dataset.done).toBe('true'));
+    expect(rowOf(container, 'Loose session').querySelector('[aria-label="Done"]')).not.toBeNull();
+    expect(JSON.parse(window.localStorage.getItem('usagii.threadDone') ?? '{}')).toEqual({
+      't-loose': '1',
+    });
+    fireEvent.click(more);
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Mark as not done' })));
+    await waitFor(() => expect(rowOf(container, 'Loose session').dataset.done).toBeUndefined());
+  });
+
+  test('right-clicking a session, a project or a group opens its menu', async () => {
+    const { container, getByRole } = renderSidebar(undefined, { onRemoveProject: () => {} });
+    const row = rowOf(container, 'Loose session');
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    row.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => getByRole('menu', { name: 'More session actions' }));
+    expect(row.dataset.menuOpen).toBe('true');
+
+    const head = container.querySelector<HTMLElement>('[data-sb-project="p-site"] [data-sb-head]');
+    if (!head) throw new Error('no site header');
+    fireEvent.contextMenu(head);
+    await waitFor(() => getByRole('menu', { name: 'Options for site' }));
+
+    fireEvent.click(getByRole('button', { name: 'New group' }));
+    const input = await waitFor(() => {
+      const el = container.querySelector<HTMLInputElement>('input[aria-label="Group name"]');
+      if (!el) throw new Error('no name box');
+      return el;
+    });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const groupHead = await waitFor(() => {
+      const el = container.querySelector<HTMLElement>('[data-sb-group] [data-sb-head]');
+      if (!el) throw new Error('no group header');
+      return el;
+    });
+    fireEvent.contextMenu(groupHead);
+    await waitFor(() => getByRole('menuitem', { name: 'Delete group' }));
+  });
+
+  test('clicking the project line opens and closes the project', async () => {
+    const { container } = renderSidebar();
+    const head = container.querySelector<HTMLElement>('[data-sb-project="p-app"] [data-sb-head]');
+    const line = [...(head?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+      (el) => el.textContent === 'app',
+    );
+    if (!line) throw new Error('no project line');
+    expect(line.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(line);
+    await waitFor(() => expect(line.getAttribute('aria-expanded')).toBe('false'));
+    fireEvent.click(line);
+    await waitFor(() => expect(line.getAttribute('aria-expanded')).toBe('true'));
+  });
+
+  test('Remove project is last in the project menu, in red', async () => {
+    const removed: string[] = [];
+    const { getByRole } = renderSidebar(undefined, { onRemoveProject: (id) => removed.push(id) });
+    fireEvent.click(getByRole('button', { name: 'Options for site' }));
+    const menu = await waitFor(() => getByRole('menu', { name: 'Options for site' }));
+    const items = [...menu.querySelectorAll('[role="menuitem"]')];
+    const last = items[items.length - 1];
+    expect(last?.textContent).toBe('Remove project');
+    expect(last?.classList.contains('is-danger')).toBe(true);
+    if (last) fireEvent.click(last);
+    expect(removed).toEqual(['p-site']);
+  });
+
+  test('the Active and Archive switch sits under New session and swaps the list', async () => {
+    const filters: string[] = [];
+    const { container, getByRole } = renderSidebar(undefined, { filters });
+    const view = container.querySelector('.ura-sidebar-view');
+    const newSession = getByRole('button', { name: 'New session' });
+    expect(
+      view ? newSession.compareDocumentPosition(view) & Node.DOCUMENT_POSITION_FOLLOWING : 0,
+    ).toBeTruthy();
+    expect(container.querySelector('[data-sb-root]')).not.toBeNull();
+    fireEvent.click(getByRole('button', { name: 'Archive' }));
+    await waitFor(() => expect(container.querySelector('[data-sb-root]')).toBeNull());
+    expect(filters).toEqual(['archived']);
+    expect(container.textContent).toContain('No archived sessions');
+    expect((getByRole('button', { name: 'New group' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(getByRole('button', { name: 'Active' }));
+    await waitFor(() => expect(container.querySelector('[data-sb-root]')).not.toBeNull());
+    expect(filters).toEqual(['archived', 'active']);
+  });
+
+  test('New project and New group show even when no project can be added', () => {
+    const { getByRole } = renderSidebar(undefined, { noWorkspace: true });
+    expect((getByRole('button', { name: 'New project' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((getByRole('button', { name: 'New group' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

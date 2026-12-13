@@ -5015,6 +5015,11 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   gap: var(--ura-space-1);
 }
 
+/* Active | Archive switch under New session: full width, two equal halves. */
+.ura-sidebar-view .ura-segmented-track {
+  width: 100%;
+}
+
 /* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. */
 .ura-sidebar-tree,
 .ura-sidebar-folder-list {
@@ -5344,8 +5349,23 @@ aside[data-dragging] * {
 }
 
 .ura-thread-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-inline-size: 0;
   font-size: var(--ura-type-caption);
   line-height: 1.35;
+}
+
+/* A session marked as done: a small check before its name, and the name a step quieter. */
+.ura-thread-done-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--ura-status-success-fg);
+}
+
+.ura-thread-row[data-done="true"]:not(.is-selected, :hover) .ura-thread-row-title {
+  color: var(--ura-fg-muted);
 }
 
 /* Two lines: the session name, then its branch (with the worktree icon for a worktree session). */
@@ -6135,6 +6155,11 @@ aside[data-dragging] * {
 
 .ura-thread-menu-item.is-danger {
   color: var(--ura-safety-error-fg);
+}
+
+/* "Move to": stays lit while its submenu is open. */
+.ura-thread-menu-item.ura-thread-menu-sub[data-open="true"] {
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-thread-menu-item.is-danger:hover {

@@ -47,6 +47,7 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
       data-sb-index={String(props.index)}
       data-sb-entry=""
     >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: right-click is a pointer shortcut to the header's ••• menu button, which keyboard users reach directly */}
       <div
         class="ura-sidebar-group-header ura-sidebar-project-header"
         data-sb-head
@@ -54,6 +55,11 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
         data-sb-id={props.groupId}
         data-sb-label={props.name}
         data-menu-open={props.menuOpen ? 'true' : undefined}
+        onContextMenu={(ev) => {
+          if (props.renaming) return;
+          ev.preventDefault();
+          if (!props.menuOpen) props.onToggleMenu();
+        }}
       >
         <button
           type="button"
