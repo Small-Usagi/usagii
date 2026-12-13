@@ -64,11 +64,13 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
           onClick={() => props.onToggleOpen()}
           class="ura-sidebar-group-toggle ura-icon-pressable"
         >
-          <ChevronRight
-            class="ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
-            data-open={props.open ? 'true' : undefined}
-            aria-hidden="true"
-          />
+          <span class="ura-sidebar-swap" aria-hidden="true">
+            <Folders class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+            <ChevronRight
+              class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
+              data-open={props.open ? 'true' : undefined}
+            />
+          </span>
         </button>
         <Show
           when={props.renaming}
@@ -80,13 +82,11 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
               tabindex={-1}
               class="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-heading text-fg-primary cursor-pointer"
             >
-              <Folders class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
               <span class="truncate">{props.name}</span>
             </button>
           }
         >
           <span class="flex-1 min-w-0 inline-flex items-center gap-1.5">
-            <Folders class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
             <input
               type="text"
               value={props.renameDraft}
@@ -112,9 +112,6 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
           </span>
         </Show>
         <div class="ura-sidebar-group-trail">
-          <span class="ura-sidebar-group-count ura-sidebar-project-count">
-            {String(props.projectCount)}
-          </span>
           <div class="ura-sidebar-project-actions">
             <button
               ref={menuAnchorEl}

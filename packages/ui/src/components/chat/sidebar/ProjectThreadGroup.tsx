@@ -83,11 +83,13 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
             onClick={() => props.onToggleOpen()}
             class="ura-sidebar-group-toggle ura-icon-pressable"
           >
-            <ChevronRight
-              class="ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
-              data-open={props.open ? 'true' : undefined}
-              aria-hidden="true"
-            />
+            <span class="ura-sidebar-swap" aria-hidden="true">
+              <Folder class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+              <ChevronRight
+                class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
+                data-open={props.open ? 'true' : undefined}
+              />
+            </span>
           </button>
         </Show>
         <button
@@ -95,13 +97,12 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           onClick={() => props.onSelectProject()}
           class="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
         >
-          <Folder class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
+          <Show when={!props.showActive}>
+            <Folder class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
+          </Show>
           <span class="truncate">{props.projectName}</span>
         </button>
         <div class="ura-sidebar-group-trail">
-          <span class="ura-sidebar-group-count ura-sidebar-project-count">
-            {String(props.threads.length)}
-          </span>
           <div class="ura-sidebar-project-actions">
             <Show when={props.canCreateThread}>
               <button

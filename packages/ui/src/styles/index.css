@@ -5193,21 +5193,46 @@ aside[data-dragging] * {
   align-items: center;
   justify-content: flex-end;
   flex-shrink: 0;
-  min-inline-size: 48px;
 }
 
-.ura-sidebar-group-count {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
+/* A header's folder (or pin, archive) icon, which turns into the open/close arrow while the
+   header is hovered or focused, so the arrow only shows when it can be used. */
+.ura-sidebar-swap {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 14px;
+  block-size: 14px;
+  flex-shrink: 0;
   color: var(--ura-fg-muted);
-  padding-inline-end: 2px;
+}
+
+.ura-sidebar-swap > * {
+  grid-area: 1 / 1;
   transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-sidebar-project-count {
-  position: absolute;
-  inset-inline-end: 4px;
-  pointer-events: none;
+.ura-sidebar-swap > .ura-sidebar-swap-hover {
+  opacity: 0;
+}
+
+:is(
+    .ura-sidebar-group-header:hover,
+    .ura-sidebar-group-header:focus-visible,
+    .ura-sidebar-group-header:has(:focus-visible)
+  )
+  .ura-sidebar-swap
+  > .ura-sidebar-swap-rest {
+  opacity: 0;
+}
+
+:is(
+    .ura-sidebar-group-header:hover,
+    .ura-sidebar-group-header:focus-visible,
+    .ura-sidebar-group-header:has(:focus-visible)
+  )
+  .ura-sidebar-swap
+  > .ura-sidebar-swap-hover {
+  opacity: 1;
 }
 
 .ura-sidebar-project-actions {
@@ -5216,11 +5241,6 @@ aside[data-dragging] * {
   gap: 2px;
   opacity: 0;
   transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-sidebar-project-header:hover .ura-sidebar-project-count,
-.ura-sidebar-project-header:focus-within .ura-sidebar-project-count {
-  opacity: 0;
 }
 
 .ura-sidebar-project-header:hover .ura-sidebar-project-actions,

@@ -22,6 +22,7 @@ import {
 import { Collapse, createFlipList } from '../../primitives/motion';
 import { GlassPopover } from '../../primitives/overlay';
 import { Checkbox } from '../primitives';
+import { FloatingScrollbar } from '../primitives/FloatingScrollbar';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
@@ -658,158 +659,157 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         </Button>
       </div>
 
-      <div ref={listEl} class="flex-1 min-h-0 overflow-y-auto scrollbar-ura flex flex-col gap-1">
-        <Show
-          when={props.session.searchQuery().trim().length > 0}
-          fallback={
-            <div class="flex flex-col gap-1">
-              <Show when={showPinned() && pinnedThreads().length > 0}>
-                <div class="ura-sidebar-group">
-                  <button
-                    type="button"
-                    aria-expanded={pinnedOpen() ? 'true' : 'false'}
-                    aria-controls={pinnedId}
-                    onClick={() => setPinnedOpen((prev) => !prev)}
-                    class="ura-sidebar-group-header"
-                  >
-                    <span class="inline-flex items-center gap-1.5 min-w-0">
-                      <ChevronRight
-                        class="ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
-                        data-open={pinnedOpen() ? 'true' : undefined}
-                        aria-hidden="true"
-                      />
-                      <Pin
-                        class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span class="truncate">{t('chat.threads.section.pinned')}</span>
-                    </span>
-                    <span class="ura-sidebar-group-count">{String(pinnedThreads().length)}</span>
-                  </button>
-                  <Collapse id={pinnedId} open={pinnedOpen()}>
-                    <div class="ura-sidebar-group-body">
-                      <ul class="ura-thread-list">
-                        <For each={pinnedThreads()}>{renderThreadRow}</For>
-                      </ul>
-                    </div>
-                  </Collapse>
-                </div>
-              </Show>
-
-              <div
-                class="ura-sidebar-tree"
-                ref={topFlipRef}
-                data-sb-root
-                data-sb-count={String(topLevelKeys().length)}
-              >
-                <For each={topLevelKeys()}>
-                  {(key, index) =>
-                    key.startsWith('group:')
-                      ? renderGroup(key.slice('group:'.length), index)
-                      : renderProject(key.slice('project:'.length), null, index)
-                  }
-                </For>
-              </div>
-
-              <Show when={showActive()}>
-                <div class="ura-sidebar-group" data-sb-loose>
-                  <button
-                    type="button"
-                    aria-expanded={groupOpen() ? 'true' : 'false'}
-                    aria-controls={groupId}
-                    onClick={() => setGroupOpen((prev) => !prev)}
-                    class="ura-sidebar-group-header"
-                  >
-                    <span class="inline-flex items-center gap-1.5 min-w-0">
-                      <ChevronRight
-                        class="ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
-                        data-open={groupOpen() ? 'true' : undefined}
-                        aria-hidden="true"
-                      />
-                      <Folder
-                        class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span class="truncate">{t('chat.threads.projectGroup')}</span>
-                    </span>
-                    <span class="ura-sidebar-group-count">{String(workspaceThreads().length)}</span>
-                  </button>
-
-                  <Collapse id={groupId} open={groupOpen()}>
-                    <div class="ura-sidebar-group-body">
-                      <Show
-                        when={workspaceThreads().length > 0}
-                        fallback={
-                          <p class="m-0 px-2 py-1.5 text-caption text-fg-muted">
-                            {t('chat.threads.empty')}
-                          </p>
-                        }
-                      >
-                        <ul class="ura-thread-list" ref={looseFlipRef}>
-                          <For each={workspaceThreads()}>{renderThreadRow}</For>
-                        </ul>
-                      </Show>
-                    </div>
-                  </Collapse>
-                </div>
-              </Show>
-
-              <Show when={showArchived()}>
-                <div class="ura-sidebar-group">
-                  <button
-                    type="button"
-                    aria-expanded={archivedOpen() ? 'true' : 'false'}
-                    onClick={() => setArchivedOpen((prev) => !prev)}
-                    class="ura-sidebar-group-header"
-                  >
-                    <span class="inline-flex items-center gap-1.5 min-w-0">
-                      <ChevronRight
-                        class="ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
-                        data-open={archivedOpen() ? 'true' : undefined}
-                        aria-hidden="true"
-                      />
-                      <Archive
-                        class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span class="truncate">{t('chat.threads.section.archived')}</span>
-                    </span>
-                    <span class="ura-sidebar-group-count">{String(archivedThreads().length)}</span>
-                  </button>
-                  <Show when={archivedOpen()}>
-                    <div class="ura-sidebar-group-body">
-                      <ul class="ura-thread-list">
-                        <For each={archivedThreads()}>{renderThreadRow}</For>
-                      </ul>
-                    </div>
-                  </Show>
-                </div>
-              </Show>
-            </div>
-          }
+      <div class="ura-scrollbar-frame ura-sidebar-scroll flex-1 min-h-0 flex flex-col">
+        <div
+          ref={listEl}
+          class="ura-scrollbar-viewport flex-1 min-h-0 overflow-y-auto flex flex-col gap-1"
         >
           <Show
-            when={props.session.searchHits().length > 0}
-            fallback={<p class="m-0 text-caption text-fg-muted">{t('chat.threads.searchEmpty')}</p>}
-          >
-            <For each={props.session.searchHits()}>
-              {(hit: SearchHitItem) => (
-                <button
-                  type="button"
-                  onClick={() => {
-                    void props.session.jumpToSearchHit(hit);
-                  }}
-                  class="text-left p-2 rounded-panel border border-solid border-border-subtle bg-bg-elevated hover:bg-element-fill-hover flex flex-col gap-1 cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
+            when={props.session.searchQuery().trim().length > 0}
+            fallback={
+              <div class="flex flex-col gap-1">
+                <Show when={showPinned() && pinnedThreads().length > 0}>
+                  <div class="ura-sidebar-group">
+                    <button
+                      type="button"
+                      aria-expanded={pinnedOpen() ? 'true' : 'false'}
+                      aria-controls={pinnedId}
+                      onClick={() => setPinnedOpen((prev) => !prev)}
+                      class="ura-sidebar-group-header"
+                    >
+                      <span class="inline-flex items-center gap-1.5 min-w-0">
+                        <span class="ura-sidebar-swap" aria-hidden="true">
+                          <Pin class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+                          <ChevronRight
+                            class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
+                            data-open={pinnedOpen() ? 'true' : undefined}
+                          />
+                        </span>
+                        <span class="truncate">{t('chat.threads.section.pinned')}</span>
+                      </span>
+                    </button>
+                    <Collapse id={pinnedId} open={pinnedOpen()}>
+                      <div class="ura-sidebar-group-body">
+                        <ul class="ura-thread-list">
+                          <For each={pinnedThreads()}>{renderThreadRow}</For>
+                        </ul>
+                      </div>
+                    </Collapse>
+                  </div>
+                </Show>
+
+                <div
+                  class="ura-sidebar-tree"
+                  ref={topFlipRef}
+                  data-sb-root
+                  data-sb-count={String(topLevelKeys().length)}
                 >
-                  <span class="text-body font-heading text-fg-primary truncate">
-                    {titleOverrides()[hit.threadId] || hit.title}
-                  </span>
-                  <span class="text-caption text-fg-secondary break-words">{hit.excerpt}</span>
-                </button>
-              )}
-            </For>
+                  <For each={topLevelKeys()}>
+                    {(key, index) =>
+                      key.startsWith('group:')
+                        ? renderGroup(key.slice('group:'.length), index)
+                        : renderProject(key.slice('project:'.length), null, index)
+                    }
+                  </For>
+                </div>
+
+                <Show when={showActive()}>
+                  <div class="ura-sidebar-group" data-sb-loose>
+                    <button
+                      type="button"
+                      aria-expanded={groupOpen() ? 'true' : 'false'}
+                      aria-controls={groupId}
+                      onClick={() => setGroupOpen((prev) => !prev)}
+                      class="ura-sidebar-group-header"
+                    >
+                      <span class="inline-flex items-center gap-1.5 min-w-0">
+                        <span class="ura-sidebar-swap" aria-hidden="true">
+                          <Folder class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+                          <ChevronRight
+                            class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
+                            data-open={groupOpen() ? 'true' : undefined}
+                          />
+                        </span>
+                        <span class="truncate">{t('chat.threads.projectGroup')}</span>
+                      </span>
+                    </button>
+
+                    <Collapse id={groupId} open={groupOpen()}>
+                      <div class="ura-sidebar-group-body">
+                        <Show
+                          when={workspaceThreads().length > 0}
+                          fallback={
+                            <p class="m-0 px-2 py-1.5 text-caption text-fg-muted">
+                              {t('chat.threads.empty')}
+                            </p>
+                          }
+                        >
+                          <ul class="ura-thread-list" ref={looseFlipRef}>
+                            <For each={workspaceThreads()}>{renderThreadRow}</For>
+                          </ul>
+                        </Show>
+                      </div>
+                    </Collapse>
+                  </div>
+                </Show>
+
+                <Show when={showArchived()}>
+                  <div class="ura-sidebar-group">
+                    <button
+                      type="button"
+                      aria-expanded={archivedOpen() ? 'true' : 'false'}
+                      onClick={() => setArchivedOpen((prev) => !prev)}
+                      class="ura-sidebar-group-header"
+                    >
+                      <span class="inline-flex items-center gap-1.5 min-w-0">
+                        <span class="ura-sidebar-swap" aria-hidden="true">
+                          <Archive class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+                          <ChevronRight
+                            class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
+                            data-open={archivedOpen() ? 'true' : undefined}
+                          />
+                        </span>
+                        <span class="truncate">{t('chat.threads.section.archived')}</span>
+                      </span>
+                    </button>
+                    <Show when={archivedOpen()}>
+                      <div class="ura-sidebar-group-body">
+                        <ul class="ura-thread-list">
+                          <For each={archivedThreads()}>{renderThreadRow}</For>
+                        </ul>
+                      </div>
+                    </Show>
+                  </div>
+                </Show>
+              </div>
+            }
+          >
+            <Show
+              when={props.session.searchHits().length > 0}
+              fallback={
+                <p class="m-0 text-caption text-fg-muted">{t('chat.threads.searchEmpty')}</p>
+              }
+            >
+              <For each={props.session.searchHits()}>
+                {(hit: SearchHitItem) => (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void props.session.jumpToSearchHit(hit);
+                    }}
+                    class="text-left p-2 rounded-panel border border-solid border-border-subtle bg-bg-elevated hover:bg-element-fill-hover flex flex-col gap-1 cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
+                  >
+                    <span class="text-body font-heading text-fg-primary truncate">
+                      {titleOverrides()[hit.threadId] || hit.title}
+                    </span>
+                    <span class="text-caption text-fg-secondary break-words">{hit.excerpt}</span>
+                  </button>
+                )}
+              </For>
+            </Show>
           </Show>
-        </Show>
+        </div>
+        <FloatingScrollbar viewport={() => listEl} />
       </div>
 
       <SidebarEnvSwitcher envKind={props.envKind} onToggleEnv={props.onToggleEnv} />
