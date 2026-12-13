@@ -351,13 +351,15 @@ test('the harness indicator follows the selected tab and springs on the snappy c
 
 test('provider names stay pinned to the top of the list while it scrolls', () => {
   const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
-  const rule = css.slice(css.indexOf('.ura-cmp-group-head {'));
-  const body = rule.slice(0, rule.indexOf('}'));
-  expect(body).toContain('position: sticky');
-  expect(body).toContain('z-index: 2');
-  // No band behind an unpinned name; only the pinned one gets a backing.
-  expect(body).toContain('background-color: transparent');
-  expect(css).toContain('.ura-cmp-group-head[data-stuck="true"]');
+  const head = css.slice(css.indexOf('.ura-cmp-group-head {'));
+  expect(head.slice(0, head.indexOf('}'))).toContain('background-color: transparent');
+  // The pinned copy floats over a fade in the list, with no painted backing of its own.
+  const pin = css.slice(css.indexOf('.ura-cmp-pin {'));
+  const pinBody = pin.slice(0, pin.indexOf('}'));
+  expect(pinBody).toContain('position: absolute');
+  expect(pinBody).not.toContain('background');
+  expect(css).toContain('.ura-cmp-list[data-pinned="true"]');
+  expect(css).toContain('mask-image');
 });
 
 test('the harness arrows step one whole tab at a time and keep their place at the ends', () => {

@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { InlineAlert } from '../../../primitives/controls';
 import { Plus, Search, X } from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
@@ -54,14 +54,46 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   let filter!: HTMLInputElement;
   let list!: HTMLDivElement;
 
-  /** Mark the provider name that is pinned at the top, so only it gets a backing. */
-  function markStuck() {
-    const top = list.getBoundingClientRect().top;
-    for (const head of list.querySelectorAll<HTMLElement>('.ura-cmp-group-head')) {
-      const stuck = list.scrollTop > 0 && head.getBoundingClientRect().top <= top + 0.5;
-      if (stuck) head.setAttribute('data-stuck', 'true');
-      else head.removeAttribute('data-stuck');
+  let pin!: HTMLDivElement;
+  let pinned: HTMLElement | undefined;
+
+  /**
+   * Show the name of the provider scrolled past at the top of the list. It floats over a fade in
+   * the list itself, so the picker's own glass shows through instead of a painted band, and the
+   * next provider's name pushes it up as it arrives.
+   */
+  function syncPin() {
+    const heads = [...list.querySelectorAll<HTMLElement>('.ura-cmp-group-head')];
+    const box = list.getBoundingClientRect();
+    const padTop = parseFloat(getComputedStyle(list).paddingTop) || 0;
+    const top = (head: HTMLElement) => head.getBoundingClientRect().top - box.top + list.scrollTop;
+    let index = -1;
+    if (list.scrollTop > 0) {
+      for (let i = 0; i < heads.length; i += 1) {
+        if (top(heads[i] as HTMLElement) < list.scrollTop + padTop - 1) index = i;
+      }
     }
+    const head = heads[index];
+    if (!head) {
+      pinned = undefined;
+      pin.replaceChildren();
+      list.removeAttribute('data-pinned');
+      return;
+    }
+    if (head !== pinned) {
+      pinned = head;
+      const copy = head.cloneNode(true) as HTMLElement;
+      copy.removeAttribute('id');
+      copy.removeAttribute('aria-controls');
+      copy.tabIndex = -1;
+      pin.replaceChildren(copy);
+    }
+    const height = head.offsetHeight;
+    const next = heads[index + 1];
+    const push = next ? Math.min(0, top(next) - list.scrollTop - padTop - height) : 0;
+    pin.style.transform = push ? `translateY(${push}px)` : '';
+    list.style.setProperty('--ura-cmp-pin-h', `${height}px`);
+    list.setAttribute('data-pinned', 'true');
   }
   const activeIndex = () =>
     props.harnesses.findIndex((harness) => harness.id === props.activeHarnessId);
@@ -135,6 +167,11 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     props.anchor?.()?.focus();
   }
 
+  createEffect(
+    () => [groups(), collapsed()],
+    () => queueMicrotask(syncPin),
+  );
+
   return (
     <ComposerPopover
       open={props.open}
@@ -185,66 +222,74 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
           </Show>
         </div>
       </div>
-      <div ref={list} id={panelId} {...panelAria()} class="ura-cmp-list" onScroll={markStuck}>
-        <Show
-          when={groups().size > 0 && !activeUnavailable()}
-          fallback={
-            <Show
-              when={noAvailableHarnesses()}
-              fallback={
-                <div class="ura-cmp-empty" role="status">
-                  {activeUnavailable() ?? t('chat.composer.model.empty')}
-                </div>
-              }
-            >
-              <div class="ura-cmp-empty text-left">
-                <InlineAlert
-                  tone="warning"
-                  message={t('chat.composer.noHarnesses')}
-                  action={
-                    props.onOpenHarnesses ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          props.onClose();
-                          props.onOpenHarnesses?.();
-                        }}
-                      >
-                        {t('providers.binding.openHarnesses')}
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              </div>
-            </Show>
-          }
-        >
-          <For each={[...groups().keys()]}>
-            {(key) => (
-              <ModelPickerGroup
-                label={
-                  key === FAVORITES
-                    ? t('chat.composer.model.favorites')
-                    : (groups().get(key)?.[0]?.provider ?? '')
+      <div class="ura-cmp-list-wrap">
+        {/* Visual copy only: a click goes to the real provider name, which screen readers reach. */}
+        <div ref={pin} class="ura-cmp-pin" aria-hidden="true" onClick={() => pinned?.click()} />
+        <div ref={list} id={panelId} {...panelAria()} class="ura-cmp-list" onScroll={syncPin}>
+          <Show
+            when={groups().size > 0 && !activeUnavailable()}
+            fallback={
+              <Show
+                when={noAvailableHarnesses()}
+                fallback={
+                  <div class="ura-cmp-empty" role="status">
+                    {activeUnavailable() ?? t('chat.composer.model.empty')}
+                  </div>
                 }
-                favorite={key === FAVORITES}
-                models={groups().get(key) ?? []}
-                collapsed={collapsed().has(key)}
-                onCollapse={() => toggle(key)}
-                selectedModelId={props.selectedModelId}
-                selectedProviderId={props.selectedProviderId}
-                onSelect={select}
-                onFavorite={(model) => {
-                  if (model.providerId)
-                    props.onToggleFavorite(props.activeHarnessId, model.modelId, model.providerId);
-                  else props.onToggleFavorite(props.activeHarnessId, model.modelId);
-                }}
-                onRowKey={moveRow}
-              />
-            )}
-          </For>
-        </Show>
+              >
+                <div class="ura-cmp-empty text-left">
+                  <InlineAlert
+                    tone="warning"
+                    message={t('chat.composer.noHarnesses')}
+                    action={
+                      props.onOpenHarnesses ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            props.onClose();
+                            props.onOpenHarnesses?.();
+                          }}
+                        >
+                          {t('providers.binding.openHarnesses')}
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </div>
+              </Show>
+            }
+          >
+            <For each={[...groups().keys()]}>
+              {(key) => (
+                <ModelPickerGroup
+                  label={
+                    key === FAVORITES
+                      ? t('chat.composer.model.favorites')
+                      : (groups().get(key)?.[0]?.provider ?? '')
+                  }
+                  favorite={key === FAVORITES}
+                  models={groups().get(key) ?? []}
+                  collapsed={collapsed().has(key)}
+                  onCollapse={() => toggle(key)}
+                  selectedModelId={props.selectedModelId}
+                  selectedProviderId={props.selectedProviderId}
+                  onSelect={select}
+                  onFavorite={(model) => {
+                    if (model.providerId)
+                      props.onToggleFavorite(
+                        props.activeHarnessId,
+                        model.modelId,
+                        model.providerId,
+                      );
+                    else props.onToggleFavorite(props.activeHarnessId, model.modelId);
+                  }}
+                  onRowKey={moveRow}
+                />
+              )}
+            </For>
+          </Show>
+        </div>
       </div>
       <div class="ura-cmp-footer">
         <button

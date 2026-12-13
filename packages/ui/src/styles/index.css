@@ -3188,6 +3188,36 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   color: var(--ura-fg-primary);
 }
 
+/* Holds the list and the floating copy of the provider name scrolled past. */
+.ura-cmp-list-wrap {
+  position: relative;
+}
+
+/* The pinned provider name: no backing of its own, so the picker's glass shows through. */
+.ura-cmp-pin {
+  position: absolute;
+  top: var(--ura-space-1);
+  right: 0;
+  left: 0;
+  z-index: 2;
+}
+
+.ura-cmp-pin:empty {
+  display: none;
+}
+
+/* Rows fade out as they reach the top, leaving clear glass behind the pinned name. */
+.ura-cmp-list[data-pinned="true"] {
+  --ura-cmp-pin-fade: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--ura-cmp-pin-h, 24px) * 0.7),
+    #000 calc(var(--ura-cmp-pin-h, 24px) + var(--ura-space-4))
+  );
+  mask-image: var(--ura-cmp-pin-fade);
+  -webkit-mask-image: var(--ura-cmp-pin-fade);
+}
+
 .ura-cmp-list {
   max-height: var(--ura-cmp-list-max-h);
   overflow-y: auto;
@@ -3199,10 +3229,6 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 }
 
 .ura-cmp-group-head {
-  position: sticky;
-  /* Pin to the very top of the list, over its top padding. */
-  top: calc(var(--ura-space-1) * -1);
-  z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--ura-space-1);
@@ -3217,13 +3243,6 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-}
-
-/* Only a pinned provider name gets a backing, so rows scrolling under it don't show through. */
-.ura-cmp-group-head[data-stuck="true"] {
-  border-radius: 0;
-  background-color: var(--ura-bg-elevated);
-  box-shadow: 0 var(--ura-cmp-hairline) 0 var(--ura-cmp-hairline-color);
 }
 
 .ura-cmp-group-head:hover {
