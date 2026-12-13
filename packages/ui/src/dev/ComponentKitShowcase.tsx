@@ -19,6 +19,7 @@ import { auditDocs } from './kit/docs/audit';
 import { buttonDocs } from './kit/docs/buttons';
 import { chatDocs } from './kit/docs/chat';
 import { displayDocs } from './kit/docs/display';
+import { explorerDocs } from './kit/docs/explorer';
 import { formDocs } from './kit/docs/forms';
 import { foundationDocs } from './kit/docs/foundations';
 import { genuiDocs } from './kit/docs/genui';
@@ -34,6 +35,7 @@ type ShowcaseMode = 'light' | 'dark' | 'hc';
 const ALL_DOCS: readonly ComponentDocEntry[] = [
   ...foundationDocs,
   ...layoutDocs,
+  ...explorerDocs,
   ...buttonDocs,
   ...formDocs,
   ...overlayDocs,
