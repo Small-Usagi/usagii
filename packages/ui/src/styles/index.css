@@ -2976,9 +2976,11 @@ body,
   margin-bottom: var(--ura-space-1);
 }
 
-/* Harness tabs: a segmented track, shown only when there are two or more harnesses. */
+/* Harness tabs: a segmented track that hugs its tabs, up to the picker's width. */
 .ura-cmp-strip-wrap {
   position: relative;
+  align-self: flex-start;
+  max-width: 100%;
   overflow: hidden;
   padding: var(--ura-cmp-strip-pad);
   border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
@@ -3001,7 +3003,7 @@ body,
 .ura-cmp-slot {
   position: relative;
   display: flex;
-  flex: 1 0 var(--ura-cmp-tab-width);
+  flex: 0 0 var(--ura-cmp-tab-width);
   align-items: center;
   justify-content: center;
   height: var(--ura-cmp-tab-height);

@@ -72,7 +72,7 @@ test('renders in the popover portal layer, outside a clipping (overflow: hidden)
   expect(surface?.hasAttribute('data-anchor')).toBe(false);
 });
 
-test('a single harness shows no tab strip and names the model list after the harness', () => {
+test('a single harness still shows its tab, with no empty placeholder slots', () => {
   const ui = render(() => (
     <ModelPicker
       harnesses={[{ id: 'fake', name: 'Fake', icon: <span /> }]}
@@ -87,11 +87,11 @@ test('a single harness shows no tab strip and names the model list after the har
       anchor={() => undefined}
     />
   ));
-  expect(ui.queryByRole('tablist')).toBeNull();
-  expect(ui.container.querySelector('.ura-cmp-slot')).toBeNull();
-  const panel = ui.getByRole('group', { name: 'Fake' });
-  expect(panel.hasAttribute('aria-labelledby')).toBe(false);
-  expect(ui.getByRole('searchbox')).toBeTruthy();
+  expect(ui.getByRole('tablist')).toBeTruthy();
+  expect(ui.container.querySelectorAll('.ura-cmp-slot')).toHaveLength(1);
+  const tab = ui.getByRole('tab', { name: 'Fake' });
+  expect(tab.getAttribute('aria-selected')).toBe('true');
+  expect(ui.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(tab.id);
   expect(ui.getByRole('option', { name: 'Fake v1' })).toBeTruthy();
 });
 

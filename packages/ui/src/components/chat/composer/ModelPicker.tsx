@@ -52,8 +52,8 @@ function OpenModelPicker(props: ModelPickerProps): JSX.Element {
   let list!: HTMLDivElement;
   const activeIndex = () =>
     props.harnesses.findIndex((harness) => harness.id === props.activeHarnessId);
-  const showStrip = () => props.harnesses.length > 1;
-  /** A tab panel under the harness tabs; with one harness, a group named after it. */
+  const showStrip = () => props.harnesses.length > 0;
+  /** A tab panel under the harness tabs; with no harness at all, a plain group. */
   const panelAria = () =>
     showStrip()
       ? {
@@ -136,7 +136,6 @@ function OpenModelPicker(props: ModelPickerProps): JSX.Element {
       focusFirst={() => filter.focus()}
     >
       <div class="ura-cmp-header">
-        {/* One harness leaves nothing to switch to, so the tab strip only shows for two or more. */}
         <Show when={showStrip()}>
           <ModelHarnessStrip
             harnesses={props.harnesses}
