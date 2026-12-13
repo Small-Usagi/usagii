@@ -89,9 +89,9 @@ export function GenUiChoiceCards(props: GenUiChoiceCardsProps): JSX.Element {
 
   createEffect(
     () => ({ value: props.value, ids: props.items.map((item) => item.id).join('|') }),
-    ({ ids }) => {
-      // Forget cards whose items left the list.
-      const live = new Set(ids.split('|'));
+    () => {
+      // Forget cards whose items left the list. Read whole ids, since an id may itself contain "|".
+      const live = new Set(props.items.map((item) => item.id));
       for (const id of cardRefs.keys()) if (!live.has(id)) cardRefs.delete(id);
       const shouldAnimate = hasInitialized;
       hasInitialized = true;

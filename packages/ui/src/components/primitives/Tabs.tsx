@@ -1,7 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, For, Show } from 'solid-js';
 import type { SupportedLocale } from '../../i18n/types';
-import { createFlipList, isInstantMotion, motionAnimate } from '../../primitives/motion';
+import {
+  createFlipList,
+  isInstantMotion,
+  motionAnimate,
+  stopMotion,
+} from '../../primitives/motion';
 import { createPrimitiveId, PrimitiveErrorNote, PrimitiveStatusNote } from './shared';
 
 /**
@@ -145,6 +150,8 @@ export function Tabs<T extends string = string>(props: TabsProps<T>): JSX.Elemen
     lineEl.style.visibility = 'visible';
 
     if (!animate || Math.abs(currentX - left) < 0.5 || isInstantMotion()) {
+      // A running selection animation would otherwise restore its old end position when it settles.
+      stopMotion(lineEl);
       lineEl.style.transform = `translateX(${left}px)`;
       return;
     }

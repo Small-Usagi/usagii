@@ -30,6 +30,14 @@ export interface NumberStepperProps {
   readonly onChange: (value: number) => void;
 }
 
+/** Decimal places of a number, counting exponent notation (`1.5e-7` has 8). */
+function decimalPlaces(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 0;
+  const [mantissa = '', exponent = '0'] = value.toExponential().split('e');
+  const fraction = mantissa.split('.')[1]?.length ?? 0;
+  return Math.max(0, Math.min(20, fraction - Number(exponent)));
+}
+
 /**
  * @primitive NumberStepper
  * @invariants
@@ -48,12 +56,12 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
   let prevValue = props.value;
 
   const step = (): number => (props.step !== undefined && props.step > 0 ? props.step : 1);
-  /** Decimal places of the step, so fractional steps (`0.1`) round cleanly instead of to integers. */
-  const decimals = (): number => {
-    const text = String(step());
-    const dot = text.indexOf('.');
-    return dot < 0 ? 0 : Math.min(10, text.length - dot - 1);
-  };
+  /**
+   * Decimal places to keep: the most of the step, `min` and the default, so `0.1` and `1e-7` steps
+   * round cleanly and a 0.25 start with a 0.5 step stays on 0.25, 0.75, …
+   */
+  const decimals = (): number =>
+    Math.max(decimalPlaces(step()), decimalPlaces(props.min), decimalPlaces(props.defaultValue));
   const roundToStep = (next: number): number => Number(next.toFixed(decimals()));
   const isBlocked = (): boolean => Boolean(props.disabled || props.loading);
   const canDecrement = (): boolean => !isBlocked() && props.value > props.min;

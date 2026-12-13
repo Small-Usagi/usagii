@@ -5,16 +5,28 @@ import { ComposerContextRing } from '../../../components/chat/composer/ComposerC
 import { ComposerSendButton } from '../../../components/chat/composer/ComposerSendButton';
 import type { GenUiQuotedReference } from '../../../features/genui/GenUiQuotePopover';
 import { createChatSession } from '../../../lib/chat-session';
+import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
 import { RangeSlider, SegmentedControl } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
-/** The kit has no engine: every request fails, so the composer shows its offline, idle state. */
+/**
+ * The kit has no engine: every request fails, so the composer shows its offline, idle state. Each preview
+ * keeps its composer settings in memory, starting empty, so it never reads or writes the app's saved ones.
+ */
 function kitChatSession() {
+  let saved: string | null = null;
+  const composerStorage: ComposerStoragePort = {
+    load: () => saved,
+    save: (preferences) => {
+      saved = JSON.stringify(preferences);
+    },
+  };
   return createChatSession(
     createEngineIpc(async () => {
       throw new Error('The component kit has no engine.');
     }),
+    { composerStorage },
   );
 }
 

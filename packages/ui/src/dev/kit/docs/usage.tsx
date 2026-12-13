@@ -229,10 +229,14 @@ function labEntry(state: LabState): ProviderUsageMeterEntry {
   };
 }
 
-/** A quota plan is out when any of its windows is empty, the short 5-hour one included, as `UsageMeter` reads it. */
+/**
+ * A quota plan is out by the same rule `UsageMeter` uses: the monthly window decides when there is one,
+ * otherwise the short 5-hour window and then the weekly one.
+ */
 function quotaExhausted(state: LabState): boolean {
+  if (state.monthly != null) return state.monthly <= 0;
   if (state.short != null && state.short <= 0) return true;
-  return (state.monthly ?? state.weekly) <= 0;
+  return state.weekly <= 0;
 }
 
 function statusLabel(state: LabState): string {
