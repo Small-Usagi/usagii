@@ -47,15 +47,8 @@ test('quoted references render as chips inside the shell, with the context ring 
 
 test('a chip shows its comment on focus, closes on blur, and removing it closes the popover', async () => {
   const removed: string[] = [];
-  let cleared = 0;
   const view = render(() => (
-    <GenUiReferenceChips
-      references={REFS}
-      onRemove={(id) => removed.push(id)}
-      onClearAll={() => {
-        cleared += 1;
-      }}
-    />
+    <GenUiReferenceChips references={REFS} onRemove={(id) => removed.push(id)} />
   ));
   const spend = view.getByRole('button', { name: 'Spend summary' });
   fireEvent.focus(spend);
@@ -71,7 +64,18 @@ test('a chip shows its comment on focus, closes on blur, and removing it closes 
   fireEvent.click(view.getByRole('button', { name: 'Remove reference Vendors' }));
   expect(removed).toEqual(['r2']);
   expect(vendors.getAttribute('aria-describedby')).toBeNull();
+  expect(view.queryByRole('button', { name: 'Clear' })).toBeNull();
+});
 
-  fireEvent.click(view.getByRole('button', { name: 'Clear' }));
-  expect(cleared).toBe(1);
+test('the mode trigger has no pill fill or border, and the permissions trigger is borderless', async () => {
+  // The Bun DOM does not compute cascaded styles, so read the composer-scoped rules directly.
+  const css = await Bun.file(new URL('../src/styles/index.css', import.meta.url)).text();
+  const rule = (selector: string): string | undefined =>
+    css.match(new RegExp(`${selector.replace(/[.[\]"=]/g, '\\$&')}[^{]*\\{([^}]+)\\}`))?.[1];
+  const mode = rule('.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted ');
+  expect(mode).toContain('background-color: transparent;');
+  expect(mode).toContain('border-color: transparent;');
+  const permissions = rule('.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted,');
+  expect(permissions).toContain('border-color: transparent;');
+  expect(css).not.toContain('.ura-chat-ref-chips-clear');
 });

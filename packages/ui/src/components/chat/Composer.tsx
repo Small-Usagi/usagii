@@ -88,10 +88,9 @@ export interface ComposerProps {
   readonly checkpointTurnIds?: ReadonlySet<string>;
   /** `/` command registry (default: the shared `slashCommandRegistry` singleton). */
   readonly slashCommands?: SlashCommandRegistry;
-  /** Quoted GenUI block references docked above the composer input. */
+  /** Quoted GenUI block references, shown as inline chips at the top of the draft. */
   readonly quotedReferences?: readonly GenUiQuotedReference[];
   readonly onRemoveQuotedReference?: (id: string) => void;
-  readonly onClearQuotedReferences?: () => void;
   /** Called with the exact reference IDs serialized into a send once that send is accepted. */
   readonly onConsumeQuotedReferences?: (ids: readonly string[]) => void;
 }
@@ -992,7 +991,6 @@ export function Composer(props: ComposerProps): JSX.Element {
         <GenUiReferenceChips
           references={props.quotedReferences ?? []}
           onRemove={(id) => props.onRemoveQuotedReference?.(id)}
-          onClearAll={() => props.onClearQuotedReferences?.()}
         />
         <ComposerDraftParts
           draft={draft()}

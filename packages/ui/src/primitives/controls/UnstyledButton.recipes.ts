@@ -24,8 +24,7 @@ export type UnstyledButtonVariant =
   | 'wizard-dot'
   | 'masked-field-trigger'
   | 'ref-chip-label'
-  | 'ref-chip-remove'
-  | 'ref-chips-clear';
+  | 'ref-chip-remove';
 
 const FOCUS_RING =
   'focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
@@ -56,5 +55,4 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   'masked-field-trigger': 'ura-masked-field-trigger',
   'ref-chip-label': 'ura-chat-ref-chip-label',
   'ref-chip-remove': 'ura-chat-ref-chip-remove',
-  'ref-chips-clear': 'ura-chat-ref-chips-clear',
 };

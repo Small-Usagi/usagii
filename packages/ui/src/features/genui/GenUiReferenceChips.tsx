@@ -11,7 +11,6 @@ import type { GenUiQuotedReference } from './GenUiQuotePopover';
 export interface GenUiReferenceChipsProps {
   readonly references: readonly GenUiQuotedReference[];
   readonly onRemove: (id: string) => void;
-  readonly onClearAll: () => void;
 }
 
 interface HoverTarget {
@@ -31,7 +30,7 @@ const CLOSE_DELAY_MS = 110;
  *   The surface holds no controls; the remove button lives on the chip.
  * - Hover intent bridges the chip-to-surface gap with a short close timer that every open cancels.
  * - The popover stores the reference id (never the object) and re-reads it from `props.references`,
- *   so removing the hovered chip closes it.
+ *   so removing the hovered chip closes it. There is no Clear all: each chip removes itself.
  * @consumers `<Composer />`
  */
 export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Element {
@@ -119,20 +118,6 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
             );
           }}
         </For>
-        <Show when={props.references.length > 1}>
-          <li class="ura-chat-ref-chips-clear-item">
-            <UnstyledButton
-              type="button"
-              variant="ref-chips-clear"
-              onClick={() => {
-                closeNow();
-                props.onClearAll();
-              }}
-            >
-              {t('chat.composer.refs.clear')}
-            </UnstyledButton>
-          </li>
-        </Show>
       </ul>
       <GlassPopover
         open={active() !== undefined}

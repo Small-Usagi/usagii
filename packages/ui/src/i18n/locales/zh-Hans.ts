@@ -492,7 +492,6 @@ export const ZH_HANS_CATALOG = {
   'chat.composer.removePart': '移除 {label}',
   'chat.composer.refs.label': '引用的块 ({count})',
   'chat.composer.refs.remove': '移除引用 {title}',
-  'chat.composer.refs.clear': '清除',
   'chat.composer.refs.noComment': '未添加评论',
   'chat.composer.pendingImagesBlocked': '发送前请等待图片解码完成或移除失败的图片。',
   'chat.composer.partDecoding': '解码中…',

@@ -148,7 +148,6 @@ export const chatDocs: readonly ComponentDocEntry[] = [
               session={kitChatSession()}
               quotedReferences={quotes()}
               onRemoveQuotedReference={(id) => setQuotes((prev) => prev.filter((q) => q.id !== id))}
-              onClearQuotedReferences={() => setQuotes([])}
             />
           );
         },

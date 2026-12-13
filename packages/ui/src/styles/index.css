@@ -2912,6 +2912,24 @@ body,
   border-color: color-mix(in srgb, var(--ura-cmp-emerald) 58%, transparent);
 }
 
+/* Composer: the mode trigger reads as tinted text with no pill fill or border; Permissions keeps its tint, borderless. */
+.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted:hover:not(:disabled),
+.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  border-color: transparent;
+}
+
+.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted,
+.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted:hover:not(:disabled),
+.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted[aria-expanded="true"] {
+  border-color: transparent;
+}
+
 .ura-cmp-option-icon {
   width: 15px;
   height: 15px;
@@ -18483,16 +18501,11 @@ span.ura-thinking-detail {
   outline: none;
 }
 
-.ura-chat-ref-chips-clear-item {
-  display: contents;
-}
-
 .ura-chat-ref-chip-label > svg {
   color: var(--ura-accent-fg);
 }
 
-.ura-chat-ref-chip-remove,
-.ura-chat-ref-chips-clear {
+.ura-chat-ref-chip-remove {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -18513,19 +18526,8 @@ span.ura-thinking-detail {
   color: var(--ura-fg-primary);
 }
 
-.ura-chat-ref-chips-clear {
-  padding: 0 var(--ura-space-1_5);
-  font-size: var(--ura-chat-meta-size);
-  border-radius: var(--ura-radius-row);
-}
-
-.ura-chat-ref-chips-clear:hover {
-  color: var(--ura-fg-primary);
-}
-
 .ura-chat-ref-chip:has(.ura-chat-ref-chip-label:focus-visible),
-.ura-chat-ref-chip-remove:focus-visible,
-.ura-chat-ref-chips-clear:focus-visible {
+.ura-chat-ref-chip-remove:focus-visible {
   outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
   outline-offset: var(--ura-focus-ring-offset);
 }

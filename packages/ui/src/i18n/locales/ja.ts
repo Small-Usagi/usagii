@@ -512,7 +512,6 @@ export const JA_CATALOG = {
   'chat.composer.removePart': '{label} を削除',
   'chat.composer.refs.label': '参照ブロック ({count})',
   'chat.composer.refs.remove': '参照 {title} を削除',
-  'chat.composer.refs.clear': 'クリア',
   'chat.composer.refs.noComment': 'コメントなし',
   'chat.composer.pendingImagesBlocked':
     '送信前に処理中の画像を待つか失敗した画像を削除してください。',

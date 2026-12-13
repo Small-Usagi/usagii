@@ -331,14 +331,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             onRemoveQuotedReference={(id) =>
               setQuotedGenUiRefs((prev) => prev.filter((item) => item.id !== id))
             }
-            onClearQuotedReferences={() => {
-              const activeThread = props.session.activeThreadId() ?? undefined;
-              setQuotedGenUiRefs((prev) =>
-                prev.filter(
-                  (item) => item.threadId !== undefined && item.threadId !== activeThread,
-                ),
-              );
-            }}
             onConsumeQuotedReferences={(ids) => {
               const consumed = new Set(ids);
               setQuotedGenUiRefs((prev) => prev.filter((item) => !consumed.has(item.id)));

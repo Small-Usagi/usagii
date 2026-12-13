@@ -71,7 +71,6 @@ describe('Slice 5: Quote-to-Composer flow', () => {
         <GenUiReferenceChips
           references={refs()}
           onRemove={(id) => setRefs((prev) => prev.filter((r) => r.id !== id))}
-          onClearAll={() => setRefs([])}
         />
       </PrimitiveI18nProvider>
     ));

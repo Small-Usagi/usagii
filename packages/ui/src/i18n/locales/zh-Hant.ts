@@ -492,7 +492,6 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.removePart': '移除 {label}',
   'chat.composer.refs.label': '引用的區塊 ({count})',
   'chat.composer.refs.remove': '移除引用 {title}',
-  'chat.composer.refs.clear': '清除',
   'chat.composer.refs.noComment': '未新增評論',
   'chat.composer.pendingImagesBlocked': '傳送前請等待圖片解碼或移除失敗的項目。',
   'chat.composer.partDecoding': '解碼中…',
