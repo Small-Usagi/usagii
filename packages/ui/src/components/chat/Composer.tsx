@@ -47,6 +47,7 @@ import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerDraftParts } from './composer/ComposerDraftParts';
+import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/ComposerPlanDock';
 import { ComposerSendButton } from './composer/ComposerSendButton';
 import type { IconPillMenuGroup } from './composer/IconPillMenu';
 import {
@@ -95,6 +96,11 @@ export interface ComposerProps {
   readonly onRemoveQuotedReference?: (id: string) => void;
   /** Called with the exact reference IDs serialized into a send once that send is accepted. */
   readonly onConsumeQuotedReferences?: (ids: readonly string[]) => void;
+  /**
+   * The plan docked on top of the composer. Unset, the composer shows the latest turn's plan while the turn
+   * runs or any step is left; pass it to drive the dock yourself (approval, decline, adjust).
+   */
+  readonly plan?: ComposerPlanDockProps;
 }
 
 /** Picker row for "let the harness use its own default"; sent as no modelId. */
@@ -906,6 +912,17 @@ export function Composer(props: ComposerProps): JSX.Element {
     fileInputRef?.click();
   };
 
+  /** The dock's input: the caller's, else the latest turn's plan while it runs or has steps left. */
+  const planDock = createMemo((): ComposerPlanDockProps | null => {
+    if (props.plan) return props.plan.entries.length > 0 ? props.plan : null;
+    const turn = props.session.activeThread()?.turns.at(-1);
+    const entries = turn?.plan ?? [];
+    if (entries.length === 0) return null;
+    const live = turn?.status === 'open';
+    if (!live && entries.every((entry) => entry.status === 'completed')) return null;
+    return { entries, live };
+  });
+
   return (
     <section data-composer="true" class="ura-chat-composer shrink-0">
       <Show
@@ -982,6 +999,15 @@ export function Composer(props: ComposerProps): JSX.Element {
             }
           />
         </div>
+      </Show>
+
+      {/* The plan: a docked tab on the shell's top edge, collapsed to the step in progress. */}
+      <Show when={planDock()}>
+        {(plan) => (
+          <div class="ura-chat-column ura-chat-composer-dock">
+            <ComposerPlanDock {...plan()} />
+          </div>
+        )}
       </Show>
 
       {/* Floating composer (design guide 4.3): textarea on top, icon-pill toolbar below. */}

@@ -2,15 +2,16 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For } from 'solid-js';
 import { Composer } from '../../../components/chat/Composer';
 import { ComposerContextRing } from '../../../components/chat/composer/ComposerContextRing';
+import { ComposerPlanDock } from '../../../components/chat/composer/ComposerPlanDock';
 import { ComposerSendButton } from '../../../components/chat/composer/ComposerSendButton';
 import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
 import { ModelEffortCapsule } from '../../../components/chat/composer/ModelEffortCapsule';
 import type { PickerModel } from '../../../components/chat/composer/ModelPickerGroup';
 import type { GenUiQuotedReference } from '../../../features/genui/GenUiQuotePopover';
-import { createChatSession } from '../../../lib/chat-session';
+import { createChatSession, type HydratedPlanEntry } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
-import { RangeSlider, SegmentedControl } from '../../../primitives';
+import { Button, RangeSlider, SegmentedControl } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
 /**
@@ -265,6 +266,82 @@ function ModelPickerDemo(): JSX.Element {
   );
 }
 
+/** The sample plan for the plan dock demo. */
+const KIT_PLAN_STEPS: readonly string[] = [
+  'Read how the composer lays out its shell',
+  'Dock the plan as a tab on the composer',
+  'Open it for approval, then close it again',
+  'Add the dock to the component kit',
+  'Run the checks and update the kit',
+];
+
+/**
+ * Plays a plan the way an agent would: Ask for approval opens the dock, a decision closes it, and Next step
+ * moves the plan on. Open the dock yourself first to see that it then stays open.
+ */
+function PlanDockDemo(props: { readonly withComposer?: boolean }): JSX.Element {
+  const [step, setStep] = createSignal(1);
+  const [awaiting, setAwaiting] = createSignal(false);
+  const [log, setLog] = createSignal('Nothing decided yet.');
+  const entries = createMemo<readonly HydratedPlanEntry[]>(() =>
+    KIT_PLAN_STEPS.map((content, index) => ({
+      content,
+      priority: 'medium',
+      status: index < step() ? 'completed' : index === step() ? 'in_progress' : 'pending',
+    })),
+  );
+  const decide = (what: string) => {
+    setAwaiting(false);
+    setLog(what);
+  };
+  const plan = () => ({
+    entries: entries(),
+    live: step() < KIT_PLAN_STEPS.length,
+    awaitingDecision: awaiting(),
+    onApprove: () => decide('Approved the plan.'),
+    onDecline: () => decide('Declined the plan.'),
+    onAdjust: (note: string) => decide(`Asked for a change: ${note}`),
+  });
+  return (
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={awaiting()}
+          onClick={() => setAwaiting(true)}
+        >
+          Ask for approval
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={step() >= KIT_PLAN_STEPS.length}
+          onClick={() => setStep((value) => value + 1)}
+        >
+          Next step
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setStep(1)}>
+          Restart
+        </Button>
+        {caption(log())}
+      </div>
+      {props.withComposer ? (
+        <Composer session={kitChatSession()} plan={plan()} />
+      ) : (
+        <div>
+          <div class="ura-chat-column ura-chat-composer-dock">
+            <ComposerPlanDock {...plan()} />
+          </div>
+          <div class="ura-chat-column ura-chat-composer-shell p-4 text-caption text-fg-muted">
+            Composer
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const chatDocs: readonly ComponentDocEntry[] = [
   {
     id: 'composer',
@@ -425,6 +502,63 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       },
     ],
     keywords: ['send', 'stop', 'steer', 'queue'],
+  },
+  {
+    id: 'composer-plan-dock',
+    name: 'ComposerPlanDock',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      "The agent's plan, docked as a tab on top of the composer instead of inline in the timeline. Collapsed, its header names the step in progress and its number, like the thinking block. It opens by itself when the plan needs your approval, decline or adjustment, and closes again once you decide, unless you opened it yourself, in which case it stays open until you close it.",
+    importStatement:
+      "import { ComposerPlanDock } from '../components/chat/composer/ComposerPlanDock';",
+    sourcePath: 'packages/ui/src/components/chat/composer/ComposerPlanDock.tsx',
+    guidelines: {
+      doUse: [
+        "Let the composer show it: by default it docks the latest turn's plan while the turn runs or has steps left.",
+        "Pass the composer's plan prop to drive the decision buttons yourself.",
+      ],
+      avoid: [
+        'Rendering the plan inline in the timeline as well. The timeline keeps plans only for finished turns.',
+      ],
+    },
+    props: [
+      {
+        name: 'entries',
+        type: 'readonly HydratedPlanEntry[]',
+        description: 'The plan steps, each completed, in_progress or pending.',
+      },
+      {
+        name: 'live',
+        type: 'boolean',
+        description: 'The agent is working the plan: the header shimmers and its icon spins.',
+      },
+      {
+        name: 'awaitingDecision',
+        type: 'boolean',
+        description:
+          'The plan waits on you. The dock opens by itself and shows Approve, Adjust and Decline.',
+      },
+      {
+        name: 'onApprove / onDecline',
+        type: '() => void',
+        description: 'Each button shows only when its handler is set.',
+      },
+      {
+        name: 'onAdjust',
+        type: '(note: string) => void',
+        description: 'Adjust opens a note field; Send changes calls this with the note.',
+      },
+    ],
+    playground: () => <PlanDockDemo withComposer />,
+    examples: [
+      {
+        title: 'Dock on its own',
+        description: 'The same dock over a stand-in for the composer shell.',
+        render: () => <PlanDockDemo />,
+      },
+    ],
+    keywords: ['plan', 'checklist', 'todo', 'approval', 'dock', 'composer'],
   },
   {
     id: 'model-picker',

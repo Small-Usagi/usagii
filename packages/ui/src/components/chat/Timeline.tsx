@@ -152,6 +152,16 @@ export function Timeline(props: TimelineProps): JSX.Element {
     t('chat.timeline.duration', { seconds: (elapsed / 1000).toFixed(1) });
 
   const turns = (): readonly HydratedTurn[] => props.session.activeThread()?.turns ?? [];
+  /**
+   * The plan the turn's thinking block lists. The composer docks the latest turn's plan while that turn runs
+   * or has steps left, so the timeline leaves it out there and keeps it only in finished history.
+   */
+  const inlinePlan = (turn: HydratedTurn): HydratedTurn['plan'] => {
+    if (turns().at(-1)?.turnId !== turn.turnId) return turn.plan;
+    const docked =
+      turn.status === 'open' || turn.plan.some((entry) => entry.status !== 'completed');
+    return docked ? [] : turn.plan;
+  };
   const continuationPromptPort: SubagentPromptPort = {
     activeThreadId: () => props.session.activeThreadId(),
     isTurnRunning: () => turns().some((entry) => entry.status === 'open'),
@@ -643,7 +653,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                     <Show
                                       when={
                                         currentTurn.activity.length ||
-                                        currentTurn.plan.length ||
+                                        inlinePlan(currentTurn).length ||
                                         effectiveThoughtText(currentTurn).length > 0 ||
                                         turnPendingApprovals().length > 0 ||
                                         (currentTurn.status === 'open' && !replyText())
@@ -656,7 +666,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         payload={{
                                           live: thinkingLive(),
                                           activity: currentTurn.activity,
-                                          plan: currentTurn.plan,
+                                          plan: inlinePlan(currentTurn),
                                           thoughtText: effectiveThoughtText(currentTurn),
                                           startedAt: currentTurn.startedAt,
                                           duration: currentTurn.reasoningDuration,
