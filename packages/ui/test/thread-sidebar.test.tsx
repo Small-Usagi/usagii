@@ -44,7 +44,7 @@ const thread = (threadId: string, title: string): ThreadListItem => ({
   activeTurnId: null,
 });
 
-function makeSessions(archived: readonly string[] = []) {
+function makeSessions(archived: readonly string[] = [], savedFilter = 'active') {
   const [threads] = createSyncedSignal<readonly ThreadListItem[]>(
     [
       thread('t-wt', 'Worktree session'),
@@ -58,6 +58,7 @@ function makeSessions(archived: readonly string[] = []) {
     activeThreadId: active,
     activeThread: () => null,
     pendingApprovals: () => [],
+    filter: () => savedFilter,
     searchQuery: () => '',
     searchHits: () => [],
     search: async () => {},
@@ -89,10 +90,11 @@ interface SidebarOptions {
   readonly onToggleArchive?: () => void;
   readonly active?: string;
   readonly drafts?: unknown[];
+  readonly savedFilter?: string;
 }
 
 function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
-  const { session, workspace } = makeSessions(options.archived);
+  const { session, workspace } = makeSessions(options.archived, options.savedFilter);
   if (options.active) void session.selectThread(options.active);
   if (options.drafts) {
     const drafts = options.drafts;
@@ -483,6 +485,12 @@ describe('ThreadSidebar redesign', () => {
     );
     // Done is kept in this sidebar, so switching asks the session for nothing.
     expect(filters).toEqual([]);
+  });
+
+  test('a filter saved as archived goes back to active when the sessions pane opens', () => {
+    const filters: string[] = [];
+    renderSidebar(undefined, { filters, savedFilter: 'archived' });
+    expect(filters).toEqual(['active']);
   });
 
   test('Workspace sits right under Pinned, above the projects', () => {

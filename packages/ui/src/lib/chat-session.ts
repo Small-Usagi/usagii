@@ -227,6 +227,8 @@ const AHP_ERROR_CODE: Readonly<Record<AhpErrorCode, string>> = {
 
 const KNOWN_REFS = ['issue:42', 'pr:7', 'issue:1'] as const;
 const EMPTY_DRAFT_KEY = '__empty__';
+/** Longest transcript of one attached session that goes to the model, newest turns kept. */
+const SESSION_CONTEXT_MAX_CHARS = 16_000;
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -1716,6 +1718,49 @@ export function createChatSession(
     }
   };
 
+  /**
+   * The model reads the prompt text, so an attached session ("session:<threadId>" reference) is
+   * expanded into that session's transcript after the person's own words. The newest turns are
+   * kept when a transcript runs long. A session that can't be read keeps its bracketed reference.
+   */
+  const withSessionContext = async (prompt: string, draft: OrderedDraftState): Promise<string> => {
+    const seen = new Set<string>();
+    const blocks: string[] = [];
+    for (const part of draft.parts) {
+      if (part.kind !== 'forge_ref' || part.kindTag !== 'session') continue;
+      const threadId = part.refId.startsWith('session:')
+        ? part.refId.slice('session:'.length)
+        : part.refId;
+      if (!threadId || seen.has(threadId)) continue;
+      seen.add(threadId);
+      try {
+        const { title, rows } = await fetchAllThreadRows(threadId);
+        const turns = parseRowsIntoTurns(rows, new Map(), threadId);
+        const transcript = turns
+          .map((turn) =>
+            [
+              `User: ${turn.prompt.trim()}`,
+              turn.assistantText.trim() && `Assistant: ${turn.assistantText.trim()}`,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
+          )
+          .join('\n\n');
+        if (!transcript) continue;
+        const body =
+          transcript.length > SESSION_CONTEXT_MAX_CHARS
+            ? `…${transcript.slice(-SESSION_CONTEXT_MAX_CHARS)}`
+            : transcript;
+        blocks.push(
+          `Context from the attached session "${title || part.label}" (${part.refId}):\n\n${body}`,
+        );
+      } catch {
+        // Unreadable session: the bracketed reference in the prompt still names it.
+      }
+    }
+    return blocks.length > 0 ? `${prompt}\n\n---\n\n${blocks.join('\n\n---\n\n')}` : prompt;
+  };
+
   const sendCurrentDraft: ChatSession['sendCurrentDraft'] = async (effortOverride) => {
     if (sendingDraft) return 'rejected';
     const keyBefore = draftKey();
@@ -1761,13 +1806,15 @@ export function createChatSession(
         const accepted = await ipc.createThread(prompt.slice(0, 64));
         targetThreadId = accepted.threadId;
       }
+      // What the model reads: the person's words plus any attached session's transcript.
+      const modelPrompt = await withSessionContext(prompt, draft);
       let sentViaAhp = false;
       const ahpTurn = ahp ? ahpSendable(selection, parts) : null;
       if (ahp && ahpTurn) {
         const result = await ahp.dispatch({
           type: 'send_turn',
           threadId: targetThreadId,
-          prompt,
+          prompt: modelPrompt,
           ...ahpTurn,
         });
         if (result.status === 'rejected') {
@@ -1787,15 +1834,18 @@ export function createChatSession(
       if (!sentViaAhp) {
         const res = await ipc.sendTurn({
           threadId: targetThreadId,
-          prompt,
+          prompt: modelPrompt,
           ...selection,
           parts,
         });
         turnId = res.turnId;
       }
       settledOutcome = 'accepted';
-      drafts.set(keyBefore, createOrderedDraft());
-      drafts.set(targetThreadId, createOrderedDraft());
+      // Clear only the draft this send consumed. If the person edited that draft while the send
+      // was in flight, or started a new blank session that reuses the empty-session key and
+      // typed into it, their newer text stays.
+      if (drafts.get(keyBefore) === draft) drafts.set(keyBefore, createOrderedDraft());
+      if (targetThreadId !== keyBefore) drafts.set(targetThreadId, createOrderedDraft());
       setDraftVersion((v) => v + 1);
       if (turnId) {
         displayBytes.set(turnId, 0);

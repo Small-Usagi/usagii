@@ -1,6 +1,19 @@
 import type { JSX } from '@solidjs/web';
-import type { SearchHitItem, ThreadListItem, ThreadReviewStatus } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import type {
+  SearchHitItem,
+  ThreadFilter,
+  ThreadListItem,
+  ThreadReviewStatus,
+} from '@usagii/shared';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  Show,
+  untrack,
+} from 'solid-js';
 import type { ChatSession } from '../../lib/chat-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
 import { insertForgeRefAt } from '../../lib/ordered-draft';
@@ -518,11 +531,23 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   // The archived pane asks the session for archived sessions while it shows, and hands the list
   // back to the active sessions when it goes.
+  // A filter saved as archived (the app closed with the archive open) would leave the sessions
+  // pane empty, so outside the archive it is put back to active once.
+  let requestedFilter: ThreadFilter | null = null;
+  const requestFilter = (next: ThreadFilter): void => {
+    requestedFilter = next;
+    void props.session.setFilter(next);
+  };
   createEffect(archiveMode, (archived) => {
-    if (!archived) return undefined;
-    void props.session.setFilter('archived');
+    if (!archived) {
+      if (untrack(props.session.filter) === 'archived' && requestedFilter !== 'active') {
+        requestFilter('active');
+      }
+      return undefined;
+    }
+    requestFilter('archived');
     return () => {
-      void props.session.setFilter('active');
+      requestFilter('active');
     };
   });
 
