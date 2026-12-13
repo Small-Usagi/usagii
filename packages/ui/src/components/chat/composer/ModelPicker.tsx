@@ -92,6 +92,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     const next = heads[index + 1];
     const push = next ? Math.min(0, top(next) - list.scrollTop - padTop - height) : 0;
     pin.style.transform = push ? `translateY(${push}px)` : '';
+    // Fade out as it is pushed, so it never slides up into the filter box.
+    pin.style.opacity = push ? String(Math.max(0, 1 + push / Math.max(height, 1))) : '';
     list.style.setProperty('--ura-cmp-pin-h', `${height}px`);
     list.setAttribute('data-pinned', 'true');
   }

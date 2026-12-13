@@ -3191,6 +3191,8 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 /* Holds the list and the floating copy of the provider name scrolled past. */
 .ura-cmp-list-wrap {
   position: relative;
+  /* Keep the pinned name inside the list as the next one pushes it up. */
+  overflow: clip;
 }
 
 /* The pinned provider name: no backing of its own, so the picker's glass shows through. */
