@@ -62,3 +62,26 @@ test('ArrowRight focuses a nested menu that hover already opened', async () => {
   fireEvent.keyDown(sub, { key: 'ArrowRight' });
   expect(document.activeElement?.textContent).toBe('Inbox');
 });
+
+test('the pointer leaving keeps a nested menu open while it holds focus', async () => {
+  menu();
+  const sub = screen.getByRole('menuitem', { name: 'Move to' });
+  sub.focus();
+  fireEvent.keyDown(sub, { key: 'ArrowRight' });
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Inbox'));
+  fireEvent.pointerLeave(sub);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(sub.getAttribute('aria-expanded')).toBe('true');
+  expect(document.activeElement?.textContent).toBe('Inbox');
+});
+
+test('focus that moves on before the nested menu shows stays where the user put it', async () => {
+  menu();
+  const sub = screen.getByRole('menuitem', { name: 'Move to' });
+  sub.focus();
+  fireEvent.keyDown(sub, { key: 'ArrowRight' });
+  fireEvent.keyDown(sub, { key: 'ArrowDown' });
+  expect(document.activeElement?.textContent).toBe('Delete');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(document.activeElement?.textContent).toBe('Delete');
+});

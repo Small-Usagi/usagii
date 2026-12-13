@@ -409,6 +409,10 @@ export function createWorkspaceSession(
   // the error state that a newer request for the same folder has set.
   const latestListing = new Map<string, number>();
   let listingRequestSeq = 0;
+  // The worktree the latest listing was for, and the first request of that visit: a request from
+  // an earlier visit that finishes after the user switched away and back reports nothing.
+  let visitRoot = '';
+  let visitStart = 0;
   const forgetOtherWorktrees = (prefix: string): void => {
     for (const key of failedListings) if (!key.startsWith(prefix)) failedListings.delete(key);
   };
@@ -418,8 +422,13 @@ export function createWorkspaceSession(
     const prefix = `${rootPath}\0`;
     const key = `${prefix}${relPath}`;
     const request = ++listingRequestSeq;
+    if (rootPath !== visitRoot) {
+      visitRoot = rootPath;
+      visitStart = request;
+    }
     latestListing.set(key, request);
-    const isLatest = (): boolean => latestListing.get(key) === request;
+    const isLatest = (): boolean =>
+      latestListing.get(key) === request && visitRoot === rootPath && request >= visitStart;
     try {
       const res = await ipc.listExplorer(rootPath, relPath);
       if (disposed || activeWorktreePath() !== rootPath) return null;

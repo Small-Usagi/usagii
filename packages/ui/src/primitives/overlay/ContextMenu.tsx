@@ -293,7 +293,15 @@ export function ContextMenuSub(props: ContextMenuSubProps): JSX.Element {
   };
   const schedule = (next: boolean): void => {
     clearTimer();
-    timer = setTimeout(() => setOpen(next), next ? SUB_OPEN_DELAY_MS : SUB_CLOSE_DELAY_MS);
+    timer = setTimeout(
+      () => {
+        timer = undefined;
+        // The pointer leaving must not pull the menu out from under keyboard focus inside it.
+        if (!next && document.getElementById(subId)?.contains(document.activeElement)) return;
+        setOpen(next);
+      },
+      next ? SUB_OPEN_DELAY_MS : SUB_CLOSE_DELAY_MS,
+    );
   };
   onCleanup(clearTimer);
 
@@ -329,7 +337,7 @@ export function ContextMenuSub(props: ContextMenuSubProps): JSX.Element {
       let tries = 0;
       const attempt = (): void => {
         // The user moved on (ArrowDown to another row, say): leave their focus where it is.
-        if (tries > 0 && document.activeElement !== anchorEl) return;
+        if (document.activeElement !== anchorEl) return;
         const menu = document.getElementById(subId);
         const row = menu ? menuRows(menu)[0] : undefined;
         row?.focus();
