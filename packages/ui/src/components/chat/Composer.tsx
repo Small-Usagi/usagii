@@ -1106,6 +1106,19 @@ export function Composer(props: ComposerProps): JSX.Element {
               circumference={CONTEXT_RING_CIRCUMFERENCE}
               dashOffset={contextStats().dashOffset}
             />
+            <div class="ura-chat-composer-mode">
+              <IconPillMenu<AgentPreset>
+                {...presetMenu}
+                icon={<span aria-hidden="true" />}
+                iconTone={(value) => PRESET_TONES[value]}
+                triggerMode="text"
+                tintedTrigger
+                label={presetMenu.sectionLabel}
+                sectionLabel={t('chat.composer.mode.label')}
+                placement="up"
+                align="start"
+              />
+            </div>
             <div class="ura-chat-composer-overflow">
               <IconPillMenu
                 groups={overflowGroups}
@@ -1118,19 +1131,6 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
 
           <div class="ura-chat-composer-controls">
-            <div class="ura-chat-composer-mode">
-              <IconPillMenu<AgentPreset>
-                {...presetMenu}
-                icon={<span aria-hidden="true" />}
-                iconTone={(value) => PRESET_TONES[value]}
-                triggerMode="text"
-                tintedTrigger
-                label={presetMenu.sectionLabel}
-                sectionLabel={t('chat.composer.mode.label')}
-                placement="up"
-                align="end"
-              />
-            </div>
             <ModelEffortCapsule
               harnesses={pickerHarnesses()}
               activeHarnessId={pickerTabId()}

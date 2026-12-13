@@ -72,7 +72,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'The chat composer: a rich draft field with @ file references, / commands and pasted images, over one toolbar row. The left group holds Attach, the Permissions pill and the context ring; the right group holds the Agent preset pill, the model and effort capsule, dictation and the Send button. Quoted GenUI blocks sit as inline chips at the top of the draft. Below the container width the Permissions and Agent preset pills fold into one menu. Shown here with no engine, so it sits idle on the fake harness.',
+      'The chat composer: a rich draft field with @ file references, / commands and pasted images, over one toolbar row. The left group holds Attach, the Permissions pill, the context ring and the Agent preset pill; the right group holds the model and effort capsule, dictation and the Send button. Quoted GenUI blocks sit as inline chips at the top of the draft. Below the container width the Permissions and Agent preset pills fold into one menu. Shown here with no engine, so it sits idle on the fake harness.',
     importStatement: "import { Composer } from '../components/chat/Composer';",
     sourcePath: 'packages/ui/src/components/chat/Composer.tsx',
     guidelines: {

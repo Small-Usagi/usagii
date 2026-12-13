@@ -12,7 +12,7 @@ const REFS: readonly GenUiQuotedReference[] = [
   { id: 'r2', blockId: 'b2', kind: 'DataTable', title: 'Vendors', comment: '' },
 ];
 
-test('quoted references render as chips inside the shell, with the context ring and mode in their new places', () => {
+test('quoted references render as chips inside the shell, with the context ring and then the mode on the left', () => {
   Object.defineProperty(window, 'webkitSpeechRecognition', {
     configurable: true,
     value: class SpeechRecognitionStub {},
@@ -35,9 +35,10 @@ test('quoted references render as chips inside the shell, with the context ring 
     expect(actions.contains(ring)).toBe(true);
     expect(controls.contains(ring)).toBe(false);
 
-    const mode = controls.querySelector('.ura-chat-composer-mode') as HTMLElement;
+    const mode = actions.querySelector('.ura-chat-composer-mode') as HTMLElement;
     expect(mode.textContent).toContain('Builder');
-    expect(mode.nextElementSibling?.classList.contains('ura-cmp-capsule')).toBe(true);
+    expect(controls.querySelector('.ura-chat-composer-mode')).toBeNull();
+    expect(ring.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   } finally {
     view.unmount();
     chat.dispose();
