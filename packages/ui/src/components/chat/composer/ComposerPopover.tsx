@@ -20,6 +20,8 @@ interface ComposerPopoverProps {
   id?: string;
   role: 'dialog' | 'menu';
   label: string;
+  /** A bloom the caller already holds, so content it mounts on `present()` stays for the exit animation. */
+  bloom?: PopoverBloom;
   children: JSX.Element;
 }
 
@@ -30,7 +32,7 @@ interface ComposerPopoverProps {
  * @consumers `ModelPicker`, `EffortPopover`, `IconPillMenu`
  */
 export function ComposerPopover(props: ComposerPopoverProps): JSX.Element {
-  const bloom = createPopoverBloom(() => props.open);
+  const bloom = untrack(() => props.bloom) ?? createPopoverBloom(() => props.open);
   return (
     <Show when={bloom.present()}>
       <PopoverSurface {...props} bloom={bloom} />

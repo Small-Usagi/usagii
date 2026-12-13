@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, within } from '@solidjs/testing-library';
 import type { HarnessSummary, ProviderRecord } from '@usagii/shared';
 import { Composer } from '../src/components/chat/Composer';
@@ -332,4 +333,51 @@ test('picking a built-in model on a harness whose saved endpoint is bound elsewh
     view.unmount();
     chat.dispose();
   }
+});
+
+test('the harness indicator follows the selected tab and springs on the snappy curve', () => {
+  const { ui } = picker();
+  const indicator = ui.container.ownerDocument.querySelector<HTMLElement>(
+    '.ura-cmp-strip-indicator',
+  );
+  expect(indicator?.getAttribute('aria-hidden')).toBe('true');
+  expect(indicator?.style.getPropertyValue('--ura-cmp-tab-index')).toBe('0');
+  fireEvent.keyDown(ui.getByRole('tab', { name: 'Codex' }), { key: 'ArrowRight' });
+  expect(indicator?.style.getPropertyValue('--ura-cmp-tab-index')).toBe('1');
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const rule = css.slice(css.indexOf('.ura-cmp-strip-indicator {'));
+  expect(rule.slice(0, rule.indexOf('}'))).toContain('var(--ura-spring-snappy)');
+});
+
+test('provider names stay pinned to the top of the list while it scrolls', () => {
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const rule = css.slice(css.indexOf('.ura-cmp-group-head {'));
+  const body = rule.slice(0, rule.indexOf('}'));
+  expect(body).toContain('position: sticky');
+  expect(body).toContain('z-index: 2');
+});
+
+test('closing the picker keeps no dialog once its exit finishes', async () => {
+  const [open, setOpen] = createSignal(true);
+  const ui = render(() => (
+    <ModelPicker
+      harnesses={[{ id: 'codex', name: 'Codex', icon: <span /> }]}
+      activeHarnessId="codex"
+      onSelectTab={() => {}}
+      models={[{ modelId: 'one', displayName: 'First', provider: 'Alpha' }]}
+      onSelectModel={() => {}}
+      onToggleFavorite={() => {}}
+      onAddProvider={() => {}}
+      open={open()}
+      onClose={() => setOpen(false)}
+      anchor={() => undefined}
+    />
+  ));
+  expect(ui.getByRole('dialog')).toBeTruthy();
+  setOpen(false);
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(ui.queryByRole('dialog')).toBeNull();
+  setOpen(true);
+  expect(ui.getByRole('searchbox')).toBeTruthy();
 });

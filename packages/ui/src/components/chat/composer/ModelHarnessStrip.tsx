@@ -103,6 +103,9 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
     },
   );
 
+  const activeIndex = () =>
+    props.harnesses.findIndex((harness) => harness.id === props.activeHarnessId);
+
   /** One tab's width, the step for a chevron press or a line of wheel scroll. */
   function slotWidth() {
     return strip.querySelector<HTMLElement>('[role="tab"]')?.offsetWidth || strip.clientWidth / 6;
@@ -131,6 +134,14 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
         aria-label={t('chat.composer.model.harnesses')}
         onScroll={sync}
       >
+        <Show when={activeIndex() >= 0}>
+          {/* Slides to the selected tab on the snappy spring, so a pick springs into place. */}
+          <span
+            class="ura-cmp-strip-indicator"
+            aria-hidden="true"
+            style={{ '--ura-cmp-tab-index': String(activeIndex()) }}
+          />
+        </Show>
         <For each={props.harnesses}>
           {(harness, index) => (
             <button

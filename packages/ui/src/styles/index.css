@@ -3038,10 +3038,26 @@ button.ura-cmp-slot:hover > .ura-cmp-trigger-icon {
   opacity: 0.85;
 }
 
-/* Selected harness: a plain soft fill, no border or shadow. */
+/* The selected tab shows through to the sliding indicator below it. */
 button.ura-cmp-slot[aria-selected="true"],
 button.ura-cmp-slot[aria-selected="true"]:hover {
+  background-color: transparent;
+}
+
+/* Selected harness: a plain soft fill, no border or shadow, that springs to the picked tab. */
+.ura-cmp-strip-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--ura-cmp-tab-width);
+  height: var(--ura-cmp-tab-height);
+  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
   background-color: var(--ura-element-fill-selected);
+  pointer-events: none;
+  transform: translateX(
+    calc(var(--ura-cmp-tab-index, 0) * (var(--ura-cmp-tab-width) + var(--ura-cmp-strip-pad)))
+  );
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
 }
 
 button.ura-cmp-slot[aria-selected="true"] > .ura-cmp-trigger-icon {
@@ -3165,6 +3181,10 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 }
 
 .ura-cmp-group-head {
+  position: sticky;
+  /* Pin to the very top of the list, over its top padding. */
+  top: calc(var(--ura-space-1) * -1);
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--ura-space-1);
@@ -3172,7 +3192,8 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   padding: var(--ura-space-1) var(--ura-space-2);
   border: 0;
   border-radius: var(--ura-cmp-row-radius);
-  background-color: transparent;
+  /* Near-opaque so rows scrolling under a pinned provider name don't show through it. */
+  background-color: color-mix(in srgb, var(--ura-bg-elevated) 94%, transparent);
   color: var(--ura-fg-muted);
   font-family: var(--ura-font-ui);
   font-size: var(--ura-cmp-type-desc);
@@ -3322,8 +3343,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 }
 
 .ura-cmp-footer {
-  margin-top: var(--ura-space-1);
-  padding-top: var(--ura-space-1);
+  padding-top: var(--ura-cmp-picker-pad);
   border-top: var(--ura-cmp-hairline) solid var(--ura-cmp-divider);
 }
 
@@ -3350,20 +3370,10 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 }
 
 .ura-cmp-add-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--ura-cmp-add-icon-size);
-  height: var(--ura-cmp-add-icon-size);
-  flex-shrink: 0;
-  border: var(--ura-cmp-hairline) dashed var(--ura-cmp-hairline-color);
-  border-radius: calc(var(--ura-cmp-row-radius) - 2px);
-  color: var(--ura-fg-secondary);
-  transition: border-color var(--ura-motion-fast) var(--ura-motion-ease);
+  color: var(--ura-fg-muted);
 }
 
 .ura-cmp-add:hover .ura-cmp-add-icon {
-  border-color: color-mix(in srgb, var(--ura-fg-primary) 30%, transparent);
   color: var(--ura-fg-primary);
 }
 

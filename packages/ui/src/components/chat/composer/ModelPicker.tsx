@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { InlineAlert } from '../../../primitives/controls';
 import { Plus, Search, X } from '../../../primitives/icon';
+import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
 import { Button } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
@@ -36,14 +37,16 @@ export interface ModelPickerProps extends ModelPickerDataProps {
 const FAVORITES = Symbol('Favorites');
 
 export function ModelPicker(props: ModelPickerProps): JSX.Element {
+  // Keep the picker mounted until its close bloom ends, so it animates out instead of vanishing.
+  const bloom = createPopoverBloom(() => props.open);
   return (
-    <Show when={props.open}>
-      <OpenModelPicker {...props} />
+    <Show when={bloom.present()}>
+      <OpenModelPicker {...props} bloom={bloom} />
     </Show>
   );
 }
 
-function OpenModelPicker(props: ModelPickerProps): JSX.Element {
+function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX.Element {
   const t = usePrimitiveTranslate();
   const panelId = createUniqueId();
   const [query, setQuery] = createSignal('');
@@ -124,7 +127,8 @@ function OpenModelPicker(props: ModelPickerProps): JSX.Element {
 
   return (
     <ComposerPopover
-      open
+      open={props.open}
+      bloom={props.bloom}
       onClose={props.onClose}
       anchor={props.anchor}
       id={props.id}
@@ -241,9 +245,7 @@ function OpenModelPicker(props: ModelPickerProps): JSX.Element {
             props.onAddProvider();
           }}
         >
-          <span class="ura-cmp-add-icon" aria-hidden="true">
-            <Plus class="ura-cmp-icon-sm" />
-          </span>
+          <Plus class="ura-cmp-icon-sm ura-cmp-add-icon" aria-hidden="true" />
           {t('chat.composer.model.addProvider')}
           <span class="ura-cmp-mono ml-auto">{t('chat.composer.model.providerHint')}</span>
         </button>
