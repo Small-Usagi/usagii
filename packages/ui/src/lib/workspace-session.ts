@@ -56,6 +56,12 @@ export interface WorkspaceSession {
   readonly selectProject: (projectId: string, worktreePath?: string) => Promise<void>;
   readonly selectWorktree: (path: string) => Promise<void>;
   readonly openExplorerDir: (relPath: string) => Promise<void>;
+  /**
+   * Lists one folder of the active worktree without changing `explorerRelPath`, so the file
+   * tree can show several folders open at once. Resolves `null` when it could not be read.
+   * Optional: a session without it falls back to one folder at a time.
+   */
+  readonly listExplorerDir?: (relPath: string) => Promise<readonly ExplorerEntry[] | null>;
   readonly openExplorerFile: (relPath: string) => Promise<boolean>;
   readonly refreshGit: () => Promise<void>;
   readonly setDiffStaged: (staged: boolean) => Promise<void>;
@@ -384,6 +390,19 @@ export function createWorkspaceSession(
       setExplorerEntries(res.entries);
     } catch (err) {
       captureError(err);
+    }
+  };
+
+  const listExplorerDir = async (relPath: string): Promise<readonly ExplorerEntry[] | null> => {
+    const rootPath = activeWorktreePath();
+    if (!rootPath) return null;
+    try {
+      const res = await ipc.listExplorer(rootPath, relPath);
+      if (disposed || activeWorktreePath() !== rootPath) return null;
+      return res.entries;
+    } catch (err) {
+      captureError(err);
+      return null;
     }
   };
 
@@ -789,6 +808,7 @@ export function createWorkspaceSession(
     activeWorktreePath,
     explorerRelPath,
     explorerEntries,
+    listExplorerDir,
     previewFile,
     gitStatus,
     diffStaged,

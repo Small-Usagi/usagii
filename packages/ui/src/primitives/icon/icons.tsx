@@ -68,6 +68,7 @@ import {
   LayoutTwoRowIcon,
   LeftToRightListBulletIcon,
   LinkSquare01Icon,
+  ListCollapseIcon,
   LockIcon,
   Maximize01Icon,
   Maximize02Icon,
@@ -188,6 +189,8 @@ export const Laptop = makeIcon(LaptopIcon);
 export const Layers = makeIcon(Layers01Icon);
 export const LayoutGrid = makeIcon(DashboardSquare01Icon);
 export const ListChecks = makeIcon(CheckListIcon);
+/** @primitive ListCollapse @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `FileExplorerPane` (collapse all folders). */
+export const ListCollapse = makeIcon(ListCollapseIcon);
 export const ListTree = makeIcon(LeftToRightListBulletIcon);
 export const Eye = makeIcon(ViewIcon);
 export const EyeOff = makeIcon(ViewOffSlashIcon);

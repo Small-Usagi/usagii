@@ -19060,3 +19060,324 @@ span.ura-thinking-detail {
 .ura-chat-ref-chips + .ura-chat-draft-parts {
   padding-top: var(--ura-space-1_5);
 }
+
+/* ---------------------------------------------------------------------------------------
+   File explorer: a folder tree with indent guides, file-type icons and git colours, plus a
+   preview with a line-number gutter. Rows reuse the model picker's filter field so the two
+   read as one family.
+   --------------------------------------------------------------------------------------- */
+.ura-explorer {
+  --ura-explorer-row-h: 26px;
+  --ura-explorer-indent: 14px;
+  --ura-explorer-chevron: 14px;
+}
+
+.ura-explorer-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  min-width: 0;
+}
+
+.ura-explorer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  padding-block-end: var(--ura-space-1);
+}
+
+.ura-explorer-filter {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-explorer-crumb {
+  padding-inline: var(--ura-space-2);
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-explorer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each nested folder steps in and draws one hairline guide under its parent's chevron. */
+.ura-explorer-list .ura-explorer-list {
+  position: relative;
+  margin-inline-start: var(--ura-explorer-indent);
+}
+
+.ura-explorer-list .ura-explorer-list::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--ura-explorer-chevron) / 2 + var(--ura-space-1) - 1px);
+  inline-size: 1px;
+  background-color: var(--ura-border-subtle);
+  content: "";
+  pointer-events: none;
+}
+
+.ura-explorer-item {
+  min-width: 0;
+}
+
+.ura-explorer-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ura-space-1) * 1.5);
+  inline-size: 100%;
+  min-height: var(--ura-explorer-row-h);
+  padding-block: 0;
+  padding-inline: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-row);
+  background-color: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-explorer-row:hover {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-row:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+.ura-explorer-row[aria-pressed="true"] {
+  background-color: var(--ura-element-fill-selected);
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-row[data-kind="dir"] {
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ura-explorer-chevron);
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease));
+}
+
+.ura-explorer-chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+.ura-explorer-folder-icon {
+  color: var(--ura-fg-muted);
+}
+
+.ura-explorer-row[aria-expanded="true"] .ura-explorer-folder-icon {
+  color: var(--ura-accent-fg);
+}
+
+.ura-explorer-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-explorer-parent {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  direction: rtl;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Changed files take their git colour on the name, with the letter at the end of the row. */
+.ura-explorer-row[data-git="M"] .ura-explorer-name {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-explorer-row[data-git="A"] .ura-explorer-name {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-explorer-row[data-git="D"] .ura-explorer-name {
+  color: var(--ura-safety-error-fg);
+  text-decoration: line-through;
+}
+
+.ura-explorer-flag {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: var(--ura-type-caption);
+  font-weight: 600;
+}
+
+.ura-explorer-flag[data-git="M"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-explorer-flag[data-git="A"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-explorer-flag[data-git="D"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-explorer-dot {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-start: auto;
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-safety-warning-fg);
+  opacity: 0.7;
+}
+
+.ura-explorer-more {
+  color: var(--ura-fg-muted);
+}
+
+.ura-explorer-note {
+  margin: 0;
+  padding-block: var(--ura-space-1);
+  padding-inline: calc(var(--ura-explorer-chevron) + var(--ura-space-2) + var(--ura-space-1));
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  list-style: none;
+}
+
+/* Preview */
+.ura-explorer-preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background-color: var(--ura-bg-canvas);
+}
+
+.ura-explorer-preview-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-height: 40px;
+  padding-block: var(--ura-space-1);
+  padding-inline: var(--ura-space-3) var(--ura-space-2);
+  border-block-end: 1px solid var(--ura-border-subtle);
+}
+
+.ura-explorer-preview-title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-explorer-path {
+  display: flex;
+  min-width: 0;
+  font-size: var(--ura-type-caption);
+  white-space: nowrap;
+}
+
+.ura-explorer-path-dir {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  direction: rtl;
+  text-align: start;
+  text-overflow: ellipsis;
+}
+
+.ura-explorer-path-name {
+  flex: none;
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-meta {
+  flex: none;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-explorer-preview-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+
+.ura-explorer-code {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  padding-block: var(--ura-space-2);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-code);
+  line-height: 1.6;
+}
+
+.ura-explorer-line {
+  display: contents;
+}
+
+.ura-explorer-ln {
+  padding-inline: var(--ura-space-3) var(--ura-space-3);
+  color: var(--ura-fg-muted);
+  opacity: 0.7;
+  text-align: end;
+  user-select: none;
+}
+
+.ura-explorer-lc {
+  padding-inline-end: var(--ura-space-3);
+  white-space: pre;
+}
+
+.ura-explorer-code[data-wrap="true"] .ura-explorer-lc {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ura-explorer-line:hover > * {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-explorer-binary {
+  padding: var(--ura-space-3);
+}
+
+.ura-explorer-more-lines {
+  padding: var(--ura-space-2) var(--ura-space-3) var(--ura-space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-explorer-row,
+  .ura-explorer-chevron {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-explorer-row,
+[data-reduced-motion="true"] .ura-explorer-chevron {
+  transition: none;
+}

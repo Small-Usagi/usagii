@@ -20,6 +20,9 @@ describe('kit explorer page', () => {
     expect(preview()?.getAttribute('data-explorer-preview')).toBe('src/app.tsx');
     expect(view.container.querySelector('[data-explorer-mode="sidebar"]')).not.toBeNull();
 
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-explorer-entry="src/index.ts"]')).not.toBeNull(),
+    );
     const index = view.container.querySelector('[data-explorer-entry="src/index.ts"]');
     if (!(index instanceof HTMLElement)) throw new Error('missing src/index.ts row');
     fireEvent.click(index);
@@ -28,25 +31,53 @@ describe('kit explorer page', () => {
     );
   });
 
-  test('a long folder batches its rows and the edited files carry git markers', async () => {
+  test('the tree opens the folders above the open file and folders open in place', async () => {
     const view = render(() => entry.playground());
-    const up = view.getAllByRole('button', { name: 'Up folder' })[0];
-    if (!up) throw new Error('missing Up folder button');
-    fireEvent.click(up);
+    const sidebar = () => view.container.querySelector('[data-explorer-mode="sidebar"]');
+    // The open file is src/app.tsx, so src is open and its files show under it.
     await waitFor(() =>
-      expect(view.container.querySelector('[data-explorer-entry="fixtures"]')).not.toBeNull(),
+      expect(sidebar()?.querySelector('[data-explorer-entry="src/index.ts"]')).not.toBeNull(),
     );
-    const readme = view.container.querySelector('[data-explorer-entry="README.md"]');
+    const src = sidebar()?.querySelector('[data-explorer-entry="src"]');
+    expect(src?.getAttribute('aria-expanded')).toBe('true');
+
+    // README.md at the root is edited: it carries the M marker and its git colour.
+    const readme = sidebar()?.querySelector('[data-explorer-entry="README.md"]');
+    expect(readme?.getAttribute('data-git')).toBe('M');
     expect(readme?.textContent).toContain('M');
 
-    const fixtures = view.container.querySelector('[data-explorer-entry="fixtures"]');
+    // Opening a second folder keeps src open: several folders show at once.
+    const fixtures = sidebar()?.querySelector('[data-explorer-entry="fixtures"]');
     if (!(fixtures instanceof HTMLElement)) throw new Error('missing fixtures row');
     fireEvent.click(fixtures);
     await waitFor(() =>
+      expect(sidebar()?.querySelectorAll('[data-explorer-entry^="fixtures/"]').length).toBe(50),
+    );
+    expect(src?.getAttribute('aria-expanded')).toBe('true');
+    expect(sidebar()?.textContent).toContain('Load 22 more');
+  });
+
+  test('searching lists matches from the open folders and collapse closes them all', async () => {
+    const view = render(() => entry.playground());
+    const sidebar = () => view.container.querySelector('[data-explorer-mode="sidebar"]');
+    await waitFor(() =>
+      expect(sidebar()?.querySelector('[data-explorer-entry="src/index.ts"]')).not.toBeNull(),
+    );
+    const search = sidebar()?.querySelector('input[type="search"]');
+    if (!search) throw new Error('missing search');
+    fireEvent.input(search, { target: { value: 'index' } });
+    await waitFor(() =>
+      expect(sidebar()?.querySelector('.ura-explorer-parent')?.textContent).toBe('src'),
+    );
+
+    fireEvent.input(search, { target: { value: '' } });
+    const collapse = view.getAllByRole('button', { name: 'Collapse folders' })[0];
+    if (!collapse) throw new Error('missing Collapse folders');
+    fireEvent.click(collapse);
+    await waitFor(() =>
       expect(
-        view.container.querySelectorAll('[data-explorer-mode="sidebar"] [data-explorer-entry]')
-          .length,
-      ).toBe(50),
+        sidebar()?.querySelector('[data-explorer-entry="src"]')?.getAttribute('aria-expanded'),
+      ).toBe('false'),
     );
   });
 });

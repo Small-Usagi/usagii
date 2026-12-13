@@ -166,6 +166,11 @@ function createKitExplorerSession(options: {
     openExplorerDir: async (dir: string) => {
       setRelPath(dir);
     },
+    // A short wait, as the engine takes a moment, so the tree's loading row shows.
+    listExplorerDir: (dir: string) =>
+      new Promise<readonly ExplorerEntry[] | null>((resolve) => {
+        window.setTimeout(() => resolve(entriesOf(dir)), 120);
+      }),
     openExplorerFile: async (file: string) => {
       setPreview(previewOf(file));
       return true;
@@ -240,7 +245,7 @@ export const explorerDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      "The worktree's file browser. In the app the sidebar mode sits in the left drawer and the preview mode in the right split, both reading one workspace session; combined puts the tree and the preview in one column. The sample tree has git markers, a 72-file folder, a 1,000-line file and a binary picture.",
+      "The worktree's file browser. In the app the sidebar mode sits in the left drawer and the preview mode in the right split, both reading one workspace session; combined puts the tree and the preview in one column. Folders open in place with indent guides; changed files take their git colour and their folders get a dot. The sample tree has a 72-file folder, a 1,000-line file and a binary picture.",
     importStatement: "import { FileExplorerPane } from '../features/explorer/FileExplorerPane';",
     sourcePath: 'packages/ui/src/features/explorer/FileExplorerPane.tsx',
     props: [
@@ -248,7 +253,7 @@ export const explorerDocs: readonly ComponentDocEntry[] = [
         name: 'session',
         type: 'WorkspaceSession',
         description:
-          'Supplies the folder, its entries, the previewed file, git status and the detected desktop apps.',
+          'Supplies the folders, the previewed file, git status and the detected desktop apps. With listExplorerDir the pane shows a folder tree; without it, one folder at a time.',
       },
       {
         name: 'mode',
@@ -265,7 +270,7 @@ export const explorerDocs: readonly ComponentDocEntry[] = [
       {
         name: 'onOpenGit',
         type: '() => void',
-        description: 'Optional. Shows a Git button beside the path outside sidebar mode.',
+        description: 'Optional. Shows a Git button beside the search outside sidebar mode.',
       },
       {
         name: 'onOpenHistory',
@@ -279,14 +284,14 @@ export const explorerDocs: readonly ComponentDocEntry[] = [
         'Share one session between the sidebar and the preview so a click in the tree opens the file.',
       ],
       avoid: [
-        'Do not load a whole repository into it: it shows 50 entries and 400 lines at a time on purpose.',
+        'Do not load a whole repository into it: folders load when opened, 50 entries and 400 lines at a time on purpose.',
       ],
     },
     playground: () => <ExplorerDemo />,
     examples: [
       {
         title: 'Sidebar in a narrow drawer',
-        description: 'The left drawer at its usual width, with the git markers on edited files.',
+        description: 'The left drawer at its usual width. Open docs to see a new file in green.',
         render: () => {
           const session = createKitExplorerSession({ hasProject: () => true });
           return frame(
