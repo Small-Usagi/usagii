@@ -15,7 +15,7 @@ const PROJECT = {
 };
 
 /** Folders that list with a failure, and the folders the root shows. */
-function fakeEngine(state: { failing: Set<string>; rootDirs: string[] }) {
+function fakeEngine(state: { failing: Set<string>; rootDirs: string[]; hold?: Promise<void> }) {
   return async (cmd: string, args?: Record<string, unknown>) => {
     if (cmd !== 'engine_send' || typeof args?.rawJson !== 'string') {
       throw new Error(`unexpected invoke: ${cmd}`);
@@ -28,6 +28,7 @@ function fakeEngine(state: { failing: Set<string>; rootDirs: string[] }) {
     const reply = (type: string, payload: unknown) =>
       JSON.stringify({ v: 1, id: parsed.id, type, payload });
     if (parsed.type === 'project.list') {
+      if (state.hold) await state.hold;
       return reply('project.list.result', { projects: [PROJECT], activeProjectId: 'proj-1' });
     }
     if (parsed.type === 'explorer.list') {
@@ -89,16 +90,28 @@ describe('workspace-session folder listing errors', () => {
 });
 
 describe('workspace-session folder listing errors across a refresh', () => {
-  test('showing the worktree again clears a listing error', async () => {
-    const state = { failing: new Set(['src']), rootDirs: ['src'] };
+  test('a listing error raised while the worktree reloads clears once it is shown again', async () => {
+    const state: { failing: Set<string>; rootDirs: string[]; hold?: Promise<void> } = {
+      failing: new Set(),
+      rootDirs: ['src'],
+    };
     const ipc = createEngineIpc(fakeEngine(state));
     await createRoot(async (dispose) => {
       try {
         const session = createWorkspaceSession(ipc);
         await session.load();
-        await session.listExplorerDir?.('src');
+        let release = (): void => undefined;
+        state.hold = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const reload = session.load();
+        // The listing fails after the reload cleared the error but before it shows the worktree.
+        state.failing.add('src');
+        expect(await session.listExplorerDir?.('src')).toBeNull();
         expect(session.errorCode()).not.toBeNull();
-        await session.load();
+        state.failing.delete('src');
+        release();
+        await reload;
         expect(session.errorCode()).toBeNull();
       } finally {
         dispose();
