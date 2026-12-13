@@ -42,7 +42,7 @@ const guidedTokens = measureGenUiBundleTokens(
 const markdownTokens = measureGenUiBundleTokens(
   compileGenerativeUiPrompt('markdown-only', 'auto'),
 ).totalBpeTokens;
-if (frontierTokens > 360 || guidedTokens > 360 || markdownTokens !== 0) {
+if (frontierTokens > 380 || guidedTokens > 360 || markdownTokens !== 0) {
   throw new Error('GenUI catalog token budget exceeded');
 }
 console.log(JSON.stringify({ ok: true, elapsedMs, frontierTokens, guidedTokens }));

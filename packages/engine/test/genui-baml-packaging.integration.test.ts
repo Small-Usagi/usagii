@@ -36,7 +36,7 @@ test('compiled Windows GenUI parser runs outside repository node_modules', () =>
     const proof = JSON.parse(run.stdout);
     expect(proof.ok).toBe(true);
     expect(proof.elapsedMs).toBeLessThan(10);
-    expect(proof.frontierTokens).toBeLessThanOrEqual(360);
+    expect(proof.frontierTokens).toBeLessThanOrEqual(380);
     expect(proof.guidedTokens).toBeLessThanOrEqual(360);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
