@@ -51,3 +51,14 @@ test('ArrowRight focuses the nested menu and ArrowLeft returns to its row', asyn
   expect(document.activeElement).toBe(sub);
   expect(sub.getAttribute('aria-expanded')).toBe('false');
 });
+
+test('ArrowRight focuses a nested menu that hover already opened', async () => {
+  menu();
+  const sub = screen.getByRole('menuitem', { name: 'Move to' });
+  fireEvent.pointerEnter(sub);
+  await waitFor(() => expect(sub.getAttribute('aria-expanded')).toBe('true'));
+  await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Inbox' })).toBeTruthy());
+  sub.focus();
+  fireEvent.keyDown(sub, { key: 'ArrowRight' });
+  expect(document.activeElement?.textContent).toBe('Inbox');
+});

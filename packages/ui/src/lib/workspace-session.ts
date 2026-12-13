@@ -183,7 +183,10 @@ export function createWorkspaceSession(
     return proj?.distro ?? undefined;
   };
 
+  // Counts every error shown, so a recovering operation can tell whether the error is still its own.
+  let errorSeq = 0;
   const captureError = (err: unknown): void => {
+    errorSeq += 1;
     if (err instanceof AppearanceIpcError) {
       setErrorCode(err.code);
       return;
@@ -393,28 +396,34 @@ export function createWorkspaceSession(
     }
   };
 
-  // Folder listings that failed, by worktree and folder. When the last of them recovers, the
-  // error it showed is cleared, unless another operation has set a different error since.
-  const failedListings = new Map<string, string | null>();
+  // Folder listings that failed, by worktree and folder. When the last of the active worktree's
+  // recovers, the error shown is cleared, but only if a listing failure published it and no other
+  // operation has shown an error since.
+  const failedListings = new Set<string>();
+  let listingErrorSeq = -1;
+  const forgetOtherWorktrees = (prefix: string): void => {
+    for (const key of failedListings) if (!key.startsWith(prefix)) failedListings.delete(key);
+  };
   const listExplorerDir = async (relPath: string): Promise<readonly ExplorerEntry[] | null> => {
     const rootPath = activeWorktreePath();
     if (!rootPath) return null;
-    const key = `${rootPath}\0${relPath}`;
+    const prefix = `${rootPath}\0`;
+    const key = `${prefix}${relPath}`;
     try {
       const res = await ipc.listExplorer(rootPath, relPath);
       if (disposed || activeWorktreePath() !== rootPath) return null;
-      if (failedListings.has(key)) {
-        const shown = failedListings.get(key);
-        failedListings.delete(key);
-        const stillFailing = [...failedListings.values()].includes(shown ?? null);
-        if (!stillFailing && errorCode() === shown) setErrorCode(null);
+      forgetOtherWorktrees(prefix);
+      if (failedListings.delete(key) && failedListings.size === 0) {
+        if (listingErrorSeq === errorSeq && errorCode() !== null) setErrorCode(null);
       }
       return res.entries;
     } catch (err) {
       // A listing for a worktree that is no longer shown has nothing to report.
       if (disposed || activeWorktreePath() !== rootPath) return null;
       captureError(err);
-      failedListings.set(key, errorCode());
+      listingErrorSeq = errorSeq;
+      forgetOtherWorktrees(prefix);
+      failedListings.add(key);
       return null;
     }
   };

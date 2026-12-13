@@ -162,6 +162,12 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
   // can't overwrite the new tree. Folders being listed are tracked per worktree for the same reason.
   let generation = 0;
   let inFlight = new Set<string>();
+  // Folders picked from a search whose parent listing hasn't settled yet (see revealInParent).
+  const awaitingReveal = new Set<string>();
+  const parentOf = (rel: string): string => {
+    const idx = rel.lastIndexOf('/');
+    return idx > 0 ? rel.slice(0, idx) : '';
+  };
 
   /** A folder still to load: never asked for, or its last listing failed (so reopening retries). */
   const needsLoad = (relPath: string): boolean => {
@@ -193,6 +199,12 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
         failed: entries === null,
       }),
     );
+    // A folder waiting to be revealed in this one is placed against the listing that just landed.
+    // Signal writes land at the next flush, so the fresh entries are passed in directly.
+    if (entries) {
+      for (const rel of [...awaitingReveal])
+        if (parentOf(rel) === relPath) revealInParent(rel, entries);
+    }
   };
 
   createEffect(
@@ -200,6 +212,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     (root) => {
       generation += 1;
       inFlight = new Set<string>();
+      awaitingReveal.clear();
       setDirs(new Map());
       setExpanded(new Set<string>());
       setLimits(new Map());
@@ -248,13 +261,19 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     if (!open && !inFlight.has(rel)) void loadDir(rel);
   };
 
-  /** Raises a folder's shown-entry limit so its child `rel` is within it. */
-  const revealInParent = (rel: string): void => {
-    const idx = rel.lastIndexOf('/');
-    const parentDir = idx > 0 ? rel.slice(0, idx) : '';
-    const at = untrack(dirs)
-      .get(parentDir)
-      ?.entries.findIndex((entry) => entry.relPath.replaceAll('\\', '/') === rel);
+  /**
+   * Raises a folder's shown-entry limit so its child `rel` is within it. While the parent is still
+   * listing (or the child isn't in it yet), `rel` waits and is placed again when that listing lands,
+   * since a refresh can move it past the limit worked out from the old entries.
+   */
+  const revealInParent = (rel: string, settled?: readonly ExplorerEntry[]): void => {
+    const parentDir = parentOf(rel);
+    const at = (settled ?? untrack(dirs).get(parentDir)?.entries)?.findIndex(
+      (entry) => entry.relPath.replaceAll('\\', '/') === rel,
+    );
+    if (settled || (at !== undefined && at >= 0 && !inFlight.has(parentDir)))
+      awaitingReveal.delete(rel);
+    else awaitingReveal.add(rel);
     if (at === undefined || at < 0) return;
     const needed = Math.ceil((at + 1) / INITIAL_TREE_BATCH) * INITIAL_TREE_BATCH;
     setLimits((prev) => {

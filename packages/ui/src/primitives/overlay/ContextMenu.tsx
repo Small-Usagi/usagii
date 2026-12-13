@@ -305,22 +305,35 @@ export function ContextMenuSub(props: ContextMenuSubProps): JSX.Element {
     },
   );
 
+  const focusFirstRow = (): void => {
+    const menu = document.getElementById(subId);
+    if (menu) menuRows(menu)[0]?.focus();
+  };
+
   // Opened from the keyboard: once the nested menu is on screen, focus its first enabled row.
   createEffect(
     () => props.menuOpen && open(),
     (shown) => {
-      if (!shown || !focusOnOpen || typeof requestAnimationFrame === 'undefined') return undefined;
+      if (!shown) {
+        // A focus request never outlives the menu it was for.
+        focusOnOpen = false;
+        return undefined;
+      }
+      if (!focusOnOpen || typeof requestAnimationFrame === 'undefined') return undefined;
       focusOnOpen = false;
-      const frame = requestAnimationFrame(() => {
-        const menu = document.getElementById(subId);
-        if (menu) menuRows(menu)[0]?.focus();
-      });
+      const frame = requestAnimationFrame(focusFirstRow);
       return () => cancelAnimationFrame(frame);
     },
   );
 
   const openFromKeyboard = (): void => {
     clearTimer();
+    // Already open (hover got there first): the focus effect will not rerun, so focus now.
+    if (props.menuOpen && open()) {
+      focusOnOpen = false;
+      focusFirstRow();
+      return;
+    }
     focusOnOpen = true;
     setOpen(true);
   };

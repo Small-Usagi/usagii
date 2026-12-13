@@ -88,6 +88,7 @@ import {
   removeGroup,
   renameGroup,
   type SidebarLayout,
+  savedTopLevelIndex,
   writeSidebarLayout,
 } from './sidebar/sidebar-layout';
 import { type ThreadMoveTarget, ThreadRow } from './sidebar/ThreadRow';
@@ -608,7 +609,19 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         moveProject(current, item.id, { groupId: target.groupId, index: target.index }),
       );
     } else if (target.groupId === null) {
-      updateLayout((current) => moveGroup(current, item.id, target.index));
+      // The pane hides saved projects that have not loaded, so map its index onto the saved order.
+      const loaded = new Set(projectsList().map((project) => project.projectId));
+      updateLayout((current) =>
+        moveGroup(
+          current,
+          item.id,
+          savedTopLevelIndex(
+            current,
+            target.index,
+            (entry) => entry.kind === 'group' || loaded.has(entry.id),
+          ),
+        ),
+      );
     }
   };
 

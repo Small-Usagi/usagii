@@ -11,6 +11,7 @@ import {
   renameGroup,
   SIDEBAR_LAYOUT_KEY,
   type SidebarLayout,
+  savedTopLevelIndex,
 } from '../src/components/chat/sidebar/sidebar-layout';
 
 const ids = ['a', 'b', 'c', 'd'];
@@ -99,4 +100,23 @@ describe('sidebar layout', () => {
     expect(layout.groups.map((group) => group.id)).toEqual(['g']);
     expect(top(layout)).toEqual(['group:g']);
   });
+});
+
+test('a drop index over the shown entries maps onto the saved order', () => {
+  const layout: SidebarLayout = {
+    groups: [
+      { id: 'a', name: 'A', projectIds: [] },
+      { id: 'b', name: 'B', projectIds: [] },
+    ],
+    order: [
+      { kind: 'project', id: 'p' },
+      { kind: 'group', id: 'a' },
+      { kind: 'group', id: 'b' },
+    ],
+  };
+  const groupsOnly = (entry: { kind: string }): boolean => entry.kind === 'group';
+  // The pane shows [A, B]; dropping A after B is shown index 2.
+  const to = savedTopLevelIndex(layout, 2, groupsOnly);
+  expect(moveGroup(layout, 'a', to).order.map((entry) => entry.id)).toEqual(['p', 'b', 'a']);
+  expect(savedTopLevelIndex(layout, 0, groupsOnly)).toBe(1);
 });
