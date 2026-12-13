@@ -271,8 +271,11 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     const at = (settled ?? untrack(dirs).get(parentDir)?.entries)?.findIndex(
       (entry) => entry.relPath.replaceAll('\\', '/') === rel,
     );
-    if (settled || (at !== undefined && at >= 0 && !inFlight.has(parentDir)))
-      awaitingReveal.delete(rel);
+    // A parent that is listing, or whose last listing failed and is about to be retried, may move
+    // the child, so the reveal waits for that listing to land.
+    const settledNow =
+      at !== undefined && at >= 0 && !needsLoad(parentDir) && !inFlight.has(parentDir);
+    if (settled || settledNow) awaitingReveal.delete(rel);
     else awaitingReveal.add(rel);
     if (at === undefined || at < 0) return;
     const needed = Math.ceil((at + 1) / INITIAL_TREE_BATCH) * INITIAL_TREE_BATCH;

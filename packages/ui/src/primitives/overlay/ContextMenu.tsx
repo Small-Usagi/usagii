@@ -264,6 +264,8 @@ export interface ContextMenuSubProps {
 
 const SUB_OPEN_DELAY_MS = 120;
 const SUB_CLOSE_DELAY_MS = 200;
+/** Frames to keep trying to focus a keyboard-opened nested menu's first row. */
+const SUB_FOCUS_FRAMES = 30;
 
 /**
  * @primitive ContextMenuSub
@@ -321,7 +323,19 @@ export function ContextMenuSub(props: ContextMenuSubProps): JSX.Element {
       }
       if (!focusOnOpen || typeof requestAnimationFrame === 'undefined') return undefined;
       focusOnOpen = false;
-      const frame = requestAnimationFrame(focusFirstRow);
+      // The panel can stay hidden for a few frames (a WebView2 handoff keeps it invisible until the
+      // native surface yields), so keep trying until the row takes focus, for about half a second.
+      let frame = 0;
+      let tries = 0;
+      const attempt = (): void => {
+        const menu = document.getElementById(subId);
+        const row = menu ? menuRows(menu)[0] : undefined;
+        row?.focus();
+        tries += 1;
+        if ((row && document.activeElement === row) || tries >= SUB_FOCUS_FRAMES) return;
+        frame = requestAnimationFrame(attempt);
+      };
+      frame = requestAnimationFrame(attempt);
       return () => cancelAnimationFrame(frame);
     },
   );

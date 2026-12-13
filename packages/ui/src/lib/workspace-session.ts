@@ -165,7 +165,14 @@ export function createWorkspaceSession(
   const [defaultExternalAppId, setDefaultExternalAppId] = createSyncedSignal<ExternalAppId | null>(
     null,
   );
-  const [errorCode, setErrorCode] = createSyncedSignal<string | null>(null);
+  const [errorCode, writeErrorCode] = createSyncedSignal<string | null>(null);
+  // Counts every error shown, restored ones included, so a recovering operation can tell whether
+  // the error on screen is still the one it published.
+  let errorSeq = 0;
+  const setErrorCode = (code: string | null): void => {
+    if (code !== null) errorSeq += 1;
+    writeErrorCode(code);
+  };
   let externalAppsLoaded = false;
 
   let disposed = false;
@@ -183,10 +190,7 @@ export function createWorkspaceSession(
     return proj?.distro ?? undefined;
   };
 
-  // Counts every error shown, so a recovering operation can tell whether the error is still its own.
-  let errorSeq = 0;
   const captureError = (err: unknown): void => {
-    errorSeq += 1;
     if (err instanceof AppearanceIpcError) {
       setErrorCode(err.code);
       return;
