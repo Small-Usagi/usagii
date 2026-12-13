@@ -119,7 +119,7 @@ export function AddProjectPopover(props: AddProjectPopoverProps): JSX.Element {
       shadow
       originBloom
       anchorEl={props.anchorEl}
-      class="ura-add-project-popover p-2 flex flex-col gap-1"
+      class="ura-add-project-popover p-1 flex flex-col gap-1"
     >
       <Show
         when={mode() === 'menu'}

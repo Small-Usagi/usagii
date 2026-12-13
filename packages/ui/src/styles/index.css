@@ -5015,9 +5015,21 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   gap: var(--ura-space-1);
 }
 
-/* Active | Archive switch under New session: full width, two equal halves. */
+/* Active | Archive switch at the top of the list: full width, two equal halves, with the New
+   session button's corner radius (12px). The pill and segments sit 3px in (2px padding + 1px
+   border), so their radius is 12 - 3 = 9px to stay concentric. */
+.ura-sidebar-view {
+  padding-block: var(--ura-space-1) var(--ura-space-1);
+}
+
 .ura-sidebar-view .ura-segmented-track {
   width: 100%;
+  border-radius: var(--ura-radius-control);
+}
+
+.ura-sidebar-view .ura-segmented-indicator,
+.ura-sidebar-view .ura-segmented-btn {
+  border-radius: calc(var(--ura-radius-control) - 3px);
 }
 
 /* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. */

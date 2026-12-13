@@ -32,12 +32,14 @@ const thread = (threadId: string, title: string): ThreadListItem => ({
   activeTurnId: null,
 });
 
-function makeSessions() {
-  const [threads] = createSyncedSignal<readonly ThreadListItem[]>([
-    thread('t-wt', 'Worktree session'),
-    thread('t-main', 'Main folder session'),
-    thread('t-loose', 'Loose session'),
-  ]);
+function makeSessions(archived: readonly string[] = []) {
+  const [threads] = createSyncedSignal<readonly ThreadListItem[]>(
+    [
+      thread('t-wt', 'Worktree session'),
+      thread('t-main', 'Main folder session'),
+      thread('t-loose', 'Loose session'),
+    ].map((item) => ({ ...item, archived: archived.includes(item.threadId) })),
+  );
   const [active, setActive] = createSyncedSignal<string | null>(null);
   const session = {
     threads,
@@ -69,10 +71,11 @@ interface SidebarOptions {
   readonly onRemoveProject?: (projectId: string) => void;
   readonly filters?: string[];
   readonly noWorkspace?: boolean;
+  readonly archived?: readonly string[];
 }
 
 function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
-  const { session, workspace } = makeSessions();
+  const { session, workspace } = makeSessions(options.archived);
   if (options.filters) {
     const filters = options.filters;
     (session as unknown as { setFilter: (f: string) => Promise<void> }).setFilter = async (f) => {
@@ -390,23 +393,62 @@ describe('ThreadSidebar redesign', () => {
     expect(removed).toEqual(['p-site']);
   });
 
-  test('the Active and Archive switch sits under New session and swaps the list', async () => {
+  test('the Active and Archive switch heads the scrolling list and swaps it', async () => {
     const filters: string[] = [];
     const { container, getByRole } = renderSidebar(undefined, { filters });
     const view = container.querySelector('.ura-sidebar-view');
-    const newSession = getByRole('button', { name: 'New session' });
-    expect(
-      view ? newSession.compareDocumentPosition(view) & Node.DOCUMENT_POSITION_FOLLOWING : 0,
-    ).toBeTruthy();
-    expect(container.querySelector('[data-sb-root]')).not.toBeNull();
+    expect(container.querySelector('.ura-sidebar-actions')?.contains(view)).toBe(false);
+    expect(container.querySelector('.ura-scrollbar-viewport')?.contains(view)).toBe(true);
+    expect(container.querySelector('[data-sb-project="p-app"]')).not.toBeNull();
     fireEvent.click(getByRole('button', { name: 'Archive' }));
-    await waitFor(() => expect(container.querySelector('[data-sb-root]')).toBeNull());
+    await waitFor(() => expect(container.querySelector('[data-sb-project="p-app"]')).toBeNull());
     expect(filters).toEqual(['archived']);
     expect(container.textContent).toContain('No archived sessions');
     expect((getByRole('button', { name: 'New group' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(getByRole('button', { name: 'Active' }));
-    await waitFor(() => expect(container.querySelector('[data-sb-root]')).not.toBeNull());
+    await waitFor(() =>
+      expect(container.querySelector('[data-sb-project="p-app"]')).not.toBeNull(),
+    );
     expect(filters).toEqual(['archived', 'active']);
+  });
+
+  test('Workspace sits right under Pinned, above the projects', () => {
+    const { container } = renderSidebar();
+    const loose = container.querySelector('[data-sb-loose]');
+    const tree = container.querySelector('[data-sb-root]');
+    expect(
+      loose && tree ? loose.compareDocumentPosition(tree) & Node.DOCUMENT_POSITION_FOLLOWING : 0,
+    ).toBeTruthy();
+  });
+
+  test('archived sessions stay filed by project, each with a restore button', async () => {
+    const { container, getByRole } = renderSidebar(undefined, { archived: ['t-main'] });
+    fireEvent.click(getByRole('button', { name: 'Archive' }));
+    await waitFor(() => {
+      const app = container.querySelector('[data-sb-project="p-app"]');
+      expect(app?.textContent).toContain('Main folder session');
+    });
+    // Projects and Workspace with nothing archived stay out of the way.
+    expect(container.querySelector('[data-sb-project="p-site"]')).toBeNull();
+    expect(container.querySelector('[data-sb-loose]')).toBeNull();
+    // An archived project shows no new-session buttons.
+    expect(
+      container.querySelector('[data-sb-project="p-app"] [aria-label="New session in app"]'),
+    ).toBeNull();
+    const row = rowOf(container, 'Main folder session');
+    expect(row.querySelector('button[aria-label="Restore session"]')).not.toBeNull();
+  });
+
+  test('a selected session name is not bold', () => {
+    const { container } = renderSidebar();
+    const main = rowOf(container, 'Loose session').querySelector<HTMLButtonElement>(
+      '.ura-thread-row-main',
+    );
+    if (!main) throw new Error('no row button');
+    fireEvent.click(main);
+    const title = rowOf(container, 'Loose session').querySelector('.ura-thread-row-title');
+    expect(title?.classList.contains('font-heading')).toBe(false);
+    expect(title?.classList.contains('text-fg-primary')).toBe(true);
   });
 
   test('New project and New group show even when no project can be added', () => {

@@ -4,6 +4,7 @@ import { For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
 import {
   Archive,
+  ArchiveRestore,
   CircleCheck,
   Copy,
   Ellipsis,
@@ -121,9 +122,9 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           >
             <span class="ura-thread-row-text">
               <span
-                class={cn('ura-thread-row-title', {
-                  'text-fg-primary font-heading': props.selected,
-                  'text-fg-secondary font-label': !props.selected,
+                class={cn('ura-thread-row-title font-label', {
+                  'text-fg-primary': props.selected,
+                  'text-fg-secondary': !props.selected,
                 })}
               >
                 <Show when={props.done}>
@@ -207,6 +208,22 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
             >
               <span class="ura-thread-running-spinner" aria-hidden="true" />
             </span>
+          </Show>
+          <Show when={props.item.archived}>
+            <button
+              type="button"
+              aria-label={t('chat.threads.unarchive')}
+              title={t('chat.threads.unarchive')}
+              data-icon-size="14"
+              data-sb-nodrag
+              onClick={(ev) => {
+                ev.stopPropagation();
+                props.onArchiveToggle();
+              }}
+              class="ura-thread-more-btn ura-icon-pressable"
+            >
+              <ArchiveRestore class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </button>
           </Show>
           <button
             ref={menuAnchorEl}
@@ -315,7 +332,12 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
             onClick={menuItem(() => props.onArchiveToggle())}
             class="ura-thread-menu-item"
           >
-            <Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+            <Show
+              when={props.item.archived}
+              fallback={<Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            >
+              <ArchiveRestore class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+            </Show>
             <span>
               {props.item.archived ? t('chat.threads.unarchive') : t('chat.threads.archive')}
             </span>

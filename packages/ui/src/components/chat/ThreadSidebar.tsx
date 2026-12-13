@@ -8,9 +8,10 @@ import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Button } from '../../primitives/controls/Button';
 import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
 import {
+  Archive2,
   ArrowUpDown,
+  Check,
   ChevronRight,
-  Folder,
   FolderPlus,
   Folders,
   PanelLeftOpen,
@@ -22,7 +23,7 @@ import {
 } from '../../primitives/icon';
 import { Collapse, createFlipList } from '../../primitives/motion';
 import { GlassPopover } from '../../primitives/overlay';
-import { Checkbox, SegmentedControl } from '../primitives';
+import { SegmentedControl } from '../primitives';
 import { FloatingScrollbar } from '../primitives/FloatingScrollbar';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
@@ -416,12 +417,19 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       visibleThreads().filter((item) => !item.archived && (!showPinned() || !item.pinned)),
     );
 
-  const workspaceThreads = createMemo(() =>
-    activeThreads().filter((item) => !projectIds().has(threadProjects()[item.threadId] ?? '')),
-  );
-
   const archivedThreads = (): ThreadListItem[] =>
     sortThreads(visibleThreads().filter((item) => item.archived));
+
+  // The list the pane shows: active sessions, or archived ones; either way filed by project.
+  const viewThreads = (): ThreadListItem[] =>
+    showArchived() ? archivedThreads() : activeThreads();
+
+  const workspaceThreads = createMemo(() =>
+    viewThreads().filter((item) => !projectIds().has(threadProjects()[item.threadId] ?? '')),
+  );
+
+  const projectThreads = (projectId: string): ThreadListItem[] =>
+    viewThreads().filter((item) => threadProjects()[item.threadId] === projectId);
 
   const renderThreadRow = (item: ThreadListItem): JSX.Element => (
     <ThreadRow
@@ -457,14 +465,16 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   );
 
   const renderProject = (projectId: string, groupId: string | null, index: () => number) => (
-    <Show when={projectsById().get(projectId)}>
+    <Show
+      when={(showActive() || projectThreads(projectId).length > 0) && projectsById().get(projectId)}
+    >
       {(proj) => (
         <ProjectThreadGroup
           projectId={projectId}
           projectName={proj().name}
-          showActive={showActive()}
-          threads={activeThreads().filter((item) => threadProjects()[item.threadId] === projectId)}
-          canCreateThread={Boolean(props.onCreateProjectThread)}
+          showActive
+          threads={projectThreads(projectId)}
+          canCreateThread={showActive() && Boolean(props.onCreateProjectThread)}
           creatingProjectThread={props.creatingProjectThread}
           open={!closedProjects().has(projectId)}
           onToggleOpen={() => toggleInSet(setClosedProjects, projectId)}
@@ -490,7 +500,13 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   );
 
   const renderGroup = (groupId: string, index: () => number) => (
-    <Show when={groupById(groupId)}>
+    <Show
+      when={
+        (showActive() ||
+          groupById(groupId)?.projectIds.some((id) => projectThreads(id).length > 0)) &&
+        groupById(groupId)
+      }
+    >
       {(group) => (
         <SidebarGroupBlock
           groupId={groupId}
@@ -591,7 +607,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           align="end"
           shadow
           anchorEl={() => filterAnchorEl}
-          class="ura-thread-menu p-2 flex flex-col gap-2"
+          class="ura-thread-menu p-1 flex flex-col gap-1"
         >
           <button
             type="button"
@@ -600,15 +616,24 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             class="ura-thread-menu-item"
           >
             <ArrowUpDown class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('chat.threads.sort')}</span>
+            <span class="flex-1 min-w-0 truncate">{t('chat.threads.sort')}</span>
+            <Show when={sortByTitle()}>
+              <Check class="stroke-icon w-3.5 h-3.5 shrink-0 text-accent-fg" aria-hidden="true" />
+            </Show>
           </button>
           <hr class="ura-thread-menu-sep" />
-          <Checkbox
-            id="filter-section-pinned"
-            label={t('chat.threads.filter.pinned')}
-            checked={showPinned()}
-            onChange={(checked) => setShowPinned(checked)}
-          />
+          <button
+            type="button"
+            aria-pressed={showPinned() ? 'true' : 'false'}
+            onClick={() => setShowPinned((prev) => !prev)}
+            class="ura-thread-menu-item"
+          >
+            <Pin class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+            <span class="flex-1 min-w-0 truncate">{t('chat.threads.filter.pinned')}</span>
+            <Show when={showPinned()}>
+              <Check class="stroke-icon w-3.5 h-3.5 shrink-0 text-accent-fg" aria-hidden="true" />
+            </Show>
+          </button>
         </GlassPopover>
       </div>
 
@@ -669,18 +694,6 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         >
           {t('chat.threads.new')}
         </Button>
-        <div class="ura-sidebar-view">
-          <SegmentedControl
-            ariaLabel={t('chat.threads.viewLabel')}
-            compact
-            value={view()}
-            onChange={switchView}
-            options={[
-              { value: 'active', label: t('chat.threads.viewActive') },
-              { value: 'archive', label: t('chat.threads.viewArchive') },
-            ]}
-          />
-        </div>
       </div>
 
       <div class="ura-scrollbar-frame ura-sidebar-scroll flex-1 min-h-0 flex flex-col">
@@ -692,6 +705,18 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             when={props.session.searchQuery().trim().length > 0}
             fallback={
               <div class="flex flex-col gap-1">
+                <div class="ura-sidebar-view shrink-0">
+                  <SegmentedControl
+                    ariaLabel={t('chat.threads.viewLabel')}
+                    compact
+                    value={view()}
+                    onChange={switchView}
+                    options={[
+                      { value: 'active', label: t('chat.threads.viewActive') },
+                      { value: 'archive', label: t('chat.threads.viewArchive') },
+                    ]}
+                  />
+                </div>
                 <Show when={showActive() && showPinned() && pinnedThreads().length > 0}>
                   <div class="ura-sidebar-group">
                     <button
@@ -722,24 +747,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                   </div>
                 </Show>
 
-                <Show when={showActive()}>
-                  <div
-                    class="ura-sidebar-tree"
-                    ref={topFlipRef}
-                    data-sb-root
-                    data-sb-count={String(topLevelKeys().length)}
-                  >
-                    <For each={topLevelKeys()}>
-                      {(key, index) =>
-                        key.startsWith('group:')
-                          ? renderGroup(key.slice('group:'.length), index)
-                          : renderProject(key.slice('project:'.length), null, index)
-                      }
-                    </For>
-                  </div>
-                </Show>
-
-                <Show when={showActive()}>
+                <Show when={showActive() || workspaceThreads().length > 0}>
                   <div class="ura-sidebar-group" data-sb-loose>
                     <button
                       type="button"
@@ -750,7 +758,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                     >
                       <span class="inline-flex items-center gap-1.5 min-w-0">
                         <span class="ura-sidebar-swap" aria-hidden="true">
-                          <Folder class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+                          <Archive2 class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
                           <ChevronRight
                             class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
                             data-open={groupOpen() ? 'true' : undefined}
@@ -779,19 +787,25 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                   </div>
                 </Show>
 
-                <Show when={showArchived()}>
-                  <Show
-                    when={archivedThreads().length > 0}
-                    fallback={
-                      <p class="m-0 px-2 py-1.5 text-caption text-fg-muted">
-                        {t('chat.threads.archiveEmpty')}
-                      </p>
+                <div
+                  class="ura-sidebar-tree"
+                  ref={topFlipRef}
+                  data-sb-root
+                  data-sb-count={String(topLevelKeys().length)}
+                >
+                  <For each={topLevelKeys()}>
+                    {(key, index) =>
+                      key.startsWith('group:')
+                        ? renderGroup(key.slice('group:'.length), index)
+                        : renderProject(key.slice('project:'.length), null, index)
                     }
-                  >
-                    <ul class="ura-thread-list">
-                      <For each={archivedThreads()}>{renderThreadRow}</For>
-                    </ul>
-                  </Show>
+                  </For>
+                </div>
+
+                <Show when={showArchived() && archivedThreads().length === 0}>
+                  <p class="m-0 px-2 py-1.5 text-caption text-fg-muted">
+                    {t('chat.threads.archiveEmpty')}
+                  </p>
                 </Show>
               </div>
             }

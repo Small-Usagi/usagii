@@ -9,8 +9,10 @@ import {
   Activity01Icon,
   Add01Icon,
   AddCircleIcon,
+  Archive02Icon,
   ArchiveArrowUpIcon,
   ArchiveIcon,
+  ArchiveRestoreIcon,
   ArrowDataTransferVerticalIcon,
   ArrowDown01Icon,
   ArrowDown02Icon,
@@ -141,6 +143,10 @@ function makeIcon(
 
 export const Activity = makeIcon(Activity01Icon);
 export const Archive = makeIcon(ArchiveIcon);
+/** @primitive Archive2 @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (Workspace section, sessions with no project). */
+export const Archive2 = makeIcon(Archive02Icon);
+/** @primitive ArchiveRestore @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadRow` (restore an archived session). */
+export const ArchiveRestore = makeIcon(ArchiveRestoreIcon);
 /** @primitive ArchiveArrowUp @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (pop stash). */
 export const ArchiveArrowUp = makeIcon(ArchiveArrowUpIcon);
 /** @primitive ArrowDataTransferVertical @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (sync menu). */
