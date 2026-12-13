@@ -303,15 +303,15 @@ Rendered via `<InlineBlockHost id kind resourceUri payload registry={inlineBlock
 
 ### 10.3 GenUI / OpenUI Macro Library (`features/genui/openui-library.tsx`, `id: 'usagii-genui'`)
 
-Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-solid/`). **23 components are registered** (header docstring says 20 — `Slider`, `Toggle`, `ActionButton` were added after):
+Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-solid/`). **33 components are registered**: the original 23, plus the live controls and read-outs in `openui-live-controls.tsx`, `Segmented` and `Calculator`. Live controls bind to a `$variable` and update as you edit:
 
 | Category | Registered Macros |
 |---|---|
-| **Layout (3)** | `Stack` (`direction`, `gap: sm\|md\|lg`), `Grid` (`columns: 1–3`, `gap`), `Card` (`title`, hairline `EmbeddedSection`) |
-| **Interactive Inputs (6)** | `Choice` (single/multi/card-grid + custom answer), `Form` (text/textarea/number/stepper/range/select/segmented/boolean/checkbox/date/color), `SecretInput` (ephemeral masked input, scrubbed on submit), `PagedPrompt` (multi-step wizard), `Slider` (reactive `$var`), `Toggle` (reactive `$var`) |
+| **Layout (4)** | `Stack` (`direction`, `gap: sm\|md\|lg`), `Grid` (`columns: 1–3`, `gap`), `Card` (`title`, hairline `EmbeddedSection`), `Calculator` (live card whose children are limited to the 12 calculator components) |
+| **Interactive Inputs (13)** | `Choice` (single/multi/card-grid + custom answer), `Form` (text/textarea/number/stepper/range/select/segmented/boolean/checkbox/date/color), `SecretInput` (ephemeral masked input, scrubbed on submit), `PagedPrompt` (multi-step wizard), `Slider` (reactive `$var`), `Toggle` (reactive `$var`), live `Checkbox`, `Input`, `TextArea`, `Stepper`, `DatePicker` (ISO date), `ColorPicker` (hex), and `Segmented` (options picker, no selection when the value matches none) |
 | **Actions (1)** | `ActionButton` (`variant: primary\|secondary\|ghost`, runs `@Set`, `@Reset`, `@ToAssistant`, `@OpenUrl`) |
 | **Data & Viz (7)** | `Table` (wraps `DataTable`, sortable + paginated), `Chart` (pure-SVG `bar\|line\|donut\|radar`), `Diagram` (Pele SVG `flowchart\|sequence\|er`), `StatRow` (KPI strip + deltas), `MetricBars` (horizontal percentage bars), `KeyValueCard` (copyable KV list), `ArchitectureStack` (layered stack diagram) |
-| **Content & Status (6)** | `Tabs` (hairline-underlined markdown panels), `Steps` (numbered vertical timeline), `StatusCards` (card grid with bullets/links), `InfoCardGrid` (renders `GenUiInfoCardGrid`), `MediaCards` (`carousel\|stack\|grid`), `CodeSnippet` (filename, line numbers, highlights, copy) |
+| **Content & Status (8)** | `Tabs` (hairline-underlined markdown panels), `Steps` (numbered vertical timeline), `StatusCards` (card grid with bullets/links), `InfoCardGrid` (renders `GenUiInfoCardGrid`), `MediaCards` (`carousel\|stack\|grid`), `CodeSnippet` (filename, line numbers, highlights, copy), live read-outs `Badge` (text may be an expression over `$variables`) and `Progress` (0–100 with label) |
 
 ### 10.4 Other Domain Feature Blocks
 

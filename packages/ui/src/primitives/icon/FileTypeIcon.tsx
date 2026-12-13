@@ -69,7 +69,7 @@ function resolveExtensionBadge(path: string): ExtensionBadge | null {
  * @invariants
  * - Maps common file extensions to a crisp `16×16px` theme-tokenized micro-emblem (`.ura-file-ext-icon`) using strictly `--ura-*` semantic tokens (zero hardcoded hex colors); falls back to Hugeicons `<File />` for unknown extensions.
  * - Purely decorative (`aria-hidden="true"`), zero imports from `features/*`, `adapters/*`, or domain schemas.
- * @consumers `ThinkingBlock`, `FileExplorerPane`, `GitWorkspace`, `InlineDiffBlock`
+ * @consumers `ThinkingBlock`, `InlineDiffBlock` (`ChatInlineBlocks.tsx`), `GenUiCodeSnippet`
  */
 export function FileTypeIcon(props: FileTypeIconProps): JSX.Element {
   const badge = () => resolveExtensionBadge(props.path);
