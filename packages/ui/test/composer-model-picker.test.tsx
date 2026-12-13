@@ -458,7 +458,7 @@ test('provider names carry the provider icon, and favorites keep the star', () =
     ],
   });
   const favorites = ui.getByRole('button', { name: /Favorites/ });
-  expect(favorites.querySelector('.ura-cmp-favorite-icon')).toBeTruthy();
+  expect(favorites.querySelector('.ura-cmp-head-star')).toBeTruthy();
   // A provider the catalog has no logo for shows the plug mark beside its name.
   const beta = ui.getByRole('button', { name: /Beta/ });
   expect(beta.querySelector('.ura-cmp-provider-plug, .ura-cmp-provider-mark')).toBeTruthy();
@@ -628,6 +628,27 @@ test('the filter button and footer buttons carry the app tooltip, and stars use 
     expect(button.getAttribute('data-tooltip')).toBe(button.getAttribute('aria-label'));
   }
   const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
-  expect(css).toContain('.ura-cmp-favorite-icon {\n  color: var(--ura-accent-solid);');
+  expect(css).toMatch(
+    /\.ura-cmp-star\[aria-pressed="true"\]:hover \{[^}]*var\(--ura-accent-solid\)/,
+  );
+  // Group headings keep their icons in the heading's own text colour.
+  expect(css).not.toContain('.ura-cmp-group-head[data-favorites="true"] {');
   expect(css).not.toContain('color: var(--ura-cmp-amber);\n}\n\n/* Starred');
+});
+
+test('group heading provider marks are monochrome in the text colour', () => {
+  const { ui } = picker({
+    models: [
+      { modelId: 'opus', displayName: 'Opus', provider: 'Anthropic', providerId: 'anthropic' },
+    ],
+  });
+  const head = ui.getByRole('button', { name: /Anthropic/ });
+  const mark = head.querySelector(
+    '.ura-cmp-provider-mark, .ura-cmp-provider-plug',
+  ) as HTMLElement | null;
+  expect(mark).toBeTruthy();
+  expect(mark?.tagName).not.toBe('IMG');
+  if (mark?.classList.contains('ura-cmp-logo-mask')) {
+    expect(mark.style.getPropertyValue('--ura-provider-logo-tint')).toBe('currentColor');
+  }
 });

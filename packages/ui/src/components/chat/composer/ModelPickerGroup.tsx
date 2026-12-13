@@ -95,8 +95,8 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
         onClick={() => props.onCollapse()}
       >
         <ChevronDown class="ura-cmp-icon-sm ura-cmp-group-chevron" aria-hidden="true" />
-        <Show when={props.favorite} fallback={<ProviderMark providerId={props.providerId} />}>
-          <Star class="ura-cmp-icon-sm ura-cmp-favorite-icon" aria-hidden="true" />
+        <Show when={props.favorite} fallback={<ProviderMark providerId={props.providerId} mono />}>
+          <Star class="ura-cmp-icon-sm ura-cmp-head-star" aria-hidden="true" />
         </Show>
         <span>{props.label}</span>
       </button>

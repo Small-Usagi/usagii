@@ -3482,10 +3482,6 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   color: var(--ura-fg-secondary);
 }
 
-.ura-cmp-group-head[data-favorites="true"] {
-  color: var(--ura-accent-solid);
-}
-
 .ura-cmp-group-chevron {
   transition: transform var(--ura-motion-fast) var(--ura-motion-ease);
 }
@@ -3689,13 +3685,12 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   color: var(--ura-accent-solid);
 }
 
-/* Starred models take the theme's primary colour. */
-.ura-cmp-favorite-icon {
-  color: var(--ura-accent-solid);
+.ura-cmp-star[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 
-.ura-cmp-star[aria-pressed="true"] svg,
-.ura-cmp-favorite-icon {
+/* Group headings draw their star and provider mark in the heading's own text colour. */
+.ura-cmp-head-star {
   fill: currentColor;
 }
 
