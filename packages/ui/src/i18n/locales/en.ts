@@ -605,6 +605,7 @@ export const EN_CATALOG = {
   'git.explorer.loadMoreLines': 'Load {count} more lines ({remaining} left)',
   'git.explorer.loadingFolder': 'Loading…',
   'git.explorer.folderFailed': "Couldn't read this folder.",
+  'git.explorer.retryFolder': 'Try again',
   'git.explorer.collapseAll': 'Collapse folders',
   'git.explorer.clearFilter': 'Clear search',
   'git.explorer.noMatches': 'No files match in the open folders.',

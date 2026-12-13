@@ -5,6 +5,7 @@ import { ThreadSidebar } from '../../../components/chat/ThreadSidebar';
 import { type ChatSession, createChatSession } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
+import { createSyncedSignal } from '../../../lib/sync-signal';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
 import { SegmentedControl, Switch } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
@@ -149,12 +150,12 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
 } {
   const initial = sampleThreads(Date.now());
   seedThreadMaps(initial);
-  const [threads, setThreads] = createSignal<readonly ThreadListItem[]>(initial.map(strip));
-  const [activeId, setActiveId] = createSignal<string | null>('kit-composer');
-  const [filter, setFilterValue] = createSignal<ThreadFilter>('active');
-  const [query, setQuery] = createSignal('');
-  const [projects, setProjects] = createSignal<readonly ProjectRecord[]>(KIT_PROJECTS);
-  const [activeProject, setActiveProject] = createSignal<string | null>('kit-usagii');
+  const [threads, setThreads] = createSyncedSignal<readonly ThreadListItem[]>(initial.map(strip));
+  const [activeId, setActiveId] = createSyncedSignal<string | null>('kit-composer');
+  const [filter, setFilterValue] = createSyncedSignal<ThreadFilter>('active');
+  const [query, setQuery] = createSyncedSignal('');
+  const [projects, setProjects] = createSyncedSignal<readonly ProjectRecord[]>(KIT_PROJECTS);
+  const [activeProject, setActiveProject] = createSyncedSignal<string | null>('kit-usagii');
   let counter = 0;
 
   let saved: string | null = null;

@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'bun:test';
+import { expect, jest, mock, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { fireEvent, render, within } from '@solidjs/testing-library';
 import type { HarnessSummary, ProviderRecord } from '@usagii/shared';
@@ -603,19 +603,31 @@ test('resting on a row arrow opens its levels after a short delay, and passing o
   });
   const doc = ui.container.ownerDocument;
   const arrow = doc.querySelector<HTMLButtonElement>('.ura-cmp-levels-btn') as HTMLButtonElement;
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  // Passing over: in and out before the delay.
-  fireEvent.pointerEnter(arrow, { pointerType: 'mouse' });
-  await wait(40);
-  fireEvent.pointerLeave(arrow, { pointerType: 'mouse' });
-  await wait(300);
-  expect(arrow.getAttribute('aria-expanded')).toBe('false');
-  // Resting on it.
-  fireEvent.pointerEnter(arrow, { pointerType: 'mouse' });
-  await wait(40);
-  expect(arrow.getAttribute('aria-expanded')).toBe('false');
-  await wait(250);
-  expect(arrow.getAttribute('aria-expanded')).toBe('true');
+  jest.useFakeTimers();
+  // Fire the timers due by then, then let the DOM update that they schedule land.
+  const advance = async (ms: number) => {
+    jest.advanceTimersByTime(ms);
+    await Promise.resolve();
+  };
+  try {
+    // Passing over: in and out before the 180ms delay. Check past the open deadline but before the
+    // 220ms grace close, so a pending open that wasn't cancelled would show here.
+    fireEvent.pointerEnter(arrow, { pointerType: 'mouse' });
+    await advance(40);
+    fireEvent.pointerLeave(arrow, { pointerType: 'mouse' });
+    await advance(160);
+    expect(arrow.getAttribute('aria-expanded')).toBe('false');
+    await advance(300);
+    expect(arrow.getAttribute('aria-expanded')).toBe('false');
+    // Resting on it.
+    fireEvent.pointerEnter(arrow, { pointerType: 'mouse' });
+    await advance(40);
+    expect(arrow.getAttribute('aria-expanded')).toBe('false');
+    await advance(150);
+    expect(arrow.getAttribute('aria-expanded')).toBe('true');
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('the filter button and footer buttons carry the app tooltip, and stars use the theme colour', () => {

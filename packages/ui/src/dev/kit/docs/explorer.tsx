@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import type { ExplorerEntry, ExternalAppEntry, ExternalAppId } from '@usagii/shared';
 import { createSignal, Show } from 'solid-js';
 import { FileExplorerPane } from '../../../features/explorer/FileExplorerPane';
+import { createSyncedSignal } from '../../../lib/sync-signal';
 import type { ExplorerPreviewFile, WorkspaceSession } from '../../../lib/workspace-session';
 import { SegmentedControl, Switch } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
@@ -141,15 +142,15 @@ function createKitExplorerSession(options: {
   readonly hasProject: () => boolean;
   readonly startFile?: string;
 }): WorkspaceSession {
-  const [relPath, setRelPath] = createSignal(
+  const [relPath, setRelPath] = createSyncedSignal(
     options.startFile?.includes('/')
       ? options.startFile.slice(0, options.startFile.lastIndexOf('/'))
       : '',
   );
-  const [preview, setPreview] = createSignal<ExplorerPreviewFile | null>(
+  const [preview, setPreview] = createSyncedSignal<ExplorerPreviewFile | null>(
     options.startFile ? previewOf(options.startFile) : null,
   );
-  const [defaultApp, setDefaultApp] = createSignal<ExternalAppId | null>('vscode');
+  const [defaultApp, setDefaultApp] = createSyncedSignal<ExternalAppId | null>('vscode');
   const session = {
     activeWorktreePath: () => (options.hasProject() ? KIT_ROOT : null),
     explorerRelPath: relPath,

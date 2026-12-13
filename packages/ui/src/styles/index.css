@@ -3108,6 +3108,30 @@ body,
   overflow: hidden;
 }
 
+/* When the popover is clamped to the room above the composer, the model list gives up the height
+   instead of the footer: the header and footer keep their size, and every row still scrolls. */
+.ura-cmp-picker[data-popover-surface="true"] {
+  display: flex;
+  flex-direction: column;
+}
+
+.ura-cmp-picker > .ura-cmp-header,
+.ura-cmp-picker > .ura-cmp-footer {
+  flex-shrink: 0;
+}
+
+.ura-cmp-picker > .ura-cmp-list-wrap {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ura-cmp-list-wrap > .ura-cmp-list {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
 /* The model picker hugs its content with a much smaller inset than the other composer popovers. */
 .ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   padding: var(--ura-cmp-picker-pad);
@@ -3553,9 +3577,12 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   left: 0;
 }
 
-/* A name inside the fade is drawn by its copy above the mask instead. */
-.ura-cmp-group-head[data-pin-hidden="true"] {
-  visibility: hidden;
+/* A name inside the fade is drawn by its copy above the mask instead. Only its paint goes, so
+   it stays the button that keyboard and screen-reader users reach; it shows again while it has
+   keyboard focus. */
+.ura-cmp-group-head[data-pin-hidden="true"]:not(:focus-visible) {
+  opacity: 0;
+  transition: none;
 }
 
 /* Rows fade out as they reach the top, leaving clear glass behind the pinned name. */

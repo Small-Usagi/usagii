@@ -594,6 +594,7 @@ export const ZH_HANS_CATALOG = {
   'git.explorer.loadMoreLines': '再加载 {count} 行（剩余 {remaining} 行）',
   'git.explorer.loadingFolder': '正在加载…',
   'git.explorer.folderFailed': '无法读取此文件夹。',
+  'git.explorer.retryFolder': '重试',
   'git.explorer.collapseAll': '折叠所有文件夹',
   'git.explorer.clearFilter': '清除搜索',
   'git.explorer.noMatches': '已打开的文件夹中没有匹配的文件。',

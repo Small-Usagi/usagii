@@ -68,6 +68,23 @@ test('a chip shows its comment on focus, closes on blur, and removing it closes 
   expect(view.queryByRole('button', { name: 'Clear' })).toBeNull();
 });
 
+test('pressing a chip keeps its comment up, and a focused chip keeps it when the pointer leaves', async () => {
+  const view = render(() => <GenUiReferenceChips references={REFS} onRemove={() => {}} />);
+  const spend = view.getByRole('button', { name: 'Spend summary' });
+  fireEvent.focus(spend);
+  fireEvent.click(spend);
+  expect(spend.getAttribute('aria-describedby')).not.toBeNull();
+
+  fireEvent.pointerEnter(spend);
+  fireEvent.pointerLeave(spend);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(view.getByRole('tooltip').textContent).toContain('Split by region');
+
+  fireEvent.blur(spend);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(spend.getAttribute('aria-describedby')).toBeNull();
+});
+
 test('the mode trigger has no pill fill or border, and the permissions trigger is borderless', async () => {
   // The Bun DOM does not compute cascaded styles, so read the composer-scoped rules directly.
   const css = await Bun.file(new URL('../src/styles/index.css', import.meta.url)).text();

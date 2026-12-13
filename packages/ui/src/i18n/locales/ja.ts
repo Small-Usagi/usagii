@@ -617,6 +617,7 @@ export const JA_CATALOG = {
   'git.explorer.loadMoreLines': 'さらに {count} 行読み込む（残り {remaining} 行）',
   'git.explorer.loadingFolder': '読み込み中…',
   'git.explorer.folderFailed': 'このフォルダーを読み込めませんでした。',
+  'git.explorer.retryFolder': 'もう一度試す',
   'git.explorer.collapseAll': 'フォルダーをすべて閉じる',
   'git.explorer.clearFilter': '検索をクリア',
   'git.explorer.noMatches': '開いているフォルダーに一致するファイルはありません。',

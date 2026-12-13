@@ -15,6 +15,16 @@ export interface ShimmerTextProps {
  *
  * Markup that already has its own span can opt in with `class="ura-shimmer-text"` and
  * `data-shimmer="true"` instead.
+ *
+ * @primitive ShimmerText
+ * @invariants Renders one inline `<span class="ura-shimmer-text">` around its children and sets
+ * `data-shimmer="true"` only while `active`; the sweep is CSS only (no timers, no layout change),
+ * so turning it on or off never moves the text. Reduced motion (app setting or OS) stops the
+ * sweep. No `features/*` imports.
+ * @consumers `components/chat/thinking/ThinkingBlock.tsx`, `components/chat/Composer.tsx`,
+ * `components/chat/composer/ComposerPlanDock.tsx`, `components/chat/Timeline.tsx` (class opt-in),
+ * `features/subagents/SubagentInspectorCard.tsx`, `features/explorer/FileExplorerPane.tsx`,
+ * `features/genui/GenUiSkeleton.tsx`
  */
 export function ShimmerText(props: ShimmerTextProps): JSX.Element {
   return (

@@ -228,10 +228,12 @@ export const RotateCwSquare = makeIcon(RotateClockwiseIcon);
 export const Rows2 = makeIcon(LayoutTwoRowIcon);
 export const Search = makeIcon(Search01Icon);
 export const Settings = makeIcon(Settings01Icon);
+/** @primitive Settings05 @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider settings footer button). */
 export const Settings05 = makeIcon(Settings05Icon);
 export const ShieldCheck = makeIcon(Shield01Icon);
 export const ShieldAlert = makeIcon(ShieldEnergyIcon);
 export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);
+/** @primitive Filter @invariants Thin-stroke semantic Hugeicons glyph wrapper, sized by class. @consumers `ModelPicker` (provider filter button beside the model search). */
 export const Filter = makeIcon(FilterIcon);
 export const Smartphone = makeIcon(SmartPhone01Icon);
 export const Sparkles = makeIcon(SparklesIcon);

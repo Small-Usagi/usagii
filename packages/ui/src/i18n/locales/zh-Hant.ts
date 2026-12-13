@@ -594,6 +594,7 @@ export const ZH_HANT_CATALOG = {
   'git.explorer.loadMoreLines': '再載入 {count} 行（剩餘 {remaining} 行）',
   'git.explorer.loadingFolder': '正在載入…',
   'git.explorer.folderFailed': '無法讀取此資料夾。',
+  'git.explorer.retryFolder': '重試',
   'git.explorer.collapseAll': '摺疊所有資料夾',
   'git.explorer.clearFilter': '清除搜尋',
   'git.explorer.noMatches': '已開啟的資料夾中沒有相符的檔案。',

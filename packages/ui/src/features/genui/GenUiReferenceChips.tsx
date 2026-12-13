@@ -61,6 +61,11 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
     setTarget({ id, anchor });
   };
   onCleanup(cancelClose);
+  // The chip that has keyboard focus keeps its description up when the pointer moves away.
+  let focusedId: string | undefined;
+  const leave = (): void => {
+    if (focusedId === undefined || focusedId !== target()?.id) scheduleClose();
+  };
 
   const active = createMemo(() => {
     const current = target();
@@ -80,6 +85,14 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
             const show = (): void => {
               if (chip) open(ref.id, chip);
             };
+            const focus = (): void => {
+              focusedId = ref.id;
+              show();
+            };
+            const blur = (): void => {
+              if (focusedId === ref.id) focusedId = undefined;
+              scheduleClose();
+            };
             return (
               <li
                 ref={(element) => {
@@ -93,10 +106,11 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
                   variant="ref-chip-label"
                   aria-describedby={active()?.id === ref.id ? tooltipId : undefined}
                   onPointerEnter={show}
-                  onPointerLeave={scheduleClose}
-                  onFocus={show}
-                  onBlur={scheduleClose}
-                  onClick={() => (active()?.id === ref.id ? closeNow() : show())}
+                  onPointerLeave={leave}
+                  onFocus={focus}
+                  onBlur={blur}
+                  // Pressing the chip shows its description; Escape or a click outside hides it.
+                  onClick={show}
                 >
                   <MessageSquareQuote class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span class="truncate">{ref.title}</span>
@@ -105,7 +119,7 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
                   type="button"
                   variant="ref-chip-remove"
                   onPointerEnter={show}
-                  onPointerLeave={scheduleClose}
+                  onPointerLeave={leave}
                   aria-label={t('chat.composer.refs.remove', { title: ref.title })}
                   onClick={() => {
                     if (target()?.id === ref.id) closeNow();
@@ -128,7 +142,7 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
         align="start"
         anchorEl={() => target()?.anchor}
         onPointerEnter={cancelClose}
-        onPointerLeave={scheduleClose}
+        onPointerLeave={leave}
       >
         <Show when={active()}>
           {(ref) => (

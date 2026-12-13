@@ -158,18 +158,37 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
   const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set());
   const [limits, setLimits] = createSignal<ReadonlyMap<string, number>>(new Map());
 
+  // Bumped whenever the worktree changes, so a listing that finishes for an earlier worktree
+  // can't overwrite the new tree. Folders being listed are tracked per worktree for the same reason.
+  let generation = 0;
+  let inFlight = new Set<string>();
+
+  /** A folder still to load: never asked for, or its last listing failed (so reopening retries). */
+  const needsLoad = (relPath: string): boolean => {
+    if (inFlight.has(relPath)) return false;
+    const state = untrack(dirs).get(relPath);
+    return state === undefined || state.failed;
+  };
+
   const loadDir = async (relPath: string): Promise<void> => {
     const list = props.session.listExplorerDir;
-    if (!list) return;
-    const current = untrack(dirs).get(relPath);
-    if (current?.loading) return;
-    setDirs((prev) =>
-      new Map(prev).set(relPath, { entries: current?.entries ?? [], loading: true, failed: false }),
-    );
-    const entries = await list(relPath);
+    if (!list || inFlight.has(relPath)) return;
+    const startedIn = generation;
+    const pending = inFlight;
+    pending.add(relPath);
     setDirs((prev) =>
       new Map(prev).set(relPath, {
-        entries: entries ?? current?.entries ?? [],
+        entries: prev.get(relPath)?.entries ?? [],
+        loading: true,
+        failed: false,
+      }),
+    );
+    const entries = await list(relPath);
+    pending.delete(relPath);
+    if (startedIn !== generation) return;
+    setDirs((prev) =>
+      new Map(prev).set(relPath, {
+        entries: entries ?? prev.get(relPath)?.entries ?? [],
         loading: false,
         failed: entries === null,
       }),
@@ -179,6 +198,8 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
   createEffect(
     () => props.session.activeWorktreePath(),
     (root) => {
+      generation += 1;
+      inFlight = new Set<string>();
       setDirs(new Map());
       setExpanded(new Set<string>());
       setLimits(new Map());
@@ -200,7 +221,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
         for (const dir of ancestors) next.add(dir);
         return next;
       });
-      for (const dir of ancestors) if (!untrack(dirs).has(dir)) void loadDir(dir);
+      for (const dir of ancestors) if (needsLoad(dir)) void loadDir(dir);
     },
   );
 
@@ -222,7 +243,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
       else next.add(rel);
       return next;
     });
-    if (!open && !untrack(dirs).has(rel)) void loadDir(rel);
+    if (!open && needsLoad(rel)) void loadDir(rel);
   };
 
   const openFile = (relPath: string): void => {
@@ -375,8 +396,15 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
               if (rowProps.showParent) {
                 setFilterText('');
                 if (treeMode()) {
-                  setExpanded((prev) => new Set(prev).add(rel));
-                  if (!untrack(dirs).has(rel)) void loadDir(rel);
+                  // Open the folder and every folder above it, so the picked folder is in view.
+                  const parts = rel.split('/');
+                  const chain = parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+                  setExpanded((prev) => {
+                    const next = new Set(prev);
+                    for (const dir of chain) next.add(dir);
+                    return next;
+                  });
+                  for (const dir of chain) if (needsLoad(dir)) void loadDir(dir);
                   return;
                 }
               }
@@ -449,6 +477,18 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
         </Show>
         <Show when={state()?.failed}>
           <li class="ura-explorer-note">{t('git.explorer.folderFailed')}</li>
+          <Show when={treeMode()}>
+            <li class="ura-explorer-item">
+              <UnstyledButton
+                variant="tree-row"
+                classList={{ 'ura-explorer-more': true }}
+                onClick={() => void loadDir(listProps.dir)}
+              >
+                <span class="ura-explorer-chevron" />
+                {t('git.explorer.retryFolder')}
+              </UnstyledButton>
+            </li>
+          </Show>
         </Show>
         <Show
           when={
@@ -579,6 +619,21 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
             <For each={matches().slice(0, treeLimit())}>
               {(entry) => <TreeRow entry={entry} depth={0} showParent />}
             </For>
+            <Show when={matches().length > treeLimit()}>
+              <li class="ura-explorer-item">
+                <UnstyledButton
+                  variant="tree-row"
+                  classList={{ 'ura-explorer-more': true }}
+                  onClick={() => setTreeLimit((prev) => prev + INITIAL_TREE_BATCH)}
+                >
+                  <span class="ura-explorer-chevron" />
+                  {t('git.explorer.loadMoreEntries', {
+                    count: Math.min(INITIAL_TREE_BATCH, matches().length - treeLimit()),
+                    remaining: matches().length - treeLimit(),
+                  })}
+                </UnstyledButton>
+              </li>
+            </Show>
           </ul>
         </Show>
       </Show>

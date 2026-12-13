@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, Show } from 'solid-js';
 import { ChevronLeft, ChevronRight } from '../../../primitives/icon';
-import { createFlipList } from '../../../primitives/motion';
+import { createFlipList, isInstantMotion } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface PickerHarness {
@@ -63,8 +63,8 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
 
   /** Scroll by whole tabs with a smooth glide, unless the user asked for reduced motion. */
   function glide(left: number) {
-    const reduced =
-      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // The app's own Reduce motion setting counts as well as the system one.
+    const reduced = isInstantMotion();
     if (typeof strip.scrollTo === 'function') {
       strip.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' });
     } else {

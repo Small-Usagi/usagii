@@ -10,6 +10,7 @@ import {
 } from 'solid-js';
 import type { HydratedPlanEntry } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
+import { isIMECompositionEvent } from '../../../lib/ime';
 import { Check, ChevronRight, ListChecks } from '../../../primitives/icon';
 import { Collapse, OrbitalIconSpinner } from '../../../primitives/motion';
 import { Button, Textarea } from '../../primitives';
@@ -206,6 +207,8 @@ export function ComposerPlanDock(props: ComposerPlanDockProps): JSX.Element {
                   value={note()}
                   onInput={setNote}
                   onKeyDown={(event) => {
+                    // Enter that confirms Japanese or Chinese input is not a send.
+                    if (isIMECompositionEvent(event)) return;
                     if (event.key === 'Enter' && !event.shiftKey) {
                       event.preventDefault();
                       submitNote();

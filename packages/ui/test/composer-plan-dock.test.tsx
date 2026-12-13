@@ -103,6 +103,22 @@ describe('ComposerPlanDock', () => {
     expect(notes).toEqual(['Skip the kit step']);
   });
 
+  test('Enter that confirms Japanese input does not send the note; a plain Enter does', () => {
+    const notes: string[] = [];
+    const view = render(() => (
+      <ComposerPlanDock entries={PLAN} awaitingDecision onAdjust={(note) => notes.push(note)} />
+    ));
+    fireEvent.click(view.getByRole('button', { name: 'Adjust' }));
+    const box = view.container.querySelector('.ura-cmp-plan-adjust textarea');
+    if (!box) throw new Error('missing adjust box');
+    fireEvent.input(box, { target: { value: '手順を省く' } });
+    fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+    expect(notes).toEqual([]);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(notes).toEqual(['手順を省く']);
+  });
+
   test('the composer docks a plan it is given above its shell', () => {
     const session = createChatSession(
       createEngineIpc(async () => {
