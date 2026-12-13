@@ -171,9 +171,18 @@ export function Composer(props: ComposerProps): JSX.Element {
       providers: providers(),
     });
   const availableHarnesses = () =>
-    props.session.harnesses().filter((h) => h.availability === 'available');
+    props.session.harnesses().filter((h) => tabById(h.harnessId)?.available);
   const selectedAvailableHarness = () =>
-    availableHarnesses().find((h) => h.harnessId === props.session.selectedHarnessId()) ?? null;
+    availableHarnesses().find(
+      (h) =>
+        h.harnessId === props.session.selectedHarnessId() &&
+        (!h.endpointOnly ||
+          currentCatalog().some(
+            (row) =>
+              row.providerId === props.session.providerId() &&
+              row.modelId === props.session.modelId(),
+          )),
+    ) ?? null;
   const noHarnessEnabled = () =>
     props.session.route() !== 'fake' && availableHarnesses().length === 0;
   const isAcpUnavailable = () =>
@@ -227,18 +236,12 @@ export function Composer(props: ComposerProps): JSX.Element {
   // ---- Model picker / effort (spec R4, R5) ----
   const [pickerOpen, setPickerOpen] = createSignal(false);
   const [effortOpen, setEffortOpen] = createSignal(false);
-  const tabs = createMemo<readonly HarnessTab[]>(() => harnessTabs(props.session.harnesses()));
+
   const currentTabId = (): string =>
     props.session.route() === 'acp'
       ? (props.session.selectedHarnessId() ?? '')
       : props.session.route();
   const [browsedTabId, setPickerTabId] = createSignal(currentTabId());
-  const visibleTabs = createMemo(() =>
-    visibleHarnessTabs(tabs(), props.session.harnessPicker(), currentTabId()),
-  );
-  const pickerTabId = () =>
-    visibleTabs().some((tab) => tab.id === browsedTabId()) ? browsedTabId() : currentTabId();
-  const tabById = (id: string) => tabs().find((tab) => tab.id === id);
   const catalogFor = (tab: HarnessTab | undefined): CatalogModel[] =>
     tab
       ? catalogWithHarnessDefault({
@@ -251,6 +254,20 @@ export function Composer(props: ComposerProps): JSX.Element {
           isLocalFavorite: (id, target) => props.session.isLocalFavorite(id, target),
         })
       : [];
+  const tabs = createMemo<readonly HarnessTab[]>(() => {
+    const harnesses = props.session.harnesses();
+    return harnessTabs(harnesses).map((tab) =>
+      harnesses.some((h) => h.harnessId === tab.harnessId && h.endpointOnly)
+        ? { ...tab, available: catalogFor(tab).length > 0 }
+        : tab,
+    );
+  });
+  const visibleTabs = createMemo(() =>
+    visibleHarnessTabs(tabs(), props.session.harnessPicker(), currentTabId()),
+  );
+  const pickerTabId = () =>
+    visibleTabs().some((tab) => tab.id === browsedTabId()) ? browsedTabId() : currentTabId();
+  const tabById = (id: string) => tabs().find((tab) => tab.id === id);
   const currentCatalog = createMemo(() => catalogFor(tabById(currentTabId())));
   const currentModelId = (): string | undefined =>
     props.session.modelId() ??

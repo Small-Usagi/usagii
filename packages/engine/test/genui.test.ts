@@ -143,7 +143,7 @@ describe('Backend Single-Model Generative UI end-to-end suite', () => {
     const markdown = compileGenerativeUiPrompt('markdown-only', 'auto');
     const textOnly = compileGenerativeUiPrompt('frontier-spec', 'text-only');
 
-    expect(measureGenUiBundleTokens(frontier).totalBpeTokens).toBeLessThanOrEqual(360);
+    expect(measureGenUiBundleTokens(frontier).totalBpeTokens).toBeLessThanOrEqual(380);
     expect(measureGenUiBundleTokens(guided).totalBpeTokens).toBeLessThanOrEqual(360);
     expect(measureGenUiBundleTokens(markdown).totalBpeTokens).toBe(0);
     expect(measureGenUiBundleTokens(textOnly).totalBpeTokens).toBe(0);

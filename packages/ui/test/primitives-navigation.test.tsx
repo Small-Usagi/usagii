@@ -342,7 +342,7 @@ describe('List primitive', () => {
     const alert = errorView.getByRole('alert');
     expect(alert.querySelector('svg')).toBeTruthy();
     expect(alert.textContent).toContain('Failed to load rows');
-    expectClasses(alert, ['border-safety-error-border', 'text-safety-error-fg']);
+    expectClasses(alert, ['bg-safety-error-bg', 'text-safety-error-fg']);
   });
 });
 
@@ -601,7 +601,7 @@ describe('VirtualList primitive', () => {
     const alert = statusErrorView.getByRole('alert');
     expect(alert.querySelector('svg')).toBeTruthy();
     expect(alert.textContent).toContain('Failed to load virtual slice');
-    expectClasses(alert, ['border-safety-error-border', 'text-safety-error-fg']);
+    expectClasses(alert, ['bg-safety-error-bg', 'text-safety-error-fg']);
   });
 });
 
@@ -621,7 +621,7 @@ describe('Tabs primitive', () => {
     { id: 'diagnostics', label: 'Diagnostics', panel: <p>Diagnostics panel body</p> },
   ];
 
-  test('renders tablist, pill tabs with springy press classes, and linked tabpanel ARIA', () => {
+  test('renders tablist, underlined tabs, and linked tabpanel ARIA', () => {
     const [activeTab, setActiveTab] = createSignal<SectionId>('appearance');
 
     const { getByRole, getAllByRole } = render(() => (
@@ -641,16 +641,13 @@ describe('Tabs primitive', () => {
     for (const tab of tabs) {
       expect(tab.tagName).toBe('BUTTON');
       expect(tab.getAttribute('type')).toBe('button');
-      expectClasses(tab, [
-        'rounded-pill',
-        'bg-element-fill-rest',
-        'aria-selected:bg-element-fill-selected',
-        'aria-selected:border-border-strong',
-      ]);
+      // f677340: one hairline-underlined style; the tab and panel look lives in .ura-tabs-*.
+      expectClasses(tab, ['ura-tabs-tab']);
     }
+    expect(tablist.parentElement?.querySelector('.ura-tabs-active-line')).toBeTruthy();
 
     const panel = getByRole('tabpanel');
-    expectClasses(panel, ['bg-bg-elevated', 'rounded-panel']);
+    expectClasses(panel, ['ura-tabs-panel']);
     expect(panel.textContent).toContain('Appearance panel body');
 
     const firstTab = tabs[0] as HTMLButtonElement;
@@ -776,7 +773,7 @@ describe('Tabs primitive', () => {
     const alert = errorView.getByRole('alert');
     expect(alert.querySelector('svg')).toBeTruthy();
     expect(alert.textContent).toContain('Could not load Appearance settings');
-    expectClasses(alert, ['border-safety-error-border', 'text-safety-error-fg']);
+    expectClasses(alert, ['bg-safety-error-bg', 'text-safety-error-fg']);
   });
 });
 
@@ -946,6 +943,6 @@ describe('SegmentedControl primitive', () => {
     const alert = errorView.getByRole('alert');
     expect(alert.querySelector('svg')).toBeTruthy();
     expect(alert.textContent).toContain('Density preference failed to save');
-    expectClasses(alert, ['border-safety-error-border', 'text-safety-error-fg']);
+    expectClasses(alert, ['bg-safety-error-bg', 'text-safety-error-fg']);
   });
 });

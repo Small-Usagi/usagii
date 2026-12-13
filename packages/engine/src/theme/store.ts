@@ -7,15 +7,15 @@ import {
   BUILTIN_THEMES,
   builtinThemeForSlot,
   COLOR_TOKEN_VARS,
+  clampSafetyTokensToAa,
   DEFAULT_APPEARANCE_SETTINGS,
   evaluateThemeContrast,
-  LOCKED_SAFETY_TOKENS,
   normalizeLegacyThemeId,
-  type ThemeColorMap,
   type ThemeSlotKind,
   type ThemeSnapshot,
   themeSnapshotSchema,
 } from '@usagii/shared';
+import { computeThemeDigest } from './digest';
 
 const THEME_SLOT_KINDS: readonly ThemeSlotKind[] = ['light', 'dark', 'hc-light', 'hc-dark'];
 
@@ -119,19 +119,25 @@ function backfillMissingTokens(raw: unknown): unknown {
 
 function normalizeSnapshot(snapshot: ThemeSnapshot): ThemeSnapshot {
   const builtinTokens = BUILTIN_THEMES[builtinThemeForSlot(snapshot.slotKind)];
-  const normalizedTokens: ThemeColorMap = { ...snapshot.tokens };
-  for (const safetyVar of LOCKED_SAFETY_TOKENS) {
-    normalizedTokens[safetyVar] = builtinTokens[safetyVar];
-  }
+  const isHc = snapshot.slotKind === 'hc-dark' || snapshot.slotKind === 'hc-light';
+  const normalizedTokens = clampSafetyTokensToAa(snapshot.tokens, builtinTokens, isHc);
 
+  const tokenColors = snapshot.tokenColors.map((rule) => ({
+    ...rule,
+    ...(Array.isArray(rule.scope) ? { scope: [...rule.scope] } : {}),
+    settings: { ...rule.settings },
+  }));
+  const tokensChanged = COLOR_TOKEN_VARS.some(
+    (name) => normalizedTokens[name] !== snapshot.tokens[name],
+  );
   const normalized: ThemeSnapshot = {
     ...snapshot,
     tokens: normalizedTokens,
-    tokenColors: snapshot.tokenColors.map((rule) => ({
-      ...rule,
-      ...(Array.isArray(rule.scope) ? { scope: [...rule.scope] } : {}),
-      settings: { ...rule.settings },
-    })),
+    tokenColors,
+    // The clamp can move a token; the stored digest must then describe the tokens actually stored.
+    digest: tokensChanged
+      ? computeThemeDigest({ slotKind: snapshot.slotKind, tokens: normalizedTokens, tokenColors })
+      : snapshot.digest,
     failingAaPairs: evaluateThemeContrast(normalizedTokens),
   };
 

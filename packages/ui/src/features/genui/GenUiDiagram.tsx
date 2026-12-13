@@ -2,25 +2,31 @@ import type { JSX } from '@solidjs/web';
 import { render as renderPele } from 'pele';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { Badge, Button } from '../../components/primitives';
+import { SegmentedControl } from '../../components/primitives/SegmentedControl';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
-import { Check, Code, Copy } from '../../primitives/icon';
+import { Check, Copy } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 
 export interface GenUiDiagramProps {
   readonly kind: 'flowchart' | 'sequence' | 'er';
   readonly code: string;
+  /** Optional heading, e.g. "GenUI Stream Pipeline". */
+  readonly title?: string;
   readonly onQuote?: (anchorEl: HTMLButtonElement) => void;
 }
 
 /**
  * Renders a `Diagram` macro via Pele (`obsidianmd/pele`, MIT) inside `<EmbeddedSection />` as a
- * synchronous, CSS-variable-themed SVG with `Visual` / `Source` toggle and copyable source.
- * External images and links are disabled to preserve Usagii's zero-beacon security model.
+ * synchronous, CSS-variable-themed SVG with a `Visual` / `Source` segmented switch and copyable
+ * source. Node labels may use `<br/>` for a muted mono second line, and `class X accent` marks a
+ * node as the highlighted step. External images and links are disabled to preserve Usagii's
+ * zero-beacon security model.
  */
 export function GenUiDiagram(props: GenUiDiagramProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [showSource, setShowSource] = createSignal(false);
+  const [view, setView] = createSignal<'visual' | 'source'>('visual');
+  const showSource = (): boolean => view() === 'source';
   const [copied, setCopied] = createSignal(false);
 
   const renderedSvg = createMemo<string | null>(() => {
@@ -61,17 +67,22 @@ export function GenUiDiagram(props: GenUiDiagramProps): JSX.Element {
 
   return (
     <EmbeddedSection
+      title={props.title}
       badge={<Badge tone="neutral">{kindLabel()}</Badge>}
       onQuote={props.onQuote}
       actions={
         <>
           <Show when={canRenderVisual()}>
-            <Button size="xs" variant="ghost" onClick={() => setShowSource((prev) => !prev)}>
-              <Code class="w-3 h-3 stroke-icon" aria-hidden="true" />
-              <span>
-                {showSource() ? t('genui.diagram.viewVisual') : t('genui.diagram.viewSource')}
-              </span>
-            </Button>
+            <SegmentedControl<'visual' | 'source'>
+              compact
+              ariaLabel={t('genui.diagram.viewMode')}
+              value={view()}
+              onChange={setView}
+              options={[
+                { value: 'visual', label: t('genui.diagram.viewVisual') },
+                { value: 'source', label: t('genui.diagram.viewSource') },
+              ]}
+            />
           </Show>
           <Button size="xs" variant="ghost" onClick={handleCopy}>
             {copied() ? (
@@ -87,13 +98,15 @@ export function GenUiDiagram(props: GenUiDiagramProps): JSX.Element {
       <Show
         when={!showSource() && renderedSvg()}
         fallback={
-          <pre class="ura-genui-code-block font-code text-caption text-fg-secondary">
-            <code>{props.code}</code>
-          </pre>
+          <div class="ura-genui-diagram-frame">
+            <pre class="ura-genui-diagram-source font-code text-caption text-fg-secondary">
+              <code>{props.code}</code>
+            </pre>
+          </div>
         }
       >
         {(svg) => (
-          <div class="ura-genui-diagram-viewport">
+          <div class="ura-genui-diagram-frame ura-genui-diagram-viewport">
             <SmartScrollArea viewportClass="overflow-x-auto">
               <div
                 class="ura-genui-pele-host"

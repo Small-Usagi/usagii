@@ -10,6 +10,13 @@ import {
 import { AppShell, createNoopChatIpc, createNoopWorkspaceIpc } from '../src/AppShell';
 import type { AppearanceSessionIpc } from '../src/lib/appearance-session';
 import { createEngineIpc, type WorkspaceSessionIpc } from '../src/lib/engine-ipc';
+import {
+  createOrderedDraft,
+  insertTextAt,
+  toPlainPrompt,
+  updateDiffComment,
+} from '../src/lib/ordered-draft';
+import { createWorkspaceSession } from '../src/lib/workspace-session';
 import type { MediaQueryListLike, MediaQueryPort } from '../src/theme/media-queries';
 
 function createStaticMediaPort(): MediaQueryPort {
@@ -56,6 +63,7 @@ function createStatefulWorkspaceIpc() {
     terminalOpen: 0,
     terminalWrite: 0,
     terminalClose: 0,
+    detailDiff: [] as string[],
   };
 
   const ipc: WorkspaceSessionIpc = {
@@ -122,6 +130,10 @@ function createStatefulWorkspaceIpc() {
     },
     async getGitDiff(input) {
       const match = input.staged === staged;
+      // Summary requests carry no hunks; only a detail request for the file returns them.
+      const isDetail = !input.summaryOnly && input.filePath !== undefined;
+      if (isDetail && input.filePath) calls.detailDiff.push(input.filePath);
+      const withHunks = isDetail && input.filePath === 'src/index.ts';
       return {
         repoPath: input.repoPath,
         staged: input.staged,
@@ -135,22 +147,24 @@ function createStatefulWorkspaceIpc() {
                 isBinary: false,
                 addedCount: 1,
                 removedCount: 1,
-                hunks: [
-                  {
-                    hunkId: 'hunk-1',
-                    header: '@@ -1,1 +1,1 @@',
-                    oldStart: 1,
-                    oldLines: 1,
-                    newStart: 1,
-                    newLines: 1,
-                    patch:
-                      'diff --git a/src/index.ts b/src/index.ts\n@@ -1,1 +1,1 @@\n-old\n+new\n',
-                    lines: [
-                      { kind: 'del', oldLine: 1, newLine: null, text: 'old' },
-                      { kind: 'add', oldLine: null, newLine: 1, text: 'new' },
-                    ],
-                  },
-                ],
+                hunks: withHunks
+                  ? [
+                      {
+                        hunkId: 'hunk-1',
+                        header: '@@ -1,1 +1,1 @@',
+                        oldStart: 1,
+                        oldLines: 1,
+                        newStart: 1,
+                        newLines: 1,
+                        patch:
+                          'diff --git a/src/index.ts b/src/index.ts\n@@ -1,1 +1,1 @@\n-old\n+new\n',
+                        lines: [
+                          { kind: 'del', oldLine: 1, newLine: null, text: 'old' },
+                          { kind: 'add', oldLine: null, newLine: 1, text: 'new' },
+                        ],
+                      },
+                    ]
+                  : [],
               },
             ]
           : [],
@@ -268,6 +282,50 @@ async function flush(): Promise<void> {
 }
 
 describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
+  test('outdated scopes and details cannot replace current results or clear loading', async () => {
+    const { ipc } = createStatefulWorkspaceIpc();
+    const original = ipc.getGitDiff;
+    const pending: (() => void)[] = [];
+    const session = createWorkspaceSession({
+      ...ipc,
+      async getGitDiff(input) {
+        const response = await original(input);
+        if (input.staged || input.filePath)
+          await new Promise<void>((resolve) => pending.push(resolve));
+        return response;
+      },
+    });
+    await session.importProject('C:/repo');
+    const staged = session.setDiffStaged(true);
+    expect(session.diffStaged()).toBe(false);
+    await session.applyHunk('stage_all');
+    await session.setDiffStaged(false);
+    pending.shift()?.();
+    await staged;
+    expect(session.diffFiles()).toHaveLength(1);
+    const file = 'src/index.ts';
+    const old = session.loadFileDiff(file);
+    await session.refreshGit();
+    const fresh = session.loadFileDiff(file);
+    await flush();
+    pending.shift()?.();
+    expect(await old).toBeNull();
+    expect(session.loadingDiffFiles()[file]).toBe(true);
+    expect(session.diffFileDetails()[file]).toBeUndefined();
+    pending.shift()?.();
+    expect((await fresh)?.hunks).toHaveLength(1);
+    session.dispose();
+  });
+
+  test('editing or deleting one comment preserves identical unrelated text', () => {
+    let draft = updateDiffComment(createOrderedDraft('same '), 'one', 'same');
+    draft = updateDiffComment(draft, 'two', 'same');
+    draft = insertTextAt(draft, 'tail');
+    draft = updateDiffComment(draft, 'one', 'edited');
+    expect(toPlainPrompt(draft)).toBe('same edited same tail');
+    expect(toPlainPrompt(updateDiffComment(draft, 'two', ''))).toBe('same edited tail');
+  });
+
   test('createEngineIpc round-trips all 15 M4 commands', async () => {
     const ipc = createEngineIpc(async (_cmd, args) => {
       const frame = JSON.parse(String(args?.rawJson));
@@ -375,6 +433,80 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     expect((await ipc.resizeTerminal('pty-1', 100, 30)).ok).toBe(true);
     expect((await ipc.readTerminal('pty-1', 0)).data).toBe('hi');
     expect((await ipc.closeTerminal('pty-1')).ok).toBe(true);
+  });
+
+  test('createEngineIpc round-trips branch, sync and lazy diff requests', async () => {
+    const sent: { readonly type: string; readonly payload: Record<string, unknown> }[] = [];
+    const ipc = createEngineIpc(async (_cmd, args) => {
+      const frame = JSON.parse(String(args?.rawJson));
+      sent.push({ type: frame.type, payload: frame.payload });
+      const reply = (type: string, payload: unknown) =>
+        encodeMessage({ v: PROTOCOL_VERSION, id: frame.id, type, payload } as never);
+      switch (frame.type) {
+        case 'git.branches':
+          return reply('git.branches.result', {
+            repoPath: 'C:\\repo',
+            current: 'main',
+            branches: ['main', 'feat/x'],
+          });
+        case 'git.branch.action':
+        case 'git.sync':
+          return reply('git.mutation.result', {
+            applied: true,
+            stale: false,
+            indexVersion: IDX_B,
+            oid: 'abc123',
+          });
+        case 'git.diff':
+          return reply('git.diff.result', {
+            repoPath: 'C:\\repo',
+            staged: false,
+            indexVersion: IDX_A,
+            files: [],
+          });
+        default:
+          throw new Error(`unhandled ${frame.type}`);
+      }
+    });
+
+    expect(await ipc.getGitBranches?.({ repoPath: 'C:\\repo' })).toEqual({
+      repoPath: 'C:\\repo',
+      current: 'main',
+      branches: ['main', 'feat/x'],
+    });
+    expect(
+      (await ipc.gitBranchAction?.({ repoPath: 'C:\\repo', action: 'create', branch: 'feat/x' }))
+        ?.applied,
+    ).toBe(true);
+    expect(
+      (await ipc.gitSync?.({ repoPath: 'C:\\repo', action: 'push', branch: 'feat/x' }))?.oid,
+    ).toBe('abc123');
+    await ipc.getGitDiff({ repoPath: 'C:\\repo', staged: false, summaryOnly: true });
+    await ipc.getGitDiff({
+      repoPath: 'C:\\repo',
+      staged: true,
+      filePath: 'src/new.ts',
+      oldFilePath: 'src/old.ts',
+    });
+
+    expect(sent).toEqual([
+      { type: 'git.branches', payload: { repoPath: 'C:\\repo' } },
+      {
+        type: 'git.branch.action',
+        payload: { repoPath: 'C:\\repo', action: 'create', branch: 'feat/x' },
+      },
+      { type: 'git.sync', payload: { repoPath: 'C:\\repo', action: 'push', branch: 'feat/x' } },
+      { type: 'git.diff', payload: { repoPath: 'C:\\repo', staged: false, summaryOnly: true } },
+      {
+        type: 'git.diff',
+        payload: {
+          repoPath: 'C:\\repo',
+          staged: true,
+          filePath: 'src/new.ts',
+          oldFilePath: 'src/old.ts',
+        },
+      },
+    ]);
   });
 
   test('exercises createNoopWorkspaceIpc fallbacks', async () => {
@@ -489,40 +621,66 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
       expect(within(historyPane).queryByRole('button', { name: /Initial commit/ })).toBeNull();
     }
 
-    // Switch left rail to separate Git Changes section: test Split view, stale hunk recovery, staging, and commit.
+    // Switch left rail to separate Git Changes section: files start collapsed (lazy), expand to inspect Split view, stale recovery, staging, and commit.
     fireEvent.click(view.getByRole('button', { name: 'Git' }));
     await flush();
-    expect(view.getByRole('complementary', { name: 'Git' }).textContent).toContain('main');
-    fireEvent.click(view.getByRole('button', { name: 'Split' }));
+    const gitDrawer = view.getByRole('complementary', { name: 'Git' });
+    expect(gitDrawer.textContent).toContain('main');
+
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'Revert index.ts' }));
+    const dialog = await view.findByRole('dialog', { name: 'Revert file' });
+    expect(dialog.textContent).toContain('Discard all unstaged edits to src/index.ts?');
+    expect(ws.calls.applyHunk).toBe(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await flush();
+    expect(ws.calls.applyHunk).toBe(0);
+
+    // File starts collapsed — zero diff hunks mounted and no detail request before expanding.
+    expect(document.querySelector('[data-diff-hunk]')).toBeNull();
+    expect(ws.calls.detailDiff).toEqual([]);
+    fireEvent.click(
+      within(gitDrawer).getByRole('button', { name: /Toggle diff for src\/index\.ts/ }),
+    );
+    await waitFor(() => expect(ws.calls.detailDiff).toContain('src/index.ts'));
+    await waitFor(() => expect(document.querySelector('[data-diff-hunk]')).not.toBeNull());
+    await flush();
+
+    // Switch to Split view via More options popover menu.
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'More options' }));
+    await flush();
+    fireEvent.click(view.getByRole('menuitemradio', { name: 'Split' }));
     await flush();
     expect(document.querySelector('[data-diff-split="true"]')).not.toBeNull();
 
     ws.triggerStaleOnce();
-    fireEvent.click(view.getByRole('button', { name: 'Stage hunk' }));
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'Stage file' }));
     await waitFor(() => expect(ws.calls.applyHunk).toBe(1));
     await flush();
     expect(
       view.getByText('Index changed elsewhere. Refresh before applying hunks or committing.'),
     ).toBeTruthy();
 
-    fireEvent.click(view.getByRole('button', { name: 'Stage hunk' }));
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'Stage file' }));
     await waitFor(() => expect(ws.calls.applyHunk).toBe(2));
     await flush();
 
-    fireEvent.click(view.getByRole('button', { name: 'Staged' }));
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: /Staged/ }));
     await flush();
-    const commitBox = view.getByLabelText('Commit message') as HTMLInputElement;
+
+    // Open top-bar Commit popover, type message, and submit via SplitMenuButton.
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: /Commit/ }));
+    await flush();
+    const commitBox = view.getByLabelText('Commit message') as HTMLTextAreaElement;
     fireEvent.input(commitBox, { target: { value: 'Ship M4 changes' } });
-    fireEvent.click(view.getByRole('button', { name: 'Commit' }));
+    await flush();
+    fireEvent.click(view.getByRole('button', { name: 'Commit (Ctrl+Enter)' }));
     await waitFor(() => expect(ws.calls.commit).toBe(1));
     await flush();
 
-    // Terminal panel: toggle open, open shell, send command, inspect output, close shell.
-    fireEvent.click(
-      within(view.getByRole('complementary', { name: 'Git' })).getByRole('button', {
-        name: 'Terminal',
-      }),
-    );
+    // Terminal panel: open from More options menu, start shell, send command, inspect output, close shell.
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'More options' }));
+    await flush();
+    fireEvent.click(view.getByRole('menuitem', { name: 'Terminal' }));
     await flush();
     // The terminal view is a lazy import: wait for it instead of reading it one tick after the toggle click.
     fireEvent.click(await view.findByRole('button', { name: 'Open shell' }, { timeout: 5000 }));

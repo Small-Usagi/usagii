@@ -1,18 +1,42 @@
 import type { JSX } from '@solidjs/web';
-import type { UiActionRejectionCode } from '@usagii/shared';
-import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js';
-import { Badge, Checkbox } from '../../components/primitives';
+import { CHOICE_CUSTOM_ANSWER_ID, type UiActionRejectionCode } from '@usagii/shared';
+import { createEffect, createMemo, createSignal, Match, Show, Switch } from 'solid-js';
+import { Badge, Textarea } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
-import { ChoiceCardGrid } from '../../primitives/controls/ChoiceCardGrid';
+import {
+  appendInlineAttachments,
+  createAttachmentReadTracker,
+  extractClipboardAttachments,
+  InlineAttachmentBar,
+  type InlinePromptAttachment,
+  inlineDataUrlChars,
+  MAX_INLINE_ATTACHMENT_COUNT,
+  serializeInlineAttachments,
+} from '../../primitives/controls/InlineAttachmentBar';
 import { RadioRowList } from '../../primitives/controls/RadioRowList';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import {
+  extractCustomAnswerPayload,
+  extractNotePayload,
+  extractSubmittedChoiceId,
+  isDismissedPayload,
+} from './choice-payload';
+import { GenUiChoiceCards } from './GenUiChoiceCards';
+import { GenUiMultiChoice } from './GenUiMultiChoice';
 import { GenUiResponseBar } from './GenUiResponseBar';
+
+const CUSTOM_ANSWER_OPTION_ID = CHOICE_CUSTOM_ANSWER_ID;
+const CUSTOM_ANSWER_LABEL = 'Other…';
 
 export interface GenUiChoiceOption {
   readonly id: string;
   readonly label: string;
   readonly desc?: string;
+  /** Card layout only: footer text on the left, such as "2 panes". */
+  readonly meta?: string;
+  /** Card layout only: footer tag on the right, such as "Default". */
+  readonly tag?: string;
 }
 
 export interface GenUiChoiceProps {
@@ -21,6 +45,7 @@ export interface GenUiChoiceProps {
   readonly submitLabel?: string;
   readonly multiple?: boolean;
   readonly layout?: 'list' | 'cards';
+  readonly allowCustomAnswer?: boolean;
   readonly status: GenUiBlockStatus;
   readonly submittedValue?: unknown;
   readonly rejectionCode?: UiActionRejectionCode;
@@ -29,66 +54,105 @@ export interface GenUiChoiceProps {
   readonly onQuote?: (anchorEl: HTMLButtonElement) => void;
 }
 
-function extractSubmittedChoiceId(value: unknown): string | null {
-  if (typeof value === 'string') return value;
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const rec = value as Record<string, unknown>;
-    const candidate = rec.choiceId ?? rec.id ?? rec.selected;
-    if (typeof candidate === 'string') return candidate;
-  }
-  return null;
-}
-
-function extractSubmittedChoiceIds(value: unknown): string[] | null {
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const rec = value as Record<string, unknown>;
-    if (Array.isArray(rec.choiceIds)) {
-      return rec.choiceIds.filter((item): item is string => typeof item === 'string');
-    }
-  }
-  return null;
-}
-
-function isDismissedPayload(value: unknown): boolean {
+/**
+ * Interactive single-select, multi-select, or card-button `Choice` macro embedded in chat via
+ * `<EmbeddedSection />` with `+ Add note` and `Dismiss` support. `multiple: true` renders
+ * {@link GenUiMultiChoice}, the shared multi-select surface.
+ */
+export function GenUiChoice(props: GenUiChoiceProps): JSX.Element {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    (value as Record<string, unknown>).dismissed === true
+    <Show when={props.multiple} fallback={<GenUiSingleChoice {...props} />}>
+      <GenUiMultiChoice
+        question={props.question}
+        options={props.options}
+        submitLabel={props.submitLabel}
+        allowCustomAnswer={props.allowCustomAnswer}
+        status={props.status}
+        submittedValue={props.submittedValue}
+        rejectionCode={props.rejectionCode}
+        turnActive={props.turnActive}
+        onSubmit={props.onSubmit}
+        onQuote={props.onQuote}
+      />
+    </Show>
   );
 }
 
-function extractNotePayload(value: unknown): string | undefined {
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const note = (value as Record<string, unknown>).note;
-    if (typeof note === 'string' && note.trim().length > 0) return note.trim();
-  }
-  return undefined;
-}
-
-/**
- * Interactive single-select, multi-select, or card-button `Choice` macro embedded in chat via
- * `<EmbeddedSection />` with `+ Add note` and `Dismiss` support.
- */
-export function GenUiChoice(props: GenUiChoiceProps): JSX.Element {
+/** Single-select `Choice`: radio rows (`layout: 'list'`) or card buttons (`layout: 'cards'`). */
+function GenUiSingleChoice(props: GenUiChoiceProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [selected, setSelected] = createSignal<string | null>(null);
-  const [multiSelected, setMultiSelected] = createSignal<readonly string[]>([]);
+  const [customAnswer, setCustomAnswer] = createSignal('');
+  const [customAttachments, setCustomAttachments] = createSignal<readonly InlinePromptAttachment[]>(
+    [],
+  );
+  const [noteAttachments, setNoteAttachments] = createSignal<readonly InlinePromptAttachment[]>([]);
+  const customReads = createAttachmentReadTracker();
+
+  /**
+   * The custom answer and the note share one file allowance and one data budget, so the submitted
+   * answer never holds more files or more data than the engine accepts.
+   */
+  const customAttachmentLimit = (): number =>
+    Math.max(0, MAX_INLINE_ATTACHMENT_COUNT - noteAttachments().length);
+  const noteAttachmentLimit = (): number =>
+    Math.max(0, MAX_INLINE_ATTACHMENT_COUNT - customAttachments().length);
+  const addCustomAttachments = (added: readonly InlinePromptAttachment[]): void => {
+    setCustomAttachments((prev) =>
+      appendInlineAttachments(
+        prev,
+        added,
+        customAttachmentLimit(),
+        inlineDataUrlChars(noteAttachments()),
+      ),
+    );
+  };
+
+  /** The generated "Other…" row is offered only when no listed option already uses its id. */
+  const customAnswerOffered = (): boolean =>
+    Boolean(props.allowCustomAnswer) &&
+    !props.options.some((opt) => opt.id === CUSTOM_ANSWER_OPTION_ID);
 
   createEffect(
     () => ({
-      settledIds: extractSubmittedChoiceIds(props.submittedValue),
       settledId: extractSubmittedChoiceId(props.submittedValue),
+      settledCustom: extractCustomAnswerPayload(props.submittedValue),
     }),
-    ({ settledIds, settledId }) => {
-      if (settledIds !== null) {
-        setMultiSelected(settledIds);
-      }
+    ({ settledId, settledCustom }) => {
       if (settledId !== null) {
         setSelected(settledId);
       }
+      if (settledCustom !== undefined) {
+        setCustomAnswer(settledCustom);
+      }
     },
   );
+
+  const isCustomActive = (): boolean =>
+    customAnswerOffered() && selected() === CUSTOM_ANSWER_OPTION_ID;
+
+  const singleOptions = createMemo(() => {
+    const base = props.options.map((opt) => ({
+      id: opt.id,
+      label: opt.label,
+      description: opt.desc,
+      meta: opt.meta,
+      tag: opt.tag,
+    }));
+    if (!customAnswerOffered()) return base;
+    return [
+      ...base,
+      {
+        id: CUSTOM_ANSWER_OPTION_ID,
+        label: CUSTOM_ANSWER_LABEL,
+        description: 'Type a custom answer or paste a screenshot/file',
+      },
+    ];
+  });
+
+  const handleCustomPaste = (event: ClipboardEvent): void => {
+    void customReads.track(extractClipboardAttachments(event)).then(addCustomAttachments);
+  };
 
   const isDismissed = (): boolean =>
     props.status === 'submitted' && isDismissedPayload(props.submittedValue);
@@ -109,13 +173,15 @@ export function GenUiChoice(props: GenUiChoiceProps): JSX.Element {
         ? 'Dismissed — agent notified.'
         : 'Dismissed — recorded for next turn.';
     }
-    if (props.multiple) {
-      const ids = extractSubmittedChoiceIds(props.submittedValue) ?? multiSelected();
-      const labels = ids.map((id) => props.options.find((opt) => opt.id === id)?.label ?? id);
-      return labels.length > 0 ? t('genui.choice.selected', { label: labels.join(', ') }) : '';
+    const custom = extractCustomAnswerPayload(props.submittedValue);
+    if (custom) {
+      return t('genui.choice.selected', { label: custom });
     }
     const id = extractSubmittedChoiceId(props.submittedValue) ?? selected();
-    const label = props.options.find((opt) => opt.id === id)?.label ?? id ?? '';
+    const label =
+      id === CUSTOM_ANSWER_OPTION_ID && customAnswerOffered()
+        ? CUSTOM_ANSWER_LABEL
+        : (props.options.find((opt) => opt.id === id)?.label ?? id ?? '');
     return label ? t('genui.choice.selected', { label }) : '';
   };
 
@@ -124,40 +190,26 @@ export function GenUiChoice(props: GenUiChoiceProps): JSX.Element {
     return t(`genui.error.${props.rejectionCode}`);
   };
 
-  const toggleMultiOption = (id: string, checked: boolean): void => {
-    if (isDisabled()) return;
-    setMultiSelected((prev) => {
-      if (checked) {
-        return prev.includes(id) ? prev : [...prev, id];
-      }
-      return prev.filter((item) => item !== id);
-    });
-  };
+  const hasCustomContent = (): boolean =>
+    customAnswer().trim().length > 0 || customAttachments().length > 0;
 
-  const submitDisabled = (): boolean =>
-    props.multiple ? multiSelected().length === 0 : selected() === null;
+  const submitDisabled = (): boolean => {
+    if (isCustomActive()) {
+      return !hasCustomContent();
+    }
+    return selected() === null;
+  };
 
   const submitButtonLabel = (): string => {
     if (isBusy()) return t('genui.submitting');
-    const base = props.submitLabel ?? t('genui.submit');
-    if (props.multiple && multiSelected().length > 0) {
-      return `${base} (${multiSelected().length})`;
-    }
-    return base;
+    return props.submitLabel ?? t('genui.submit');
   };
 
   return (
     <EmbeddedSection
       title={props.question}
       badge={
-        <Show
-          when={props.status === 'submitted' || isDismissed()}
-          fallback={
-            <Show when={props.multiple}>
-              <Badge tone="neutral">{`${multiSelected().length} selected`}</Badge>
-            </Show>
-          }
-        >
+        <Show when={props.status === 'submitted' || isDismissed()}>
           <Badge tone={isDismissed() ? 'neutral' : 'success'}>
             {isDismissed() ? 'Dismissed' : t('genui.submitted')}
           </Badge>
@@ -166,6 +218,12 @@ export function GenUiChoice(props: GenUiChoiceProps): JSX.Element {
       onQuote={props.onQuote}
       footer={
         <GenUiResponseBar
+          hideNote={isCustomActive()}
+          allowAttachments={customAnswerOffered()}
+          readingElsewhere={customReads.reading()}
+          attachmentLimit={noteAttachmentLimit()}
+          attachmentDataUrlCharsElsewhere={inlineDataUrlChars(customAttachments())}
+          onAttachmentsChange={setNoteAttachments}
           submitLabel={submitButtonLabel()}
           submitDisabled={submitDisabled()}
           loading={isBusy()}
@@ -174,28 +232,31 @@ export function GenUiChoice(props: GenUiChoiceProps): JSX.Element {
           settledSummary={settledSummary()}
           attachedNote={extractNotePayload(props.submittedValue)}
           disabled={isDisabled()}
-          onSubmit={(note) => {
-            if (props.multiple) {
-              const ids = [...multiSelected()];
-              if (ids.length > 0) {
-                void props.onSubmit({
-                  choiceIds: ids,
-                  ...(note ? { note } : {}),
-                });
-              }
-              return;
-            }
+          onSubmit={(note, noteAttachments) => {
+            const custom = isCustomActive() ? customAnswer().trim() : '';
+            const mergedAttachments = [
+              ...(isCustomActive() ? serializeInlineAttachments(customAttachments()) : []),
+              ...(noteAttachments ?? []),
+            ];
+            const extra = {
+              ...(custom ? { customAnswer: custom } : {}),
+              ...(mergedAttachments.length > 0 ? { attachments: mergedAttachments } : {}),
+              ...(note ? { note } : {}),
+            };
             const id = selected();
             if (id !== null) {
               void props.onSubmit({
                 choiceId: id,
-                ...(note ? { note } : {}),
+                ...extra,
               });
             }
           }}
-          onDismiss={(note) => {
+          onDismiss={(note, noteAttachments) => {
             void props.onSubmit({
               dismissed: true,
+              ...(noteAttachments && noteAttachments.length > 0
+                ? { attachments: noteAttachments }
+                : {}),
               ...(note ? { note } : {}),
             });
           }}
@@ -203,39 +264,12 @@ export function GenUiChoice(props: GenUiChoiceProps): JSX.Element {
       }
     >
       <Switch>
-        <Match when={props.multiple}>
-          <fieldset class="ura-genui-multi-list border-0 m-0 p-0" aria-label={props.question}>
-            <For each={props.options}>
-              {(opt) => (
-                <div
-                  class="ura-genui-multi-row"
-                  data-checked={multiSelected().includes(opt.id) ? 'true' : undefined}
-                >
-                  <Checkbox
-                    label={opt.label}
-                    checked={multiSelected().includes(opt.id)}
-                    disabled={isDisabled()}
-                    onChange={(checked) => toggleMultiOption(opt.id, checked)}
-                  />
-                  <Show when={opt.desc}>
-                    {(desc) => <p class="text-caption text-fg-muted m-0 mt-1">{desc()}</p>}
-                  </Show>
-                </div>
-              )}
-            </For>
-          </fieldset>
-        </Match>
-
         <Match when={props.layout === 'cards'}>
-          <ChoiceCardGrid
+          <GenUiChoiceCards
             ariaLabel={props.question}
             value={selected()}
             disabled={isDisabled()}
-            items={props.options.map((opt) => ({
-              id: opt.id,
-              label: opt.label,
-              description: opt.desc,
-            }))}
+            items={singleOptions()}
             onChange={(id) => {
               if (!isDisabled()) setSelected(id);
             }}
@@ -247,17 +281,35 @@ export function GenUiChoice(props: GenUiChoiceProps): JSX.Element {
             label={props.question}
             value={selected()}
             disabled={isDisabled()}
-            options={props.options.map((opt) => ({
-              id: opt.id,
-              label: opt.label,
-              description: opt.desc,
-            }))}
+            options={singleOptions()}
             onChange={(id) => {
               if (!isDisabled()) setSelected(id);
             }}
           />
         </Match>
       </Switch>
+
+      <Show when={isCustomActive() && !isSettled()}>
+        <div class="ura-genui-custom-answer">
+          <Textarea
+            label="Custom answer"
+            hideLabel
+            value={customAnswer()}
+            disabled={isDisabled()}
+            placeholder="Type your answer or paste a screenshot/file…"
+            onInput={(value) => setCustomAnswer(value)}
+            onPaste={handleCustomPaste}
+          />
+          <InlineAttachmentBar
+            attachments={customAttachments()}
+            disabled={isDisabled()}
+            maxAttachments={customAttachmentLimit()}
+            trackRead={customReads.track}
+            onAdd={addCustomAttachments}
+            onRemove={(id) => setCustomAttachments((prev) => prev.filter((item) => item.id !== id))}
+          />
+        </div>
+      </Show>
 
       <Show when={errorMessage()}>
         {(msg) => (

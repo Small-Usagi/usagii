@@ -6,6 +6,7 @@ import {
   openRouterModelSlug,
   type ProviderRecord,
   providerBindingsOf,
+  subscriptionProviderForHarness,
 } from '@usagii/shared';
 import type { ComposerTarget, HarnessPickerPreferences } from './composer-preferences';
 
@@ -52,13 +53,27 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
   }
   if (route === 'acp') {
     const harness = harnesses?.find((entry) => entry.harnessId === harnessId);
-    const builtIn = (harness?.models ?? []).map(
-      (model): CatalogModel => ({
-        ...model,
-        favorite: favorite(model.modelId),
-        reasoningEffort: harness?.supportsEffort ? 'supported' : 'unsupported',
-      }),
-    );
+    if (harness?.endpointOnly) {
+      const compatible = providers?.filter((p) =>
+        harness.customEndpointStyles.includes(p.apiStyle),
+      );
+      return endpointModels(compatible, models, harness.harnessId, favorite);
+    }
+    const subProviderId = harnessId ? subscriptionProviderForHarness(harnessId) : null;
+    const subProvider =
+      subProviderId && providers
+        ? providers.find((entry) => entry.providerId === subProviderId)
+        : undefined;
+    const subscriptionDisabled = subProvider !== undefined && !subProvider.enabled;
+    const builtIn = subscriptionDisabled
+      ? []
+      : (harness?.models ?? []).map(
+          (model): CatalogModel => ({
+            ...model,
+            favorite: favorite(model.modelId),
+            reasoningEffort: harness?.supportsEffort ? 'supported' : 'unsupported',
+          }),
+        );
     return [...builtIn, ...endpointModels(providers, models, harnessId ?? '', favorite)];
   }
   // No direct/no-harness route: models require a real harness.
@@ -179,7 +194,10 @@ export function missingKey(input: {
  */
 export function catalogWithHarnessDefault(input: {
   readonly tab: HarnessTab;
-  readonly harnesses: readonly Pick<HarnessSummary, 'harnessId' | 'supportsEffort'>[];
+  readonly harnesses: readonly Pick<
+    HarnessSummary,
+    'harnessId' | 'supportsEffort' | 'endpointOnly'
+  >[];
   readonly models: readonly ModelRouteRecord[];
   readonly providers: readonly ProviderRecord[];
   readonly defaultModelId: string;
@@ -195,6 +213,7 @@ export function catalogWithHarnessDefault(input: {
     providers: input.providers,
     ...(input.isLocalFavorite ? { isLocalFavorite: input.isLocalFavorite } : {}),
   });
+  if (input.harnesses.some((h) => h.harnessId === tab.harnessId && h.endpointOnly)) return catalog;
   if (
     catalog.some(
       (model) => !model.providerId || (model.providerId === 'openrouter' && model.default),

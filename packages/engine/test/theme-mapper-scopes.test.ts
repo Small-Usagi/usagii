@@ -5,7 +5,6 @@ import {
   BUILTIN_THEMES,
   type BuiltinThemeId,
   builtinThemeForSlot,
-  COLOR_TOKEN_VARS,
   type ColorTokenVar,
   LOCKED_SAFETY_TOKENS,
   type ThemeSlotKind,
@@ -92,6 +91,47 @@ describe('VS Code colors mapper (R6, R12, R16)', () => {
     expect(hcLight.tokens['--ura-surface-frosted-bg']).toBe('#FEFEFE');
   });
 
+  test('a clear subtle colour adds no tint to the glass background', () => {
+    const light = mapVsCodeColorsToTokens('vs', { 'list.hoverBackground': '#FF000000' });
+    const glass = light.tokens['--ura-glass-floating-bg'];
+    // Flattened onto the built-in canvas, so the RGB is the canvas, not red.
+    expect(glass.slice(0, 7)).toBe(
+      BUILTIN_THEMES['usagii-warm-light']['--ura-bg-canvas'].toUpperCase(),
+    );
+  });
+
+  test('keeps the built-in diff colours when imported ones would be unreadable', () => {
+    const builtin = BUILTIN_THEMES['usagii-warm-light'];
+    const light = mapVsCodeColorsToTokens('vs', {
+      // The canvas colour as the added count, and the error colour as the deleted-row background.
+      'gitDecoration.addedResourceForeground': builtin['--ura-bg-canvas'],
+      'diffEditor.removedLineBackground': builtin['--ura-safety-error-fg'],
+    });
+    expect(light.tokens['--ura-diff-add-fg']).toBe(builtin['--ura-diff-add-fg']);
+    expect(light.tokens['--ura-diff-remove-bg']).toBe(builtin['--ura-diff-remove-bg']);
+
+    const readable = mapVsCodeColorsToTokens('vs', {
+      'gitDecoration.addedResourceForeground': '#0B5A2E',
+      'diffEditor.removedLineBackground': '#FDE8E8',
+    });
+    expect(readable.tokens['--ura-diff-add-fg']).toBe('#0B5A2E');
+    expect(readable.tokens['--ura-diff-remove-bg']).toBe('#FDE8E8');
+  });
+
+  test('checks a deleted-row background against the final, imported error colour', () => {
+    // A light slot painted dark: the built-in dark-red error colour fails on #222222, the white import passes.
+    const mapped = mapVsCodeColorsToTokens('vs', {
+      'editor.background': '#000000',
+      'sideBar.background': '#000000',
+      'editorWidget.background': '#000000',
+      'panel.background': '#000000',
+      'editor.foreground': '#FFFFFF',
+      errorForeground: '#FFFFFF',
+      'diffEditor.removedLineBackground': '#222222',
+    });
+    expect(mapped.tokens['--ura-diff-remove-bg']).toBe('#222222');
+  });
+
   test('falls back to the same-mode built-in theme across all 4 uiTheme values when keys are missing', () => {
     const cases: readonly (readonly [VsCodeUiTheme, ThemeSlotKind, BuiltinThemeId])[] = [
       ['vs', 'light', 'usagii-warm-light'],
@@ -136,7 +176,7 @@ describe('VS Code colors mapper (R6, R12, R16)', () => {
     expect(result.tokens['--ura-accent-solid']).toBe('#007ACC');
   });
 
-  test('never overrides LOCKED_SAFETY_TOKENS even when VS Code safety keys are supplied (R6)', () => {
+  test('maps VS Code safety keys and contrast-clamps all safety tokens to WCAG 2.1 AA (R6)', () => {
     const safetySourceColors: Record<string, string> = {
       'editorWarning.foreground': '#111111',
       'editorError.foreground': '#222222',
@@ -147,20 +187,11 @@ describe('VS Code colors mapper (R6, R12, R16)', () => {
 
     for (const uiTheme of uiThemes) {
       const result = mapVsCodeColorsToTokens(uiTheme, safetySourceColors);
-      const builtin = BUILTIN_THEMES[builtinThemeForSlot(uiThemeToSlotKind(uiTheme))];
-
-      for (const tokenVar of COLOR_TOKEN_VARS) {
-        if (LOCKED_SAFETY_TOKENS.has(tokenVar)) {
-          expect(result.tokens[tokenVar]).toBe(builtin[tokenVar]);
-        }
-      }
-
-      expect(result.ignoredSafetySourceKeys).toEqual([
-        'editorError.foreground',
-        'editorWarning.foreground',
-        'focusBorder',
-        'inputValidation.errorBackground',
-      ]);
+      const safetyFailures = result.failingAaPairs.filter(
+        (pair) => LOCKED_SAFETY_TOKENS.has(pair.fgVar) || LOCKED_SAFETY_TOKENS.has(pair.bgVar),
+      );
+      expect(safetyFailures).toEqual([]);
+      expect(result.ignoredSafetySourceKeys).toEqual(['inputValidation.errorBackground']);
     }
   });
 

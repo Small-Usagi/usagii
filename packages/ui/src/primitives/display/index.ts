@@ -1,19 +1,17 @@
 export {
+  Badge,
+  type BadgeProps,
+  type BadgeShape,
+  type BadgeSize,
+  type BadgeTone,
+  type BadgeVariant,
+} from './Badge';
+export {
   CommitGraph,
   type CommitGraphItem,
   type CommitGraphProps,
 } from './CommitGraph';
-export {
-  DataTable,
-  type DataTableProps,
-  type DataTableSort,
-} from './DataTable';
-export {
-  InfoCardGrid,
-  type InfoCardGridProps,
-  type InfoCardItem,
-  type InfoCardTone,
-} from './InfoCardGrid';
+export { EmptyState, type EmptyStateProps } from './EmptyState';
 export {
   MediaCard,
   type MediaCardProps,

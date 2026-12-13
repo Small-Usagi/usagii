@@ -92,6 +92,7 @@ const uuid = z
 export const DiagramSchema = z.strictObject({
   kind: z.enum(['flowchart', 'sequence', 'er']),
   code: z.string().min(1).max(65_536),
+  title: shortText.optional(),
 });
 export const TableSchema = z
   .strictObject({
@@ -105,18 +106,36 @@ export const TableSchema = z
     (value) => value.rows.every((row) => row.length === value.cols.length),
     'invalid table width',
   );
+/**
+ * Option id the UI submits when the user picks the extra "Other" row of a `Choice` with
+ * `allowCustomAnswer`; the typed text travels as `customAnswer`.
+ */
+export const CHOICE_CUSTOM_ANSWER_ID = '__other__';
+/** Longest `customAnswer` the engine accepts for a `Choice` "Other" answer. */
+export const MAX_CHOICE_CUSTOM_ANSWER_CHARS = 4096;
+/** Most files the inline attachment bar may send with one answer. */
+export const MAX_INLINE_ATTACHMENTS = 6;
+/** Longest inline `data:` URL an attachment may carry; larger files send name, type and size only. */
+export const MAX_INLINE_ATTACHMENT_DATA_URL_CHARS = 32_768;
+
 const ChoiceOptionSchema = z.strictObject({
   id: stateName,
   label: shortText,
   desc: text.optional(),
 });
+/** A Choice option; `meta` and `tag` fill the card footer when `layout: 'cards'`. */
+const ChoiceMacroOptionSchema = ChoiceOptionSchema.extend({
+  meta: shortText.optional(),
+  tag: shortText.optional(),
+});
 export const ChoiceSchema = z
   .strictObject({
     q: z.string().min(1).max(4096),
-    opts: z.array(ChoiceOptionSchema).min(1).max(128),
+    opts: z.array(ChoiceMacroOptionSchema).min(1).max(128),
     submitLabel: shortText.optional(),
     multiple: z.boolean().optional(),
     layout: z.enum(['list', 'cards']).optional(),
+    allowCustomAnswer: z.boolean().optional(),
   })
   .refine(
     (value) => new Set(value.opts.map((option) => option.id)).size === value.opts.length,
@@ -281,6 +300,14 @@ export const ChartSchema = z
     labels: z.array(shortText).min(1).max(48),
     series: z.array(ChartSeriesSchema).min(1).max(6),
     caption: text.optional(),
+    /** Donut only: text before each value and the total, such as "$". */
+    valuePrefix: z.string().min(1).max(8).optional(),
+    /** Donut only: text after each value and the total, such as " ms". */
+    valueSuffix: z.string().min(1).max(8).optional(),
+    /** Donut only: line under the center total, such as "Total sales". Defaults to "Total". */
+    totalLabel: shortText.optional(),
+    /** Donut only: plural noun for the slices in the footer count, such as "regions". */
+    itemsLabel: shortText.optional(),
   })
   .superRefine((val, ctx) => {
     if (val.kind !== 'donut' && val.kind !== 'radar') return;
@@ -300,12 +327,35 @@ export const ChartSchema = z
     }
   });
 
+export const INFO_CARD_ICONS = [
+  'grid',
+  'clock',
+  'shield',
+  'zap',
+  'sparkles',
+  'branch',
+  'bot',
+  'gauge',
+  'lock',
+  'package',
+  'terminal',
+  'code',
+  'globe',
+  'layers',
+  'activity',
+  'star',
+  'check',
+  'flask',
+  'palette',
+  'cpu',
+] as const;
 const InfoCardGridItemSchema = z.strictObject({
   title: shortText,
   subtitle: text.optional(),
   metric: shortText.optional(),
   metricContext: shortText.optional(),
   tone: VisualToneSchema.optional(),
+  icon: z.enum(INFO_CARD_ICONS).optional(),
 });
 export const InfoCardGridSchema = z.strictObject({
   title: shortText.optional(),
@@ -335,7 +385,10 @@ export const CodeSnippetSchema = z.strictObject({
   filename: shortText.optional(),
   language: shortText.optional(),
   code: z.string().min(1).max(65_536),
-  highlightLines: z.array(z.number().int().min(1).max(10_000)).max(64).optional(),
+  /** File line numbers (counted from `startLine`), so the bound follows `startLine`'s range. */
+  highlightLines: z.array(z.number().int().min(1).max(1_100_000)).max(64).optional(),
+  /** Number shown on the first line, for a snippet cut from the middle of a file. Defaults to 1. */
+  startLine: z.number().int().min(1).max(1_000_000).optional(),
 });
 
 export const UiMacroSchema = z
@@ -386,13 +439,20 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
   const outer = pick(candidate, ['type', 'props']);
   const type = outer.type;
   let props: Record<string, unknown>;
-  if (type === 'Diagram') props = pick(outer.props, ['kind', 'code']);
+  if (type === 'Diagram') props = pick(outer.props, ['kind', 'code', 'title']);
   else if (type === 'Table')
     props = pick(outer.props, ['title', 'cols', 'rows', 'sortable', 'pageSize']);
   else if (type === 'Choice') {
-    props = pick(outer.props, ['q', 'opts', 'submitLabel', 'multiple', 'layout']);
+    props = pick(outer.props, [
+      'q',
+      'opts',
+      'submitLabel',
+      'multiple',
+      'layout',
+      'allowCustomAnswer',
+    ]);
     if (Array.isArray(props.opts))
-      props.opts = props.opts.map((item) => pick(item, ['id', 'label', 'desc']));
+      props.opts = props.opts.map((item) => pick(item, ['id', 'label', 'desc', 'meta', 'tag']));
   } else if (type === 'Form') {
     props = pick(outer.props, ['title', 'fields']);
     if (Array.isArray(props.fields))
@@ -464,7 +524,17 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
       props.items = props.items.map((item) => pick(item, ['value', 'label', 'delta', 'deltaDir']));
     }
   } else if (type === 'Chart') {
-    props = pick(outer.props, ['title', 'kind', 'labels', 'series', 'caption']);
+    props = pick(outer.props, [
+      'title',
+      'kind',
+      'labels',
+      'series',
+      'caption',
+      'valuePrefix',
+      'valueSuffix',
+      'totalLabel',
+      'itemsLabel',
+    ]);
     if (Array.isArray(props.series)) {
       props.series = props.series.map((s) => pick(s, ['name', 'values', 'tone']));
     }
@@ -472,7 +542,7 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
     props = pick(outer.props, ['title', 'subtitle', 'chips', 'items']);
     if (Array.isArray(props.items)) {
       props.items = props.items.map((item) =>
-        pick(item, ['title', 'subtitle', 'metric', 'metricContext', 'tone']),
+        pick(item, ['title', 'subtitle', 'metric', 'metricContext', 'tone', 'icon']),
       );
     }
   } else if (type === 'MediaCards') {
@@ -483,7 +553,7 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
       );
     }
   } else if (type === 'CodeSnippet') {
-    props = pick(outer.props, ['filename', 'language', 'code', 'highlightLines']);
+    props = pick(outer.props, ['filename', 'language', 'code', 'highlightLines', 'startLine']);
   } else throw new Error('unsupported GenUI component');
   return UiMacroSchema.parse({ type, props });
 }

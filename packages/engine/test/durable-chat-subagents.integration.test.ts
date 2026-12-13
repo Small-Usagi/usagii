@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import {
   DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
   DEFAULT_SUBAGENT_PROFILES,
+  type HarnessSessionConfigEntry,
   type Message,
 } from '@usagii/shared';
 import type { ApprovalPolicyEngine } from '../src/acp/approvals';
@@ -170,6 +171,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       readonly harnessId: string;
       readonly worktreeRoot: string;
       readonly args: readonly string[];
+      readonly sessionConfig: readonly HarnessSessionConfigEntry[];
       readonly approvals: ApprovalPolicyEngine;
       readonly mcpServers?: readonly AcpMcpServerEntry[];
     }> = [];
@@ -215,6 +217,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
           harnessId: input.launch.manifest.harnessId,
           worktreeRoot: input.worktreeRoot,
           args: input.launch.args,
+          sessionConfig: input.launch.sessionConfig ?? [],
           approvals: input.approvals,
           mcpServers: input.mcpServers,
         });
@@ -365,6 +368,8 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
 
     return {
       chat,
+      worker,
+      orchestrator,
       threadId,
       pipeName,
       launches,
@@ -645,6 +650,51 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       expect(run?.returnEnvelope).toContain('ran on codex');
       expect(launches.slice(before).map((l) => l.harnessId)).toEqual(['claude-code', 'codex']);
       expect(stoppedChildren).toEqual(['claude-code']);
+    });
+
+    test('a disabled vendor subscription skips its harness among subagent candidates', async () => {
+      const { chat, worker, threadId, updates, launches, launchParent } = await setup({
+        childScript: async function* ({ harnessId }) {
+          yield { kind: 'text', text: `ran on ${harnessId}`, tokenIndex: 0 };
+        },
+      });
+      const explore = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === 'explore');
+      if (!explore) throw new Error('missing explore profile');
+      await chat.handleCommand(
+        cmd('subagents.settings.set', {
+          settings: {
+            ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+            enableSubagents: true,
+            profiles: [
+              ...DEFAULT_SUBAGENT_PROFILES,
+              {
+                ...explore,
+                id: 'scout',
+                name: 'Scout',
+                harnessId: 'claude-code',
+                modelId: 'sonnet',
+                fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+              },
+            ],
+          },
+        }),
+      );
+      const parent = await launchParent('full');
+      await parent.finishParent();
+      await worker.providerOp('setProviderEnabled', {
+        providerId: 'claude-subscription',
+        enabled: false,
+      });
+      const before = launches.length;
+      const res = payloadOf(
+        await chat.handleCommand(
+          cmd('subagent.dispatch', { threadId, profileId: 'scout', task: 'Look' }),
+        ),
+        'subagent.dispatch.result',
+      );
+      const run = await settledRun(updates, res.runId);
+      expect(run?.status).toBe('completed');
+      expect(launches.slice(before).map((l) => l.harnessId)).toEqual(['codex']);
     });
 
     test('fallback models: fails when all candidates fail and does not fall back after producing output', async () => {
@@ -1112,9 +1162,13 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     expect(impl.ok).toBe(true);
     const implLaunch = launches.at(-1);
     expect(implLaunch?.harnessId).toBe('claude-code');
-    const implArgs = implLaunch?.args.join(' ') ?? '';
-    expect(implArgs).toContain('--model claude-sonnet-4-5');
-    expect(implArgs).not.toContain('--permission-mode plan');
+    // claude-agent-acp and codex-acp take the controls as ACP session config options, not CLI flags.
+    expect(implLaunch?.args).toEqual([]);
+    expect(implLaunch?.sessionConfig).toContainEqual({
+      configId: 'model',
+      value: 'claude-sonnet-4-5',
+    });
+    expect(implLaunch?.sessionConfig).not.toContainEqual({ configId: 'mode', value: 'plan' });
 
     const review = payloadOf(
       await chat.handleCommand(
@@ -1123,11 +1177,12 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       'subagent.spawn.result',
     );
     expect(review.ok).toBe(true);
-    const reviewArgs = launches.at(-1)?.args.join(' ') ?? '';
     expect(launches.at(-1)?.harnessId).toBe('codex');
-    expect(reviewArgs).toContain('--model gpt-5');
-    expect(reviewArgs).toContain('-c model_reasoning_effort=high');
-    expect(reviewArgs).toContain('--sandbox read-only');
+    expect(launches.at(-1)?.sessionConfig).toEqual([
+      { configId: 'model', value: 'gpt-5' },
+      { configId: 'reasoning_effort', value: 'high' },
+      { configId: 'mode', value: 'read-only' },
+    ]);
     await parent.finishParent();
   });
 
@@ -1394,6 +1449,58 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     expect(preparedWorktrees).toHaveLength(0);
     expect(launches.length).toBe(launchesBefore);
     await ask.finishParent();
+  });
+
+  test('a parent turn that ends during the launch settings reads never reserves claims or a worktree', async () => {
+    const {
+      chat,
+      orchestrator,
+      threadId,
+      preparedWorktrees,
+      startParentTurn,
+      launches,
+      waitForPending,
+    } = await setup();
+    const ask = await startParentTurn('ask');
+    const launchesBefore = launches.length;
+    const spawnPromise = chat.handleCommand(
+      cmd('subagent.spawn', {
+        token: ask.token,
+        profileId: 'implement',
+        task: 'Edit after the parent ended',
+        claimFilePaths: ['src/g.ts'],
+      }),
+    );
+    const { requestId } = await waitForPending((p) => p.toolCallId.startsWith('subspawn-'));
+    // Hold the first settings read after approval (the launch recheck) until the parent has ended.
+    const readHold = new Deferred<void>();
+    const readStarted = new Deferred<void>();
+    const getSettings = orchestrator.getSettings.bind(orchestrator);
+    let held = false;
+    orchestrator.getSettings = async () => {
+      if (!held) {
+        held = true;
+        readStarted.resolve();
+        await readHold.promise;
+      }
+      return await getSettings();
+    };
+    try {
+      await chat.handleCommand(
+        cmd('approval.respond', { threadId, requestId, decision: 'allow_once' }),
+      );
+      await readStarted.promise;
+      await ask.finishParent();
+      readHold.resolve();
+      const res = payloadOf(await spawnPromise, 'subagent.spawn.result');
+      expect(res).toMatchObject({ ok: false, status: 'cancelled', errorCode: 'parent_turn_ended' });
+      expect(preparedWorktrees).toHaveLength(0);
+      expect(launches).toHaveLength(launchesBefore);
+    } finally {
+      orchestrator.getSettings = getSettings;
+      readHold.resolve();
+      await spawnPromise;
+    }
   });
 
   test('a role switched off during worktree setup never launches its child and its worktree is cleaned up', async () => {

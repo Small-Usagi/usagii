@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
-import { Button } from '../../components/primitives/Button';
 import { cn } from '../../lib/cn';
+import { Button } from './Button';
 
 export type IconButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive';
 export type IconButtonSize = 'xs' | 'sm' | 'md' | 'lg';
@@ -46,7 +46,7 @@ export function IconButton(props: IconButtonProps): JSX.Element {
       ref={props.ref}
       iconOnly
       variant={props.variant ?? 'ghost'}
-      size={props.size ?? 'sm'}
+      size={props.size ?? 'md'}
       radius={props.radius ?? 'pill'}
       ariaLabel={props.ariaLabel}
       title={props.dataTooltip ? undefined : (props.title ?? props.ariaLabel)}

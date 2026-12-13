@@ -1,14 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { UiActionRejectionCode } from '@usagii/shared';
 import { createEffect, createSignal, For, Match, Show, Switch } from 'solid-js';
-import {
-  Badge,
-  Checkbox,
-  Input,
-  Select,
-  Textarea,
-  Switch as ToggleSwitch,
-} from '../../components/primitives';
+import { Badge, Checkbox, Input, Textarea } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
 import { ColorPicker } from '../../primitives/controls/ColorPicker';
@@ -19,6 +12,12 @@ import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { GenUiResponseBar } from './GenUiResponseBar';
 
+/**
+ * Field types a GenUI Form accepts. A form renders only Input, Textarea, Checkbox, SegmentedControl,
+ * RangeSlider, NumberStepper, DatePicker and ColorPicker: the legacy `boolean` type renders as a
+ * Checkbox and the legacy `select` type as a SegmentedControl, so older messages and MCP
+ * elicitations still show without a Switch or a Select.
+ */
 export type GenUiFormFieldType =
   | 'text'
   | 'textarea'
@@ -231,16 +230,7 @@ export function GenUiForm(props: GenUiFormProps): JSX.Element {
           <For each={props.fields}>
             {(field) => (
               <Switch>
-                <Match when={field.type === 'boolean'}>
-                  <ToggleSwitch
-                    label={field.label}
-                    checked={Boolean(drafts()[field.name])}
-                    disabled={isDisabled()}
-                    onChange={(checked) => setFieldValue(field.name, checked)}
-                  />
-                </Match>
-
-                <Match when={field.type === 'checkbox'}>
+                <Match when={field.type === 'boolean' || field.type === 'checkbox'}>
                   <Checkbox
                     label={field.label}
                     checked={Boolean(drafts()[field.name])}
@@ -249,26 +239,19 @@ export function GenUiForm(props: GenUiFormProps): JSX.Element {
                   />
                 </Match>
 
-                <Match when={field.type === 'select'}>
-                  <Select
-                    label={field.label}
-                    value={String(drafts()[field.name] ?? '')}
-                    disabled={isDisabled()}
-                    options={(field.opts ?? []).map((opt) => ({ value: opt, label: opt }))}
-                    onChange={(val) => setFieldValue(field.name, val)}
-                  />
-                </Match>
-
-                <Match when={field.type === 'segmented'}>
+                <Match when={field.type === 'segmented' || field.type === 'select'}>
                   <div class="ura-genui-field-group">
                     <span class="ura-genui-field-label">{field.label}</span>
-                    <SegmentedControl
-                      ariaLabel={field.label}
-                      value={String(drafts()[field.name] ?? field.opts?.[0] ?? '')}
-                      disabled={isDisabled()}
-                      options={(field.opts ?? []).map((opt) => ({ value: opt, label: opt }))}
-                      onChange={(val) => setFieldValue(field.name, val)}
-                    />
+                    {/* A long legacy option list scrolls sideways instead of squeezing every segment. */}
+                    <div class="ura-genui-segmented-scroll">
+                      <SegmentedControl
+                        ariaLabel={field.label}
+                        value={String(drafts()[field.name] ?? field.opts?.[0] ?? '')}
+                        disabled={isDisabled()}
+                        options={(field.opts ?? []).map((opt) => ({ value: opt, label: opt }))}
+                        onChange={(val) => setFieldValue(field.name, val)}
+                      />
+                    </div>
                   </div>
                 </Match>
 

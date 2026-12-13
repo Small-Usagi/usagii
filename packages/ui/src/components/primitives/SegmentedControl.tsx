@@ -90,6 +90,13 @@ export function SegmentedControl<T extends string = string>(
 
   const isIndexDisabled = (index: number): boolean =>
     Boolean(props.disabled || props.options[index]?.disabled);
+  /** The selected option holds the tab stop; with no match, the first enabled option does, unselected. */
+  const isTabStop = (index: number): boolean => {
+    if (isIndexDisabled(index)) return false;
+    const selected = selectedIndex();
+    if (selected >= 0 && !isIndexDisabled(selected)) return index === selected;
+    return index === props.options.findIndex((_, i) => !isIndexDisabled(i));
+  };
 
   const activateIndex = (index: number): void => {
     if (index < 0 || isIndexDisabled(index)) {
@@ -160,7 +167,7 @@ export function SegmentedControl<T extends string = string>(
                 aria-pressed={isSelected() ? 'true' : 'false'}
                 disabled={isDisabled()}
                 aria-disabled={isDisabled() ? 'true' : undefined}
-                tabindex={isSelected() && !isDisabled() ? 0 : -1}
+                tabindex={isTabStop(index()) ? 0 : -1}
                 class={SEGMENT_CLASS}
                 onClick={() => {
                   if (!isDisabled()) {

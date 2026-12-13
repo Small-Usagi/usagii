@@ -53,6 +53,7 @@ export function GenUiQuotePopover(props: GenUiQuotePopoverProps): JSX.Element {
   const commit = (): void => {
     const req = props.request;
     if (!req) return;
+    // Textarea has no key handler, so the wrapper below catches Ctrl+Enter from it.
     props.onCommit({
       id: `quote-${nextQuoteSeq++}`,
       blockId: req.blockId,
@@ -80,7 +81,7 @@ export function GenUiQuotePopover(props: GenUiQuotePopoverProps): JSX.Element {
           <div class="ura-genui-quote-popover flex flex-col gap-2">
             <div class="ura-genui-quote-target">
               <div class="flex items-center gap-1.5 min-w-0">
-                <Badge tone="info">{req().kind}</Badge>
+                <Badge tone="warning">{req().kind}</Badge>
                 <span class="text-caption font-heading text-fg-primary truncate">
                   {req().title}
                 </span>
@@ -102,10 +103,16 @@ export function GenUiQuotePopover(props: GenUiQuotePopoverProps): JSX.Element {
               value={comment()}
               placeholder="Add a comment or question about this block…"
               onInput={setComment}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                  event.preventDefault();
+                  commit();
+                }
+              }}
             />
 
             <div class="flex items-center justify-between gap-2">
-              <span class="text-caption font-code text-fg-muted">Attach to composer</span>
+              <span class="text-caption font-code text-fg-muted">Ctrl+Enter to attach</span>
               <Button size="sm" variant="primary" onClick={commit}>
                 Add to composer
               </Button>

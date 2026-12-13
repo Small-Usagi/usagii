@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { fireEvent, render } from '@solidjs/testing-library';
+import { fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { type DiffLineComment, diffLineCommentBatchSchema, type GitDiffFile } from '@usagii/shared';
-import { PrimitiveI18nProvider } from '../src/components/primitives';
+import { createSignal, flush } from 'solid-js';
+import { Button, PrimitiveI18nProvider } from '../src/components/primitives';
 import { DiffCommentBar, formatDiffCommentBatch } from '../src/features/diff/DiffCommentBar';
 import {
   DiffWalkthroughPane,
@@ -11,7 +12,6 @@ import {
 } from '../src/features/diff/DiffWalkthroughPane';
 import { createI18n } from '../src/i18n/catalog';
 import { StickyActionBar } from '../src/primitives/form/StickyActionBar';
-import { StickySaveBar } from '../src/primitives/form/StickySaveBar';
 
 const i18n = createI18n('en');
 
@@ -93,7 +93,7 @@ describe('formatDiffCommentBatch', () => {
   });
 });
 
-describe('StickyActionBar & StickySaveBar', () => {
+describe('StickyActionBar', () => {
   test('StickyActionBar renders only when visible and supports compact layout', () => {
     const hidden = render(() => (
       <StickyActionBar visible={false} label="Hidden" actions={<span>Action</span>} />
@@ -109,21 +109,32 @@ describe('StickyActionBar & StickySaveBar', () => {
     expect(shown.getByText('2 review comments')).toBeTruthy();
   });
 
-  test('StickySaveBar delegates discard and save callbacks through StickyActionBar', () => {
+  test('StickyActionBar carries caller Discard / Save buttons', () => {
     let discarded = 0;
     let saved = 0;
     const { getByRole } = render(() => (
-      <StickySaveBar
+      <StickyActionBar
         visible
         label="Unsaved changes"
-        discardLabel="Discard"
-        saveLabel="Save Changes"
-        onDiscard={() => {
-          discarded += 1;
-        }}
-        onSave={() => {
-          saved += 1;
-        }}
+        actions={
+          <>
+            <Button
+              onClick={() => {
+                discarded += 1;
+              }}
+            >
+              Discard
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                saved += 1;
+              }}
+            >
+              Save Changes
+            </Button>
+          </>
+        }
       />
     ));
 
@@ -131,6 +142,25 @@ describe('StickyActionBar & StickySaveBar', () => {
     fireEvent.click(getByRole('button', { name: 'Save Changes' }));
     expect(discarded).toBe(1);
     expect(saved).toBe(1);
+  });
+
+  test('StickyActionBar keeps the bar mounted and inert while it exits, then removes it', async () => {
+    const [visible, setVisible] = createSignal(true);
+    const view = render(() => (
+      <StickyActionBar visible={visible()} label="Unsaved changes" actions={<span>Save</span>} />
+    ));
+    expect(view.container.querySelector('.ura-sticky-save-bar')).not.toBeNull();
+    setVisible(false);
+    flush();
+    await waitFor(() => expect(view.container.querySelector('.ura-sticky-save-bar')).toBeNull());
+    setVisible(true);
+    flush();
+    await waitFor(() =>
+      expect(view.container.querySelector('.ura-sticky-save-bar')).not.toBeNull(),
+    );
+    expect(view.container.querySelector('.ura-sticky-save-wrap')?.hasAttribute('inert')).toBe(
+      false,
+    );
   });
 });
 
@@ -236,6 +266,56 @@ describe('DiffCommentBar', () => {
 });
 
 describe('DiffWalkthroughPane', () => {
+  test('requests details only for intersecting nonbinary summaries', () => {
+    const original = globalThis.IntersectionObserver;
+    const visible = new Map<Element, () => void>();
+    class Observer {
+      constructor(private callback: IntersectionObserverCallback) {}
+      observe(el: Element) {
+        visible.set(el, () =>
+          this.callback(
+            [{ target: el, isIntersecting: true } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          ),
+        );
+      }
+      unobserve(el: Element) {
+        visible.delete(el);
+      }
+      disconnect() {
+        visible.clear();
+      }
+    }
+    globalThis.IntersectionObserver = Observer as unknown as typeof IntersectionObserver;
+    try {
+      const requests: string[] = [];
+      const files = ['a', 'b', 'c'].map((path) => ({
+        ...SAMPLE_FILE,
+        newPath: path,
+        oldPath: path,
+        isBinary: path === 'c',
+        hunks: [],
+      }));
+      const view = render(() => (
+        <PrimitiveI18nProvider i18n={i18n}>
+          <DiffWalkthroughPane
+            files={files}
+            onVisibleFile={(file) => requests.push(file.newPath)}
+          />
+        </PrimitiveI18nProvider>
+      ));
+      expect(requests).toEqual([]);
+      expect(visible.size).toBe(2);
+      const card = view.container.querySelector('[data-diff-card="b"]');
+      if (!card) throw new Error('missing diff card');
+      visible.get(card)?.();
+      expect(requests).toEqual(['b']);
+      view.unmount();
+      expect(visible.size).toBe(0);
+    } finally {
+      globalThis.IntersectionObserver = original;
+    }
+  });
   test('extracts symbols, toggles Unified/Split, triggers hunk actions and symbol revert', () => {
     const symbols = extractDiffSymbols([SAMPLE_FILE]);
     expect(symbols).toEqual([

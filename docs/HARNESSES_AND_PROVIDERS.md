@@ -71,7 +71,7 @@ In **Settings → Providers** and **Custom Endpoints** (`docs/specs/custom-endpo
 - **Enable / Disable Providers:** Toggle providers without losing their saved configuration or model lists. Disabled providers are automatically excluded from turn routing and background compaction fallbacks.
 - **Custom Endpoints:** Add any OpenAI-compatible or Anthropic-compatible remote or local endpoint, probe available models, or add/remove model IDs persistently.
 - **Multi-Harness Bindings (`useWiths`):** Bind a single provider or custom endpoint to multiple installed harnesses simultaneously. When a turn runs with a model from that provider, Usagii applies the harness's declarative `customEndpoint` mapping (environment variables or CLI args) strictly to that launched process.
-- **Staged Edits:** Provider and endpoint forms use a floating `StickySaveBar` with an unsaved-changes leave guard (`Discard` / `Stay` / `Save & Continue`).
+- **Staged Edits:** Provider and endpoint forms use a floating `StickyActionBar` save bar with an unsaved-changes leave guard (`Discard` / `Stay` / `Save & Continue`).
 
 ---
 

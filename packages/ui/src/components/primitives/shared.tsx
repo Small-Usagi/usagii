@@ -747,9 +747,29 @@ export function GlobalGlassTooltip(): JSX.Element {
             if (flippedTop >= margin && flippedTop + tRect.height <= sRect.top - pad) {
               top = flippedTop;
             } else {
-              const leftOfSlot = sRect.left - gap - tRect.width;
-              if (leftOfSlot >= margin) {
-                left = leftOfSlot;
+              // Prefer placing beside the anchor (e.g. top-bar buttons sit above the native slot)
+              // before falling back to clearing the entire native slot on the left.
+              const besideTop = Math.min(
+                maxTop,
+                Math.max(margin, aRect.top + (aRect.height - tRect.height) / 2),
+              );
+              const besideClearOfNative = besideTop + tRect.height <= sRect.top - pad;
+              const besideLeft = aRect.left - gap - tRect.width;
+              const besideRight = aRect.right + gap;
+              if (besideClearOfNative && besideLeft >= margin) {
+                left = besideLeft;
+                top = besideTop;
+              } else if (
+                besideClearOfNative &&
+                besideRight + tRect.width <= window.innerWidth - margin
+              ) {
+                left = besideRight;
+                top = besideTop;
+              } else {
+                const leftOfSlot = sRect.left - gap - tRect.width;
+                if (leftOfSlot >= margin) {
+                  left = leftOfSlot;
+                }
               }
             }
           }
@@ -773,9 +793,9 @@ export function GlobalGlassTooltip(): JSX.Element {
           ref={tooltipRef}
           data-global-tooltip="true"
           aria-hidden="true"
-          class="ura-glass-tooltip fixed pointer-events-none select-none px-3 py-1.5 rounded-floating bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid border-border-subtle shadow-floating text-caption font-ui text-fg-primary max-w-sidebar inline-flex items-center gap-2 whitespace-normal"
+          class="ura-glass-tooltip fixed pointer-events-none select-none px-3 py-1.5 rounded-row bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid border-border-subtle shadow-floating text-caption font-ui text-fg-primary inline-flex items-center gap-2 whitespace-normal"
         >
-          <span>{current().text}</span>
+          <span class="min-w-0">{current().text}</span>
           <Show when={current().shortcut}>
             {(shortcut) => (
               <span class="px-1 py-0 rounded-control bg-element-fill-rest font-code text-caption text-fg-muted shrink-0">
@@ -860,7 +880,7 @@ export function GlobalToastStack(): JSX.Element {
             data-flip-item={toast.id}
             role="status"
             class={cn(
-              'ura-toast-card pointer-events-auto rounded-field bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid shadow-floating overflow-hidden relative',
+              'ura-toast-card pointer-events-auto rounded-control bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid shadow-floating overflow-hidden relative',
               (toast.tone === 'info' || toast.tone === 'action') && 'border-border-subtle',
               toast.tone === 'success' && 'border-status-success-border',
               toast.tone === 'warning' && 'border-safety-warning-border',

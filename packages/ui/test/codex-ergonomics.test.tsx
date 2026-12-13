@@ -514,7 +514,8 @@ describe('Codex-inspired ergonomics & execution UI', () => {
       </PrimitiveI18nProvider>
     ));
 
-    fireEvent.click(view.getByRole('button', { name: 'src/app.ts' }));
+    // b5951f5: the diff surface is always open, with the file name in its header bar.
+    expect(view.container.querySelector('.ura-inline-diff-name')?.textContent).toBe('app.ts');
     fireEvent.click(view.getByRole('button', { name: 'Revert' }));
     fireEvent.click(view.getByRole('button', { name: 'Ask & Fix' }));
     expect(reverted).toEqual(['h-1']);
@@ -551,6 +552,8 @@ describe('Codex-inspired ergonomics & execution UI', () => {
           ],
         },
       ],
+      diffFileDetails: () => ({}),
+      loadFileDiff: async () => null,
       commits: () => [],
       applyHunk: async () => {},
       selectWorktree: async () => {},

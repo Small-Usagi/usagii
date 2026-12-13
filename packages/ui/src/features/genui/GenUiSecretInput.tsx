@@ -5,6 +5,8 @@ import { createSignal, Show } from 'solid-js';
 import { Badge } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
+import { InlineAlert, UnstyledButton } from '../../primitives/controls';
+import { Lock } from '../../primitives/icon';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { GenUiResponseBar } from './GenUiResponseBar';
 
@@ -12,6 +14,8 @@ export interface GenUiSecretInputProps {
   readonly title: string;
   readonly envVar?: string;
   readonly description?: string;
+  /** Hint shown in the masked field, e.g. `sk_test_…`. Never a real value. */
+  readonly placeholder?: string;
   readonly submitLabel?: string;
   readonly status: GenUiBlockStatus;
   readonly submittedValue?: unknown;
@@ -20,9 +24,25 @@ export interface GenUiSecretInputProps {
   /** Receives only the private-pipe reference or `{ dismissed: true }`. */
   readonly onSubmit: (value: Record<string, unknown>) => Promise<void>;
   readonly onQuote?: (anchorEl: HTMLButtonElement) => void;
+  /**
+   * Opens secret entry and resolves to a one-shot reference, or `null` on cancel. Defaults to the
+   * native `genui_secret_prompt`; only a host without Tauri (the component kit) passes a stand-in.
+   */
+  readonly requestSecret?: () => Promise<string | null>;
 }
 
-/** Opens native credential entry and submits only its one-shot reference. */
+const nativeSecretPrompt = (): Promise<string | null> =>
+  invoke<string | null>('genui_secret_prompt');
+
+/**
+ * Opens native credential entry and submits only its one-shot reference.
+ *
+ * The masked field is a button styled as an input: the secret is typed into the native
+ * prompt, never into the WebView, so there is no value here to reveal or echo. The native
+ * prompt (Windows credential UI) carries its own show-password eye. While it is open the
+ * field reads "Secure prompt open" and the pill "Waiting for prompt…"; "Submitting…" is kept
+ * for the hand-off after the prompt returns.
+ */
 export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [prompting, setPrompting] = createSignal(false);
@@ -47,13 +67,12 @@ export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
   const isDisabled = (): boolean =>
     isSettled() || isBusy() || (!props.turnActive && props.status !== 'ready');
 
-  const handleSubmit = (event: SubmitEvent): void => {
-    event.preventDefault();
+  const openPrompt = (): void => {
     if (isDisabled()) return;
     setLocalError(undefined);
     setPrompting(true);
     const note = pendingNote?.trim();
-    void invoke<string | null>('genui_secret_prompt')
+    void (props.requestSecret ?? nativeSecretPrompt)()
       .then(async (inputRef) => {
         if (!inputRef) return;
         await props.onSubmit({
@@ -66,6 +85,11 @@ export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
       .finally(() => setPrompting(false));
   };
 
+  const handleSubmit = (event: SubmitEvent): void => {
+    event.preventDefault();
+    openPrompt();
+  };
+
   const errorMessage = (): string | undefined => {
     if (localError()) return localError();
     if (props.status !== 'rejected' || !props.rejectionCode) return undefined;
@@ -74,10 +98,18 @@ export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
 
   return (
     <EmbeddedSection
-      title={props.title}
+      title={
+        <span class="ura-genui-secret-title">
+          <Lock aria-hidden="true" class="ura-genui-secret-lock size-3.5 shrink-0 stroke-icon" />
+          <span>{props.title}</span>
+        </span>
+      }
       subtitle={props.description}
       badge={
-        <Badge tone={isDismissed() ? 'neutral' : isSubmitted() ? 'success' : 'warning'}>
+        <Badge
+          tone={isDismissed() ? 'neutral' : isSubmitted() ? 'success' : 'accent'}
+          showIcon={false}
+        >
           {isDismissed()
             ? 'Dismissed'
             : isSubmitted()
@@ -102,22 +134,44 @@ export function GenUiSecretInput(props: GenUiSecretInputProps): JSX.Element {
           <div class="flex flex-col gap-2">
             <Show when={props.envVar}>
               {(envVar) => (
-                <div class="flex items-center gap-2">
-                  <span class="ura-genui-arch-chip">{envVar()}</span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="ura-genui-secret-env">{envVar()}</span>
                   <span class="text-caption text-fg-muted">
-                    Scoped to current turn · never persisted to transcript
+                    Scoped to current turn · redacted immediately after submit
                   </span>
                 </div>
               )}
             </Show>
 
-            <Show when={errorMessage()}>{(message) => <p role="alert">{message()}</p>}</Show>
+            <UnstyledButton
+              variant="masked-field-trigger"
+              aria-haspopup="dialog"
+              aria-label={`Enter ${props.envVar ?? props.title} in the secure prompt`}
+              data-busy={isBusy() ? 'true' : undefined}
+              disabled={isDisabled()}
+              onClick={openPrompt}
+            >
+              <span class="ura-masked-field-placeholder">
+                {props.placeholder ?? 'Enter secret…'}
+              </span>
+              <span class="ura-masked-field-hint">
+                {prompting() ? 'Secure prompt open' : 'Secure prompt'}
+              </span>
+            </UnstyledButton>
+
+            <Show when={errorMessage()}>{(message) => <InlineAlert message={message()} />}</Show>
           </div>
         </Show>
 
         <GenUiResponseBar
           submitType="submit"
-          submitLabel={isBusy() ? t('genui.submitting') : (props.submitLabel ?? 'Provide secret')}
+          submitLabel={
+            props.status === 'submitting'
+              ? t('genui.submitting')
+              : prompting()
+                ? 'Waiting for prompt…'
+                : (props.submitLabel ?? 'Provide secret')
+          }
           loading={isBusy()}
           settled={isSubmitted() || isDismissed()}
           dismissed={isDismissed()}

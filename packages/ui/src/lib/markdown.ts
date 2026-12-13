@@ -6,6 +6,7 @@
 
 import { Marked, type Tokens } from 'marked';
 import { render as renderPele } from 'pele';
+import { type InlineBadgeSpec, matchInlineBadgeAtStart } from './inline-badges';
 
 const ALLOWED_LINK_SCHEMES = new Set(['http:', 'https:', 'mailto:']);
 const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/][^\s<>"'|?*\])]+/;
@@ -633,7 +634,7 @@ function codeLineMarkup(index: number, content: string): string {
   return `<span class="ura-code-line"><span class="ura-code-ln" aria-hidden="true">${index + 1}</span><span class="ura-code-lc">${content}</span></span>`;
 }
 
-function renderHighlightedCodeLines(tokens: HighlightToken[]): string {
+function highlightedLineContents(tokens: HighlightToken[]): string[] {
   const lines: HighlightToken[][] = [[]];
   for (const token of tokens) {
     const parts = token.text.split('\n');
@@ -645,14 +646,17 @@ function renderHighlightedCodeLines(tokens: HighlightToken[]): string {
       }
     });
   }
-  return lines
-    .map((pieces, index) => {
-      const content =
-        pieces
-          .map((piece) => (piece.cls ? tok(piece.cls, piece.text) : escapeHtml(piece.text)))
-          .join('') || ' ';
-      return codeLineMarkup(index, content);
-    })
+  return lines.map(
+    (pieces) =>
+      pieces
+        .map((piece) => (piece.cls ? tok(piece.cls, piece.text) : escapeHtml(piece.text)))
+        .join('') || ' ',
+  );
+}
+
+function renderHighlightedCodeLines(tokens: HighlightToken[]): string {
+  return highlightedLineContents(tokens)
+    .map((content, index) => codeLineMarkup(index, content))
     .join('');
 }
 
@@ -681,6 +685,15 @@ function highlightCodeLines(text: string, lang: string, highlight = true): strin
   if (body.endsWith('\n')) body = body.slice(0, -1);
   if (!highlight) return renderPlainCodeLines(body);
   return renderHighlightedCodeLines(tokenizeCode(body, lang));
+}
+
+/**
+ * Escaped, syntax-highlighted HTML for each line of `text` (same `ura-tok-*` classes as markdown
+ * code blocks). Every piece of source text is HTML-escaped, so the result is safe for `innerHTML`.
+ */
+export function highlightCodeToLineHtml(text: string, lang: string): string[] {
+  const body = text.replace(/\r\n/g, '\n');
+  return highlightedLineContents(tokenizeCode(body, lang));
 }
 
 // Bounded LRU of highlighted output for finished code blocks, keyed by
@@ -1041,6 +1054,30 @@ function createSafeMarked(renderContext: SafeMarkedRenderContext): Marked {
   });
 
   instance.use({
+    extensions: [
+      {
+        name: 'inlineBadge',
+        level: 'inline',
+        start(src: string): number | undefined {
+          const idx = src.indexOf(':badge[');
+          return idx === -1 ? undefined : idx;
+        },
+        tokenizer(src: string) {
+          const matched = matchInlineBadgeAtStart(src);
+          if (!matched) return undefined;
+          return {
+            type: 'inlineBadge',
+            raw: matched.raw,
+            badge: matched.badge,
+          };
+        },
+        renderer(token: Tokens.Generic): string {
+          const badge = token.badge as InlineBadgeSpec | undefined;
+          if (!badge) return '';
+          return `<span class="ura-inline-badge" data-tone="${badge.tone}" data-variant="${badge.variant}" data-shape="${badge.shape}">${escapeHtml(badge.label)}</span>`;
+        },
+      },
+    ],
     renderer: {
       html({ text }: Tokens.HTML | Tokens.Tag): string {
         return escapeHtml(text);

@@ -10,6 +10,7 @@ import type { ChatSession, HydratedActivity, HydratedTurn } from '../src/lib/cha
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
+import { visibleText } from './fixtures/visible-text';
 
 function makeTurn(overrides: Partial<HydratedTurn> = {}): HydratedTurn {
   return {
@@ -197,7 +198,9 @@ describe('tool rows render once, at their chronological place', () => {
     expect(rowBtn.querySelector('.ura-tool-exit-chip')).toBeNull();
     expect(runRow?.textContent).toContain('Exit code: 0');
     fireEvent.click(rowBtn);
-    expect(runRow?.querySelector('code')?.textContent).toContain('$ npm test');
+    const command = runRow?.querySelector('code');
+    expect(command?.querySelector('.ura-tool-cmd-prompt')?.textContent?.trim()).toBe('$');
+    expect(visibleText(command)).toContain('npm test');
     expect(runRow?.querySelector('pre')?.textContent).toBe('All green');
   });
 
@@ -251,6 +254,6 @@ describe('tool rows render once, at their chronological place', () => {
     );
     expect(walkthroughs.length).toBe(1);
     const editRow = walkthroughs[0]?.closest<HTMLElement>('.ura-tool-row');
-    expect(editRow?.textContent).toContain('Edited app.ts');
+    expect(visibleText(editRow)).toContain('Edited app.ts');
   });
 });

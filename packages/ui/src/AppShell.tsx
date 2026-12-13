@@ -76,7 +76,7 @@ import {
   resolveWorkspaceIpc,
   type ShellIpcInput,
 } from './lib/noop-ipc';
-import { insertTextAt } from './lib/ordered-draft';
+import { insertTextAt, updateDiffComment } from './lib/ordered-draft';
 import { createParallelSession } from './lib/parallel-session';
 import { createPreviewHistory } from './lib/preview-history';
 import { connectKeyRelay, type PreviewIpcPort } from './lib/preview-ipc';
@@ -742,9 +742,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
     });
   }
   const [pendingRewind, setPendingRewind] = createSignal<{
-    readonly turnId: string;
+    readonly turnId?: string;
+    readonly filePath?: string;
     readonly resolve: (confirmed: boolean) => void;
   } | null>(null);
+  const confirmRevertFile = (filePath: string) =>
+    new Promise<boolean>((resolve) => {
+      if (pendingRewind()) settleRewindConfirm(false);
+      setPendingRewind({ filePath, resolve });
+    });
   const settleRewindConfirm = (confirmed: boolean): void => {
     const req = pendingRewind();
     setPendingRewind(null);
@@ -1091,8 +1097,22 @@ export function AppShell(props: AppShellProps): JSX.Element {
           <LazyGitWorkspace
             section="changes"
             session={workspaceSession}
-            onAskDiffReference={(ref) => {
-              chatSession.updateCurrentDraft((prev) => insertTextAt(prev, `${ref} `));
+            confirmRevertFile={confirmRevertFile}
+            onAskDiffReference={(ref, commentId) => {
+              chatSession.updateCurrentDraft((prev) =>
+                commentId ? updateDiffComment(prev, commentId, ref) : insertTextAt(prev, `${ref} `),
+              );
+            }}
+            onOpenFilePreview={(relPath) => {
+              void workspaceSession.openExplorerFile(relPath).then((ok) => {
+                if (!ok) {
+                  spawnToast('error', i18n.t('git.explorer.previewFailed'));
+                  return;
+                }
+                setRightPanesCollapsed(false);
+                layout.openSplit('file-explorer');
+                setPrimaryActiveTabId('primary-root');
+              });
             }}
             onOpenHistory={() => {
               setRightPanesCollapsed(false);
@@ -1251,9 +1271,25 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }
           return null;
         };
+        const resolvedDiffFiles = () => {
+          const details = workspaceSession.diffFileDetails();
+          return workspaceSession
+            .diffFiles()
+            .map((f) => (Object.hasOwn(details, f.newPath) ? (details[f.newPath] ?? f) : f));
+        };
         return (
           <DiffWalkthroughPane
-            files={workspaceSession.diffFiles()}
+            files={resolvedDiffFiles()}
+            onVisibleFile={(file) => {
+              if (
+                workspaceSession.diffFiles().includes(file) &&
+                !Object.hasOwn(workspaceSession.diffFileDetails(), file.newPath)
+              ) {
+                void workspaceSession.loadFileDiff(file.newPath, file.oldPath);
+              }
+            }}
+            failedFiles={workspaceSession.failedDiffFiles?.()}
+            loadedFiles={workspaceSession.diffFileDetails()}
             activeThreadId={chatSession.activeThreadId()}
             checkpointTurnId={latestCheckpointTurnId()}
             onRevertHunk={(filePath, patch) => {
@@ -1325,8 +1361,22 @@ export function AppShell(props: AppShellProps): JSX.Element {
           <LazyGitWorkspace
             section="changes"
             session={workspaceSession}
-            onAskDiffReference={(ref) => {
-              chatSession.updateCurrentDraft((prev) => insertTextAt(prev, `${ref} `));
+            confirmRevertFile={confirmRevertFile}
+            onAskDiffReference={(ref, commentId) => {
+              chatSession.updateCurrentDraft((prev) =>
+                commentId ? updateDiffComment(prev, commentId, ref) : insertTextAt(prev, `${ref} `),
+              );
+            }}
+            onOpenFilePreview={(relPath) => {
+              void workspaceSession.openExplorerFile(relPath).then((ok) => {
+                if (!ok) {
+                  spawnToast('error', i18n.t('git.explorer.previewFailed'));
+                  return;
+                }
+                setRightPanesCollapsed(false);
+                layout.openSplit('file-explorer');
+                setPrimaryActiveTabId('primary-root');
+              });
             }}
             onOpenHistory={() => {
               setRightPanesCollapsed(false);
@@ -1703,6 +1753,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       group: settingsGroups.ai,
       component: () => (
         <ProvidersPanel
+          requestLeave={leaveSettings}
           session={providerSession}
           locale={i18n.locale()}
           initialProviderId={pendingProviderId()}
@@ -1747,11 +1798,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
             id: 'harnesses.picker',
             label: i18n.t('settings.search.harnessPicker'),
             keywords: [i18n.t('providers.harnessPicker.heading')],
-          },
-          {
-            id: 'harnesses.reprobe',
-            label: i18n.t('providers.harnesses.probe'),
-            keywords: [i18n.t('providers.cli.heading')],
           },
           ...providerSession.harnesses().map((entry) => ({
             id: 'harnesses.roster',
@@ -2052,10 +2098,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     {
       id: 'confirm-rewind',
       get title() {
-        return i18n.t('chat.rewind.confirmTitle');
+        return i18n.t(pendingRewind()?.filePath ? 'git.file.revert' : 'chat.rewind.confirmTitle');
       },
       get description() {
-        return i18n.t('chat.rewind.confirmBody');
+        const file = pendingRewind()?.filePath;
+        return file
+          ? i18n.t('git.file.confirmRevert', { file })
+          : i18n.t('chat.rewind.confirmBody');
       },
       size: 'sm',
       dismissible: true,
@@ -2065,7 +2114,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             {i18n.t('chat.rewind.cancel')}
           </Button>
           <Button variant="destructive" onClick={() => settleRewindConfirm(true)}>
-            {i18n.t('chat.rewind.confirmAction')}
+            {i18n.t(pendingRewind()?.filePath ? 'git.file.revert' : 'chat.rewind.confirmAction')}
           </Button>
         </div>
       ),
@@ -2519,7 +2568,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   return (
     <PrimitiveI18nProvider i18n={i18n}>
       <WorkspaceShell
-        canvasClass="rounded-app"
+        canvasClass="rounded-panel"
         drawerRevealPx={sidebarOpen() ? leftWidthPx() : 0}
         sidebarToggle={
           <ChromeIconButton
@@ -2667,6 +2716,17 @@ export function AppShell(props: AppShellProps): JSX.Element {
                   setRightPanesCollapsed(false);
                   layout.openSplit('git');
                 }}
+                onOpenFile={(relPath) => {
+                  void workspaceSession.openExplorerFile(relPath).then((ok) => {
+                    if (!ok) {
+                      spawnToast('error', i18n.t('git.explorer.previewFailed'));
+                      return;
+                    }
+                    setRightPanesCollapsed(false);
+                    layout.openSplit('file-explorer');
+                    setPrimaryActiveTabId('primary-root');
+                  });
+                }}
                 onOpenParallel={() => openDrawer('threads')}
                 subagents={sessionSubagents()}
                 onFocusSubagent={() => openDrawer('threads')}
@@ -2742,7 +2802,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             splitDirection={rightSplitDirection()}
             onRevealActiveChange={setRightPaneRevealing}
             paneAriaLabel={i18n.t('shell.split.label')}
-            paneClass="rounded-app border border-solid border-border-subtle bg-bg-canvas"
+            paneClass="rounded-panel border border-solid border-border-subtle bg-bg-canvas"
             hideSingleTabKind={
               previewTabSession.tabs().length > 0 || secondaryPreviewTabSession.tabs().length > 0
                 ? 'preview'

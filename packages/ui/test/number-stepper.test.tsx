@@ -32,7 +32,9 @@ describe('NumberStepper primitive', () => {
     const inc = view.getByRole('button', { name: 'Increase Interface font size' });
     const reset = view.getByRole('button', { name: 'Reset size' });
 
-    expect(view.container.textContent).toContain('100');
+    // The value is an editable field now, so it is read from the input, not the text.
+    const field = view.getByRole('textbox', { name: 'Interface font size' }) as HTMLInputElement;
+    expect(field.value).toBe('100');
     expect(view.container.textContent).toContain('%');
     expect((reset as HTMLButtonElement).disabled).toBe(true);
 
@@ -77,5 +79,36 @@ describe('NumberStepper primitive', () => {
 
     fireEvent.click(view.getByRole('button', { name: 'Increase Spacing density' }));
     expect(called).toBe(false);
+  });
+
+  test('keeps the precision of exponent steps and of the starting value', () => {
+    const [tiny, setTiny] = createSignal(0);
+    const [quarter, setQuarter] = createSignal(0.25);
+    const view = render(() => (
+      <>
+        <NumberStepper
+          ariaLabel="Tiny"
+          value={tiny()}
+          min={0}
+          max={1}
+          step={1e-7}
+          onChange={setTiny}
+        />
+        <NumberStepper
+          ariaLabel="Quarter"
+          value={quarter()}
+          min={0.25}
+          max={2}
+          step={0.5}
+          onChange={setQuarter}
+        />
+      </>
+    ));
+    fireEvent.click(view.getByRole('button', { name: 'Increase Tiny' }));
+    expect(tiny()).toBe(1e-7);
+    fireEvent.click(view.getByRole('button', { name: 'Increase Quarter' }));
+    expect(quarter()).toBe(0.75);
+    fireEvent.click(view.getByRole('button', { name: 'Decrease Quarter' }));
+    expect(quarter()).toBe(0.25);
   });
 });

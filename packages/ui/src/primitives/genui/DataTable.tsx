@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { parseInlineBadgeSegments, stripInlineBadgeMarkup } from '../../lib/inline-badges';
 import { SmartScrollArea } from '../controls/SmartScrollArea';
 import { ArrowDown, ArrowUp, ArrowUpDown } from '../icon';
 
@@ -23,14 +24,21 @@ export interface DataTableProps {
 }
 
 function compareCellValues(aRaw: string, bRaw: string): number {
-  const aTrim = aRaw.trim();
-  const bTrim = bRaw.trim();
+  const aTrim = stripInlineBadgeMarkup(aRaw).trim();
+  const bTrim = stripInlineBadgeMarkup(bRaw).trim();
   const aNum = Number(aTrim.replaceAll(',', ''));
   const bNum = Number(bTrim.replaceAll(',', ''));
   if (aTrim.length > 0 && bTrim.length > 0 && Number.isFinite(aNum) && Number.isFinite(bNum)) {
     return aNum - bNum;
   }
   return aTrim.localeCompare(bTrim, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+/** A number, amount or short measure ("84", "$1,200", "38s", "9999px", "71%") reads in mono. */
+const FIGURE_CELL = /^[-+−]?[$€£¥]?\d[\d,.]*\s?[a-zA-Z%]{0,3}$/;
+
+function isFigureCell(raw: string): boolean {
+  return FIGURE_CELL.test(stripInlineBadgeMarkup(raw).trim());
 }
 
 function nextSortState(current: DataTableSort | null, columnIndex: number): DataTableSort | null {
@@ -46,11 +54,14 @@ function nextSortState(current: DataTableSort | null, columnIndex: number): Data
 /**
  * @primitive DataTable
  * @invariants
- * - Generic, domain-free tabular display primitive with optional column sorting (`asc` -> `desc` -> unsorted).
+ * - GenUI-only tabular display: the GenUI `Table` renders through it, so it lives under `primitives/genui`
+ *   and is documented on the kit's GenUI Table page, not as a general Cards & Display primitive.
+ * - Optional column sorting (`asc` -> `desc` -> unsorted); with `sortable` off, headers are plain text.
+ * - First column and figure cells (numbers, amounts, short measures) read in mono; prose cells in the UI font.
  * - Uses `tabular-nums` alignment, keyboard-operable `<button type="button">` sort headers with `aria-sort`,
  *   and horizontal overflow containment via `<SmartScrollArea />`.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports; zero raw color/length literals in TSX.
- * @consumers GenUI `Table` macro (`GenUiTable.tsx`), Diagnostics/Qualification metric tables, Usage breakdown views
+ * @consumers GenUI `Table` macro (`GenUiTable.tsx`), the component kit's prop and audit tables
  */
 export function DataTable(props: DataTableProps): JSX.Element {
   const [uncontrolledSort, setUncontrolledSort] = createSignal<DataTableSort | null>(null);
@@ -169,7 +180,40 @@ export function DataTable(props: DataTableProps): JSX.Element {
               {(row) => (
                 <tr>
                   <For each={props.columns}>
-                    {(_, colIndex) => <td class="font-code">{row[colIndex()] ?? ''}</td>}
+                    {(_, colIndex) => {
+                      const raw = () => row[colIndex()] ?? '';
+                      const segments = createMemo(() => parseInlineBadgeSegments(raw()));
+                      return (
+                        <td
+                          class={
+                            colIndex() === 0
+                              ? 'font-code font-label text-caption text-fg-primary'
+                              : isFigureCell(raw())
+                                ? 'font-code text-caption text-fg-primary'
+                                : 'font-ui text-caption text-fg-secondary'
+                          }
+                        >
+                          <Show when={raw().includes(':badge[')} fallback={raw()}>
+                            <For each={segments()}>
+                              {(seg) =>
+                                seg.kind === 'badge' ? (
+                                  <span
+                                    class="ura-inline-badge"
+                                    data-tone={seg.badge.tone}
+                                    data-variant={seg.badge.variant}
+                                    data-shape={seg.badge.shape}
+                                  >
+                                    {seg.badge.label}
+                                  </span>
+                                ) : (
+                                  seg.text
+                                )
+                              }
+                            </For>
+                          </Show>
+                        </td>
+                      );
+                    }}
                   </For>
                 </tr>
               )}

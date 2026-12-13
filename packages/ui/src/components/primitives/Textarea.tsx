@@ -26,13 +26,15 @@ export interface TextareaProps {
   readonly error?: string;
   readonly locale?: SupportedLocale;
   readonly onInput: (value: string) => void;
+  readonly onPaste?: (event: ClipboardEvent) => void;
+  readonly onKeyDown?: (event: KeyboardEvent) => void;
 }
 
 /**
  * @primitive Textarea
  * @invariants
  * - Multi-line sibling of `Input`: same recessed `--ura-bg-canvas` field, `12px` radius
- *   (`rounded-field`), subtle border, focus ring, helper text and error alert.
+ *   (`rounded-control`), subtle border, focus ring, helper text and error alert.
  * - Auto-grows with its content (`field-sizing: content`) between a 120px floor and a 360px ceiling,
  *   then scrolls; the user can still drag it taller (`resize: vertical`).
  * - `maxLength` is enforced by the element and mirrored by a live `used / max` counter.
@@ -80,11 +82,13 @@ export function Textarea(props: TextareaProps): JSX.Element {
         aria-invalid={hasError() ? 'true' : undefined}
         aria-describedby={describedBy()}
         class={cn(
-          'ura-textarea-field ura-autogrow scrollbar-ura w-full rounded-field bg-bg-canvas border border-solid text-fg-primary placeholder:text-fg-muted hover:border-border-strong focus-visible:border-accent-solid focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring disabled:bg-element-fill-rest disabled:text-fg-disabled disabled:cursor-not-allowed transition-colors duration-fast ease-motion',
+          'ura-textarea-field ura-autogrow scrollbar-ura w-full rounded-control bg-bg-canvas border border-solid text-fg-primary placeholder:text-fg-muted hover:border-border-strong focus-visible:outline-none focus-visible:border-border-strong disabled:bg-element-fill-rest disabled:text-fg-disabled disabled:cursor-not-allowed transition-colors duration-fast ease-motion',
           props.mono === true && 'font-code',
           hasError() ? 'border-safety-error-border' : 'border-border-subtle',
         )}
         onInput={(event) => props.onInput(event.currentTarget.value)}
+        onPaste={(event) => props.onPaste?.(event)}
+        onKeyDown={(event) => props.onKeyDown?.(event)}
       />
       <Show when={hasHelper() || props.maxLength !== undefined}>
         <div class="flex items-start justify-between gap-2">

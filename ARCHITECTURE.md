@@ -50,7 +50,7 @@ Map of the Usagii repository. The authoritative design is the blueprint referenc
   and local providers (`seedDefaults()` only seeds models for newly inserted providers so deleted
   models stay deleted across reloads).
 - `packages/ui/src/lib/engine-ipc.ts` and `provider-session.ts` expose these operations to
-  `pages/ProvidersPanel.tsx` and `pages/CustomEndpoints.tsx` (staged edits with `StickySaveBar`
+  `pages/ProvidersPanel.tsx` and `pages/CustomEndpoints.tsx` (staged edits with a `StickyActionBar` save bar
   and 3-action `IndexTabsHost` leave guard, provider duplication, 3-column installed-only harness
   multi-select, and unified `Models` rows).
 - `packages/ui/src/pages/HarnessesPanel.tsx` folds the CLI roster and model-picker visibility/order

@@ -506,7 +506,7 @@ export function compileQuestionCard(question: NormalizedQuestion): ElicitationCa
         slots.push({ field, names: [name] });
         break;
       case 'boolean':
-        formFields.push({ name, label, type: 'boolean', def: field.def ?? false });
+        formFields.push({ name, label, type: 'checkbox', def: field.def ?? false });
         slots.push({ field, names: [name] });
         break;
       case 'single': {
@@ -518,7 +518,7 @@ export function compileQuestionCard(question: NormalizedQuestion): ElicitationCa
         formFields.push({
           name,
           label,
-          type: 'select',
+          type: 'segmented',
           opts: labels,
           ...(defIndex >= 0 ? { def: labels[defIndex] } : {}),
         });
@@ -533,7 +533,7 @@ export function compileQuestionCard(question: NormalizedQuestion): ElicitationCa
           formFields.push({
             name: optName,
             label: clip(`${label}: ${option.label}`, SHORT_TEXT),
-            type: 'boolean',
+            type: 'checkbox',
             def: field.def?.some((v) => v === option.value) ?? false,
           });
         }

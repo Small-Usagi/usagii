@@ -9,7 +9,9 @@ import {
   Activity01Icon,
   Add01Icon,
   AddCircleIcon,
+  ArchiveArrowUpIcon,
   ArchiveIcon,
+  ArrowDataTransferVerticalIcon,
   ArrowDown01Icon,
   ArrowDown02Icon,
   ArrowLeft01Icon,
@@ -19,10 +21,12 @@ import {
   ArrowRight02Icon,
   ArrowUp02Icon,
   ArrowUpDownIcon,
+  Attachment01Icon,
   BookmarkAdd01Icon,
   Brain01Icon,
   BubbleChatIcon,
   Cancel01Icon,
+  Chat01Icon,
   CheckListIcon,
   Clock01Icon,
   CodeIcon,
@@ -32,6 +36,7 @@ import {
   Copy01Icon,
   CpuIcon,
   DashboardSpeed01Icon,
+  DashboardSquare01Icon,
   Delete02Icon,
   Download01Icon,
   DragDropVerticalIcon,
@@ -51,6 +56,7 @@ import {
   HandIcon,
   HistoryIcon,
   Home09Icon,
+  BrainIcon as HugeBrainIcon,
   IdeaIcon,
   Image01Icon,
   InformationCircleIcon,
@@ -99,10 +105,13 @@ import {
   Target01Icon,
   TestTube01Icon,
   TextFontIcon,
+  TextWrapIcon,
   ThumbsUpIcon,
   Tick02Icon,
   Undo02Icon,
   Video01Icon,
+  ViewIcon,
+  ViewOffSlashIcon,
   VolumeHighIcon,
   WorkflowSquare01Icon,
   Wrench01Icon,
@@ -125,18 +134,23 @@ function makeIcon(
 
 export const Activity = makeIcon(Activity01Icon);
 export const Archive = makeIcon(ArchiveIcon);
+/** @primitive ArchiveArrowUp @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (pop stash). */
+export const ArchiveArrowUp = makeIcon(ArchiveArrowUpIcon);
+/** @primitive ArrowDataTransferVertical @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (sync menu). */
+export const ArrowDataTransferVertical = makeIcon(ArrowDataTransferVerticalIcon);
 export const ArrowDown = makeIcon(ArrowDown02Icon);
 export const ArrowLeft = makeIcon(ArrowLeft02Icon);
 export const ArrowRight = makeIcon(ArrowRight02Icon);
-export const ArrowUp = makeIcon(ArrowUp02Icon, { y: -0.5 });
+export const ArrowUp = makeIcon(ArrowUp02Icon);
 export const ArrowUpDown = makeIcon(ArrowUpDownIcon);
 export const BookmarkPlus = makeIcon(BookmarkAdd01Icon);
 export const Bot = makeIcon(RoboticIcon);
 export const Brain = makeIcon(Brain01Icon);
+export const BrainIcon = makeIcon(HugeBrainIcon);
 export const Check = makeIcon(Tick02Icon);
-export const ChevronDown = makeIcon(ArrowDown01Icon, { y: 0.5 });
-export const ChevronLeft = makeIcon(ArrowLeft01Icon, { x: -0.5 });
-export const ChevronRight = makeIcon(ArrowRight01Icon, { x: 0.5 });
+export const ChevronDown = makeIcon(ArrowDown01Icon);
+export const ChevronLeft = makeIcon(ArrowLeft01Icon);
+export const ChevronRight = makeIcon(ArrowRight01Icon);
 export const CirclePlus = makeIcon(AddCircleIcon);
 export const Clock = makeIcon(Clock01Icon);
 export const Code = makeIcon(CodeIcon);
@@ -170,8 +184,11 @@ export const Info = makeIcon(InformationCircleIcon);
 export const Keyboard = makeIcon(KeyboardIcon);
 export const Laptop = makeIcon(LaptopIcon);
 export const Layers = makeIcon(Layers01Icon);
+export const LayoutGrid = makeIcon(DashboardSquare01Icon);
 export const ListChecks = makeIcon(CheckListIcon);
 export const ListTree = makeIcon(LeftToRightListBulletIcon);
+export const Eye = makeIcon(ViewIcon);
+export const EyeOff = makeIcon(ViewOffSlashIcon);
 export const Lock = makeIcon(LockIcon);
 export const LockOpen = makeIcon(SquareUnlock01Icon);
 export const Maximize = makeIcon(Maximize01Icon);
@@ -179,6 +196,7 @@ export const Maximize2 = makeIcon(Maximize02Icon);
 export const MessageSquare = makeIcon(BubbleChatIcon);
 export const MessageSquarePlus = makeIcon(MessageAdd01Icon);
 export const MessageSquareQuote = makeIcon(QuoteDownIcon);
+export const QuoteChat = makeIcon(Chat01Icon);
 export const Mic = makeIcon(Mic01Icon);
 export const Minimize = makeIcon(Minimize01Icon);
 export const Minus = makeIcon(MinusSignIcon);
@@ -188,7 +206,10 @@ export const Package = makeIcon(PackageIcon);
 export const Palette = makeIcon(PaintBoardIcon);
 export const PanelLeft = makeIcon(SidebarLeftIcon);
 export const PanelRight = makeIcon(SidebarRightIcon);
+/** @primitive Paperclip @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (line-comment attach). */
+export const Paperclip = makeIcon(Attachment01Icon);
 export const Pencil = makeIcon(PencilEdit01Icon);
+/** @primitive PencilLine @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `QueuedFollowUpStrip`, `PendingSteersList` (edit queued message). */
 export const PencilLine = makeIcon(PencilLineIcon);
 export const PenLine = makeIcon(PencilEdit02Icon);
 export const Pin = makeIcon(PinIcon);
@@ -202,8 +223,8 @@ export const RotateCwSquare = makeIcon(RotateClockwiseIcon);
 export const Rows2 = makeIcon(LayoutTwoRowIcon);
 export const Search = makeIcon(Search01Icon);
 export const Settings = makeIcon(Settings01Icon);
-export const ShieldCheck = makeIcon(Shield01Icon, { y: -0.5 });
-export const ShieldAlert = makeIcon(ShieldEnergyIcon, { y: -0.5 });
+export const ShieldCheck = makeIcon(Shield01Icon);
+export const ShieldAlert = makeIcon(ShieldEnergyIcon);
 export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);
 export const Smartphone = makeIcon(SmartPhone01Icon);
 export const Sparkles = makeIcon(SparklesIcon);
@@ -218,6 +239,8 @@ export const Terminal = makeIcon(CommandLineIcon);
 export const ThumbsUp = makeIcon(ThumbsUpIcon);
 export const Trash2 = makeIcon(Delete02Icon);
 export const Type = makeIcon(TextFontIcon);
+/** @primitive TextWrap @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (wrap lines toggle). */
+export const TextWrap = makeIcon(TextWrapIcon);
 export const Video = makeIcon(Video01Icon);
 export const Volume2 = makeIcon(VolumeHighIcon);
 export const Workflow = makeIcon(WorkflowSquare01Icon);

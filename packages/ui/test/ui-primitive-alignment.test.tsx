@@ -287,12 +287,13 @@ describe('UI Primitive & Registry Alignment', () => {
     expect(renderedArticles.length).toBeGreaterThan(0);
     expect(renderedArticles.length).toBeLessThan(60);
 
-    // Pending approval mounted inside <InlineBlockHost kind="approval-gate" /> + <EmbeddedSection />.
+    // Pending approval mounted inside <InlineBlockHost kind="approval-gate" />.
     const pendingHost = view.container.querySelector(
       '[data-inline-block-host="pending-approvals"][data-inline-block-kind="approval-gate"]',
     );
     expect(pendingHost).toBeTruthy();
-    expect(pendingHost?.querySelector('[data-embedded-section="true"]')).toBeTruthy();
+    // b5951f5: pending approvals render as a tonal approval sheet, not an EmbeddedSection.
+    expect(pendingHost?.querySelector('[data-pending-approval="req-pending-1"]')).toBeTruthy();
     fireEvent.click(within(pendingHost as HTMLElement).getByRole('button', { name: 'Allow once' }));
     expect(approvalDecisions).toEqual([{ id: 'req-pending-1', decision: 'allow_once' }]);
 
@@ -935,5 +936,30 @@ describe('UI Primitive & Registry Alignment', () => {
     expect(stack()).toHaveLength(0);
     expect(isModalOverlayActive()).toBe(false);
     expect(transitions).toEqual([true, false]);
+  });
+
+  test('PaneTabBar implements Zero-Shift Corner-Pinned Concentric Tab Hybrid geometry', async () => {
+    const tokens = await Bun.file(new URL('../src/styles/tokens.css', import.meta.url)).text();
+    const css = await Bun.file(new URL('../src/styles/index.css', import.meta.url)).text();
+
+    expect(tokens).toContain('--ura-radius-panel: 16px;');
+    expect(css).toContain('padding: 0 12px 0 0;');
+    expect(css).toContain('--ura-tab-top-radius: max(4px, calc(var(--ura-radius-panel) - 6px));');
+    expect(css).toContain(
+      '--ura-tab-flush-radius: calc(var(--ura-radius-panel) - var(--ura-hairline));',
+    );
+    expect(css).toContain('border: var(--ura-hairline) solid transparent;');
+    expect(css).toContain('.ura-pane-tab-bar .ura-strip-tab:first-child,');
+    const stripTabBlock =
+      css.match(
+        /\.ura-pane-tab-bar \.ura-strip-tab,\s*\.ura-browser-tab-strip \.ura-strip-tab\s*\{[^}]+\}/,
+      )?.[0] ?? '';
+    expect(stripTabBlock).toContain('height: 36px;');
+    expect(css).toContain('border-top: 0;');
+    expect(css).toContain('border-top-left-radius: var(--ura-tab-flush-radius);');
+    expect(css).toContain(
+      '.ura-pane-tab-bar .ura-strip-tab:not(:first-child)[data-active="true"]::before,',
+    );
+    expect(css).not.toContain('height: 37px;');
   });
 });

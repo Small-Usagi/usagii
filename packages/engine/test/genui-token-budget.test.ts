@@ -22,8 +22,9 @@ describe('GenUI frozen catalog budgets', () => {
         const promptTokens = encode(bundle.systemBlock).length;
         const toolTokens =
           bundle.tools.length === 0 ? 0 : encode(JSON.stringify(bundle.tools)).length;
-        // Expanded 10-macro visual-first catalog with 1-line example fits under 360 BPE tokens.
-        const budget = disabled ? 0 : 360;
+        // Expanded 10-macro visual-first catalog with 1-line example fits under 380 BPE tokens
+        // (369 since the Calculator's live controls and read-outs joined the name list).
+        const budget = disabled ? 0 : 380;
         expect(promptTokens + toolTokens).toBeLessThanOrEqual(budget);
         expect(measureGenUiBundleTokens(bundle)).toEqual({
           promptBpeTokens: promptTokens,
@@ -37,9 +38,10 @@ describe('GenUI frozen catalog budgets', () => {
           expect(bundle.systemBlock.length).toBeGreaterThan(0);
         }
         if (!disabled && tier === 'frontier-spec') {
+          // 530 since the Calculator frame, Segmented and the live controls and read-outs joined (512 today).
           expect(
             new TokenCounter().countTokens(bundle.systemBlock, 'anthropic'),
-          ).toBeLessThanOrEqual(480);
+          ).toBeLessThanOrEqual(530);
           for (const macro of ['Diagram', 'Table', 'Choice', 'Form', 'Tabs', 'KeyValueCard']) {
             expect(bundle.systemBlock).toContain(macro);
           }
@@ -76,8 +78,8 @@ describe('GenUI frozen catalog budgets', () => {
       'code',
       'text',
       'number',
-      'select',
-      'boolean',
+      'segmented',
+      'checkbox',
       'flowchart',
       'sequence',
       'er',
