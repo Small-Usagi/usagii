@@ -7,6 +7,7 @@ import {
   motionAnimate,
   OrbitalIconSpinner,
   Presence,
+  ShimmerText,
   SPRING_PRESETS,
   type SpringPresetName,
   StreamingText,
@@ -49,7 +50,7 @@ export const animationDocs: readonly ComponentDocEntry[] = [
     section: 'animations',
     status: 'canonical',
     summary:
-      'Word-by-word rAF-paced <StreamingText /> with bounded 24-node sliding window, plus live thinking shimmer text.',
+      'Word-by-word rAF-paced <StreamingText /> with bounded 24-node sliding window. Live labels use <ShimmerText />, on its own page.',
     importStatement: "import { StreamingText } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/motion/StreamingText.tsx',
     keywords: ['text', 'streaming', 'shimmer', 'typing', 'thinking', 'raf'],
@@ -125,11 +126,87 @@ export const animationDocs: readonly ComponentDocEntry[] = [
             <OrbitalIconSpinner active>
               <BrainIcon class="w-3.5 h-3.5" />
             </OrbitalIconSpinner>
-            <span
-              class="ura-thinking-label text-caption font-label"
-              data-text="Reasoning through architecture…"
-            >
-              Reasoning through architecture…
+            <span class="text-caption font-label">
+              <ShimmerText active>Reasoning through architecture…</ShimmerText>
+            </span>
+          </div>
+        ),
+      },
+    ],
+  },
+  {
+    id: 'shimmer-text',
+    name: 'Shimmer Text',
+    section: 'animations',
+    status: 'canonical',
+    summary:
+      'The one "still working" text shimmer: a soft highlight sweeps left to right over muted text while a label is live. Used by thinking, tool calls, the plan dock, subagents, GenUI loading, output loading, compacting and the live turn status.',
+    importStatement: "import { ShimmerText } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/motion/ShimmerText.tsx',
+    keywords: ['shimmer', 'text', 'loading', 'thinking', 'tool', 'live', 'sweep'],
+    guidelines: {
+      doUse: [
+        'Short labels that say something is still running, like Thinking…, a running tool call or Compacting….',
+        'Turn it off the moment the work ends, so the label settles to its usual colour.',
+        'On markup that already has its own span, add class="ura-shimmer-text" and data-shimmer="true" instead of wrapping.',
+      ],
+      avoid: [
+        'Body copy, or text that is already finished.',
+        'A second shimmer style of your own; icons inside keep their colour and reduced motion turns it off for you.',
+      ],
+    },
+    props: [
+      {
+        name: 'active',
+        type: 'boolean',
+        description:
+          'Runs the shimmer while true. When false the text renders in its usual colour.',
+      },
+      { name: 'children', type: 'JSX.Element', description: 'The label to shimmer.' },
+    ],
+    playground: () => {
+      const [active, setActive] = createSignal(true);
+      const row = 'flex items-center gap-2.5 text-caption';
+      return (
+        <div class="flex flex-col gap-4">
+          <div class="flex flex-col gap-3 rounded-control border border-solid border-border-subtle bg-bg-canvas px-4 py-3">
+            <div class={row}>
+              <OrbitalIconSpinner active={active()}>
+                <BrainIcon class="w-3.5 h-3.5" />
+              </OrbitalIconSpinner>
+              <span class="font-label">
+                <ShimmerText active={active()}>Thinking…</ShimmerText>
+              </span>
+            </div>
+            <div class={row}>
+              <ShimmerText active={active()}>
+                <span class="font-label text-fg-primary">Reading </span>
+                <span class="text-fg-secondary">src/app.tsx</span>
+              </ShimmerText>
+            </div>
+            <div class={row}>
+              <ShimmerText active={active()}>Step 2 of 5 · Wire the composer dock</ShimmerText>
+            </div>
+            <div class={row}>
+              <ShimmerText active={active()}>Generating view…</ShimmerText>
+            </div>
+            <div class={row}>
+              <ShimmerText active={active()}>Compacting…</ShimmerText>
+            </div>
+          </div>
+          <Switch label="Running" checked={active()} onChange={setActive} />
+        </div>
+      );
+    },
+    examples: [
+      {
+        title: 'Opt in on existing markup',
+        description:
+          'A span that already has its own class adds the shared class and the attribute.',
+        render: () => (
+          <div class="rounded-control border border-solid border-border-subtle bg-bg-canvas px-4 py-3 text-caption">
+            <span class="ura-shimmer-text font-code" data-shimmer="true">
+              live
             </span>
           </div>
         ),

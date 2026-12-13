@@ -968,7 +968,12 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                     </Show>
                                     <Show when={statusText()}>
                                       {(text) => (
-                                        <span class="ura-chat-meta-field font-code">{text()}</span>
+                                        <span
+                                          class="ura-chat-meta-field ura-shimmer-text font-code"
+                                          data-shimmer={status() === 'open' ? 'true' : undefined}
+                                        >
+                                          {text()}
+                                        </span>
                                       )}
                                     </Show>
                                     <Show when={elapsed()}>

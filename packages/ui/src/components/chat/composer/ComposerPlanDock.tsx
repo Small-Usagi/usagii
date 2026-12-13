@@ -125,7 +125,11 @@ export function ComposerPlanDock(props: ComposerPlanDockProps): JSX.Element {
         <OrbitalIconSpinner active={props.live === true && !awaiting() && !allDone()}>
           <ListChecks class="ura-cmp-plan-icon stroke-icon size-3.5 shrink-0" aria-hidden="true" />
         </OrbitalIconSpinner>
-        <span class="ura-cmp-plan-label" data-text={headerText()}>
+        <span
+          class="ura-cmp-plan-label ura-shimmer-text"
+          data-text={headerText()}
+          data-shimmer={props.live === true && !awaiting() && !allDone() ? 'true' : undefined}
+        >
           {headerText()}
         </span>
         <span class="ura-cmp-plan-count font-code">{stepText()}</span>

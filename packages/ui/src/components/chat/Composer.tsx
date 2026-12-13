@@ -38,6 +38,7 @@ import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { InlineAlert } from '../../primitives/controls';
 import { Ellipsis, ShieldCheck } from '../../primitives/icon';
+import { ShimmerText } from '../../primitives/motion';
 import {
   type SlashCommandRegistry,
   slashCommandRegistry,
@@ -968,9 +969,11 @@ export function Composer(props: ComposerProps): JSX.Element {
                       if (tid) void props.contextSession?.compactThread(tid);
                     }}
                   >
-                    {props.contextSession?.compacting()
-                      ? t('chat.composer.switchPill.compacting')
-                      : t('chat.composer.switchPill.compact')}
+                    <ShimmerText active={Boolean(props.contextSession?.compacting())}>
+                      {props.contextSession?.compacting()
+                        ? t('chat.composer.switchPill.compacting')
+                        : t('chat.composer.switchPill.compact')}
+                    </ShimmerText>
                   </button>
                 </Show>
               </div>

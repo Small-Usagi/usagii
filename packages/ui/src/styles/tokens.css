@@ -4,7 +4,7 @@
   --ura-thinking-dot-size: calc(var(--ura-space-1) * 1.5);
   --ura-thinking-chip-radius: var(--ura-space-2);
   --ura-thinking-step-enter: 220ms;
-  --ura-thinking-shimmer: 2400ms;
+  --ura-shimmer-duration: 2200ms;
   --ura-stream-token-enter: 240ms;
 }
 

@@ -2543,20 +2543,6 @@ body,
   color: var(--ura-fg-primary);
 }
 
-.ura-cmp-plan-dock[data-live="true"] .ura-cmp-plan-label {
-  background: linear-gradient(
-    90deg,
-    var(--ura-fg-muted) 0%,
-    var(--ura-fg-primary) 50%,
-    var(--ura-fg-muted) 100%
-  );
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: uraTextShimmer 1.4s linear infinite;
-}
-
 .ura-cmp-plan-dock[data-awaiting="true"] .ura-cmp-plan-label,
 .ura-cmp-plan-dock[data-awaiting="true"] .ura-cmp-plan-icon {
   color: var(--ura-accent-fg);
@@ -4784,27 +4770,41 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   color: var(--ura-fg-primary);
 }
 
-.ura-thinking[data-live="true"] .ura-thinking-label,
-.ura-tool-row[data-state="current"] .ura-tool-row-title {
-  background: linear-gradient(
-    90deg,
-    var(--ura-fg-muted) 0%,
-    var(--ura-fg-primary) 50%,
-    var(--ura-fg-muted) 100%
-  );
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: uraTextShimmer 1.4s linear infinite;
+/* The app's one "still working" text shimmer (ShimmerText, or class="ura-shimmer-text" with
+   data-shimmer="true"): a soft highlight band sweeps left to right over muted text. Children
+   take the clipped gradient too, except icons, which keep their own colour. Under reduced
+   motion nothing here applies, so the text keeps its usual colour. */
+@media (prefers-reduced-motion: no-preference) {
+  .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *)) {
+    background-image: linear-gradient(
+      90deg,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 0%,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 42%,
+      var(--ura-shimmer-highlight, var(--ura-fg-primary)) 50%,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 58%,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 100%
+    );
+    background-size: 250% 100%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: ura-shimmer var(--ura-shimmer-duration) linear infinite;
+  }
+
+  .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *))
+    :where(:not(svg, svg *, img)) {
+    color: transparent;
+  }
 }
 
-@keyframes uraTextShimmer {
-  0% {
+@keyframes ura-shimmer {
+  from {
     background-position: 100% 0;
   }
-  100% {
-    background-position: -100% 0;
+
+  to {
+    background-position: 0% 0;
   }
 }
 
@@ -6706,19 +6706,6 @@ span.ura-thinking-detail {
 
 @media (prefers-reduced-motion: no-preference) {
   .ura-thinking[data-live="true"]
-    .ura-thinking-label:where(:not([data-reduced-motion="true"] *))::after {
-    position: absolute;
-    inset: 0;
-    color: var(--ura-fg-primary);
-    content: attr(data-text) / "";
-    animation: ura-thinking-shimmer var(--ura-thinking-shimmer) ease-in-out infinite;
-  }
-
-  .ura-thinking[data-live="true"] .ura-thinking-label:where(:not([data-reduced-motion="true"] *)) {
-    color: var(--ura-fg-muted);
-  }
-
-  .ura-thinking[data-live="true"]
     .ura-thinking-step-content:where(:not([data-reduced-motion="true"] *)) {
     animation: ura-thinking-enter var(--ura-thinking-step-enter) var(--ura-ease-expo-out) both;
   }
@@ -6774,17 +6761,6 @@ span.ura-thinking-detail {
   to {
     opacity: 1;
     filter: blur(0);
-  }
-}
-
-@keyframes ura-thinking-shimmer {
-  0% {
-    clip-path: inset(0 100% 0 0);
-  }
-
-  75%,
-  100% {
-    clip-path: inset(0 0 0 100%);
   }
 }
 
@@ -15083,31 +15059,6 @@ span.ura-thinking-detail {
   min-width: 0;
 }
 
-.ura-sa-well-text[data-shimmer="true"] {
-  background: linear-gradient(
-    90deg,
-    var(--ura-fg-primary) 0%,
-    var(--ura-fg-primary) 35%,
-    var(--ura-fg-muted) 50%,
-    var(--ura-fg-primary) 65%,
-    var(--ura-fg-primary) 100%
-  );
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: ura-sa-text-sweep 2.1s linear infinite;
-}
-
-@keyframes ura-sa-text-sweep {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: -120% 0;
-  }
-}
-
 .ura-sa-well-time {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -15793,7 +15744,6 @@ span.ura-thinking-detail {
   .ura-sa-badge,
   .ura-sa-badge-dot,
   .ura-sa-well,
-  .ura-sa-well-text[data-shimmer="true"],
   .ura-sa-seg-bar,
   .ura-sa-seg-fill::after,
   .ura-sa-step-item,
@@ -15813,7 +15763,6 @@ span.ura-thinking-detail {
 [data-reduced-motion="true"] .ura-sa-badge,
 [data-reduced-motion="true"] .ura-sa-badge-dot,
 [data-reduced-motion="true"] .ura-sa-well,
-[data-reduced-motion="true"] .ura-sa-well-text[data-shimmer="true"],
 [data-reduced-motion="true"] .ura-sa-seg-bar,
 [data-reduced-motion="true"] .ura-sa-seg-fill::after,
 [data-reduced-motion="true"] .ura-sa-step-item,

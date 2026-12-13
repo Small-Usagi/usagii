@@ -3,6 +3,7 @@ import { Show } from 'solid-js';
 import { Badge } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import { ShimmerText } from '../../primitives/motion';
 
 export interface GenUiSkeletonProps {
   /** Capability tier shown as a small info badge, e.g. `frontier-spec`. */
@@ -19,7 +20,7 @@ export function GenUiSkeleton(props: GenUiSkeletonProps): JSX.Element {
   return (
     <EmbeddedSection
       busy
-      title={t('genui.streaming')}
+      title={<ShimmerText active>{t('genui.streaming')}</ShimmerText>}
       badge={<Show when={props.tier}>{(tier) => <Badge tone="info">{tier()}</Badge>}</Show>}
     >
       <div class="ura-genui-skeleton" aria-hidden="true">
