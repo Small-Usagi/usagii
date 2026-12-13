@@ -51,7 +51,7 @@ export interface ModelPickerDataProps {
 /** How long rows take to slide when a star moves one in or out of Favorites. */
 const FLIP_MS = 280;
 const RESIZE_MS = 300;
-const PROVIDER_MENU_GAP_PX = 4;
+const PROVIDER_MENU_EXIT_MS = 140;
 /** How long a star's position snapshot waits for the list to redraw before it is dropped. */
 const FLIP_WAIT_MS = 1000;
 /** Long enough for the opening row cascade to finish. */
@@ -459,6 +459,51 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     list.scrollTop = 0;
   }
 
+  /**
+   * The menu stays mounted for its short exit, and scrolls only when its rows, measured
+   * without the rising animation's offset, are taller than the room it has.
+   */
+  const [providerMenuShown, setProviderMenuShown] = createSignal(false);
+  const [providersScroll, setProvidersScroll] = createSignal(false);
+  createEffect(
+    () => providersOpen(),
+    (open) => {
+      if (open) {
+        setProviderMenuShown(true);
+        queueMicrotask(() => {
+          if (!providerMenu) return;
+          const rows = providerMenu.querySelectorAll<HTMLElement>('[role="option"]');
+          const last = rows[rows.length - 1];
+          const content = last ? last.offsetTop + last.offsetHeight : 0;
+          setProvidersScroll(content > providerMenu.clientHeight + 0.5);
+          providerMenu.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+          // A short filtered list must still leave room for the whole menu below the search box.
+          const menu = providerMenu.closest<HTMLElement>('.ura-cmp-provider-menu');
+          if (menu) {
+            const room = menu.getBoundingClientRect().bottom - list.getBoundingClientRect().top;
+            if (room > list.clientHeight) list.style.minHeight = `${Math.ceil(room)}px`;
+          }
+        });
+        const away = (event: PointerEvent) => {
+          const target = event.target as Node;
+          const menu = providerMenu?.closest('.ura-cmp-provider-menu');
+          if (menu?.contains(target) || providerButton.contains(target)) return;
+          setProvidersOpen(false);
+        };
+        document.addEventListener('pointerdown', away, true);
+        return () => document.removeEventListener('pointerdown', away, true);
+      }
+      if (!providerMenuShown()) return;
+      list.style.minHeight = '';
+      if (!motionEase()) {
+        setProviderMenuShown(false);
+        return;
+      }
+      const timer = setTimeout(() => setProviderMenuShown(false), PROVIDER_MENU_EXIT_MS);
+      return () => clearTimeout(timer);
+    },
+  );
+
   function moveProvider(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -591,47 +636,48 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
           >
             <Filter class="ura-cmp-icon-sm" aria-hidden="true" />
           </button>
-          <ComposerPopover
-            open={providersOpen()}
-            onClose={() => setProvidersOpen(false)}
-            anchor={() => providerButton}
-            focusFirst={(surface) =>
-              surface.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
-            }
-            placement="down"
-            align="end"
-            offsetPx={PROVIDER_MENU_GAP_PX}
-            subpanel
-            role="listbox"
-            label={t('chat.composer.model.filterProviders')}
-            class="ura-cmp-provider-menu"
-          >
-            <div class="ura-scrollbar-frame">
-              <div ref={providerMenu} class="ura-cmp-provider-list ura-scrollbar-viewport">
-                <ProviderOption
-                  all
-                  label={t('chat.composer.model.allProviders')}
-                  count={props.models.length}
-                  selected={providerFilter() === undefined}
-                  onPick={() => pickProvider(undefined)}
-                  onKeyDown={moveProvider}
-                />
-                <For each={providers()}>
-                  {(provider) => (
-                    <ProviderOption
-                      label={provider.name}
-                      providerId={provider.providerId}
-                      count={provider.count}
-                      selected={providerFilter() === provider.key}
-                      onPick={() => pickProvider(provider.key)}
-                      onKeyDown={moveProvider}
-                    />
-                  )}
-                </For>
+          <Show when={providersOpen() || providerMenuShown()}>
+            <div
+              class="ura-cmp-provider-menu bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating"
+              data-closing={providersOpen() ? undefined : 'true'}
+              aria-hidden={providersOpen() ? undefined : 'true'}
+            >
+              <div class="ura-scrollbar-frame">
+                <div
+                  ref={providerMenu}
+                  role="listbox"
+                  aria-label={t('chat.composer.model.filterProviders')}
+                  class="ura-cmp-provider-list ura-scrollbar-viewport"
+                  data-scroll={providersScroll() ? 'true' : 'false'}
+                >
+                  <ProviderOption
+                    all
+                    label={t('chat.composer.model.allProviders')}
+                    count={props.models.length}
+                    selected={providerFilter() === undefined}
+                    onPick={() => pickProvider(undefined)}
+                    onKeyDown={moveProvider}
+                  />
+                  <For each={providers()}>
+                    {(provider) => (
+                      <ProviderOption
+                        label={provider.name}
+                        providerId={provider.providerId}
+                        count={provider.count}
+                        selected={providerFilter() === provider.key}
+                        onPick={() => pickProvider(provider.key)}
+                        onKeyDown={moveProvider}
+                      />
+                    )}
+                  </For>
+                </div>
+                {/* Only when the providers really don't fit: rows rising into place never count. */}
+                <Show when={providersScroll()}>
+                  <FloatingScrollbar viewport={() => providerMenu} />
+                </Show>
               </div>
-              <FloatingScrollbar viewport={() => providerMenu} />
             </div>
-          </ComposerPopover>
+          </Show>
         </div>
       </div>
       <div class="ura-cmp-list-wrap">

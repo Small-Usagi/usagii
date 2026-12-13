@@ -3222,20 +3222,75 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   color: var(--ura-cmp-amber);
 }
 
-.ura-cmp-glass.ura-cmp-provider-menu[data-popover-surface="true"] {
+/*
+ * Concentric corners: a nested shape's radius is its container's radius minus the gap between
+ * them (padding plus border), so every curve keeps the same centre and the gap stays even all
+ * the way round. The picker already follows it (14 = 10 + 3 + 1, with the search box at 10);
+ * the menu sits beside the search box at the same 10px, so its rows are 10 - 3 - 1 = 6px.
+ */
+.ura-cmp-provider-menu {
+  --ura-cmp-provider-menu-radius: var(--ura-cmp-header-radius);
+  --ura-cmp-provider-menu-pad: var(--ura-cmp-picker-pad);
+  --ura-cmp-provider-row-radius: calc(
+    var(--ura-cmp-provider-menu-radius) -
+    var(--ura-cmp-provider-menu-pad) -
+    var(--ura-cmp-hairline)
+  );
+  position: absolute;
+  top: calc(100% + var(--ura-space-1));
+  right: 0;
+  z-index: 5;
   width: var(--ura-cmp-provider-menu-w);
-  padding: var(--ura-cmp-picker-pad);
+  padding: var(--ura-cmp-provider-menu-pad);
+  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
+  border-radius: var(--ura-cmp-provider-menu-radius);
+  box-shadow: var(--ura-glass-tooltip-shadow);
+  transform-origin: top right;
+  animation: ura-cmp-provider-menu-in var(--ura-spring-popover-duration) var(--ura-spring-popover)
+    both;
+}
+
+.ura-cmp-provider-menu[data-closing="true"] {
+  pointer-events: none;
+  animation: ura-cmp-provider-menu-out 140ms var(--ura-motion-ease) both;
+}
+
+@keyframes ura-cmp-provider-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-2px);
+  }
+}
+
+@keyframes ura-cmp-provider-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-provider-menu,
+  .ura-cmp-provider-menu[data-closing="true"] {
+    animation: none;
+  }
 }
 
 .ura-cmp-provider-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   max-height: var(--ura-cmp-list-max-h);
-  /* The scrollbar floats over the rows (FloatingScrollbar), so rising rows never shift them. */
+  /* Rows rise into place as the menu opens; only real overflow may scroll. */
+  overflow: visible;
+}
+
+.ura-cmp-provider-list[data-scroll="true"] {
   overflow-y: auto;
 }
 
-.ura-cmp-provider-option {
+/* Beats the global [role="listbox"] [role="option"] radius and height. */
+.ura-cmp-provider-list .ura-cmp-provider-option {
   display: flex;
   align-items: center;
   gap: var(--ura-space-2);
@@ -3243,7 +3298,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   min-height: var(--ura-cmp-tab-height);
   padding: var(--ura-space-1) var(--ura-space-2);
   border: 0;
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-picker-pad));
+  border-radius: var(--ura-cmp-provider-row-radius);
   background-color: transparent;
   color: var(--ura-fg-primary);
   font-family: var(--ura-font-ui);

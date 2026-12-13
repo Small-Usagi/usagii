@@ -416,12 +416,20 @@ test('the filter button lists the harness providers with their model counts and 
   fireEvent.click(button);
   expect(button.getAttribute('aria-expanded')).toBe('true');
   const menu = ui.getByRole('listbox', { name: 'Filter by provider' });
-  // Its own frosted popover, not a box inside the picker.
-  expect(menu.getAttribute('data-popover-surface')).toBe('true');
-  expect(menu.classList.contains('ura-cmp-glass')).toBe(true);
-  // The scrollbar floats over the rows instead of taking room beside them.
-  expect(menu.querySelector('.ura-cmp-provider-list.ura-scrollbar-viewport')).toBeTruthy();
-  expect(menu.querySelector('.ura-scrollbar-track')).toBeTruthy();
+  // It opens inside the picker, fits its few rows without a scrollbar, and its corners are concentric.
+  expect(menu.closest('.ura-cmp-picker')).toBeTruthy();
+  expect(menu.getAttribute('data-scroll')).toBe('false');
+  expect(menu.parentElement?.querySelector('.ura-scrollbar-track')).toBeNull();
+  const providerCss = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const rowRule = providerCss.slice(
+    providerCss.indexOf('.ura-cmp-provider-list .ura-cmp-provider-option {'),
+  );
+  expect(rowRule.slice(0, rowRule.indexOf('}'))).toContain(
+    'border-radius: var(--ura-cmp-provider-row-radius);',
+  );
+  expect(providerCss).toMatch(
+    /--ura-cmp-provider-row-radius: calc\(\s*var\(--ura-cmp-provider-menu-radius\)\s*-\s*var\(--ura-cmp-provider-menu-pad\)\s*-\s*var\(--ura-cmp-hairline\)\s*\);/,
+  );
   const options = within(menu).getAllByRole('option');
   expect(options.map((option) => option.textContent)).toEqual([
     'All providers3',
