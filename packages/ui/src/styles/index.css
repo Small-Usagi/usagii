@@ -3508,23 +3508,22 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 /* The arrow at the row's end opens the model's reasoning levels beside the picker. It shows on row
    hover, on keyboard focus, and while its panel is open; the row keeps room for it so nothing shifts. */
 .ura-cmp-model-row:has(.ura-cmp-levels-btn) .ura-cmp-model {
-  padding-inline-end: calc(var(--ura-space-6) + 2px);
+  padding-inline-end: calc(var(--ura-cmp-row-min-h) + var(--ura-space-1));
 }
 
+/* Square, with the same inset above, beside and below it inside the row. */
 .ura-cmp-levels-btn {
   position: absolute;
-  inset-inline-end: 2px;
-  inset-block: 0;
-  margin-block: auto;
+  inset-inline-end: var(--ura-cmp-levels-inset);
+  inset-block: var(--ura-cmp-levels-inset);
   z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--ura-space-5);
-  height: var(--ura-space-5);
+  width: calc(var(--ura-cmp-row-min-h) - var(--ura-cmp-levels-inset) * 2);
   padding: 0;
   border: 0;
-  border-radius: var(--ura-cmp-row-radius);
+  border-radius: calc(var(--ura-cmp-row-radius) - var(--ura-cmp-levels-inset));
   background-color: transparent;
   color: var(--ura-fg-muted);
   cursor: pointer;
@@ -3561,10 +3560,10 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 
 .ura-cmp-levels-title {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  align-items: baseline;
+  gap: var(--ura-space-2);
   margin-bottom: var(--ura-cmp-picker-pad);
-  padding: var(--ura-space-1) var(--ura-space-2) var(--ura-space-2);
+  padding: 2px var(--ura-space-2) var(--ura-space-1);
   border-bottom: var(--ura-cmp-hairline) solid var(--ura-cmp-divider);
 }
 
@@ -3577,10 +3576,12 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 }
 
 .ura-cmp-levels-model {
+  min-width: 0;
+  margin-inline-start: auto;
   overflow: hidden;
-  color: var(--ura-fg-primary);
-  font-size: var(--ura-cmp-type-model);
-  font-weight: 600;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-cmp-type-group);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

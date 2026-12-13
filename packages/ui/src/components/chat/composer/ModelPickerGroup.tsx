@@ -77,6 +77,9 @@ function cascade(index: number): {
 export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const id = createUniqueId();
+  // Keys that follow a row or name across redraws, so the list can slide them to new places.
+  const flipGroup = () =>
+    props.favorite ? 'favorites' : `${props.providerId ?? ''}:${props.label}`;
   const selected = (model: PickerModel) =>
     model.modelId === props.selectedModelId && model.providerId === props.selectedProviderId;
   return (
@@ -85,6 +88,7 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
         id={`${id}-head`}
         type="button"
         class="ura-cmp-group-head"
+        data-flip-key={`head|${flipGroup()}`}
         data-favorites={props.favorite}
         aria-expanded={!props.collapsed ? 'true' : 'false'}
         aria-controls={!props.collapsed ? id : undefined}
@@ -105,6 +109,7 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                 <div
                   role="presentation"
                   class={cn('ura-cmp-model-row', cascade(index()).classList)}
+                  data-flip-key={`row|${flipGroup()}|${model.providerId ?? ''}|${model.modelId}`}
                   style={cascade(index()).style}
                 >
                   <button

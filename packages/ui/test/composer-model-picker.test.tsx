@@ -521,7 +521,7 @@ test('rows without a reasoning handler show no level arrow, and providers are sp
   expect(css).toContain('.ura-cmp-list > * + * {\n  margin-top: var(--ura-space-3);');
 });
 
-test('starring a model while the picker is open keeps the list in place', () => {
+test('starring a model while the picker is open updates Favorites in place', () => {
   const [models, setModels] = createSignal([
     { modelId: 'one', displayName: 'First', provider: 'Alpha', favorite: true },
     { modelId: 'two', displayName: 'Second', provider: 'Beta' },
@@ -542,10 +542,16 @@ test('starring a model while the picker is open keeps the list in place', () => 
   const rows = () => ui.getAllByRole('option').map((row) => row.getAttribute('aria-label'));
   expect(rows()).toEqual(['First', 'First', 'Second']);
   setModels((list) => list.map((model) => ({ ...model, favorite: model.modelId === 'two' })));
-  // Favorites keeps the rows it opened with; only the stars change.
-  expect(rows()).toEqual(['First', 'First', 'Second']);
+  // Favorites follows the change; rows carry keys so the move can slide.
+  expect(rows()).toEqual(['Second', 'First', 'Second']);
   expect(ui.getAllByRole('button', { name: 'Add First to favorites' }).length).toBeGreaterThan(0);
-  expect(ui.getByRole('button', { name: 'Remove Second from favorites' })).toBeTruthy();
+  expect(
+    ui.getAllByRole('button', { name: 'Remove Second from favorites' }).length,
+  ).toBeGreaterThan(0);
+  const keys = [
+    ...ui.container.ownerDocument.querySelectorAll('.ura-cmp-list [data-flip-key^="row|"]'),
+  ];
+  expect(keys.length).toBe(3);
   const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
   expect(css).toContain('.ura-cmp-list[data-settled="true"] .ura-cmp-model-row,');
 });

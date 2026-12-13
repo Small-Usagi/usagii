@@ -7,7 +7,6 @@ import {
   For,
   onCleanup,
   Show,
-  untrack,
 } from 'solid-js';
 import { InlineAlert } from '../../../primitives/controls';
 import { Check, Filter, Plus, Search, X } from '../../../primitives/icon';
@@ -48,6 +47,10 @@ export interface ModelPickerDataProps {
   ) => void;
 }
 
+/** How long rows take to slide when a star moves one in or out of Favorites. */
+const FLIP_MS = 280;
+/** How long a star's position snapshot waits for the list to redraw before it is dropped. */
+const FLIP_WAIT_MS = 1000;
 /** Long enough for the opening row cascade to finish. */
 const SETTLE_MS = 900;
 
@@ -236,6 +239,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     if (!copy) {
       copy = head.cloneNode(true) as HTMLElement;
       copy.removeAttribute('id');
+      copy.removeAttribute('data-flip-key');
       copy.removeAttribute('aria-controls');
       copy.tabIndex = -1;
       copy.addEventListener('click', () => head.click());
@@ -312,16 +316,66 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     props.harnesses.length === 0 ||
     props.harnesses.every((harness) => Boolean(harness.unavailable));
   /**
-   * Which models sit in Favorites. It is read when the picker opens or the model list itself changes,
-   * not when a star is toggled, so starring a model doesn't push the list down while it is open.
+   * Where each row and provider name sat just before a star was toggled. When the list redraws, they
+   * slide from there to their new places, so a row joining or leaving Favorites moves the rest
+   * smoothly instead of all at once.
    */
-  const listShape = createMemo(
-    () => `${props.activeHarnessId}\n${props.models.map(favoriteKey).join('\n')}`,
-  );
-  const favoriteKeys = createMemo(() => {
-    listShape();
-    return untrack(() => new Set(props.models.filter((item) => item.favorite).map(favoriteKey)));
+  let flipFrom: Map<string, number> | undefined;
+  let flipTimer: ReturnType<typeof setTimeout> | undefined;
+
+  onCleanup(() => {
+    if (flipTimer !== undefined) clearTimeout(flipTimer);
   });
+
+  function flipKeys(): HTMLElement[] {
+    return [...list.querySelectorAll<HTMLElement>('[data-flip-key]')];
+  }
+
+  function captureFlip() {
+    flipFrom = new Map(
+      flipKeys().map((element) => [
+        element.dataset.flipKey ?? '',
+        element.getBoundingClientRect().top,
+      ]),
+    );
+    if (flipTimer !== undefined) clearTimeout(flipTimer);
+    // A star whose change never arrives shouldn't animate an unrelated redraw later.
+    flipTimer = setTimeout(() => {
+      flipFrom = undefined;
+    }, FLIP_WAIT_MS);
+  }
+
+  function playFlip() {
+    const from = flipFrom;
+    if (!from) return;
+    flipFrom = undefined;
+    if (flipTimer !== undefined) clearTimeout(flipTimer);
+    const doc = list.ownerDocument;
+    const reduced =
+      doc.documentElement.dataset.reducedMotion === 'true' ||
+      (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduced) return;
+    const ease =
+      getComputedStyle(doc.documentElement).getPropertyValue('--ura-ease-expo-out').trim() ||
+      'cubic-bezier(0.16, 1, 0.3, 1)';
+    for (const element of flipKeys()) {
+      if (typeof element.animate !== 'function') continue;
+      const before = from.get(element.dataset.flipKey ?? '');
+      if (before === undefined) {
+        element.animate([{ opacity: 0, transform: 'scale(0.97)' }, { opacity: 1 }], {
+          duration: FLIP_MS,
+          easing: ease,
+        });
+        continue;
+      }
+      const delta = before - element.getBoundingClientRect().top;
+      if (Math.abs(delta) < 0.5) continue;
+      element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], {
+        duration: FLIP_MS,
+        easing: ease,
+      });
+    }
+  }
 
   /** Rows animate in once, when the picker opens; later changes to the list don't replay it. */
   const [settled, setSettled] = createSignal(false);
@@ -341,7 +395,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
         continue;
       const key = providerKey(item);
       if (providerFilter() !== undefined && key !== providerFilter()) continue;
-      if (favoriteKeys().has(favoriteKey(item))) favorites.push(item);
+      if (item.favorite) favorites.push(item);
       const group = map.get(key);
       if (group) group.push(item);
       else map.set(key, [item]);
@@ -459,7 +513,10 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     () => {
       // A collapsed group's chevron turns, so drop old copies before drawing again.
       copies.clear();
-      queueMicrotask(syncPin);
+      queueMicrotask(() => {
+        syncPin();
+        playFlip();
+      });
     },
   );
 
@@ -619,6 +676,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                   selectedProviderId={props.selectedProviderId}
                   onSelect={select}
                   onFavorite={(model) => {
+                    captureFlip();
                     if (model.providerId)
                       props.onToggleFavorite(
                         props.activeHarnessId,
@@ -713,10 +771,6 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
 
 function providerKey(model: PickerModel): string {
   return JSON.stringify([model.providerId ?? null, model.provider]);
-}
-
-function favoriteKey(model: PickerModel): string {
-  return JSON.stringify([model.providerId ?? null, model.provider, model.modelId]);
 }
 
 function ProviderOption(props: {
