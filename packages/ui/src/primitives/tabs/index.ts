@@ -18,3 +18,9 @@ export {
   type PaneTabBarProps,
   type PaneTabItem,
 } from './PaneTabBar';
+export {
+  type VerticalTabGroup,
+  type VerticalTabItem,
+  VerticalTabList,
+  type VerticalTabListProps,
+} from './VerticalTabList';

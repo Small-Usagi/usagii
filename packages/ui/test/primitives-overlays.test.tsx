@@ -90,14 +90,17 @@ interface DialogModule {
   readonly Dialog: (props: OverlayPanelProps) => JSX.Element;
 }
 
-const FROSTED_FLOATING_CLASSES = [
+const FROSTED_BASE_CLASSES = [
   'bg-glass-floating-bg',
   'backdrop-blur-glass-floating',
   'backdrop-saturate-glass-floating',
   'border-glass-hairline',
-  'rounded-floating',
   'shadow-floating',
 ] as const;
+
+const FROSTED_FLOATING_CLASSES = [...FROSTED_BASE_CLASSES, 'rounded-floating'] as const;
+const FROSTED_TOOLTIP_CLASSES = [...FROSTED_BASE_CLASSES, 'rounded-row'] as const;
+const FROSTED_PANEL_CLASSES = [...FROSTED_BASE_CLASSES, 'rounded-panel'] as const;
 
 const SAFETY_ERROR_TOOLTIP_CLASSES = [
   'bg-safety-error-bg',
@@ -195,7 +198,7 @@ describe('Tooltip', () => {
     expect(hoveredTip.id).toBe('cmd-palette-tip');
     expect(hoveredTip.textContent).toContain('Open command palette (Ctrl+K)');
     expect(trigger.getAttribute('aria-describedby')).toBe('cmd-palette-tip');
-    expectClasses(hoveredTip, FROSTED_FLOATING_CLASSES);
+    expectClasses(hoveredTip, FROSTED_TOOLTIP_CLASSES);
     expect(changes).toEqual([true]);
 
     fireEvent.mouseLeave(trigger);
@@ -598,7 +601,7 @@ describe('Menu', () => {
 
     const alert = loadingErrorView.getByRole('alert');
     expect(alert.textContent).toContain('Action list is out of sync.');
-    expect(hasClassToken(alert, 'border-safety-error-border')).toBe(true);
+    expect(hasClassToken(alert, 'bg-safety-error-bg')).toBe(true);
     loadingErrorView.unmount();
 
     const [isOpen, setIsOpen] = createSignal(false);
@@ -659,7 +662,7 @@ describe('Sheet', () => {
       }
       expect(showModalSpy.calls()).toBe(0);
       expect(dialog.getAttribute('aria-modal')).toBe('false');
-      expectClasses(dialog, FROSTED_FLOATING_CLASSES);
+      expectClasses(dialog, FROSTED_PANEL_CLASSES);
 
       const labelledBy = dialog.getAttribute('aria-labelledby');
       expect(labelledBy).toBeTruthy();
@@ -819,7 +822,7 @@ describe('Sheet', () => {
 
     const alert = getByRole('alert');
     expect(alert.textContent).toContain('Inspector could not read file metadata.');
-    expect(hasClassToken(alert, 'border-safety-error-border')).toBe(true);
+    expect(hasClassToken(alert, 'bg-safety-error-bg')).toBe(true);
   });
 
   test('R9 non-blocking streaming: never blocks concurrent reactive streaming updates or background workspace clicks while open', () => {
@@ -927,7 +930,7 @@ describe('Dialog', () => {
       }
       expect(showModalSpy.calls()).toBe(0);
       expect(dialog.getAttribute('aria-modal')).toBe('false');
-      expectClasses(dialog, FROSTED_FLOATING_CLASSES);
+      expectClasses(dialog, FROSTED_PANEL_CLASSES);
 
       const labelledBy = dialog.getAttribute('aria-labelledby');
       expect(labelledBy).toBeTruthy();
@@ -1085,7 +1088,7 @@ describe('Dialog', () => {
 
     const alert = getByRole('alert');
     expect(alert.textContent).toContain('Theme file failed contrast verification.');
-    expect(hasClassToken(alert, 'border-safety-error-border')).toBe(true);
+    expect(hasClassToken(alert, 'bg-safety-error-bg')).toBe(true);
   });
 
   test('R9 non-blocking streaming: never blocks concurrent reactive streaming updates or background workspace clicks while open', () => {

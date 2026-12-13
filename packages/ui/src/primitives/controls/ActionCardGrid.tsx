@@ -144,10 +144,12 @@ export function ActionCardGrid(props: ActionCardGridProps): JSX.Element {
                 <span class="ura-action-card-add-icon" aria-hidden="true">
                   <Plus class="stroke-icon w-4 h-4" aria-hidden="true" />
                 </span>
-                <span class="ura-action-card-add-label">{action().label}</span>
-                <Show when={action().description}>
-                  {(desc) => <span class="ura-action-card-add-desc">{desc()}</span>}
-                </Show>
+                <span class="ura-action-card-add-body">
+                  <span class="ura-action-card-add-label">{action().label}</span>
+                  <Show when={action().description}>
+                    {(desc) => <span class="ura-action-card-add-desc">{desc()}</span>}
+                  </Show>
+                </span>
               </button>
             </li>
           )}

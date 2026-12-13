@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { type Accessor, createSignal, For, onCleanup, Show } from 'solid-js';
+import { type Accessor, createSignal, For, flush, onCleanup, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { IconButton } from '../controls/IconButton';
 import { ArrowDown, ArrowUp, GripVertical } from '../icon';
@@ -146,14 +146,14 @@ export function ReorderList<T>(props: ReorderListProps<T>): JSX.Element {
           (srcIdx > dstIdx && pointerInListY < midY)
         ) {
           const beforeTop = itemEl(id)?.offsetTop;
-          const before = ids().join();
           if (reorder(id, dstIdx, liveOrder)) {
             liveOrder = [...liveOrder];
             liveOrder.splice(srcIdx, 1);
             liveOrder.splice(dstIdx, 0, id);
+            flush();
           }
           const afterTop = itemEl(id)?.offsetTop;
-          if (beforeTop !== undefined && afterTop !== undefined && before !== ids().join()) {
+          if (beforeTop !== undefined && afterTop !== undefined && afterTop !== beforeTop) {
             dragLastY += afterTop - beforeTop;
             setDragOffsetY(event.clientY - dragLastY);
           }

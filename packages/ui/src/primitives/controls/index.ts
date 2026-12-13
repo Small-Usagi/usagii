@@ -1,14 +1,4 @@
 export {
-  Button,
-  type ButtonProps,
-  type ButtonRadius,
-  type ButtonSize,
-  type ButtonTone,
-  type ButtonVariant,
-  STANDARD_BUTTON_SIZES,
-  type StandardButtonSize,
-} from '../../components/primitives/Button';
-export {
   ActionCardGrid,
   type ActionCardGridProps,
   type ActionCardItem,
@@ -19,6 +9,21 @@ export {
   type ActionRowProps,
   type ActionRowVariant,
 } from './ActionRow';
+export {
+  Button,
+  type ButtonProps,
+  type ButtonRadius,
+  type ButtonSize,
+  type ButtonTone,
+  type ButtonVariant,
+  STANDARD_BUTTON_SIZES,
+  type StandardButtonSize,
+} from './Button';
+export {
+  CheckboxRowList,
+  type CheckboxRowListProps,
+  type CheckboxRowOption,
+} from './CheckboxRowList';
 export {
   type ChoiceCardBadge,
   type ChoiceCardBadgeTone,
@@ -67,6 +72,10 @@ export {
 } from './HoldToConfirmButton';
 export { IconButton, type IconButtonProps } from './IconButton';
 export { InlineAlert, type InlineAlertProps, type InlineAlertTone } from './InlineAlert';
+export {
+  InlineAttachmentBar,
+  type InlineAttachmentBarProps,
+} from './InlineAttachmentBar';
 export {
   MiddleTruncate,
   type MiddleTruncateProps,

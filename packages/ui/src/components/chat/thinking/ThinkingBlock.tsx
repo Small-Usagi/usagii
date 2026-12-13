@@ -7,33 +7,23 @@ import {
   createUniqueId,
   For,
   Match,
-  onCleanup,
   Show,
   Switch,
 } from 'solid-js';
 import type { HydratedActivity, HydratedPlanEntry } from '../../../lib/chat-session';
 import {
+  BrainIcon,
   Check,
   ChevronRight,
   File,
+  FileTypeIcon,
   Globe,
-  Lightbulb,
   Pencil,
   ShieldAlert,
   Terminal,
   Wrench,
 } from '../../../primitives/icon';
-import {
-  ACCORDION_CLOSE_DURATION_MS,
-  ACCORDION_EASE,
-  ACCORDION_OPEN_DURATION_MS,
-  Collapse,
-  OrbitalIconSpinner,
-  StreamingText,
-  trackLayoutMotion,
-} from '../../../primitives/motion';
-import { isInstantMotion } from '../../../primitives/motion/animate';
-import { motionTimeScale } from '../../../primitives/motion/springs';
+import { Collapse, OrbitalIconSpinner, StreamingText } from '../../../primitives/motion';
 import { Button } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
@@ -56,27 +46,13 @@ interface ThinkingBlockProps {
   readonly pendingApprovals?: readonly PendingApprovalItem[];
   readonly onRespondApproval?: (requestId: string, decision: ThinkingApprovalDecision) => void;
   readonly onOpenParallel?: () => void;
+  readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }
 
 function formatStepDuration(ms: number): string {
   if (ms < 1000) return `${Math.max(1, Math.round(ms))}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
-}
-
-function toolKindPrefix(kind: ThinkingStep['kind']): string {
-  switch (kind) {
-    case 'execute':
-      return 'Shell:';
-    case 'read':
-      return 'Read:';
-    case 'edit':
-      return 'Edit:';
-    case 'search':
-      return 'Search:';
-    default:
-      return 'Tool:';
-  }
 }
 
 export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
@@ -155,92 +131,6 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
   const canCapTrail = createMemo(() => !thoughtActive() && thoughtSteps().length > 4);
   const expanded = () => override() ?? thoughtActive();
   const toolsExpanded = () => toolsOverride() ?? anyToolActive();
-  const [cardCompact, setCardCompact] = createSignal(!toolsExpanded());
-  let cardRef: HTMLDivElement | undefined;
-  let hdrRef: HTMLButtonElement | undefined;
-  let hdrLeftRef: HTMLSpanElement | undefined;
-  let hdrRightRef: HTMLSpanElement | undefined;
-  let cardWidthAnim: Animation | undefined;
-  // Width changes shift layout: hold a layout-motion span so native overlays follow bounds.
-  let endLayoutMotion: (() => void) | undefined;
-  const finishLayoutMotion = (): void => {
-    endLayoutMotion?.();
-    endLayoutMotion = undefined;
-  };
-
-  onCleanup(() => {
-    cardWidthAnim?.cancel();
-    cardWidthAnim = undefined;
-    cardRef?.style.removeProperty('width');
-    finishLayoutMotion();
-  });
-
-  // Deferred: skip the initial value; only later `toolsExpanded` changes morph the card width.
-  createEffect(
-    toolsExpanded,
-    (open) => {
-      const card = cardRef;
-      if (!card) {
-        setCardCompact(!open);
-        return;
-      }
-      const fromW = card.getBoundingClientRect().width;
-      if (cardWidthAnim) {
-        cardWidthAnim.cancel();
-        cardWidthAnim = undefined;
-      }
-      finishLayoutMotion();
-      if (typeof card.animate !== 'function' || isInstantMotion()) {
-        card.style.removeProperty('width');
-        setCardCompact(!open);
-        return;
-      }
-      // Keep card in flex-start mode during morph so explicit width controls the transition cleanly.
-      setCardCompact(true);
-      const parentW = card.parentElement?.clientWidth ?? 0;
-      let toW = open ? (parentW > 0 ? parentW : fromW) : fromW;
-      if (!open && hdrRef && hdrLeftRef && hdrRightRef) {
-        const leftW = hdrLeftRef.getBoundingClientRect().width;
-        const rightW = hdrRightRef.getBoundingClientRect().width;
-        const cs = typeof getComputedStyle === 'function' ? getComputedStyle(hdrRef) : undefined;
-        const pad =
-          (Number.parseFloat(cs?.paddingLeft ?? '8') || 8) +
-          (Number.parseFloat(cs?.paddingRight ?? '8') || 8);
-        const gap = Number.parseFloat(cs?.columnGap ?? cs?.gap ?? '12') || 12;
-        const natural = Math.ceil(leftW + rightW + pad + gap + 2);
-        toW = parentW > 0 ? Math.min(parentW, natural) : natural;
-      }
-      if (Math.abs(fromW - toW) <= 1) {
-        card.style.removeProperty('width');
-        setCardCompact(!open);
-        return;
-      }
-      const anim = card.animate([{ width: `${fromW}px` }, { width: `${toW}px` }], {
-        duration:
-          (open ? ACCORDION_OPEN_DURATION_MS : ACCORDION_CLOSE_DURATION_MS) * motionTimeScale(),
-        easing: ACCORDION_EASE,
-        fill: 'forwards',
-      });
-      cardWidthAnim = anim;
-      endLayoutMotion = trackLayoutMotion();
-      void anim.finished
-        .then(() => {
-          if (cardWidthAnim !== anim) return;
-          card.style.removeProperty('width');
-          anim.cancel();
-          cardWidthAnim = undefined;
-          finishLayoutMotion();
-          setCardCompact(!open);
-        })
-        .catch(() => {
-          if (cardWidthAnim === anim) {
-            cardWidthAnim = undefined;
-            finishLayoutMotion();
-          }
-        });
-    },
-    { defer: true },
-  );
 
   // A brand-new pending approval must reveal the approval controls even when the
   // user had manually collapsed the tool card. Remember which approvals we have
@@ -328,9 +218,13 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
       data-live={props.live}
       aria-busy={props.live ? 'true' : undefined}
     >
-      {/* 1. Expressive Borderless Thinking Disclosure */}
+      {/* 1. Expressive Full-Width Thinking Disclosure */}
       <Show when={hasThought() || !hasTools()}>
-        <div class="ura-thinking" data-live={thoughtActive() ? 'true' : 'false'}>
+        <div
+          class="ura-thinking"
+          data-live={thoughtActive() ? 'true' : 'false'}
+          data-expanded={expanded() ? 'true' : 'false'}
+        >
           <button
             type="button"
             class="ura-thinking-header"
@@ -339,7 +233,10 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
             onClick={() => setOverride(!expanded())}
           >
             <OrbitalIconSpinner active={thoughtActive()}>
-              <Lightbulb class="ura-thinking-icon stroke-icon size-4 shrink-0" aria-hidden="true" />
+              <BrainIcon
+                class="ura-thinking-icon stroke-icon size-3.5 shrink-0"
+                aria-hidden="true"
+              />
             </OrbitalIconSpinner>
             <span class="ura-thinking-label" data-text={labelText()}>
               {labelText()}
@@ -358,7 +255,7 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
             <Show when={thoughtSteps().length > 0}>
               <div class="flow-root">
                 <div
-                  class="ura-thinking-trail-wrap"
+                  class="ura-thinking-trail-wrap smart-scroll"
                   data-capped={canCapTrail() && !showFullTrail() ? 'true' : 'false'}
                 >
                   <ol class="ura-thinking-steps">
@@ -386,20 +283,18 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
       {/* 2. Harmonized Separate Tool Calls Card */}
       <Show when={hasTools()}>
         <div
-          ref={cardRef}
           class="ura-tools-card"
-          data-expanded={cardCompact() ? 'false' : 'true'}
+          data-expanded={toolsExpanded() ? 'true' : 'false'}
           data-live={anyToolActive() ? 'true' : 'false'}
         >
           <button
-            ref={hdrRef}
             type="button"
             class="ura-tools-hdr"
             aria-expanded={toolsExpanded() ? 'true' : 'false'}
             aria-controls={toolsId}
             onClick={() => setToolsOverride(!toolsExpanded())}
           >
-            <span ref={hdrLeftRef} class="ura-tools-hdr-left">
+            <span class="ura-tools-hdr-left">
               <span class="ura-tool-icon-stack" aria-hidden="true">
                 <For each={visibleToolKinds()}>
                   {(kind) => (
@@ -415,7 +310,7 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
               <span class="ura-tool-group-label">{toolsSummaryLabel()}</span>
             </span>
 
-            <span ref={hdrRightRef} class="ura-tools-hdr-right">
+            <span class="ura-tools-hdr-right">
               <Show when={seconds() !== undefined}>
                 <span class="ura-thinking-time">
                   {t('chat.thinking.seconds', { seconds: seconds() ?? 0 })}
@@ -445,6 +340,7 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                             step={step()}
                             live={props.live}
                             onOpenParallel={props.onOpenParallel}
+                            onOpenFile={props.onOpenFile}
                             onFetchToolOutput={props.onFetchToolOutput}
                           />
                         )}
@@ -747,27 +643,78 @@ function BorderlessToolRow(props: {
   readonly step: ThinkingStep;
   readonly live: boolean;
   readonly onOpenParallel?: () => void;
+  readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const [open, setOpen] = createSignal(false);
   const [allChips, setAllChips] = createSignal(false);
   const chips = createMemo(() => visibleThinkingChips(props.step.chips, allChips()));
+  const isSingleFileRead = () =>
+    props.step.kind === 'read' && props.step.count === 1 && Boolean(props.step.chips[0]?.label);
+  const showChips = () => chips().chips.length > 0 && !isSingleFileRead();
+
+  const titleParts = createMemo(
+    (): {
+      verb: string;
+      target?: string;
+      filePath?: string;
+    } => {
+      const item = props.step;
+      const active = item.state === 'current';
+      if (item.kind === 'read') {
+        if (item.count === 1 && item.chips[0]?.label) {
+          return {
+            verb: t(active ? 'chat.thinking.verbReading' : 'chat.thinking.verbRead'),
+            target: item.chips[0].label,
+            filePath: item.filePath ?? item.chips[0].detail,
+          };
+        }
+        if (item.count !== undefined) {
+          return {
+            verb: t(active ? 'chat.thinking.verbReading' : 'chat.thinking.verbRead'),
+            target: t('chat.thinking.fileCount', { count: item.count }),
+          };
+        }
+        return {
+          verb: t(active ? 'chat.thinking.verbReading' : 'chat.thinking.verbRead'),
+          target: item.text,
+        };
+      }
+      if (item.kind === 'edit') {
+        return {
+          verb: t(active ? 'chat.thinking.verbEditing' : 'chat.thinking.verbEdited'),
+          target: item.value ?? item.text,
+          filePath: item.filePath,
+        };
+      }
+      if (item.kind === 'search') {
+        return {
+          verb: t(active ? 'chat.thinking.verbSearching' : 'chat.thinking.verbSearched'),
+          target: item.value ?? item.text,
+        };
+      }
+      if (item.kind === 'execute') {
+        const raw = item.description || item.value || item.text || '';
+        const cleaned = raw.replace(/^Run\s+/i, '');
+        return {
+          verb: t(active ? 'chat.thinking.verbRunning' : 'chat.thinking.verbRan'),
+          target: cleaned || undefined,
+        };
+      }
+      return { verb: item.text ?? item.kind };
+    },
+  );
+
   const heading = () => {
-    const item = props.step;
-    if (item.kind === 'search') return t('chat.thinking.searched');
-    if (item.kind === 'read' && item.count !== undefined) {
-      return t(item.count === 1 ? 'chat.thinking.readOne' : 'chat.thinking.readMany', {
-        count: item.count,
-      });
-    }
-    if (item.kind === 'execute') {
-      if (item.description) return item.description;
-      if (item.value) return item.value;
-    }
-    if (item.kind === 'edit' && item.value) return t('chat.thinking.edited', { file: item.value });
-    return item.text ?? item.kind;
+    const p = titleParts();
+    return p.target ? `${p.verb} ${p.target}` : p.verb;
   };
+  const showInlineCommand = () =>
+    props.step.kind === 'execute' &&
+    Boolean(props.step.description) &&
+    Boolean(props.step.value) &&
+    !props.step.description?.includes(props.step.value ?? '');
   const hasDetail = () =>
     Boolean(props.step.detail) ||
     Boolean(props.step.summary) ||
@@ -778,10 +725,16 @@ function BorderlessToolRow(props: {
       (Boolean(props.step.value) ||
         Boolean(props.step.description) ||
         props.step.exitCode !== undefined)) ||
-    chips().chips.length > 0 ||
+    showChips() ||
+    // A grouped read keeps its title-only fallback text, which the detail panel shows below.
     ((props.step.kind === 'search' || props.step.kind === 'read') &&
       props.step.text !== heading() &&
       Boolean(props.step.text));
+
+  const openFileTarget = (path: string, event: MouseEvent | KeyboardEvent) => {
+    event.stopPropagation();
+    props.onOpenFile?.(path);
+  };
 
   return (
     <li class="ura-tool-row" data-state={props.step.state}>
@@ -796,17 +749,63 @@ function BorderlessToolRow(props: {
       >
         <span class="ura-tool-row-left">
           <ToolKindIcon kind={props.step.kind} class="size-4 shrink-0 text-fg-muted" />
-          <span class="ura-tool-row-prefix">{toolKindPrefix(props.step.kind)}</span>
           <Show
-            when={props.step.kind === 'execute' && props.step.description && props.step.value}
+            when={showInlineCommand()}
             fallback={
-              <span
-                class={
-                  props.step.kind === 'execute' ? 'ura-thinking-command' : 'ura-tool-row-title'
-                }
-                title={heading()}
-              >
-                {heading()}
+              <span class="ura-tool-row-title" title={heading()}>
+                <span class="ura-tool-row-verb">{titleParts().verb}</span>
+                <Show when={titleParts().target}>
+                  {(target) => (
+                    <Show
+                      when={props.step.kind === 'execute'}
+                      fallback={
+                        <Show
+                          when={titleParts().filePath && props.onOpenFile}
+                          fallback={
+                            <span class="ura-tool-row-target">
+                              <Show when={titleParts().filePath}>
+                                {(fp) => <FileTypeIcon path={fp()} />}
+                              </Show>
+                              <span>{target()}</span>
+                            </span>
+                          }
+                        >
+                          {/* biome-ignore lint/a11y/useFocusableInteractive: Solid 2.0 uses lowercase tabindex */}
+                          {/* biome-ignore lint/a11y/useSemanticElements: opens the file in the app's viewer, not a URL, so there is no href */}
+                          <span
+                            role="link"
+                            tabindex={0}
+                            class="ura-tool-row-file-link"
+                            title={titleParts().filePath}
+                            onClick={(e) => {
+                              const p = titleParts().filePath;
+                              if (p) openFileTarget(p, e);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                const p = titleParts().filePath;
+                                if (p) openFileTarget(p, e);
+                              }
+                            }}
+                          >
+                            <Show when={titleParts().filePath}>
+                              {(fp) => <FileTypeIcon path={fp()} />}
+                            </Show>
+                            <span>{target()}</span>
+                          </span>
+                        </Show>
+                      }
+                    >
+                      <code class="ura-tool-cmd-pill">
+                        <span class="ura-tool-cmd-prompt" aria-hidden="true">
+                          $
+                        </span>
+                        <span class="truncate">{target()}</span>
+                      </code>
+                    </Show>
+                  )}
+                </Show>
               </span>
             }
           >
@@ -920,14 +919,40 @@ function BorderlessToolRow(props: {
             >
               {(text) => <div class="ura-thinking-detail">{text()}</div>}
             </Show>
-            <Show when={chips().chips.length > 0}>
+            <Show when={showChips()}>
               <div class="ura-thinking-chips">
                 <For each={chips().chips}>
                   {(chip) => (
-                    <span class="ura-thinking-chip" title={chip.detail}>
+                    // biome-ignore lint/a11y/noStaticElementInteractions: the chip takes role="link" and tabindex whenever it opens a file
+                    <span
+                      class={
+                        props.step.kind !== 'search' && props.onOpenFile
+                          ? 'ura-thinking-chip ura-tool-row-file-link'
+                          : 'ura-thinking-chip'
+                      }
+                      role={props.step.kind !== 'search' && props.onOpenFile ? 'link' : undefined}
+                      tabindex={props.step.kind !== 'search' && props.onOpenFile ? 0 : undefined}
+                      title={chip.detail}
+                      onClick={(e) => {
+                        if (props.step.kind !== 'search' && props.onOpenFile && chip.detail) {
+                          openFileTarget(chip.detail, e);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (
+                          props.step.kind !== 'search' &&
+                          props.onOpenFile &&
+                          chip.detail &&
+                          (e.key === 'Enter' || e.key === ' ')
+                        ) {
+                          e.preventDefault();
+                          openFileTarget(chip.detail, e);
+                        }
+                      }}
+                    >
                       <Show
                         when={props.step.kind === 'search'}
-                        fallback={<File class="size-3 shrink-0" aria-hidden="true" />}
+                        fallback={<FileTypeIcon path={chip.detail || chip.label} />}
                       >
                         <Globe class="size-3 shrink-0" aria-hidden="true" />
                       </Show>
@@ -952,12 +977,38 @@ function BorderlessToolRow(props: {
           </div>
         </Collapse>
       </Show>
-      <Show when={!open() && chips().chips.length > 0}>
+      <Show when={!open() && showChips()}>
         <div class="ura-tool-row-detail">
           <div class="ura-thinking-chips">
             <For each={chips().chips}>
               {(chip) => (
-                <span class="ura-thinking-chip" title={chip.detail}>
+                // biome-ignore lint/a11y/noStaticElementInteractions: the chip takes role="link" and tabindex whenever it opens a file
+                <span
+                  class={
+                    props.step.kind !== 'search' && props.onOpenFile
+                      ? 'ura-thinking-chip ura-tool-row-file-link'
+                      : 'ura-thinking-chip'
+                  }
+                  role={props.step.kind !== 'search' && props.onOpenFile ? 'link' : undefined}
+                  tabindex={props.step.kind !== 'search' && props.onOpenFile ? 0 : undefined}
+                  title={chip.detail}
+                  onClick={(e) => {
+                    if (props.step.kind !== 'search' && props.onOpenFile && chip.detail) {
+                      openFileTarget(chip.detail, e);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      props.step.kind !== 'search' &&
+                      props.onOpenFile &&
+                      chip.detail &&
+                      (e.key === 'Enter' || e.key === ' ')
+                    ) {
+                      e.preventDefault();
+                      openFileTarget(chip.detail, e);
+                    }
+                  }}
+                >
                   <Show
                     when={props.step.kind === 'search'}
                     fallback={<File class="size-3 shrink-0" aria-hidden="true" />}

@@ -1,9 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import type { UiActionRejectionCode } from '@usagii/shared';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
-import { Badge, Button, Checkbox, Textarea } from '../../components/primitives';
+import { Badge, Button, Textarea } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
+import { CheckboxRowList } from '../../primitives/controls/CheckboxRowList';
 import {
   appendInlineAttachments,
   createAttachmentReadTracker,
@@ -15,7 +16,7 @@ import {
   serializeInlineAttachments,
 } from '../../primitives/controls/InlineAttachmentBar';
 import { RadioRowList } from '../../primitives/controls/RadioRowList';
-import { ProgressBar } from '../../primitives/display/ProgressBar';
+import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import type { GenUiChoiceOption } from './GenUiChoice';
 
@@ -40,7 +41,7 @@ export interface GenUiPagedPromptProps {
 
 /**
  * Multi-step embedded input wizard (`PagedPrompt`) for grill sessions and structured interviews:
- * renders one question per page with a `<ProgressBar />`, `Back` / `Next` / `Submit all` controls,
+ * renders one question per page with header step dots, `Back` / `Next` / `Submit all` controls,
  * `Dismiss`, and a compact settled summary of all answers.
  */
 export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
@@ -100,22 +101,8 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
   const isDisabled = (): boolean =>
     isSettled() || isBusy() || (!props.turnActive && props.status !== 'ready');
 
-  const progressPct = (): number =>
-    isSettled() ? 100 : Math.round(((stepIndex() + 1) / totalPages()) * 100);
-
   const setAnswer = (pageId: string, value: string | readonly string[]): void => {
     setAnswers((prev) => ({ ...prev, [pageId]: value }));
-  };
-
-  const toggleMulti = (pageId: string, optionId: string, checked: boolean): void => {
-    const existing = answers()[pageId];
-    const list = Array.isArray(existing) ? existing : [];
-    const next = checked
-      ? list.includes(optionId)
-        ? list
-        : [...list, optionId]
-      : list.filter((item) => item !== optionId);
-    setAnswer(pageId, next);
   };
 
   const handleNextOrSubmit = (): void => {
@@ -158,11 +145,21 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
     return '—';
   };
 
+  // Step dots: answered/past questions read as done, the current one stretches as the active pill.
+  const dotState = (index: number): 'active' | 'done' | 'pending' => {
+    if (isSubmitted() || index < stepIndex()) return 'done';
+    if (index === stepIndex() && !isSettled()) return 'active';
+    return 'pending';
+  };
+
   return (
     <EmbeddedSection
       title={props.title}
       badge={
-        <Badge tone={isDismissed() ? 'neutral' : isSubmitted() ? 'success' : 'info'}>
+        <Badge
+          tone={isDismissed() ? 'neutral' : isSubmitted() ? 'success' : 'accent'}
+          showIcon={false}
+        >
           {isDismissed()
             ? 'Dismissed'
             : isSubmitted()
@@ -170,14 +167,25 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
               : `Question ${stepIndex() + 1} of ${totalPages()}`}
         </Badge>
       }
+      actions={
+        // biome-ignore lint/a11y/useSemanticElements: an inline row of step dots in the card header, not a form fieldset
+        <span class="ura-wizard-dots" role="group" aria-label={props.title}>
+          <For each={props.pages}>
+            {(_, index) => (
+              <UnstyledButton
+                variant="wizard-dot"
+                data-state={dotState(index())}
+                aria-label={`Question ${index() + 1}`}
+                aria-current={dotState(index()) === 'active' ? 'step' : undefined}
+                disabled={isSettled() || isBusy()}
+                onClick={() => setStepIndex(index())}
+              />
+            )}
+          </For>
+        </span>
+      }
       onQuote={props.onQuote}
     >
-      <ProgressBar
-        value={progressPct()}
-        tone={isSubmitted() ? 'success' : 'accent'}
-        ariaLabel={props.title}
-      />
-
       <Show
         when={!isSettled()}
         fallback={
@@ -205,7 +213,9 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
         <Show when={currentPage()} keyed>
           {(page) => (
             <div class="flex flex-col gap-2.5">
-              <p class="text-body text-fg-secondary m-0">{page.question}</p>
+              <p class="text-caption leading-relaxed text-fg-secondary m-0">
+                {stepIndex() + 1}. {page.question}
+              </p>
 
               <Switch>
                 <Match when={page.kind === 'choice'}>
@@ -225,32 +235,19 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
                 </Match>
 
                 <Match when={page.kind === 'multi-choice'}>
-                  <fieldset
-                    class="ura-genui-multi-list border-0 m-0 p-0"
-                    aria-label={page.question}
-                  >
-                    <For each={page.opts ?? []}>
-                      {(opt) => {
-                        const checked = () => {
-                          const val = answers()[page.id];
-                          return Array.isArray(val) && val.includes(opt.id);
-                        };
-                        return (
-                          <div
-                            class="ura-genui-multi-row"
-                            data-checked={checked() ? 'true' : undefined}
-                          >
-                            <Checkbox
-                              label={opt.label}
-                              checked={checked()}
-                              disabled={isDisabled()}
-                              onChange={(next) => toggleMulti(page.id, opt.id, next)}
-                            />
-                          </div>
-                        );
-                      }}
-                    </For>
-                  </fieldset>
+                  <CheckboxRowList
+                    label={page.question}
+                    value={
+                      Array.isArray(answers()[page.id]) ? (answers()[page.id] as string[]) : []
+                    }
+                    disabled={isDisabled()}
+                    options={(page.opts ?? []).map((opt) => ({
+                      id: opt.id,
+                      label: opt.label,
+                      description: opt.desc,
+                    }))}
+                    onChange={(next) => setAnswer(page.id, next)}
+                  />
                 </Match>
 
                 <Match when={true}>
@@ -311,11 +308,15 @@ export function GenUiPagedPrompt(props: GenUiPagedPromptProps): JSX.Element {
               disabled={isDisabled() || (isLastPage() && pageReads.reading())}
               onClick={handleNextOrSubmit}
             >
-              {isBusy()
-                ? t('genui.submitting')
-                : isLastPage()
-                  ? `Submit all (${totalPages()}/${totalPages()})`
-                  : 'Next'}
+              {isBusy() ? (
+                t('genui.submitting')
+              ) : isLastPage() ? (
+                `Submit all (${totalPages()}/${totalPages()})`
+              ) : (
+                <>
+                  Next <span aria-hidden="true">→</span>
+                </>
+              )}
             </Button>
           </div>
         </div>

@@ -26,6 +26,7 @@ import {
   Brain01Icon,
   BubbleChatIcon,
   Cancel01Icon,
+  Chat01Icon,
   CheckListIcon,
   Clock01Icon,
   CodeIcon,
@@ -35,6 +36,7 @@ import {
   Copy01Icon,
   CpuIcon,
   DashboardSpeed01Icon,
+  DashboardSquare01Icon,
   Delete02Icon,
   Download01Icon,
   DragDropVerticalIcon,
@@ -54,6 +56,7 @@ import {
   HandIcon,
   HistoryIcon,
   Home09Icon,
+  BrainIcon as HugeBrainIcon,
   IdeaIcon,
   Image01Icon,
   InformationCircleIcon,
@@ -107,6 +110,8 @@ import {
   Tick02Icon,
   Undo02Icon,
   Video01Icon,
+  ViewIcon,
+  ViewOffSlashIcon,
   VolumeHighIcon,
   WorkflowSquare01Icon,
   Wrench01Icon,
@@ -136,15 +141,16 @@ export const ArrowDataTransferVertical = makeIcon(ArrowDataTransferVerticalIcon)
 export const ArrowDown = makeIcon(ArrowDown02Icon);
 export const ArrowLeft = makeIcon(ArrowLeft02Icon);
 export const ArrowRight = makeIcon(ArrowRight02Icon);
-export const ArrowUp = makeIcon(ArrowUp02Icon, { y: -0.5 });
+export const ArrowUp = makeIcon(ArrowUp02Icon);
 export const ArrowUpDown = makeIcon(ArrowUpDownIcon);
 export const BookmarkPlus = makeIcon(BookmarkAdd01Icon);
 export const Bot = makeIcon(RoboticIcon);
 export const Brain = makeIcon(Brain01Icon);
+export const BrainIcon = makeIcon(HugeBrainIcon);
 export const Check = makeIcon(Tick02Icon);
-export const ChevronDown = makeIcon(ArrowDown01Icon, { y: 0.5 });
-export const ChevronLeft = makeIcon(ArrowLeft01Icon, { x: -0.5 });
-export const ChevronRight = makeIcon(ArrowRight01Icon, { x: 0.5 });
+export const ChevronDown = makeIcon(ArrowDown01Icon);
+export const ChevronLeft = makeIcon(ArrowLeft01Icon);
+export const ChevronRight = makeIcon(ArrowRight01Icon);
 export const CirclePlus = makeIcon(AddCircleIcon);
 export const Clock = makeIcon(Clock01Icon);
 export const Code = makeIcon(CodeIcon);
@@ -178,8 +184,11 @@ export const Info = makeIcon(InformationCircleIcon);
 export const Keyboard = makeIcon(KeyboardIcon);
 export const Laptop = makeIcon(LaptopIcon);
 export const Layers = makeIcon(Layers01Icon);
+export const LayoutGrid = makeIcon(DashboardSquare01Icon);
 export const ListChecks = makeIcon(CheckListIcon);
 export const ListTree = makeIcon(LeftToRightListBulletIcon);
+export const Eye = makeIcon(ViewIcon);
+export const EyeOff = makeIcon(ViewOffSlashIcon);
 export const Lock = makeIcon(LockIcon);
 export const LockOpen = makeIcon(SquareUnlock01Icon);
 export const Maximize = makeIcon(Maximize01Icon);
@@ -187,6 +196,7 @@ export const Maximize2 = makeIcon(Maximize02Icon);
 export const MessageSquare = makeIcon(BubbleChatIcon);
 export const MessageSquarePlus = makeIcon(MessageAdd01Icon);
 export const MessageSquareQuote = makeIcon(QuoteDownIcon);
+export const QuoteChat = makeIcon(Chat01Icon);
 export const Mic = makeIcon(Mic01Icon);
 export const Minimize = makeIcon(Minimize01Icon);
 export const Minus = makeIcon(MinusSignIcon);
@@ -213,8 +223,8 @@ export const RotateCwSquare = makeIcon(RotateClockwiseIcon);
 export const Rows2 = makeIcon(LayoutTwoRowIcon);
 export const Search = makeIcon(Search01Icon);
 export const Settings = makeIcon(Settings01Icon);
-export const ShieldCheck = makeIcon(Shield01Icon, { y: -0.5 });
-export const ShieldAlert = makeIcon(ShieldEnergyIcon, { y: -0.5 });
+export const ShieldCheck = makeIcon(Shield01Icon);
+export const ShieldAlert = makeIcon(ShieldEnergyIcon);
 export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);
 export const Smartphone = makeIcon(SmartPhone01Icon);
 export const Sparkles = makeIcon(SparklesIcon);

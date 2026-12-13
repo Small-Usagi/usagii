@@ -5,7 +5,7 @@ import { Badge } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { stripInlineBadgeMarkup } from '../../lib/inline-badges';
 import { Pagination } from '../../primitives/controls/Pagination';
-import { DataTable, type DataTableSort } from '../../primitives/display/DataTable';
+import { DataTable, type DataTableSort } from '../../primitives/genui/DataTable';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 
 export interface GenUiTableProps {

@@ -2,7 +2,6 @@ import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp } from '@usagii/shared';
 import { createMemo, Match, Show, Switch } from 'solid-js';
 import { Badge, Button } from '../../components/primitives';
-import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { type GenUiBlockState, resolveRootMacro } from '../../lib/genui-store';
 import { type OpenUiActionPayload, OpenUiRenderer } from '../../primitives/genui/openui-solid';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
@@ -22,6 +21,7 @@ import { GenUiMediaCards } from './GenUiMediaCards';
 import { GenUiMetricBars } from './GenUiMetricBars';
 import { GenUiPagedPrompt } from './GenUiPagedPrompt';
 import { GenUiSecretInput } from './GenUiSecretInput';
+import { GenUiSkeleton } from './GenUiSkeleton';
 import { GenUiStatRow } from './GenUiStatRow';
 import { GenUiStatusCards } from './GenUiStatusCards';
 import { GenUiSteps } from './GenUiSteps';
@@ -66,7 +66,6 @@ export interface GenUiBlockPayload {
 }
 
 export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>): JSX.Element {
-  const t = usePrimitiveTranslate();
   const macro = createMemo(() => resolveRootMacro(props.payload.block));
   const openuiSource = createMemo(() => {
     const raw = props.payload.block.state.openuiSource;
@@ -162,7 +161,7 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
           <GenUiOpenUiHostContext value={hostContext}>
             <Show when={props.payload.block.localSaveError}>
               <div
-                class="flex items-center justify-between gap-2 px-3 py-1.5 mb-2 rounded-field border border-safety-warning-border bg-safety-warning-bg text-caption text-safety-warning-fg"
+                class="flex items-center justify-between gap-2 px-3 py-1.5 mb-2 rounded-control border border-safety-warning-border bg-safety-warning-bg text-caption text-safety-warning-fg"
                 role="status"
               >
                 <span>Changes not saved to history yet.</span>
@@ -189,13 +188,7 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
               onAction={handleOpenUiAction}
               fallback={
                 !props.payload.block.isComplete ? (
-                  <EmbeddedSection
-                    busy
-                    title={t('genui.streaming')}
-                    badge={<Badge tone="info">{props.payload.block.sourceTier}</Badge>}
-                  >
-                    <div class="ura-genui-streaming-skeleton" />
-                  </EmbeddedSection>
+                  <GenUiSkeleton tier={props.payload.block.sourceTier} />
                 ) : (
                   <EmbeddedSection
                     title="OpenUI Source"
@@ -217,7 +210,8 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
             <GenUiDiagram
               kind={m.props.kind}
               code={m.props.code}
-              onQuote={makeQuoteHandler('Diagram', `${m.props.kind} diagram`)}
+              title={m.props.title}
+              onQuote={makeQuoteHandler('Diagram', m.props.title ?? `${m.props.kind} diagram`)}
             />
           ) : null
         }
@@ -350,6 +344,7 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
               title={m.props.title}
               envVar={m.props.envVar}
               description={m.props.description}
+              placeholder={m.props.placeholder}
               submitLabel={m.props.submitLabel}
               status={props.payload.block.status}
               submittedValue={props.payload.block.submittedValue}
@@ -397,6 +392,10 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
               labels={m.props.labels}
               series={m.props.series}
               caption={m.props.caption}
+              valuePrefix={m.props.valuePrefix}
+              valueSuffix={m.props.valueSuffix}
+              totalLabel={m.props.totalLabel}
+              itemsLabel={m.props.itemsLabel}
               onQuote={makeQuoteHandler('Chart', m.props.title ?? `${m.props.kind} chart`)}
             />
           ) : null
@@ -436,6 +435,7 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
               language={m.props.language}
               code={m.props.code}
               highlightLines={m.props.highlightLines}
+              startLine={m.props.startLine}
               onQuote={makeQuoteHandler(
                 'CodeSnippet',
                 m.props.filename ?? m.props.language ?? 'Code',
@@ -445,13 +445,7 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
         }
       </Match>
       <Match when={!macro() && !props.payload.block.isComplete}>
-        <EmbeddedSection
-          busy
-          title={t('genui.streaming')}
-          badge={<Badge tone="info">{props.payload.block.sourceTier}</Badge>}
-        >
-          <div class="ura-genui-streaming-skeleton" />
-        </EmbeddedSection>
+        <GenUiSkeleton tier={props.payload.block.sourceTier} />
       </Match>
     </Switch>
   );

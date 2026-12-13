@@ -634,13 +634,17 @@ describe('AppShell views', () => {
 });
 
 describe('AppShell live theme', () => {
-  test('hydrated low-AA selected import writes only non-safety vars', async () => {
+  test('hydrated low-AA selected import writes its safety vars as the engine clamped them', async () => {
     const { themeRoot } = await mountAppearance();
     const written = setVars(themeRoot);
     expect(written.length).toBeGreaterThan(0);
-    expect(written.filter((tokenVar) => LOCKED_SAFETY_TOKENS.has(tokenVar))).toEqual([]);
+    // 26c6756: safety tokens follow the imported theme, clamped to WCAG AA by the engine, so the
+    // shell writes them through unchanged instead of skipping them.
+    const lowAaTokens = lowAaLight.tokens as Record<string, string>;
     for (const locked of LOCKED_SAFETY_TOKENS) {
-      expect(themeRoot.style.getPropertyValue(locked)).toBe('');
+      expect(themeRoot.style.getPropertyValue(locked).toLowerCase()).toBe(
+        (lowAaTokens[locked] ?? '').toLowerCase(),
+      );
     }
     expect(themeRoot.style.getPropertyValue('--ura-fg-primary').toLowerCase()).toBe(
       LOW_AA_FG.toLowerCase(),

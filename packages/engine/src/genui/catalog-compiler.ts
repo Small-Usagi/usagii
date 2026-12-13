@@ -42,6 +42,10 @@ const ChoiceOptionSchema = z.object({
   label: z.string(),
   desc: z.string().optional(),
 });
+const ChoiceCardOptionSchema = ChoiceOptionSchema.extend({
+  meta: z.string().optional(),
+  tag: z.string().optional(),
+});
 
 const OPENUI_GENUI_LIBRARY = createLibrary({
   id: 'usagii-genui',
@@ -80,7 +84,7 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
       description: 'Single/multi/card choice',
       props: z.object({
         q: z.string(),
-        opts: z.array(ChoiceOptionSchema),
+        opts: z.array(ChoiceCardOptionSchema),
         submitLabel: z.string().optional(),
         multiple: z.boolean().optional(),
         layout: z.enum(['list', 'cards']).optional(),
@@ -103,9 +107,7 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
               'number',
               'stepper',
               'range',
-              'select',
               'segmented',
-              'boolean',
               'checkbox',
               'date',
               'color',
@@ -148,6 +150,7 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
       props: z.object({
         kind: z.enum(['flowchart', 'sequence', 'er']),
         code: z.string(),
+        title: z.string().optional(),
       }),
       component: noopRenderer,
     }),
@@ -300,6 +303,10 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
           }),
         ),
         caption: z.string().optional(),
+        valuePrefix: z.string().optional(),
+        valueSuffix: z.string().optional(),
+        totalLabel: z.string().optional(),
+        itemsLabel: z.string().optional(),
       }),
       component: noopRenderer,
     }),
@@ -317,6 +324,30 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
             metric: z.string().optional(),
             metricContext: z.string().optional(),
             tone: VisualToneSchema.optional(),
+            icon: z
+              .enum([
+                'grid',
+                'clock',
+                'shield',
+                'zap',
+                'sparkles',
+                'branch',
+                'bot',
+                'gauge',
+                'lock',
+                'package',
+                'terminal',
+                'code',
+                'globe',
+                'layers',
+                'activity',
+                'star',
+                'check',
+                'flask',
+                'palette',
+                'cpu',
+              ])
+              .optional(),
           }),
         ),
       }),
@@ -352,6 +383,7 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
         language: z.string().optional(),
         code: z.string(),
         highlightLines: z.array(z.number()).optional(),
+        startLine: z.number().optional(),
       }),
       component: noopRenderer,
     }),
@@ -369,12 +401,98 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
       component: noopRenderer,
     }),
     defineComponent({
-      name: 'Toggle',
-      description: 'Live reactive $var toggle',
+      name: 'Checkbox',
+      description: 'Live reactive $var checkbox',
       props: z.object({
         label: z.string(),
         checked: reactive(z.boolean()),
         description: z.string().optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Input',
+      description: 'Live reactive $var text field',
+      props: z.object({
+        label: z.string(),
+        value: reactive(z.string()),
+        placeholder: z.string().optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'TextArea',
+      description: 'Live reactive $var multi-line field',
+      props: z.object({
+        label: z.string(),
+        value: reactive(z.string()),
+        placeholder: z.string().optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Stepper',
+      description: 'Live reactive $var number stepper',
+      props: z.object({
+        label: z.string(),
+        value: reactive(z.number()),
+        min: z.number(),
+        max: z.number(),
+        step: z.number().optional(),
+        unit: z.string().optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'DatePicker',
+      description: 'Live reactive $var ISO date',
+      props: z.object({ label: z.string(), value: reactive(z.string()) }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'ColorPicker',
+      description: 'Live reactive $var hex colour',
+      props: z.object({ label: z.string(), value: reactive(z.string()) }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Badge',
+      description: 'Live read-out pill',
+      props: z.object({
+        text: z.union([z.string(), z.number()]),
+        tone: z.enum(['neutral', 'accent', 'info', 'success', 'warning', 'error']).optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Progress',
+      description: 'Live progress bar, value 0-100',
+      props: z.object({
+        label: z.string(),
+        value: z.number(),
+        display: z.union([z.string(), z.number()]).optional(),
+        tone: z.enum(['neutral', 'accent', 'info', 'success', 'warning', 'error']).optional(),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Segmented',
+      description: 'Live reactive $var segmented picker',
+      props: z.object({
+        label: z.string(),
+        value: reactive(z.union([z.string(), z.number()])),
+        options: z.array(z.object({ label: z.string(), value: z.union([z.string(), z.number()]) })),
+      }),
+      component: noopRenderer,
+    }),
+    defineComponent({
+      name: 'Calculator',
+      description:
+        'Live calculator frame; children share $vars; only live controls, Badge, Progress, ActionButton, Tabs, Stack, Grid',
+      props: z.object({
+        title: z.string(),
+        children: z.array(z.any()),
+        badge: z.string().optional(),
       }),
       component: noopRenderer,
     }),

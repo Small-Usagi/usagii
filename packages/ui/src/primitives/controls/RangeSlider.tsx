@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createRenderEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { motionAnimate, stopMotion } from '../motion/animate';
-import { flatPillThumbStyle } from '../motion/flat-pill';
+import { computeDetentMagneticDrag, DETENT_MAGNET_MAX_TUG } from './DetentSlider';
 
 /** Props for {@link RangeSlider}. */
 export interface RangeSliderProps {
@@ -12,19 +12,41 @@ export interface RangeSliderProps {
   readonly max?: number;
   readonly step?: number;
   readonly label?: JSX.Element;
+  /** Muted words after the label, such as "continuous"; shown in parentheses. */
+  readonly hint?: string;
   readonly valueText?: string;
+  /** Tint of the value pill. Defaults to `accent`. */
+  readonly valueTone?: 'accent' | 'success' | 'neutral';
+  /**
+   * Drag motion. `true`: the thumb follows the pointer smoothly. `false`: the thumb is held by each step
+   * and snaps on, with the DetentSlider's magnetic lean and stretch. Defaults to `true` above 50 steps.
+   */
+  readonly continuous?: boolean;
   readonly disabled?: boolean;
   readonly class?: string;
   readonly onChange: (value: number) => void;
 }
 
-const POSITION = '--ura-effort-pct';
-const WIDTH_RATIO = '--ura-effort-pill-w';
-const THUMB_STYLE = flatPillThumbStyle(
-  'var(--ura-effort-thumb)',
-  'var(--ura-effort-thumb-x)',
-  `var(${WIDTH_RATIO}, 1)`,
-);
+const POSITION = '--ura-range-pct';
+const WIDTH_RATIO = '--ura-range-width-ratio';
+/** Above this many steps a slider moves continuously unless `continuous` says otherwise. */
+const CONTINUOUS_STEP_COUNT = 50;
+/** How long the snap glide's spring transition is latched on after the thumb jumps to a step. */
+const SNAP_GLIDE_MS = 240;
+/** Smooth ease-out, with no overshoot, for clicks and keys on a continuous slider. */
+const CONTINUOUS_EASE = [0.22, 1, 0.36, 1] as const;
+/** The DetentSlider's soft spring, for clicks and keys on a stepped slider. */
+const MAGNETIC_EASE = [0.22, 1.25, 0.36, 1] as const;
+
+/** Thumb state while dragging: a free 0..1 position, or a step index with the magnetic lean. */
+type RangeDrag =
+  | { readonly kind: 'continuous'; readonly pct: number }
+  | {
+      readonly kind: 'magnetic';
+      readonly index: number;
+      readonly tug: number;
+      readonly widthRatio: number;
+    };
 
 function clampAndStep(raw: number, min: number, max: number, step: number): number {
   const safeStep = step > 0 ? step : 1;
@@ -38,39 +60,78 @@ function clampAndStep(raw: number, min: number, max: number, step: number): numb
 /**
  * @primitive RangeSlider
  * @invariants
- * - Continuous numeric range slider (`role="slider"`) sharing `flatPillThumbStyle` geometry and `--ura-effort-*` track tokens with `<DetentSlider />`.
- * - Tracks pointer drag at 60fps without lag; animates track clicks and keyboard adjustments with native `cubic-bezier(0.22, 1.25, 0.36, 1)`.
+ * - Continuous numeric range slider (`role="slider"`) with its own `ura-range-*` styles, separate from `<DetentSlider />`:
+ *   a header with the label, an optional muted `(hint)` and a mono value pill, over a thin pill track with an accent
+ *   fill and a round white thumb ringed in accent that grows slightly while dragged.
+ * - Continuous sliders (over 50 steps, or `continuous`) follow the pointer 1:1 while dragged and ease to clicked or
+ *   keyed values with a smooth ease-out. Stepped sliders take only the DetentSlider's motion: each step holds the
+ *   thumb, which leans and stretches toward the pointer, then breaks away and glides onto the next step on the soft
+ *   spring. Reduced or instant motion settles at once.
  * - Full keyboard navigation (`ArrowLeft`/`ArrowRight`/`ArrowUp`/`ArrowDown`, `PageUp`/`PageDown`, `Home`/`End`) and `data-instant-motion` compliance.
  * @consumers Appearance controls (font size, opacity, zoom), audio/mic gain, future parameter forms
  */
 export function RangeSlider(props: RangeSliderProps): JSX.Element {
-  const [dragging, setDragging] = createSignal(false);
+  const [drag, setDrag] = createSignal<RangeDrag>();
+  const [snapping, setSnapping] = createSignal(false);
   let root!: HTMLDivElement;
   let track!: HTMLDivElement;
+  let thumb!: HTMLDivElement;
+  let pointer: number | undefined;
+  let snapTimer: ReturnType<typeof setTimeout> | undefined;
 
   const min = (): number => props.min ?? 0;
   const max = (): number => {
     const hi = props.max ?? 100;
     return hi > min() ? hi : min() + 1;
   };
-  const step = (): number => props.step ?? 1;
+  const step = (): number => (props.step && props.step > 0 ? props.step : 1);
+  const stepCount = (): number => Math.max(1, Math.round((max() - min()) / step()));
+  const continuous = (): boolean => props.continuous ?? stepCount() > CONTINUOUS_STEP_COUNT;
   const normalized = (): number => {
     const clamped = Math.min(max(), Math.max(min(), props.value));
     return (clamped - min()) / (max() - min());
   };
+  const indexOf = (value: number): number =>
+    Math.min(stepCount(), Math.max(0, Math.round((value - min()) / step())));
+  const valueAt = (index: number): number =>
+    clampAndStep(min() + index * step(), min(), max(), step());
 
-  const emitFromClientX = (clientX: number): void => {
+  const clearSnapLatch = (): void => {
+    if (snapTimer !== undefined) clearTimeout(snapTimer);
+    snapTimer = undefined;
+    setSnapping(false);
+  };
+
+  const latchSnapGlide = (): void => {
+    if (snapTimer !== undefined) clearTimeout(snapTimer);
+    setSnapping(true);
+    snapTimer = setTimeout(() => {
+      snapTimer = undefined;
+      setSnapping(false);
+    }, SNAP_GLIDE_MS);
+  };
+
+  /** 0..1 position of the thumb's centre under the pointer, inset by half the thumb. */
+  const pointerPct = (clientX: number): number => {
     const rect = track.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const next = clampAndStep(min() + ratio * (max() - min()), min(), max(), step());
+    const inset = (thumb?.offsetHeight ?? 0) / 2;
+    const usable = rect.width - inset * 2;
+    if (!(usable > 0)) return rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
+    return Math.min(1, Math.max(0, (clientX - rect.left - inset) / usable));
+  };
+
+  const commit = (next: number): void => {
     if (next !== props.value) props.onChange(next);
   };
 
+  /** Caps the lean so it never reaches past half a step on dense sliders. */
+  const maxTug = (): number => Math.min(DETENT_MAGNET_MAX_TUG, 0.45 / stepCount());
+
   const handlePointerDown: JSX.EventHandler<HTMLDivElement, PointerEvent> = (event) => {
-    if (props.disabled) return;
+    if (props.disabled || event.button !== 0 || pointer !== undefined) return;
     event.preventDefault();
-    setDragging(true);
+    event.currentTarget.focus();
+    pointer = event.pointerId;
     if (typeof event.currentTarget.setPointerCapture === 'function') {
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -78,17 +139,50 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
         // Ignore capture failure in synthetic DOM test environments.
       }
     }
-    emitFromClientX(event.clientX);
+    const pct = pointerPct(event.clientX);
+    // The thumb ignores pointer events in CSS, so hit-test it by geometry: a press on the thumb grabs it in place.
+    const box = thumb.getBoundingClientRect();
+    const onThumb = box.width > 0 && event.clientX >= box.left && event.clientX <= box.right;
+    if (continuous()) {
+      if (!onThumb) latchSnapGlide();
+      setDrag({ kind: 'continuous', pct });
+      commit(clampAndStep(min() + pct * (max() - min()), min(), max(), step()));
+      return;
+    }
+    const index = onThumb ? indexOf(props.value) : Math.round(pct * stepCount());
+    if (!onThumb) latchSnapGlide();
+    setDrag({ kind: 'magnetic', index, tug: 0, widthRatio: 1 });
+    commit(valueAt(index));
   };
 
   const handlePointerMove: JSX.EventHandler<HTMLDivElement, PointerEvent> = (event) => {
-    if (!dragging() || props.disabled) return;
-    emitFromClientX(event.clientX);
+    const state = drag();
+    if (!state || pointer !== event.pointerId || props.disabled) return;
+    const pct = pointerPct(event.clientX);
+    if (state.kind === 'continuous') {
+      setDrag({ kind: 'continuous', pct });
+      commit(clampAndStep(min() + pct * (max() - min()), min(), max(), step()));
+      return;
+    }
+    const next = computeDetentMagneticDrag(state.index, pct, stepCount() + 1);
+    if (next.snapped) {
+      latchSnapGlide();
+      commit(valueAt(next.index));
+    }
+    const scale = maxTug() / DETENT_MAGNET_MAX_TUG;
+    setDrag({
+      kind: 'magnetic',
+      index: next.index,
+      tug: next.tug * scale,
+      widthRatio: next.widthRatio,
+    });
   };
 
   const handlePointerUp: JSX.EventHandler<HTMLDivElement, PointerEvent> = (event) => {
-    if (!dragging()) return;
-    setDragging(false);
+    if (pointer !== event.pointerId) return;
+    pointer = undefined;
+    clearSnapLatch();
+    setDrag(undefined);
     if (typeof event.currentTarget.releasePointerCapture === 'function') {
       try {
         event.currentTarget.releasePointerCapture(event.pointerId);
@@ -127,31 +221,35 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
         return;
     }
     event.preventDefault();
-    if (next !== props.value) props.onChange(next);
+    commit(next);
   };
 
   const settle = (el: HTMLElement): void => {
     el.style.setProperty(POSITION, String(normalized()));
-    el.style.setProperty(WIDTH_RATIO, dragging() ? '1.12' : '1');
   };
 
   const view = (
     <div
       ref={root}
       data-range-slider="true"
-      data-dragging={dragging() ? 'true' : undefined}
+      data-motion={continuous() ? 'continuous' : 'magnetic'}
+      data-dragging={drag() ? 'true' : undefined}
+      data-snapping={snapping() ? 'true' : undefined}
       data-disabled={props.disabled ? 'true' : undefined}
-      class={cn('flex flex-col gap-2 w-full', props.disabled && 'opacity-50', props.class)}
+      class={cn('ura-range', props.disabled && 'opacity-50', props.class)}
     >
       <Show when={props.label !== undefined || props.valueText !== undefined}>
-        <div class="flex items-center justify-between gap-2">
+        <div class="ura-range-head">
           <Show when={props.label !== undefined}>
-            <span class="text-caption font-label text-fg-secondary leading-none">
+            <span class="ura-range-label">
               {props.label}
+              <Show when={props.hint}>
+                <span class="ura-range-hint"> ({props.hint})</span>
+              </Show>
             </span>
           </Show>
           <Show when={props.valueText !== undefined}>
-            <span class="text-caption font-code text-fg-primary leading-none">
+            <span class="ura-range-value" data-tone={props.valueTone ?? 'accent'}>
               {props.valueText}
             </span>
           </Show>
@@ -168,43 +266,61 @@ export function RangeSlider(props: RangeSliderProps): JSX.Element {
         aria-valuenow={props.value}
         aria-valuetext={props.valueText ?? String(props.value)}
         aria-disabled={props.disabled ? 'true' : undefined}
-        class="ura-effort-slider relative"
+        class="ura-range-slider"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onKeyDown={handleKeyDown}
       >
-        <div class="ura-effort-track">
-          <div class="ura-effort-fill" />
+        <div class="ura-range-track">
+          <div class="ura-range-fill" />
         </div>
-        <div class="ura-effort-thumb" style={THUMB_STYLE} aria-hidden="true" />
+        <div ref={thumb} class="ura-range-thumb" aria-hidden="true" />
       </div>
     </div>
   );
 
+  /** Where the thumb sits: under the pointer, on a step with its lean, or on the committed value. */
+  const visual = (): number => {
+    const state = drag();
+    if (!state) return normalized();
+    if (state.kind === 'continuous') return state.pct;
+    // Place the detent by its value, so a last step shorter than `step` still lands on the track's end.
+    const span = max() - min();
+    const base = span > 0 ? (valueAt(state.index) - min()) / span : 0;
+    return base + state.tug;
+  };
+  const widthRatio = (): number => {
+    const state = drag();
+    return state?.kind === 'magnetic' ? state.widthRatio : 1;
+  };
+
   let mounted = false;
   createRenderEffect(
-    () => [normalized(), dragging()] as const,
-    ([target, isDragging]) => {
-      const targetWidth = isDragging ? 1.12 : 1;
+    () => [visual(), widthRatio(), drag() !== undefined] as const,
+    ([target, ratio, isDragging]) => {
+      root.style.setProperty(WIDTH_RATIO, String(ratio));
+      // While dragged, CSS transitions on the thumb carry the lean, the snap glide and the 1:1 follow.
       if (!mounted || isDragging) {
         mounted = true;
         stopMotion(root);
-        settle(root);
+        root.style.setProperty(POSITION, String(target));
         return;
       }
-      const visual = getComputedStyle(root);
-      const from = visual.getPropertyValue(POSITION).trim() || String(target);
-      const fromWidth = visual.getPropertyValue(WIDTH_RATIO).trim() || String(targetWidth);
+      const from = getComputedStyle(root).getPropertyValue(POSITION).trim() || String(target);
       motionAnimate(
         root,
-        { [POSITION]: [from, String(target)], [WIDTH_RATIO]: [fromWidth, String(targetWidth)] },
-        { duration: 0.24, ease: [0.22, 1.25, 0.36, 1], settle },
+        { [POSITION]: [from, String(target)] },
+        { duration: 0.24, ease: continuous() ? CONTINUOUS_EASE : MAGNETIC_EASE, settle },
       );
     },
   );
-  onCleanup(() => stopMotion(root));
+  onCleanup(() => {
+    stopMotion(root);
+    if (snapTimer !== undefined) clearTimeout(snapTimer);
+    snapTimer = undefined;
+  });
 
   return view;
 }

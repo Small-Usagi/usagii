@@ -1,6 +1,7 @@
 import { Dynamic, type JSX } from '@solidjs/web';
 import { For, omit, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { computeOpticalOffset } from './optical-centroid';
 
 /** Tuple structure exported by `@hugeicons/core-free-icons`. */
 export type IconSvgElement = readonly (readonly [
@@ -84,13 +85,18 @@ function mapSvgElementAttrs(
  */
 export function Icon(props: IconProps): JSX.Element {
   const rest = omit(props, 'icon', 'strokeWidth', 'color', 'opticalOffset', 'class', 'style');
-  const hasOpticalOffset = (): boolean =>
-    Boolean(props.opticalOffset && (props.opticalOffset.x || props.opticalOffset.y));
+  const resolvedOffset = (): IconOpticalOffset | undefined =>
+    props.opticalOffset !== undefined ? props.opticalOffset : computeOpticalOffset(props.icon);
+  const hasOpticalOffset = (): boolean => {
+    const offset = resolvedOffset();
+    return Boolean(offset && (offset.x || offset.y));
+  };
 
   const wrapperStyle = (): JSX.CSSProperties => {
+    const offset = resolvedOffset();
     const vars: Record<string, string> = {};
-    if (props.opticalOffset?.x) vars['--ura-icon-nudge-x'] = `${props.opticalOffset.x}px`;
-    if (props.opticalOffset?.y) vars['--ura-icon-nudge-y'] = `${props.opticalOffset.y}px`;
+    if (offset?.x) vars['--ura-icon-nudge-x'] = `${offset.x}px`;
+    if (offset?.y) vars['--ura-icon-nudge-y'] = `${offset.y}px`;
     return vars as JSX.CSSProperties;
   };
 
@@ -125,8 +131,8 @@ export function Icon(props: IconProps): JSX.Element {
       <span
         class="ura-icon-optical-wrap inline-flex items-center justify-center shrink-0"
         style={wrapperStyle()}
-        data-optical-x={props.opticalOffset?.x ? String(props.opticalOffset.x) : undefined}
-        data-optical-y={props.opticalOffset?.y ? String(props.opticalOffset.y) : undefined}
+        data-optical-x={resolvedOffset()?.x ? String(resolvedOffset()?.x) : undefined}
+        data-optical-y={resolvedOffset()?.y ? String(resolvedOffset()?.y) : undefined}
       >
         {renderSvg()}
       </span>

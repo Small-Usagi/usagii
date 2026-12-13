@@ -2552,7 +2552,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   return (
     <PrimitiveI18nProvider i18n={i18n}>
       <WorkspaceShell
-        canvasClass="rounded-app"
+        canvasClass="rounded-panel"
         drawerRevealPx={sidebarOpen() ? leftWidthPx() : 0}
         sidebarToggle={
           <ChromeIconButton
@@ -2700,6 +2700,17 @@ export function AppShell(props: AppShellProps): JSX.Element {
                   setRightPanesCollapsed(false);
                   layout.openSplit('git');
                 }}
+                onOpenFile={(relPath) => {
+                  void workspaceSession.openExplorerFile(relPath).then((ok) => {
+                    if (!ok) {
+                      spawnToast('error', i18n.t('git.explorer.previewFailed'));
+                      return;
+                    }
+                    setRightPanesCollapsed(false);
+                    layout.openSplit('file-explorer');
+                    setPrimaryActiveTabId('primary-root');
+                  });
+                }}
                 onOpenParallel={() => openDrawer('threads')}
                 subagents={sessionSubagents()}
                 onFocusSubagent={() => openDrawer('threads')}
@@ -2775,7 +2786,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             splitDirection={rightSplitDirection()}
             onRevealActiveChange={setRightPaneRevealing}
             paneAriaLabel={i18n.t('shell.split.label')}
-            paneClass="rounded-app border border-solid border-border-subtle bg-bg-canvas"
+            paneClass="rounded-panel border border-solid border-border-subtle bg-bg-canvas"
             hideSingleTabKind={
               previewTabSession.tabs().length > 0 || secondaryPreviewTabSession.tabs().length > 0
                 ? 'preview'

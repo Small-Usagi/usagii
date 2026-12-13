@@ -119,8 +119,11 @@ export {
 export * from './context';
 export * from './context-protocol';
 export {
+  adjustForContrast,
   type ContrastPairSpec,
+  clampSafetyTokensToAa,
   compositeOver,
+  deriveAaSafetyColors,
   evaluateThemeContrast,
   type FailingContrastPair,
   formatHexColor,
@@ -129,6 +132,7 @@ export {
   REQUIRED_CONTRAST_PAIRS,
   type RgbaColor,
   relativeLuminance,
+  resolveOpaqueCanvas,
   wcagContrastRatio,
 } from './contrast';
 export { ProtocolError, type ProtocolErrorCode } from './errors';

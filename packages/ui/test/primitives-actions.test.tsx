@@ -107,7 +107,7 @@ describe('Button primitive', () => {
 
     expect(button.getAttribute('type')).toBe('button');
     expect(button.getAttribute('data-variant')).toBe('secondary');
-    expect(classes.has('bg-element-fill-rest')).toBe(true);
+    expect(classes.has('bg-bg-elevated')).toBe(true);
     expect(classes.has('rounded-pill')).toBe(true);
     expect(classes.has('h-control-height')).toBe(true);
     expect(classes.has('ura-pressable')).toBe(true);
@@ -123,15 +123,11 @@ describe('Button primitive', () => {
       readonly expectedClasses: readonly string[];
     }> = [
       { variant: 'primary', expectedClasses: ['bg-accent-solid', 'text-accent-on-solid'] },
-      { variant: 'secondary', expectedClasses: ['bg-element-fill-rest', 'border-border-subtle'] },
+      { variant: 'secondary', expectedClasses: ['bg-bg-elevated', 'border-transparent'] },
       { variant: 'ghost', expectedClasses: ['bg-transparent'] },
       {
         variant: 'destructive',
-        expectedClasses: [
-          'bg-safety-error-bg',
-          'border-safety-error-border',
-          'text-safety-error-fg',
-        ],
+        expectedClasses: ['bg-safety-error-bg', 'border-transparent', 'text-safety-error-fg'],
       },
     ];
 
@@ -144,7 +140,7 @@ describe('Button primitive', () => {
 
       expect(button.getAttribute('data-variant')).toBe(item.variant);
       expect(button.getAttribute('data-size')).toBe('md');
-      expect(button.getAttribute('data-ripple')).toBeNull();
+      expect(button.getAttribute('data-ripple')).toBe('true');
       expect(classes.has('ura-btn-shine')).toBe(false);
       for (const token of item.expectedClasses) {
         expect(classes.has(token), `${item.variant} should include ${token}`).toBe(true);
@@ -331,7 +327,7 @@ describe('Checkbox primitive', () => {
     ({ Checkbox } = (await import(CHECKBOX_MODULE)) as unknown as CheckboxModule);
   });
 
-  test('renders native checkbox inside label with size-6 rounded-control and CheckIcon visibility', () => {
+  test('renders native checkbox inside label with the 18px squircle box and CheckIcon visibility', () => {
     const [checked, setChecked] = createSignal(false);
     const { getByRole } = render(() => (
       <Checkbox
@@ -349,8 +345,8 @@ describe('Checkbox primitive', () => {
     expect(input.type).toBe('checkbox');
     expect(input.id).toBe('audit-log');
     expect(input.closest('label')).toBeTruthy();
-    expect(classes.has('size-6')).toBe(true);
-    expect(classes.has('rounded-control')).toBe(true);
+    expect(classes.has('ura-check-input')).toBe(true);
+    expect(classes.has('appearance-none')).toBe(true);
     expect(classes.has('focus-visible:outline-safety-focus-ring')).toBe(true);
     expect(input.checked).toBe(false);
 
@@ -365,7 +361,8 @@ describe('Checkbox primitive', () => {
         svgClasses.has('opacity-0') ||
         wrapperClasses.has('invisible') ||
         wrapperClasses.has('hidden') ||
-        wrapperClasses.has('opacity-0');
+        wrapperClasses.has('opacity-0') ||
+        wrapperClasses.has('ura-check-icon');
       expect(hiddenWhenUnchecked).toBe(true);
     }
 

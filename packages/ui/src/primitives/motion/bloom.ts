@@ -2,9 +2,9 @@ import { type MotionHandle, motionAnimate } from './animate';
 import type { SpringPresetName } from './springs';
 
 /** Uniform scale an origin bloom grows from (and shrinks back to). */
-export const BLOOM_FROM_SCALE = 0.78;
-export const BLOOM_OPEN_DURATION_MS = 385;
-export const BLOOM_CLOSE_DURATION_MS = 225;
+export const BLOOM_FROM_SCALE = 0.9;
+export const BLOOM_OPEN_DURATION_MS = 300;
+export const BLOOM_CLOSE_DURATION_MS = 150;
 export const BLOOM_OPEN_EASE = [0.34, 1.32, 0.64, 1] as const;
 export const BLOOM_CLOSE_EASE = [0.7, 0, 0.84, 0] as const;
 
@@ -56,12 +56,13 @@ const latestBloom = new WeakMap<HTMLElement, MotionHandle>();
 /**
  * @primitive animateOriginBloom
  * @invariants
- * - Animates only `transform` (uniform `0.78` ↔ `1` scale) and `opacity`, through `motionAnimate`, so a
- *   reversal cancels the running bloom and continues from the rendered value.
+ * - Animates only uniform `transform: scale(BLOOM_FROM_SCALE)` ↔ `scale(1)` and `opacity` through `motionAnimate` using
+ *   the `popover` spring (`300ms`, `bounce: 0.18`) on open and `BLOOM_CLOSE_EASE` on close, so native
+ *   WebView2 `liveBloomCutout` scaling mirrors the HTML surface 1:1 and reversals continue from current values.
  * - A trigger sets a temporary inline `transform-origin` from {@link bloomOrigin}; the previous value is
  *   restored when the bloom ends, even if a reversal replaced it.
  * - Open settles by clearing inline styles; close keeps the end state for exit DOM still mounted.
- * @consumers `Presence` (default motion); `GlassPopover`, `GlassMenu`, `ModalHost` (phase 3 rewire)
+ * @consumers `Presence` (default motion); `GlassPopover`, `GlassMenu`, `ModalHost`
  */
 export function animateOriginBloom(el: HTMLElement, options: OriginBloomOptions): MotionHandle {
   if (options.trigger) {
@@ -75,18 +76,12 @@ export function animateOriginBloom(el: HTMLElement, options: OriginBloomOptions)
   const handle = options.open
     ? motionAnimate(
         el,
-        { opacity: [0, 1], transform: [BLOOM_TRANSFORM, 'none'] },
-        options.spring
-          ? { spring: options.spring, interruptFromCurrent: true }
-          : {
-              duration: BLOOM_OPEN_DURATION_MS / 1000,
-              ease: BLOOM_OPEN_EASE,
-              interruptFromCurrent: true,
-            },
+        { opacity: [0, 1], transform: [BLOOM_TRANSFORM, 'scale(1)'] },
+        { spring: options.spring ?? 'popover', interruptFromCurrent: true },
       )
     : motionAnimate(
         el,
-        { opacity: [1, 0], transform: ['none', BLOOM_TRANSFORM] },
+        { opacity: [1, 0], transform: ['scale(1)', BLOOM_TRANSFORM] },
         options.spring
           ? { spring: options.spring, settle: 'keep', interruptFromCurrent: true }
           : {

@@ -409,7 +409,7 @@ describe('M6 ProvidersPanel UI and engine IPC', () => {
   });
 
   // shortcut: 29-target roster re-probe is slow on Windows; increase only if this nears 60 s.
-  test('creates, edits inline with StickySaveBar, tests and deletes an endpoint', async () => {
+  test('creates, edits inline with the sticky save bar, tests and deletes an endpoint', async () => {
     const fake = createFakeProviderIpc();
     const session = createProviderSession(fake.ipc);
     await session.load();
@@ -440,7 +440,7 @@ describe('M6 ProvidersPanel UI and engine IPC', () => {
     ]);
 
     const card = () => within(view.getByRole('article', { name: 'Local vLLM' }));
-    // Edit name, multi-select OpenAI Codex alongside OpenCode, and enter API key, then save via StickySaveBar.
+    // Edit name, multi-select OpenAI Codex alongside OpenCode, and enter API key, then save via the sticky save bar.
     fireEvent.input(card().getByLabelText('Name'), { target: { value: 'Local inference' } });
     fireEvent.click(card().getByRole('button', { name: /^OpenAI Codex/ }));
     const setKey = spyOn(session, 'setKey');
@@ -494,7 +494,7 @@ describe('M6 ProvidersPanel UI and engine IPC', () => {
     session.dispose();
   });
 
-  test('saves and removes the OpenRouter key via StickySaveBar', async () => {
+  test('saves and removes the OpenRouter key via the sticky save bar', async () => {
     const session = createProviderSession(createFakeProviderIpc().ipc);
     const setKey = spyOn(session, 'setKey');
     const removeKey = spyOn(session, 'removeKey');
@@ -891,7 +891,7 @@ describe('S5.5 endpoint detail order and Assigned Harnesses', () => {
     session.dispose();
   });
 
-  test('built-in providers (e.g. Groq) can assign multiple installed harnesses and save via StickySaveBar', async () => {
+  test('built-in providers (e.g. Groq) can assign multiple installed harnesses and save via the sticky save bar', async () => {
     const { session } = await loadWithEndpoints();
     const setBindings = spyOn(session, 'setProviderBindings');
     const view = renderPanel({ session, locale: 'en' });

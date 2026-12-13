@@ -15,6 +15,7 @@ import {
   themeSnapshotSchema,
 } from '@usagii/shared';
 import { mapVsCodeColorsToTokens } from './color-mapper';
+import { computeThemeDigest } from './digest';
 import {
   type ParsedVsCodeTheme,
   type ParseThemeOptions,
@@ -358,13 +359,7 @@ export function createAppearanceService(deps: AppearanceServiceDeps): Appearance
         ratio: pair.ratio,
         requiredRatio: pair.requiredRatio,
       }));
-      const digest = sha256Hex(
-        JSON.stringify({
-          slotKind: mapped.slotKind,
-          tokens,
-          tokenColors,
-        }),
-      );
+      const digest = computeThemeDigest({ slotKind: mapped.slotKind, tokens, tokenColors });
       const themeId = computeThemeId(sourceApp, sourcePath);
       const label = resolveDisplayLabel(preferredLabel, parsed.name, sourcePath);
 

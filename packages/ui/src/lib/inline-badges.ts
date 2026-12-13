@@ -6,7 +6,7 @@
  *   allowlists for `tone` (`neutral | success | warning | error | info | accent`), `variant`
  *   (`soft | outline | solid`), and `shape` (`rounded | square`). Unknown modifiers are ignored safely.
  * - `stripInlineBadgeMarkup` returns plain human-readable text for sorting, copy-to-clipboard, and accessibility.
- * @consumers `packages/ui/src/lib/markdown.ts`, `packages/ui/src/primitives/display/DataTable.tsx`,
+ * @consumers `packages/ui/src/lib/markdown.ts`, `packages/ui/src/primitives/genui/DataTable.tsx`,
  * `packages/ui/src/features/genui/GenUiKeyValueCard.tsx`
  */
 

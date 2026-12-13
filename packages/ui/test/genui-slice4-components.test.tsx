@@ -2,6 +2,7 @@ import './setup-dom';
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { UiCapabilityTier } from '@usagii/shared';
+import { flush } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { type GenUiBlockPayload, registerGenUiInlineBlocks } from '../src/features/genui';
 import { createI18n } from '../src/i18n/catalog';
@@ -84,6 +85,46 @@ describe('Slice 4 GenUI components', () => {
       });
       expect(nativePrompt).toHaveBeenCalledTimes(1);
       expect(nativePrompt.mock.calls[0]?.[0]).toBe('genui_secret_prompt');
+      expect(view.container.textContent).not.toContain(inputRef);
+    } finally {
+      if (previous === undefined) delete globals.__TAURI_INTERNALS__;
+      else globals.__TAURI_INTERNALS__ = previous;
+    }
+  });
+
+  test('SecretInput masked field shows the placeholder and opens the native prompt', async () => {
+    const globals = window as unknown as Record<string, unknown>;
+    const previous = globals.__TAURI_INTERNALS__;
+    const inputRef = 'genui:fedcba9876543210fedcba9876543210';
+    const nativePrompt = mock(async (_command: string) => inputRef);
+    globals.__TAURI_INTERNALS__ = { invoke: nativePrompt };
+    const submitted: unknown[] = [];
+    try {
+      const view = renderBlock(
+        {
+          type: 'SecretInput',
+          props: {
+            title: 'Staging Stripe API Key',
+            envVar: 'STRIPE_SECRET_KEY',
+            placeholder: 'sk_test_…',
+          },
+        },
+        {
+          onSubmit: async (value) => {
+            submitted.push(value);
+          },
+        },
+      );
+      const field = view.container.querySelector<HTMLButtonElement>('.ura-masked-field-trigger');
+      expect(field).toBeTruthy();
+      expect(field?.textContent).toContain('sk_test_…');
+      expect(view.container.textContent).toContain('redacted immediately after submit');
+      expect(view.container.querySelector('input')).toBeNull();
+      fireEvent.click(field as HTMLButtonElement);
+      await waitFor(() => {
+        expect(submitted).toEqual([{ inputRef, envVar: 'STRIPE_SECRET_KEY' }]);
+      });
+      expect(nativePrompt).toHaveBeenCalledTimes(1);
       expect(view.container.textContent).not.toContain(inputRef);
     } finally {
       if (previous === undefined) delete globals.__TAURI_INTERNALS__;
@@ -203,16 +244,51 @@ describe('Slice 4 GenUI components', () => {
       cleanup();
     }
 
+    const donut = renderBlock({
+      type: 'Chart',
+      props: {
+        title: 'Revenue by region',
+        kind: 'donut',
+        labels: ['North America', 'EMEA', 'APAC', 'LATAM'],
+        series: [{ name: 'Revenue', values: [7_420_000, 4_860_000, 2_750_000, 1_160_000] }],
+        caption: 'Regional revenue breakdown',
+        valuePrefix: '$',
+        totalLabel: 'Total sales',
+        itemsLabel: 'regions',
+      },
+    });
+    expect(donut.getByText('$16.19M')).toBeTruthy();
+    expect(donut.getByText('Total sales')).toBeTruthy();
+    expect(donut.getByText('$7.42M · 46%')).toBeTruthy();
+    expect(donut.getByText('$1.16M · 7%')).toBeTruthy();
+    expect(donut.getByText('Regional revenue breakdown')).toBeTruthy();
+    expect(donut.getByText('4 regions · 100%')).toBeTruthy();
+    cleanup();
+
     const grid = renderBlock({
       type: 'InfoCardGrid',
       props: {
         title: 'Release Snapshot',
         chips: ['dev', '0 errors'],
-        items: [{ title: 'Primitives', metric: '42', metricContext: 'zero classList' }],
+        items: [
+          {
+            title: 'Primitives',
+            metric: '42',
+            metricContext: 'zero classList',
+            tone: 'info',
+            icon: 'grid',
+          },
+        ],
       },
     });
     expect(grid.getByText('Release Snapshot')).toBeTruthy();
     expect(grid.getByText('42')).toBeTruthy();
+    // Chips sit above the section header, not inside its body.
+    const chipRow = grid.container.querySelector('.ura-genui-info-chips');
+    const section = grid.container.querySelector('.ura-genui-info-chips + *');
+    expect(chipRow?.textContent).toContain('0 errors');
+    expect(section?.textContent).toContain('Release Snapshot');
+    expect(grid.container.querySelector('.ura-genui-info-icon[data-tone="info"] svg')).toBeTruthy();
     cleanup();
 
     expect(sanitizeMediaSrc('https://evil.example/tracker.png')).toBeNull();
@@ -244,7 +320,42 @@ describe('Slice 4 GenUI components', () => {
         highlightLines: [2],
       },
     });
-    expect(code.getByText('EmbeddedSection.tsx')).toBeTruthy();
+    // The path is cut in the middle when it doesn't fit, with a file-type icon in place of the language badge.
+    const head = code.container.querySelector('.ura-genui-snippet-head');
+    expect(head?.querySelector('[data-middle-truncate="true"]')?.getAttribute('title')).toBe(
+      'EmbeddedSection.tsx',
+    );
+    expect(head?.querySelector('.ura-file-ext-icon')?.textContent).toBe('TX');
+    expect(code.queryByText('TSX')).toBeNull();
     expect(code.container.querySelectorAll('[data-highlighted="true"]').length).toBe(1);
+    cleanup();
+
+    const midFile = renderBlock({
+      type: 'CodeSnippet',
+      props: {
+        filename: 'EmbeddedSection.tsx',
+        language: 'tsx',
+        code: "export function A() {\n  return 'a';\n}",
+        highlightLines: [13],
+        startLine: 12,
+      },
+    });
+    const box = midFile.container.querySelector('.ura-genui-snippet-box');
+    expect(box?.getAttribute('data-wrapped')).toBe('true');
+    const numbers = Array.from(
+      midFile.container.querySelectorAll('.ura-genui-snippet-ln'),
+      (el) => el.textContent,
+    );
+    expect(numbers).toEqual(['12', '13', '14']);
+    const marked = midFile.container.querySelector('[data-highlighted="true"]');
+    expect(marked?.querySelector('.ura-genui-snippet-ln')?.textContent).toBe('13');
+    expect(midFile.container.querySelector('.ura-tok-keyword')?.textContent).toBe('export');
+    expect(midFile.container.querySelector('.ura-tok-string')?.textContent).toBe("'a'");
+    const wrap = midFile.getByRole('button', { name: 'Wrap lines' });
+    expect(wrap.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(wrap);
+    flush();
+    expect(box?.getAttribute('data-wrapped')).toBe('false');
+    expect(wrap.getAttribute('aria-pressed')).toBe('false');
   });
 });

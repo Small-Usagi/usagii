@@ -28,7 +28,13 @@ export {
   type GenUiFormFieldType,
   type GenUiFormProps,
 } from './GenUiForm';
-export { GenUiInfoCardGrid, type GenUiInfoCardGridProps } from './GenUiInfoCardGrid';
+export {
+  GenUiInfoCardGrid,
+  type GenUiInfoCardGridProps,
+  type GenUiInfoCardIcon,
+  type GenUiInfoCardItem,
+  type GenUiInfoCardTone,
+} from './GenUiInfoCardGrid';
 export {
   GenUiKeyValueCard,
   type GenUiKeyValueCardProps,
@@ -44,6 +50,7 @@ export {
   GenUiMetricBars,
   type GenUiMetricBarsProps,
 } from './GenUiMetricBars';
+export { GenUiMultiChoice, type GenUiMultiChoiceProps } from './GenUiMultiChoice';
 export {
   GenUiPagedPrompt,
   type GenUiPagedPromptPage,
@@ -61,6 +68,7 @@ export {
 } from './GenUiReferencedTray';
 export { GenUiResponseBar, type GenUiResponseBarProps } from './GenUiResponseBar';
 export { GenUiSecretInput, type GenUiSecretInputProps } from './GenUiSecretInput';
+export { GenUiSkeleton, type GenUiSkeletonProps } from './GenUiSkeleton';
 export {
   GenUiStatRow,
   type GenUiStatRowItem,

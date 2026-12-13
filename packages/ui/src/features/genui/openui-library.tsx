@@ -3,7 +3,10 @@
  * @invariants
  * - Binds Usagii's embedded `--ura-*` SolidJS GenUI components (`Choice`, `Form`, `Table`, `Tabs`,
  *   `Diagram`, `KeyValueCard`, `ArchitectureStack`, `Steps`, `MetricBars`, `StatusCards`,
- *   `SecretInput`, `PagedPrompt`, `StatRow`, `Chart`, `InfoCardGrid`, `MediaCards`, `CodeSnippet`)
+ *   `SecretInput`, `PagedPrompt`, `StatRow`, `Chart`, `InfoCardGrid`, `MediaCards`, `CodeSnippet`),
+ *   live `$variable` controls (`Slider`, `Segmented`, `Checkbox`, `Input`, `TextArea`, `Stepper`,
+ *   `DatePicker`, `ColorPicker`, legacy `Toggle`), live read-outs (`Badge`, `Progress`) and the live
+ *   `Calculator` frame, which renders only those controls, read-outs, `ActionButton`, `Tabs`, `Stack` and `Grid`,
  *   plus layout wrappers (`Stack`, `Grid`, `Card`) into a single `@openuidev/lang-core` library
  *   via `openui-solid`'s `defineComponent` / `defineLibrary`.
  * - Zero layout chrome (`position: fixed`, custom modal backdrops, resize handles, or raw literals);
@@ -18,7 +21,7 @@ import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp, UiActionRejectionCode } from '@usagii/shared';
 import { createContext, Show, useContext } from 'solid-js';
 import { z } from 'zod';
-import { Button, Switch } from '../../components/primitives';
+import { Badge, Button, SegmentedControl } from '../../components/primitives';
 import { cn } from '../../lib/cn';
 import type { GenUiBlockStatus } from '../../lib/genui-store';
 import { RangeSlider } from '../../primitives/controls/RangeSlider';
@@ -29,7 +32,10 @@ import {
   reactive,
   type SolidLibrary,
 } from '../../primitives/genui/openui-solid';
-import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import {
+  EmbeddedSection,
+  EmbeddedSectionContext,
+} from '../../primitives/inline-block/EmbeddedSection';
 import { GenUiArchitectureStack } from './GenUiArchitectureStack';
 import { GenUiChart } from './GenUiChart';
 import { GenUiChoice } from './GenUiChoice';
@@ -47,6 +53,18 @@ import { GenUiStatusCards } from './GenUiStatusCards';
 import { GenUiSteps } from './GenUiSteps';
 import { GenUiTable } from './GenUiTable';
 import { GenUiTabs } from './GenUiTabs';
+import {
+  OpenUiBadgeComponent,
+  OpenUiCheckboxComponent,
+  OpenUiColorPickerComponent,
+  OpenUiDatePickerComponent,
+  OpenUiInputComponent,
+  OpenUiProgressComponent,
+  OpenUiStepperComponent,
+  OpenUiTextAreaComponent,
+  OpenUiToggleComponent,
+  pruneCalculatorChildren,
+} from './openui-live-controls';
 
 /** Optional host context supplied by `<GenUiBlock />` for interactive block settlement, local patches, and quoting. */
 export interface GenUiOpenUiHostContextValue {
@@ -82,6 +100,10 @@ const ChoiceOptionSchema = z.object({
   label: z.string(),
   desc: z.string().optional(),
 });
+const ChoiceCardOptionSchema = ChoiceOptionSchema.extend({
+  meta: z.string().optional(),
+  tag: z.string().optional(),
+});
 
 const FormFieldSchema = z.object({
   name: z.string(),
@@ -92,12 +114,13 @@ const FormFieldSchema = z.object({
     'number',
     'stepper',
     'range',
-    'select',
     'segmented',
-    'boolean',
     'checkbox',
     'date',
     'color',
+    // Legacy aliases kept so saved forms still parse; they render as segmented and checkbox.
+    'select',
+    'boolean',
   ]),
   def: z.unknown().optional(),
   opts: z.array(z.string()).optional(),
@@ -136,7 +159,7 @@ export const OpenUiChoiceComponent = defineComponent({
     'Interactive single-select, multi-select, or card-grid choice that submits the chosen option ID(s).',
   props: z.object({
     q: z.string(),
-    opts: z.array(ChoiceOptionSchema),
+    opts: z.array(ChoiceCardOptionSchema),
     submitLabel: z.string().optional(),
     multiple: z.boolean().optional(),
     layout: z.enum(['list', 'cards']).optional(),
@@ -177,7 +200,7 @@ export const OpenUiChoiceComponent = defineComponent({
 export const OpenUiFormComponent = defineComponent({
   name: 'Form',
   description:
-    'Interactive structured input form supporting text, textarea, number, stepper, range, select, segmented, boolean, checkbox, date, and color fields.',
+    'Interactive structured input form supporting text, textarea, number, stepper, range, segmented, checkbox, date, and color fields.',
   props: z.object({
     title: z.string(),
     fields: z.array(FormFieldSchema),
@@ -313,10 +336,12 @@ export const OpenUiTabsComponent = defineComponent({
 
 export const OpenUiDiagramComponent = defineComponent({
   name: 'Diagram',
-  description: 'Synchronous themed SVG diagram (flowchart, sequence, or er) rendered via Pele.',
+  description:
+    'Synchronous themed SVG diagram (flowchart, sequence, or er) rendered via Pele, with an optional title. In node labels, <br/> adds a muted mono detail line, and `class X accent` highlights one node.',
   props: z.object({
     kind: z.enum(['flowchart', 'sequence', 'er']),
     code: z.string(),
+    title: z.string().optional(),
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
@@ -325,7 +350,8 @@ export const OpenUiDiagramComponent = defineComponent({
       <GenUiDiagram
         kind={kind()}
         code={ctx.props.code ?? ''}
-        onQuote={host.makeQuoteHandler?.('Diagram', `${kind()} diagram`)}
+        title={ctx.props.title}
+        onQuote={host.makeQuoteHandler?.('Diagram', ctx.props.title ?? `${kind()} diagram`)}
       />
     );
   },
@@ -490,6 +516,7 @@ export const OpenUiSecretInputComponent = defineComponent({
         title={ctx.props.title ?? ''}
         envVar={ctx.props.envVar}
         description={ctx.props.description}
+        placeholder={ctx.props.placeholder}
         submitLabel={ctx.props.submitLabel}
         status={host.childStatus ? host.childStatus(scopeKey) : host.status()}
         submittedValue={
@@ -634,6 +661,10 @@ export const OpenUiChartComponent = defineComponent({
         }),
       ),
       caption: z.string().optional(),
+      valuePrefix: z.string().optional(),
+      valueSuffix: z.string().optional(),
+      totalLabel: z.string().optional(),
+      itemsLabel: z.string().optional(),
     })
     .superRefine((val, ctx) => {
       if (val.kind !== 'donut' && val.kind !== 'radar') return;
@@ -662,6 +693,10 @@ export const OpenUiChartComponent = defineComponent({
         labels={Array.isArray(ctx.props.labels) ? ctx.props.labels : []}
         series={Array.isArray(ctx.props.series) ? ctx.props.series : []}
         caption={ctx.props.caption}
+        valuePrefix={ctx.props.valuePrefix}
+        valueSuffix={ctx.props.valueSuffix}
+        totalLabel={ctx.props.totalLabel}
+        itemsLabel={ctx.props.itemsLabel}
         onQuote={host.makeQuoteHandler?.('Chart', ctx.props.title ?? `${kind()} chart`)}
       />
     );
@@ -670,7 +705,8 @@ export const OpenUiChartComponent = defineComponent({
 
 export const OpenUiInfoCardGridComponent = defineComponent({
   name: 'InfoCardGrid',
-  description: 'Compact 2–3 column structured information cards with optional summary chips.',
+  description:
+    'Snapshot grid: optional summary chips above 2–3 column info cards, each with an optional tinted icon (grid, clock, shield, zap, sparkles, branch, bot, gauge, lock, package, terminal, code, globe, layers, activity, star, check, flask, palette, cpu), title, subtitle and a bold metric with context.',
   props: z.object({
     title: z.string().optional(),
     subtitle: z.string().optional(),
@@ -682,6 +718,30 @@ export const OpenUiInfoCardGridComponent = defineComponent({
         metric: z.string().optional(),
         metricContext: z.string().optional(),
         tone: VisualToneSchema.optional(),
+        icon: z
+          .enum([
+            'grid',
+            'clock',
+            'shield',
+            'zap',
+            'sparkles',
+            'branch',
+            'bot',
+            'gauge',
+            'lock',
+            'package',
+            'terminal',
+            'code',
+            'globe',
+            'layers',
+            'activity',
+            'star',
+            'check',
+            'flask',
+            'palette',
+            'cpu',
+          ])
+          .optional(),
       }),
     ),
   }),
@@ -737,17 +797,19 @@ export const OpenUiMediaCardsComponent = defineComponent({
 export const OpenUiCodeSnippetComponent = defineComponent({
   name: 'CodeSnippet',
   description:
-    'Embedded code snippet with filename, line numbers, optional highlighted lines, and copy button.',
+    'Embedded code snippet with filename, syntax colors, line numbers, optional highlighted lines, wrap toggle, and copy button.',
   props: z.object({
     filename: z.string().optional(),
     language: z.string().optional(),
     code: z.string(),
     highlightLines: z.array(z.number()).optional(),
+    startLine: z.number().optional(),
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
     return (
       <GenUiCodeSnippet
+        startLine={ctx.props.startLine}
         filename={ctx.props.filename}
         language={ctx.props.language}
         code={ctx.props.code ?? ''}
@@ -760,6 +822,12 @@ export const OpenUiCodeSnippetComponent = defineComponent({
     );
   },
 });
+
+/** Splits a trailing "(...)" off a Slider label so it renders as the muted hint, e.g. "Temperature (continuous)". */
+function splitSliderLabel(raw: string): { label: string; hint?: string } {
+  const match = /^(.*\S)\s*\(([^()]+)\)$/.exec(raw);
+  return match?.[1] && match[2] ? { label: match[1], hint: match[2] } : { label: raw };
+}
 
 export const OpenUiSliderComponent = defineComponent({
   name: 'Slider',
@@ -782,52 +850,21 @@ export const OpenUiSliderComponent = defineComponent({
     };
     const formatted = () =>
       ctx.props.unit ? `${currentValue()} ${ctx.props.unit}` : String(currentValue());
+    const parts = () => splitSliderLabel(ctx.props.label ?? '');
     return (
-      <div class="flex flex-col gap-1.5">
-        <div class="flex items-center justify-between gap-2 text-caption">
-          <span class="font-medium text-fg-primary">{ctx.props.label}</span>
-          <span class="font-code text-fg-secondary tabular-nums">{formatted()}</span>
-        </div>
-        <RangeSlider
-          min={ctx.props.min ?? 0}
-          max={ctx.props.max ?? 100}
-          step={ctx.props.step ?? 1}
-          value={currentValue()}
-          ariaLabel={ctx.props.label ?? 'Slider'}
-          valueText={formatted()}
-          onChange={(next) => {
-            field().setValue(next);
-          }}
-        />
-      </div>
-    );
-  },
-});
-
-export const OpenUiToggleComponent = defineComponent({
-  name: 'Toggle',
-  description: 'Live two-way reactive boolean toggle bound to a $variable.',
-  props: z.object({
-    label: z.string(),
-    checked: reactive(z.boolean()),
-    description: z.string().optional(),
-  }),
-  component: (ctx): JSX.Element => {
-    const fieldName = () => ctx.componentId ?? ctx.statementId ?? ctx.props.label ?? 'toggle';
-    const field = () => ctx.useStateField<boolean>(fieldName(), ctx.props.checked);
-    return (
-      <div class="flex flex-col gap-1">
-        <Switch
-          label={ctx.props.label ?? ''}
-          checked={Boolean(field().value)}
-          onChange={(next) => {
-            field().setValue(next);
-          }}
-        />
-        <Show when={ctx.props.description}>
-          {(desc) => <p class="text-caption text-fg-muted">{desc()}</p>}
-        </Show>
-      </div>
+      <RangeSlider
+        min={ctx.props.min ?? 0}
+        max={ctx.props.max ?? 100}
+        step={ctx.props.step ?? 1}
+        value={currentValue()}
+        label={parts().label}
+        hint={parts().hint}
+        ariaLabel={ctx.props.label ?? 'Slider'}
+        valueText={formatted()}
+        onChange={(next) => {
+          field().setValue(next);
+        }}
+      />
     );
   },
 });
@@ -906,13 +943,95 @@ export const OpenUiCardComponent = defineComponent({
     title: z.string().optional(),
     children: z.array(z.any()),
   }),
-  component: (ctx): JSX.Element => (
-    <div data-openui-card="true">
-      <EmbeddedSection title={ctx.props.title}>
-        <div class="flex flex-col gap-3">{ctx.renderNode(ctx.props.children)}</div>
-      </EmbeddedSection>
-    </div>
-  ),
+  component: (ctx): JSX.Element => {
+    const host = useContext(GenUiOpenUiHostContext);
+    return (
+      <div data-openui-card="true">
+        <EmbeddedSection
+          title={ctx.props.title}
+          onQuote={host.makeQuoteHandler?.('Card', ctx.props.title ?? 'Card')}
+        >
+          <EmbeddedSectionContext value={true}>
+            <div class="flex flex-col gap-3">{ctx.renderNode(ctx.props.children)}</div>
+          </EmbeddedSectionContext>
+        </EmbeddedSection>
+      </div>
+    );
+  },
+});
+
+export const OpenUiSegmentedComponent = defineComponent({
+  name: 'Segmented',
+  description:
+    'Live two-way reactive segmented picker bound to a $variable; each option value (number or text) is what the $variable holds.',
+  props: z.object({
+    label: z.string(),
+    value: reactive(z.union([z.string(), z.number()])),
+    options: z.array(z.object({ label: z.string(), value: z.union([z.string(), z.number()]) })),
+  }),
+  component: (ctx): JSX.Element => {
+    const fieldName = () => ctx.componentId ?? ctx.statementId ?? ctx.props.label ?? 'segmented';
+    const field = () => ctx.useStateField<string | number>(fieldName(), ctx.props.value);
+    const options = () => ctx.props.options ?? [];
+    // Control ids are positional so numeric `1` and text `"1"` stay distinct options.
+    const optionId = (index: number): string => `o${index}`;
+    // An unmatched bound value shows no selection instead of a fallback the $variable doesn't hold.
+    const current = (): string => {
+      const value = field().value;
+      const index = options().findIndex((option) => option.value === value);
+      return index >= 0 ? optionId(index) : '';
+    };
+    return (
+      <div class="flex flex-col gap-1.5">
+        <span class="text-caption font-medium text-fg-primary">{ctx.props.label}</span>
+        <SegmentedControl
+          ariaLabel={ctx.props.label ?? 'Options'}
+          value={current()}
+          options={options().map((option, index) => ({
+            value: optionId(index),
+            label: option.label,
+          }))}
+          onChange={(next) => {
+            const picked = options()[Number(next.slice(1))];
+            if (picked) field().setValue(picked.value);
+          }}
+        />
+      </div>
+    );
+  },
+});
+
+export const OpenUiCalculatorComponent = defineComponent({
+  name: 'Calculator',
+  description:
+    'Live calculator frame: titled section with a Live badge whose children share $variables and recompute on every change without an LLM round-trip. It renders only Input, TextArea, Checkbox, Segmented, Slider, Stepper, DatePicker, ColorPicker, Badge, Progress, ActionButton and Tabs, laid out with Stack or Grid.',
+  props: z.object({
+    title: z.string(),
+    children: z.array(z.any()),
+    badge: z.string().optional(),
+  }),
+  component: (ctx): JSX.Element => {
+    const host = useContext(GenUiOpenUiHostContext);
+    return (
+      <div data-openui-calculator="true">
+        <EmbeddedSection
+          title={ctx.props.title}
+          badge={
+            <Badge tone="info" size="xs" showIcon={false}>
+              {ctx.props.badge ?? 'Live'}
+            </Badge>
+          }
+          onQuote={host.makeQuoteHandler?.('Calculator', ctx.props.title ?? 'Calculator')}
+        >
+          <EmbeddedSectionContext value={true}>
+            <div class="flex flex-col gap-4">
+              {ctx.renderNode(pruneCalculatorChildren(ctx.props.children))}
+            </div>
+          </EmbeddedSectionContext>
+        </EmbeddedSection>
+      </div>
+    );
+  },
 });
 
 /** Canonical Usagii OpenUI Lang component library bound to embedded `--ura-*` SolidJS primitives. */
@@ -938,9 +1057,19 @@ export const usagiiOpenUiLibrary: SolidLibrary = defineLibrary({
     OpenUiCodeSnippetComponent,
     OpenUiSliderComponent,
     OpenUiToggleComponent,
+    OpenUiCheckboxComponent,
+    OpenUiInputComponent,
+    OpenUiTextAreaComponent,
+    OpenUiStepperComponent,
+    OpenUiDatePickerComponent,
+    OpenUiColorPickerComponent,
+    OpenUiBadgeComponent,
+    OpenUiProgressComponent,
+    OpenUiSegmentedComponent,
     OpenUiActionButtonComponent,
     OpenUiStackComponent,
     OpenUiGridComponent,
     OpenUiCardComponent,
+    OpenUiCalculatorComponent,
   ],
 });

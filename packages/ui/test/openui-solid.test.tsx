@@ -280,6 +280,50 @@ describe('openui-solid standalone SolidJS renderer', () => {
     });
   });
 
+  test('still renders saved forms that use the legacy select and boolean field types', () => {
+    const i18n = createI18n('en');
+    const registry = createInlineBlockRegistry();
+    registerGenUiInlineBlocks(registry);
+
+    const openuiSource = [
+      'root = Form("Legacy", [{name: "env", label: "Environment", type: "select", opts: ["dev", "prod"], def: "prod"}, {name: "notify", label: "Notify me", type: "boolean", def: true}])',
+    ].join('\n');
+
+    const [block] = createSignal<GenUiBlockState>({
+      blockId: 'openui-legacy-form',
+      turnId: TURN_ID,
+      threadId: THREAD_ID,
+      sourceTier: 'frontier-spec' as UiCapabilityTier,
+      root: null,
+      elements: {},
+      state: { openuiSource },
+      isComplete: true,
+      status: 'ready',
+    });
+
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <InlineBlockHost<GenUiBlockPayload>
+          id="host-openui-legacy"
+          kind="genui-block"
+          registry={registry}
+          payload={{
+            block: block(),
+            turnActive: true,
+            onSubmit: async () => undefined,
+            onLocalPatch: () => undefined,
+          }}
+        />
+      </PrimitiveI18nProvider>
+    ));
+
+    expect(view.getByText('Environment')).toBeTruthy();
+    expect(view.getByText('prod')).toBeTruthy();
+    expect(view.getByText('dev')).toBeTruthy();
+    const checkbox = view.getByLabelText('Notify me') as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+  });
+
   test('keeps inline and named Choice receipts separate and wraps OpenUI form fields', async () => {
     const submitted: unknown[] = [];
     const i18n = createI18n('en');
@@ -348,33 +392,106 @@ describe('openui-solid standalone SolidJS renderer', () => {
     );
   });
 
-  test('usagiiOpenUiLibrary registers all 23 GenUI primitives, reactive controls, and layout wrappers', () => {
+  test('usagiiOpenUiLibrary registers all 33 GenUI primitives, reactive controls, and layout wrappers', () => {
     const names = Object.keys(usagiiOpenUiLibrary.components).sort();
     expect(names).toEqual([
       'ActionButton',
       'ArchitectureStack',
+      'Badge',
+      'Calculator',
       'Card',
       'Chart',
+      'Checkbox',
       'Choice',
       'CodeSnippet',
+      'ColorPicker',
+      'DatePicker',
       'Diagram',
       'Form',
       'Grid',
       'InfoCardGrid',
+      'Input',
       'KeyValueCard',
       'MediaCards',
       'MetricBars',
       'PagedPrompt',
+      'Progress',
       'SecretInput',
+      'Segmented',
       'Slider',
       'Stack',
       'StatRow',
       'StatusCards',
+      'Stepper',
       'Steps',
       'Table',
       'Tabs',
+      'TextArea',
       'Toggle',
     ]);
+  });
+
+  test('Calculator recomputes its read-outs live as its Slider, Stepper and Segmented $variables change', () => {
+    const i18n = createI18n('en');
+    const program = [
+      '$seats = 12',
+      '$tokens = 20',
+      '$rate = 0.75',
+      'root = Calculator("Monthly API Cost Estimator", [totals, inputs, tier, bars])',
+      'totals = Stack([total, per], "horizontal", "sm")',
+      'total = Badge("Est. monthly $" + @Round($seats * $tokens * $rate * 0.71), "accent")',
+      'per = Badge("Per developer $" + @Round($tokens * $rate * 0.71, 2))',
+      'inputs = Grid([seats, tokens], 2)',
+      'seats = Stepper("Active engineers", $seats, 1, 50, 1)',
+      'tokens = Slider("M tokens / seat / mo", $tokens, 1, 40, 1, "M")',
+      'tier = Segmented("Model tier", $rate, [{label: "Flash", value: 0.75}, {label: "Balanced", value: 3}, {label: "Frontier", value: 10}])',
+      'bars = Progress("Uncached input & output", 71, "$" + @Round($seats * $tokens * $rate * 0.71) + " (71%)", "warning")',
+    ].join('\n');
+
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <OpenUiRenderer library={usagiiOpenUiLibrary} streamText={program} isStreaming={false} />
+      </PrimitiveI18nProvider>
+    ));
+
+    expect(view.getByText('Monthly API Cost Estimator')).toBeTruthy();
+    expect(view.getByText('Live')).toBeTruthy();
+    expect(view.getByText('Est. monthly $128')).toBeTruthy();
+    expect(view.getByText('Per developer $10.65')).toBeTruthy();
+    expect(view.getByText('$128 (71%)')).toBeTruthy();
+    expect(view.getByRole('progressbar', { name: 'Uncached input & output' })).toBeTruthy();
+
+    fireEvent.click(view.getByRole('button', { name: /increase|increment/i }));
+    expect(view.getByText('Est. monthly $138')).toBeTruthy();
+
+    fireEvent.click(view.getByRole('button', { name: 'Balanced' }));
+    expect(view.getByText('Est. monthly $554')).toBeTruthy();
+    expect(view.getByText('Per developer $42.6')).toBeTruthy();
+  });
+
+  test('Calculator renders only its allowed components and drops the rest, nested layouts included', () => {
+    const i18n = createI18n('en');
+    const program = [
+      '$on = false',
+      'root = Calculator("Scope", [stats, row, done])',
+      'stats = StatRow(null, [{value: "Hidden stat", label: "Gone"}])',
+      'row = Grid([flag, card], 2)',
+      'flag = Checkbox("Include tests", $on)',
+      'card = KeyValueCard("Hidden card", [{k: "a", v: "b"}])',
+      'done = Badge($on ? "On" : "Off", "success")',
+    ].join('\n');
+
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <OpenUiRenderer library={usagiiOpenUiLibrary} streamText={program} isStreaming={false} />
+      </PrimitiveI18nProvider>
+    ));
+
+    expect(view.queryByText('Hidden stat')).toBeNull();
+    expect(view.queryByText('Hidden card')).toBeNull();
+    expect(view.getByText('Off')).toBeTruthy();
+    fireEvent.click(view.getByRole('checkbox', { name: 'Include tests' }));
+    expect(view.getByText('On')).toBeTruthy();
   });
 
   test('supports live two-way reactive($var) Slider/Toggle bindings and ActionPlan (@Set, @Reset, @ToAssistant) without LLM round-trips', async () => {
@@ -406,20 +523,20 @@ describe('openui-solid standalone SolidJS renderer', () => {
 
     // Initial computed StatRow: 10 * 20 = $200/mo
     const slider = view.getByRole('slider', { name: 'Team seats' });
-    const toggle = view.getByRole('switch', { name: 'Annual billing' });
+    const toggle = view.getByRole('checkbox', { name: 'Annual billing' }) as HTMLInputElement;
     expect(view.getByText('$200/mo')).toBeTruthy();
     expect(slider.getAttribute('aria-valuenow')).toBe('10');
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(toggle.checked).toBe(false);
 
     // PageUp Slider by +10 (10 -> 20) -> $400/mo live and slider value reflects 20
     fireEvent.keyDown(slider, { key: 'PageUp' });
     expect(view.getByText('$400/mo')).toBeTruthy();
     expect(slider.getAttribute('aria-valuenow')).toBe('20');
 
-    // Toggle Annual billing on -> 20 * 16 = $320/mo live and switch reflects true
+    // Toggle Annual billing on -> 20 * 16 = $320/mo live and the checkbox reflects true
     fireEvent.click(toggle);
     expect(view.getByText('$320/mo')).toBeTruthy();
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(toggle.checked).toBe(true);
 
     // Click @Set($seats, 50) -> 50 * 16 = $800/mo live and slider updates to 50
     fireEvent.click(view.getByRole('button', { name: 'Preset 50' }));
@@ -430,7 +547,7 @@ describe('openui-solid standalone SolidJS renderer', () => {
     fireEvent.click(view.getByRole('button', { name: 'Reset' }));
     expect(view.getByText('$200/mo')).toBeTruthy();
     expect(slider.getAttribute('aria-valuenow')).toBe('10');
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(toggle.checked).toBe(false);
 
     // Click Action([@Set($seats, 25), @ToAssistant(...)]) -> updates $seats to 25 ($500/mo) and dispatches continue_conversation
     fireEvent.click(view.getByRole('button', { name: 'Ask' }));

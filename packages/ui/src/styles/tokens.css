@@ -48,7 +48,6 @@
   --ura-accent-on-solid: #1b1508;
   --ura-accent-fg: #784a00;
   --ura-accent-subtle: #fdf2d6;
-  --ura-accent-blush: #e26d5c;
   --ura-status-success-bg: #e8f5ee;
   --ura-status-success-fg: #146c43;
   --ura-status-success-border: #1e8a56;
@@ -95,16 +94,12 @@
   --ura-role-slate-fg: #3b3630;
   --ura-role-slate-dot: #6b635a;
 
+  --ura-radius-row: 8px;
   --ura-radius-control: 12px;
+  --ura-radius-floating: 14px;
+  --ura-radius-panel: 16px;
   --ura-radius-pill: 9999px;
-  --ura-radius-field: 12px;
-  --ura-radius-app: 16px;
-  --ura-radius-panel: 22px;
-  --ura-radius-card: 20px;
-  --ura-radius-group: 14px;
   --ura-modal-scrim: rgb(0 0 0 / 0.55);
-  --ura-radius-composer: 22px;
-  --ura-radius-floating: 24px;
   --ura-control-height: 40px;
   --ura-hairline: 1px;
   --ura-seam-thickness: 2px;
@@ -229,7 +224,6 @@
   --ura-accent-on-solid: #1b1508;
   --ura-accent-fg: #784a00;
   --ura-accent-subtle: #fdf2d6;
-  --ura-accent-blush: #e26d5c;
   --ura-status-success-bg: #e8f5ee;
   --ura-status-success-fg: #146c43;
   --ura-status-success-border: #1e8a56;
@@ -313,7 +307,6 @@
   --ura-accent-on-solid: #191408;
   --ura-accent-fg: #f5c451;
   --ura-accent-subtle: #2b2416;
-  --ura-accent-blush: #f29b89;
   --ura-status-success-bg: #11251b;
   --ura-status-success-fg: #4ade80;
   --ura-status-success-border: #299d69;
@@ -393,7 +386,6 @@
   --ura-accent-on-solid: #000000;
   --ura-accent-fg: #ff9e7d;
   --ura-accent-subtle: #000000;
-  --ura-accent-blush: #ff9e7d;
   --ura-status-success-bg: #000000;
   --ura-status-success-fg: #75ffb0;
   --ura-status-success-border: #75ffb0;
@@ -464,7 +456,6 @@
 :root {
   --ura-cmp-pill-size: 32px;
   --ura-cmp-capsule-height: 28px;
-  --ura-cmp-popover-radius: 14px;
   --ura-cmp-popover-pad: 6px;
   --ura-cmp-header-radius: 10px;
   --ura-cmp-row-radius: 8px;
@@ -552,12 +543,33 @@
   --ura-cmp-glass-blur: 24px;
   --ura-cmp-glass-saturation: 120%;
 
-  --ura-effort-fill-default: linear-gradient(90deg, #525866, #6e7787);
-  --ura-effort-fill-low: linear-gradient(90deg, #3b82f6, #60a5fa);
-  --ura-effort-fill-medium: linear-gradient(90deg, #22c55e, #34d399);
-  --ura-effort-fill-high: linear-gradient(90deg, #22c55e, #2dd4bf);
-  --ura-effort-fill-xhigh: linear-gradient(90deg, #22c55e, #14b8a6, #0ea5e9, #14b8a6, #22c55e);
-  --ura-effort-fill-max: linear-gradient(90deg, #22c55e, #06b6d4, #2563eb, #06b6d4, #22c55e);
+  --ura-effort-fill-default: linear-gradient(90deg in oklch, #525866, #6e7787, #525866);
+  --ura-effort-fill-low: linear-gradient(90deg in oklch, #3b82f6, #60a5fa, #3b82f6);
+  --ura-effort-fill-medium: linear-gradient(90deg in oklch, #22c55e, #34d399, #22c55e);
+  --ura-effort-fill-high: linear-gradient(
+    90deg in oklch,
+    #22c55e,
+    #14b8a6,
+    #2dd4bf,
+    #14b8a6,
+    #22c55e
+  );
+  --ura-effort-fill-xhigh: linear-gradient(
+    90deg in oklch,
+    #22c55e,
+    #14b8a6,
+    #0ea5e9,
+    #14b8a6,
+    #22c55e
+  );
+  --ura-effort-fill-max: linear-gradient(
+    90deg in oklch,
+    #22c55e,
+    #06b6d4,
+    #2563eb,
+    #06b6d4,
+    #22c55e
+  );
   --ura-effort-glow-default: 0 0 10px -2px #6e778740;
   --ura-effort-glow-low: 0 0 12px -2px #3b82f673;
   --ura-effort-glow-medium: 0 0 12px -2px #22c55e73;
@@ -910,7 +922,6 @@
     --ura-accent-on-solid: HighlightText;
     --ura-accent-fg: Highlight;
     --ura-accent-subtle: Canvas;
-    --ura-accent-blush: Highlight;
     --ura-status-success-bg: Canvas;
     --ura-status-success-fg: CanvasText;
     --ura-status-success-border: CanvasText;
@@ -932,6 +943,30 @@
     --ura-safety-elevated-fg: CanvasText;
     --ura-safety-elevated-border: CanvasText;
     --ura-safety-focus-ring: Highlight;
+    --ura-role-honey-bg: Canvas;
+    --ura-role-honey-fg: CanvasText;
+    --ura-role-honey-dot: Highlight;
+    --ura-role-sky-bg: Canvas;
+    --ura-role-sky-fg: CanvasText;
+    --ura-role-sky-dot: Highlight;
+    --ura-role-emerald-bg: Canvas;
+    --ura-role-emerald-fg: CanvasText;
+    --ura-role-emerald-dot: Highlight;
+    --ura-role-violet-bg: Canvas;
+    --ura-role-violet-fg: CanvasText;
+    --ura-role-violet-dot: Highlight;
+    --ura-role-coral-bg: Canvas;
+    --ura-role-coral-fg: CanvasText;
+    --ura-role-coral-dot: Highlight;
+    --ura-role-amber-bg: Canvas;
+    --ura-role-amber-fg: CanvasText;
+    --ura-role-amber-dot: Highlight;
+    --ura-role-rose-bg: Canvas;
+    --ura-role-rose-fg: CanvasText;
+    --ura-role-rose-dot: Highlight;
+    --ura-role-slate-bg: Canvas;
+    --ura-role-slate-fg: CanvasText;
+    --ura-role-slate-dot: Highlight;
     --ura-section-1: CanvasText;
     --ura-section-2: CanvasText;
     --ura-section-3: CanvasText;
