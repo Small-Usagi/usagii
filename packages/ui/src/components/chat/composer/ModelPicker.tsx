@@ -7,6 +7,7 @@ import {
   For,
   onCleanup,
   Show,
+  untrack,
 } from 'solid-js';
 import { InlineAlert } from '../../../primitives/controls';
 import { Check, Filter, Plus, Search, X } from '../../../primitives/icon';
@@ -47,16 +48,33 @@ export interface ModelPickerDataProps {
   ) => void;
 }
 
+/** Long enough for the opening row cascade to finish. */
+const SETTLE_MS = 900;
+
 /** How long the levels panel waits before closing, so the pointer can cross from arrow to panel. */
 const LEVELS_GRACE_MS = 220;
 /** Gap between the picker's edge and the levels panel. */
 const LEVELS_GAP_PX = 6;
 
+/** Gap below the arrow when the panel drops under it for lack of room on the right. */
+const LEVELS_DROP_GAP_PX = 4;
+/** Room the levels panel needs to the picker's right, besides its own width, before it drops below. */
+const LEVELS_EDGE_PX = 8;
+
 interface OpenLevels {
   model: PickerModel;
   arrow: HTMLButtonElement;
   how: LevelsTrigger;
+  /** `right`: beside the picker. `down`: under the arrow, when the right side is too narrow. */
+  side: 'right' | 'down';
   offset: number;
+}
+
+/** The levels panel's width from its token, so the side can be chosen before it renders. */
+function levelsWidth(element: Element): number {
+  const raw = getComputedStyle(element).getPropertyValue('--ura-cmp-levels-w');
+  const width = Number.parseFloat(raw);
+  return Number.isFinite(width) && width > 0 ? width + 8 : 176;
 }
 
 export interface ModelPickerProps extends ModelPickerDataProps {
@@ -113,10 +131,16 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     if (current && current.arrow === arrow && how === 'hover') return;
     const row = arrow.parentElement ?? arrow;
     const surface = arrow.closest('.ura-cmp-picker') ?? row;
+    const surfaceRight = surface.getBoundingClientRect().right;
+    // Beside the picker when there is room; otherwise drop under the arrow, where the pointer can
+    // reach it without crossing the other rows.
+    const roomRight = window.innerWidth - surfaceRight - LEVELS_GAP_PX - LEVELS_EDGE_PX;
+    const side = roomRight >= levelsWidth(arrow) ? 'right' : 'down';
     const offset =
-      Math.max(0, surface.getBoundingClientRect().right - row.getBoundingClientRect().right) +
-      LEVELS_GAP_PX;
-    const next = { model, arrow, how, offset };
+      side === 'right'
+        ? Math.max(0, surfaceRight - row.getBoundingClientRect().right) + LEVELS_GAP_PX
+        : LEVELS_DROP_GAP_PX;
+    const next = { model, arrow, how, side, offset } as const;
     setShownLevels(next);
     setLevels(next);
     if (how === 'keyboard') queueMicrotask(() => focusLevel());
@@ -287,6 +311,23 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   const noAvailableHarnesses = () =>
     props.harnesses.length === 0 ||
     props.harnesses.every((harness) => Boolean(harness.unavailable));
+  /**
+   * Which models sit in Favorites. It is read when the picker opens or the model list itself changes,
+   * not when a star is toggled, so starring a model doesn't push the list down while it is open.
+   */
+  const listShape = createMemo(
+    () => `${props.activeHarnessId}\n${props.models.map(favoriteKey).join('\n')}`,
+  );
+  const favoriteKeys = createMemo(() => {
+    listShape();
+    return untrack(() => new Set(props.models.filter((item) => item.favorite).map(favoriteKey)));
+  });
+
+  /** Rows animate in once, when the picker opens; later changes to the list don't replay it. */
+  const [settled, setSettled] = createSignal(false);
+  const settleTimer = setTimeout(() => setSettled(true), SETTLE_MS);
+  onCleanup(() => clearTimeout(settleTimer));
+
   const groups = createMemo(() => {
     const needle = query().trim().toLocaleLowerCase();
     const map = new Map<string | symbol, PickerModel[]>();
@@ -300,7 +341,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
         continue;
       const key = providerKey(item);
       if (providerFilter() !== undefined && key !== providerFilter()) continue;
-      if (item.favorite) favorites.push(item);
+      if (favoriteKeys().has(favoriteKey(item))) favorites.push(item);
       const group = map.get(key);
       if (group) group.push(item);
       else map.set(key, [item]);
@@ -521,6 +562,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
           id={panelId}
           {...panelAria()}
           class="ura-cmp-list"
+          data-settled={settled() ? 'true' : undefined}
           onScroll={() => {
             syncPin();
             if (levels()) closeLevels();
@@ -612,8 +654,13 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       <ComposerPopover
         open={Boolean(levels())}
         onClose={() => closeLevels()}
-        anchor={() => levels()?.arrow.parentElement ?? undefined}
-        placement="right"
+        anchor={() => {
+          const open = levels();
+          if (!open) return undefined;
+          return open.side === 'right' ? (open.arrow.parentElement ?? open.arrow) : open.arrow;
+        }}
+        placement={shownLevels()?.side === 'down' ? 'down' : 'right'}
+        align="end"
         offsetPx={shownLevels()?.offset}
         subpanel
         role="menu"
@@ -627,7 +674,10 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
         }}
       >
         <div ref={levelsMenu} class="ura-cmp-levels-list">
-          <div class="ura-cmp-levels-title">{t('chat.composer.effort.label')}</div>
+          <div class="ura-cmp-levels-title">
+            <span class="ura-cmp-levels-kicker">{t('chat.composer.effort.label')}</span>
+            <span class="ura-cmp-levels-model">{shownLevels()?.model.displayName}</span>
+          </div>
           <For each={shownLevels()?.model.efforts ?? []}>
             {(effort) => {
               const meta = effortMeta(effort);
@@ -663,6 +713,10 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
 
 function providerKey(model: PickerModel): string {
   return JSON.stringify([model.providerId ?? null, model.provider]);
+}
+
+function favoriteKey(model: PickerModel): string {
+  return JSON.stringify([model.providerId ?? null, model.provider, model.modelId]);
 }
 
 function ProviderOption(props: {

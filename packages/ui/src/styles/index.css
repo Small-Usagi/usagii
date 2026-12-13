@@ -3414,6 +3414,13 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   gap: var(--ura-space-2);
 }
 
+/* Once the picker has opened, rows that are added or rebuilt (a star toggled, a filter typed) appear
+   in place instead of replaying the opening cascade. */
+.ura-cmp-picker .ura-cmp-list[data-settled="true"] .ura-cmp-model-row,
+.ura-cmp-picker .ura-cmp-list[data-settled="true"] .ura-cmp-model-row [role="option"] {
+  animation: none;
+}
+
 .ura-cmp-model-row {
   position: relative;
   display: flex;
@@ -3553,10 +3560,29 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 }
 
 .ura-cmp-levels-title {
-  padding: var(--ura-space-1) var(--ura-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-bottom: var(--ura-cmp-picker-pad);
+  padding: var(--ura-space-1) var(--ura-space-2) var(--ura-space-2);
+  border-bottom: var(--ura-cmp-hairline) solid var(--ura-cmp-divider);
+}
+
+.ura-cmp-levels-kicker {
   color: var(--ura-fg-muted);
-  font-size: var(--ura-cmp-type-group);
-  font-weight: 500;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ura-cmp-levels-model {
+  overflow: hidden;
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-cmp-type-model);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ura-cmp-level {
