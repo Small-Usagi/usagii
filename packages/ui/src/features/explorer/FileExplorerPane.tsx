@@ -243,7 +243,24 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
       else next.add(rel);
       return next;
     });
-    if (!open && needsLoad(rel)) void loadDir(rel);
+    // Reopening a folder lists it again, so files made outside the pane since show up. The old
+    // entries stay on screen while the new listing loads.
+    if (!open && !inFlight.has(rel)) void loadDir(rel);
+  };
+
+  /** Raises a folder's shown-entry limit so its child `rel` is within it. */
+  const revealInParent = (rel: string): void => {
+    const idx = rel.lastIndexOf('/');
+    const parentDir = idx > 0 ? rel.slice(0, idx) : '';
+    const at = untrack(dirs)
+      .get(parentDir)
+      ?.entries.findIndex((entry) => entry.relPath.replaceAll('\\', '/') === rel);
+    if (at === undefined || at < 0) return;
+    const needed = Math.ceil((at + 1) / INITIAL_TREE_BATCH) * INITIAL_TREE_BATCH;
+    setLimits((prev) => {
+      const current = prev.get(parentDir) ?? INITIAL_TREE_BATCH;
+      return needed > current ? new Map(prev).set(parentDir, needed) : prev;
+    });
   };
 
   const openFile = (relPath: string): void => {
@@ -404,6 +421,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
                     for (const dir of chain) next.add(dir);
                     return next;
                   });
+                  for (const dir of chain) revealInParent(dir);
                   for (const dir of chain) if (needsLoad(dir)) void loadDir(dir);
                   return;
                 }

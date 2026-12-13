@@ -5,7 +5,7 @@ import { FileExplorerPane } from '../../../features/explorer/FileExplorerPane';
 import { createSyncedSignal } from '../../../lib/sync-signal';
 import type { ExplorerPreviewFile, WorkspaceSession } from '../../../lib/workspace-session';
 import { SegmentedControl, Switch } from '../../../primitives';
-import type { ComponentDocEntry } from '../types';
+import { type ComponentDocEntry, type KitFrameHeight, kitFrameHeightClass } from '../types';
 
 /** A made-up worktree for the kit: folders map to their entries, files to their text. */
 const KIT_ROOT = 'C:/Users/you/projects/usagii';
@@ -191,9 +191,9 @@ const LAYOUTS: readonly { value: ExplorerLayout; label: string }[] = [
 ];
 
 /** A bordered box of fixed height, since the pane fills its parent the way it does in a dock. */
-const frame = (body: JSX.Element, height = 'h-[520px]'): JSX.Element => (
+const frame = (body: JSX.Element, height: KitFrameHeight = 520, fitWidth = false): JSX.Element => (
   <div
-    class={`${height} flex rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden`}
+    class={`${kitFrameHeightClass(height)}${fitWidth ? ' w-fit' : ''} flex rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden`}
   >
     {body}
   </div>
@@ -299,7 +299,8 @@ export const explorerDocs: readonly ComponentDocEntry[] = [
             <div class="w-sidebar flex flex-col bg-bg-surface">
               <FileExplorerPane session={session} mode="sidebar" />
             </div>,
-            'h-[360px] w-fit',
+            360,
+            true,
           );
         },
       },
@@ -311,7 +312,7 @@ export const explorerDocs: readonly ComponentDocEntry[] = [
             hasProject: () => true,
             startFile: 'docs/logo.png',
           });
-          return frame(<FileExplorerPane session={session} mode="preview" />, 'h-[200px]');
+          return frame(<FileExplorerPane session={session} mode="preview" />, 200);
         },
       },
       {
@@ -322,7 +323,7 @@ export const explorerDocs: readonly ComponentDocEntry[] = [
               session={createKitExplorerSession({ hasProject: () => false })}
               mode="combined"
             />,
-            'h-[240px]',
+            240,
           ),
       },
     ],

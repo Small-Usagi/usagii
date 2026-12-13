@@ -11,6 +11,7 @@ import {
 import type { HydratedPlanEntry } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
 import { isIMECompositionEvent } from '../../../lib/ime';
+import { SmartScrollArea } from '../../../primitives/controls/SmartScrollArea';
 import { Check, ChevronRight, ListChecks } from '../../../primitives/icon';
 import { Collapse, OrbitalIconSpinner } from '../../../primitives/motion';
 import { Button, Textarea } from '../../primitives';
@@ -139,41 +140,43 @@ export function ComposerPlanDock(props: ComposerPlanDockProps): JSX.Element {
 
       <Collapse id={id} open={open()}>
         <div class="ura-cmp-plan-body">
-          <ol class="ura-cmp-plan-list">
-            <For each={props.entries}>
-              {(entry) => (
-                <li
-                  class="ura-cmp-plan-row"
-                  data-status={entry.status}
-                  aria-current={entry.status === 'in_progress' ? 'step' : undefined}
-                >
-                  <Show
-                    when={entry.status === 'completed'}
-                    fallback={
-                      <Show
-                        when={entry.status === 'in_progress'}
-                        fallback={<span class="ura-ctx-circle" aria-hidden="true" />}
-                      >
-                        <span class="ura-ctx-spinner" aria-hidden="true" />
-                      </Show>
-                    }
+          <SmartScrollArea viewportClass="ura-cmp-plan-scroll" watch={() => props.entries.length}>
+            <ol class="ura-cmp-plan-list">
+              <For each={props.entries}>
+                {(entry) => (
+                  <li
+                    class="ura-cmp-plan-row"
+                    data-status={entry.status}
+                    aria-current={entry.status === 'in_progress' ? 'step' : undefined}
                   >
-                    <span class="ura-ctx-task-check-wrap" aria-hidden="true">
-                      <Check class="ura-ctx-task-check stroke-icon shrink-0" aria-hidden="true" />
+                    <Show
+                      when={entry.status === 'completed'}
+                      fallback={
+                        <Show
+                          when={entry.status === 'in_progress'}
+                          fallback={<span class="ura-ctx-circle" aria-hidden="true" />}
+                        >
+                          <span class="ura-ctx-spinner" aria-hidden="true" />
+                        </Show>
+                      }
+                    >
+                      <span class="ura-ctx-task-check-wrap" aria-hidden="true">
+                        <Check class="ura-ctx-task-check stroke-icon shrink-0" aria-hidden="true" />
+                      </span>
+                    </Show>
+                    <span
+                      class={cn('ura-ctx-task-text', {
+                        'is-done': entry.status === 'completed',
+                        'is-active': entry.status === 'in_progress',
+                      })}
+                    >
+                      {entry.content}
                     </span>
-                  </Show>
-                  <span
-                    class={cn('ura-ctx-task-text', {
-                      'is-done': entry.status === 'completed',
-                      'is-active': entry.status === 'in_progress',
-                    })}
-                  >
-                    {entry.content}
-                  </span>
-                </li>
-              )}
-            </For>
-          </ol>
+                  </li>
+                )}
+              </For>
+            </ol>
+          </SmartScrollArea>
 
           <Show when={awaiting()}>
             <Show

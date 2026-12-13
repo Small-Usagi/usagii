@@ -2571,16 +2571,18 @@ body,
   padding: 0 var(--ura-cmp-plan-pad) var(--ura-space-2);
 }
 
+/* The plan list scrolls inside a <SmartScrollArea />; its viewport carries the height cap. */
+.ura-cmp-plan-scroll {
+  max-block-size: min(40vh, 240px);
+}
+
 .ura-cmp-plan-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-block-size: min(40vh, 240px);
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
-  scrollbar-width: thin;
 }
 
 .ura-cmp-plan-row {
@@ -4822,6 +4824,14 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *))
     :where(:not(svg, svg *, img)) {
     color: transparent;
+  }
+
+  /* High contrast gives the command pill an opaque fill that hides the shimmer under it, so the
+     running command keeps its own text colour there. */
+  [data-mode="hc"]
+    .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *))
+    :is(.ura-tool-cmd-pill, .ura-tool-cmd-pill *):where(:not(svg, svg *, img)) {
+    color: var(--ura-fg-primary);
   }
 }
 
@@ -16233,6 +16243,29 @@ span.ura-thinking-detail {
 }
 
 /* Component kit's usage lab: the meter drawn large so its arcs can be read. */
+/* Kit example frames: fixed heights for panes that fill their parent (see `KitFrameHeight`). */
+.ura-kit-frame-h-200 {
+  height: 200px;
+}
+.ura-kit-frame-h-240 {
+  height: 240px;
+}
+.ura-kit-frame-h-320 {
+  height: 320px;
+}
+.ura-kit-frame-h-360 {
+  height: 360px;
+}
+.ura-kit-frame-h-420 {
+  height: 420px;
+}
+.ura-kit-frame-h-520 {
+  height: 520px;
+}
+.ura-kit-frame-h-560 {
+  height: 560px;
+}
+
 .ura-kit-usage-meters {
   min-width: 240px;
 }

@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
+import { isIMECompositionEvent } from '../../../lib/ime';
 import { ChevronRight, Ellipsis, Folders, Pencil, Trash2 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
 import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from '../../../primitives/overlay';
@@ -105,6 +106,8 @@ export function SidebarGroupBlock(props: SidebarGroupBlockProps): JSX.Element {
               onBlur={() => props.onCommitRename()}
               onKeyDown={(ev) => {
                 ev.stopPropagation();
+                // Enter or Escape that confirms or cancels an IME candidate is not a rename action.
+                if (isIMECompositionEvent(ev)) return;
                 if (ev.key === 'Enter') {
                   ev.preventDefault();
                   props.onCommitRename();

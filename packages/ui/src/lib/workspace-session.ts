@@ -393,15 +393,28 @@ export function createWorkspaceSession(
     }
   };
 
+  // Folder listings that failed, by worktree and folder. When the last of them recovers, the
+  // error it showed is cleared, unless another operation has set a different error since.
+  const failedListings = new Map<string, string | null>();
   const listExplorerDir = async (relPath: string): Promise<readonly ExplorerEntry[] | null> => {
     const rootPath = activeWorktreePath();
     if (!rootPath) return null;
+    const key = `${rootPath}\0${relPath}`;
     try {
       const res = await ipc.listExplorer(rootPath, relPath);
       if (disposed || activeWorktreePath() !== rootPath) return null;
+      if (failedListings.has(key)) {
+        const shown = failedListings.get(key);
+        failedListings.delete(key);
+        const stillFailing = [...failedListings.values()].includes(shown ?? null);
+        if (!stillFailing && errorCode() === shown) setErrorCode(null);
+      }
       return res.entries;
     } catch (err) {
+      // A listing for a worktree that is no longer shown has nothing to report.
+      if (disposed || activeWorktreePath() !== rootPath) return null;
       captureError(err);
+      failedListings.set(key, errorCode());
       return null;
     }
   };

@@ -15,7 +15,7 @@ import { createOrderedDraft } from '../../../lib/ordered-draft';
 import { createSyncedSignal } from '../../../lib/sync-signal';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
 import { Button, SegmentedControl, Switch, toast } from '../../../primitives';
-import type { ComponentDocEntry } from '../types';
+import { type ComponentDocEntry, type KitFrameHeight, kitFrameHeightClass } from '../types';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -381,9 +381,9 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
 }
 
 /** A bordered box of the app's sidebar height, since the pane fills its parent. */
-const frame = (body: JSX.Element, height = 'h-[560px]'): JSX.Element => (
+const frame = (body: JSX.Element, height: KitFrameHeight = 560): JSX.Element => (
   <div
-    class={`${height} w-fit flex rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden`}
+    class={`${kitFrameHeightClass(height)} w-fit flex rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden`}
   >
     {body}
   </div>
@@ -555,7 +555,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
           const kit = createKitSessions({ empty: () => false });
           return frame(
             <ThreadSidebar session={kit.session} envKind="local" onToggleEnv={() => undefined} />,
-            'h-[420px]',
+            420,
           );
         },
       },
@@ -570,7 +570,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
               envKind="local"
               onToggleEnv={() => undefined}
             />,
-            'h-[320px]',
+            320,
           );
         },
       },

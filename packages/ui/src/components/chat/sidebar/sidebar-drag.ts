@@ -155,13 +155,22 @@ export function createSidebarDrag(options: SidebarDragOptions): SidebarDrag {
   const [paneEl, setPaneEl] = createSignal<HTMLElement | null>(null);
   const [dragging, setDragging] = createSignal<SidebarDragItem | null>(null);
 
+  // Set in start() and cleared by finish(); lets a later effect run reset `dragging` after a
+  // teardown ended a drag, since teardown itself must not write the signal.
+  let dragShown = false;
+
   createEffect(paneEl, (pane) => {
+    if (dragShown) {
+      dragShown = false;
+      setDragging(null);
+    }
     if (!pane) return;
     let pending: {
       readonly source: HTMLElement;
       readonly item: SidebarDragItem;
       readonly label: string;
       readonly pointerType: string;
+      readonly pointerId: number;
       readonly startX: number;
       readonly startY: number;
     } | null = null;
@@ -232,12 +241,46 @@ export function createSidebarDrag(options: SidebarDragOptions): SidebarDrag {
       placeGhost();
       pending.source.setAttribute('data-drag-source', 'true');
       pane.setAttribute('data-dragging', pending.item.kind);
+      dragShown = true;
       setDragging(pending.item);
       retarget();
       if (typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(autoScroll);
     };
 
-    const finish = (drop: boolean): void => {
+    // Swallows the click that the given pointer's release produces, so it does not open the
+    // session or toggle the group under it. Nothing else is swallowed.
+    const swallowReleaseClick = (pointerId: number | null): void => {
+      const swallow = (ev: MouseEvent): void => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      const arm = (): void => {
+        document.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => document.removeEventListener('click', swallow, true), 0);
+      };
+      if (pointerId === null) {
+        arm();
+        return;
+      }
+      const onRelease = (ev: PointerEvent): void => {
+        if (ev.pointerId !== pointerId) return;
+        window.removeEventListener('pointerup', onRelease, true);
+        window.removeEventListener('pointercancel', onRelease, true);
+        if (ev.type === 'pointerup') arm();
+      };
+      window.addEventListener('pointerup', onRelease, true);
+      window.addEventListener('pointercancel', onRelease, true);
+    };
+
+    /**
+     * Ends the drag. `teardown` is set when the effect is disposed: the signal is then left for
+     * the next effect run (or the owner's disposal) to clear. `heldPointer` is the pointer that is
+     * still down after an Escape cancel; its later release click is swallowed.
+     */
+    const finish = (
+      drop: boolean,
+      how: { readonly teardown?: boolean; readonly heldPointer?: number } = {},
+    ): void => {
       clearTimeout(holdTimer);
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
@@ -257,20 +300,18 @@ export function createSidebarDrag(options: SidebarDragOptions): SidebarDrag {
       pending = null;
       active = false;
       resolution = null;
-      setDragging(null);
-      if (!wasActive) return;
+      if (!how.teardown && dragShown) {
+        dragShown = false;
+        setDragging(null);
+      }
+      if (!wasActive || how.teardown) return;
       // The click that follows the pointerup would open the session or toggle the group.
-      const swallow = (ev: MouseEvent): void => {
-        ev.preventDefault();
-        ev.stopPropagation();
-      };
-      document.addEventListener('click', swallow, { capture: true, once: true });
-      setTimeout(() => document.removeEventListener('click', swallow, true), 0);
+      swallowReleaseClick(how.heldPointer ?? null);
       if (drop && item && target) options.onDrop(item, target);
     };
 
     function onMove(ev: PointerEvent): void {
-      if (!pending) return;
+      if (!pending || ev.pointerId !== pending.pointerId) return;
       lastX = ev.clientX;
       lastY = ev.clientY;
       if (!active) {
@@ -287,11 +328,19 @@ export function createSidebarDrag(options: SidebarDragOptions): SidebarDrag {
       retarget();
     }
 
-    function onUp(): void {
+    function onUp(ev: PointerEvent): void {
+      if (!pending || ev.pointerId !== pending.pointerId) return;
+      if (active) {
+        // The list may have scrolled under a still pointer: hit-test where it was released.
+        lastX = ev.clientX;
+        lastY = ev.clientY;
+        retarget();
+      }
       finish(true);
     }
 
-    function onCancel(): void {
+    function onCancel(ev: PointerEvent): void {
+      if (!pending || ev.pointerId !== pending.pointerId) return;
       finish(false);
     }
 
@@ -299,7 +348,7 @@ export function createSidebarDrag(options: SidebarDragOptions): SidebarDrag {
       if (ev.key !== 'Escape' || !active) return;
       ev.preventDefault();
       ev.stopPropagation();
-      finish(false);
+      finish(false, { heldPointer: pending?.pointerId });
     }
 
     const onDown = (ev: PointerEvent): void => {
@@ -316,6 +365,7 @@ export function createSidebarDrag(options: SidebarDragOptions): SidebarDrag {
         item: { kind, id },
         label: source.getAttribute('data-sb-label') ?? '',
         pointerType: ev.pointerType,
+        pointerId: ev.pointerId,
         startX: ev.clientX,
         startY: ev.clientY,
       };
@@ -334,7 +384,7 @@ export function createSidebarDrag(options: SidebarDragOptions): SidebarDrag {
     pane.addEventListener('pointerdown', onDown);
     return () => {
       pane.removeEventListener('pointerdown', onDown);
-      finish(false);
+      finish(false, { teardown: true });
     };
   });
 
