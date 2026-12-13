@@ -265,6 +265,11 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       list.removeAttribute('data-pinned');
       return;
     }
+    // The fade stops short of the scrollbar's gutter, so the scrollbar stays whole while scrolled.
+    list.style.setProperty(
+      '--ura-cmp-gutter-w',
+      `${Math.max(0, list.offsetWidth - list.clientWidth)}px`,
+    );
     const box = list.getBoundingClientRect();
     const padTop = parseFloat(getComputedStyle(list).paddingTop) || 0;
     // Each name's position from the top edge where the pinned name sits.

@@ -2971,9 +2971,35 @@ body,
   overflow: hidden;
 }
 
-/* The model picker hugs its content with a much smaller inset than the other composer popovers. */
+/* The model picker hugs its content with a much smaller inset than the other composer popovers.
+   Its frosted glass sits on a backing layer instead of the picker itself: an element with a
+   backdrop filter, or with opacity in will-change, is a backdrop root, and the provider menu inside
+   it could then only frost the picker's own rows, not the page behind, like the other popovers. */
 .ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   padding: var(--ura-cmp-picker-pad);
+  isolation: isolate;
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  will-change: transform;
+}
+
+.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* The picker clips its overflow to its own rounded corners, so this layer follows them. */
+  pointer-events: none;
+  background-color: color-mix(
+    in srgb,
+    var(--ura-glass-floating-bg) var(--ura-glass-floating-opacity),
+    transparent
+  );
+  -webkit-backdrop-filter: blur(var(--ura-glass-floating-blur))
+    saturate(var(--ura-glass-floating-saturation));
+  backdrop-filter: blur(var(--ura-glass-floating-blur))
+    saturate(var(--ura-glass-floating-saturation));
 }
 
 .ura-cmp-header {
@@ -3295,7 +3321,8 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   align-items: center;
   gap: var(--ura-space-2);
   width: 100%;
-  min-height: var(--ura-cmp-tab-height);
+  /* The height the app's other list rows use. */
+  min-height: 32px;
   padding: var(--ura-space-1) var(--ura-space-2);
   border: 0;
   border-radius: var(--ura-cmp-provider-row-radius);
@@ -3397,8 +3424,25 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
     transparent calc(var(--ura-space-1) + var(--ura-cmp-pin-h, 24px) * 0.7),
     #000 calc(var(--ura-space-1) + var(--ura-cmp-pin-end, 40px))
   );
-  mask-image: var(--ura-cmp-pin-fade);
-  -webkit-mask-image: var(--ura-cmp-pin-fade);
+  /* Two layers: the fade over the rows, and a solid strip over the scrollbar's gutter, so the
+     scrollbar is never faded with the rows. */
+  --ura-cmp-gutter: var(--ura-cmp-gutter-w, 0px);
+  mask-image: linear-gradient(#000, #000), var(--ura-cmp-pin-fade);
+  -webkit-mask-image: linear-gradient(#000, #000), var(--ura-cmp-pin-fade);
+  mask-size:
+    var(--ura-cmp-gutter) 100%,
+    calc(100% - var(--ura-cmp-gutter)) 100%;
+  -webkit-mask-size:
+    var(--ura-cmp-gutter) 100%,
+    calc(100% - var(--ura-cmp-gutter)) 100%;
+  mask-position:
+    right top,
+    left top;
+  -webkit-mask-position:
+    right top,
+    left top;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
 }
 
 .ura-cmp-list {
