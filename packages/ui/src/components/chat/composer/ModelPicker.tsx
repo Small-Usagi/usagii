@@ -55,46 +55,68 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   let list!: HTMLDivElement;
 
   let pin!: HTMLDivElement;
-  let pinned: HTMLElement | undefined;
+  const copies = new Map<HTMLElement, HTMLElement>();
+
+  /** A visual copy of a provider name; a click on it goes to the real one. */
+  function copyOf(head: HTMLElement) {
+    let copy = copies.get(head);
+    if (!copy) {
+      copy = head.cloneNode(true) as HTMLElement;
+      copy.removeAttribute('id');
+      copy.removeAttribute('aria-controls');
+      copy.tabIndex = -1;
+      copy.addEventListener('click', () => head.click());
+      copies.set(head, copy);
+    }
+    return copy;
+  }
 
   /**
-   * Show the name of the provider scrolled past at the top of the list. It floats over a fade in
-   * the list itself, so the picker's own glass shows through instead of a painted band, and the
-   * next provider's name pushes it up as it arrives.
+   * Keep the provider name you have scrolled past at the top of the list. Rows fade out under it
+   * through a mask, so the picker's own glass shows instead of a painted band. A name scrolling
+   * into that fade is drawn above the mask, so it stays solid while it pushes the pinned one out.
    */
   function syncPin() {
     const heads = [...list.querySelectorAll<HTMLElement>('.ura-cmp-group-head')];
-    const box = list.getBoundingClientRect();
-    const padTop = parseFloat(getComputedStyle(list).paddingTop) || 0;
-    const top = (head: HTMLElement) => head.getBoundingClientRect().top - box.top + list.scrollTop;
-    let index = -1;
-    if (list.scrollTop > 0) {
-      for (let i = 0; i < heads.length; i += 1) {
-        if (top(heads[i] as HTMLElement) < list.scrollTop + padTop - 1) index = i;
-      }
-    }
-    const head = heads[index];
-    if (!head) {
-      pinned = undefined;
+    for (const head of heads) head.removeAttribute('data-pin-hidden');
+    for (const head of copies.keys()) if (!heads.includes(head)) copies.delete(head);
+    if (list.scrollTop <= 0 || heads.length === 0) {
       pin.replaceChildren();
       list.removeAttribute('data-pinned');
       return;
     }
-    if (head !== pinned) {
-      pinned = head;
-      const copy = head.cloneNode(true) as HTMLElement;
-      copy.removeAttribute('id');
-      copy.removeAttribute('aria-controls');
-      copy.tabIndex = -1;
-      pin.replaceChildren(copy);
-    }
-    const height = head.offsetHeight;
+    const box = list.getBoundingClientRect();
+    const padTop = parseFloat(getComputedStyle(list).paddingTop) || 0;
+    // Each name's position from the top edge where the pinned name sits.
+    const at = (head: HTMLElement) => head.getBoundingClientRect().top - box.top - padTop;
+    let index = -1;
+    heads.forEach((head, i) => {
+      if (at(head) < -1) index = i;
+    });
+    const height = (heads[0] as HTMLElement).offsetHeight;
+    const fadeEnd = height * 1.6;
+    const shown: HTMLElement[] = [];
     const next = heads[index + 1];
-    const push = next ? Math.min(0, top(next) - list.scrollTop - padTop - height) : 0;
-    pin.style.transform = push ? `translateY(${push}px)` : '';
-    // Fade out as it is pushed, so it never slides up into the filter box.
-    pin.style.opacity = push ? String(Math.max(0, 1 + push / Math.max(height, 1))) : '';
+    const nextAt = next ? at(next) : Number.POSITIVE_INFINITY;
+    const current = heads[index];
+    if (current) {
+      const copy = copyOf(current);
+      const push = Math.min(0, nextAt - height);
+      copy.style.transform = push ? `translateY(${push}px)` : '';
+      // Fade out as it is pushed, so it never slides up into the filter box.
+      copy.style.opacity = push ? String(Math.max(0, 1 + push / Math.max(height, 1))) : '';
+      shown.push(copy);
+    }
+    if (next && nextAt < fadeEnd) {
+      const copy = copyOf(next);
+      copy.style.transform = `translateY(${nextAt}px)`;
+      copy.style.opacity = '';
+      next.setAttribute('data-pin-hidden', 'true');
+      shown.push(copy);
+    }
+    pin.replaceChildren(...shown);
     list.style.setProperty('--ura-cmp-pin-h', `${height}px`);
+    list.style.setProperty('--ura-cmp-pin-end', `${fadeEnd}px`);
     list.setAttribute('data-pinned', 'true');
   }
   const activeIndex = () =>
@@ -171,7 +193,11 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
 
   createEffect(
     () => [groups(), collapsed()],
-    () => queueMicrotask(syncPin),
+    () => {
+      // A collapsed group's chevron turns, so drop old copies before drawing again.
+      copies.clear();
+      queueMicrotask(syncPin);
+    },
   );
 
   return (
@@ -225,8 +251,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
         </div>
       </div>
       <div class="ura-cmp-list-wrap">
-        {/* Visual copy only: a click goes to the real provider name, which screen readers reach. */}
-        <div ref={pin} class="ura-cmp-pin" aria-hidden="true" onClick={() => pinned?.click()} />
+        {/* Visual copies only: a click goes to the real provider name, which screen readers reach. */}
+        <div ref={pin} class="ura-cmp-pin" aria-hidden="true" />
         <div ref={list} id={panelId} {...panelAria()} class="ura-cmp-list" onScroll={syncPin}>
           <Show
             when={groups().size > 0 && !activeUnavailable()}

@@ -3208,13 +3208,24 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   display: none;
 }
 
+.ura-cmp-pin > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* A name inside the fade is drawn by its copy above the mask instead. */
+.ura-cmp-group-head[data-pin-hidden="true"] {
+  visibility: hidden;
+}
+
 /* Rows fade out as they reach the top, leaving clear glass behind the pinned name. */
 .ura-cmp-list[data-pinned="true"] {
   --ura-cmp-pin-fade: linear-gradient(
     to bottom,
     transparent 0,
-    transparent calc(var(--ura-cmp-pin-h, 24px) * 0.7),
-    #000 calc(var(--ura-cmp-pin-h, 24px) + var(--ura-space-4))
+    transparent calc(var(--ura-space-1) + var(--ura-cmp-pin-h, 24px) * 0.7),
+    #000 calc(var(--ura-space-1) + var(--ura-cmp-pin-end, 40px))
   );
   mask-image: var(--ura-cmp-pin-fade);
   -webkit-mask-image: var(--ura-cmp-pin-fade);
