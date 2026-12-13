@@ -178,6 +178,9 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
 
   function leaveLevels() {
     keepLevels();
+    // A panel opened by click or keyboard stays while the pointer wanders; only a hover-opened
+    // one closes after the grace period.
+    if (levels() && levels()?.how !== 'hover') return;
     levelsTimer = setTimeout(() => closeLevels(), LEVELS_GRACE_MS);
   }
 
@@ -470,6 +473,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     () => {
       setProviderFilter(undefined);
       setProvidersOpen(false);
+      // A levels panel belongs to a model of the harness it was opened in.
+      closeLevels();
     },
   );
 

@@ -168,6 +168,8 @@ function accumulatePath(acc: Accumulator, d: string): void {
 
     if (upper === 'Z') {
       addSegment(acc, cx, cy, sx, sy);
+      // A closed subpath ends here, even when the next one starts at the same point.
+      if (acc.area) finishSubpath(acc.area);
       cx = sx;
       cy = sy;
       continue;
@@ -176,6 +178,8 @@ function accumulatePath(acc: Accumulator, d: string): void {
     if (!hasNum()) break;
 
     if (upper === 'M') {
+      // A move starts a new subpath, even when it lands where the last one ended.
+      if (acc.area?.open) finishSubpath(acc.area);
       const nx = nextNum() + (rel ? cx : 0);
       const ny = nextNum() + (rel ? cy : 0);
       cx = nx;

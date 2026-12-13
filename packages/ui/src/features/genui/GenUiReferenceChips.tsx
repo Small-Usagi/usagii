@@ -45,15 +45,21 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
       closeTimer = undefined;
     }
   };
-  const scheduleClose = (): void => {
+  /** Closes after the hover grace period, or goes back to `restore` (the focused chip) if given. */
+  const scheduleClose = (restore?: HoverTarget): void => {
     cancelClose();
     closeTimer = setTimeout(() => {
-      setTarget(null);
+      setTarget(restore ?? null);
       closeTimer = undefined;
     }, CLOSE_DELAY_MS);
   };
+  // The chip that has keyboard focus, so its description comes back when hovering another chip
+  // ends. Escape or a click outside dismisses it until focus moves again.
+  let focused: HoverTarget | undefined;
+  let dismissed = false;
   const closeNow = (): void => {
     cancelClose();
+    dismissed = true;
     setTarget(null);
   };
   const open = (id: string, anchor: HTMLElement): void => {
@@ -61,10 +67,13 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
     setTarget({ id, anchor });
   };
   onCleanup(cancelClose);
-  // The chip that has keyboard focus keeps its description up when the pointer moves away.
-  let focusedId: string | undefined;
   const leave = (): void => {
-    if (focusedId === undefined || focusedId !== target()?.id) scheduleClose();
+    const keep =
+      focused && !dismissed && props.references.some((ref) => ref.id === focused?.id)
+        ? focused
+        : undefined;
+    if (keep && keep.id === target()?.id) return;
+    scheduleClose(keep);
   };
 
   const active = createMemo(() => {
@@ -86,11 +95,12 @@ export function GenUiReferenceChips(props: GenUiReferenceChipsProps): JSX.Elemen
               if (chip) open(ref.id, chip);
             };
             const focus = (): void => {
-              focusedId = ref.id;
+              if (chip) focused = { id: ref.id, anchor: chip };
+              dismissed = false;
               show();
             };
             const blur = (): void => {
-              if (focusedId === ref.id) focusedId = undefined;
+              if (focused?.id === ref.id) focused = undefined;
               scheduleClose();
             };
             return (

@@ -171,6 +171,26 @@ export function moveProject(
   };
 }
 
+/**
+ * Turns a top-level index as the pane shows it into an index into `layout.order`, where the pane
+ * shows only the entries that `shown` accepts (saved projects that have not loaded yet are hidden).
+ * Hidden entries keep their place relative to the shown entry that follows them.
+ */
+export function savedTopLevelIndex(
+  layout: SidebarLayout,
+  visibleIndex: number,
+  shown: (entry: SidebarEntry) => boolean,
+): number {
+  let seen = 0;
+  for (let i = 0; i < layout.order.length; i += 1) {
+    const entry = layout.order[i];
+    if (!entry || !shown(entry)) continue;
+    if (seen === visibleIndex) return i;
+    seen += 1;
+  }
+  return layout.order.length;
+}
+
 /** Moves a group to another top-level position (index as seen before the move). */
 export function moveGroup(layout: SidebarLayout, groupId: string, index: number): SidebarLayout {
   const from = layout.order.findIndex((entry) => entry.kind === 'group' && entry.id === groupId);

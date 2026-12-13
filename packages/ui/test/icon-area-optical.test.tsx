@@ -24,4 +24,14 @@ describe('area-weighted optical centring', () => {
     const line = [['path', { d: 'M4 12H20' }]] as const;
     expect(computeAreaOpticalOffset(line)).toBeUndefined();
   });
+
+  test('two closed subpaths in one path weigh the same as two paths', () => {
+    const joined = [['path', { d: 'M12 12L22 12L12 16ZM12 12L12 2L8 12Z' }]] as const;
+    const split = [
+      ['path', { d: 'M12 12L22 12L12 16Z' }],
+      ['path', { d: 'M12 12L12 2L8 12Z' }],
+    ] as const;
+    expect(computeAreaOpticalOffset(split)).toEqual({ x: -0.75, y: 0.75 });
+    expect(computeAreaOpticalOffset(joined)).toEqual(computeAreaOpticalOffset(split));
+  });
 });

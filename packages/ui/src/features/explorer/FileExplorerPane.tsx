@@ -162,6 +162,12 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
   // can't overwrite the new tree. Folders being listed are tracked per worktree for the same reason.
   let generation = 0;
   let inFlight = new Set<string>();
+  // Folders picked from a search whose parent listing hasn't settled yet (see revealInParent).
+  const awaitingReveal = new Set<string>();
+  const parentOf = (rel: string): string => {
+    const idx = rel.lastIndexOf('/');
+    return idx > 0 ? rel.slice(0, idx) : '';
+  };
 
   /** A folder still to load: never asked for, or its last listing failed (so reopening retries). */
   const needsLoad = (relPath: string): boolean => {
@@ -193,6 +199,12 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
         failed: entries === null,
       }),
     );
+    // A folder waiting to be revealed in this one is placed against the listing that just landed.
+    // Signal writes land at the next flush, so the fresh entries are passed in directly.
+    if (entries) {
+      for (const rel of [...awaitingReveal])
+        if (parentOf(rel) === relPath) revealInParent(rel, entries);
+    }
   };
 
   createEffect(
@@ -200,6 +212,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     (root) => {
       generation += 1;
       inFlight = new Set<string>();
+      awaitingReveal.clear();
       setDirs(new Map());
       setExpanded(new Set<string>());
       setLimits(new Map());
@@ -243,7 +256,33 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
       else next.add(rel);
       return next;
     });
-    if (!open && needsLoad(rel)) void loadDir(rel);
+    // Reopening a folder lists it again, so files made outside the pane since show up. The old
+    // entries stay on screen while the new listing loads.
+    if (!open && !inFlight.has(rel)) void loadDir(rel);
+  };
+
+  /**
+   * Raises a folder's shown-entry limit so its child `rel` is within it. While the parent is still
+   * listing (or the child isn't in it yet), `rel` waits and is placed again when that listing lands,
+   * since a refresh can move it past the limit worked out from the old entries.
+   */
+  const revealInParent = (rel: string, settled?: readonly ExplorerEntry[]): void => {
+    const parentDir = parentOf(rel);
+    const at = (settled ?? untrack(dirs).get(parentDir)?.entries)?.findIndex(
+      (entry) => entry.relPath.replaceAll('\\', '/') === rel,
+    );
+    // A parent that is listing, or whose last listing failed and is about to be retried, may move
+    // the child, so the reveal waits for that listing to land.
+    const settledNow =
+      at !== undefined && at >= 0 && !needsLoad(parentDir) && !inFlight.has(parentDir);
+    if (settled || settledNow) awaitingReveal.delete(rel);
+    else awaitingReveal.add(rel);
+    if (at === undefined || at < 0) return;
+    const needed = Math.ceil((at + 1) / INITIAL_TREE_BATCH) * INITIAL_TREE_BATCH;
+    setLimits((prev) => {
+      const current = prev.get(parentDir) ?? INITIAL_TREE_BATCH;
+      return needed > current ? new Map(prev).set(parentDir, needed) : prev;
+    });
   };
 
   const openFile = (relPath: string): void => {
@@ -404,6 +443,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
                     for (const dir of chain) next.add(dir);
                     return next;
                   });
+                  for (const dir of chain) revealInParent(dir);
                   for (const dir of chain) if (needsLoad(dir)) void loadDir(dir);
                   return;
                 }

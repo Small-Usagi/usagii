@@ -88,6 +88,7 @@ import {
   removeGroup,
   renameGroup,
   type SidebarLayout,
+  savedTopLevelIndex,
   writeSidebarLayout,
 } from './sidebar/sidebar-layout';
 import { type ThreadMoveTarget, ThreadRow } from './sidebar/ThreadRow';
@@ -401,12 +402,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   const updateLayout = (change: (current: SidebarLayout) => SidebarLayout): void => {
     setLayout((prev) => {
-      const next = change(
-        normalizeSidebarLayout(
-          prev,
-          projectsList().map((project) => project.projectId),
-        ),
-      );
+      const ids = projectsList().map((project) => project.projectId);
+      // Before the project list has loaded it is empty; normalising against it then would drop
+      // every saved membership, so the saved layout is kept as it is until projects arrive.
+      const next = change(ids.length === 0 ? prev : normalizeSidebarLayout(prev, ids));
       writeSidebarLayout(localStore(), next);
       return next;
     });
@@ -531,20 +530,23 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   // The archived pane asks the session for archived sessions while it shows, and hands the list
   // back to the active sessions when it goes.
-  // A filter saved as archived (the app closed with the archive open) would leave the sessions
-  // pane empty, so outside the archive it is put back to active once.
+  // A saved archived filter (the app closed with the archive open) or the old pinned-only filter
+  // would leave the sessions pane short of rows, so outside the archive it is put back to active.
+  // The session can publish its saved filter after this pane mounts, so this watches the filter.
   let requestedFilter: ThreadFilter | null = null;
   const requestFilter = (next: ThreadFilter): void => {
     requestedFilter = next;
     void props.session.setFilter(next);
   };
-  createEffect(archiveMode, (archived) => {
-    if (!archived) {
-      if (untrack(props.session.filter) === 'archived' && requestedFilter !== 'active') {
-        requestFilter('active');
-      }
-      return undefined;
+  createEffect(props.session.filter, (filter) => {
+    if (filter === requestedFilter) requestedFilter = null;
+    if (untrack(archiveMode)) return;
+    if ((filter === 'archived' || filter === 'pinned') && requestedFilter !== 'active') {
+      requestFilter('active');
     }
+  });
+  createEffect(archiveMode, (archived) => {
+    if (!archived) return undefined;
     requestFilter('archived');
     return () => {
       requestFilter('active');
@@ -607,7 +609,19 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         moveProject(current, item.id, { groupId: target.groupId, index: target.index }),
       );
     } else if (target.groupId === null) {
-      updateLayout((current) => moveGroup(current, item.id, target.index));
+      // The pane hides saved projects that have not loaded, so map its index onto the saved order.
+      const loaded = new Set(projectsList().map((project) => project.projectId));
+      updateLayout((current) =>
+        moveGroup(
+          current,
+          item.id,
+          savedTopLevelIndex(
+            current,
+            target.index,
+            (entry) => entry.kind === 'group' || loaded.has(entry.id),
+          ),
+        ),
+      );
     }
   };
 

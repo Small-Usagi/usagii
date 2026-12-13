@@ -69,3 +69,9 @@ export const DOC_SECTIONS: readonly DocSectionMeta[] = [
   { id: 'genui', label: 'GenUI' },
   { id: 'audit', label: 'Guidelines & Audit' },
 ];
+
+/** The fixed heights a kit example frame may take, for panes that fill their parent. */
+export type KitFrameHeight = 200 | 240 | 320 | 360 | 420 | 520 | 560;
+
+/** The `.ura-kit-frame-h-*` class for one {@link KitFrameHeight}. */
+export const kitFrameHeightClass = (height: KitFrameHeight): string => `ura-kit-frame-h-${height}`;
