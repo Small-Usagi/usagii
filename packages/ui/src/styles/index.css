@@ -3231,9 +3231,8 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   display: flex;
   flex-direction: column;
   max-height: var(--ura-cmp-list-max-h);
+  /* The scrollbar floats over the rows (FloatingScrollbar), so rising rows never shift them. */
   overflow-y: auto;
-  /* Rows rise into place as the menu opens; keep the scrollbar's room so nothing jumps. */
-  scrollbar-gutter: stable;
 }
 
 .ura-cmp-provider-option {

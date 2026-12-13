@@ -12,6 +12,7 @@ import { InlineAlert } from '../../../primitives/controls';
 import { Check, Filter, Plus, Search, X } from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
 import { Button } from '../../primitives';
+import { FloatingScrollbar } from '../../primitives/FloatingScrollbar';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 import { type EffortLevelId, effortMeta } from './effort-levels';
@@ -605,27 +606,30 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
             label={t('chat.composer.model.filterProviders')}
             class="ura-cmp-provider-menu"
           >
-            <div ref={providerMenu} class="ura-cmp-provider-list">
-              <ProviderOption
-                all
-                label={t('chat.composer.model.allProviders')}
-                count={props.models.length}
-                selected={providerFilter() === undefined}
-                onPick={() => pickProvider(undefined)}
-                onKeyDown={moveProvider}
-              />
-              <For each={providers()}>
-                {(provider) => (
-                  <ProviderOption
-                    label={provider.name}
-                    providerId={provider.providerId}
-                    count={provider.count}
-                    selected={providerFilter() === provider.key}
-                    onPick={() => pickProvider(provider.key)}
-                    onKeyDown={moveProvider}
-                  />
-                )}
-              </For>
+            <div class="ura-scrollbar-frame">
+              <div ref={providerMenu} class="ura-cmp-provider-list ura-scrollbar-viewport">
+                <ProviderOption
+                  all
+                  label={t('chat.composer.model.allProviders')}
+                  count={props.models.length}
+                  selected={providerFilter() === undefined}
+                  onPick={() => pickProvider(undefined)}
+                  onKeyDown={moveProvider}
+                />
+                <For each={providers()}>
+                  {(provider) => (
+                    <ProviderOption
+                      label={provider.name}
+                      providerId={provider.providerId}
+                      count={provider.count}
+                      selected={providerFilter() === provider.key}
+                      onPick={() => pickProvider(provider.key)}
+                      onKeyDown={moveProvider}
+                    />
+                  )}
+                </For>
+              </div>
+              <FloatingScrollbar viewport={() => providerMenu} />
             </div>
           </ComposerPopover>
         </div>
