@@ -2971,12 +2971,17 @@ body,
   overflow: hidden;
 }
 
-/* The model picker hugs its content with a much smaller inset than the other composer popovers.
-   Its frosted glass sits on a backing layer instead of the picker itself: an element with a
-   backdrop filter, or with opacity in will-change, is a backdrop root, and the provider menu inside
-   it could then only frost the picker's own rows, not the page behind, like the other popovers. */
+/* The model picker hugs its content with a much smaller inset than the other composer popovers. */
 .ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   padding: var(--ura-cmp-picker-pad);
+}
+
+/* While the provider menu is up, the picker's frosted glass moves to a backing layer: an element
+   with a backdrop filter, or with opacity in will-change, is a backdrop root, and the menu inside it
+   could then only frost the picker's own rows, not the page behind. The picker keeps its own glass
+   the rest of the time, because a layer like this one shows no blur while the picker fades in or
+   out (a fading element is a backdrop root too). Both draw the same glass, so the swap can't be seen. */
+.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"][data-menu-glass="true"] {
   isolation: isolate;
   background-color: transparent;
   -webkit-backdrop-filter: none;
@@ -2984,7 +2989,7 @@ body,
   will-change: transform;
 }
 
-.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"]::before {
+.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"][data-menu-glass="true"]::before {
   content: "";
   position: absolute;
   inset: 0;

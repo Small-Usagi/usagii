@@ -470,6 +470,16 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
    */
   const [providerMenuShown, setProviderMenuShown] = createSignal(false);
   const [providersScroll, setProvidersScroll] = createSignal(false);
+  // Lets the menu frost the page behind the picker while it is up (see the picker's styles).
+  createEffect(
+    () => providersOpen() || providerMenuShown(),
+    (shown) => {
+      const picker = list?.closest<HTMLElement>('.ura-cmp-picker');
+      if (!picker) return;
+      if (shown) picker.setAttribute('data-menu-glass', 'true');
+      else picker.removeAttribute('data-menu-glass');
+    },
+  );
   createEffect(
     () => providersOpen(),
     (open) => {
