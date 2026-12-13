@@ -9,7 +9,7 @@ import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import {
   formatQuotedReferencesForPrompt,
   type GenUiQuotedReference,
-  GenUiReferencedTray,
+  GenUiReferenceChips,
 } from '../../features/genui';
 import type { ChatSession } from '../../lib/chat-session';
 import type { ContextSession } from '../../lib/context-session';
@@ -977,17 +977,6 @@ export function Composer(props: ComposerProps): JSX.Element {
         </div>
       </Show>
 
-      {/* Docked GenUI referenced blocks tray directly above the composer shell. */}
-      <Show when={(props.quotedReferences?.length ?? 0) > 0}>
-        <div class="ura-chat-column ura-chat-composer-dock">
-          <GenUiReferencedTray
-            references={props.quotedReferences ?? []}
-            onRemove={(id) => props.onRemoveQuotedReference?.(id)}
-            onClearAll={() => props.onClearQuotedReferences?.()}
-          />
-        </div>
-      </Show>
-
       {/* Floating composer (design guide 4.3): textarea on top, icon-pill toolbar below. */}
       <div class="ura-chat-column ura-chat-composer-shell" ref={(el) => (composerShell = el)}>
         <SlashCommandMenu
@@ -998,6 +987,12 @@ export function Composer(props: ComposerProps): JSX.Element {
           onHover={setSlashIndex}
           onPick={pickSlashCommand}
           onClose={() => setSlashDismissedFor(rawDraftText())}
+        />
+        {/* Quoted GenUI blocks: inline chips at the start of the draft, hover/focus shows the comment. */}
+        <GenUiReferenceChips
+          references={props.quotedReferences ?? []}
+          onRemove={(id) => props.onRemoveQuotedReference?.(id)}
+          onClearAll={() => props.onClearQuotedReferences?.()}
         />
         <ComposerDraftParts
           draft={draft()}
@@ -1107,18 +1102,12 @@ export function Composer(props: ComposerProps): JSX.Element {
                 placement="up"
                 align="start"
               />
-              <IconPillMenu<AgentPreset>
-                {...presetMenu}
-                icon={<span aria-hidden="true" />}
-                iconTone={(value) => PRESET_TONES[value]}
-                triggerMode="text"
-                tintedTrigger
-                label={presetMenu.sectionLabel}
-                sectionLabel={t('chat.composer.mode.label')}
-                placement="up"
-                align="start"
-              />
             </div>
+            <ComposerContextRing
+              label={contextLabel()}
+              circumference={CONTEXT_RING_CIRCUMFERENCE}
+              dashOffset={contextStats().dashOffset}
+            />
             <div class="ura-chat-composer-overflow">
               <IconPillMenu
                 groups={overflowGroups}
@@ -1131,6 +1120,19 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
 
           <div class="ura-chat-composer-controls">
+            <div class="ura-chat-composer-mode">
+              <IconPillMenu<AgentPreset>
+                {...presetMenu}
+                icon={<span aria-hidden="true" />}
+                iconTone={(value) => PRESET_TONES[value]}
+                triggerMode="text"
+                tintedTrigger
+                label={presetMenu.sectionLabel}
+                sectionLabel={t('chat.composer.mode.label')}
+                placement="up"
+                align="end"
+              />
+            </div>
             <ModelEffortCapsule
               harnesses={pickerHarnesses()}
               activeHarnessId={pickerTabId()}
@@ -1163,12 +1165,6 @@ export function Composer(props: ComposerProps): JSX.Element {
                 setPickerOpen(open);
               }}
               setEffortOpen={setEffortOpen}
-            />
-
-            <ComposerContextRing
-              label={contextLabel()}
-              circumference={CONTEXT_RING_CIRCUMFERENCE}
-              dashOffset={contextStats().dashOffset}
             />
 
             <MicButton dictation={dictation} />

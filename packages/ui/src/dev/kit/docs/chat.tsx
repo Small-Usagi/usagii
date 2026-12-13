@@ -72,13 +72,13 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'The chat composer: a rich draft field with @ file references, / commands and pasted images, over one toolbar row. The left group holds Attach, the Permissions and Agent preset pills; the right group holds the model and effort capsule, the context ring, dictation and the Send button. Below the container width the two pills fold into one menu. Shown here with no engine, so it sits idle on the fake harness.',
+      'The chat composer: a rich draft field with @ file references, / commands and pasted images, over one toolbar row. The left group holds Attach, the Permissions pill and the context ring; the right group holds the Agent preset pill, the model and effort capsule, dictation and the Send button. Quoted GenUI blocks sit as inline chips at the top of the draft. Below the container width the Permissions and Agent preset pills fold into one menu. Shown here with no engine, so it sits idle on the fake harness.',
     importStatement: "import { Composer } from '../components/chat/Composer';",
     sourcePath: 'packages/ui/src/components/chat/Composer.tsx',
     guidelines: {
       doUse: [
         'One composer per chat surface, docked under the timeline.',
-        'Pass quotedReferences to dock GenUI block quotes above the draft.',
+        'Pass quotedReferences to show GenUI block quotes as inline chips in the draft.',
         'Let the session own the draft, model, effort and send queue.',
       ],
       avoid: [
@@ -116,14 +116,16 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       {
         name: 'quotedReferences',
         type: 'readonly GenUiQuotedReference[]',
-        description: 'GenUI block quotes docked above the draft, removable one by one.',
+        description:
+          'GenUI block quotes shown as inline chips; hover or focus one to read its comment.',
       },
     ],
     playground: () => <Composer session={kitChatSession()} />,
     examples: [
       {
         title: 'With quoted GenUI blocks',
-        description: 'Quotes from GenUI blocks dock above the draft and go out with the next send.',
+        description:
+          'Quotes from GenUI blocks sit as chips at the top of the draft. Hover one to read its comment; they go out with the next send.',
         render: () => {
           const [quotes, setQuotes] = createSignal<readonly GenUiQuotedReference[]>([
             {
@@ -231,7 +233,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "A small ring in the composer toolbar that fills as the conversation uses up the model's context window. Its tooltip gives the exact count.",
+      "A small ring on the left of the composer toolbar, beside the Permissions pill, that fills as the conversation uses up the model's context window. Its tooltip gives the exact count.",
     importStatement:
       "import { ComposerContextRing } from '../components/chat/composer/ComposerContextRing';",
     sourcePath: 'packages/ui/src/components/chat/composer/ComposerContextRing.tsx',

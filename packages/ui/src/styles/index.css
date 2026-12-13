@@ -2018,7 +2018,7 @@ body,
   align-items: center;
   justify-content: flex-end;
   gap: var(--ura-space-2);
-  padding-top: var(--ura-space-0_5);
+  padding-top: calc(var(--ura-space-1) / 2);
 }
 
 .ura-chat-turn-error-action,
@@ -2381,7 +2381,12 @@ body,
   border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
   border-radius: var(--ura-radius-panel);
   background: var(--ura-bg-elevated);
-  box-shadow: var(--ura-elevation-floating);
+  /* Same shell grammar as pane shells and the bottom drawer: padding-box fill, superellipse corners, top specular. */
+  background-clip: padding-box;
+  corner-shape: superellipse(1.35);
+  box-shadow:
+    var(--ura-elevation-floating),
+    inset 0 1px 0 color-mix(in srgb, var(--ura-fg-primary) 3%, transparent);
   transition:
     border-color var(--ura-motion-base) var(--ura-ease-expo-out),
     box-shadow var(--ura-motion-base) var(--ura-ease-expo-out);
@@ -2392,10 +2397,11 @@ body,
 }
 
 .ura-chat-composer-shell:focus-within {
-  border-color: color-mix(in srgb, var(--ura-accent-fg) 55%, var(--ura-border-subtle));
+  border-color: color-mix(in srgb, var(--ura-accent-fg) 40%, var(--ura-border-subtle));
   box-shadow:
     var(--ura-elevation-floating),
-    0 0 0 var(--ura-cmp-hairline) color-mix(in srgb, var(--ura-accent-fg) 20%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--ura-fg-primary) 3%, transparent),
+    0 0 0 var(--ura-cmp-hairline) color-mix(in srgb, var(--ura-accent-fg) 14%, transparent);
 }
 
 .ura-chat-textarea {
@@ -2580,6 +2586,10 @@ body,
 
 .ura-chat-composer-overflow {
   display: none;
+}
+
+.ura-chat-composer-mode {
+  display: flex;
 }
 
 .ura-chat-composer-attach button[aria-haspopup="menu"] {
@@ -2841,8 +2851,8 @@ body,
   gap: var(--ura-space-1);
   padding: 3px;
   border-radius: var(--ura-radius-pill);
-  background-color: var(--ura-bg-subtle);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  background-color: var(--ura-element-fill-rest);
+  border: var(--ura-cmp-hairline) solid transparent;
 }
 
 .ura-cmp-agent-pill {
@@ -3467,7 +3477,8 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 }
 
 @container chat-composer (max-width: 360px) {
-  .ura-chat-composer-settings {
+  .ura-chat-composer-settings,
+  .ura-chat-composer-mode {
     display: none;
   }
 
@@ -5723,7 +5734,7 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   align-items: center;
   justify-content: flex-end;
   gap: var(--ura-space-2);
-  padding-top: var(--ura-space-0_5);
+  padding-top: calc(var(--ura-space-1) / 2);
 }
 
 .ura-jit-receipt {
@@ -18423,44 +18434,111 @@ span.ura-thinking-detail {
   background: var(--ura-element-fill-rest);
 }
 
-.ura-genui-refs-tray {
+.ura-chat-ref-chips {
+  margin: 0;
+  list-style: none;
   display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-1_5);
-  padding: var(--ura-space-2) var(--ura-space-3);
-  border-radius: var(--ura-radius-control) var(--ura-radius-control) 0 0;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-bottom: 0;
-  background: var(--ura-bg-elevated);
-}
-
-.ura-genui-refs-head {
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ura-space-2);
-}
-
-.ura-genui-refs-list {
-  display: flex;
-  flex-direction: column;
   gap: var(--ura-space-1_5);
+  padding: var(--ura-space-3) var(--ura-space-4) 0;
 }
 
-.ura-genui-ref-item {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--ura-space-2);
-  padding: var(--ura-space-1_5) var(--ura-space-2);
-  border-radius: 8px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
+.ura-chat-ref-chip {
+  display: inline-flex;
+  background-clip: padding-box;
+  corner-shape: superellipse(1.35);
+  align-items: center;
+  max-width: min(100%, 240px);
+  height: calc(var(--ura-space-6) - var(--ura-space-1) / 2);
+  padding-inline: var(--ura-space-2) calc(var(--ura-space-1) / 2);
+  gap: calc(var(--ura-space-1) / 2);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-row);
+  background-color: var(--ura-element-fill-rest);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-chat-meta-size);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-genui-ref-body {
+.ura-chat-ref-chip:hover,
+.ura-chat-ref-chip:focus-within {
+  background-color: var(--ura-element-fill-hover);
+  border-color: color-mix(in srgb, var(--ura-accent-fg) 35%, var(--ura-border-subtle));
+}
+
+.ura-chat-ref-chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+  outline: none;
+}
+
+.ura-chat-ref-chips-clear-item {
+  display: contents;
+}
+
+.ura-chat-ref-chip-label > svg {
+  color: var(--ura-accent-fg);
+}
+
+.ura-chat-ref-chip-remove,
+.ura-chat-ref-chips-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+}
+
+.ura-chat-ref-chip-remove {
+  width: calc(var(--ura-space-4) + var(--ura-space-1));
+  height: calc(var(--ura-space-4) + var(--ura-space-1));
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-chat-ref-chip-remove:hover {
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-primary);
+}
+
+.ura-chat-ref-chips-clear {
+  padding: 0 var(--ura-space-1_5);
+  font-size: var(--ura-chat-meta-size);
+  border-radius: var(--ura-radius-row);
+}
+
+.ura-chat-ref-chips-clear:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-chat-ref-chip:has(.ura-chat-ref-chip-label:focus-visible),
+.ura-chat-ref-chip-remove:focus-visible,
+.ura-chat-ref-chips-clear:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-chat-ref-popover-body {
+  max-width: 320px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  gap: var(--ura-space-1);
+  padding: var(--ura-space-2) var(--ura-space-3);
+}
+
+.ura-chat-ref-chips + .ura-chat-textarea,
+.ura-chat-ref-chips + .ura-chat-draft-parts {
+  padding-top: var(--ura-space-1_5);
 }

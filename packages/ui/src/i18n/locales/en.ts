@@ -499,6 +499,10 @@ export const EN_CATALOG = {
   'chat.composer.tpsLabel': '{tps} t/s',
   'chat.composer.cacheHitLabel': '{pct}% cache',
   'chat.composer.removePart': 'Remove {label}',
+  'chat.composer.refs.label': 'Referenced blocks ({count})',
+  'chat.composer.refs.remove': 'Remove reference {title}',
+  'chat.composer.refs.clear': 'Clear',
+  'chat.composer.refs.noComment': 'No comment added',
   'chat.composer.pendingImagesBlocked':
     'Wait for pending images or remove failed uploads before sending.',
   'chat.composer.partDecoding': 'Decoding…',

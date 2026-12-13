@@ -63,9 +63,9 @@ export {
   type GenUiQuotePopoverProps,
 } from './GenUiQuotePopover';
 export {
-  GenUiReferencedTray,
-  type GenUiReferencedTrayProps,
-} from './GenUiReferencedTray';
+  GenUiReferenceChips,
+  type GenUiReferenceChipsProps,
+} from './GenUiReferenceChips';
 export { GenUiResponseBar, type GenUiResponseBarProps } from './GenUiResponseBar';
 export { GenUiSecretInput, type GenUiSecretInputProps } from './GenUiSecretInput';
 export { GenUiSkeleton, type GenUiSkeletonProps } from './GenUiSkeleton';
