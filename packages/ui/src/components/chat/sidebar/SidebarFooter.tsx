@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, For, Show } from 'solid-js';
+import { createEffect, createSignal, For, Show } from 'solid-js';
 import { ChromeIconButton } from '../../../primitives/controls/ChromeIconButton';
 import {
   Archive,
@@ -9,6 +9,7 @@ import {
   Laptop,
   UnfoldMore,
 } from '../../../primitives/icon';
+import { canAnimate, motionAnimate } from '../../../primitives/motion';
 import { ContextMenu, ContextMenuItem } from '../../../primitives/overlay';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
@@ -63,6 +64,32 @@ export function SidebarFooter(props: SidebarFooterProps): JSX.Element {
   let segmentAnchorEl: HTMLButtonElement | undefined;
   const segmentLabel = (): string =>
     props.segment?.options.find((option) => option.id === props.segment?.value)?.label ?? '';
+  let segmentLabelEl: HTMLSpanElement | undefined;
+  // The picker slides in from the left when segmented mode turns on, and its label fades across
+  // when the shown project changes.
+  const slideIn = (el: HTMLElement): void => {
+    queueMicrotask(() => {
+      if (!canAnimate(el)) return;
+      void motionAnimate(
+        el,
+        { opacity: [0, 1], transform: ['translate3d(-8px, 0, 0)', 'translate3d(0, 0, 0)'] },
+        { spring: 'soft' },
+      );
+    });
+  };
+  createEffect(
+    () => props.segment?.value,
+    (value, previous) => {
+      const el = segmentLabelEl;
+      if (previous === undefined || value === undefined || value === previous) return;
+      if (!el || !canAnimate(el)) return;
+      void motionAnimate(
+        el,
+        { opacity: [0, 1], transform: ['translate3d(0, 3px, 0)', 'translate3d(0, 0, 0)'] },
+        { spring: 'soft' },
+      );
+    },
+  );
   let envAnchorEl: HTMLButtonElement | undefined;
   const envName = (kind: 'local' | 'wsl'): string =>
     kind === 'wsl' ? t('shell.env.wsl') : t('shell.env.local');
@@ -75,6 +102,7 @@ export function SidebarFooter(props: SidebarFooterProps): JSX.Element {
             <button
               ref={(el) => {
                 segmentAnchorEl = el;
+                slideIn(el);
               }}
               type="button"
               class="ura-sidebar-segment-select"
@@ -84,7 +112,14 @@ export function SidebarFooter(props: SidebarFooterProps): JSX.Element {
               onClick={() => setSegmentMenuOpen((prev) => !prev)}
             >
               {segmentIcon(segment().value)}
-              <span class="ura-sidebar-segment-label">{segmentLabel()}</span>
+              <span
+                ref={(el) => {
+                  segmentLabelEl = el;
+                }}
+                class="ura-sidebar-segment-label"
+              >
+                {segmentLabel()}
+              </span>
               <UnfoldMore class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </button>
             <ContextMenu

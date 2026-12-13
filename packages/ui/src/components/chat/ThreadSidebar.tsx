@@ -28,7 +28,13 @@ import {
   SquarePen,
   X,
 } from '../../primitives/icon';
-import { Collapse, createFlipList } from '../../primitives/motion';
+import {
+  Collapse,
+  canAnimate,
+  createFlipList,
+  motionAnimate,
+  stopMotion,
+} from '../../primitives/motion';
 import {
   ContextMenu,
   ContextMenuGroup,
@@ -255,9 +261,41 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const [displayMode, setDisplayModeSignal] = createSignal<SidebarDisplayMode>(
     readStoredString(DISPLAY_MODE_KEY) === 'segmented' ? 'segmented' : 'grouped',
   );
+  // The list slides out and the next view slides in when the display mode or the shown project
+  // changes. dir is +1 when the next view sits to the right (segmented after grouped, a later
+  // project in the picker), so the old view leaves left and the new one enters from the right.
+  let swapEl: HTMLDivElement | undefined;
+  let swapToken = 0;
+  const swapView = (dir: 1 | -1, apply: () => void): void => {
+    const el = swapEl;
+    const token = ++swapToken;
+    if (!el || !canAnimate(el)) {
+      apply();
+      return;
+    }
+    const enter = (): void => {
+      if (token !== swapToken) return;
+      apply();
+      void motionAnimate(
+        el,
+        {
+          opacity: [0, 1],
+          transform: [`translate3d(${dir * 14}px, 0, 0)`, 'translate3d(0, 0, 0)'],
+        },
+        { spring: 'soft' },
+      );
+    };
+    stopMotion(el);
+    void motionAnimate(
+      el,
+      { opacity: [1, 0], transform: ['translate3d(0, 0, 0)', `translate3d(${dir * -10}px, 0, 0)`] },
+      { duration: 0.11, ease: [0.4, 0, 1, 1], settle: 'keep' },
+    ).finished.then(enter, enter);
+  };
   const setDisplayMode = (mode: SidebarDisplayMode): void => {
-    setDisplayModeSignal(mode);
+    if (mode === displayMode()) return;
     writeStoredString(DISPLAY_MODE_KEY, mode);
+    swapView(mode === 'segmented' ? 1 : -1, () => setDisplayModeSignal(mode));
   };
   const segmented = (): boolean => displayMode() === 'segmented';
   const [displayMenuOpen, setDisplayMenuOpen] = createSignal(false);
@@ -335,9 +373,17 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     return projectsList()[0]?.projectId ?? '';
   });
   const pickSegment = (projectId: string): void => {
-    setStoredSegment(projectId);
+    const current = segmentProjectId();
     writeStoredString(SEGMENT_PROJECT_KEY, projectId);
     if (projectId) void props.workspaceSession?.selectProject(projectId);
+    if (projectId === current) {
+      setStoredSegment(projectId);
+      return;
+    }
+    // Workspace ('') is first in the picker, then the projects in their listed order.
+    const order = ['', ...projectsList().map((project) => project.projectId)];
+    const dir = order.indexOf(projectId) >= order.indexOf(current) ? 1 : -1;
+    swapView(dir, () => setStoredSegment(projectId));
   };
 
   const updateLayout = (change: (current: SidebarLayout) => SidebarLayout): void => {
@@ -1075,121 +1121,123 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                     />
                   </div>
                 </Show>
-                <Show when={showActive() && showPinned() && pinnedThreads().length > 0}>
-                  <div class="ura-sidebar-group">
-                    <button
-                      type="button"
-                      aria-expanded={pinnedOpen() ? 'true' : 'false'}
-                      aria-controls={pinnedId}
-                      onClick={() => setPinnedOpen((prev) => !prev)}
-                      class="ura-sidebar-group-header"
-                    >
-                      <span class="inline-flex items-center gap-1.5 min-w-0">
-                        <span class="ura-sidebar-swap" aria-hidden="true">
-                          <Pin class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
-                          <ChevronRight
-                            class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
-                            data-open={pinnedOpen() ? 'true' : undefined}
-                          />
+                <div ref={swapEl} class="flex flex-col gap-1">
+                  <Show when={showActive() && showPinned() && pinnedThreads().length > 0}>
+                    <div class="ura-sidebar-group">
+                      <button
+                        type="button"
+                        aria-expanded={pinnedOpen() ? 'true' : 'false'}
+                        aria-controls={pinnedId}
+                        onClick={() => setPinnedOpen((prev) => !prev)}
+                        class="ura-sidebar-group-header"
+                      >
+                        <span class="inline-flex items-center gap-1.5 min-w-0">
+                          <span class="ura-sidebar-swap" aria-hidden="true">
+                            <Pin class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+                            <ChevronRight
+                              class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
+                              data-open={pinnedOpen() ? 'true' : undefined}
+                            />
+                          </span>
+                          <span class="truncate">{t('chat.threads.section.pinned')}</span>
                         </span>
-                        <span class="truncate">{t('chat.threads.section.pinned')}</span>
-                      </span>
-                    </button>
-                    <Collapse id={pinnedId} open={pinnedOpen()}>
-                      <div class="ura-sidebar-group-body">
-                        <ul class="ura-thread-list">
-                          <For each={pinnedThreads()}>{renderThreadRow}</For>
-                        </ul>
-                      </div>
-                    </Collapse>
-                  </div>
-                </Show>
-
-                <Show
-                  when={
-                    (!segmented() || segmentProjectId() === '') &&
-                    (showActive() || workspaceThreads().length > 0)
-                  }
-                >
-                  <div class="ura-sidebar-group" data-sb-loose>
-                    <button
-                      type="button"
-                      aria-expanded={groupOpen() ? 'true' : 'false'}
-                      aria-controls={groupId}
-                      onClick={() => setGroupOpen((prev) => !prev)}
-                      class="ura-sidebar-group-header"
-                    >
-                      <span class="inline-flex items-center gap-1.5 min-w-0">
-                        <span class="ura-sidebar-swap" aria-hidden="true">
-                          <Archive2 class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
-                          <ChevronRight
-                            class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
-                            data-open={groupOpen() ? 'true' : undefined}
-                          />
-                        </span>
-                        <span class="truncate">{t('chat.threads.projectGroup')}</span>
-                      </span>
-                    </button>
-
-                    <Collapse id={groupId} open={groupOpen()}>
-                      <div class="ura-sidebar-group-body">
-                        <Show
-                          when={workspaceThreads().length > 0}
-                          fallback={
-                            <p class="m-0 px-2 py-1.5 text-caption text-fg-muted">
-                              {t('chat.threads.empty')}
-                            </p>
-                          }
-                        >
-                          <ul class="ura-thread-list" ref={looseFlipRef}>
-                            <For each={workspaceThreads()}>{renderThreadRow}</For>
+                      </button>
+                      <Collapse id={pinnedId} open={pinnedOpen()}>
+                        <div class="ura-sidebar-group-body">
+                          <ul class="ura-thread-list">
+                            <For each={pinnedThreads()}>{renderThreadRow}</For>
                           </ul>
-                        </Show>
-                      </div>
-                    </Collapse>
-                  </div>
-                </Show>
-
-                <Show
-                  when={segmented()}
-                  fallback={
-                    <div
-                      class="ura-sidebar-tree"
-                      ref={topFlipRef}
-                      data-sb-root
-                      data-sb-count={String(topLevelKeys().length)}
-                    >
-                      <For each={topLevelKeys()}>
-                        {(key, index) =>
-                          key.startsWith('group:')
-                            ? renderGroup(key.slice('group:'.length), index)
-                            : renderProject(key.slice('project:'.length), null, index)
-                        }
-                      </For>
+                        </div>
+                      </Collapse>
                     </div>
-                  }
-                >
-                  <Show when={segmentProjectId() !== '' && segmentProjectId()} keyed>
-                    {(projectId) => (
-                      <div class="ura-sidebar-tree" data-sb-segment={projectId}>
-                        {renderProject(projectId, null, () => 0)}
-                      </div>
-                    )}
                   </Show>
-                </Show>
 
-                <Show
-                  when={
-                    !showActive() &&
-                    (segmented()
-                      ? viewThreads().filter(inSegment).length === 0
-                      : viewThreads().length === 0)
-                  }
-                >
-                  <p class="m-0 px-2 py-1.5 text-caption text-fg-muted">
-                    {archiveMode() ? t('chat.threads.archiveEmpty') : t('chat.threads.doneEmpty')}
-                  </p>
-                </Show>
+                  <Show
+                    when={
+                      (!segmented() || segmentProjectId() === '') &&
+                      (showActive() || workspaceThreads().length > 0)
+                    }
+                  >
+                    <div class="ura-sidebar-group" data-sb-loose>
+                      <button
+                        type="button"
+                        aria-expanded={groupOpen() ? 'true' : 'false'}
+                        aria-controls={groupId}
+                        onClick={() => setGroupOpen((prev) => !prev)}
+                        class="ura-sidebar-group-header"
+                      >
+                        <span class="inline-flex items-center gap-1.5 min-w-0">
+                          <span class="ura-sidebar-swap" aria-hidden="true">
+                            <Archive2 class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+                            <ChevronRight
+                              class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
+                              data-open={groupOpen() ? 'true' : undefined}
+                            />
+                          </span>
+                          <span class="truncate">{t('chat.threads.projectGroup')}</span>
+                        </span>
+                      </button>
+
+                      <Collapse id={groupId} open={groupOpen()}>
+                        <div class="ura-sidebar-group-body">
+                          <Show
+                            when={workspaceThreads().length > 0}
+                            fallback={
+                              <p class="m-0 px-2 py-1.5 text-caption text-fg-muted">
+                                {t('chat.threads.empty')}
+                              </p>
+                            }
+                          >
+                            <ul class="ura-thread-list" ref={looseFlipRef}>
+                              <For each={workspaceThreads()}>{renderThreadRow}</For>
+                            </ul>
+                          </Show>
+                        </div>
+                      </Collapse>
+                    </div>
+                  </Show>
+
+                  <Show
+                    when={segmented()}
+                    fallback={
+                      <div
+                        class="ura-sidebar-tree"
+                        ref={topFlipRef}
+                        data-sb-root
+                        data-sb-count={String(topLevelKeys().length)}
+                      >
+                        <For each={topLevelKeys()}>
+                          {(key, index) =>
+                            key.startsWith('group:')
+                              ? renderGroup(key.slice('group:'.length), index)
+                              : renderProject(key.slice('project:'.length), null, index)
+                          }
+                        </For>
+                      </div>
+                    }
+                  >
+                    <Show when={segmentProjectId() !== '' && segmentProjectId()} keyed>
+                      {(projectId) => (
+                        <div class="ura-sidebar-tree" data-sb-segment={projectId}>
+                          {renderProject(projectId, null, () => 0)}
+                        </div>
+                      )}
+                    </Show>
+                  </Show>
+
+                  <Show
+                    when={
+                      !showActive() &&
+                      (segmented()
+                        ? viewThreads().filter(inSegment).length === 0
+                        : viewThreads().length === 0)
+                    }
+                  >
+                    <p class="m-0 px-2 py-1.5 text-caption text-fg-muted">
+                      {archiveMode() ? t('chat.threads.archiveEmpty') : t('chat.threads.doneEmpty')}
+                    </p>
+                  </Show>
+                </div>
               </div>
             }
           >
