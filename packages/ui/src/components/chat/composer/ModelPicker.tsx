@@ -49,6 +49,8 @@ export interface ModelPickerDataProps {
 
 /** How long rows take to slide when a star moves one in or out of Favorites. */
 const FLIP_MS = 280;
+const RESIZE_MS = 300;
+const PROVIDER_MENU_GAP_PX = 4;
 /** How long a star's position snapshot waits for the list to redraw before it is dropped. */
 const FLIP_WAIT_MS = 1000;
 /** Long enough for the opening row cascade to finish. */
@@ -345,19 +347,41 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     }, FLIP_WAIT_MS);
   }
 
+  function motionEase(): string | undefined {
+    const doc = list.ownerDocument;
+    const reduced =
+      doc.documentElement.dataset.reducedMotion === 'true' ||
+      (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduced) return undefined;
+    return (
+      getComputedStyle(doc.documentElement).getPropertyValue('--ura-ease-expo-out').trim() ||
+      'cubic-bezier(0.16, 1, 0.3, 1)'
+    );
+  }
+
+  /** The list's height before a provider filter changed it, so the picker can grow or shrink smoothly. */
+  let resizeFrom: number | undefined;
+  function playResize() {
+    const from = resizeFrom;
+    resizeFrom = undefined;
+    if (from === undefined || typeof list.animate !== 'function') return;
+    const ease = motionEase();
+    if (!ease) return;
+    const to = list.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 1) return;
+    list.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+      duration: RESIZE_MS,
+      easing: ease,
+    });
+  }
+
   function playFlip() {
     const from = flipFrom;
     if (!from) return;
     flipFrom = undefined;
     if (flipTimer !== undefined) clearTimeout(flipTimer);
-    const doc = list.ownerDocument;
-    const reduced =
-      doc.documentElement.dataset.reducedMotion === 'true' ||
-      (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
-    if (reduced) return;
-    const ease =
-      getComputedStyle(doc.documentElement).getPropertyValue('--ura-ease-expo-out').trim() ||
-      'cubic-bezier(0.16, 1, 0.3, 1)';
+    const ease = motionEase();
+    if (!ease) return;
     for (const element of flipKeys()) {
       if (typeof element.animate !== 'function') continue;
       const before = from.get(element.dataset.flipKey ?? '');
@@ -427,6 +451,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   );
 
   function pickProvider(key: string | undefined) {
+    if (key !== providerFilter()) resizeFrom = list.getBoundingClientRect().height;
     setProviderFilter(key);
     setProvidersOpen(false);
     providerButton.focus();
@@ -453,23 +478,6 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     event.preventDefault();
     items[next]?.focus();
   }
-
-  createEffect(
-    () => providersOpen(),
-    (open) => {
-      if (!open) return;
-      queueMicrotask(() =>
-        providerMenu?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(),
-      );
-      const away = (event: PointerEvent) => {
-        const target = event.target as Node;
-        if (providerMenu?.contains(target) || providerButton.contains(target)) return;
-        setProvidersOpen(false);
-      };
-      document.addEventListener('pointerdown', away, true);
-      return () => document.removeEventListener('pointerdown', away, true);
-    },
-  );
 
   function toggle(key: string | symbol) {
     setCollapsed((previous) => {
@@ -516,6 +524,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       queueMicrotask(() => {
         syncPin();
         playFlip();
+        playResize();
       });
     },
   );
@@ -581,20 +590,29 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
           >
             <Filter class="ura-cmp-icon-sm" aria-hidden="true" />
           </button>
-          <Show when={providersOpen()}>
-            <div
-              ref={providerMenu}
-              role="listbox"
-              aria-label={t('chat.composer.model.filterProviders')}
-              class="ura-cmp-provider-menu bg-glass-floating-bg backdrop-blur-glass-floating"
-              onKeyDown={moveProvider}
-            >
+          <ComposerPopover
+            open={providersOpen()}
+            onClose={() => setProvidersOpen(false)}
+            anchor={() => providerButton}
+            focusFirst={(surface) =>
+              surface.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
+            }
+            placement="down"
+            align="end"
+            offsetPx={PROVIDER_MENU_GAP_PX}
+            subpanel
+            role="listbox"
+            label={t('chat.composer.model.filterProviders')}
+            class="ura-cmp-provider-menu"
+          >
+            <div ref={providerMenu} class="ura-cmp-provider-list">
               <ProviderOption
                 all
                 label={t('chat.composer.model.allProviders')}
                 count={props.models.length}
                 selected={providerFilter() === undefined}
                 onPick={() => pickProvider(undefined)}
+                onKeyDown={moveProvider}
               />
               <For each={providers()}>
                 {(provider) => (
@@ -604,11 +622,12 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                     count={provider.count}
                     selected={providerFilter() === provider.key}
                     onPick={() => pickProvider(provider.key)}
+                    onKeyDown={moveProvider}
                   />
                 )}
               </For>
             </div>
-          </Show>
+          </ComposerPopover>
         </div>
       </div>
       <div class="ura-cmp-list-wrap">
@@ -780,6 +799,7 @@ function ProviderOption(props: {
   count: number;
   selected: boolean;
   onPick: () => void;
+  onKeyDown: (event: KeyboardEvent) => void;
 }): JSX.Element {
   return (
     <button
@@ -789,6 +809,7 @@ function ProviderOption(props: {
       aria-selected={props.selected ? 'true' : 'false'}
       tabindex={props.selected ? 0 : -1}
       onClick={() => props.onPick()}
+      onKeyDown={(event) => props.onKeyDown(event)}
     >
       <Show
         when={!props.all}

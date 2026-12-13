@@ -416,6 +416,12 @@ test('the filter button lists the harness providers with their model counts and 
   fireEvent.click(button);
   expect(button.getAttribute('aria-expanded')).toBe('true');
   const menu = ui.getByRole('listbox', { name: 'Filter by provider' });
+  // Its own frosted popover, not a box inside the picker.
+  expect(menu.getAttribute('data-popover-surface')).toBe('true');
+  expect(menu.classList.contains('ura-cmp-glass')).toBe(true);
+  const providerCss = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const listRule = providerCss.slice(providerCss.indexOf('.ura-cmp-provider-list {'));
+  expect(listRule.slice(0, listRule.indexOf('}'))).toContain('scrollbar-gutter: stable');
   const options = within(menu).getAllByRole('option');
   expect(options.map((option) => option.textContent)).toEqual([
     'All providers3',

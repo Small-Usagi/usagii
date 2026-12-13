@@ -28,7 +28,7 @@ interface ComposerPopoverProps {
   onPointerLeave?: () => void;
   class: string;
   id?: string;
-  role: 'dialog' | 'menu';
+  role: 'dialog' | 'menu' | 'listbox';
   label: string;
   /** A bloom the caller already holds, so content it mounts on `present()` stays for the exit animation. */
   bloom?: PopoverBloom;
@@ -124,6 +124,10 @@ function PopoverSurface(props: ComposerPopoverProps & { bloom: PopoverBloom }): 
           }
         }}
       >
+        {props.children}
+      </div>
+    ) : props.role === 'listbox' ? (
+      <div {...attributes} role="listbox" aria-label={props.label}>
         {props.children}
       </div>
     ) : (

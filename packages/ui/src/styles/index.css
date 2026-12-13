@@ -3222,36 +3222,18 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   color: var(--ura-cmp-amber);
 }
 
-.ura-cmp-provider-menu {
-  position: absolute;
-  top: calc(100% + var(--ura-space-1));
-  right: 0;
-  z-index: 5;
+.ura-cmp-glass.ura-cmp-provider-menu[data-popover-surface="true"] {
+  width: var(--ura-cmp-provider-menu-w);
+  padding: var(--ura-cmp-picker-pad);
+}
+
+.ura-cmp-provider-list {
   display: flex;
   flex-direction: column;
-  width: var(--ura-cmp-provider-menu-w);
   max-height: var(--ura-cmp-list-max-h);
   overflow-y: auto;
-  padding: var(--ura-cmp-picker-pad);
-  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
-  border-radius: var(--ura-cmp-header-radius);
-  box-shadow: var(--ura-glass-tooltip-shadow);
-  transform-origin: top right;
-  animation: ura-cmp-provider-menu-in var(--ura-spring-popover-duration) var(--ura-spring-popover)
-    both;
-}
-
-@keyframes ura-cmp-provider-menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(-2px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ura-cmp-provider-menu {
-    animation: none;
-  }
+  /* Rows rise into place as the menu opens; keep the scrollbar's room so nothing jumps. */
+  scrollbar-gutter: stable;
 }
 
 .ura-cmp-provider-option {
