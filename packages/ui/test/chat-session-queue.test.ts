@@ -2,7 +2,7 @@ import './setup-dom';
 import { describe, expect, test } from 'bun:test';
 import type { QueuedFollowUpItem } from '@usagii/shared';
 import { createNoopChatIpc } from '../src/AppShell';
-import { createChatSession } from '../src/lib/chat-session';
+import { createChatSession, fitSessionContext } from '../src/lib/chat-session';
 import type { PayloadOf } from '../src/lib/engine-ipc';
 import { createOrderedDraft, insertForgeRefAt, toPlainPrompt } from '../src/lib/ordered-draft';
 
@@ -189,5 +189,41 @@ describe('chat-session attached sessions', () => {
     } finally {
       session.dispose();
     }
+  });
+});
+
+describe('fitSessionContext', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+
+  test('long transcripts share the send limit and keep their newest end', () => {
+    const out = fitSessionContext('Compare these', [
+      { header: 'A:\n', transcript: `old ${'a'.repeat(10_000)} newest-a` },
+      { header: 'B:\n', transcript: `old ${'b'.repeat(10_000)} newest-b` },
+    ]);
+    expect(bytes(out)).toBeLessThanOrEqual(16_384);
+    expect(out).toStartWith('Compare these');
+    expect(out).toContain('newest-a');
+    expect(out).toContain('newest-b');
+  });
+
+  test('multi-byte text is cut on a character boundary', () => {
+    const out = fitSessionContext('要約して', [{ header: 'S:\n', transcript: 'あ'.repeat(8_000) }]);
+    expect(bytes(out)).toBeLessThanOrEqual(16_384);
+    expect(out).not.toContain('\uFFFD');
+    expect(out).toContain('S:\n…あ');
+  });
+
+  test('a short transcript is kept whole beside a long one', () => {
+    const out = fitSessionContext('Hi', [
+      { header: 'Short:\n', transcript: 'User: one line' },
+      { header: 'Long:\n', transcript: 'x'.repeat(40_000) },
+    ]);
+    expect(out).toContain('Short:\nUser: one line');
+    expect(bytes(out)).toBeLessThanOrEqual(16_384);
+  });
+
+  test('no room left keeps the prompt as typed', () => {
+    const prompt = 'p'.repeat(16_380);
+    expect(fitSessionContext(prompt, [{ header: 'S:\n', transcript: 'more' }])).toBe(prompt);
   });
 });

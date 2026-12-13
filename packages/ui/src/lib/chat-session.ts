@@ -227,8 +227,6 @@ const AHP_ERROR_CODE: Readonly<Record<AhpErrorCode, string>> = {
 
 const KNOWN_REFS = ['issue:42', 'pr:7', 'issue:1'] as const;
 const EMPTY_DRAFT_KEY = '__empty__';
-/** Longest transcript of one attached session that goes to the model, newest turns kept. */
-const SESSION_CONTEXT_MAX_CHARS = 16_000;
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -316,6 +314,68 @@ function toolActivityMetadata(payload: Record<string, unknown>, previous?: ToolA
 }
 
 /** Folds committed journal rows into hydrated turns (exported for tests). */
+/** `thread.send`'s prompt limit in UTF-8 bytes (see `turn-protocol.ts`). */
+const THREAD_SEND_PROMPT_MAX_BYTES = 16_384;
+const CONTEXT_SEPARATOR = '\n\n---\n\n';
+const CONTEXT_ELLIPSIS = '…';
+
+const utf8Length = (text: string): number => new TextEncoder().encode(text).length;
+
+/** The end of `text` that fits in `maxBytes` of UTF-8, cut on a character boundary. */
+function utf8Tail(text: string, maxBytes: number): string {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= maxBytes) return text;
+  if (maxBytes <= 0) return '';
+  let start = bytes.length - maxBytes;
+  // Skip continuation bytes (10xxxxxx) so the cut lands at the start of a character.
+  while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) start++;
+  return new TextDecoder().decode(bytes.subarray(start));
+}
+
+/**
+ * Appends attached-session transcripts to `prompt` so that the result stays within
+ * {@link THREAD_SEND_PROMPT_MAX_BYTES}. The bytes the prompt leaves are shared out, shortest
+ * transcript first, so a short one keeps all of it and the rest goes to the longer ones. A
+ * transcript that doesn't fit whole keeps its newest end behind an ellipsis.
+ */
+export function fitSessionContext(
+  prompt: string,
+  sessions: readonly { readonly header: string; readonly transcript: string }[],
+): string {
+  if (sessions.length === 0) return prompt;
+  const fixed =
+    utf8Length(prompt) +
+    sessions.reduce(
+      (sum, s) =>
+        sum + utf8Length(CONTEXT_SEPARATOR) + utf8Length(s.header) + utf8Length(CONTEXT_ELLIPSIS),
+      0,
+    );
+  let left = THREAD_SEND_PROMPT_MAX_BYTES - fixed;
+  if (left <= 0) return prompt;
+  const sizes = sessions.map((s) => utf8Length(s.transcript));
+  const budget = new Array<number>(sessions.length).fill(0);
+  const order = sizes.map((_, i) => i).sort((a, b) => (sizes[a] ?? 0) - (sizes[b] ?? 0));
+  order.forEach((index, position) => {
+    const share = Math.floor(left / (order.length - position));
+    const given = Math.min(sizes[index] ?? 0, share);
+    budget[index] = given;
+    left -= given;
+  });
+  const blocks = sessions
+    .map((s, i) => {
+      const room = budget[i] ?? 0;
+      const body =
+        (sizes[i] ?? 0) <= room
+          ? s.transcript
+          : `${CONTEXT_ELLIPSIS}${utf8Tail(s.transcript, room)}`;
+      return body.length > CONTEXT_ELLIPSIS.length ? `${s.header}${body}` : '';
+    })
+    .filter(Boolean);
+  if (blocks.length === 0) return prompt;
+  const result = `${prompt}${CONTEXT_SEPARATOR}${blocks.join(CONTEXT_SEPARATOR)}`;
+  return utf8Length(result) <= THREAD_SEND_PROMPT_MAX_BYTES ? result : prompt;
+}
+
 export function parseRowsIntoTurns(
   rows: readonly CommittedRow[],
   partsByTurn: ReadonlyMap<string, readonly HydratedMessagePart[]>,
@@ -1720,12 +1780,14 @@ export function createChatSession(
 
   /**
    * The model reads the prompt text, so an attached session ("session:<threadId>" reference) is
-   * expanded into that session's transcript after the person's own words. The newest turns are
-   * kept when a transcript runs long. A session that can't be read keeps its bracketed reference.
+   * expanded into that session's transcript after the person's own words. The whole prompt must
+   * stay within `thread.send`'s UTF-8 byte limit, so the transcripts share the bytes the person's
+   * words leave, and each keeps its newest turns. A session that can't be read, or that no room is
+   * left for, keeps only its bracketed reference.
    */
   const withSessionContext = async (prompt: string, draft: OrderedDraftState): Promise<string> => {
     const seen = new Set<string>();
-    const blocks: string[] = [];
+    const found: { header: string; transcript: string }[] = [];
     for (const part of draft.parts) {
       if (part.kind !== 'forge_ref' || part.kindTag !== 'session') continue;
       const threadId = part.refId.startsWith('session:')
@@ -1735,8 +1797,7 @@ export function createChatSession(
       seen.add(threadId);
       try {
         const { title, rows } = await fetchAllThreadRows(threadId);
-        const turns = parseRowsIntoTurns(rows, new Map(), threadId);
-        const transcript = turns
+        const transcript = parseRowsIntoTurns(rows, new Map(), threadId)
           .map((turn) =>
             [
               `User: ${turn.prompt.trim()}`,
@@ -1747,18 +1808,15 @@ export function createChatSession(
           )
           .join('\n\n');
         if (!transcript) continue;
-        const body =
-          transcript.length > SESSION_CONTEXT_MAX_CHARS
-            ? `…${transcript.slice(-SESSION_CONTEXT_MAX_CHARS)}`
-            : transcript;
-        blocks.push(
-          `Context from the attached session "${title || part.label}" (${part.refId}):\n\n${body}`,
-        );
+        found.push({
+          header: `Context from the attached session "${title || part.label}" (${part.refId}):\n\n`,
+          transcript,
+        });
       } catch {
         // Unreadable session: the bracketed reference in the prompt still names it.
       }
     }
-    return blocks.length > 0 ? `${prompt}\n\n---\n\n${blocks.join('\n\n---\n\n')}` : prompt;
+    return fitSessionContext(prompt, found);
   };
 
   const sendCurrentDraft: ChatSession['sendCurrentDraft'] = async (effortOverride) => {
