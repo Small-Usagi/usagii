@@ -32,16 +32,53 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
   const flipRef = createFlipList();
   const t = usePrimitiveTranslate();
   const [overflow, setOverflow] = createSignal({ start: false, end: false });
+  const [columns, setColumns] = createSignal<number | undefined>(undefined);
+  let wrap!: HTMLDivElement;
   let strip!: HTMLDivElement;
   const sync = () =>
     setOverflow(getHarnessOverflow(strip.scrollLeft, strip.clientWidth, strip.scrollWidth));
 
+  /** Size the strip to whole tabs so the last visible harness is never cut in half. */
+  function fit() {
+    const tab = strip.querySelector<HTMLElement>('[role="tab"]');
+    const styles = getComputedStyle(wrap);
+    const space =
+      wrap.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
+    if (!tab || !space) {
+      setColumns(undefined);
+      sync();
+      return;
+    }
+    const gap = parseFloat(getComputedStyle(strip).columnGap) || 0;
+    const step = tab.offsetWidth + gap;
+    const count = props.harnesses.length;
+    if (count * step - gap <= space) {
+      setColumns(undefined);
+    } else {
+      const arrow = parseFloat(styles.getPropertyValue('--ura-cmp-chevron-width')) || 0;
+      setColumns(Math.max(1, Math.floor((space - 2 * (arrow + gap) + gap) / step)));
+    }
+    sync();
+  }
+
+  /** Scroll by whole tabs with a smooth glide, unless the user asked for reduced motion. */
+  function glide(left: number) {
+    const reduced =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof strip.scrollTo === 'function') {
+      strip.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' });
+    } else {
+      strip.scrollLeft = left;
+    }
+    sync();
+  }
+
   function reveal(tab: HTMLButtonElement) {
     const outer = strip.getBoundingClientRect();
     const inner = tab.getBoundingClientRect();
-    if (inner.left < outer.left) strip.scrollLeft += inner.left - outer.left;
-    if (inner.right > outer.right) strip.scrollLeft += inner.right - outer.right;
-    sync();
+    if (inner.left < outer.left) glide(strip.scrollLeft + inner.left - outer.left);
+    else if (inner.right > outer.right) glide(strip.scrollLeft + inner.right - outer.right);
+    else sync();
   }
 
   function selectWithKey(event: KeyboardEvent, index: number) {
@@ -79,17 +116,26 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
         const unit =
           event.deltaMode === 1 ? slotWidth() : event.deltaMode === 2 ? strip.clientWidth : 1;
         event.preventDefault();
-        strip.scrollLeft += raw * unit;
-        sync();
+        // Gather small trackpad deltas and move a whole tab at a time, so tabs stay aligned.
+        wheelDelta += raw * unit;
+        if (Math.abs(wheelDelta) < slotWidth() / 2) return;
+        nudge(wheelDelta < 0 ? -1 : 1);
+        wheelDelta = 0;
       };
-      const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(sync);
-      observer?.observe(strip);
+      let wheelDelta = 0;
+      const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fit);
+      observer?.observe(wrap);
+      fit();
       strip.addEventListener('wheel', wheel, { passive: false });
       return () => {
         observer?.disconnect();
         strip.removeEventListener('wheel', wheel);
       };
     },
+  );
+  createEffect(
+    () => props.harnesses.length,
+    () => fit(),
   );
   createEffect(
     // Fresh object: re-reveal whenever the harness list or active id changes, even at the same index.
@@ -111,10 +157,20 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
     return strip.querySelector<HTMLElement>('[role="tab"]')?.offsetWidth || strip.clientWidth / 6;
   }
 
+  /** One tab plus the gap after it: the distance between two tabs' starts. */
+  function step() {
+    return slotWidth() + (parseFloat(getComputedStyle(strip).columnGap) || 0);
+  }
+
   function nudge(direction: -1 | 1) {
-    strip.scrollLeft += direction * slotWidth();
-    sync();
-    const edges = overflow();
+    const stride = step();
+    const max = strip.scrollWidth - strip.clientWidth;
+    const target = Math.min(
+      max,
+      Math.max(0, Math.round(strip.scrollLeft / stride + direction) * stride),
+    );
+    glide(target);
+    const edges = getHarnessOverflow(target, strip.clientWidth, strip.scrollWidth);
     if (direction === -1 ? !edges.start : !edges.end) {
       strip
         .querySelector<HTMLButtonElement>('[aria-selected="true"]')
@@ -123,13 +179,30 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
   }
 
   return (
-    <div class="ura-cmp-strip-wrap">
+    <div
+      ref={wrap}
+      class="ura-cmp-strip-wrap"
+      data-overflowing={columns() === undefined ? undefined : 'true'}
+    >
+      <Show when={columns() !== undefined}>
+        <button
+          type="button"
+          class="ura-cmp-chevron"
+          data-side="start"
+          aria-label={t('chat.composer.model.previousHarnesses')}
+          disabled={!overflow().start}
+          onClick={() => nudge(-1)}
+        >
+          <ChevronLeft class="ura-cmp-icon-sm" aria-hidden="true" />
+        </button>
+      </Show>
       <div
         ref={(el) => {
           strip = el;
           flipRef(el);
         }}
         class="ura-cmp-strip relative"
+        style={columns() === undefined ? undefined : { '--ura-cmp-strip-cols': String(columns()) }}
         role="tablist"
         aria-label={t('chat.composer.model.harnesses')}
         onScroll={sync}
@@ -186,23 +259,13 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
           )}
         </For>
       </div>
-      <Show when={overflow().start}>
-        <button
-          type="button"
-          class="ura-cmp-chevron"
-          data-side="start"
-          aria-label={t('chat.composer.model.previousHarnesses')}
-          onClick={() => nudge(-1)}
-        >
-          <ChevronLeft class="ura-cmp-icon-sm" aria-hidden="true" />
-        </button>
-      </Show>
-      <Show when={overflow().end}>
+      <Show when={columns() !== undefined}>
         <button
           type="button"
           class="ura-cmp-chevron"
           data-side="end"
           aria-label={t('chat.composer.model.nextHarnesses')}
+          disabled={!overflow().end}
           onClick={() => nudge(1)}
         >
           <ChevronRight class="ura-cmp-icon-sm" aria-hidden="true" />

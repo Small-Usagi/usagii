@@ -2984,6 +2984,9 @@ body,
 /* Harness tabs: a full-width track; fixed-width tabs line up from the start and scroll when they overflow. */
 .ura-cmp-strip-wrap {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ura-cmp-strip-pad);
   overflow: hidden;
   padding: var(--ura-cmp-strip-pad);
   border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
@@ -2993,10 +2996,26 @@ body,
 
 .ura-cmp-strip {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   gap: var(--ura-cmp-strip-pad);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+
+/* Too many harnesses: show whole tabs only, with the arrows beside the strip rather than over it. */
+.ura-cmp-strip-wrap[data-overflowing="true"] {
+  justify-content: space-between;
+}
+
+.ura-cmp-strip-wrap[data-overflowing="true"] > .ura-cmp-strip {
+  flex: 0 0 auto;
+  width: calc(
+    var(--ura-cmp-strip-cols, 1) *
+    (var(--ura-cmp-tab-width) + var(--ura-cmp-strip-pad)) -
+    var(--ura-cmp-strip-pad)
+  );
 }
 
 .ura-cmp-strip::-webkit-scrollbar {
@@ -3082,33 +3101,32 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 }
 
 .ura-cmp-chevron {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 1;
   display: flex;
+  flex: 0 0 var(--ura-cmp-chevron-width);
   align-items: center;
-  width: var(--ura-cmp-chevron-width);
+  justify-content: center;
+  height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
+  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  background-color: transparent;
   color: var(--ura-fg-secondary);
   cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease),
+    opacity var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
-.ura-cmp-chevron:hover {
+.ura-cmp-chevron:hover:not(:disabled) {
+  background-color: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
 }
 
-.ura-cmp-chevron[data-side="start"] {
-  left: 0;
-  justify-content: flex-start;
-  background: linear-gradient(90deg, var(--ura-bg-elevated) 45%, transparent);
-}
-
-.ura-cmp-chevron[data-side="end"] {
-  right: 0;
-  justify-content: flex-end;
-  background: linear-gradient(270deg, var(--ura-bg-elevated) 45%, transparent);
+/* At an end, the arrow stays in place but fades, so the tabs never shift sideways. */
+.ura-cmp-chevron:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
 .ura-cmp-filter {
@@ -3192,14 +3210,20 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   padding: var(--ura-space-1) var(--ura-space-2);
   border: 0;
   border-radius: var(--ura-cmp-row-radius);
-  /* Near-opaque so rows scrolling under a pinned provider name don't show through it. */
-  background-color: color-mix(in srgb, var(--ura-bg-elevated) 94%, transparent);
+  background-color: transparent;
   color: var(--ura-fg-muted);
   font-family: var(--ura-font-ui);
   font-size: var(--ura-cmp-type-desc);
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+}
+
+/* Only a pinned provider name gets a backing, so rows scrolling under it don't show through. */
+.ura-cmp-group-head[data-stuck="true"] {
+  border-radius: 0;
+  background-color: var(--ura-bg-elevated);
+  box-shadow: 0 var(--ura-cmp-hairline) 0 var(--ura-cmp-hairline-color);
 }
 
 .ura-cmp-group-head:hover {

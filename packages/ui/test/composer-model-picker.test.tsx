@@ -355,6 +355,19 @@ test('provider names stay pinned to the top of the list while it scrolls', () =>
   const body = rule.slice(0, rule.indexOf('}'));
   expect(body).toContain('position: sticky');
   expect(body).toContain('z-index: 2');
+  // No band behind an unpinned name; only the pinned one gets a backing.
+  expect(body).toContain('background-color: transparent');
+  expect(css).toContain('.ura-cmp-group-head[data-stuck="true"]');
+});
+
+test('the harness arrows step one whole tab at a time and keep their place at the ends', () => {
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const rule = css.slice(css.indexOf('.ura-cmp-chevron {'));
+  const body = rule.slice(0, rule.indexOf('}'));
+  // Arrows sit beside the strip, not over its last tab.
+  expect(body).not.toContain('position: absolute');
+  expect(css).toContain('.ura-cmp-chevron:disabled');
+  expect(css).toContain('--ura-cmp-strip-cols');
 });
 
 test('closing the picker keeps no dialog once its exit finishes', async () => {

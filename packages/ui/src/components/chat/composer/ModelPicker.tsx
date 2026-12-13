@@ -53,6 +53,16 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<string | symbol>>(new Set());
   let filter!: HTMLInputElement;
   let list!: HTMLDivElement;
+
+  /** Mark the provider name that is pinned at the top, so only it gets a backing. */
+  function markStuck() {
+    const top = list.getBoundingClientRect().top;
+    for (const head of list.querySelectorAll<HTMLElement>('.ura-cmp-group-head')) {
+      const stuck = list.scrollTop > 0 && head.getBoundingClientRect().top <= top + 0.5;
+      if (stuck) head.setAttribute('data-stuck', 'true');
+      else head.removeAttribute('data-stuck');
+    }
+  }
   const activeIndex = () =>
     props.harnesses.findIndex((harness) => harness.id === props.activeHarnessId);
   const showStrip = () => props.harnesses.length > 0;
@@ -175,7 +185,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
           </Show>
         </div>
       </div>
-      <div ref={list} id={panelId} {...panelAria()} class="ura-cmp-list">
+      <div ref={list} id={panelId} {...panelAria()} class="ura-cmp-list" onScroll={markStuck}>
         <Show
           when={groups().size > 0 && !activeUnavailable()}
           fallback={
