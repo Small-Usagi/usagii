@@ -2969,6 +2969,11 @@ body,
   overflow: hidden;
 }
 
+/* The model picker hugs its content with a much smaller inset than the other composer popovers. */
+.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
+  padding: var(--ura-cmp-picker-pad);
+}
+
 .ura-cmp-header {
   display: flex;
   flex-direction: column;
@@ -3033,11 +3038,10 @@ button.ura-cmp-slot:hover > .ura-cmp-trigger-icon {
   opacity: 0.85;
 }
 
-button.ura-cmp-slot[aria-selected="true"] {
-  background-color: var(--ura-bg-elevated);
-  box-shadow:
-    0 0 0 var(--ura-cmp-hairline) var(--ura-cmp-hairline-color),
-    0 1px 2px color-mix(in srgb, var(--ura-fg-primary) 8%, transparent);
+/* Selected harness: a plain soft fill, no border or shadow. */
+button.ura-cmp-slot[aria-selected="true"],
+button.ura-cmp-slot[aria-selected="true"]:hover {
+  background-color: var(--ura-element-fill-selected);
 }
 
 button.ura-cmp-slot[aria-selected="true"] > .ura-cmp-trigger-icon {
