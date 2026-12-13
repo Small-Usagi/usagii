@@ -1,9 +1,31 @@
 import type { JSX } from '@solidjs/web';
 import type { ThreadListItem } from '@usagii/shared';
-import { createSignal, createUniqueId, For, Show } from 'solid-js';
-import { ChevronRight, Folder, GitBranch, Plus } from '../../../primitives/icon';
-import { Collapse } from '../../../primitives/motion';
+import { createUniqueId, For, Show } from 'solid-js';
+import {
+  ChevronRight,
+  Ellipsis,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  FolderRemove,
+  Folders,
+  GitBranch,
+  Plus,
+} from '../../../primitives/icon';
+import { Collapse, createFlipList } from '../../../primitives/motion';
+import {
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+} from '../../../primitives/overlay';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+
+/** A group a project can move to from its menu; `null` is the top level (out of any group). */
+export interface ProjectMoveTarget {
+  readonly groupId: string | null;
+  readonly label: string;
+}
 
 export interface ProjectThreadGroupProps {
   readonly projectId: string;
@@ -12,51 +34,109 @@ export interface ProjectThreadGroupProps {
   readonly threads: readonly ThreadListItem[];
   readonly canCreateThread: boolean;
   readonly creatingProjectThread?: boolean;
+  /** Whether the project's sessions show. The pane owns this so a moved project stays as it was. */
+  readonly open: boolean;
+  readonly onToggleOpen: () => void;
+  /** The group the project sits in (null at the top level), and its place there, for dragging. */
+  readonly containerGroupId: string | null;
+  readonly index: number;
+  /** True at the top level, where the block is one of the pane's top-level entries. */
+  readonly topLevel: boolean;
+  readonly menuOpen: boolean;
+  readonly onToggleMenu: () => void;
+  readonly onCloseMenu: () => void;
+  readonly moveTargets: readonly ProjectMoveTarget[];
+  readonly onMoveToGroup: (groupId: string | null) => void;
+  /** Shows the destructive "Remove project" item, last in the menu, when given. */
+  readonly onRemoveProject?: () => void;
+  /** Shows "New folder" first in the menu, when given. */
+  readonly onNewFolder?: () => void;
+  /** The project's folders of sessions, shown above its other sessions. */
+  readonly folders?: JSX.Element;
   readonly onSelectProject: () => void;
   readonly onCreateThread: (worktree: boolean) => void;
   readonly renderThreadRow: (item: ThreadListItem) => JSX.Element;
 }
 
-/** Collapsible sidebar group for a single project with worktree and new-thread actions. */
+/**
+ * Collapsible sidebar block for one project: header with worktree, new-session and ••• actions,
+ * then its sessions. The header is a drag source (`data-sb-drag="project"`) and the block a drop
+ * target for sessions; the session list animates moves with `createFlipList`.
+ */
 export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [projectOpen, setProjectOpen] = createSignal(true);
   const projectGroupId = createUniqueId();
+  const flipRef = createFlipList();
+  let menuAnchorEl: HTMLButtonElement | undefined;
+  const hasMenu = (): boolean =>
+    props.moveTargets.length > 0 ||
+    props.onRemoveProject !== undefined ||
+    props.onNewFolder !== undefined;
+  const menuItem = (run: () => void) => () => {
+    props.onCloseMenu();
+    run();
+  };
 
   return (
-    <div class="ura-sidebar-group">
-      <div class="ura-sidebar-group-header ura-sidebar-project-header">
+    <div
+      class="ura-sidebar-group"
+      data-flip-item
+      data-sb-project={props.projectId}
+      data-sb-container={props.containerGroupId ?? ''}
+      data-sb-index={String(props.index)}
+      data-sb-entry={props.topLevel ? '' : undefined}
+    >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: right-click is a pointer shortcut to the header's ••• menu button, which keyboard users reach directly */}
+      <div
+        class="ura-sidebar-group-header ura-sidebar-project-header"
+        data-sb-head
+        data-sb-drag="project"
+        data-sb-id={props.projectId}
+        data-sb-label={props.projectName}
+        data-menu-open={props.menuOpen ? 'true' : undefined}
+        onContextMenu={(ev) => {
+          if (!hasMenu()) return;
+          ev.preventDefault();
+          if (!props.menuOpen) props.onToggleMenu();
+        }}
+      >
         <Show when={props.showActive}>
           <button
             type="button"
             aria-label={t('chat.threads.projectThreads', { project: props.projectName })}
-            aria-expanded={projectOpen() ? 'true' : 'false'}
+            aria-expanded={props.open ? 'true' : 'false'}
             aria-controls={projectGroupId}
             data-icon-size="14"
-            onClick={() => setProjectOpen((prev) => !prev)}
+            onClick={() => props.onToggleOpen()}
             class="ura-sidebar-group-toggle ura-icon-pressable"
           >
-            <ChevronRight
-              class="ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
-              data-open={projectOpen() ? 'true' : undefined}
-              aria-hidden="true"
-            />
+            <span class="ura-sidebar-swap" aria-hidden="true">
+              <Folder class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+              <ChevronRight
+                class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
+                data-open={props.open ? 'true' : undefined}
+              />
+            </span>
           </button>
         </Show>
         <button
           type="button"
-          onClick={() => props.onSelectProject()}
+          aria-expanded={props.showActive ? (props.open ? 'true' : 'false') : undefined}
+          aria-controls={props.showActive ? projectGroupId : undefined}
+          onClick={() => {
+            props.onSelectProject();
+            if (props.showActive) props.onToggleOpen();
+          }}
           class="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
         >
-          <Folder class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
+          <Show when={!props.showActive}>
+            <Folder class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
+          </Show>
           <span class="truncate">{props.projectName}</span>
         </button>
         <div class="ura-sidebar-group-trail">
-          <span class="ura-sidebar-group-count ura-sidebar-project-count">
-            {String(props.threads.length)}
-          </span>
-          <Show when={props.canCreateThread}>
-            <div class="ura-sidebar-project-actions">
+          <div class="ura-sidebar-project-actions">
+            <Show when={props.canCreateThread}>
               <button
                 type="button"
                 aria-label={t('chat.threads.newWorktreeInProject', {
@@ -64,6 +144,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
                 })}
                 title={t('chat.threads.newWorktree')}
                 data-icon-size="14"
+                data-sb-nodrag
                 disabled={props.creatingProjectThread}
                 onClick={() => props.onCreateThread(true)}
                 class="ura-sidebar-group-action ura-icon-pressable"
@@ -75,19 +156,93 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
                 aria-label={t('chat.threads.newInProject', { project: props.projectName })}
                 title={t('chat.threads.newInProject', { project: props.projectName })}
                 data-icon-size="14"
+                data-sb-nodrag
                 disabled={props.creatingProjectThread}
                 onClick={() => props.onCreateThread(false)}
                 class="ura-sidebar-group-action ura-icon-pressable"
               >
                 <Plus class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
               </button>
-            </div>
-          </Show>
+            </Show>
+            <Show when={hasMenu()}>
+              <button
+                ref={menuAnchorEl}
+                type="button"
+                aria-label={t('chat.threads.projectMore', { project: props.projectName })}
+                aria-haspopup="menu"
+                aria-expanded={props.menuOpen ? 'true' : 'false'}
+                data-icon-size="14"
+                data-sb-nodrag
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  props.onToggleMenu();
+                }}
+                class="ura-sidebar-group-action ura-icon-pressable"
+              >
+                <Ellipsis class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
+              </button>
+            </Show>
+          </div>
         </div>
+        <ContextMenu
+          open={props.menuOpen}
+          onClose={() => props.onCloseMenu()}
+          ariaLabel={t('chat.threads.projectMore', { project: props.projectName })}
+          anchorEl={() => menuAnchorEl}
+        >
+          <Show when={props.onNewFolder}>
+            <ContextMenuItem
+              icon={<FolderPlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={menuItem(() => props.onNewFolder?.())}
+            >
+              {t('chat.threads.newFolder')}
+            </ContextMenuItem>
+            <Show when={props.moveTargets.length > 0}>
+              <ContextMenuSeparator />
+            </Show>
+          </Show>
+          <Show when={props.moveTargets.length > 0}>
+            <ContextMenuSub
+              menuOpen={props.menuOpen}
+              label={t('chat.threads.moveTo')}
+              icon={<Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            >
+              <For each={props.moveTargets}>
+                {(target) => (
+                  <ContextMenuItem
+                    icon={
+                      target.groupId !== null ? (
+                        <Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                      )
+                    }
+                    onSelect={menuItem(() => props.onMoveToGroup(target.groupId))}
+                  >
+                    {target.label}
+                  </ContextMenuItem>
+                )}
+              </For>
+            </ContextMenuSub>
+          </Show>
+          <Show when={props.onRemoveProject}>
+            <Show when={props.moveTargets.length > 0 || props.onNewFolder}>
+              <ContextMenuSeparator />
+            </Show>
+            <ContextMenuItem
+              danger
+              icon={<FolderRemove class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={menuItem(() => props.onRemoveProject?.())}
+            >
+              {t('chat.threads.removeProject')}
+            </ContextMenuItem>
+          </Show>
+        </ContextMenu>
       </div>
-      <Collapse id={projectGroupId} open={props.showActive && projectOpen()}>
+      <Collapse id={projectGroupId} open={props.showActive && props.open}>
         <div class="ura-sidebar-group-body">
-          <ul class="ura-thread-list">
+          {props.folders}
+          <ul class="ura-thread-list" ref={flipRef}>
             <For each={props.threads}>{(item) => props.renderThreadRow(item)}</For>
           </ul>
         </div>

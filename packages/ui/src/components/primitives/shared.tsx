@@ -535,9 +535,18 @@ function splitTooltipAndShortcut(
 }
 
 /**
+ * Whether click ring bursts are on. They are off unless the root carries
+ * `data-button-ripple="true"`, which the appearance setting `buttonRipple` sets.
+ */
+function rippleEnabled(): boolean {
+  return document.documentElement.getAttribute('data-button-ripple') === 'true';
+}
+
+/**
  * Global custom frosted-glass tooltip overlay that intercepts native `title` and `data-tooltip`
  * attributes across interactive controls so every tooltip matches the v1.1 flat glass aesthetic,
- * plus spawns opt-in click ring bursts on controls carrying `data-ripple="true"`.
+ * plus spawns click ring bursts on controls carrying `data-ripple="true"` when the root carries
+ * `data-button-ripple="true"` (the `buttonRipple` appearance setting, off by default).
  */
 export function GlobalGlassTooltip(): JSX.Element {
   const [active, setActive] = createSignal<{
@@ -635,7 +644,9 @@ export function GlobalGlassTooltip(): JSX.Element {
       const onPointerDown = (event: PointerEvent): void => {
         clear();
         if (!(event.target instanceof Element)) return;
-        const rippleBtn = event.target.closest<HTMLElement>('[data-ripple="true"]');
+        const rippleBtn = rippleEnabled()
+          ? event.target.closest<HTMLElement>('[data-ripple="true"]')
+          : null;
         if (rippleBtn && !rippleBtn.hasAttribute('disabled')) {
           const rect = rippleBtn.getBoundingClientRect();
           if (rect.width > 0 || rect.height > 0) {

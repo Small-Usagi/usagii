@@ -1,4 +1,5 @@
-import { expect, mock, test } from 'bun:test';
+import { expect, jest, mock, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, within } from '@solidjs/testing-library';
 import type { HarnessSummary, ProviderRecord } from '@usagii/shared';
 import { Composer } from '../src/components/chat/Composer';
@@ -72,6 +73,29 @@ test('renders in the popover portal layer, outside a clipping (overflow: hidden)
   expect(surface?.hasAttribute('data-anchor')).toBe(false);
 });
 
+test('a single harness still shows its tab, with no empty placeholder slots', () => {
+  const ui = render(() => (
+    <ModelPicker
+      harnesses={[{ id: 'fake', name: 'Fake', icon: <span /> }]}
+      activeHarnessId="fake"
+      onSelectTab={() => {}}
+      models={[{ modelId: 'one', displayName: 'Fake v1', provider: 'Local' }]}
+      onSelectModel={() => {}}
+      onToggleFavorite={() => {}}
+      onAddProvider={() => {}}
+      open
+      onClose={() => {}}
+      anchor={() => undefined}
+    />
+  ));
+  expect(ui.getByRole('tablist')).toBeTruthy();
+  expect(ui.container.querySelectorAll('.ura-cmp-slot')).toHaveLength(1);
+  const tab = ui.getByRole('tab', { name: 'Fake' });
+  expect(tab.getAttribute('aria-selected')).toBe('true');
+  expect(ui.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(tab.id);
+  expect(ui.getByRole('option', { name: 'Fake v1' })).toBeTruthy();
+});
+
 test('groups favorites first and retains collapsible provider groups', () => {
   const { ui } = picker();
   const favorites = ui.getByRole('button', { name: /Favorites/ });
@@ -124,7 +148,8 @@ test('stars do not select and strip keyboard navigation keeps the picker open', 
   fireEvent.click(ui.getByRole('button', { name: 'Add Second to favorites' }));
   expect(onToggleFavorite).toHaveBeenCalledWith('codex', 'two');
   expect(onSelectModel).not.toHaveBeenCalled();
-  expect(ui.container.querySelectorAll('.ura-cmp-slot')).toHaveLength(6);
+  // One tab per harness, with no empty placeholder slots.
+  expect(ui.container.querySelectorAll('.ura-cmp-slot')).toHaveLength(2);
   fireEvent.keyDown(ui.getByRole('tab', { name: 'Codex' }), { key: 'ArrowRight' });
   expect(ui.getByRole('tab', { name: 'Claude' }).getAttribute('aria-selected')).toBe('true');
   expect(ui.getByRole('dialog')).toBeTruthy();
@@ -307,5 +332,335 @@ test('picking a built-in model on a harness whose saved endpoint is bound elsewh
   } finally {
     view.unmount();
     chat.dispose();
+  }
+});
+
+test('the harness indicator follows the selected tab and springs on the snappy curve', () => {
+  const { ui } = picker();
+  const indicator = ui.container.ownerDocument.querySelector<HTMLElement>(
+    '.ura-cmp-strip-indicator',
+  );
+  expect(indicator?.getAttribute('aria-hidden')).toBe('true');
+  expect(indicator?.style.getPropertyValue('--ura-cmp-tab-index')).toBe('0');
+  fireEvent.keyDown(ui.getByRole('tab', { name: 'Codex' }), { key: 'ArrowRight' });
+  expect(indicator?.style.getPropertyValue('--ura-cmp-tab-index')).toBe('1');
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const rule = css.slice(css.indexOf('.ura-cmp-strip-indicator {'));
+  expect(rule.slice(0, rule.indexOf('}'))).toContain('var(--ura-spring-snappy)');
+});
+
+test('provider names stay pinned to the top of the list while it scrolls', () => {
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const head = css.slice(css.indexOf('.ura-cmp-group-head {'));
+  expect(head.slice(0, head.indexOf('}'))).toContain('background-color: transparent');
+  // The pinned copy floats over a fade in the list, with no painted backing of its own.
+  const pin = css.slice(css.indexOf('.ura-cmp-pin {'));
+  const pinBody = pin.slice(0, pin.indexOf('}'));
+  expect(pinBody).toContain('position: absolute');
+  expect(pinBody).not.toContain('background');
+  expect(css).toContain('.ura-cmp-list[data-pinned="true"]');
+  expect(css).toContain('mask-image');
+});
+
+test('the harness arrows step one whole tab at a time and keep their place at the ends', () => {
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const rule = css.slice(css.indexOf('.ura-cmp-chevron {'));
+  const body = rule.slice(0, rule.indexOf('}'));
+  // Arrows sit beside the strip, not over its last tab.
+  expect(body).not.toContain('position: absolute');
+  expect(css).toContain('.ura-cmp-chevron:disabled');
+  expect(css).toContain('--ura-cmp-strip-cols');
+});
+
+test('closing the picker keeps no dialog once its exit finishes', async () => {
+  const [open, setOpen] = createSignal(true);
+  const ui = render(() => (
+    <ModelPicker
+      harnesses={[{ id: 'codex', name: 'Codex', icon: <span /> }]}
+      activeHarnessId="codex"
+      onSelectTab={() => {}}
+      models={[{ modelId: 'one', displayName: 'First', provider: 'Alpha' }]}
+      onSelectModel={() => {}}
+      onToggleFavorite={() => {}}
+      onAddProvider={() => {}}
+      open={open()}
+      onClose={() => setOpen(false)}
+      anchor={() => undefined}
+    />
+  ));
+  expect(ui.getByRole('dialog')).toBeTruthy();
+  setOpen(false);
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(ui.queryByRole('dialog')).toBeNull();
+  setOpen(true);
+  expect(ui.getByRole('searchbox')).toBeTruthy();
+});
+
+test('provider names show no model count badge', () => {
+  const { ui } = picker();
+  const head = ui.getByRole('button', { name: 'Alpha' });
+  expect(head.querySelector('.ura-cmp-count')).toBeNull();
+});
+
+test('the filter button lists the harness providers with their model counts and narrows the list', () => {
+  const { ui } = picker({
+    models: [
+      { modelId: 'one', displayName: 'First', provider: 'Alpha', providerId: 'alpha' },
+      { modelId: 'two', displayName: 'Second', provider: 'Beta', providerId: 'beta' },
+      { modelId: 'three', displayName: 'Third', provider: 'Beta', providerId: 'beta' },
+    ],
+  });
+  const button = ui.getByRole('button', { name: 'Filter by provider' });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(button);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  const menu = ui.getByRole('listbox', { name: 'Filter by provider' });
+  // It opens inside the picker, fits its few rows without a scrollbar, and its corners are concentric.
+  expect(menu.closest('.ura-cmp-picker')).toBeTruthy();
+  expect(menu.getAttribute('data-scroll')).toBe('false');
+  expect(menu.parentElement?.querySelector('.ura-scrollbar-track')).toBeNull();
+  const providerCss = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const rowRule = providerCss.slice(
+    providerCss.indexOf('.ura-cmp-provider-list .ura-cmp-provider-option {'),
+  );
+  expect(rowRule.slice(0, rowRule.indexOf('}'))).toContain(
+    'border-radius: var(--ura-cmp-provider-row-radius);',
+  );
+  expect(providerCss).toMatch(
+    /--ura-cmp-provider-row-radius: calc\(\s*var\(--ura-cmp-provider-menu-radius\)\s*-\s*var\(--ura-cmp-provider-menu-pad\)\s*-\s*var\(--ura-cmp-hairline\)\s*\);/,
+  );
+  const options = within(menu).getAllByRole('option');
+  expect(options.map((option) => option.textContent)).toEqual([
+    'All providers3',
+    'Alpha1',
+    'Beta2',
+  ]);
+  expect(options[0]?.getAttribute('aria-selected')).toBe('true');
+  fireEvent.click(options[2] as HTMLElement);
+  expect(ui.queryByRole('listbox', { name: 'Filter by provider' })).toBeNull();
+  expect(button.getAttribute('data-active')).toBe('true');
+  expect(ui.queryByRole('option', { name: /First/ })).toBeNull();
+  expect(ui.getByRole('option', { name: /Third/ })).toBeTruthy();
+  // Escape closes the menu without closing the picker.
+  fireEvent.click(button);
+  const reopened = ui.getByRole('listbox', { name: 'Filter by provider' });
+  fireEvent.keyDown(within(reopened).getAllByRole('option')[0] as HTMLElement, { key: 'Escape' });
+  expect(ui.queryByRole('listbox', { name: 'Filter by provider' })).toBeNull();
+  expect(ui.getByRole('dialog')).toBeTruthy();
+});
+
+test('provider names carry the provider icon, and favorites keep the star', () => {
+  const { ui } = picker({
+    models: [
+      { modelId: 'one', displayName: 'First', provider: 'Alpha', favorite: true },
+      { modelId: 'two', displayName: 'Second', provider: 'Beta', providerId: 'custom-beta' },
+    ],
+  });
+  const favorites = ui.getByRole('button', { name: /Favorites/ });
+  expect(favorites.querySelector('.ura-cmp-head-star')).toBeTruthy();
+  // A provider the catalog has no logo for shows the plug mark beside its name.
+  const beta = ui.getByRole('button', { name: /Beta/ });
+  expect(beta.querySelector('.ura-cmp-provider-plug, .ura-cmp-provider-mark')).toBeTruthy();
+});
+
+test('the favorite star leads each row, empty stars only on hover, and no selection dot', () => {
+  const { ui } = picker({
+    models: [{ modelId: 'one', displayName: 'First', provider: 'Alpha' }],
+  });
+  expect(ui.container.querySelector('.ura-cmp-dot')).toBeNull();
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const star = css.slice(css.indexOf('.ura-cmp-star {'));
+  const rule = star.slice(0, star.indexOf('}'));
+  expect(rule).toContain('inset-inline-start');
+  expect(rule).not.toContain('inset-inline-end');
+  expect(rule).toContain('opacity: 0');
+  expect(css).toContain('.ura-cmp-model-row:hover .ura-cmp-star');
+  expect(css).toContain('.ura-cmp-star[aria-pressed="true"] {\n  opacity: 1;');
+});
+
+test('a row arrow opens the model reasoning levels beside the picker and picking one selects both', async () => {
+  const onSelectEffort = mock(() => {});
+  const { ui } = picker({
+    models: [
+      {
+        modelId: 'one',
+        displayName: 'First',
+        provider: 'Alpha',
+        providerId: 'alpha',
+        efforts: ['low', 'high'],
+      },
+      { modelId: 'two', displayName: 'Second', provider: 'Beta' },
+    ],
+    selectedModelId: 'one',
+    selectedProviderId: 'alpha',
+    selectedEffort: 'high',
+    onSelectEffort,
+  });
+  const doc = ui.container.ownerDocument;
+  // Only a model with reasoning levels gets the arrow.
+  const arrows = doc.querySelectorAll<HTMLButtonElement>('.ura-cmp-levels-btn');
+  expect(arrows).toHaveLength(1);
+  const arrow = arrows[0] as HTMLButtonElement;
+  expect(arrow.getAttribute('aria-label')).toBe('Reasoning levels for First');
+  fireEvent.click(arrow);
+  await Promise.resolve();
+  const menu = doc.querySelector<HTMLElement>('.ura-cmp-levels');
+  expect(menu?.getAttribute('role')).toBe('menu');
+  expect(menu?.getAttribute('data-cmp-subpanel')).toBe('true');
+  expect(arrow.getAttribute('aria-expanded')).toBe('true');
+  const items = [...(menu?.querySelectorAll('[role="menuitemradio"]') ?? [])];
+  expect(items.map((item) => item.textContent)).toEqual(['Low', 'High']);
+  expect(items[1]?.getAttribute('aria-checked')).toBe('true');
+  // A press inside the levels panel doesn't count as outside the picker.
+  fireEvent.pointerDown(items[0] as Element);
+  expect(doc.querySelector('.ura-cmp-picker')).not.toBeNull();
+  // Escape closes only the levels panel.
+  fireEvent.keyDown(items[0] as Element, { key: 'Escape' });
+  expect(arrow.getAttribute('aria-expanded')).toBe('false');
+  expect(ui.queryByRole('dialog')).not.toBeNull();
+  fireEvent.click(arrow);
+  await Promise.resolve();
+  const low = doc.querySelector<HTMLElement>('.ura-cmp-levels [role="menuitemradio"]');
+  fireEvent.click(low as Element);
+  expect(onSelectEffort).toHaveBeenCalledWith('codex', 'one', 'low', 'alpha');
+});
+
+test('rows without a reasoning handler show no level arrow, and providers are spaced apart', () => {
+  const { ui } = picker({
+    models: [{ modelId: 'one', displayName: 'First', provider: 'Alpha', efforts: ['low'] }],
+  });
+  expect(ui.container.ownerDocument.querySelector('.ura-cmp-levels-btn')).toBeNull();
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  expect(css).toContain('.ura-cmp-list > * + * {\n  margin-top: var(--ura-space-3);');
+});
+
+test('starring a model while the picker is open updates Favorites in place', () => {
+  const [models, setModels] = createSignal([
+    { modelId: 'one', displayName: 'First', provider: 'Alpha', favorite: true },
+    { modelId: 'two', displayName: 'Second', provider: 'Beta' },
+  ]);
+  const ui = render(() => (
+    <ModelPicker
+      harnesses={[{ id: 'codex', name: 'Codex', icon: <span /> }]}
+      activeHarnessId="codex"
+      onSelectTab={() => {}}
+      models={models()}
+      onSelectModel={() => {}}
+      onToggleFavorite={() => {}}
+      onAddProvider={() => {}}
+      open
+      onClose={() => {}}
+    />
+  ));
+  const rows = () => ui.getAllByRole('option').map((row) => row.getAttribute('aria-label'));
+  expect(rows()).toEqual(['First', 'First', 'Second']);
+  setModels((list) => list.map((model) => ({ ...model, favorite: model.modelId === 'two' })));
+  // Favorites follows the change; rows carry keys so the move can slide.
+  expect(rows()).toEqual(['Second', 'First', 'Second']);
+  expect(ui.getAllByRole('button', { name: 'Add First to favorites' }).length).toBeGreaterThan(0);
+  expect(
+    ui.getAllByRole('button', { name: 'Remove Second from favorites' }).length,
+  ).toBeGreaterThan(0);
+  const keys = [
+    ...ui.container.ownerDocument.querySelectorAll('.ura-cmp-list [data-flip-key^="row|"]'),
+  ];
+  expect(keys.length).toBe(3);
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  expect(css).toContain('.ura-cmp-list[data-settled="true"] .ura-cmp-model-row,');
+});
+
+test('the footer holds new provider, provider settings and harness settings as icon buttons, in that order', () => {
+  const onAddProvider = mock(() => {});
+  const onOpenProviders = mock(() => {});
+  const onOpenHarnesses = mock(() => {});
+  const { ui } = picker({ onAddProvider, onOpenProviders, onOpenHarnesses });
+  const footer = ui.container.ownerDocument.querySelector<HTMLElement>('.ura-cmp-footer');
+  expect(footer).not.toBeNull();
+  const buttons = [...(footer as HTMLElement).querySelectorAll<HTMLButtonElement>('button')];
+  expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+    'Add new provider',
+    'Provider settings',
+    'Harness settings',
+  ]);
+  expect(buttons.every((button) => button.textContent?.trim() === '')).toBe(true);
+  fireEvent.click(buttons[1] as HTMLButtonElement);
+  expect(onOpenProviders).toHaveBeenCalledTimes(1);
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  expect(css).toMatch(/\.ura-cmp-footer \{[^}]*justify-content: flex-end;/);
+});
+
+test('the footer leaves out settings buttons that have no handler', () => {
+  const { ui } = picker();
+  const footer = ui.container.ownerDocument.querySelector<HTMLElement>('.ura-cmp-footer');
+  expect(footer?.querySelectorAll('button').length).toBe(1);
+});
+
+test('resting on a row arrow opens its levels after a short delay, and passing over it opens nothing', async () => {
+  const { ui } = picker({
+    models: [{ modelId: 'one', displayName: 'First', provider: 'Alpha', efforts: ['low', 'high'] }],
+    onSelectEffort: () => {},
+  });
+  const doc = ui.container.ownerDocument;
+  const arrow = doc.querySelector<HTMLButtonElement>('.ura-cmp-levels-btn') as HTMLButtonElement;
+  jest.useFakeTimers();
+  // Fire the timers due by then, then let the DOM update that they schedule land.
+  const advance = async (ms: number) => {
+    jest.advanceTimersByTime(ms);
+    await Promise.resolve();
+  };
+  try {
+    // Passing over: in and out before the 180ms delay. Check past the open deadline but before the
+    // 220ms grace close, so a pending open that wasn't cancelled would show here.
+    fireEvent.pointerEnter(arrow, { pointerType: 'mouse' });
+    await advance(40);
+    fireEvent.pointerLeave(arrow, { pointerType: 'mouse' });
+    await advance(160);
+    expect(arrow.getAttribute('aria-expanded')).toBe('false');
+    await advance(300);
+    expect(arrow.getAttribute('aria-expanded')).toBe('false');
+    // Resting on it.
+    fireEvent.pointerEnter(arrow, { pointerType: 'mouse' });
+    await advance(40);
+    expect(arrow.getAttribute('aria-expanded')).toBe('false');
+    await advance(150);
+    expect(arrow.getAttribute('aria-expanded')).toBe('true');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('the filter button and footer buttons carry the app tooltip, and stars use the theme colour', () => {
+  const { ui } = picker({ onOpenProviders: () => {}, onOpenHarnesses: () => {} });
+  const doc = ui.container.ownerDocument;
+  expect(doc.querySelector('.ura-cmp-filter-btn')?.getAttribute('data-tooltip')).toBe(
+    'Filter by provider',
+  );
+  for (const button of doc.querySelectorAll('.ura-cmp-footer-btn')) {
+    expect(button.getAttribute('data-tooltip')).toBe(button.getAttribute('aria-label'));
+  }
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  expect(css).toMatch(
+    /\.ura-cmp-star\[aria-pressed="true"\]:hover \{[^}]*var\(--ura-accent-solid\)/,
+  );
+  // Group headings keep their icons in the heading's own text colour.
+  expect(css).not.toContain('.ura-cmp-group-head[data-favorites="true"] {');
+  expect(css).not.toContain('color: var(--ura-cmp-amber);\n}\n\n/* Starred');
+});
+
+test('group heading provider marks are monochrome in the text colour', () => {
+  const { ui } = picker({
+    models: [
+      { modelId: 'opus', displayName: 'Opus', provider: 'Anthropic', providerId: 'anthropic' },
+    ],
+  });
+  const head = ui.getByRole('button', { name: /Anthropic/ });
+  const mark = head.querySelector(
+    '.ura-cmp-provider-mark, .ura-cmp-provider-plug',
+  ) as HTMLElement | null;
+  expect(mark).toBeTruthy();
+  expect(mark?.tagName).not.toBe('IMG');
+  if (mark?.classList.contains('ura-cmp-logo-mask')) {
+    expect(mark.style.getPropertyValue('--ura-provider-logo-tint')).toBe('currentColor');
   }
 });

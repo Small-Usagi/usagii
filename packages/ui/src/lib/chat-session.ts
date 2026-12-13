@@ -314,6 +314,70 @@ function toolActivityMetadata(payload: Record<string, unknown>, previous?: ToolA
 }
 
 /** Folds committed journal rows into hydrated turns (exported for tests). */
+/** `thread.send`'s prompt limit in UTF-8 bytes (see `turn-protocol.ts`). */
+const THREAD_SEND_PROMPT_MAX_BYTES = 16_384;
+const CONTEXT_SEPARATOR = '\n\n---\n\n';
+/** Pages of 16 rows read from an attached session: far past any real session, still bounded. */
+const ATTACHED_SESSION_MAX_PAGES = 4_096;
+const CONTEXT_ELLIPSIS = '…';
+
+const utf8Length = (text: string): number => new TextEncoder().encode(text).length;
+
+/** The end of `text` that fits in `maxBytes` of UTF-8, cut on a character boundary. */
+function utf8Tail(text: string, maxBytes: number): string {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= maxBytes) return text;
+  if (maxBytes <= 0) return '';
+  let start = bytes.length - maxBytes;
+  // Skip continuation bytes (10xxxxxx) so the cut lands at the start of a character.
+  while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) start++;
+  return new TextDecoder().decode(bytes.subarray(start));
+}
+
+/**
+ * Appends attached-session transcripts to `prompt` so that the result stays within
+ * {@link THREAD_SEND_PROMPT_MAX_BYTES}. The bytes the prompt leaves are shared out, shortest
+ * transcript first, so a short one keeps all of it and the rest goes to the longer ones. A
+ * transcript that doesn't fit whole keeps its newest end behind an ellipsis.
+ */
+export function fitSessionContext(
+  prompt: string,
+  sessions: readonly { readonly header: string; readonly transcript: string }[],
+): string {
+  if (sessions.length === 0) return prompt;
+  const fixed =
+    utf8Length(prompt) +
+    sessions.reduce(
+      (sum, s) =>
+        sum + utf8Length(CONTEXT_SEPARATOR) + utf8Length(s.header) + utf8Length(CONTEXT_ELLIPSIS),
+      0,
+    );
+  let left = THREAD_SEND_PROMPT_MAX_BYTES - fixed;
+  if (left <= 0) return prompt;
+  const sizes = sessions.map((s) => utf8Length(s.transcript));
+  const budget = new Array<number>(sessions.length).fill(0);
+  const order = sizes.map((_, i) => i).sort((a, b) => (sizes[a] ?? 0) - (sizes[b] ?? 0));
+  order.forEach((index, position) => {
+    const share = Math.floor(left / (order.length - position));
+    const given = Math.min(sizes[index] ?? 0, share);
+    budget[index] = given;
+    left -= given;
+  });
+  const blocks = sessions
+    .map((s, i) => {
+      const room = budget[i] ?? 0;
+      const body =
+        (sizes[i] ?? 0) <= room
+          ? s.transcript
+          : `${CONTEXT_ELLIPSIS}${utf8Tail(s.transcript, room)}`;
+      return body.length > CONTEXT_ELLIPSIS.length ? `${s.header}${body}` : '';
+    })
+    .filter(Boolean);
+  if (blocks.length === 0) return prompt;
+  const result = `${prompt}${CONTEXT_SEPARATOR}${blocks.join(CONTEXT_SEPARATOR)}`;
+  return utf8Length(result) <= THREAD_SEND_PROMPT_MAX_BYTES ? result : prompt;
+}
+
 export function parseRowsIntoTurns(
   rows: readonly CommittedRow[],
   partsByTurn: ReadonlyMap<string, readonly HydratedMessagePart[]>,
@@ -790,6 +854,8 @@ export interface ChatSession {
   readonly setThreadWorktree: (rootPath: string) => Promise<boolean>;
   readonly setFilter: (next: ThreadFilter) => Promise<void>;
   readonly createAndOpenThread: (title: string) => Promise<string | null>;
+  /** Opens a blank chat with no thread; the thread is created when the first message is sent. */
+  readonly startNewSession: () => void;
   readonly selectThread: (threadId: string) => Promise<void>;
   readonly archiveThread: (threadId: string, archived: boolean) => Promise<void>;
   readonly pinThread: (threadId: string, pinned: boolean) => Promise<void>;
@@ -1145,6 +1211,7 @@ export function createChatSession(
 
   const fetchAllThreadRows = async (
     threadId: string,
+    maxPages = 64,
   ): Promise<{
     title: string;
     archived: boolean;
@@ -1157,7 +1224,7 @@ export function createChatSession(
     let archived = false;
     let pinned = false;
 
-    for (let page = 0; page < 64; page++) {
+    for (let page = 0; page < maxPages; page++) {
       const snap = await ipc.openThread(threadId, afterSeq, 16);
       title = snap.title;
       archived = Boolean(snap.archived);
@@ -1554,34 +1621,56 @@ export function createChatSession(
     }
   };
 
+  /** Applies the pinned default route, harness and model for a fresh session, when one is set and usable. */
+  const applyDefaultNewSession = (): void => {
+    const pinnedDefault = defaultNewSession();
+    if (
+      pinnedDefault &&
+      (pinnedDefault.route !== 'acp' ||
+        harnesses().some(
+          (h) =>
+            h.harnessId === pinnedDefault.harnessId &&
+            (h.availability === 'available' || (h.endpointOnly && !!pinnedDefault.providerId)),
+        ))
+    ) {
+      const harnessId = pinnedDefault.route === 'acp' ? (pinnedDefault.harnessId ?? null) : null;
+      setRouteSignal(pinnedDefault.route);
+      setSelectedHarnessIdSignal(harnessId);
+      if (pinnedDefault.modelId !== undefined) {
+        setModelSelection(
+          {
+            modelId: pinnedDefault.modelId ?? null,
+            providerId: pinnedDefault.providerId ?? null,
+          },
+          { route: pinnedDefault.route, harnessId },
+        );
+      }
+    }
+  };
+
+  /**
+   * Leaves the open thread for a blank chat. No thread exists until the first message is sent:
+   * sending with no active thread creates one titled from the prompt.
+   */
+  const startNewSession = (): void => {
+    hydrationSelection += 1;
+    requestedThreadId = null;
+    setErrorCode(null);
+    applyDefaultNewSession();
+    setActiveThreadId(null);
+    setActiveThread(null);
+    setChecklistTurnId(null);
+    setChecklistItems([]);
+    setChecklistStale(false);
+    setPendingApprovals([]);
+  };
+
   const createAndOpenThread = async (title: string): Promise<string | null> => {
     try {
       setErrorCode(null);
       const cleanTitle = title.trim() || 'New conversation';
       const accepted = await ipc.createThread(cleanTitle);
-      const pinnedDefault = defaultNewSession();
-      if (
-        pinnedDefault &&
-        (pinnedDefault.route !== 'acp' ||
-          harnesses().some(
-            (h) =>
-              h.harnessId === pinnedDefault.harnessId &&
-              (h.availability === 'available' || (h.endpointOnly && !!pinnedDefault.providerId)),
-          ))
-      ) {
-        const harnessId = pinnedDefault.route === 'acp' ? (pinnedDefault.harnessId ?? null) : null;
-        setRouteSignal(pinnedDefault.route);
-        setSelectedHarnessIdSignal(harnessId);
-        if (pinnedDefault.modelId !== undefined) {
-          setModelSelection(
-            {
-              modelId: pinnedDefault.modelId ?? null,
-              providerId: pinnedDefault.providerId ?? null,
-            },
-            { route: pinnedDefault.route, harnessId },
-          );
-        }
-      }
+      applyDefaultNewSession();
       await refreshThreads();
       await hydrateThread(accepted.threadId);
       return accepted.threadId;
@@ -1692,6 +1781,48 @@ export function createChatSession(
     }
   };
 
+  /**
+   * The model reads the prompt text, so an attached session ("session:<threadId>" reference) is
+   * expanded into that session's transcript after the person's own words. The whole prompt must
+   * stay within `thread.send`'s UTF-8 byte limit, so the transcripts share the bytes the person's
+   * words leave, and each keeps its newest turns. A session that can't be read, or that no room is
+   * left for, keeps only its bracketed reference.
+   */
+  const withSessionContext = async (prompt: string, draft: OrderedDraftState): Promise<string> => {
+    const seen = new Set<string>();
+    const found: { header: string; transcript: string }[] = [];
+    for (const part of draft.parts) {
+      if (part.kind !== 'forge_ref' || part.kindTag !== 'session') continue;
+      const threadId = part.refId.startsWith('session:')
+        ? part.refId.slice('session:'.length)
+        : part.refId;
+      if (!threadId || seen.has(threadId)) continue;
+      seen.add(threadId);
+      try {
+        // Read to the end: rows come oldest first, and the newest turns are the ones kept.
+        const { title, rows } = await fetchAllThreadRows(threadId, ATTACHED_SESSION_MAX_PAGES);
+        const transcript = parseRowsIntoTurns(rows, new Map(), threadId)
+          .map((turn) =>
+            [
+              `User: ${turn.prompt.trim()}`,
+              turn.assistantText.trim() && `Assistant: ${turn.assistantText.trim()}`,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
+          )
+          .join('\n\n');
+        if (!transcript) continue;
+        found.push({
+          header: `Context from the attached session "${title || part.label}" (${part.refId}):\n\n`,
+          transcript,
+        });
+      } catch {
+        // Unreadable session: the bracketed reference in the prompt still names it.
+      }
+    }
+    return fitSessionContext(prompt, found);
+  };
+
   const sendCurrentDraft: ChatSession['sendCurrentDraft'] = async (effortOverride) => {
     if (sendingDraft) return 'rejected';
     const keyBefore = draftKey();
@@ -1737,13 +1868,15 @@ export function createChatSession(
         const accepted = await ipc.createThread(prompt.slice(0, 64));
         targetThreadId = accepted.threadId;
       }
+      // What the model reads: the person's words plus any attached session's transcript.
+      const modelPrompt = await withSessionContext(prompt, draft);
       let sentViaAhp = false;
       const ahpTurn = ahp ? ahpSendable(selection, parts) : null;
       if (ahp && ahpTurn) {
         const result = await ahp.dispatch({
           type: 'send_turn',
           threadId: targetThreadId,
-          prompt,
+          prompt: modelPrompt,
           ...ahpTurn,
         });
         if (result.status === 'rejected') {
@@ -1763,15 +1896,18 @@ export function createChatSession(
       if (!sentViaAhp) {
         const res = await ipc.sendTurn({
           threadId: targetThreadId,
-          prompt,
+          prompt: modelPrompt,
           ...selection,
           parts,
         });
         turnId = res.turnId;
       }
       settledOutcome = 'accepted';
-      drafts.set(keyBefore, createOrderedDraft());
-      drafts.set(targetThreadId, createOrderedDraft());
+      // Clear only the draft this send consumed. If the person edited that draft while the send
+      // was in flight, or started a new blank session that reuses the empty-session key and
+      // typed into it, their newer text stays.
+      if (drafts.get(keyBefore) === draft) drafts.set(keyBefore, createOrderedDraft());
+      if (targetThreadId !== keyBefore) drafts.set(targetThreadId, createOrderedDraft());
       setDraftVersion((v) => v + 1);
       if (turnId) {
         displayBytes.set(turnId, 0);
@@ -2427,6 +2563,7 @@ export function createChatSession(
     setThreadWorktree,
     setFilter,
     createAndOpenThread,
+    startNewSession,
     selectThread,
     archiveThread,
     pinThread,

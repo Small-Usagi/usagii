@@ -26,6 +26,8 @@ export interface DrawerRegistration {
   readonly shortcut?: string;
   readonly order?: number;
   readonly hideHeader?: boolean;
+  /** Keeps the drawer off the activity rail; something inside another drawer opens it instead. */
+  readonly hideFromRail?: boolean;
   readonly component: Component<DrawerComponentProps>;
 }
 

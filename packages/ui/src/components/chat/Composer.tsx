@@ -9,7 +9,7 @@ import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import {
   formatQuotedReferencesForPrompt,
   type GenUiQuotedReference,
-  GenUiReferencedTray,
+  GenUiReferenceChips,
 } from '../../features/genui';
 import type { ChatSession } from '../../lib/chat-session';
 import type { ContextSession } from '../../lib/context-session';
@@ -38,6 +38,7 @@ import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { InlineAlert } from '../../primitives/controls';
 import { Ellipsis, ShieldCheck } from '../../primitives/icon';
+import { ShimmerText } from '../../primitives/motion';
 import {
   type SlashCommandRegistry,
   slashCommandRegistry,
@@ -47,10 +48,12 @@ import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerDraftParts } from './composer/ComposerDraftParts';
+import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/ComposerPlanDock';
 import { ComposerSendButton } from './composer/ComposerSendButton';
 import type { IconPillMenuGroup } from './composer/IconPillMenu';
 import {
   type ComposerTone,
+  EFFORT_LEVEL_IDS,
   effortIdAt,
   effortIndexOf,
   HarnessIcon,
@@ -69,6 +72,7 @@ export interface ComposerModelSource {
   readonly providers?: () => readonly ProviderRecord[];
   readonly toggleRegistryFavorite?: (routeId: string) => void;
   readonly onAddProvider?: () => void;
+  readonly onOpenProviders?: () => void;
   readonly onOpenHarnesses?: () => void;
 }
 
@@ -88,12 +92,16 @@ export interface ComposerProps {
   readonly checkpointTurnIds?: ReadonlySet<string>;
   /** `/` command registry (default: the shared `slashCommandRegistry` singleton). */
   readonly slashCommands?: SlashCommandRegistry;
-  /** Quoted GenUI block references docked above the composer input. */
+  /** Quoted GenUI block references, shown as inline chips at the top of the draft. */
   readonly quotedReferences?: readonly GenUiQuotedReference[];
   readonly onRemoveQuotedReference?: (id: string) => void;
-  readonly onClearQuotedReferences?: () => void;
   /** Called with the exact reference IDs serialized into a send once that send is accepted. */
   readonly onConsumeQuotedReferences?: (ids: readonly string[]) => void;
+  /**
+   * The plan docked on top of the composer. Unset, the composer shows the latest turn's plan while the turn
+   * runs or any step is left; pass it to drive the dock yourself (approval, decline, adjust).
+   */
+  readonly plan?: ComposerPlanDockProps;
 }
 
 /** Picker row for "let the harness use its own default"; sent as no modelId. */
@@ -536,6 +544,12 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Same tab as the one in use: reuse its catalog instead of building it a second time.
     return tab.id === currentTabId() ? currentCatalog() : catalogFor(tab);
   });
+  // Models whose harness or route takes a reasoning level offer every level beside the picker.
+  const pickerRows = createMemo(() =>
+    pickerModels().map((model) =>
+      model.reasoningEffort === 'supported' ? { ...model, efforts: EFFORT_LEVEL_IDS } : model,
+    ),
+  );
   const pickerHarnesses = createMemo<readonly PickerHarness[]>(() =>
     visibleTabs().map((tab) => ({
       id: tab.id,
@@ -899,6 +913,17 @@ export function Composer(props: ComposerProps): JSX.Element {
     fileInputRef?.click();
   };
 
+  /** The dock's input: the caller's, else the latest turn's plan while it runs or has steps left. */
+  const planDock = createMemo((): ComposerPlanDockProps | null => {
+    if (props.plan) return props.plan.entries.length > 0 ? props.plan : null;
+    const turn = props.session.activeThread()?.turns.at(-1);
+    const entries = turn?.plan ?? [];
+    if (entries.length === 0) return null;
+    const live = turn?.status === 'open';
+    if (!live && entries.every((entry) => entry.status === 'completed')) return null;
+    return { entries, live };
+  });
+
   return (
     <section data-composer="true" class="ura-chat-composer shrink-0">
       <Show
@@ -944,9 +969,11 @@ export function Composer(props: ComposerProps): JSX.Element {
                       if (tid) void props.contextSession?.compactThread(tid);
                     }}
                   >
-                    {props.contextSession?.compacting()
-                      ? t('chat.composer.switchPill.compacting')
-                      : t('chat.composer.switchPill.compact')}
+                    <ShimmerText active={Boolean(props.contextSession?.compacting())}>
+                      {props.contextSession?.compacting()
+                        ? t('chat.composer.switchPill.compacting')
+                        : t('chat.composer.switchPill.compact')}
+                    </ShimmerText>
                   </button>
                 </Show>
               </div>
@@ -977,15 +1004,13 @@ export function Composer(props: ComposerProps): JSX.Element {
         </div>
       </Show>
 
-      {/* Docked GenUI referenced blocks tray directly above the composer shell. */}
-      <Show when={(props.quotedReferences?.length ?? 0) > 0}>
-        <div class="ura-chat-column ura-chat-composer-dock">
-          <GenUiReferencedTray
-            references={props.quotedReferences ?? []}
-            onRemove={(id) => props.onRemoveQuotedReference?.(id)}
-            onClearAll={() => props.onClearQuotedReferences?.()}
-          />
-        </div>
+      {/* The plan: a docked tab on the shell's top edge, collapsed to the step in progress. */}
+      <Show when={planDock()}>
+        {(plan) => (
+          <div class="ura-chat-column ura-chat-composer-dock">
+            <ComposerPlanDock {...plan()} />
+          </div>
+        )}
       </Show>
 
       {/* Floating composer (design guide 4.3): textarea on top, icon-pill toolbar below. */}
@@ -998,6 +1023,11 @@ export function Composer(props: ComposerProps): JSX.Element {
           onHover={setSlashIndex}
           onPick={pickSlashCommand}
           onClose={() => setSlashDismissedFor(rawDraftText())}
+        />
+        {/* Quoted GenUI blocks: inline chips at the start of the draft, hover/focus shows the comment. */}
+        <GenUiReferenceChips
+          references={props.quotedReferences ?? []}
+          onRemove={(id) => props.onRemoveQuotedReference?.(id)}
         />
         <ComposerDraftParts
           draft={draft()}
@@ -1107,6 +1137,13 @@ export function Composer(props: ComposerProps): JSX.Element {
                 placement="up"
                 align="start"
               />
+            </div>
+            <ComposerContextRing
+              label={contextLabel()}
+              circumference={CONTEXT_RING_CIRCUMFERENCE}
+              dashOffset={contextStats().dashOffset}
+            />
+            <div class="ura-chat-composer-mode">
               <IconPillMenu<AgentPreset>
                 {...presetMenu}
                 icon={<span aria-hidden="true" />}
@@ -1135,7 +1172,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               harnesses={pickerHarnesses()}
               activeHarnessId={pickerTabId()}
               onSelectTab={setPickerTabId}
-              models={pickerModels()}
+              models={pickerRows()}
               selectedModelId={pickerTabId() === currentTabId() ? currentModelId() : undefined}
               selectedProviderId={props.session.providerId() ?? undefined}
               onSelectModel={selectModel}
@@ -1144,6 +1181,14 @@ export function Composer(props: ComposerProps): JSX.Element {
                 setPickerOpen(false);
                 props.models?.onAddProvider?.();
               }}
+              onOpenProviders={
+                props.models?.onOpenProviders
+                  ? () => {
+                      setPickerOpen(false);
+                      props.models?.onOpenProviders?.();
+                    }
+                  : undefined
+              }
               onOpenHarnesses={
                 props.models?.onOpenHarnesses
                   ? () => {
@@ -1163,12 +1208,6 @@ export function Composer(props: ComposerProps): JSX.Element {
                 setPickerOpen(open);
               }}
               setEffortOpen={setEffortOpen}
-            />
-
-            <ComposerContextRing
-              label={contextLabel()}
-              circumference={CONTEXT_RING_CIRCUMFERENCE}
-              dashOffset={contextStats().dashOffset}
             />
 
             <MicButton dictation={dictation} />

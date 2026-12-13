@@ -148,7 +148,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     section: 'motion-blocks',
     status: 'canonical',
     summary:
-      'Borderless tonal checklist card with inline mini progress bar, done/total pill, FLIP row glides, and interactive toggleable task rows.',
+      'Borderless tonal checklist card with inline mini progress bar, done/total pill, FLIP row glides, and interactive toggleable task rows. The inspector uses it; in chat the live plan docks on the composer as ComposerPlanDock.',
     importStatement: "import { ChecklistBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/features/chat/ChatInlineBlocks.tsx',
     keywords: ['checklist', 'todo', 'tasks', 'plan', 'progress'],

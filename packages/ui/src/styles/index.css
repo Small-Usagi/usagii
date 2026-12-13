@@ -2018,7 +2018,7 @@ body,
   align-items: center;
   justify-content: flex-end;
   gap: var(--ura-space-2);
-  padding-top: var(--ura-space-0_5);
+  padding-top: calc(var(--ura-space-1) / 2);
 }
 
 .ura-chat-turn-error-action,
@@ -2381,7 +2381,12 @@ body,
   border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
   border-radius: var(--ura-radius-panel);
   background: var(--ura-bg-elevated);
-  box-shadow: var(--ura-elevation-floating);
+  /* Same shell grammar as pane shells and the bottom drawer: padding-box fill, superellipse corners, top specular. */
+  background-clip: padding-box;
+  corner-shape: superellipse(1.35);
+  box-shadow:
+    var(--ura-elevation-floating),
+    inset 0 1px 0 color-mix(in srgb, var(--ura-fg-primary) 3%, transparent);
   transition:
     border-color var(--ura-motion-base) var(--ura-ease-expo-out),
     box-shadow var(--ura-motion-base) var(--ura-ease-expo-out);
@@ -2392,10 +2397,11 @@ body,
 }
 
 .ura-chat-composer-shell:focus-within {
-  border-color: color-mix(in srgb, var(--ura-accent-fg) 55%, var(--ura-border-subtle));
+  border-color: color-mix(in srgb, var(--ura-accent-fg) 40%, var(--ura-border-subtle));
   box-shadow:
     var(--ura-elevation-floating),
-    0 0 0 var(--ura-cmp-hairline) color-mix(in srgb, var(--ura-accent-fg) 20%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--ura-fg-primary) 3%, transparent),
+    0 0 0 var(--ura-cmp-hairline) color-mix(in srgb, var(--ura-accent-fg) 14%, transparent);
 }
 
 .ura-chat-textarea {
@@ -2475,6 +2481,144 @@ body,
 
 .ura-inline-alert[data-tone="warning"] .ura-inline-alert-action button:not(:disabled):hover {
   background-color: color-mix(in srgb, var(--ura-safety-warning-fg) 24%, transparent);
+}
+
+/* <ComposerPlanDock />: the plan, docked as a tab on the composer's top edge. Collapsed it is one header row naming
+   the step in progress; open it lists the steps and, when the plan waits on the person, Approve / Adjust / Decline.
+   Its corner is the shell's corner less the inset, so the two curves run parallel. */
+.ura-cmp-plan-dock {
+  --ura-cmp-plan-pad: 3px;
+  --ura-cmp-plan-radius: calc(var(--ura-radius-panel) - var(--ura-space-1));
+  position: relative;
+  margin-block-end: calc(var(--ura-cmp-hairline) * -1);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-block-end: 0;
+  border-radius: var(--ura-cmp-plan-radius) var(--ura-cmp-plan-radius) 0 0;
+  background: var(--ura-bg-surface);
+  background-clip: padding-box;
+  corner-shape: superellipse(1.35);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  animation: ura-inline-alert-dock-in var(--ura-motion-base) var(--ura-ease-expo-out) both;
+}
+
+.ura-cmp-plan-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  inline-size: calc(100% - var(--ura-cmp-plan-pad) * 2);
+  margin: var(--ura-cmp-plan-pad);
+  block-size: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--ura-cmp-plan-radius) - var(--ura-cmp-plan-pad));
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font-weight: var(--ura-label-weight);
+  text-align: start;
+  cursor: pointer;
+  min-inline-size: 0;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-cmp-plan-head:hover {
+  color: var(--ura-fg-primary);
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-cmp-plan-head:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
+  outline-offset: -2px;
+}
+
+.ura-cmp-plan-label {
+  position: relative;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ura-fg-primary);
+}
+
+.ura-cmp-plan-dock[data-awaiting="true"] .ura-cmp-plan-label,
+.ura-cmp-plan-dock[data-awaiting="true"] .ura-cmp-plan-icon {
+  color: var(--ura-accent-fg);
+}
+
+.ura-cmp-plan-count {
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-cmp-plan-chevron {
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-cmp-plan-head[aria-expanded="true"] .ura-cmp-plan-chevron {
+  transform: rotate(90deg);
+}
+
+.ura-cmp-plan-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: 0 var(--ura-cmp-plan-pad) var(--ura-space-2);
+}
+
+.ura-cmp-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-block-size: min(40vh, 240px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.ura-cmp-plan-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  border-radius: calc(var(--ura-cmp-plan-radius) - var(--ura-cmp-plan-pad));
+}
+
+.ura-cmp-plan-row[data-status="in_progress"] {
+  background: var(--ura-accent-subtle);
+}
+
+.ura-cmp-plan-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-1_5);
+  padding-inline: var(--ura-space-2);
+}
+
+.ura-cmp-plan-adjust {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding-inline: var(--ura-space-2);
+}
+
+.ura-cmp-plan-adjust .ura-cmp-plan-actions {
+  padding-inline: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-plan-dock,
+  .ura-cmp-plan-dock[data-live="true"] .ura-cmp-plan-label {
+    animation: none;
+  }
 }
 
 @keyframes ura-inline-alert-dock-in {
@@ -2582,6 +2726,10 @@ body,
   display: none;
 }
 
+.ura-chat-composer-mode {
+  display: flex;
+}
+
 .ura-chat-composer-attach button[aria-haspopup="menu"] {
   width: calc(var(--ura-space-6) + var(--ura-space-1));
   height: calc(var(--ura-space-6) + var(--ura-space-1));
@@ -2664,8 +2812,9 @@ body,
 .ura-cmp-option:focus-visible,
 .ura-cmp-group-head:focus-visible,
 .ura-cmp-star:focus-visible,
-.ura-cmp-add:focus-visible,
 .ura-cmp-clear:focus-visible,
+.ura-cmp-filter-btn:focus-visible,
+.ura-cmp-provider-option:focus-visible,
 .ura-cmp-chevron:focus-visible,
 .ura-effort-slider:focus-visible,
 .ura-effort-tick:focus-visible {
@@ -2841,8 +2990,8 @@ body,
   gap: var(--ura-space-1);
   padding: 3px;
   border-radius: var(--ura-radius-pill);
-  background-color: var(--ura-bg-subtle);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  background-color: var(--ura-element-fill-rest);
+  border: var(--ura-cmp-hairline) solid transparent;
 }
 
 .ura-cmp-agent-pill {
@@ -2902,6 +3051,24 @@ body,
   border-color: color-mix(in srgb, var(--ura-cmp-emerald) 58%, transparent);
 }
 
+/* Composer: the mode trigger reads as tinted text with no pill fill or border; Permissions keeps its tint, borderless. */
+.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted:hover:not(:disabled),
+.ura-chat-composer-mode .ura-cmp-agent-pill.ura-cmp-pill-tinted[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  border-color: transparent;
+}
+
+.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted,
+.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted:hover:not(:disabled),
+.ura-chat-composer-settings .ura-cmp-pill.ura-cmp-pill-tinted[aria-expanded="true"] {
+  border-color: transparent;
+}
+
 .ura-cmp-option-icon {
   width: 15px;
   height: 15px;
@@ -2941,28 +3108,108 @@ body,
   overflow: hidden;
 }
 
+/* When the popover is clamped to the room above the composer, the model list gives up the height
+   instead of the footer: the header and footer keep their size, and every row still scrolls. */
+.ura-cmp-picker[data-popover-surface="true"] {
+  display: flex;
+  flex-direction: column;
+}
+
+.ura-cmp-picker > .ura-cmp-header,
+.ura-cmp-picker > .ura-cmp-footer {
+  flex-shrink: 0;
+}
+
+.ura-cmp-picker > .ura-cmp-list-wrap {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ura-cmp-list-wrap > .ura-cmp-list {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* The model picker hugs its content with a much smaller inset than the other composer popovers. */
+.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
+  padding: var(--ura-cmp-picker-pad);
+}
+
+/* While the provider menu is up, the picker's frosted glass moves to a backing layer: an element
+   with a backdrop filter, or with opacity in will-change, is a backdrop root, and the menu inside it
+   could then only frost the picker's own rows, not the page behind. The picker keeps its own glass
+   the rest of the time, because a layer like this one shows no blur while the picker fades in or
+   out (a fading element is a backdrop root too). Both draw the same glass, so the swap can't be seen. */
+.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"][data-menu-glass="true"] {
+  isolation: isolate;
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  will-change: transform;
+}
+
+.ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"][data-menu-glass="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* The picker clips its overflow to its own rounded corners, so this layer follows them. */
+  pointer-events: none;
+  background-color: color-mix(
+    in srgb,
+    var(--ura-glass-floating-bg) var(--ura-glass-floating-opacity),
+    transparent
+  );
+  -webkit-backdrop-filter: blur(var(--ura-glass-floating-blur))
+    saturate(var(--ura-glass-floating-saturation));
+  backdrop-filter: blur(var(--ura-glass-floating-blur))
+    saturate(var(--ura-glass-floating-saturation));
+}
+
 .ura-cmp-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  margin-bottom: var(--ura-space-1);
+}
+
+/* Harness tabs: a full-width track; fixed-width tabs line up from the start and scroll when they overflow. */
+.ura-cmp-strip-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ura-cmp-strip-pad);
   overflow: hidden;
+  padding: var(--ura-cmp-strip-pad);
   border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
   border-radius: var(--ura-cmp-header-radius);
   background-color: var(--ura-cmp-field-bg);
-  transition: border-color var(--ura-motion-fast) var(--ura-motion-ease);
-}
-
-.ura-cmp-header:focus-within {
-  border-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
-}
-
-.ura-cmp-strip-wrap {
-  position: relative;
-  border-bottom: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
 }
 
 .ura-cmp-strip {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--ura-cmp-strip-pad);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+
+/* Too many harnesses: show whole tabs only, with the arrows beside the strip rather than over it. */
+.ura-cmp-strip-wrap[data-overflowing="true"] {
+  justify-content: space-between;
+}
+
+.ura-cmp-strip-wrap[data-overflowing="true"] > .ura-cmp-strip {
+  flex: 0 0 auto;
+  width: calc(
+    var(--ura-cmp-strip-cols, 1) *
+    (var(--ura-cmp-tab-width) + var(--ura-cmp-strip-pad)) -
+    var(--ura-cmp-strip-pad)
+  );
 }
 
 .ura-cmp-strip::-webkit-scrollbar {
@@ -2972,19 +3219,17 @@ body,
 .ura-cmp-slot {
   position: relative;
   display: flex;
-  flex: 0 0 calc(100% / 6);
+  flex: 0 0 var(--ura-cmp-tab-width);
   align-items: center;
   justify-content: center;
   height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
+  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
   background-color: transparent;
   color: var(--ura-fg-primary);
   box-sizing: border-box;
-}
-
-.ura-cmp-slot:not(:last-child) {
-  border-right: var(--ura-cmp-hairline) solid var(--ura-cmp-divider);
+  transition: background-color var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
 button.ura-cmp-slot {
@@ -2998,12 +3243,34 @@ button.ura-cmp-slot > .ura-cmp-trigger-icon {
     background-color var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
+button.ura-cmp-slot:hover {
+  background-color: var(--ura-element-fill-hover);
+}
+
 button.ura-cmp-slot:hover > .ura-cmp-trigger-icon {
   opacity: 0.85;
 }
 
-button.ura-cmp-slot[aria-selected="true"] {
-  background-color: var(--ura-cmp-tab-active-bg);
+/* The selected tab shows through to the sliding indicator below it. */
+button.ura-cmp-slot[aria-selected="true"],
+button.ura-cmp-slot[aria-selected="true"]:hover {
+  background-color: transparent;
+}
+
+/* Selected harness: a plain soft fill, no border or shadow, that springs to the picked tab. */
+.ura-cmp-strip-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--ura-cmp-tab-width);
+  height: var(--ura-cmp-tab-height);
+  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  background-color: var(--ura-element-fill-selected);
+  pointer-events: none;
+  transform: translateX(
+    calc(var(--ura-cmp-tab-index, 0) * (var(--ura-cmp-tab-width) + var(--ura-cmp-strip-pad)))
+  );
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
 }
 
 button.ura-cmp-slot[aria-selected="true"] > .ura-cmp-trigger-icon {
@@ -3017,16 +3284,6 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   filter: grayscale(1);
 }
 
-button.ura-cmp-slot[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--ura-cmp-underline);
-  background-color: var(--ura-accent-solid);
-}
-
 .ura-cmp-live-dot {
   position: absolute;
   top: var(--ura-cmp-dot-inset);
@@ -3038,42 +3295,56 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 }
 
 .ura-cmp-chevron {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 1;
   display: flex;
+  flex: 0 0 var(--ura-cmp-chevron-width);
   align-items: center;
-  width: var(--ura-cmp-chevron-width);
+  justify-content: center;
+  height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
+  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  background-color: transparent;
   color: var(--ura-fg-secondary);
   cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease),
+    opacity var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
-.ura-cmp-chevron:hover {
+.ura-cmp-chevron:hover:not(:disabled) {
+  background-color: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
 }
 
-.ura-cmp-chevron[data-side="start"] {
-  left: 0;
-  justify-content: flex-start;
-  background: linear-gradient(90deg, var(--ura-bg-elevated) 45%, transparent);
-}
-
-.ura-cmp-chevron[data-side="end"] {
-  right: 0;
-  justify-content: flex-end;
-  background: linear-gradient(270deg, var(--ura-bg-elevated) 45%, transparent);
+/* At an end, the arrow stays in place but fades, so the tabs never shift sideways. */
+.ura-cmp-chevron:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
 .ura-cmp-filter {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--ura-space-2);
   height: var(--ura-cmp-filter-height);
   padding-inline: var(--ura-space-3);
+  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
+  border-radius: var(--ura-cmp-header-radius);
+  background-color: var(--ura-cmp-field-bg);
   color: var(--ura-fg-muted);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-motion-ease),
+    box-shadow var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+/* Same soft focus as the composer shell, not a solid accent border. */
+.ura-cmp-filter:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-fg) 40%, var(--ura-cmp-hairline-color));
+  box-shadow: 0 0 0 var(--ura-cmp-hairline)
+    color-mix(in srgb, var(--ura-accent-fg) 14%, transparent);
+  color: var(--ura-fg-secondary);
 }
 
 .ura-cmp-filter-input {
@@ -3112,10 +3383,247 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   color: var(--ura-fg-primary);
 }
 
+/* Provider filter: an icon button at the end of the search field, and its menu. */
+.ura-cmp-filter-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--ura-cmp-filter-btn-size);
+  height: var(--ura-cmp-filter-btn-size);
+  margin-inline-end: calc(var(--ura-space-2) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-space-1));
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-filter-btn:hover,
+.ura-cmp-filter-btn[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+/* A provider is picked: the button keeps the accent so the narrowed list is never a surprise. */
+.ura-cmp-filter-btn[data-active="true"] {
+  color: var(--ura-cmp-amber);
+}
+
+/*
+ * Concentric corners: a nested shape's radius is its container's radius minus the gap between
+ * them (padding plus border), so every curve keeps the same centre and the gap stays even all
+ * the way round. The picker already follows it (14 = 10 + 3 + 1, with the search box at 10);
+ * the menu sits beside the search box at the same 10px, so its rows are 10 - 3 - 1 = 6px.
+ */
+.ura-cmp-provider-menu {
+  --ura-cmp-provider-menu-radius: var(--ura-cmp-header-radius);
+  --ura-cmp-provider-menu-pad: var(--ura-cmp-picker-pad);
+  --ura-cmp-provider-row-radius: calc(
+    var(--ura-cmp-provider-menu-radius) -
+    var(--ura-cmp-provider-menu-pad) -
+    var(--ura-cmp-hairline)
+  );
+  position: absolute;
+  top: calc(100% + var(--ura-space-1));
+  right: 0;
+  z-index: 5;
+  width: var(--ura-cmp-provider-menu-w);
+  padding: var(--ura-cmp-provider-menu-pad);
+  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
+  border-radius: var(--ura-cmp-provider-menu-radius);
+  box-shadow: var(--ura-glass-tooltip-shadow);
+  transform-origin: top right;
+  animation: ura-cmp-provider-menu-in var(--ura-spring-popover-duration) var(--ura-spring-popover)
+    both;
+}
+
+.ura-cmp-provider-menu[data-closing="true"] {
+  pointer-events: none;
+  animation: ura-cmp-provider-menu-out 140ms var(--ura-motion-ease) both;
+}
+
+@keyframes ura-cmp-provider-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-2px);
+  }
+}
+
+@keyframes ura-cmp-provider-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-provider-menu,
+  .ura-cmp-provider-menu[data-closing="true"] {
+    animation: none;
+  }
+}
+
+.ura-cmp-provider-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: var(--ura-cmp-list-max-h);
+  /* Rows rise into place as the menu opens; only real overflow may scroll. */
+  overflow: visible;
+}
+
+.ura-cmp-provider-list[data-scroll="true"] {
+  overflow-y: auto;
+}
+
+/* Beats the global [role="listbox"] [role="option"] radius and height. */
+.ura-cmp-provider-list .ura-cmp-provider-option {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  width: 100%;
+  /* The height the app's other list rows use. */
+  min-height: 32px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-cmp-provider-row-radius);
+  background-color: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-label);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ura-cmp-provider-option:hover {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-cmp-provider-option[aria-selected="true"] {
+  background-color: var(--ura-element-fill-selected);
+}
+
+.ura-cmp-provider-mark {
+  display: block;
+  flex: none;
+  width: var(--ura-cmp-provider-mark-size);
+  height: var(--ura-cmp-provider-mark-size);
+  object-fit: contain;
+}
+
+.ura-cmp-provider-mark.ura-cmp-logo-mask {
+  background: var(--ura-provider-logo-tint, currentColor);
+  mask: var(--ura-provider-logo-src) center / contain no-repeat;
+  -webkit-mask: var(--ura-provider-logo-src) center / contain no-repeat;
+}
+
+.ura-cmp-provider-plug {
+  flex: none;
+  color: var(--ura-fg-muted);
+}
+
+.ura-cmp-provider-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-cmp-provider-count {
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-cmp-type-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-cmp-provider-check {
+  flex: none;
+  color: var(--ura-cmp-amber);
+}
+
+.ura-cmp-provider-check[data-shown="false"] {
+  visibility: hidden;
+}
+
+/* Holds the list and the floating copy of the provider name scrolled past. */
+.ura-cmp-list-wrap {
+  position: relative;
+  /* Keep the pinned name inside the list as the next one pushes it up. */
+  overflow: clip;
+}
+
+/* The pinned provider name: no backing of its own, so the picker's glass shows through. */
+.ura-cmp-pin {
+  position: absolute;
+  top: var(--ura-space-1);
+  right: 0;
+  left: 0;
+  z-index: 2;
+}
+
+.ura-cmp-pin:empty {
+  display: none;
+}
+
+.ura-cmp-pin > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* A name inside the fade is drawn by its copy above the mask instead. Only its paint goes, so
+   it stays the button that keyboard and screen-reader users reach; it shows again while it has
+   keyboard focus. */
+.ura-cmp-group-head[data-pin-hidden="true"]:not(:focus-visible) {
+  opacity: 0;
+  transition: none;
+}
+
+/* Rows fade out as they reach the top, leaving clear glass behind the pinned name. */
+.ura-cmp-list[data-pinned="true"] {
+  --ura-cmp-pin-fade: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--ura-space-1) + var(--ura-cmp-pin-h, 24px) * 0.7),
+    #000 calc(var(--ura-space-1) + var(--ura-cmp-pin-end, 40px))
+  );
+  /* Two layers: the fade over the rows, and a solid strip over the scrollbar's gutter, so the
+     scrollbar is never faded with the rows. */
+  --ura-cmp-gutter: var(--ura-cmp-gutter-w, 0px);
+  mask-image: linear-gradient(#000, #000), var(--ura-cmp-pin-fade);
+  -webkit-mask-image: linear-gradient(#000, #000), var(--ura-cmp-pin-fade);
+  mask-size:
+    var(--ura-cmp-gutter) 100%,
+    calc(100% - var(--ura-cmp-gutter)) 100%;
+  -webkit-mask-size:
+    var(--ura-cmp-gutter) 100%,
+    calc(100% - var(--ura-cmp-gutter)) 100%;
+  mask-position:
+    right top,
+    left top;
+  -webkit-mask-position:
+    right top,
+    left top;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+}
+
 .ura-cmp-list {
   max-height: var(--ura-cmp-list-max-h);
+  /* Reserve the scrollbar's room so rows don't jump when it comes and goes. */
+  scrollbar-gutter: stable;
   overflow-y: auto;
   padding-block: var(--ura-space-1);
+}
+
+.ura-cmp-list > * + * {
+  margin-top: var(--ura-space-3);
 }
 
 .ura-cmp-group-head {
@@ -3129,7 +3637,7 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   background-color: transparent;
   color: var(--ura-fg-muted);
   font-family: var(--ura-font-ui);
-  font-size: var(--ura-cmp-type-desc);
+  font-size: var(--ura-cmp-type-group);
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -3137,10 +3645,6 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 
 .ura-cmp-group-head:hover {
   color: var(--ura-fg-secondary);
-}
-
-.ura-cmp-group-head[data-favorites="true"] {
-  color: var(--ura-cmp-amber);
 }
 
 .ura-cmp-group-chevron {
@@ -3151,14 +3655,15 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   transform: rotate(-90deg);
 }
 
-.ura-cmp-count {
-  margin-left: auto;
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-cmp-type-mono);
-}
-
 .ura-cmp-model {
   gap: var(--ura-space-2);
+}
+
+/* Once the picker has opened, rows that are added or rebuilt (a star toggled, a filter typed) appear
+   in place instead of replaying the opening cascade. */
+.ura-cmp-picker .ura-cmp-list[data-settled="true"] .ura-cmp-model-row,
+.ura-cmp-picker .ura-cmp-list[data-settled="true"] .ura-cmp-model-row [role="option"] {
+  animation: none;
 }
 
 .ura-cmp-model-row {
@@ -3173,25 +3678,18 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   width: 100%;
   height: var(--ura-cmp-row-min-h);
   min-height: var(--ura-cmp-row-min-h);
-  padding-inline-end: calc(var(--ura-space-8) + var(--ura-space-1));
   border-radius: var(--ura-cmp-row-radius);
+}
+
+/* The favorite star takes the row's leading slot: a favorite always shows its filled star, and the
+   empty star appears there only while the row is hovered or the star has keyboard focus. */
+.ura-cmp-model-row .ura-cmp-model {
+  padding-inline-start: calc(var(--ura-space-6) + 2px);
 }
 
 .ura-cmp-model-row:hover .ura-cmp-model:not([aria-selected="true"]) {
   background-color: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
-}
-
-.ura-cmp-dot {
-  flex-shrink: 0;
-  width: var(--ura-cmp-dot-size);
-  height: var(--ura-cmp-dot-size);
-  border-radius: var(--ura-radius-pill);
-  background-color: var(--ura-cmp-idle-dot);
-}
-
-.ura-cmp-dot[data-on="true"] {
-  background-color: var(--ura-cmp-live-dot);
 }
 
 .ura-cmp-model-name {
@@ -3222,15 +3720,15 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 
 .ura-cmp-star {
   position: absolute;
-  inset-inline-end: var(--ura-space-1);
+  inset-inline-start: 2px;
   inset-block: 0;
   margin-block: auto;
   z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--ura-space-6);
-  height: var(--ura-space-6);
+  width: var(--ura-space-5);
+  height: var(--ura-space-5);
   padding: 0;
   border: 0;
   border-radius: var(--ura-radius-pill);
@@ -3238,10 +3736,104 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   color: var(--ura-cmp-star-off);
   line-height: 1;
   cursor: pointer;
+  opacity: 0;
   transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
     color var(--ura-motion-fast) var(--ura-motion-ease),
     background-color var(--ura-motion-fast) var(--ura-motion-ease),
     transform var(--ura-press-duration) var(--ura-press-ease);
+}
+
+.ura-cmp-model-row:hover .ura-cmp-star,
+.ura-cmp-star:focus-visible,
+.ura-cmp-star[aria-pressed="true"] {
+  opacity: 1;
+}
+
+/* The arrow at the row's end opens the model's reasoning levels beside the picker. It shows on row
+   hover, on keyboard focus, and while its panel is open; the row keeps room for it so nothing shifts. */
+.ura-cmp-model-row:has(.ura-cmp-levels-btn) .ura-cmp-model {
+  padding-inline-end: calc(var(--ura-cmp-row-min-h) + var(--ura-space-1));
+}
+
+/* Square, with the same inset above, beside and below it inside the row. */
+.ura-cmp-levels-btn {
+  position: absolute;
+  inset-inline-end: var(--ura-cmp-levels-inset);
+  inset-block: var(--ura-cmp-levels-inset);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--ura-cmp-row-min-h) - var(--ura-cmp-levels-inset) * 2);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--ura-cmp-row-radius) - var(--ura-cmp-levels-inset));
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-model-row:hover .ura-cmp-levels-btn,
+.ura-cmp-levels-btn:focus-visible,
+.ura-cmp-levels-btn[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.ura-cmp-levels-btn:hover,
+.ura-cmp-levels-btn[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+/* The reasoning levels panel beside the model picker. */
+.ura-cmp-levels.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
+  min-width: var(--ura-cmp-levels-w);
+  padding: var(--ura-cmp-picker-pad);
+}
+
+.ura-cmp-levels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-cmp-levels-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  margin-bottom: var(--ura-cmp-picker-pad);
+  padding: 2px var(--ura-space-2) var(--ura-space-1);
+  border-bottom: var(--ura-cmp-hairline) solid var(--ura-cmp-divider);
+}
+
+.ura-cmp-levels-kicker {
+  color: var(--ura-fg-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ura-cmp-levels-model {
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-cmp-type-group);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-cmp-level {
+  width: 100%;
+  font-size: var(--ura-cmp-type-model);
 }
 
 .ura-cmp-star:hover {
@@ -3255,11 +3847,15 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 
 .ura-cmp-star[aria-pressed="true"],
 .ura-cmp-star[aria-pressed="true"]:hover {
-  color: var(--ura-cmp-amber);
+  color: var(--ura-accent-solid);
 }
 
-.ura-cmp-star[aria-pressed="true"] svg,
-.ura-cmp-favorite-icon {
+.ura-cmp-star[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+/* Group headings draw their star and provider mark in the heading's own text colour. */
+.ura-cmp-head-star {
   fill: currentColor;
 }
 
@@ -3270,34 +3866,42 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   text-align: center;
 }
 
+/* New provider, provider settings and harness settings, as icon buttons on the right. */
 .ura-cmp-footer {
-  margin: var(--ura-cmp-popover-pad) calc(var(--ura-cmp-popover-pad) * -1)
-    calc(var(--ura-cmp-popover-pad) * -1);
-  padding: var(--ura-space-1) var(--ura-cmp-popover-pad);
-  border-top: var(--ura-cmp-hairline) solid var(--ura-cmp-divider);
-  background-color: var(--ura-cmp-footer-bg);
-}
-
-.ura-cmp-add {
   display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  width: 100%;
-  min-height: var(--ura-cmp-row-min-h);
-  padding: 0 var(--ura-space-2);
-  border: 0;
-  border-radius: var(--ura-cmp-row-radius);
-  background-color: transparent;
-  color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-cmp-type-label);
-  font-weight: 500;
-  cursor: pointer;
+  justify-content: flex-end;
+  gap: var(--ura-space-1);
+  padding-top: var(--ura-cmp-picker-pad);
+  border-top: var(--ura-cmp-hairline) solid var(--ura-cmp-divider);
 }
 
-.ura-cmp-add:hover {
+/* Concentric with the picker's corner, like the filter box: 14 - 3 padding - 1 hairline = 10. */
+.ura-cmp-footer-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--ura-cmp-tab-height);
+  height: var(--ura-cmp-tab-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-cmp-header-radius);
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-footer-btn:hover {
   background-color: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
+}
+
+.ura-cmp-footer-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
 }
 
 /* Model and effort: two separate rounded-rectangle buttons. */
@@ -3467,7 +4071,8 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 }
 
 @container chat-composer (max-width: 360px) {
-  .ura-chat-composer-settings {
+  .ura-chat-composer-settings,
+  .ura-chat-composer-mode {
     display: none;
   }
 
@@ -4192,27 +4797,41 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   color: var(--ura-fg-primary);
 }
 
-.ura-thinking[data-live="true"] .ura-thinking-label,
-.ura-tool-row[data-state="current"] .ura-tool-row-title {
-  background: linear-gradient(
-    90deg,
-    var(--ura-fg-muted) 0%,
-    var(--ura-fg-primary) 50%,
-    var(--ura-fg-muted) 100%
-  );
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: uraTextShimmer 1.4s linear infinite;
+/* The app's one "still working" text shimmer (ShimmerText, or class="ura-shimmer-text" with
+   data-shimmer="true"): a soft highlight band sweeps left to right over muted text. Children
+   take the clipped gradient too, except icons, which keep their own colour. Under reduced
+   motion nothing here applies, so the text keeps its usual colour. */
+@media (prefers-reduced-motion: no-preference) {
+  .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *)) {
+    background-image: linear-gradient(
+      90deg,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 0%,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 42%,
+      var(--ura-shimmer-highlight, var(--ura-fg-primary)) 50%,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 58%,
+      var(--ura-shimmer-base, var(--ura-fg-muted)) 100%
+    );
+    background-size: 250% 100%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: ura-shimmer var(--ura-shimmer-duration) linear infinite;
+  }
+
+  .ura-shimmer-text[data-shimmer="true"]:where(:not([data-reduced-motion="true"] *))
+    :where(:not(svg, svg *, img)) {
+    color: transparent;
+  }
 }
 
-@keyframes uraTextShimmer {
-  0% {
+@keyframes ura-shimmer {
+  from {
     background-position: 100% 0;
   }
-  100% {
-    background-position: -100% 0;
+
+  to {
+    background-position: 0% 0;
   }
 }
 
@@ -4378,9 +4997,216 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 }
 
 .ura-sidebar-group {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* New project and New group side by side, New session full width under them. */
+.ura-sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+}
+
+.ura-sidebar-actions-row {
+  display: flex;
+  gap: var(--ura-space-1);
+}
+
+/* Active | Archive switch at the top of the list: full width, two equal halves, with the New
+   session button's corner radius (12px). The pill and segments sit 3px in (2px padding + 1px
+   border), so their radius is 12 - 3 = 9px to stay concentric. */
+/* The sessions pane's bottom row: the archived sessions button, then the environment button. */
+/* New session before its first message: heading and composer centred, a touch above the middle. */
+.ura-chat-blank-spacer {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+
+.ura-chat-blank-spacer.is-after {
+  flex-grow: 1.4;
+}
+
+.ura-chat-blank-heading {
+  margin: 0 auto 16px;
+  padding-inline: 24px;
+  max-inline-size: var(--ura-chat-column-width, 760px);
+  text-align: center;
+  font-size: calc(var(--ura-type-title) * 1.3);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: auto;
+}
+
+.ura-sidebar-segment-select {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  block-size: 28px;
+  margin-inline-end: auto;
+  padding: 0 var(--ura-space-1_5) 0 var(--ura-space-2);
+  border-radius: var(--ura-radius-control);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-segment-select:hover,
+.ura-sidebar-segment-select[aria-expanded="true"] {
+  border-color: var(--ura-border-strong);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-segment-select:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-sidebar-segment-label {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-footer:has(.ura-sidebar-segment-select) {
+  gap: var(--ura-space-1);
+}
+
+.ura-sidebar-view {
+  padding-block: var(--ura-space-1) var(--ura-space-1);
+}
+
+.ura-sidebar-view .ura-segmented-track {
+  width: 100%;
+  border-radius: var(--ura-radius-control);
+}
+
+.ura-sidebar-view .ura-segmented-indicator,
+.ura-sidebar-view .ura-segmented-btn {
+  border-radius: calc(var(--ura-radius-control) - 3px);
+}
+
+/* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. */
+.ura-sidebar-tree,
+.ura-sidebar-folder-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ura-sidebar-folder-empty {
+  margin: 0;
+  padding: var(--ura-space-1_5) var(--ura-space-2);
+  border: var(--ura-hairline) dashed var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+/* Dragging in the sessions pane (sidebar-drag.ts). */
+[data-dragging] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Element + attribute outranks the pane's single-class `cursor: pointer` rules. */
+aside[data-dragging],
+aside[data-dragging] * {
+  cursor: grabbing;
+}
+
+[data-drag-source="true"] {
+  opacity: 0.4;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-group[data-drop="into"] {
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-accent-subtle);
+  box-shadow: inset 0 0 0 var(--ura-hairline) var(--ura-accent-fg);
+}
+
+.ura-sidebar-group[data-drop="before"]::before,
+.ura-sidebar-group[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 4px;
+  block-size: 2px;
+  border-radius: 9999px;
+  background: var(--ura-accent-fg);
+  pointer-events: none;
+}
+
+.ura-sidebar-group[data-drop="before"]::before {
+  inset-block-start: -2px;
+}
+
+.ura-sidebar-group[data-drop="after"]::after {
+  inset-block-end: -2px;
+}
+
+.ura-sb-drag-ghost {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 60;
+  max-inline-size: 220px;
+  padding: var(--ura-space-1) var(--ura-space-2_5);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-glass-floating-bg);
+  -webkit-backdrop-filter: blur(var(--ura-glass-floating-blur));
+  backdrop-filter: blur(var(--ura-glass-floating-blur));
+  box-shadow: var(--ura-glass-floating-shadow);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+  pointer-events: none;
+  animation: ura-sb-drag-ghost-in var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+@keyframes ura-sb-drag-ghost-in {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-sb-drag-ghost {
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-sb-drag-ghost {
+  animation: none;
 }
 
 .ura-sidebar-group-header {
@@ -4461,21 +5287,63 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   align-items: center;
   justify-content: flex-end;
   flex-shrink: 0;
-  min-inline-size: 48px;
 }
 
-.ura-sidebar-group-count {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
+/* A header's folder (or pin, archive) icon, which turns into the open/close arrow while the
+   header is hovered or focused, so the arrow only shows when it can be used. */
+.ura-sidebar-swap {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 14px;
+  block-size: 14px;
+  flex-shrink: 0;
   color: var(--ura-fg-muted);
-  padding-inline-end: 2px;
-  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-sidebar-project-count {
-  position: absolute;
-  inset-inline-end: 4px;
-  pointer-events: none;
+.ura-sidebar-swap > * {
+  grid-area: 1 / 1;
+}
+
+/* Descendant selectors: an icon with an optical offset is wrapped in a span. */
+.ura-sidebar-swap .ura-sidebar-swap-rest,
+.ura-sidebar-swap .ura-sidebar-swap-hover {
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-sidebar-swap .ura-sidebar-swap-hover {
+  opacity: 0;
+}
+
+:is(
+    .ura-sidebar-group-header:hover,
+    .ura-sidebar-group-header:focus-visible,
+    .ura-sidebar-group-header:has(:focus-visible)
+  )
+  .ura-sidebar-swap
+  .ura-sidebar-swap-rest {
+  opacity: 0;
+}
+
+:is(
+    .ura-sidebar-group-header:hover,
+    .ura-sidebar-group-header:focus-visible,
+    .ura-sidebar-group-header:has(:focus-visible)
+  )
+  .ura-sidebar-swap
+  .ura-sidebar-swap-hover {
+  opacity: 1;
+}
+
+/* The list's scrollbar runs in the pane's right padding, so it never sits over a row. */
+.ura-sidebar-scroll {
+  margin-inline-end: calc(-1 * var(--ura-space-3));
+  padding-inline-end: var(--ura-space-3);
+}
+
+.ura-sidebar-scroll > .ura-scrollbar-track {
+  inset-inline-end: 1px;
 }
 
 .ura-sidebar-project-actions {
@@ -4486,29 +5354,24 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-sidebar-project-header:hover .ura-sidebar-project-count,
-.ura-sidebar-project-header:focus-within .ura-sidebar-project-count {
-  opacity: 0;
-}
-
 .ura-sidebar-project-header:hover .ura-sidebar-project-actions,
 .ura-sidebar-project-header:focus-within .ura-sidebar-project-actions {
   opacity: 1;
 }
 
+/* No guide line, and only a small step in per level, so nested sessions keep their width. */
 .ura-sidebar-group-body {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-inline-start: 11px;
-  padding-inline-start: 7px;
-  border-inline-start: var(--ura-hairline) solid var(--ura-border-subtle);
+  margin-inline-start: var(--ura-space-2);
 }
 
 /* Thread rows: an <li> holding the open-thread button and the ••• menu button as siblings.
    Radius, height and selected fill match the shared 8px list-row grammar the rows used to get
    from `[role="listbox"] [role="option"]`. */
 .ura-thread-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -4575,8 +5438,35 @@ button.ura-cmp-slot[aria-selected="true"]::after {
 }
 
 .ura-thread-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-inline-size: 0;
   font-size: var(--ura-type-caption);
   line-height: 1.35;
+}
+
+/* Two lines: the session name, then its branch (with the worktree icon for a worktree session). */
+.ura-thread-row-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-inline-size: 0;
+}
+
+.ura-thread-row[data-two-line="true"] {
+  min-block-size: 42px;
+}
+
+.ura-thread-row-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-inline-size: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ura-fg-muted);
 }
 
 .ura-thread-row-trail {
@@ -5356,6 +6246,131 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   background: var(--ura-border-subtle);
 }
 
+/* Context menus (••• and right-click menus): tighter than a popover, with the model picker's inset,
+   1px between rows, and rows whose corners are concentric with the surface. */
+:root {
+  --ura-context-menu-min-width: 216px;
+  --ura-context-menu-pad: var(--ura-cmp-picker-pad);
+  --ura-context-menu-row-radius: calc(
+    var(--ura-radius-floating) -
+    var(--ura-context-menu-pad) -
+    var(--ura-cmp-hairline)
+  );
+}
+
+.ura-context-menu {
+  min-inline-size: var(--ura-context-menu-min-width);
+  padding: var(--ura-context-menu-pad);
+  gap: 1px;
+}
+
+.ura-context-menu-item {
+  width: 100%;
+  min-block-size: var(--ura-cmp-row-min-h);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ura-space-2);
+  padding: var(--ura-cmp-row-pad-block) 9px;
+  border: 0;
+  border-radius: var(--ura-context-menu-row-radius);
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-context-menu-item:hover,
+.ura-context-menu-item.ura-context-menu-sub[data-open="true"] {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-context-menu-item:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
+}
+
+.ura-context-menu-item:disabled {
+  cursor: default;
+  opacity: 0.5;
+  background: transparent;
+}
+
+.ura-context-menu-item.is-danger {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-context-menu-item.is-danger:hover {
+  background: color-mix(in srgb, var(--ura-safety-error-bg) 70%, transparent);
+}
+
+.ura-context-menu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-context-menu-label.has-description {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: normal;
+}
+
+.ura-context-menu-label-text,
+.ura-context-menu-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-context-menu-description {
+  color: var(--ura-fg-muted);
+  font-weight: 400;
+}
+
+.ura-context-menu-hint {
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+  font-size: calc(var(--ura-type-caption) - 1px);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.ura-context-menu-check {
+  display: inline-flex;
+  flex-shrink: 0;
+  inline-size: 14px;
+  justify-content: center;
+}
+
+.ura-context-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-context-menu-heading {
+  padding: 6px 9px 3px;
+  color: var(--ura-fg-muted);
+  font-size: calc(var(--ura-type-caption) - 1px);
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-context-menu-sep {
+  flex-shrink: 0;
+  border: 0;
+  block-size: 1px;
+  margin: 2px 6px;
+  background: var(--ura-border-subtle);
+}
+
 .ura-glass-tooltip {
   z-index: 70;
   pointer-events: none;
@@ -5723,7 +6738,7 @@ button.ura-cmp-slot[aria-selected="true"]::after {
   align-items: center;
   justify-content: flex-end;
   gap: var(--ura-space-2);
-  padding-top: var(--ura-space-0_5);
+  padding-top: calc(var(--ura-space-1) / 2);
 }
 
 .ura-jit-receipt {
@@ -6114,19 +7129,6 @@ span.ura-thinking-detail {
 
 @media (prefers-reduced-motion: no-preference) {
   .ura-thinking[data-live="true"]
-    .ura-thinking-label:where(:not([data-reduced-motion="true"] *))::after {
-    position: absolute;
-    inset: 0;
-    color: var(--ura-fg-primary);
-    content: attr(data-text) / "";
-    animation: ura-thinking-shimmer var(--ura-thinking-shimmer) ease-in-out infinite;
-  }
-
-  .ura-thinking[data-live="true"] .ura-thinking-label:where(:not([data-reduced-motion="true"] *)) {
-    color: var(--ura-fg-muted);
-  }
-
-  .ura-thinking[data-live="true"]
     .ura-thinking-step-content:where(:not([data-reduced-motion="true"] *)) {
     animation: ura-thinking-enter var(--ura-thinking-step-enter) var(--ura-ease-expo-out) both;
   }
@@ -6182,17 +7184,6 @@ span.ura-thinking-detail {
   to {
     opacity: 1;
     filter: blur(0);
-  }
-}
-
-@keyframes ura-thinking-shimmer {
-  0% {
-    clip-path: inset(0 100% 0 0);
-  }
-
-  75%,
-  100% {
-    clip-path: inset(0 0 0 100%);
   }
 }
 
@@ -14491,31 +15482,6 @@ span.ura-thinking-detail {
   min-width: 0;
 }
 
-.ura-sa-well-text[data-shimmer="true"] {
-  background: linear-gradient(
-    90deg,
-    var(--ura-fg-primary) 0%,
-    var(--ura-fg-primary) 35%,
-    var(--ura-fg-muted) 50%,
-    var(--ura-fg-primary) 65%,
-    var(--ura-fg-primary) 100%
-  );
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: ura-sa-text-sweep 2.1s linear infinite;
-}
-
-@keyframes ura-sa-text-sweep {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: -120% 0;
-  }
-}
-
 .ura-sa-well-time {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -15201,7 +16167,6 @@ span.ura-thinking-detail {
   .ura-sa-badge,
   .ura-sa-badge-dot,
   .ura-sa-well,
-  .ura-sa-well-text[data-shimmer="true"],
   .ura-sa-seg-bar,
   .ura-sa-seg-fill::after,
   .ura-sa-step-item,
@@ -15221,7 +16186,6 @@ span.ura-thinking-detail {
 [data-reduced-motion="true"] .ura-sa-badge,
 [data-reduced-motion="true"] .ura-sa-badge-dot,
 [data-reduced-motion="true"] .ura-sa-well,
-[data-reduced-motion="true"] .ura-sa-well-text[data-shimmer="true"],
 [data-reduced-motion="true"] .ura-sa-seg-bar,
 [data-reduced-motion="true"] .ura-sa-seg-fill::after,
 [data-reduced-motion="true"] .ura-sa-step-item,
@@ -18423,44 +19387,464 @@ span.ura-thinking-detail {
   background: var(--ura-element-fill-rest);
 }
 
-.ura-genui-refs-tray {
+.ura-chat-ref-chips {
+  margin: 0;
+  list-style: none;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--ura-space-1_5);
-  padding: var(--ura-space-2) var(--ura-space-3);
-  border-radius: var(--ura-radius-control) var(--ura-radius-control) 0 0;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-bottom: 0;
-  background: var(--ura-bg-elevated);
+  padding: var(--ura-space-3) var(--ura-space-4) 0;
 }
 
-.ura-genui-refs-head {
+.ura-chat-ref-chip {
+  display: inline-flex;
+  background-clip: padding-box;
+  corner-shape: superellipse(1.35);
+  align-items: center;
+  max-width: min(100%, 240px);
+  height: calc(var(--ura-space-6) - var(--ura-space-1) / 2);
+  padding-inline: var(--ura-space-2) calc(var(--ura-space-1) / 2);
+  gap: calc(var(--ura-space-1) / 2);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-row);
+  background-color: var(--ura-element-fill-rest);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-chat-meta-size);
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-chat-ref-chip:hover,
+.ura-chat-ref-chip:focus-within {
+  background-color: var(--ura-element-fill-hover);
+  border-color: color-mix(in srgb, var(--ura-accent-fg) 35%, var(--ura-border-subtle));
+}
+
+.ura-chat-ref-chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+  outline: none;
+}
+
+.ura-chat-ref-chip-label > svg {
+  color: var(--ura-accent-fg);
+}
+
+.ura-chat-ref-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  cursor: pointer;
+}
+
+.ura-chat-ref-chip-remove {
+  width: calc(var(--ura-space-4) + var(--ura-space-1));
+  height: calc(var(--ura-space-4) + var(--ura-space-1));
+  border-radius: var(--ura-radius-pill);
+}
+
+.ura-chat-ref-chip-remove:hover {
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-primary);
+}
+
+.ura-chat-ref-chip:has(.ura-chat-ref-chip-label:focus-visible),
+.ura-chat-ref-chip-remove:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* The quote peek is a small tooltip: the surface alone pads it, snugly, instead of a dialog's roomy inset. */
+[data-popover-surface="true"][role="tooltip"].rounded-floating:has(> .ura-chat-ref-popover-body) {
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+}
+
+.ura-chat-ref-popover-body {
+  max-width: 320px;
   display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+}
+
+.ura-chat-ref-chips + .ura-chat-textarea,
+.ura-chat-ref-chips + .ura-chat-draft-parts {
+  padding-top: var(--ura-space-1_5);
+}
+
+/* ---------------------------------------------------------------------------------------
+   File explorer: a folder tree with indent guides, file-type icons and git colours, plus a
+   preview with a line-number gutter. Rows reuse the model picker's filter field so the two
+   read as one family.
+   --------------------------------------------------------------------------------------- */
+.ura-explorer {
+  --ura-explorer-row-h: 26px;
+  --ura-explorer-indent: 14px;
+  --ura-explorer-chevron: 14px;
+}
+
+.ura-explorer-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  min-width: 0;
+}
+
+.ura-explorer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  padding-block-end: var(--ura-space-1);
+}
+
+.ura-explorer-filter {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-explorer-crumb {
+  padding-inline: var(--ura-space-2);
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-explorer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each nested folder steps in and draws one hairline guide under its parent's icon. */
+.ura-explorer-list .ura-explorer-list {
+  position: relative;
+  margin-inline-start: var(--ura-explorer-indent);
+}
+
+.ura-explorer-list .ura-explorer-list::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(
+    var(--ura-space-1) +
+    var(--ura-explorer-chevron) /
+    2 -
+    var(--ura-explorer-indent) -
+    0.5px
+  );
+  inline-size: 1px;
+  background-color: var(--ura-border-subtle);
+  content: "";
+  pointer-events: none;
+}
+
+.ura-explorer-item {
+  min-width: 0;
+}
+
+.ura-explorer-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ura-space-1) * 1.5);
+  inline-size: 100%;
+  min-height: var(--ura-explorer-row-h);
+  padding-block: 0;
+  padding-inline: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-row);
+  background-color: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-explorer-row:hover {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-row:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(var(--ura-focus-ring-width) * -1);
+}
+
+.ura-explorer-row[aria-pressed="true"] {
+  background-color: var(--ura-element-fill-selected);
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-row[data-kind="dir"] {
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ura-explorer-chevron);
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease));
+}
+
+.ura-explorer-chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+/* The icon column: a file's type icon, or a folder icon that turns into the arrow on hover. */
+.ura-explorer-swap {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--ura-explorer-chevron);
+}
+
+.ura-explorer-swap > * {
+  grid-area: 1 / 1;
+}
+
+.ura-explorer-swap .ura-explorer-swap-rest {
+  display: inline-flex;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease));
+}
+
+.ura-explorer-swap .ura-explorer-swap-hover {
+  opacity: 0;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease)),
+    transform var(--ura-motion-fast) var(--ura-ease-expo-out, var(--ura-motion-ease));
+}
+
+.ura-explorer-row:is(:hover, :focus-visible)
+  .ura-explorer-swap[data-nest="true"]
+  .ura-explorer-swap-rest {
+  opacity: 0;
+}
+
+.ura-explorer-row:is(:hover, :focus-visible) .ura-explorer-swap .ura-explorer-swap-hover {
+  opacity: 1;
+}
+
+.ura-explorer-folder-icon {
+  color: var(--ura-fg-muted);
+}
+
+.ura-explorer-row[aria-expanded="true"] .ura-explorer-folder-icon {
+  color: var(--ura-accent-fg);
+}
+
+.ura-explorer-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-explorer-parent {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  direction: rtl;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Changed files take their git colour on the name, with the letter at the end of the row. */
+.ura-explorer-row[data-git="M"] .ura-explorer-name {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-explorer-row[data-git="A"] .ura-explorer-name {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-explorer-row[data-git="D"] .ura-explorer-name {
+  color: var(--ura-safety-error-fg);
+  text-decoration: line-through;
+}
+
+.ura-explorer-flag {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: var(--ura-type-caption);
+  font-weight: 600;
+}
+
+.ura-explorer-flag[data-git="M"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-explorer-flag[data-git="A"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-explorer-flag[data-git="D"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-explorer-dot {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-start: auto;
+  border-radius: var(--ura-radius-pill);
+  background-color: var(--ura-safety-warning-fg);
+  opacity: 0.7;
+}
+
+.ura-explorer-more {
+  color: var(--ura-fg-muted);
+}
+
+.ura-explorer-note {
+  margin: 0;
+  padding-block: var(--ura-space-1);
+  padding-inline: calc(var(--ura-explorer-chevron) + var(--ura-space-1) * 2.5);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  list-style: none;
+}
+
+/* Preview */
+.ura-explorer-preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background-color: var(--ura-bg-canvas);
+}
+
+.ura-explorer-preview-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--ura-space-2);
+  min-height: 40px;
+  padding-block: var(--ura-space-1);
+  padding-inline: var(--ura-space-3) var(--ura-space-2);
+  border-block-end: 1px solid var(--ura-border-subtle);
 }
 
-.ura-genui-refs-list {
+.ura-explorer-preview-title {
   display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-1_5);
-}
-
-.ura-genui-ref-item {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  flex: 1 1 auto;
+  align-items: center;
   gap: var(--ura-space-2);
-  padding: var(--ura-space-1_5) var(--ura-space-2);
-  border-radius: 8px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
+  min-width: 0;
 }
 
-.ura-genui-ref-body {
+.ura-explorer-path {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
   min-width: 0;
+  font-size: var(--ura-type-caption);
+  white-space: nowrap;
+}
+
+.ura-explorer-path-dir {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  direction: rtl;
+  text-align: start;
+  text-overflow: ellipsis;
+}
+
+.ura-explorer-path-name {
+  flex: none;
+  color: var(--ura-fg-primary);
+}
+
+.ura-explorer-meta {
+  flex: none;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-explorer-preview-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+
+.ura-explorer-code {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  padding-block: var(--ura-space-2);
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-code);
+  line-height: 1.6;
+}
+
+.ura-explorer-line {
+  display: contents;
+}
+
+.ura-explorer-ln {
+  padding-inline: var(--ura-space-3) var(--ura-space-3);
+  color: var(--ura-fg-muted);
+  opacity: 0.7;
+  text-align: end;
+  user-select: none;
+}
+
+.ura-explorer-lc {
+  padding-inline-end: var(--ura-space-3);
+  white-space: pre;
+}
+
+.ura-explorer-code[data-wrap="true"] .ura-explorer-lc {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ura-explorer-line:hover > * {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-explorer-binary {
+  padding: var(--ura-space-3);
+}
+
+.ura-explorer-more-lines {
+  padding: var(--ura-space-2) var(--ura-space-3) var(--ura-space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-explorer-row,
+  .ura-explorer-chevron,
+  .ura-explorer-swap .ura-explorer-swap-rest,
+  .ura-explorer-swap .ura-explorer-swap-hover {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-explorer-row,
+[data-reduced-motion="true"] .ura-explorer-chevron,
+[data-reduced-motion="true"] .ura-explorer-swap .ura-explorer-swap-rest,
+[data-reduced-motion="true"] .ura-explorer-swap .ura-explorer-swap-hover {
+  transition: none;
 }

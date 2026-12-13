@@ -92,7 +92,7 @@ const VARIANT_CLASSES: Readonly<Record<ButtonVariant, string>> = {
   primary:
     'border-transparent bg-accent-solid font-heading text-accent-on-solid hover:bg-accent-solid-hover active:bg-accent-solid-hover',
   secondary:
-    'border-transparent bg-bg-elevated shadow-floating text-fg-primary hover:bg-element-fill-hover active:bg-element-fill-selected aria-pressed:bg-accent-subtle aria-pressed:text-accent-fg aria-invalid:border-safety-error-border aria-invalid:text-safety-error-fg',
+    'border-border-subtle bg-transparent text-fg-primary hover:border-border-strong hover:bg-element-fill-hover active:bg-element-fill-selected aria-pressed:bg-accent-subtle aria-pressed:text-accent-fg aria-pressed:border-accent-solid aria-invalid:border-safety-error-border aria-invalid:text-safety-error-fg',
   ghost:
     'border-transparent bg-transparent text-fg-primary hover:bg-element-fill-hover active:bg-element-fill-selected aria-pressed:bg-accent-subtle aria-pressed:text-accent-fg aria-invalid:border-safety-error-border aria-invalid:text-safety-error-fg',
   destructive:
@@ -119,7 +119,7 @@ function opticalPaddingClass(
  * - Canonical home in `packages/ui/src/primitives/controls/Button.tsx` (`components/primitives/Button.tsx` re-exports it).
  * - Pill-shaped action trigger (`rounded-pill` default, `rounded-control` when `radius="row"`) with `xs` (24px), `sm` (28px), `md` (32px default), and `lg` (38px) scale.
  * - Optical asymmetric padding (`pl-2.5 pr-3.5` / `pl-3 pr-4` leading icon, `pl-3.5 pr-2.5` / `pl-4 pr-3` trailing icon, symmetric `px-3.5` / `px-4` text-only, equal `w === h` + `p-0` icon-only) with `gap-1.5` and `leading-none`, merged via `cn()`.
- * - Borderless tonal grammar: `secondary` uses elevated surface + floating shadow; `destructive` uses borderless soft safety-error fill transitioning to solid on hover.
+ * - `secondary` is an outline button: a `border-border-subtle` edge on a clear fill, no shadow; `destructive` uses borderless soft safety-error fill transitioning to solid on hover.
  * - Kinetic click feedback (`.ura-btn-kinetic` spring press/rebound + `data-ripple="true"` click ring burst) is on by default unless `ripple={false}`.
  * @consumers `<PillButton />`, `<IconButton />`, dialogs, onboarding/setup actions, inspector actions, confirmation prompts
  */

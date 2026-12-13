@@ -127,6 +127,9 @@ function readTransformOrigin(el: HTMLElement): string {
   if (placement === 'left') {
     return el.getAttribute('data-flipped') === 'true' ? 'center left' : 'center right';
   }
+  if (placement === 'right') {
+    return el.getAttribute('data-flipped') === 'true' ? 'center right' : 'center left';
+  }
   if (typeof getComputedStyle === 'function') {
     const computed = getComputedStyle(el).transformOrigin?.trim();
     if (computed) return computed;

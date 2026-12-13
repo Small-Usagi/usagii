@@ -653,7 +653,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                 </Show>
               </span>
               <span
-                class="ura-sa-well-text"
+                class="ura-sa-well-text ura-shimmer-text"
                 data-shimmer={displayStatus() === 'running' ? 'true' : undefined}
                 title={activeWellText()}
               >

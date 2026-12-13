@@ -1,29 +1,50 @@
 import type { JSX } from '@solidjs/web';
-import type { ExternalAppCategory, ExternalAppEntry, ExternalAppId } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import { Badge, Button, Input } from '../../components/primitives';
+import type {
+  ExplorerEntry,
+  ExternalAppCategory,
+  ExternalAppEntry,
+  ExternalAppId,
+} from '@usagii/shared';
+import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
+import { Badge, Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { WorkspaceSession } from '../../lib/workspace-session';
-import { ActionRow } from '../../primitives/controls/ActionRow';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { SplitMenuButton, type SplitMenuItem } from '../../primitives/controls/SplitMenuButton';
+import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
+import { UnstyledInput } from '../../primitives/controls/UnstyledInput';
 import { EmptyState } from '../../primitives/display';
 import {
   ArrowUp,
+  ChevronRight,
   Code,
   Copy,
   ExternalLink,
   FileText,
+  FileTypeIcon,
   Folder,
+  FolderOpen,
   GitBranch,
   History,
+  ListCollapse,
+  Search,
   Terminal,
+  TextWrap,
+  X,
 } from '../../primitives/icon';
+import { Collapse, ShimmerText } from '../../primitives/motion';
 import { toast } from '../../primitives/overlay/GlassToastHost';
 
 const INITIAL_TREE_BATCH = 50;
 const INITIAL_LINE_BATCH = 400;
+
+/** One loaded folder of the tree. */
+interface ExplorerDirState {
+  readonly entries: readonly ExplorerEntry[];
+  readonly loading: boolean;
+  readonly failed: boolean;
+}
 
 /** Props for {@link FileExplorerPane}. */
 export interface FileExplorerPaneProps {
@@ -74,8 +95,9 @@ function joinAbsolutePath(root: string, relPath: string): string {
  * @invariants
  * - Feature consumer mounted in `<SecondaryDrawerHost />` (`mode="sidebar"`) and `<RightSplitHost />` (`mode="preview"` / `'combined'`).
  * - Delegates scrolling to `<SmartScrollArea />` and external desktop-app launching to `<SplitMenuButton />` backed by dynamically probed host apps.
- * - Lazy-batches directory entries (`50`) and file preview lines (`400`) to prevent main-thread spikes on large repos or files.
- * - Zero raw `<button>`/`<input>`, inline styles, or custom layout chrome.
+ * - Shows the worktree as a folder tree (folders open in place, indent guides) when the session offers `listExplorerDir`; otherwise one folder at a time, as before.
+ * - Lazy-batches each folder's entries (`50`) and file preview lines (`400`) to prevent main-thread spikes on large repos or files.
+ * - Tree rows and the filter are its own `.ura-explorer-*` markup; no inline styles.
  * @consumers `<SecondaryDrawerHost />`, `<RightSplitHost />`, `RightPaneRegistry`, `AppShell.tsx`
  */
 export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
@@ -116,14 +138,135 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     return map;
   });
 
-  const filteredEntries = createMemo(() => {
-    const query = filterText().trim().toLowerCase();
-    const all = props.session.explorerEntries();
-    if (!query) return all;
-    return all.filter((entry) => entry.name.toLowerCase().includes(query));
+  /** Folders that hold a changed file somewhere below them, for the small dot on their row. */
+  const changedDirs = createMemo(() => {
+    const set = new Set<string>();
+    for (const path of gitFlagByPath().keys()) {
+      const parts = path.split('/');
+      parts.pop();
+      for (let i = 1; i <= parts.length; i += 1) set.add(parts.slice(0, i).join('/'));
+    }
+    return set;
   });
 
-  const visibleEntries = createMemo(() => filteredEntries().slice(0, treeLimit()));
+  // ---- Folder tree ------------------------------------------------------------------------
+  // With `listExplorerDir` the pane keeps its own map of loaded folders, so several can be
+  // open at once. Without it (older sessions), the root is the session's current folder and a
+  // folder click drills into it, as before.
+  const treeMode = (): boolean => typeof props.session.listExplorerDir === 'function';
+  const [dirs, setDirs] = createSignal<ReadonlyMap<string, ExplorerDirState>>(new Map());
+  const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set());
+  const [limits, setLimits] = createSignal<ReadonlyMap<string, number>>(new Map());
+
+  // Bumped whenever the worktree changes, so a listing that finishes for an earlier worktree
+  // can't overwrite the new tree. Folders being listed are tracked per worktree for the same reason.
+  let generation = 0;
+  let inFlight = new Set<string>();
+
+  /** A folder still to load: never asked for, or its last listing failed (so reopening retries). */
+  const needsLoad = (relPath: string): boolean => {
+    if (inFlight.has(relPath)) return false;
+    const state = untrack(dirs).get(relPath);
+    return state === undefined || state.failed;
+  };
+
+  const loadDir = async (relPath: string): Promise<void> => {
+    const list = props.session.listExplorerDir;
+    if (!list || inFlight.has(relPath)) return;
+    const startedIn = generation;
+    const pending = inFlight;
+    pending.add(relPath);
+    setDirs((prev) =>
+      new Map(prev).set(relPath, {
+        entries: prev.get(relPath)?.entries ?? [],
+        loading: true,
+        failed: false,
+      }),
+    );
+    const entries = await list(relPath);
+    pending.delete(relPath);
+    if (startedIn !== generation) return;
+    setDirs((prev) =>
+      new Map(prev).set(relPath, {
+        entries: entries ?? prev.get(relPath)?.entries ?? [],
+        loading: false,
+        failed: entries === null,
+      }),
+    );
+  };
+
+  createEffect(
+    () => props.session.activeWorktreePath(),
+    (root) => {
+      generation += 1;
+      inFlight = new Set<string>();
+      setDirs(new Map());
+      setExpanded(new Set<string>());
+      setLimits(new Map());
+      if (root && treeMode()) void loadDir('');
+    },
+  );
+
+  // Opening a file (from chat, the kit or a search) opens the folders above it in the tree.
+  createEffect(
+    () => props.session.previewFile()?.relPath.replaceAll('\\', '/'),
+    (rel) => {
+      if (!rel || !treeMode()) return;
+      const parts = rel.split('/');
+      parts.pop();
+      const ancestors = parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+      if (ancestors.length === 0) return;
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        for (const dir of ancestors) next.add(dir);
+        return next;
+      });
+      for (const dir of ancestors) if (needsLoad(dir)) void loadDir(dir);
+    },
+  );
+
+  const dirState = (dir: string): ExplorerDirState | undefined =>
+    dir === '' && !treeMode()
+      ? { entries: props.session.explorerEntries(), loading: false, failed: false }
+      : dirs().get(dir);
+
+  const toggleDir = (rel: string): void => {
+    if (!treeMode()) {
+      setTreeLimit(INITIAL_TREE_BATCH);
+      void props.session.openExplorerDir(rel);
+      return;
+    }
+    const open = untrack(expanded).has(rel);
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (open) next.delete(rel);
+      else next.add(rel);
+      return next;
+    });
+    if (!open && needsLoad(rel)) void loadDir(rel);
+  };
+
+  const openFile = (relPath: string): void => {
+    setLineLimit(INITIAL_LINE_BATCH);
+    void props.session.openExplorerFile(relPath);
+    props.onSelectFile?.(relPath);
+  };
+
+  const matches = createMemo((): readonly ExplorerEntry[] => {
+    const query = filterText().trim().toLowerCase();
+    if (!query) return [];
+    const all = treeMode()
+      ? [...dirs().values()].flatMap((dir) => dir.entries)
+      : props.session.explorerEntries();
+    const seen = new Set<string>();
+    const out: ExplorerEntry[] = [];
+    for (const entry of all) {
+      if (seen.has(entry.relPath) || !entry.name.toLowerCase().includes(query)) continue;
+      seen.add(entry.relPath);
+      out.push(entry);
+    }
+    return out;
+  });
 
   const detectedApps = (): readonly ExternalAppEntry[] => props.session.externalApps?.() ?? [];
   const defaultAppId = (): ExternalAppId | null => props.session.defaultExternalAppId?.() ?? null;
@@ -218,148 +361,289 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     }
   };
 
-  const renderTree = (): JSX.Element => (
-    <div class="flex flex-col gap-2">
-      <Input
-        id={`explorer-filter-${mode()}`}
-        label={t('git.tabs.explorer')}
-        hideLabel
-        placeholder={t('git.explorer.searchPlaceholder')}
-        value={filterText()}
-        onInput={(val) => {
-          setFilterText(val);
-          setTreeLimit(INITIAL_TREE_BATCH);
-        }}
-      />
+  const TreeRow = (rowProps: {
+    readonly entry: ExplorerEntry;
+    readonly depth: number;
+    readonly showParent?: boolean;
+  }): JSX.Element => {
+    const rel = rowProps.entry.relPath.replaceAll('\\', '/');
+    const isDir = rowProps.entry.isDir;
+    const canNest = () => isDir && treeMode() && !rowProps.showParent;
+    const isOpen = () => canNest() && expanded().has(rel);
+    const selected = () =>
+      !isDir && props.session.previewFile()?.relPath === rowProps.entry.relPath;
+    const flag = () => (isDir ? undefined : gitFlagByPath().get(rel));
+    const parent = () => {
+      const idx = rel.lastIndexOf('/');
+      return idx > 0 ? rel.slice(0, idx) : '';
+    };
+    return (
+      <li class="ura-explorer-item">
+        <UnstyledButton
+          variant="tree-row"
+          data-explorer-entry={rowProps.entry.relPath}
+          data-kind={isDir ? 'dir' : 'file'}
+          data-git={flag()}
+          aria-expanded={canNest() ? (isOpen() ? 'true' : 'false') : undefined}
+          aria-pressed={isDir ? undefined : selected() ? 'true' : 'false'}
+          title={
+            isDir
+              ? rowProps.entry.relPath
+              : `${rowProps.entry.relPath} · ${formatByteSize(rowProps.entry.sizeBytes)}`
+          }
+          onClick={() => {
+            if (isDir) {
+              if (rowProps.showParent) {
+                setFilterText('');
+                if (treeMode()) {
+                  // Open the folder and every folder above it, so the picked folder is in view.
+                  const parts = rel.split('/');
+                  const chain = parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+                  setExpanded((prev) => {
+                    const next = new Set(prev);
+                    for (const dir of chain) next.add(dir);
+                    return next;
+                  });
+                  for (const dir of chain) if (needsLoad(dir)) void loadDir(dir);
+                  return;
+                }
+              }
+              toggleDir(rel);
+            } else {
+              openFile(rowProps.entry.relPath);
+            }
+          }}
+        >
+          <span class="ura-explorer-swap" data-nest={isDir && canNest() ? 'true' : undefined}>
+            <Show when={isDir} fallback={<FileTypeIcon path={rowProps.entry.name} />}>
+              {/* A folder's icon turns into its open/close arrow while the row is hovered or focused. */}
+              <span class="ura-explorer-swap-rest">
+                <Show
+                  when={isOpen()}
+                  fallback={
+                    <Folder
+                      class="ura-explorer-folder-icon stroke-icon size-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                  }
+                >
+                  <FolderOpen
+                    class="ura-explorer-folder-icon stroke-icon size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                </Show>
+              </span>
+              <Show when={canNest()}>
+                <span
+                  class="ura-explorer-swap-hover ura-explorer-chevron"
+                  data-open={isOpen() ? 'true' : undefined}
+                >
+                  <ChevronRight class="size-3 shrink-0" aria-hidden="true" />
+                </span>
+              </Show>
+            </Show>
+          </span>
+          <span class="ura-explorer-name">{rowProps.entry.name}</span>
+          <Show when={rowProps.showParent && parent()}>
+            {(dir) => <span class="ura-explorer-parent">{dir()}</span>}
+          </Show>
+          <Show when={flag()}>
+            {(code) => (
+              <span class="ura-explorer-flag font-code" data-git={code()}>
+                {code()}
+              </span>
+            )}
+          </Show>
+          <Show when={isDir && changedDirs().has(rel)}>
+            <span class="ura-explorer-dot" aria-hidden="true" />
+          </Show>
+        </UnstyledButton>
+        <Show when={canNest()}>
+          <Collapse open={isOpen()} lazy>
+            <TreeRows dir={rel} depth={rowProps.depth + 1} />
+          </Collapse>
+        </Show>
+      </li>
+    );
+  };
 
-      <div class="flex items-center justify-between gap-2 px-1">
-        <span class="font-code text-caption text-fg-secondary truncate">
-          {props.session.explorerRelPath() || '.'}
-        </span>
-        <div class="flex items-center gap-1 shrink-0">
-          <Show when={props.session.explorerRelPath().length > 0}>
+  const TreeRows = (listProps: { readonly dir: string; readonly depth: number }): JSX.Element => {
+    const state = () => dirState(listProps.dir);
+    const limit = () =>
+      listProps.dir === '' && !treeMode()
+        ? treeLimit()
+        : (limits().get(listProps.dir) ?? INITIAL_TREE_BATCH);
+    const shown = () => (state()?.entries ?? []).slice(0, limit());
+    const remaining = () => (state()?.entries.length ?? 0) - shown().length;
+    return (
+      <ul class="ura-explorer-list" data-depth={listProps.depth}>
+        <For each={shown()}>{(entry) => <TreeRow entry={entry} depth={listProps.depth} />}</For>
+        <Show when={state()?.loading && (state()?.entries.length ?? 0) === 0}>
+          <li class="ura-explorer-note">
+            <ShimmerText active>{t('git.explorer.loadingFolder')}</ShimmerText>
+          </li>
+        </Show>
+        <Show when={state()?.failed}>
+          <li class="ura-explorer-note">{t('git.explorer.folderFailed')}</li>
+          <Show when={treeMode()}>
+            <li class="ura-explorer-item">
+              <UnstyledButton
+                variant="tree-row"
+                classList={{ 'ura-explorer-more': true }}
+                onClick={() => void loadDir(listProps.dir)}
+              >
+                <span class="ura-explorer-chevron" />
+                {t('git.explorer.retryFolder')}
+              </UnstyledButton>
+            </li>
+          </Show>
+        </Show>
+        <Show
+          when={
+            state() !== undefined &&
+            !state()?.loading &&
+            !state()?.failed &&
+            (state()?.entries.length ?? 0) === 0
+          }
+        >
+          <li class="ura-explorer-note">{t('git.explorer.empty')}</li>
+        </Show>
+        <Show when={remaining() > 0}>
+          <li class="ura-explorer-item">
+            <UnstyledButton
+              variant="tree-row"
+              classList={{ 'ura-explorer-more': true }}
+              onClick={() => {
+                if (listProps.dir === '' && !treeMode()) {
+                  setTreeLimit((prev) => prev + INITIAL_TREE_BATCH);
+                  return;
+                }
+                setLimits((prev) => new Map(prev).set(listProps.dir, limit() + INITIAL_TREE_BATCH));
+              }}
+            >
+              <span class="ura-explorer-chevron" />
+              {t('git.explorer.loadMoreEntries', {
+                count: Math.min(INITIAL_TREE_BATCH, remaining()),
+                remaining: remaining(),
+              })}
+            </UnstyledButton>
+          </li>
+        </Show>
+      </ul>
+    );
+  };
+
+  const renderTree = (): JSX.Element => (
+    <div class="ura-explorer-tree">
+      <div class="ura-explorer-toolbar">
+        <div class="ura-cmp-filter ura-explorer-filter">
+          <Search class="ura-cmp-icon-sm" aria-hidden="true" />
+          <UnstyledInput
+            variant="filter-search"
+            id={`explorer-filter-${mode()}`}
+            type="search"
+            aria-label={t('git.tabs.explorer')}
+            placeholder={t('git.explorer.searchPlaceholder')}
+            value={filterText()}
+            onInput={(event) => {
+              setFilterText(event.currentTarget.value);
+              setTreeLimit(INITIAL_TREE_BATCH);
+            }}
+          />
+          <Show when={filterText()}>
+            <UnstyledButton
+              variant="filter-clear"
+              aria-label={t('git.explorer.clearFilter')}
+              onClick={() => setFilterText('')}
+            >
+              <X class="ura-cmp-icon-sm" aria-hidden="true" />
+            </UnstyledButton>
+          </Show>
+        </div>
+        <Show when={!treeMode() && props.session.explorerRelPath().length > 0}>
+          <IconButton
+            ariaLabel={t('git.explorer.up')}
+            dataTooltip={t('git.explorer.up')}
+            size="xs"
+            radius="row"
+            icon={<ArrowUp class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+            onClick={() => {
+              setTreeLimit(INITIAL_TREE_BATCH);
+              void props.session.openExplorerDir(parentRelPath());
+            }}
+          />
+        </Show>
+        <Show when={treeMode() && expanded().size > 0}>
+          <IconButton
+            ariaLabel={t('git.explorer.collapseAll')}
+            dataTooltip={t('git.explorer.collapseAll')}
+            size="xs"
+            radius="row"
+            icon={<ListCollapse class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+            onClick={() => setExpanded(new Set<string>())}
+          />
+        </Show>
+        <Show when={props.session.openExternal ? fileManagerApp() : undefined}>
+          {(app) => (
             <IconButton
-              ariaLabel={t('git.explorer.up')}
+              ariaLabel={t('git.explorer.openInApp', { app: app().label })}
+              dataTooltip={t('git.explorer.openInApp', { app: app().label })}
               size="xs"
               radius="row"
-              icon={<ArrowUp class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+              icon={<ExternalLink class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
               onClick={() => {
-                setTreeLimit(INITIAL_TREE_BATCH);
-                void props.session.openExplorerDir(parentRelPath());
+                void openExternalWithFeedback(
+                  treeMode() ? undefined : props.session.explorerRelPath() || undefined,
+                  'file-explorer',
+                );
               }}
             />
-          </Show>
-          <Show when={props.session.openExternal ? fileManagerApp() : undefined}>
-            {(app) => (
-              <IconButton
-                ariaLabel={t('git.explorer.openInApp', { app: app().label })}
-                size="xs"
-                radius="row"
-                icon={<ExternalLink class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-                onClick={() => {
-                  void openExternalWithFeedback(
-                    props.session.explorerRelPath() || undefined,
-                    'file-explorer',
-                  );
-                }}
-              />
-            )}
-          </Show>
-          <Show when={mode() !== 'sidebar' ? props.onOpenGit : undefined}>
-            {(onOpenGit) => (
-              <Button variant="ghost" size="xs" onClick={() => onOpenGit()()}>
-                <GitBranch class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{t('shell.view.git')}</span>
-              </Button>
-            )}
-          </Show>
-        </div>
+          )}
+        </Show>
+        <Show when={mode() !== 'sidebar' ? props.onOpenGit : undefined}>
+          {(onOpenGit) => (
+            <IconButton
+              ariaLabel={t('shell.view.git')}
+              dataTooltip={t('shell.view.git')}
+              size="xs"
+              radius="row"
+              icon={<GitBranch class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+              onClick={() => onOpenGit()()}
+            />
+          )}
+        </Show>
       </div>
 
-      <Show
-        when={visibleEntries().length > 0}
-        fallback={<p class="m-0 px-2 py-2 text-caption text-fg-muted">{t('git.explorer.empty')}</p>}
-      >
-        <div class="flex flex-col gap-1">
-          <For each={visibleEntries()}>
-            {(entry) => {
-              const isSelected = () =>
-                !entry.isDir && props.session.previewFile()?.relPath === entry.relPath;
-              const flag = () => gitFlagByPath().get(entry.relPath.replaceAll('\\', '/'));
-              return (
-                <ActionRow
-                  data-explorer-entry={entry.relPath}
-                  variant="compact"
-                  ariaPressed={isSelected()}
-                  onClick={() => {
-                    if (entry.isDir) {
-                      setTreeLimit(INITIAL_TREE_BATCH);
-                      void props.session.openExplorerDir(entry.relPath);
-                    } else {
-                      setLineLimit(INITIAL_LINE_BATCH);
-                      void props.session.openExplorerFile(entry.relPath);
-                      props.onSelectFile?.(entry.relPath);
-                    }
-                  }}
-                  class="justify-between w-full"
+      <Show when={!treeMode() && props.session.explorerRelPath()}>
+        {(path) => <span class="ura-explorer-crumb font-code">{path()}</span>}
+      </Show>
+
+      <Show when={filterText().trim()} fallback={<TreeRows dir="" depth={0} />}>
+        <Show
+          when={matches().length > 0}
+          fallback={<p class="ura-explorer-note">{t('git.explorer.noMatches')}</p>}
+        >
+          <ul class="ura-explorer-list" data-depth={0}>
+            <For each={matches().slice(0, treeLimit())}>
+              {(entry) => <TreeRow entry={entry} depth={0} showParent />}
+            </For>
+            <Show when={matches().length > treeLimit()}>
+              <li class="ura-explorer-item">
+                <UnstyledButton
+                  variant="tree-row"
+                  classList={{ 'ura-explorer-more': true }}
+                  onClick={() => setTreeLimit((prev) => prev + INITIAL_TREE_BATCH)}
                 >
-                  <span class="inline-flex items-center gap-2 min-w-0 truncate">
-                    <Show
-                      when={entry.isDir}
-                      fallback={
-                        <FileText
-                          class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
-                          aria-hidden="true"
-                        />
-                      }
-                    >
-                      <Folder
-                        class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
-                        aria-hidden="true"
-                      />
-                    </Show>
-                    <span class="truncate">{entry.name}</span>
-                  </span>
-                  <span class="inline-flex items-center gap-1.5 font-code text-caption text-fg-muted shrink-0">
-                    <Show when={flag()}>
-                      {(code) => (
-                        <span
-                          class={
-                            code() === 'A'
-                              ? 'text-status-success-fg font-heading'
-                              : code() === 'D'
-                                ? 'text-safety-error-fg font-heading'
-                                : 'text-accent-fg font-heading'
-                          }
-                        >
-                          {code()}
-                        </span>
-                      )}
-                    </Show>
-                    <Show when={!entry.isDir}>
-                      <span>{formatByteSize(entry.sizeBytes)}</span>
-                    </Show>
-                  </span>
-                </ActionRow>
-              );
-            }}
-          </For>
-          <Show when={filteredEntries().length > visibleEntries().length}>
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() => setTreeLimit((prev) => prev + INITIAL_TREE_BATCH)}
-            >
-              {t('git.explorer.loadMoreEntries', {
-                count: Math.min(
-                  INITIAL_TREE_BATCH,
-                  filteredEntries().length - visibleEntries().length,
-                ),
-                remaining: filteredEntries().length - visibleEntries().length,
-              })}
-            </Button>
-          </Show>
-        </div>
+                  <span class="ura-explorer-chevron" />
+                  {t('git.explorer.loadMoreEntries', {
+                    count: Math.min(INITIAL_TREE_BATCH, matches().length - treeLimit()),
+                    remaining: matches().length - treeLimit(),
+                  })}
+                </UnstyledButton>
+              </li>
+            </Show>
+          </ul>
+        </Show>
       </Show>
     </div>
   );
@@ -379,6 +663,12 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
       {(file) => {
         const lines = createMemo(() => file().content.split('\n'));
         const visibleLines = createMemo(() => lines().slice(0, lineLimit()));
+        const path = () => file().relPath.replaceAll('\\', '/');
+        const dirPart = () => {
+          const idx = path().lastIndexOf('/');
+          return idx > 0 ? path().slice(0, idx + 1) : '';
+        };
+        const namePart = () => path().slice(dirPart().length);
         const primaryLabel = () => {
           const def = defaultApp();
           return def
@@ -392,17 +682,16 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
             : () => <ExternalLink class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
         };
         return (
-          <div
-            data-explorer-preview={file().relPath}
-            class="flex-1 min-h-0 flex flex-col bg-bg-canvas"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 ura-divider-b bg-bg-surface shrink-0">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="font-code text-caption text-fg-primary truncate">
-                  {file().relPath}
+          <div data-explorer-preview={file().relPath} class="ura-explorer-preview">
+            <div class="ura-explorer-preview-head">
+              <div class="ura-explorer-preview-title">
+                <FileTypeIcon path={namePart()} />
+                <span class="ura-explorer-path font-code" title={file().relPath}>
+                  <span class="ura-explorer-path-dir">{dirPart()}</span>
+                  <span class="ura-explorer-path-name">{namePart()}</span>
                 </span>
                 <Show when={!file().isBinary}>
-                  <span class="font-code text-caption text-fg-muted shrink-0">
+                  <span class="ura-explorer-meta font-code">
                     {t('git.explorer.lineCount', { count: lines().length })}
                   </span>
                 </Show>
@@ -410,18 +699,29 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
                   <Badge tone="warning">{t('git.explorer.truncated')}</Badge>
                 </Show>
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <Button
+              <div class="ura-explorer-preview-actions">
+                <Show when={!file().isBinary}>
+                  <IconButton
+                    ariaLabel={t('git.explorer.wrapLines')}
+                    dataTooltip={t('git.explorer.wrapLines')}
+                    size="xs"
+                    radius="row"
+                    active={wrapLines()}
+                    icon={<TextWrap class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                    onClick={() => setWrapLines((prev) => !prev)}
+                  />
+                </Show>
+                <IconButton
+                  ariaLabel={t('git.explorer.blame')}
+                  dataTooltip={t('git.explorer.blame')}
                   size="xs"
-                  variant="ghost"
+                  radius="row"
+                  icon={<History class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                   onClick={() => {
                     void props.session.loadBlame(file().relPath);
                     props.onOpenHistory?.(file().relPath);
                   }}
-                >
-                  <History class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t('git.explorer.blame')}</span>
-                </Button>
+                />
                 <SplitMenuButton
                   label={primaryLabel()}
                   textLabel={t('git.explorer.open')}
@@ -440,26 +740,30 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
 
             <SmartScrollArea
               class="flex-1 min-h-0"
-              viewportClass="p-3"
               watch={() => `${file().relPath}:${lineLimit()}`}
             >
               <Show
                 when={!file().isBinary}
                 fallback={
-                  <p class="m-0 text-caption text-fg-muted">{t('git.explorer.binaryFile')}</p>
+                  <p class="ura-explorer-note ura-explorer-binary">
+                    {t('git.explorer.binaryFile')}
+                  </p>
                 }
               >
-                <pre
-                  class={
-                    wrapLines()
-                      ? 'm-0 font-code text-code text-fg-primary whitespace-pre-wrap break-words'
-                      : 'm-0 font-code text-code text-fg-primary whitespace-pre overflow-x-auto'
-                  }
-                >
-                  {visibleLines().join('\n')}
-                </pre>
+                <div class="ura-explorer-code font-code" data-wrap={wrapLines() ? 'true' : 'false'}>
+                  <For each={visibleLines()}>
+                    {(line, index) => (
+                      <div class="ura-explorer-line">
+                        <span class="ura-explorer-ln" aria-hidden="true">
+                          {index() + 1}
+                        </span>
+                        <span class="ura-explorer-lc">{line || ' '}</span>
+                      </div>
+                    )}
+                  </For>
+                </div>
                 <Show when={lines().length > visibleLines().length}>
-                  <div class="pt-3">
+                  <div class="ura-explorer-more-lines">
                     <Button
                       size="xs"
                       variant="secondary"
@@ -484,7 +788,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     <div
       data-file-explorer-pane="true"
       data-explorer-mode={mode()}
-      class="flex-1 min-h-0 flex flex-col"
+      class="ura-explorer flex-1 min-h-0 flex flex-col"
     >
       <Show
         when={props.session.activeWorktreePath()}
@@ -499,12 +803,21 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
         <Show
           when={mode() === 'preview'}
           fallback={
-            <SmartScrollArea class="flex-1 min-h-0" viewportClass="p-3">
-              <div class="flex flex-col gap-3">
-                {renderTree()}
-                <Show when={mode() === 'combined'}>{renderPreview()}</Show>
-              </div>
-            </SmartScrollArea>
+            <Show
+              when={mode() === 'combined'}
+              fallback={
+                <SmartScrollArea class="flex-1 min-h-0" viewportClass="p-2">
+                  {renderTree()}
+                </SmartScrollArea>
+              }
+            >
+              <SmartScrollArea class="flex-1 min-h-0" viewportClass="p-2">
+                <div class="flex flex-col gap-3">
+                  {renderTree()}
+                  {renderPreview()}
+                </div>
+              </SmartScrollArea>
+            </Show>
           }
         >
           {renderPreview()}

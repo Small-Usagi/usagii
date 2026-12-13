@@ -1528,25 +1528,44 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('menuitem', { name: 'Archive session' }));
     await flush();
 
-    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
+    // The archive button in the bottom row opens the archived sessions in the left pane, and its
+    // back button returns to the sessions.
+    fireEvent.click(view.getByRole('button', { name: 'Archived sessions' }));
     await flush();
-    fireEvent.click(view.getByLabelText('Archived'));
+    expect(view.getByRole('heading', { name: 'Archived sessions' })).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'Back to sessions' }));
     await flush();
-    expect(document.body.textContent).toContain('Archived');
+    expect(view.queryByRole('heading', { name: 'Archived sessions' })).toBeNull();
 
-    // Sort toggle inside the unified Filter & Sort popover, then close it.
-    fireEvent.click(view.getByRole('button', { name: 'Sort sessions' }));
-    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
+    // The session filter is a context menu: sort under a "Sort by" heading, then close it.
+    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
+    await flush();
+    const sortGroup = view.getByRole('group', { name: 'Sort by' });
+    expect(
+      within(sortGroup)
+        .getAllByRole('menuitemradio')
+        .map((el) => el.textContent?.replace(/(A-Z|Z-A)$/, '')),
+    ).toEqual(['Newest', 'Oldest', 'Time created', 'Ascending', 'Descending']);
+    expect(
+      within(sortGroup).getByRole('menuitemradio', { name: 'Newest' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    fireEvent.click(within(sortGroup).getByRole('menuitemradio', { name: 'Ascending' }));
+    expect(
+      within(sortGroup)
+        .getByRole('menuitemradio', { name: 'Ascending' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+    fireEvent.click(within(sortGroup).getByRole('menuitemradio', { name: 'Newest' }));
+    fireEvent.click(view.getByRole('button', { name: 'Session sort' }));
     await flush();
 
     // Local -> WSL switcher, no fabricated usage rings, and header toggles.
-    const envBtn = view.getByRole('button', { name: 'Switch execution environment' });
-    expect(envBtn.textContent).toContain('Local');
+    const envBtn = view.getByRole('button', { name: 'Environment: Local' });
     fireEvent.click(envBtn);
     await flush();
     fireEvent.click(view.getByRole('menuitemradio', { name: 'WSL' }));
     await flush();
-    expect(envBtn.textContent).toContain('WSL');
+    expect(envBtn.getAttribute('aria-label')).toBe('Environment: WSL');
 
     // No usage source is registered, so the rail shows no usage tracker at all (issue #39).
     expect(view.queryByRole('group', { name: 'Usage' })).toBeNull();
@@ -2027,8 +2046,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     // Manual worktree settings popover is removed; instead the Threads sidebar creates worktree threads directly.
     expect(view.queryByRole('button', { name: 'Project settings' })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Add project' }));
-    fireEvent.click(view.getByRole('button', { name: 'New worktree session' }));
+    fireEvent.click(view.getByRole('button', { name: 'New project' }));
+    fireEvent.click(view.getByRole('menuitem', { name: 'New worktree session' }));
     await flush();
 
     // When all harnesses become unavailable, ACP Send fails closed.

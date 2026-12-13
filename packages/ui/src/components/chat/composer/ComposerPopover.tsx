@@ -8,6 +8,7 @@ import {
 } from '../../../primitives/overlay/PopoverPortal';
 
 const ANCHOR_GAP_PX = 8;
+const SUBPANEL_SELECTOR = '[data-cmp-subpanel="true"]';
 
 interface ComposerPopoverProps {
   open: boolean;
@@ -15,11 +16,22 @@ interface ComposerPopoverProps {
   anchor?: () => HTMLElement | undefined;
   focusFirst?: (surface: HTMLDivElement) => void;
   align?: 'start' | 'end';
-  placement?: 'up' | 'down';
+  placement?: 'up' | 'down' | 'right';
+  /** Gap between the anchor and the surface; defaults to 8px. */
+  offsetPx?: number;
+  /**
+   * A side panel that belongs to another open composer popover (the model picker's reasoning levels).
+   * Presses inside it don't count as outside presses for the popover that owns it.
+   */
+  subpanel?: boolean;
+  onPointerEnter?: () => void;
+  onPointerLeave?: () => void;
   class: string;
   id?: string;
   role: 'dialog' | 'menu';
   label: string;
+  /** A bloom the caller already holds, so content it mounts on `present()` stays for the exit animation. */
+  bloom?: PopoverBloom;
   children: JSX.Element;
 }
 
@@ -30,7 +42,7 @@ interface ComposerPopoverProps {
  * @consumers `ModelPicker`, `EffortPopover`, `IconPillMenu`
  */
 export function ComposerPopover(props: ComposerPopoverProps): JSX.Element {
-  const bloom = createPopoverBloom(() => props.open);
+  const bloom = untrack(() => props.bloom) ?? createPopoverBloom(() => props.open);
   return (
     <Show when={bloom.present()}>
       <PopoverSurface {...props} bloom={bloom} />
@@ -50,7 +62,8 @@ function PopoverSurface(props: ComposerPopoverProps & { bloom: PopoverBloom }): 
         if (
           target instanceof Node &&
           !surface.contains(target) &&
-          !props.anchor?.()?.contains(target)
+          !props.anchor?.()?.contains(target) &&
+          !(target instanceof Element && target.closest(SUBPANEL_SELECTOR))
         ) {
           const restoreFocus = surface.contains(doc.activeElement);
           props.onClose();
@@ -87,6 +100,11 @@ function PopoverSurface(props: ComposerPopoverProps & { bloom: PopoverBloom }): 
       );
     },
     'data-popover-surface': 'true',
+    get 'data-cmp-subpanel'() {
+      return props.subpanel ? 'true' : undefined;
+    },
+    onPointerEnter: () => props.onPointerEnter?.(),
+    onPointerLeave: () => props.onPointerLeave?.(),
   };
   const body = (): JSX.Element =>
     props.role === 'menu' ? (
@@ -121,7 +139,7 @@ function PopoverSurface(props: ComposerPopoverProps & { bloom: PopoverBloom }): 
       panelEl={() => (props.bloom.present() ? panel() : undefined)}
       placement={props.placement ?? 'up'}
       align={props.align ?? 'end'}
-      offsetPx={ANCHOR_GAP_PX}
+      offsetPx={props.offsetPx ?? ANCHOR_GAP_PX}
     >
       {body()}
     </PopoverPortal>

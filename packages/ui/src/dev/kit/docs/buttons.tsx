@@ -24,7 +24,7 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     section: 'buttons',
     status: 'canonical',
     summary:
-      'Primary action button with 4 borderless/tonal variants, 4 heights (24/28/32/38px), pill/row radii, spring rebound, and kinetic click ring ripple.',
+      'Primary action button with 4 variants (solid primary, outline secondary, ghost, soft destructive), no shadows, 4 heights (24/28/32/38px), pill/row radii, spring rebound, and a click ring ripple that is off unless the Button ripple appearance setting is on.',
     importStatement: "import { Button, PillButton } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/Button.tsx',
     props: [
@@ -63,6 +63,7 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Import Button from ../primitives rather than ../components/primitives/Button.',
         'Use pill radius for standalone buttons and row radius only inside stacked lists.',
+        'The click ring only shows when the root carries data-button-ripple="true" (Appearance > Button ripple, off by default).',
       ],
       avoid: [
         'Never override Button surface colors or padding via class (enforced by shadcn/no-restyle).',
@@ -75,6 +76,13 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
       const [radius, setRadius] = createSignal<ButtonRadius>('pill');
       const [loading, setLoading] = createSignal(false);
       const [disabled, setDisabled] = createSignal(false);
+      const [ripple, setRipple] = createSignal(
+        document.documentElement.getAttribute('data-button-ripple') === 'true',
+      );
+      const toggleRipple = (on: boolean): void => {
+        document.documentElement.setAttribute('data-button-ripple', String(on));
+        setRipple(on);
+      };
 
       return (
         <div class="flex flex-col gap-4">
@@ -129,6 +137,7 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
             />
             <Switch label="Loading" checked={loading()} onChange={setLoading} />
             <Switch label="Disabled" checked={disabled()} onChange={setDisabled} />
+            <Switch label="Ripple (app setting)" checked={ripple()} onChange={toggleRipple} />
           </div>
         </div>
       );

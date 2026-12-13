@@ -39,16 +39,18 @@ export interface ActivityRailProps {
  */
 export function ActivityRail(props: ActivityRailProps): JSX.Element {
   const combinedItems = createMemo(() => {
-    const drawerEntries = (props.registry?.list() ?? []).map((entry) => ({
-      id: entry.id,
-      label: entry.label,
-      tooltip: entry.label,
-      shortcut: entry.shortcut,
-      order: entry.order ?? Number.MAX_SAFE_INTEGER,
-      pressed: () => props.drawerOpen && props.activeDrawerId === entry.id,
-      icon: entry.icon,
-      onClick: () => props.onSelectDrawer(entry.id),
-    }));
+    const drawerEntries = (props.registry?.list() ?? [])
+      .filter((entry) => !entry.hideFromRail)
+      .map((entry) => ({
+        id: entry.id,
+        label: entry.label,
+        tooltip: entry.label,
+        shortcut: entry.shortcut,
+        order: entry.order ?? Number.MAX_SAFE_INTEGER,
+        pressed: () => props.drawerOpen && props.activeDrawerId === entry.id,
+        icon: entry.icon,
+        onClick: () => props.onSelectDrawer(entry.id),
+      }));
 
     const actionEntries = (props.extraItems ?? []).map((entry) => ({
       id: entry.id,

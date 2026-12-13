@@ -142,6 +142,7 @@ export const appearanceSettingsSchema = z.strictObject({
   inlineAssistantActions: z.boolean().default(true),
   visualResponses: z.boolean().default(true),
   activeTurnSendMode: sendQueueModeSchema.default('steer'),
+  buttonRipple: z.boolean().default(false),
 });
 
 /** Validated imported theme snapshot stored per profile and returned over the wire. */
@@ -241,4 +242,5 @@ export const DEFAULT_APPEARANCE_SETTINGS: Readonly<AppearanceSettings> = Object.
   inlineAssistantActions: true,
   visualResponses: true,
   activeTurnSendMode: 'steer',
+  buttonRipple: false,
 });

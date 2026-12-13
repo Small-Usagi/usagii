@@ -181,9 +181,11 @@ test('ThreadSidebar collapses pinned and active rows without listing standalone 
   expect(view.queryByText('Worktrees') === null).toBe(true);
   expect(view.queryByRole('button', { name: 'feature' }) === null).toBe(true);
   const active = view.getByRole('button', { name: /Active thread/ });
-  const branch = view.getByRole('img', { name: 'feature' });
-  expect(branch.getAttribute('title')).toBe('feature');
-  expect(branch.previousElementSibling).toBe(view.getByText('Active thread'));
+  // The worktree branch is the row's second line, after the worktree icon, under the title.
+  const branch = view.getByText('feature');
+  const meta = branch.closest('.ura-thread-row-meta');
+  expect(meta?.querySelector('[role="img"][aria-label="Worktree"]')).not.toBeNull();
+  expect(meta?.previousElementSibling?.contains(view.getByText('Active thread'))).toBe(true);
   expect(active.contains(branch)).toBe(true);
 
   for (const [group, text] of [
@@ -208,7 +210,7 @@ test('ThreadSidebar collapses pinned and active rows without listing standalone 
   }
 });
 
-test('ThreadSidebar keeps orphaned chats visible and honors Active and per-project collapse', () => {
+test('ThreadSidebar keeps orphaned chats visible and honors Active, Done and per-project collapse', () => {
   const projectThread: ThreadListItem = {
     threadId: 'assigned',
     title: 'Project chat',
@@ -263,8 +265,8 @@ test('ThreadSidebar keeps orphaned chats visible and honors Active and per-proje
     expect(view.queryByRole('button', { name: /Project chat/ })).toBeNull();
     fireEvent.click(trigger);
     expect(view.getByRole('button', { name: /Project chat/ })).toBe(projectRow);
-    fireEvent.click(view.getByRole('button', { name: 'Session filter' }));
-    fireEvent.click(view.getByRole('checkbox', { name: 'Active' }));
+    // The Done side of the switch lists only the sessions marked as done.
+    fireEvent.click(view.getByRole('button', { name: 'Done' }));
     expect(view.queryByRole('button', { name: /Project chat/ })).toBeNull();
     expect(view.queryByRole('button', { name: /Orphan chat/ })).toBeNull();
   } finally {

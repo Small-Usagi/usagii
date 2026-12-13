@@ -25,7 +25,7 @@ export interface UnstyledButtonProps
  * - Defaults to `type="button"` and forwards every other attribute, `ref` and event handler unchanged.
  * - Recipes live in `UnstyledButton.recipes.ts`, which features never import, and are verbatim copies of the classes each feature used, so no visual change.
  * - Zero `features/*` or `adapters/*` imports.
- * @consumers `features/browser/*`, `features/inspector/*`, `features/preview/AnnotationOverlay.tsx`, `features/usage/UsageLimitRings.tsx`, `features/genui/GenUiSecretInput.tsx`
+ * @consumers `features/browser/*`, `features/inspector/*`, `features/preview/AnnotationOverlay.tsx`, `features/usage/UsageLimitRings.tsx`, `features/genui/GenUiSecretInput.tsx`, `features/explorer/FileExplorerPane.tsx`
  */
 export function UnstyledButton(props: UnstyledButtonProps): JSX.Element {
   // `classList` is folded into the reactive `class` expression: a separate `class` prop would
