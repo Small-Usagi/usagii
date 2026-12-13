@@ -70,6 +70,7 @@ export interface ComposerModelSource {
   readonly providers?: () => readonly ProviderRecord[];
   readonly toggleRegistryFavorite?: (routeId: string) => void;
   readonly onAddProvider?: () => void;
+  readonly onOpenProviders?: () => void;
   readonly onOpenHarnesses?: () => void;
 }
 
@@ -1151,6 +1152,14 @@ export function Composer(props: ComposerProps): JSX.Element {
                 setPickerOpen(false);
                 props.models?.onAddProvider?.();
               }}
+              onOpenProviders={
+                props.models?.onOpenProviders
+                  ? () => {
+                      setPickerOpen(false);
+                      props.models?.onOpenProviders?.();
+                    }
+                  : undefined
+              }
               onOpenHarnesses={
                 props.models?.onOpenHarnesses
                   ? () => {

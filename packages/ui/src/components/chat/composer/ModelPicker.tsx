@@ -9,7 +9,15 @@ import {
   Show,
 } from 'solid-js';
 import { InlineAlert } from '../../../primitives/controls';
-import { Check, Filter, Plus, Search, X } from '../../../primitives/icon';
+import {
+  Check,
+  Filter,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  X,
+} from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
 import { Button } from '../../primitives';
 import { FloatingScrollbar } from '../../primitives/FloatingScrollbar';
@@ -33,6 +41,9 @@ export interface ModelPickerDataProps {
   onSelectModel: (harnessId: string, modelId: string, providerId?: string) => void;
   onToggleFavorite: (harnessId: string, modelId: string, providerId?: string) => void;
   onAddProvider: () => void;
+  /** Opens provider settings; without it, the footer leaves its button out. */
+  onOpenProviders?: () => void;
+  /** Opens harness settings; without it, the footer leaves its button out. */
   onOpenHarnesses?: () => void;
   /** The reasoning level in use, checked in the selected model's levels panel. */
   selectedEffort?: EffortLevelId;
@@ -782,16 +793,44 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       <div class="ura-cmp-footer">
         <button
           type="button"
-          class="ura-cmp-add"
+          class="ura-cmp-footer-btn"
+          aria-label={t('chat.composer.model.addProvider')}
+          data-tooltip={t('chat.composer.model.addProvider')}
           onClick={() => {
             props.onClose();
             props.onAddProvider();
           }}
         >
-          <Plus class="ura-cmp-icon-sm ura-cmp-add-icon" aria-hidden="true" />
-          {t('chat.composer.model.addProvider')}
-          <span class="ura-cmp-mono ml-auto">{t('chat.composer.model.providerHint')}</span>
+          <Plus class="ura-cmp-icon-sm" aria-hidden="true" />
         </button>
+        <Show when={props.onOpenProviders}>
+          <button
+            type="button"
+            class="ura-cmp-footer-btn"
+            aria-label={t('chat.composer.model.providerSettings')}
+            data-tooltip={t('chat.composer.model.providerSettings')}
+            onClick={() => {
+              props.onClose();
+              props.onOpenProviders?.();
+            }}
+          >
+            <SlidersHorizontal class="ura-cmp-icon-sm" aria-hidden="true" />
+          </button>
+        </Show>
+        <Show when={props.onOpenHarnesses}>
+          <button
+            type="button"
+            class="ura-cmp-footer-btn"
+            aria-label={t('chat.composer.model.harnessSettings')}
+            data-tooltip={t('chat.composer.model.harnessSettings')}
+            onClick={() => {
+              props.onClose();
+              props.onOpenHarnesses?.();
+            }}
+          >
+            <Settings class="ura-cmp-icon-sm" aria-hidden="true" />
+          </button>
+        </Show>
       </div>
       <ComposerPopover
         open={Boolean(levels())}

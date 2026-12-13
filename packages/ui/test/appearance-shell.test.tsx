@@ -1103,7 +1103,7 @@ describe('AppShell settings hub integration', () => {
     await flush();
     fireEvent.click(
       await view.findByRole('button', {
-        name: `${translate('en', 'chat.composer.model.addProvider')} ${translate('en', 'chat.composer.model.providerHint')}`,
+        name: translate('en', 'chat.composer.model.addProvider'),
       }),
     );
     await flush();

@@ -2674,7 +2674,6 @@ body,
 .ura-cmp-option:focus-visible,
 .ura-cmp-group-head:focus-visible,
 .ura-cmp-star:focus-visible,
-.ura-cmp-add:focus-visible,
 .ura-cmp-clear:focus-visible,
 .ura-cmp-filter-btn:focus-visible,
 .ura-cmp-provider-option:focus-visible,
@@ -3702,39 +3701,42 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   text-align: center;
 }
 
+/* New provider, provider settings and harness settings, as icon buttons on the right. */
 .ura-cmp-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ura-space-1);
   padding-top: var(--ura-cmp-picker-pad);
   border-top: var(--ura-cmp-hairline) solid var(--ura-cmp-divider);
 }
 
-.ura-cmp-add {
-  display: flex;
+/* Concentric with the picker's corner, like the filter box: 14 - 3 padding - 1 hairline = 10. */
+.ura-cmp-footer-btn {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: var(--ura-space-2);
-  width: 100%;
-  min-height: var(--ura-cmp-row-min-h);
-  padding: 0 var(--ura-space-2);
+  justify-content: center;
+  width: var(--ura-cmp-tab-height);
+  height: var(--ura-cmp-tab-height);
+  padding: 0;
   border: 0;
-  border-radius: var(--ura-cmp-row-radius);
+  border-radius: var(--ura-cmp-header-radius);
   background-color: transparent;
-  color: var(--ura-fg-secondary);
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-cmp-type-label);
-  font-weight: 500;
+  color: var(--ura-fg-muted);
   cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
-.ura-cmp-add:hover {
+.ura-cmp-footer-btn:hover {
   background-color: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
 }
 
-.ura-cmp-add-icon {
-  color: var(--ura-fg-muted);
-}
-
-.ura-cmp-add:hover .ura-cmp-add-icon {
-  color: var(--ura-fg-primary);
+.ura-cmp-footer-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
 }
 
 /* Model and effort: two separate rounded-rectangle buttons. */

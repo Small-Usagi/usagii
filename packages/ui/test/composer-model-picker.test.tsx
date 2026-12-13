@@ -569,3 +569,29 @@ test('starring a model while the picker is open updates Favorites in place', () 
   const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
   expect(css).toContain('.ura-cmp-list[data-settled="true"] .ura-cmp-model-row,');
 });
+
+test('the footer holds new provider, provider settings and harness settings as icon buttons, in that order', () => {
+  const onAddProvider = mock(() => {});
+  const onOpenProviders = mock(() => {});
+  const onOpenHarnesses = mock(() => {});
+  const { ui } = picker({ onAddProvider, onOpenProviders, onOpenHarnesses });
+  const footer = ui.container.ownerDocument.querySelector<HTMLElement>('.ura-cmp-footer');
+  expect(footer).not.toBeNull();
+  const buttons = [...(footer as HTMLElement).querySelectorAll<HTMLButtonElement>('button')];
+  expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+    'Add new provider',
+    'Provider settings',
+    'Harness settings',
+  ]);
+  expect(buttons.every((button) => button.textContent?.trim() === '')).toBe(true);
+  fireEvent.click(buttons[1] as HTMLButtonElement);
+  expect(onOpenProviders).toHaveBeenCalledTimes(1);
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  expect(css).toMatch(/\.ura-cmp-footer \{[^}]*justify-content: flex-end;/);
+});
+
+test('the footer leaves out settings buttons that have no handler', () => {
+  const { ui } = picker();
+  const footer = ui.container.ownerDocument.querySelector<HTMLElement>('.ura-cmp-footer');
+  expect(footer?.querySelectorAll('button').length).toBe(1);
+});

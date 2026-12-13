@@ -115,6 +115,7 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
           onSelectModel={props.onSelectModel}
           onToggleFavorite={props.onToggleFavorite}
           onAddProvider={props.onAddProvider}
+          onOpenProviders={props.onOpenProviders}
           onOpenHarnesses={props.onOpenHarnesses}
           selectedEffort={effortIdAt(props.effort)}
           onSelectEffort={

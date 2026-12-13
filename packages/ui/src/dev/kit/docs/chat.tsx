@@ -248,6 +248,8 @@ function ModelPickerDemo(): JSX.Element {
             })
           }
           onAddProvider={() => undefined}
+          onOpenProviders={() => undefined}
+          onOpenHarnesses={() => undefined}
           effort={effort()}
           onEffortChange={setEffort}
           pickerOpen={pickerOpen()}
@@ -448,7 +450,20 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       {
         name: 'onAddProvider',
         type: '() => void',
-        description: 'The footer row; the shell opens provider settings.',
+        description:
+          'The plus button at the right of the footer; the shell opens provider settings.',
+      },
+      {
+        name: 'onOpenProviders',
+        type: '() => void',
+        description:
+          'Optional. The provider settings button beside it; left out without a handler.',
+      },
+      {
+        name: 'onOpenHarnesses',
+        type: '() => void',
+        description:
+          'Optional. The harness settings button, last in the footer; left out without a handler.',
       },
     ],
     playground: () => <ModelPickerDemo />,

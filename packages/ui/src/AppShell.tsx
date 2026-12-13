@@ -1846,6 +1846,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             void providerSession.toggleFavorite(routeId);
           }}
           onAddProvider={() => openSettingsOn('providers')}
+          onOpenProviders={() => openSettingsOn('providers')}
           onOpenHarnesses={() => openSettingsOn('harnesses')}
           onSyncRepoAgents={
             subagentDispatchIpc ? (origin) => void scanRepoAgents(true, origin) : undefined
@@ -2743,6 +2744,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                     void providerSession.toggleFavorite(routeId);
                   },
                   onAddProvider: () => openSettingsOn('providers'),
+                  onOpenProviders: () => openSettingsOn('providers'),
                   onOpenHarnesses: () => openSettingsOn('harnesses'),
                 }}
               />
