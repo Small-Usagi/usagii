@@ -1,8 +1,11 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, For } from 'solid-js';
+import { createMemo, createSignal, For } from 'solid-js';
 import { Composer } from '../../../components/chat/Composer';
 import { ComposerContextRing } from '../../../components/chat/composer/ComposerContextRing';
 import { ComposerSendButton } from '../../../components/chat/composer/ComposerSendButton';
+import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
+import { ModelEffortCapsule } from '../../../components/chat/composer/ModelEffortCapsule';
+import type { PickerModel } from '../../../components/chat/composer/ModelPickerGroup';
 import type { GenUiQuotedReference } from '../../../features/genui/GenUiQuotePopover';
 import { createChatSession } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
@@ -62,6 +65,166 @@ function SendButtonDemo(props: { readonly state: SendState }): JSX.Element {
       onStopActiveTurn={() => undefined}
       onSendMidStream={() => undefined}
     />
+  );
+}
+
+/** Sample harnesses for the model picker demo, in the order they are added. */
+const KIT_HARNESSES: readonly { id: string; name: string }[] = [
+  { id: 'fake', name: 'Fake' },
+  { id: 'claude-code', name: 'Claude Code' },
+  { id: 'codex', name: 'Codex' },
+  { id: 'gemini-cli', name: 'Gemini CLI' },
+  { id: 'opencode', name: 'OpenCode' },
+  { id: 'copilot-cli', name: 'Copilot CLI' },
+  { id: 'cursor-agent', name: 'Cursor Agent' },
+  { id: 'goose', name: 'Goose' },
+  { id: 'aider', name: 'Aider' },
+  { id: 'amp', name: 'Amp' },
+];
+
+/** Sample providers and their models for the model picker demo, in the order they are added. */
+const KIT_PROVIDERS: readonly {
+  id: string;
+  name: string;
+  models: readonly Omit<PickerModel, 'provider' | 'providerId'>[];
+}[] = [
+  { id: 'local', name: 'Local', models: [{ modelId: 'fake-v1', displayName: 'Fake v1' }] },
+  {
+    id: 'anthropic',
+    name: 'Anthropic',
+    models: [
+      { modelId: 'opus', displayName: 'Opus', contextWindow: '1M', tag: 'Smart' },
+      { modelId: 'sonnet', displayName: 'Sonnet', contextWindow: '1M' },
+      { modelId: 'haiku', displayName: 'Haiku', contextWindow: '200K', tag: 'Fast' },
+    ],
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    models: [
+      { modelId: 'gpt-large', displayName: 'GPT Large', contextWindow: '400K' },
+      { modelId: 'gpt-mini', displayName: 'GPT Mini', contextWindow: '400K', tag: 'Fast' },
+    ],
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    models: [
+      { modelId: 'or-qwen', displayName: 'Qwen Coder', contextWindow: '256K' },
+      { modelId: 'or-kimi', displayName: 'Kimi', contextWindow: '128K' },
+      { modelId: 'or-glm', displayName: 'GLM', contextWindow: '128K', needsKey: true },
+    ],
+  },
+  {
+    id: 'google',
+    name: 'Google',
+    models: [{ modelId: 'gemini-pro', displayName: 'Gemini Pro', contextWindow: '1M' }],
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral',
+    models: [
+      { modelId: 'devstral', displayName: 'Devstral', contextWindow: '128K', needsKey: true },
+    ],
+  },
+];
+
+/** The model and effort buttons with sliders for how many harnesses and providers the picker lists. */
+function ModelPickerDemo(): JSX.Element {
+  const [harnessCount, setHarnessCount] = createSignal(4);
+  const [providerCount, setProviderCount] = createSignal(3);
+  const [activeHarness, setActiveHarness] = createSignal('fake');
+  const [selected, setSelected] = createSignal({ modelId: 'fake-v1', providerId: 'local' });
+  const [favorites, setFavorites] = createSignal<ReadonlySet<string>>(
+    new Set(['anthropic/sonnet']),
+  );
+  const [effort, setEffort] = createSignal(2);
+  const [pickerOpen, setPickerOpen] = createSignal(false);
+  const [effortOpen, setEffortOpen] = createSignal(false);
+  const harnesses = createMemo(() =>
+    KIT_HARNESSES.slice(0, harnessCount()).map((harness) => ({
+      id: harness.id,
+      name: harness.name,
+      icon: <HarnessIcon id={harness.id} />,
+      inUse: harness.id === 'fake',
+    })),
+  );
+  const models = createMemo<readonly PickerModel[]>(() =>
+    KIT_PROVIDERS.slice(0, providerCount()).flatMap((provider) =>
+      provider.models.map((model) => ({
+        ...model,
+        provider: provider.name,
+        providerId: provider.id,
+        favorite: favorites().has(`${provider.id}/${model.modelId}`),
+      })),
+    ),
+  );
+  const modelName = () =>
+    models().find(
+      (model) => model.modelId === selected().modelId && model.providerId === selected().providerId,
+    )?.displayName ?? 'Fake v1';
+  return (
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap gap-6">
+        <RangeSlider
+          ariaLabel="Harnesses"
+          label="Harnesses"
+          value={harnessCount()}
+          min={1}
+          max={KIT_HARNESSES.length}
+          step={1}
+          valueText={String(harnessCount())}
+          onChange={(value) => {
+            setHarnessCount(value);
+            if (!KIT_HARNESSES.slice(0, value).some((harness) => harness.id === activeHarness()))
+              setActiveHarness('fake');
+          }}
+        />
+        <RangeSlider
+          ariaLabel="Providers"
+          label="Providers"
+          value={providerCount()}
+          min={1}
+          max={KIT_PROVIDERS.length}
+          step={1}
+          valueText={String(providerCount())}
+          onChange={setProviderCount}
+        />
+      </div>
+      <div class="flex justify-end">
+        <ModelEffortCapsule
+          harnesses={harnesses()}
+          activeHarnessId={activeHarness()}
+          onSelectTab={setActiveHarness}
+          models={models()}
+          modelName={modelName()}
+          selectedModelId={selected().modelId}
+          selectedProviderId={selected().providerId}
+          onSelectModel={(_harness, modelId, providerId) =>
+            setSelected({ modelId, providerId: providerId ?? 'local' })
+          }
+          onToggleFavorite={(_harness, modelId, providerId) =>
+            setFavorites((prev) => {
+              const key = `${providerId ?? 'local'}/${modelId}`;
+              const next = new Set(prev);
+              if (next.has(key)) next.delete(key);
+              else next.add(key);
+              return next;
+            })
+          }
+          onAddProvider={() => undefined}
+          effort={effort()}
+          onEffortChange={setEffort}
+          pickerOpen={pickerOpen()}
+          setPickerOpen={setPickerOpen}
+          effortOpen={effortOpen()}
+          setEffortOpen={setEffortOpen}
+        />
+      </div>
+      {caption(
+        'Open the model button to see the picker. Every harness here shows the same sample models.',
+      )}
+    </div>
   );
 }
 
@@ -225,6 +388,36 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       },
     ],
     keywords: ['send', 'stop', 'steer', 'queue'],
+  },
+  {
+    id: 'model-picker',
+    name: 'ModelPicker',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      "The model button's popover. Harness tabs run along the top, then a filter field, then each provider's models in a collapsible group, with starred models gathered under Favorites. Use the sliders to add harnesses and providers.",
+    importStatement:
+      "import { ModelEffortCapsule } from '../components/chat/composer/ModelEffortCapsule';",
+    sourcePath: 'packages/ui/src/components/chat/composer/ModelPicker.tsx',
+    props: [
+      {
+        name: 'harnesses',
+        type: 'readonly PickerHarness[]',
+        description: 'One tab each, always shown, even for a single harness.',
+      },
+      {
+        name: 'models',
+        type: 'readonly PickerModel[]',
+        description: "The active harness's models, grouped by their provider.",
+      },
+      {
+        name: 'onAddProvider',
+        type: '() => void',
+        description: 'The footer row; the shell opens provider settings.',
+      },
+    ],
+    playground: () => <ModelPickerDemo />,
+    keywords: ['model', 'harness', 'provider', 'favorites', 'picker'],
   },
   {
     id: 'composer-context-ring',

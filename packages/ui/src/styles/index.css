@@ -2976,11 +2976,9 @@ body,
   margin-bottom: var(--ura-space-1);
 }
 
-/* Harness tabs: a segmented track that hugs its tabs, up to the picker's width. */
+/* Harness tabs: a full-width track; fixed-width tabs line up from the start and scroll when they overflow. */
 .ura-cmp-strip-wrap {
   position: relative;
-  align-self: flex-start;
-  max-width: 100%;
   overflow: hidden;
   padding: var(--ura-cmp-strip-pad);
   border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
