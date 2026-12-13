@@ -7,6 +7,7 @@ import {
   DEFAULT_APPEARANCE_SETTINGS,
   formatHexColor,
   parseCssColor,
+  resolveOpaqueCanvas,
   type ThemeColorMap,
 } from '@usagii/shared';
 import {
@@ -60,7 +61,7 @@ function resolveOpaqueOverCanvas(tokens: ThemeColorMap, raw: string): string | n
   if (color.a >= 1) return raw;
   const canvas = parseCssColor(tokens[CANVAS_BG_VAR]);
   if (canvas === null) return null;
-  return formatHexColor(compositeOver(color, { ...canvas, a: 1 }));
+  return formatHexColor(compositeOver(color, resolveOpaqueCanvas(canvas)));
 }
 
 function collectInlineColorVars(resolved: ResolvedAppearance): Map<ColorTokenVar, string> {

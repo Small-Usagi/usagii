@@ -118,6 +118,20 @@ describe('VS Code colors mapper (R6, R12, R16)', () => {
     expect(readable.tokens['--ura-diff-remove-bg']).toBe('#FDE8E8');
   });
 
+  test('checks a deleted-row background against the final, imported error colour', () => {
+    // A light slot painted dark: the built-in dark-red error colour fails on #222222, the white import passes.
+    const mapped = mapVsCodeColorsToTokens('vs', {
+      'editor.background': '#000000',
+      'sideBar.background': '#000000',
+      'editorWidget.background': '#000000',
+      'panel.background': '#000000',
+      'editor.foreground': '#FFFFFF',
+      errorForeground: '#FFFFFF',
+      'diffEditor.removedLineBackground': '#222222',
+    });
+    expect(mapped.tokens['--ura-diff-remove-bg']).toBe('#222222');
+  });
+
   test('falls back to the same-mode built-in theme across all 4 uiTheme values when keys are missing', () => {
     const cases: readonly (readonly [VsCodeUiTheme, ThemeSlotKind, BuiltinThemeId])[] = [
       ['vs', 'light', 'usagii-warm-light'],

@@ -495,9 +495,16 @@ export function clampSafetyTokensToAa(
   return next;
 }
 
+/**
+ * The canvas as the contrast checks see it: a translucent canvas sits over white, an opaque one is
+ * unchanged. Anything that flattens a colour onto the canvas uses this, so it matches the checks.
+ */
+export function resolveOpaqueCanvas(canvas: RgbaColor): RgbaColor {
+  return canvas.a < 1 ? compositeOver(canvas, OPAQUE_WHITE) : canvas;
+}
+
 function resolveBaseSurfaceBackdrops(colors: ThemeColorMap): readonly RgbaColor[] {
-  const rawCanvas = parseCssColor(colors['--ura-bg-canvas']) ?? OPAQUE_WHITE;
-  const canvas = rawCanvas.a < 1 ? compositeOver(rawCanvas, OPAQUE_WHITE) : rawCanvas;
+  const canvas = resolveOpaqueCanvas(parseCssColor(colors['--ura-bg-canvas']) ?? OPAQUE_WHITE);
   const backdrops: RgbaColor[] = [];
 
   for (const surfaceVar of BASE_SURFACE_VARS) {

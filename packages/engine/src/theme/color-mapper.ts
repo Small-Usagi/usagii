@@ -12,6 +12,7 @@ import {
   parseCssColor,
   type RgbaColor,
   relativeLuminance,
+  resolveOpaqueCanvas,
   type ThemeColorMap,
   type ThemeSlotKind,
   wcagContrastRatio,
@@ -338,7 +339,7 @@ export function mapVsCodeColorsToTokens(
   const tokenOrFallback = (name: ColorTokenVar): RgbaColor | null =>
     parseCssColor(tokens[name]) ?? parseCssColor(fallbackTokens[name]);
   const diffCanvas = tokenOrFallback('--ura-bg-canvas');
-  const opaqueCanvas = diffCanvas === null ? undefined : { ...diffCanvas, a: 1 };
+  const opaqueCanvas = diffCanvas === null ? undefined : resolveOpaqueCanvas(diffCanvas);
   // The `+N` count is text on the canvas.
   if (
     diffAddFg &&
@@ -350,15 +351,6 @@ export function mapVsCodeColorsToTokens(
     'diffEditor.removedTextBackground',
     'diffEditor.removedLineBackground',
   ]);
-  if (diffRemoveBg) {
-    // Deleted rows paint code in the primary ink, and the `-` marker and line numbers in the error colour.
-    const ink = tokenOrFallback('--ura-fg-primary');
-    const errorFg = tokenOrFallback('--ura-safety-error-fg');
-    const readable =
-      (ink === null || wcagContrastRatio(ink, diffRemoveBg, opaqueCanvas) >= 4.5) &&
-      (errorFg === null || wcagContrastRatio(errorFg, diffRemoveBg, opaqueCanvas) >= 3);
-    if (readable) tokens['--ura-diff-remove-bg'] = formatHexColor(diffRemoveBg);
-  }
 
   // Derive glass-floating-bg, element-fill-*, and element-opaque-* from mapped canvas/ink.
   const canvas =
@@ -424,6 +416,18 @@ export function mapVsCodeColorsToTokens(
   }
 
   const clampedTokens = clampSafetyTokensToAa(tokens, fallbackTokens, isHc);
+  if (diffRemoveBg) {
+    // Deleted rows paint code in the primary ink, and the `-` marker and line numbers in the error colour.
+    // Check the final colours, after safety derivation and clamping, since those are what rows paint with.
+    const finalColor = (name: ColorTokenVar): RgbaColor | null =>
+      parseCssColor(clampedTokens[name]) ?? parseCssColor(fallbackTokens[name]);
+    const ink = finalColor('--ura-fg-primary');
+    const errorFg = finalColor('--ura-safety-error-fg');
+    const readable =
+      (ink === null || wcagContrastRatio(ink, diffRemoveBg, opaqueCanvas) >= 4.5) &&
+      (errorFg === null || wcagContrastRatio(errorFg, diffRemoveBg, opaqueCanvas) >= 3);
+    if (readable) clampedTokens['--ura-diff-remove-bg'] = formatHexColor(diffRemoveBg);
+  }
   const failingAaPairs = evaluateThemeContrast(clampedTokens);
 
   return {

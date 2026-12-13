@@ -132,6 +132,7 @@ export {
   REQUIRED_CONTRAST_PAIRS,
   type RgbaColor,
   relativeLuminance,
+  resolveOpaqueCanvas,
   wcagContrastRatio,
 } from './contrast';
 export { ProtocolError, type ProtocolErrorCode } from './errors';
