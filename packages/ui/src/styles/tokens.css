@@ -469,7 +469,9 @@
   --ura-cmp-tab-height: 28px;
   --ura-cmp-tab-width: 36px;
   --ura-cmp-strip-pad: 2px;
-  --ura-cmp-count-min-w: 18px;
+  --ura-cmp-filter-btn-size: 24px;
+  --ura-cmp-provider-menu-w: 220px;
+  --ura-cmp-provider-mark-size: 14px;
   --ura-cmp-filter-height: 32px;
   --ura-cmp-list-max-h: 230px;
   --ura-cmp-dot-size: 6px;

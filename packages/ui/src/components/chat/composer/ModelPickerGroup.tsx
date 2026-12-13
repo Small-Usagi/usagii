@@ -81,7 +81,6 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
           <Star class="ura-cmp-icon-sm ura-cmp-favorite-icon" aria-hidden="true" />
         </Show>
         <span>{props.label}</span>
-        <span class="ura-cmp-count">{props.models.length}</span>
       </button>
       <Show when={!props.collapsed}>
         <div id={id} role="listbox" aria-labelledby={`${id}-head`} class="ura-cmp-model-list">

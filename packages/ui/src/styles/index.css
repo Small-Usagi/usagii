@@ -2676,6 +2676,8 @@ body,
 .ura-cmp-star:focus-visible,
 .ura-cmp-add:focus-visible,
 .ura-cmp-clear:focus-visible,
+.ura-cmp-filter-btn:focus-visible,
+.ura-cmp-provider-option:focus-visible,
 .ura-cmp-chevron:focus-visible,
 .ura-effort-slider:focus-visible,
 .ura-effort-tick:focus-visible {
@@ -3130,6 +3132,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 }
 
 .ura-cmp-filter {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--ura-space-2);
@@ -3188,6 +3191,137 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   color: var(--ura-fg-primary);
 }
 
+/* Provider filter: an icon button at the end of the search field, and its menu. */
+.ura-cmp-filter-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--ura-cmp-filter-btn-size);
+  height: var(--ura-cmp-filter-btn-size);
+  margin-inline-end: calc(var(--ura-space-2) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-space-1));
+  background-color: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-cmp-filter-btn:hover,
+.ura-cmp-filter-btn[aria-expanded="true"] {
+  background-color: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+/* A provider is picked: the button keeps the accent so the narrowed list is never a surprise. */
+.ura-cmp-filter-btn[data-active="true"] {
+  color: var(--ura-cmp-amber);
+}
+
+.ura-cmp-provider-menu {
+  position: absolute;
+  top: calc(100% + var(--ura-space-1));
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: var(--ura-cmp-provider-menu-w);
+  max-height: var(--ura-cmp-list-max-h);
+  overflow-y: auto;
+  padding: var(--ura-cmp-picker-pad);
+  border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
+  border-radius: var(--ura-cmp-header-radius);
+  box-shadow: var(--ura-glass-tooltip-shadow);
+  transform-origin: top right;
+  animation: ura-cmp-provider-menu-in var(--ura-spring-popover-duration) var(--ura-spring-popover)
+    both;
+}
+
+@keyframes ura-cmp-provider-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-cmp-provider-menu {
+    animation: none;
+  }
+}
+
+.ura-cmp-provider-option {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  width: 100%;
+  min-height: var(--ura-cmp-tab-height);
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-picker-pad));
+  background-color: transparent;
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-cmp-type-label);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ura-cmp-provider-option:hover {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-cmp-provider-option[aria-selected="true"] {
+  background-color: var(--ura-element-fill-selected);
+}
+
+.ura-cmp-provider-mark {
+  display: block;
+  flex: none;
+  width: var(--ura-cmp-provider-mark-size);
+  height: var(--ura-cmp-provider-mark-size);
+  object-fit: contain;
+}
+
+.ura-cmp-provider-mark.ura-cmp-logo-mask {
+  background: var(--ura-provider-logo-tint, currentColor);
+  mask: var(--ura-provider-logo-src) center / contain no-repeat;
+  -webkit-mask: var(--ura-provider-logo-src) center / contain no-repeat;
+}
+
+.ura-cmp-provider-plug {
+  flex: none;
+  color: var(--ura-fg-muted);
+}
+
+.ura-cmp-provider-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-cmp-provider-count {
+  color: var(--ura-fg-muted);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-cmp-type-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-cmp-provider-check {
+  flex: none;
+  color: var(--ura-cmp-amber);
+}
+
+.ura-cmp-provider-check[data-shown="false"] {
+  visibility: hidden;
+}
+
 /* Holds the list and the floating copy of the provider name scrolled past. */
 .ura-cmp-list-wrap {
   position: relative;
@@ -3233,6 +3367,8 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 
 .ura-cmp-list {
   max-height: var(--ura-cmp-list-max-h);
+  /* Reserve the scrollbar's room so rows don't jump when it comes and goes. */
+  scrollbar-gutter: stable;
   overflow-y: auto;
   padding-block: var(--ura-space-1);
 }
@@ -3272,17 +3408,6 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 
 .ura-cmp-group-head[aria-expanded="false"] .ura-cmp-group-chevron {
   transform: rotate(-90deg);
-}
-
-.ura-cmp-count {
-  margin-left: auto;
-  min-width: var(--ura-cmp-count-min-w);
-  padding: var(--ura-cmp-tag-pad);
-  border-radius: var(--ura-radius-pill);
-  background-color: var(--ura-cmp-tag-bg);
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-cmp-type-mono);
-  text-align: center;
 }
 
 .ura-cmp-model {

@@ -1,7 +1,13 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import {
+  getProviderIcon,
+  providerColorIconUrl,
+  providerIconTint,
+  providerIconUrl,
+} from '../../../lib/provider-icon-catalog';
 import { InlineAlert } from '../../../primitives/controls';
-import { Plus, Search, X } from '../../../primitives/icon';
+import { Check, Filter, Plug, Plus, Search, X } from '../../../primitives/icon';
 import { createPopoverBloom, type PopoverBloom } from '../../../primitives/overlay/PopoverPortal';
 import { Button } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
@@ -51,6 +57,11 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   const panelId = createUniqueId();
   const [query, setQuery] = createSignal('');
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<string | symbol>>(new Set());
+  /** The provider the list is narrowed to, by group key; unset shows every provider. */
+  const [providerFilter, setProviderFilter] = createSignal<string | undefined>(undefined);
+  const [providersOpen, setProvidersOpen] = createSignal(false);
+  let providerButton!: HTMLButtonElement;
+  let providerMenu: HTMLDivElement | undefined;
   let filter!: HTMLInputElement;
   let list!: HTMLDivElement;
 
@@ -89,9 +100,10 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     const padTop = parseFloat(getComputedStyle(list).paddingTop) || 0;
     // Each name's position from the top edge where the pinned name sits.
     const at = (head: HTMLElement) => head.getBoundingClientRect().top - box.top - padTop;
+    // The pinned name is the last one to reach the top; the one after it pushes it out.
     let index = -1;
     heads.forEach((head, i) => {
-      if (at(head) < -1) index = i;
+      if (at(head) <= 0) index = i;
     });
     const height = (heads[0] as HTMLElement).offsetHeight;
     const fadeEnd = height * 1.6;
@@ -105,6 +117,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       copy.style.transform = push ? `translateY(${push}px)` : '';
       // Fade out as it is pushed, so it never slides up into the filter box.
       copy.style.opacity = push ? String(Math.max(0, 1 + push / Math.max(height, 1))) : '';
+      current.setAttribute('data-pin-hidden', 'true');
       shown.push(copy);
     }
     if (next && nextAt < fadeEnd) {
@@ -114,6 +127,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       next.setAttribute('data-pin-hidden', 'true');
       shown.push(copy);
     }
+    // Line the copies up with the real names, which stop short of the list's scrollbar.
+    pin.style.right = `${list.offsetWidth - list.clientWidth}px`;
     pin.replaceChildren(...shown);
     list.style.setProperty('--ura-cmp-pin-h', `${height}px`);
     list.style.setProperty('--ura-cmp-pin-end', `${fadeEnd}px`);
@@ -145,14 +160,83 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
         )
       )
         continue;
+      const key = providerKey(item);
+      if (providerFilter() !== undefined && key !== providerFilter()) continue;
       if (item.favorite) favorites.push(item);
-      const key = JSON.stringify([item.providerId ?? null, item.provider]);
       const group = map.get(key);
       if (group) group.push(item);
       else map.set(key, [item]);
     }
     return favorites.length > 0 ? new Map([[FAVORITES, favorites], ...map]) : map;
   });
+
+  /** Every provider of the current harness, with how many models it has, for the filter menu. */
+  const providers = createMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; name: string; providerId?: string; count: number }
+    >();
+    for (const item of props.models) {
+      const key = providerKey(item);
+      const entry = map.get(key);
+      if (entry) entry.count += 1;
+      else map.set(key, { key, name: item.provider, providerId: item.providerId, count: 1 });
+    }
+    return [...map.values()];
+  });
+
+  createEffect(
+    () => props.activeHarnessId,
+    () => {
+      setProviderFilter(undefined);
+      setProvidersOpen(false);
+    },
+  );
+
+  function pickProvider(key: string | undefined) {
+    setProviderFilter(key);
+    setProvidersOpen(false);
+    providerButton.focus();
+    list.scrollTop = 0;
+  }
+
+  function moveProvider(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      setProvidersOpen(false);
+      providerButton.focus();
+      return;
+    }
+    const items = Array.from(providerMenu?.querySelectorAll<HTMLElement>('[role="option"]') ?? []);
+    const current = items.indexOf(event.target as HTMLElement);
+    const next = {
+      ArrowDown: (current + 1) % items.length,
+      ArrowUp: current <= 0 ? items.length - 1 : current - 1,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key];
+    if (typeof next !== 'number') return;
+    event.preventDefault();
+    items[next]?.focus();
+  }
+
+  createEffect(
+    () => providersOpen(),
+    (open) => {
+      if (!open) return;
+      queueMicrotask(() =>
+        providerMenu?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(),
+      );
+      const away = (event: PointerEvent) => {
+        const target = event.target as Node;
+        if (providerMenu?.contains(target) || providerButton.contains(target)) return;
+        setProvidersOpen(false);
+      };
+      document.addEventListener('pointerdown', away, true);
+      return () => document.removeEventListener('pointerdown', away, true);
+    },
+  );
 
   function toggle(key: string | symbol) {
     setCollapsed((previous) => {
@@ -248,6 +332,47 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
               <X class="ura-cmp-icon-sm" aria-hidden="true" />
             </button>
           </Show>
+          <button
+            ref={providerButton}
+            type="button"
+            class="ura-cmp-filter-btn"
+            aria-label={t('chat.composer.model.filterProviders')}
+            title={t('chat.composer.model.filterProviders')}
+            aria-haspopup="listbox"
+            aria-expanded={providersOpen() ? 'true' : 'false'}
+            data-active={providerFilter() !== undefined ? 'true' : undefined}
+            onClick={() => setProvidersOpen((open) => !open)}
+          >
+            <Filter class="ura-cmp-icon-sm" aria-hidden="true" />
+          </button>
+          <Show when={providersOpen()}>
+            <div
+              ref={providerMenu}
+              role="listbox"
+              aria-label={t('chat.composer.model.filterProviders')}
+              class="ura-cmp-provider-menu bg-glass-floating-bg backdrop-blur-glass-floating"
+              onKeyDown={moveProvider}
+            >
+              <ProviderOption
+                all
+                label={t('chat.composer.model.allProviders')}
+                count={props.models.length}
+                selected={providerFilter() === undefined}
+                onPick={() => pickProvider(undefined)}
+              />
+              <For each={providers()}>
+                {(provider) => (
+                  <ProviderOption
+                    label={provider.name}
+                    providerId={provider.providerId}
+                    count={provider.count}
+                    selected={providerFilter() === provider.key}
+                    onPick={() => pickProvider(provider.key)}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
         </div>
       </div>
       <div class="ura-cmp-list-wrap">
@@ -334,5 +459,72 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
         </button>
       </div>
     </ComposerPopover>
+  );
+}
+
+function providerKey(model: PickerModel): string {
+  return JSON.stringify([model.providerId ?? null, model.provider]);
+}
+
+/** A provider's mark: its brand icon from the catalog, or a plug for custom endpoints. */
+function ProviderMark(props: { providerId?: string }): JSX.Element {
+  const entry = () => (props.providerId ? getProviderIcon(props.providerId) : null);
+  return (
+    <Show
+      when={entry()}
+      fallback={<Plug class="ura-cmp-icon-sm ura-cmp-provider-plug" aria-hidden="true" />}
+    >
+      {(icon) => (
+        <Show
+          when={providerColorIconUrl(icon())}
+          fallback={
+            <span
+              aria-hidden="true"
+              class="ura-cmp-provider-mark ura-cmp-logo-mask"
+              style={{
+                '--ura-provider-logo-src': `url("${providerIconUrl(icon())}")`,
+                '--ura-provider-logo-tint': providerIconTint(icon()),
+              }}
+            />
+          }
+        >
+          {(src) => <img alt="" aria-hidden="true" class="ura-cmp-provider-mark" src={src()} />}
+        </Show>
+      )}
+    </Show>
+  );
+}
+
+function ProviderOption(props: {
+  label: string;
+  all?: boolean;
+  providerId?: string;
+  count: number;
+  selected: boolean;
+  onPick: () => void;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      role="option"
+      class="ura-cmp-provider-option"
+      aria-selected={props.selected ? 'true' : 'false'}
+      tabindex={props.selected ? 0 : -1}
+      onClick={() => props.onPick()}
+    >
+      <Show
+        when={!props.all}
+        fallback={<Filter class="ura-cmp-icon-sm ura-cmp-provider-plug" aria-hidden="true" />}
+      >
+        <ProviderMark providerId={props.providerId} />
+      </Show>
+      <span class="ura-cmp-provider-name">{props.label}</span>
+      <span class="ura-cmp-provider-count">{props.count}</span>
+      <Check
+        class="ura-cmp-icon-sm ura-cmp-provider-check"
+        aria-hidden="true"
+        data-shown={props.selected ? 'true' : 'false'}
+      />
+    </button>
   );
 }

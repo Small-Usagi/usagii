@@ -44,6 +44,7 @@ import {
   Eraser01Icon,
   File01Icon,
   File02Icon,
+  FilterIcon,
   FlashIcon,
   Folder01Icon,
   FolderAddIcon,
@@ -226,6 +227,7 @@ export const Settings = makeIcon(Settings01Icon);
 export const ShieldCheck = makeIcon(Shield01Icon);
 export const ShieldAlert = makeIcon(ShieldEnergyIcon);
 export const SlidersHorizontal = makeIcon(SlidersHorizontalIcon);
+export const Filter = makeIcon(FilterIcon);
 export const Smartphone = makeIcon(SmartPhone01Icon);
 export const Sparkles = makeIcon(SparklesIcon);
 export const Split = makeIcon(GitForkIcon);

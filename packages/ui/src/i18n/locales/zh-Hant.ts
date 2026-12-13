@@ -435,6 +435,8 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.model.nextHarnesses': '顯示更多引擎',
   'chat.composer.model.filter': '篩選模型…',
   'chat.composer.model.clearFilter': '清除模型篩選',
+  'chat.composer.model.filterProviders': '依提供者篩選',
+  'chat.composer.model.allProviders': '所有提供者',
   'chat.composer.model.favorites': '最愛',
   'chat.composer.model.empty': '沒有符合的模型',
   'chat.composer.model.addFavorite': '將 {model} 加入最愛',

@@ -455,6 +455,8 @@ export const JA_CATALOG = {
   'chat.composer.model.nextHarnesses': '次のハーネスを表示',
   'chat.composer.model.filter': 'モデルを絞り込む…',
   'chat.composer.model.clearFilter': 'モデルの絞り込みを解除',
+  'chat.composer.model.filterProviders': 'プロバイダーで絞り込む',
+  'chat.composer.model.allProviders': 'すべてのプロバイダー',
   'chat.composer.model.favorites': 'お気に入り',
   'chat.composer.model.empty': '一致するモデルがありません',
   'chat.composer.model.addFavorite': '{model} をお気に入りに追加',

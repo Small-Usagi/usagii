@@ -396,3 +396,42 @@ test('closing the picker keeps no dialog once its exit finishes', async () => {
   setOpen(true);
   expect(ui.getByRole('searchbox')).toBeTruthy();
 });
+
+test('provider names show no model count badge', () => {
+  const { ui } = picker();
+  const head = ui.getByRole('button', { name: 'Alpha' });
+  expect(head.querySelector('.ura-cmp-count')).toBeNull();
+});
+
+test('the filter button lists the harness providers with their model counts and narrows the list', () => {
+  const { ui } = picker({
+    models: [
+      { modelId: 'one', displayName: 'First', provider: 'Alpha', providerId: 'alpha' },
+      { modelId: 'two', displayName: 'Second', provider: 'Beta', providerId: 'beta' },
+      { modelId: 'three', displayName: 'Third', provider: 'Beta', providerId: 'beta' },
+    ],
+  });
+  const button = ui.getByRole('button', { name: 'Filter by provider' });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(button);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  const menu = ui.getByRole('listbox', { name: 'Filter by provider' });
+  const options = within(menu).getAllByRole('option');
+  expect(options.map((option) => option.textContent)).toEqual([
+    'All providers3',
+    'Alpha1',
+    'Beta2',
+  ]);
+  expect(options[0]?.getAttribute('aria-selected')).toBe('true');
+  fireEvent.click(options[2] as HTMLElement);
+  expect(ui.queryByRole('listbox', { name: 'Filter by provider' })).toBeNull();
+  expect(button.getAttribute('data-active')).toBe('true');
+  expect(ui.queryByRole('option', { name: /First/ })).toBeNull();
+  expect(ui.getByRole('option', { name: /Third/ })).toBeTruthy();
+  // Escape closes the menu without closing the picker.
+  fireEvent.click(button);
+  const reopened = ui.getByRole('listbox', { name: 'Filter by provider' });
+  fireEvent.keyDown(within(reopened).getAllByRole('option')[0] as HTMLElement, { key: 'Escape' });
+  expect(ui.queryByRole('listbox', { name: 'Filter by provider' })).toBeNull();
+  expect(ui.getByRole('dialog')).toBeTruthy();
+});
