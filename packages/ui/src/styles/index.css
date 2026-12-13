@@ -4997,9 +4997,122 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 }
 
 .ura-sidebar-group {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* New project and New group side by side, New session full width under them. */
+.ura-sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+}
+
+.ura-sidebar-actions-row {
+  display: flex;
+  gap: var(--ura-space-1);
+}
+
+/* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. */
+.ura-sidebar-tree,
+.ura-sidebar-folder-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ura-sidebar-folder-empty {
+  margin: 0;
+  padding: var(--ura-space-1_5) var(--ura-space-2);
+  border: var(--ura-hairline) dashed var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+/* Dragging in the sessions pane (sidebar-drag.ts). */
+[data-dragging] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Element + attribute outranks the pane's single-class `cursor: pointer` rules. */
+aside[data-dragging],
+aside[data-dragging] * {
+  cursor: grabbing;
+}
+
+[data-drag-source="true"] {
+  opacity: 0.4;
+  transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-group[data-drop="into"] {
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-accent-subtle);
+  box-shadow: inset 0 0 0 var(--ura-hairline) var(--ura-accent-fg);
+}
+
+.ura-sidebar-group[data-drop="before"]::before,
+.ura-sidebar-group[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 4px;
+  block-size: 2px;
+  border-radius: 9999px;
+  background: var(--ura-accent-fg);
+  pointer-events: none;
+}
+
+.ura-sidebar-group[data-drop="before"]::before {
+  inset-block-start: -2px;
+}
+
+.ura-sidebar-group[data-drop="after"]::after {
+  inset-block-end: -2px;
+}
+
+.ura-sb-drag-ghost {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 60;
+  max-inline-size: 220px;
+  padding: var(--ura-space-1) var(--ura-space-2_5);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-glass-floating-bg);
+  -webkit-backdrop-filter: blur(var(--ura-glass-floating-blur));
+  backdrop-filter: blur(var(--ura-glass-floating-blur));
+  box-shadow: var(--ura-glass-floating-shadow);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+  pointer-events: none;
+  animation: ura-sb-drag-ghost-in var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+@keyframes ura-sb-drag-ghost-in {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-sb-drag-ghost {
+    animation: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-sb-drag-ghost {
+  animation: none;
 }
 
 .ura-sidebar-group-header {
@@ -5128,6 +5241,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
    Radius, height and selected fill match the shared 8px list-row grammar the rows used to get
    from `[role="listbox"] [role="option"]`. */
 .ura-thread-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -5196,6 +5310,29 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-thread-row-title {
   font-size: var(--ura-type-caption);
   line-height: 1.35;
+}
+
+/* Two lines: the session name, then its branch (with the worktree icon for a worktree session). */
+.ura-thread-row-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-inline-size: 0;
+}
+
+.ura-thread-row[data-two-line="true"] {
+  min-block-size: 42px;
+}
+
+.ura-thread-row-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-inline-size: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ura-fg-muted);
 }
 
 .ura-thread-row-trail {

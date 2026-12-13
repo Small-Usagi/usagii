@@ -1,31 +1,50 @@
 import type { JSX } from '@solidjs/web';
 import type { SearchHitItem, ThreadListItem, ThreadReviewStatus } from '@usagii/shared';
-import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import type { ChatSession } from '../../lib/chat-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
 import type { ParallelSession } from '../../lib/parallel-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
-import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
+import { Button } from '../../primitives/controls/Button';
 import {
   Archive,
   ArrowUpDown,
   ChevronRight,
   Folder,
   FolderPlus,
+  Folders,
   Pin,
   Search,
   SlidersHorizontal,
   SquarePen,
   X,
 } from '../../primitives/icon';
-import { Collapse } from '../../primitives/motion';
+import { Collapse, createFlipList } from '../../primitives/motion';
 import { GlassPopover } from '../../primitives/overlay';
 import { Checkbox } from '../primitives';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
-import { ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
+import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
 import { SidebarEnvSwitcher } from './sidebar/SidebarEnvSwitcher';
-import { ThreadRow } from './sidebar/ThreadRow';
+import { SidebarGroupBlock } from './sidebar/SidebarGroupBlock';
+import {
+  createSidebarDrag,
+  type SidebarDragItem,
+  type SidebarDropTarget,
+} from './sidebar/sidebar-drag';
+import {
+  addGroup,
+  groupOfProject,
+  moveGroup,
+  moveProject,
+  normalizeSidebarLayout,
+  readSidebarLayout,
+  removeGroup,
+  renameGroup,
+  type SidebarLayout,
+  writeSidebarLayout,
+} from './sidebar/sidebar-layout';
+import { type ThreadMoveTarget, ThreadRow } from './sidebar/ThreadRow';
 
 export interface ThreadSidebarProps {
   readonly session: ChatSession;
@@ -41,6 +60,25 @@ export interface ThreadSidebarProps {
   readonly envKind: 'local' | 'wsl';
   readonly onToggleEnv: () => void;
 }
+
+const localStore = (): Storage | undefined => {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+};
+
+function writeStoredMap(key: string, value: Record<string, string>): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+const newGroupId = (): string =>
+  `group-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 function readStoredMap(key: string): Record<string, string> {
   try {
@@ -86,19 +124,70 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const [addProjectOpen, setAddProjectOpen] = createSignal(false);
   const [addingProject, setAddingProject] = createSignal(false);
   let addProjectAnchorEl: HTMLButtonElement | undefined;
+  const [threadBranches, setThreadBranches] = createSignal<Record<string, string>>(
+    readStoredMap('usagii.threadBranches'),
+  );
+  const [layout, setLayout] = createSignal<SidebarLayout>(readSidebarLayout(localStore()));
+  const [closedProjects, setClosedProjects] = createSignal<ReadonlySet<string>>(new Set());
+  const [closedGroups, setClosedGroups] = createSignal<ReadonlySet<string>>(new Set());
+  const [openMenuProjectId, setOpenMenuProjectId] = createSignal<string | null>(null);
+  const [openMenuGroupId, setOpenMenuGroupId] = createSignal<string | null>(null);
+  const [renamingGroupId, setRenamingGroupId] = createSignal<string | null>(null);
+  const [groupDraft, setGroupDraft] = createSignal('');
+  let listEl: HTMLDivElement | undefined;
+  const topFlipRef = createFlipList();
+  const looseFlipRef = createFlipList();
 
   const projectsList = () => props.workspaceSession?.projects() ?? [];
   const activeProjectId = () => props.workspaceSession?.activeProjectId() ?? null;
   const projectIds = createMemo(() => new Set(projectsList().map((project) => project.projectId)));
+  const projectsById = createMemo(
+    () => new Map(projectsList().map((project) => [project.projectId, project])),
+  );
+  // The stored arrangement, fitted to the projects that exist now.
+  const fittedLayout = createMemo(() =>
+    normalizeSidebarLayout(
+      layout(),
+      projectsList().map((project) => project.projectId),
+    ),
+  );
+  const topLevelKeys = createMemo(() =>
+    fittedLayout().order.map((entry) => `${entry.kind}:${entry.id}`),
+  );
+  const groupById = (groupId: string) =>
+    fittedLayout().groups.find((group) => group.id === groupId);
 
-  const assignThreadProject = (threadId: string, projectId: string): void => {
+  const updateLayout = (change: (current: SidebarLayout) => SidebarLayout): void => {
+    setLayout((prev) => {
+      const next = change(
+        normalizeSidebarLayout(
+          prev,
+          projectsList().map((project) => project.projectId),
+        ),
+      );
+      writeSidebarLayout(localStore(), next);
+      return next;
+    });
+  };
+
+  const toggleInSet = (
+    setter: (fn: (prev: ReadonlySet<string>) => ReadonlySet<string>) => void,
+    id: string,
+  ): void => {
+    setter((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const assignThreadProject = (threadId: string, projectId: string | null): void => {
     setThreadProjects((prev) => {
-      const updated = { ...prev, [threadId]: projectId };
-      try {
-        window.localStorage.setItem('usagii.threadProjects', JSON.stringify(updated));
-      } catch {
-        // Ignore storage quota errors.
-      }
+      const updated = { ...prev };
+      if (projectId === null) delete updated[threadId];
+      else updated[threadId] = projectId;
+      writeStoredMap('usagii.threadProjects', updated);
       return updated;
     });
   };
@@ -115,17 +204,50 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     });
   };
 
-  const threadWorktreeLabel = (item: ThreadListItem): string | null => {
+  const isWorktreeActive = (): boolean => {
+    const wt = props.workspaceSession?.activeWorktreePath() ?? null;
+    const root = projectsList().find((p) => p.projectId === activeProjectId())?.rootPath ?? null;
+    return Boolean(wt && root && wt !== root);
+  };
+
+  // Remember the branch of the open session, so its row can show it after you switch away.
+  createEffect(
+    () => {
+      const threadId = props.session.activeThreadId();
+      const branch = props.workspaceSession?.gitStatus()?.branch ?? '';
+      const inActiveProject = threadId !== null && threadProjects()[threadId] === activeProjectId();
+      return threadId && branch && inActiveProject && !isWorktreeActive()
+        ? { threadId, branch }
+        : null;
+    },
+    (seen) => {
+      if (!seen) return;
+      setThreadBranches((prev) => {
+        if (prev[seen.threadId] === seen.branch) return prev;
+        const updated = { ...prev, [seen.threadId]: seen.branch };
+        writeStoredMap('usagii.threadBranches', updated);
+        return updated;
+      });
+    },
+  );
+
+  /** The second line of a session row: its branch, and whether it runs in a worktree. */
+  const threadBranch = (item: ThreadListItem): { branch: string; worktree: boolean } | null => {
     const stored = threadWorktrees()[item.threadId];
-    if (stored) return stored;
-    if (props.session.activeThreadId() === item.threadId) {
-      const wt = props.workspaceSession?.activeWorktreePath() ?? null;
-      const root = projectsList().find((p) => p.projectId === activeProjectId())?.rootPath ?? null;
-      if (wt && root && wt !== root) {
-        return props.workspaceSession?.gitStatus()?.branch || wt.split(/[\\/]/).pop() || wt;
-      }
+    if (stored) return { branch: stored, worktree: true };
+    const active = props.session.activeThreadId() === item.threadId;
+    if (active && isWorktreeActive()) {
+      const wt = props.workspaceSession?.activeWorktreePath() ?? '';
+      const branch = props.workspaceSession?.gitStatus()?.branch || wt.split(/[\\/]/).pop() || wt;
+      return branch ? { branch, worktree: true } : null;
     }
-    return null;
+    if (!projectIds().has(threadProjects()[item.threadId] ?? '')) return null;
+    const live =
+      active && threadProjects()[item.threadId] === activeProjectId()
+        ? props.workspaceSession?.gitStatus()?.branch
+        : undefined;
+    const branch = live || threadBranches()[item.threadId];
+    return branch ? { branch, worktree: false } : null;
   };
 
   const createProjectThread = async (projectId: string, worktree: boolean): Promise<void> => {
@@ -168,6 +290,77 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   const handleNewThread = (): void => {
     void props.session.createAndOpenThread(t('chat.threads.newTitle'));
+  };
+
+  const handleNewGroup = (): void => {
+    const id = newGroupId();
+    const name = t('chat.threads.groupDefaultName');
+    updateLayout((current) => addGroup(current, id, name));
+    setGroupDraft(name);
+    setRenamingGroupId(id);
+    listEl?.scrollTo({ top: 0 });
+  };
+
+  const commitGroupRename = (groupId: string): void => {
+    if (renamingGroupId() !== groupId) return;
+    const name = groupDraft();
+    setRenamingGroupId(null);
+    updateLayout((current) => renameGroup(current, groupId, name));
+  };
+
+  const moveProjectTo = (projectId: string, groupId: string | null): void => {
+    updateLayout((current) =>
+      moveProject(current, projectId, {
+        groupId,
+        index:
+          groupId === null
+            ? current.order.length
+            : (current.groups.find((group) => group.id === groupId)?.projectIds.length ?? 0),
+      }),
+    );
+  };
+
+  const handleDrop = (item: SidebarDragItem, target: SidebarDropTarget): void => {
+    if (item.kind === 'thread') {
+      if (target.kind === 'project') assignThreadProject(item.id, target.projectId);
+      else if (target.kind === 'loose') assignThreadProject(item.id, null);
+      return;
+    }
+    if (target.kind !== 'slot') return;
+    if (item.kind === 'project') {
+      updateLayout((current) =>
+        moveProject(current, item.id, { groupId: target.groupId, index: target.index }),
+      );
+    } else if (target.groupId === null) {
+      updateLayout((current) => moveGroup(current, item.id, target.index));
+    }
+  };
+
+  const drag = createSidebarDrag({ onDrop: handleDrop, scrollEl: () => listEl });
+
+  const threadMoveTargets = (item: ThreadListItem): ThreadMoveTarget[] => {
+    const current = threadProjects()[item.threadId] ?? null;
+    const known = current !== null && projectIds().has(current);
+    const targets: ThreadMoveTarget[] = projectsList()
+      .filter((project) => project.projectId !== current)
+      .map((project) => ({
+        projectId: project.projectId,
+        label: t('chat.threads.moveToProject', { project: project.name }),
+      }));
+    if (known) targets.push({ projectId: null, label: t('chat.threads.moveOutOfProject') });
+    return targets;
+  };
+
+  const projectMoveTargets = (projectId: string): ProjectMoveTarget[] => {
+    const current = groupOfProject(fittedLayout(), projectId);
+    const targets: ProjectMoveTarget[] = fittedLayout()
+      .groups.filter((group) => group.id !== current)
+      .map((group) => ({
+        groupId: group.id,
+        label: t('chat.threads.moveToGroup', { group: group.name }),
+      }));
+    if (current !== null) targets.push({ groupId: null, label: t('chat.threads.moveOutOfGroup') });
+    return targets;
   };
 
   const sortThreads = (list: readonly ThreadListItem[]): ThreadListItem[] => {
@@ -217,7 +410,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     <ThreadRow
       item={item}
       title={displayTitle(item)}
-      worktreeLabel={threadWorktreeLabel(item)}
+      branch={threadBranch(item)?.branch ?? null}
+      worktree={threadBranch(item)?.worktree ?? false}
+      moveTargets={threadMoveTargets(item)}
+      onMove={(projectId) => assignThreadProject(item.threadId, projectId)}
       status={threadReviewStatus(item)}
       selected={props.session.activeThreadId() === item.threadId}
       menuOpen={openMenuThreadId() === item.threadId}
@@ -240,49 +436,76 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     />
   );
 
+  const renderProject = (projectId: string, groupId: string | null, index: () => number) => (
+    <Show when={projectsById().get(projectId)}>
+      {(proj) => (
+        <ProjectThreadGroup
+          projectId={projectId}
+          projectName={proj().name}
+          showActive={showActive()}
+          threads={activeThreads().filter((item) => threadProjects()[item.threadId] === projectId)}
+          canCreateThread={Boolean(props.onCreateProjectThread)}
+          creatingProjectThread={props.creatingProjectThread}
+          open={!closedProjects().has(projectId)}
+          onToggleOpen={() => toggleInSet(setClosedProjects, projectId)}
+          containerGroupId={groupId}
+          index={index()}
+          topLevel={groupId === null}
+          menuOpen={openMenuProjectId() === projectId}
+          onToggleMenu={() =>
+            setOpenMenuProjectId((prev) => (prev === projectId ? null : projectId))
+          }
+          onCloseMenu={() => setOpenMenuProjectId(null)}
+          moveTargets={projectMoveTargets(projectId)}
+          onMoveToGroup={(target) => moveProjectTo(projectId, target)}
+          onSelectProject={() => void props.workspaceSession?.selectProject(projectId)}
+          onCreateThread={(worktree) => void createProjectThread(projectId, worktree)}
+          renderThreadRow={renderThreadRow}
+        />
+      )}
+    </Show>
+  );
+
+  const renderGroup = (groupId: string, index: () => number) => (
+    <Show when={groupById(groupId)}>
+      {(group) => (
+        <SidebarGroupBlock
+          groupId={groupId}
+          name={group().name}
+          index={index()}
+          projectCount={group().projectIds.length}
+          open={!closedGroups().has(groupId)}
+          onToggleOpen={() => toggleInSet(setClosedGroups, groupId)}
+          renaming={renamingGroupId() === groupId}
+          renameDraft={groupDraft()}
+          onStartRename={() => {
+            setGroupDraft(group().name);
+            setRenamingGroupId(groupId);
+          }}
+          onRenameDraftChange={setGroupDraft}
+          onCommitRename={() => commitGroupRename(groupId)}
+          onCancelRename={() => setRenamingGroupId(null)}
+          menuOpen={openMenuGroupId() === groupId}
+          onToggleMenu={() => setOpenMenuGroupId((prev) => (prev === groupId ? null : groupId))}
+          onCloseMenu={() => setOpenMenuGroupId(null)}
+          onDelete={() => updateLayout((current) => removeGroup(current, groupId))}
+        >
+          <For each={group().projectIds}>
+            {(projectId, projectIndex) => renderProject(projectId, groupId, projectIndex)}
+          </For>
+        </SidebarGroupBlock>
+      )}
+    </Show>
+  );
+
   return (
     <aside
+      ref={drag.ref}
       aria-label={t('chat.threads.heading')}
       class="w-sidebar shrink-0 h-full min-h-0 flex flex-col gap-2 px-3 pb-3 pt-0 bg-bg-subtle overflow-hidden"
     >
-      <div class="ura-sidebar-header flex items-center justify-start gap-1 pr-9 shrink-0">
-        <div class="flex items-center gap-1 shrink-0">
-          <Show when={props.workspaceSession || props.onCreateProjectThread}>
-            <ChromeIconButton
-              ref={(el) => {
-                addProjectAnchorEl = el;
-              }}
-              variant="toolbar"
-              ariaLabel={t('chat.threads.addProject')}
-              title={t('chat.threads.addProject')}
-              ariaHasPopup="menu"
-              ariaExpanded={addProjectOpen()}
-              disabled={addingProject()}
-              onClick={() => setAddProjectOpen((prev) => !prev)}
-              icon={() => <FolderPlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-            />
-            <AddProjectPopover
-              open={addProjectOpen()}
-              anchorEl={() => addProjectAnchorEl}
-              workspaceSession={props.workspaceSession}
-              pickDirectory={props.pickDirectory}
-              activeProjectId={activeProjectId()}
-              hasCreateProjectThread={Boolean(props.onCreateProjectThread)}
-              creatingProjectThread={props.creatingProjectThread}
-              onCreateWorktree={(projectId) => void createProjectThread(projectId, true)}
-              onBusyChange={setAddingProject}
-              onClose={() => setAddProjectOpen(false)}
-            />
-          </Show>
-          <ChromeIconButton
-            variant="toolbar"
-            ariaLabel={t('chat.threads.new')}
-            title={t('chat.threads.new')}
-            onClick={handleNewThread}
-            icon={() => <SquarePen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-          />
-        </div>
-      </div>
+      {/* Keeps the titlebar row clear for the sidebar toggle. */}
+      <div class="ura-sidebar-header shrink-0" aria-hidden="true" />
 
       <div class="ura-sidebar-search shrink-0">
         <Search class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
@@ -377,7 +600,65 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         </GlassPopover>
       </div>
 
-      <div class="flex-1 min-h-0 overflow-y-auto scrollbar-ura flex flex-col gap-1">
+      <div class="ura-sidebar-actions shrink-0">
+        <div class="ura-sidebar-actions-row">
+          <Show when={props.workspaceSession || props.onCreateProjectThread}>
+            <div class="flex-1 min-w-0">
+              <Button
+                ref={(el) => {
+                  addProjectAnchorEl = el;
+                }}
+                variant="secondary"
+                size="sm"
+                radius="row"
+                fullWidth
+                ariaLabel={t('chat.threads.newProject')}
+                dataTooltip={t('chat.threads.newProject')}
+                ariaHasPopup="menu"
+                ariaExpanded={addProjectOpen()}
+                disabled={addingProject()}
+                onClick={() => setAddProjectOpen((prev) => !prev)}
+                leadingIcon={<FolderPlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              />
+            </div>
+            <AddProjectPopover
+              open={addProjectOpen()}
+              anchorEl={() => addProjectAnchorEl}
+              workspaceSession={props.workspaceSession}
+              pickDirectory={props.pickDirectory}
+              activeProjectId={activeProjectId()}
+              hasCreateProjectThread={Boolean(props.onCreateProjectThread)}
+              creatingProjectThread={props.creatingProjectThread}
+              onCreateWorktree={(projectId) => void createProjectThread(projectId, true)}
+              onBusyChange={setAddingProject}
+              onClose={() => setAddProjectOpen(false)}
+            />
+          </Show>
+          <div class="flex-1 min-w-0">
+            <Button
+              variant="secondary"
+              size="sm"
+              radius="row"
+              fullWidth
+              ariaLabel={t('chat.threads.newGroup')}
+              dataTooltip={t('chat.threads.newGroup')}
+              onClick={handleNewGroup}
+              leadingIcon={<Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            />
+          </div>
+        </div>
+        <Button
+          variant="secondary"
+          radius="row"
+          fullWidth
+          onClick={handleNewThread}
+          leadingIcon={<SquarePen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+        >
+          {t('chat.threads.new')}
+        </Button>
+      </div>
+
+      <div ref={listEl} class="flex-1 min-h-0 overflow-y-auto scrollbar-ura flex flex-col gap-1">
         <Show
           when={props.session.searchQuery().trim().length > 0}
           fallback={
@@ -415,30 +696,23 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                 </div>
               </Show>
 
-              <For each={projectsList()}>
-                {(proj) => (
-                  <ProjectThreadGroup
-                    projectId={proj.projectId}
-                    projectName={proj.name}
-                    showActive={showActive()}
-                    threads={activeThreads().filter(
-                      (item) => threadProjects()[item.threadId] === proj.projectId,
-                    )}
-                    canCreateThread={Boolean(props.onCreateProjectThread)}
-                    creatingProjectThread={props.creatingProjectThread}
-                    onSelectProject={() =>
-                      void props.workspaceSession?.selectProject(proj.projectId)
-                    }
-                    onCreateThread={(worktree) =>
-                      void createProjectThread(proj.projectId, worktree)
-                    }
-                    renderThreadRow={renderThreadRow}
-                  />
-                )}
-              </For>
+              <div
+                class="ura-sidebar-tree"
+                ref={topFlipRef}
+                data-sb-root
+                data-sb-count={String(topLevelKeys().length)}
+              >
+                <For each={topLevelKeys()}>
+                  {(key, index) =>
+                    key.startsWith('group:')
+                      ? renderGroup(key.slice('group:'.length), index)
+                      : renderProject(key.slice('project:'.length), null, index)
+                  }
+                </For>
+              </div>
 
               <Show when={showActive()}>
-                <div class="ura-sidebar-group">
+                <div class="ura-sidebar-group" data-sb-loose>
                   <button
                     type="button"
                     aria-expanded={groupOpen() ? 'true' : 'false'}
@@ -471,7 +745,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                           </p>
                         }
                       >
-                        <ul class="ura-thread-list">
+                        <ul class="ura-thread-list" ref={looseFlipRef}>
                           <For each={workspaceThreads()}>{renderThreadRow}</For>
                         </ul>
                       </Show>

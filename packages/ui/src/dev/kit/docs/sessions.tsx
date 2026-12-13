@@ -1,6 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import type { ProjectRecord, SearchHitItem, ThreadFilter, ThreadListItem } from '@usagii/shared';
 import { createSignal } from 'solid-js';
+import {
+  addGroup,
+  moveProject,
+  readSidebarLayout,
+  writeSidebarLayout,
+} from '../../../components/chat/sidebar/sidebar-layout';
 import { ThreadSidebar } from '../../../components/chat/ThreadSidebar';
 import { type ChatSession, createChatSession } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
@@ -27,6 +33,16 @@ const KIT_PROJECTS: readonly ProjectRecord[] = [
     updatedAt: 0,
   },
   {
+    projectId: 'kit-site',
+    name: 'usagii-site',
+    rootPath: 'C:/Users/you/projects/usagii-site',
+    envKind: 'windows',
+    distro: null,
+    defaultBranch: 'main',
+    createdAt: 0,
+    updatedAt: 0,
+  },
+  {
     projectId: 'kit-notes',
     name: 'nihongo-notes',
     rootPath: 'C:/Users/you/projects/nihongo-notes',
@@ -38,11 +54,16 @@ const KIT_PROJECTS: readonly ProjectRecord[] = [
   },
 ];
 
+/** The sample group the kit files the two usagii projects under. */
+const KIT_GROUP = { id: 'kit-group-work', name: 'Work', projectIds: ['kit-usagii', 'kit-site'] };
+
 interface KitThread extends ThreadListItem {
   /** The sample project this chat belongs to, if any. */
   readonly project?: string;
   /** The worktree branch shown on the row, if any. */
   readonly worktree?: string;
+  /** The branch of a chat that works in the project folder itself (no worktree). */
+  readonly branch?: string;
 }
 
 function sampleThreads(now: number): KitThread[] {
@@ -65,6 +86,7 @@ function sampleThreads(now: number): KitThread[] {
       updatedAt: now - 25 * MINUTE,
       reviewStatus: 'needs_review',
       project: 'kit-usagii',
+      worktree: 'feat/folder-tree',
       diffStats: { additions: 420, deletions: 96 },
     },
     {
@@ -74,6 +96,15 @@ function sampleThreads(now: number): KitThread[] {
       updatedAt: now - 3 * HOUR,
       reviewStatus: 'needs_input',
       project: 'kit-usagii',
+      branch: 'dev',
+    },
+    {
+      ...base,
+      threadId: 'kit-landing',
+      title: 'Landing page hero copy',
+      updatedAt: now - 6 * HOUR,
+      project: 'kit-site',
+      branch: 'main',
     },
     {
       ...base,
@@ -81,6 +112,7 @@ function sampleThreads(now: number): KitThread[] {
       title: 'Spaced repetition for kana cards',
       updatedAt: now - 2 * DAY,
       project: 'kit-notes',
+      branch: 'main',
     },
     {
       ...base,
@@ -128,15 +160,45 @@ function seedStoredMap(key: string, entries: Record<string, string>): void {
 function seedThreadMaps(threads: readonly KitThread[]): void {
   const projects: Record<string, string> = {};
   const worktrees: Record<string, string> = {};
+  const branches: Record<string, string> = {};
   for (const thread of threads) {
     if (thread.project) projects[thread.threadId] = thread.project;
     if (thread.worktree) worktrees[thread.threadId] = thread.worktree;
+    if (thread.branch) branches[thread.threadId] = thread.branch;
   }
   seedStoredMap('usagii.threadProjects', projects);
   seedStoredMap('usagii.threadWorktrees', worktrees);
+  seedStoredMap('usagii.threadBranches', branches);
+  seedKitGroup();
 }
 
-const strip = ({ project: _p, worktree: _w, ...item }: KitThread): ThreadListItem => item;
+/**
+ * Files the usagii projects under a sample Work group, once: if the stored layout already places
+ * any kit project (you moved one, or deleted the group), the kit leaves your arrangement alone.
+ */
+function seedKitGroup(): void {
+  try {
+    const storage = window.localStorage;
+    const layout = readSidebarLayout(storage);
+    const kitIds = new Set(KIT_PROJECTS.map((project) => project.projectId));
+    const placed =
+      layout.order.some((entry) => kitIds.has(entry.id)) ||
+      layout.groups.some(
+        (group) => group.id === KIT_GROUP.id || group.projectIds.some((id) => kitIds.has(id)),
+      );
+    if (placed) return;
+    let next = addGroup(layout, KIT_GROUP.id, KIT_GROUP.name);
+    for (const [index, projectId] of KIT_GROUP.projectIds.entries()) {
+      next = moveProject(next, projectId, { groupId: KIT_GROUP.id, index });
+    }
+    writeSidebarLayout(storage, next);
+  } catch {
+    // Storage may be off; the projects then show without the group.
+  }
+}
+
+const strip = ({ project: _p, worktree: _w, branch: _b, ...item }: KitThread): ThreadListItem =>
+  item;
 
 /**
  * A chat session for the sidebar, backed by the sample chats above. Selecting, pinning, archiving,
@@ -344,7 +406,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The sessions pane on the left of the chat. Pinned chats come first, then each project's chats, then chats with no project, and archived chats when the filter shows them. A row shows its status (running, needs input, ready for review), its worktree branch and its age, and its menu pins, renames or archives it. The search box finds messages across chats. The sample chats live in memory, so pinning, archiving, new chats and search all work here.",
+      'The sessions pane on the left of the chat. Under the search box, New project and New group sit side by side above a full-width New session button. Pinned sessions come first, then your groups and projects, then sessions with no project, and archived sessions when the filter shows them. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree. Drag a session onto another project, a project into or out of a group, or a group to a new place; everything springs into place, and the order is saved between visits. The ••• menus do the same moves from the keyboard. The sample sessions live in memory, so pinning, archiving, new sessions, groups, dragging and search all work here.',
     importStatement: "import { ThreadSidebar } from '../components/chat/ThreadSidebar';",
     sourcePath: 'packages/ui/src/components/chat/ThreadSidebar.tsx',
     props: [
@@ -392,6 +454,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Give it a parent with a fixed height: the list scrolls inside and the switcher stays at the bottom.',
         'Share one chat session with the timeline, so selecting a row opens that chat.',
+        'Use groups for projects you work on together; groups hold projects, and projects hold sessions.',
       ],
       avoid: [
         'Do not set its width: it uses the sidebar width token so it lines up with the drawer.',
@@ -436,6 +499,10 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
       'pinned',
       'archived',
       'search',
+      'groups',
+      'drag',
+      'worktree',
+      'branch',
     ],
   },
 ];

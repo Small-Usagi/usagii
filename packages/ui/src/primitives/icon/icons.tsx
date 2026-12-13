@@ -49,6 +49,7 @@ import {
   Folder01Icon,
   FolderAddIcon,
   FolderOpenIcon,
+  FoldersIcon,
   GitBranchIcon,
   GitCommitIcon,
   GitForkIcon,
@@ -172,8 +173,12 @@ export const FlaskConical = makeIcon(TestTube01Icon);
 export const Folder = makeIcon(Folder01Icon);
 export const FolderOpen = makeIcon(FolderOpenIcon);
 export const FolderPlus = makeIcon(FolderAddIcon);
+/** A stack of folders: a group of projects in the sessions pane. */
+export const Folders = makeIcon(FoldersIcon);
 export const Gauge = makeIcon(DashboardSpeed01Icon);
 export const GitBranch = makeIcon(GitBranchIcon);
+/** A forked branch: marks a session that runs in its own git worktree. */
+export const GitWorktree = makeIcon(GitForkIcon);
 export const GitCommitHorizontal = makeIcon(GitCommitIcon);
 export const GitPullRequest = makeIcon(GitPullRequestIcon);
 export const Globe = makeIcon(Globe02Icon);

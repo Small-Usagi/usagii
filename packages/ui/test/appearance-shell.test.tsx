@@ -537,9 +537,9 @@ describe('AppShell views', () => {
     expect(server.counts.attach).toBe(1);
 
     expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
-    fireEvent.click(view.getByRole('button', { name: 'Add project' }));
+    fireEvent.click(view.getByRole('button', { name: 'New project' }));
     expect(view.getByRole('button', { name: 'New worktree session' })).toBeTruthy();
-    fireEvent.click(view.getByRole('button', { name: 'Add project' }));
+    fireEvent.click(view.getByRole('button', { name: 'New project' }));
     expect(view.getByLabelText('Message composer')).toBeTruthy();
 
     fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));

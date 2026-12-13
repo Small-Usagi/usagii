@@ -53,21 +53,23 @@ describe('Design System & Primitive Enforcement', () => {
     expect(src).not.toContain('ura-chat-retry-pill');
   });
 
-  test('ThreadSidebar uses a calm top header with <=3 direct buttons and GlassPopover filter/sort', () => {
+  test('ThreadSidebar keeps a calm empty top header, actions under search, and GlassPopover filter/sort', () => {
     const src = readRepoFile('packages/ui/src/components/chat/ThreadSidebar.tsx');
     const headerStart = src.indexOf('class="ura-sidebar-header');
-    const headerEnd = src.indexOf('class="ura-sidebar-search', headerStart);
+    const searchStart = src.indexOf('class="ura-sidebar-search', headerStart);
+    const actionsStart = src.indexOf('class="ura-sidebar-actions', searchStart);
+    const listStart = src.indexOf('overflow-y-auto', actionsStart);
     expect(headerStart).toBeGreaterThan(-1);
-    expect(headerEnd).toBeGreaterThan(headerStart);
-    const headerBlock = src
-      .slice(headerStart, headerEnd)
-      .replace(/<GlassPopover[\s\S]*?<\/GlassPopover>/g, '');
-    const buttonCount =
-      (headerBlock.match(/<button\b/g) ?? []).length +
-      (headerBlock.match(/<ChromeIconButton\b/g) ?? []).length;
-    // Direct buttons in header: Add Project/Worktree, New Session (<=2; toggle lives in AppShell topbar)
-    expect(buttonCount).toBeGreaterThanOrEqual(1);
-    expect(buttonCount).toBeLessThanOrEqual(2);
+    expect(searchStart).toBeGreaterThan(headerStart);
+    // The titlebar row stays clear for the sidebar toggle (it lives in the AppShell topbar).
+    const headerBlock = src.slice(headerStart, searchStart);
+    expect((headerBlock.match(/<button\b|<Button\b|<ChromeIconButton\b/g) ?? []).length).toBe(0);
+    // New project + New group, then New session: three buttons, under the search box.
+    expect(actionsStart).toBeGreaterThan(searchStart);
+    const actionsBlock = src
+      .slice(actionsStart, listStart)
+      .replace(/<AddProjectPopover[\s\S]*?\/>/g, '');
+    expect((actionsBlock.match(/<Button\b/g) ?? []).length).toBe(3);
     expect(src).toContain('ura-sidebar-filter-btn');
     expect(src).not.toContain('needsReviewFilter');
   });

@@ -1,0 +1,361 @@
+import './setup-dom';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import type { ProjectRecord, ThreadListItem } from '@usagii/shared';
+import { resolveSidebarDrop } from '../src/components/chat/sidebar/sidebar-drag';
+import { readSidebarLayout } from '../src/components/chat/sidebar/sidebar-layout';
+import { ThreadSidebar } from '../src/components/chat/ThreadSidebar';
+import { PrimitiveI18nProvider } from '../src/components/primitives';
+import { createI18n } from '../src/i18n/catalog';
+import type { ChatSession } from '../src/lib/chat-session';
+import { createSyncedSignal } from '../src/lib/sync-signal';
+import type { WorkspaceSession } from '../src/lib/workspace-session';
+
+const project = (projectId: string, name: string): ProjectRecord =>
+  ({
+    projectId,
+    name,
+    rootPath: `/repo/${name}`,
+    envKind: 'windows',
+    distro: null,
+    defaultBranch: 'main',
+    createdAt: 0,
+    updatedAt: 0,
+  }) as ProjectRecord;
+
+const thread = (threadId: string, title: string): ThreadListItem => ({
+  threadId,
+  title,
+  archived: false,
+  pinned: false,
+  updatedAt: Date.now(),
+  activeTurnId: null,
+});
+
+function makeSessions() {
+  const [threads] = createSyncedSignal<readonly ThreadListItem[]>([
+    thread('t-wt', 'Worktree session'),
+    thread('t-main', 'Main folder session'),
+    thread('t-loose', 'Loose session'),
+  ]);
+  const [active, setActive] = createSyncedSignal<string | null>(null);
+  const session = {
+    threads,
+    activeThreadId: active,
+    activeThread: () => null,
+    pendingApprovals: () => [],
+    searchQuery: () => '',
+    searchHits: () => [],
+    search: async () => {},
+    setFilter: async () => {},
+    selectThread: async (id: string) => setActive(id),
+    pinThread: async () => {},
+    archiveThread: async () => {},
+    createAndOpenThread: async () => 't-new',
+  } as unknown as ChatSession;
+  const workspace = {
+    projects: () => [project('p-app', 'app'), project('p-site', 'site')],
+    activeProjectId: () => 'p-app',
+    activeWorktreePath: () => null,
+    gitStatus: () => null,
+    errorCode: () => null,
+    selectProject: async () => {},
+  } as unknown as WorkspaceSession;
+  return { session, workspace };
+}
+
+function renderSidebar() {
+  const { session, workspace } = makeSessions();
+  const i18n = createI18n('en');
+  return render(() => (
+    <PrimitiveI18nProvider i18n={i18n}>
+      <ThreadSidebar
+        session={session}
+        workspaceSession={workspace}
+        onCreateProjectThread={async () => null}
+        envKind="local"
+        onToggleEnv={() => {}}
+      />
+    </PrimitiveI18nProvider>
+  ));
+}
+
+const rowOf = (container: HTMLElement, title: string): HTMLElement => {
+  const row = [...container.querySelectorAll<HTMLElement>('.ura-thread-row')].find((el) =>
+    el.textContent?.includes(title),
+  );
+  if (!row) throw new Error(`no row for ${title}`);
+  return row;
+};
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.localStorage.setItem(
+    'usagii.threadProjects',
+    JSON.stringify({ 't-wt': 'p-app', 't-main': 'p-app' }),
+  );
+  window.localStorage.setItem('usagii.threadWorktrees', JSON.stringify({ 't-wt': 'feat/tree' }));
+  window.localStorage.setItem('usagii.threadBranches', JSON.stringify({ 't-main': 'dev' }));
+});
+
+afterEach(() => cleanup());
+
+describe('ThreadSidebar redesign', () => {
+  test('rows show the branch on a second line, with the worktree icon only for worktrees', () => {
+    const { container } = renderSidebar();
+    const wt = rowOf(container, 'Worktree session');
+    expect(wt.getAttribute('data-two-line')).toBe('true');
+    expect(wt.querySelector('.ura-thread-row-meta')?.textContent).toContain('feat/tree');
+    expect(wt.querySelector('[role="img"][aria-label="Worktree"]')).not.toBeNull();
+
+    const main = rowOf(container, 'Main folder session');
+    expect(main.querySelector('.ura-thread-row-meta')?.textContent).toContain('dev');
+    expect(main.querySelector('[aria-label="Worktree"]')).toBeNull();
+
+    // A session with no project has no branch: it stays on one line.
+    const loose = rowOf(container, 'Loose session');
+    expect(loose.getAttribute('data-two-line')).toBeNull();
+    expect(loose.querySelector('.ura-thread-row-meta')).toBeNull();
+  });
+
+  test('New project and New group sit above a full-width New session button', () => {
+    const { container, getByRole } = renderSidebar();
+    const actions = container.querySelector('.ura-sidebar-actions');
+    expect(actions).not.toBeNull();
+    const row = actions?.querySelector('.ura-sidebar-actions-row');
+    const labels = [...(row?.querySelectorAll('button') ?? [])].map((el) =>
+      el.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual(['New project', 'New group']);
+    const newSession = getByRole('button', { name: 'New session' });
+    expect(actions?.contains(newSession)).toBe(true);
+    expect(row?.contains(newSession)).toBe(false);
+    // The search box comes before the buttons.
+    const search = container.querySelector('.ura-sidebar-search');
+    expect(
+      search && actions
+        ? search.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING
+        : 0,
+    ).toBeTruthy();
+  });
+
+  test('New group adds a group, asks for its name, and keeps it between visits', async () => {
+    const { container, getByRole } = renderSidebar();
+    fireEvent.click(getByRole('button', { name: 'New group' }));
+    const input = await waitFor(() => {
+      const el = container.querySelector<HTMLInputElement>('input[aria-label="Group name"]');
+      if (!el) throw new Error('no name box');
+      return el;
+    });
+    fireEvent.input(input, { target: { value: 'Clients' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => {
+      expect(container.querySelector('[data-sb-group]')?.textContent).toContain('Clients');
+    });
+    const stored = readSidebarLayout(window.localStorage);
+    expect(stored.groups.map((group) => group.name)).toEqual(['Clients']);
+    expect(stored.order[0]).toEqual({ kind: 'group', id: stored.groups[0]?.id ?? '' });
+  });
+
+  test('a project moves into a group and back out from its menu', async () => {
+    const { container, getByRole } = renderSidebar();
+    fireEvent.click(getByRole('button', { name: 'New group' }));
+    const input = await waitFor(() => {
+      const el = container.querySelector<HTMLInputElement>('input[aria-label="Group name"]');
+      if (!el) throw new Error('no name box');
+      return el;
+    });
+    fireEvent.input(input, { target: { value: 'Work' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    fireEvent.click(getByRole('button', { name: 'Options for site' }));
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move to Work' })));
+    await waitFor(() => {
+      const group = container.querySelector('[data-sb-group]');
+      expect(group?.querySelector('[data-sb-project="p-site"]')).not.toBeNull();
+      expect(group?.getAttribute('data-sb-count')).toBe('1');
+    });
+
+    fireEvent.click(getByRole('button', { name: 'Options for site' }));
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move out of group' })));
+    await waitFor(() => {
+      const site = container.querySelector('[data-sb-project="p-site"]');
+      expect(site?.getAttribute('data-sb-container')).toBe('');
+      expect(site?.hasAttribute('data-sb-entry')).toBe(true);
+    });
+  });
+
+  test('a session moves to another project, and out of any project, from its menu', async () => {
+    const { container, getByRole } = renderSidebar();
+    const openMenu = () => {
+      const more = rowOf(container, 'Main folder session').querySelector<HTMLButtonElement>(
+        '.ura-thread-more-btn',
+      );
+      if (!more) throw new Error('no menu button');
+      fireEvent.click(more);
+    };
+    openMenu();
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move to site' })));
+    await waitFor(() => {
+      const site = container.querySelector('[data-sb-project="p-site"]');
+      expect(site?.textContent).toContain('Main folder session');
+    });
+    openMenu();
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move out of project' })));
+    await waitFor(() => {
+      expect(container.querySelector('[data-sb-loose]')?.textContent).toContain(
+        'Main folder session',
+      );
+    });
+    expect(JSON.parse(window.localStorage.getItem('usagii.threadProjects') ?? '{}')).toEqual({
+      't-wt': 'p-app',
+    });
+  });
+});
+
+describe('dragging in the sessions pane', () => {
+  test('dragging a session onto a project moves it there, and the click after is swallowed', async () => {
+    const { container } = renderSidebar();
+    const row = rowOf(container, 'Loose session');
+    const target = container.querySelector('[data-sb-project="p-site"] [data-sb-head]');
+    if (!target) throw new Error('no site header');
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => target;
+    try {
+      const main = row.querySelector('.ura-thread-row-main') as HTMLElement;
+      fireEvent.pointerDown(main, { button: 0, clientX: 10, clientY: 10, pointerType: 'mouse' });
+      fireEvent.pointerMove(window, { clientX: 12, clientY: 11, pointerType: 'mouse' });
+      // Under the slop distance nothing starts.
+      expect(document.querySelector('.ura-sb-drag-ghost')).toBeNull();
+      fireEvent.pointerMove(window, { clientX: 30, clientY: 40, pointerType: 'mouse' });
+      expect(document.querySelector('.ura-sb-drag-ghost')?.textContent).toBe('Loose session');
+      expect(row.getAttribute('data-drag-source')).toBe('true');
+      expect(container.querySelector('[data-sb-project="p-site"]')?.getAttribute('data-drop')).toBe(
+        'into',
+      );
+      fireEvent.pointerUp(window, { clientX: 30, clientY: 40, pointerType: 'mouse' });
+      expect(document.querySelector('.ura-sb-drag-ghost')).toBeNull();
+      const moved = await waitFor(() => {
+        const el = rowOf(container, 'Loose session');
+        expect(el.closest('[data-sb-project="p-site"]')).not.toBeNull();
+        return el;
+      });
+      expect(moved.hasAttribute('data-drag-source')).toBe(false);
+      expect(container.querySelector('[data-drop]')).toBeNull();
+      // The click that ends the drag does not open the session.
+      fireEvent.click(moved.querySelector('.ura-thread-row-main') as HTMLElement);
+      expect(moved.classList.contains('is-selected')).toBe(false);
+      expect(
+        JSON.parse(window.localStorage.getItem('usagii.threadProjects') ?? '{}'),
+      ).toMatchObject({ 't-loose': 'p-site' });
+    } finally {
+      document.elementFromPoint = original;
+    }
+  });
+
+  test('Escape cancels a drag without moving anything', () => {
+    const { container } = renderSidebar();
+    const head = container.querySelector('[data-sb-project="p-app"] [data-sb-head]') as HTMLElement;
+    const target = container.querySelector('[data-sb-project="p-site"] [data-sb-head]');
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => target;
+    try {
+      fireEvent.pointerDown(head, { button: 0, clientX: 0, clientY: 0, pointerType: 'mouse' });
+      fireEvent.pointerMove(window, { clientX: 0, clientY: 30, pointerType: 'mouse' });
+      expect(document.querySelector('.ura-sb-drag-ghost')).not.toBeNull();
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(document.querySelector('.ura-sb-drag-ghost')).toBeNull();
+      fireEvent.pointerUp(window, { clientX: 0, clientY: 30, pointerType: 'mouse' });
+      expect(readSidebarLayout(window.localStorage).order).toEqual([]);
+    } finally {
+      document.elementFromPoint = original;
+    }
+  });
+});
+
+describe('resolveSidebarDrop', () => {
+  // Header rows 20px tall, stacked from y = 0, so a header's midline sits at top + 10.
+  const pane = document.createElement('aside');
+  pane.innerHTML = `
+    <div data-sb-root data-sb-count="2">
+      <div data-sb-group="g" data-sb-count="1" data-sb-index="0" data-sb-entry>
+        <div data-sb-head data-top="0"></div>
+        <div data-sb-project="p1" data-sb-container="g" data-sb-index="0">
+          <div data-sb-head data-top="20"></div>
+          <ul><li data-sb-drag="thread" data-sb-id="t1"></li></ul>
+        </div>
+      </div>
+      <div data-sb-project="p2" data-sb-container="" data-sb-index="1" data-sb-entry>
+        <div data-sb-head data-top="40"></div>
+      </div>
+    </div>
+    <div data-sb-loose><p>Chats</p></div>`;
+  for (const head of pane.querySelectorAll<HTMLElement>('[data-sb-head]')) {
+    const top = Number(head.getAttribute('data-top'));
+    head.getBoundingClientRect = () => ({ top, height: 20, bottom: top + 20 }) as DOMRect;
+  }
+  const q = (selector: string) => pane.querySelector(selector);
+
+  test('a session lands in the project under the pointer, or out of any project', () => {
+    const into = resolveSidebarDrop(
+      { kind: 'thread', id: 't9' },
+      q('[data-sb-project="p2"] [data-sb-head]'),
+      45,
+      pane,
+    );
+    expect(into?.target).toEqual({ kind: 'project', projectId: 'p2' });
+    expect(into?.position).toBe('into');
+    const out = resolveSidebarDrop({ kind: 'thread', id: 't1' }, q('[data-sb-loose] p'), 100, pane);
+    expect(out?.target).toEqual({ kind: 'loose' });
+  });
+
+  test('a project lands before or after another by the header midline, or into a group', () => {
+    const p2Head = q('[data-sb-project="p2"] [data-sb-head]');
+    const before = resolveSidebarDrop({ kind: 'project', id: 'p1' }, p2Head, 44, pane);
+    expect(before?.target).toEqual({ kind: 'slot', groupId: null, index: 1 });
+    expect(before?.position).toBe('before');
+    const after = resolveSidebarDrop({ kind: 'project', id: 'p1' }, p2Head, 56, pane);
+    expect(after?.target).toEqual({ kind: 'slot', groupId: null, index: 2 });
+
+    const inGroup = resolveSidebarDrop(
+      { kind: 'project', id: 'p2' },
+      q('[data-sb-project="p1"] [data-sb-head]'),
+      22,
+      pane,
+    );
+    expect(inGroup?.target).toEqual({ kind: 'slot', groupId: 'g', index: 0 });
+
+    const onGroupHead = resolveSidebarDrop(
+      { kind: 'project', id: 'p2' },
+      q('[data-sb-group] > [data-sb-head]'),
+      5,
+      pane,
+    );
+    expect(onGroupHead?.target).toEqual({ kind: 'slot', groupId: 'g', index: 1 });
+    expect(onGroupHead?.position).toBe('into');
+
+    const toEnd = resolveSidebarDrop(
+      { kind: 'project', id: 'p1' },
+      q('[data-sb-loose] p'),
+      100,
+      pane,
+    );
+    expect(toEnd?.target).toEqual({ kind: 'slot', groupId: null, index: 2 });
+
+    // Never onto itself.
+    expect(resolveSidebarDrop({ kind: 'project', id: 'p2' }, p2Head, 45, pane)).toBeNull();
+  });
+
+  test('a group moves among top-level blocks only, never into a group', () => {
+    const p1Head = q('[data-sb-project="p1"] [data-sb-head]');
+    // Over a project inside the group, the target is the group block itself, which is the dragged one.
+    expect(resolveSidebarDrop({ kind: 'group', id: 'g' }, p1Head, 25, pane)).toBeNull();
+    const after = resolveSidebarDrop(
+      { kind: 'group', id: 'g' },
+      q('[data-sb-project="p2"] [data-sb-head]'),
+      56,
+      pane,
+    );
+    expect(after?.target).toEqual({ kind: 'slot', groupId: null, index: 2 });
+  });
+});

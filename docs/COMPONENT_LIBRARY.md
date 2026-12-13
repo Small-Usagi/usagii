@@ -283,7 +283,7 @@ All registries live in `packages/ui/src/registries/` and decouple generic primit
 - **Timeline & Messages:** `Timeline.tsx`, `timeline/UserPromptBubble.tsx`, `timeline/MarkdownReplyBody.tsx`, `timeline/PendingSteersList.tsx`, `timeline/PromptNavigator.tsx`, `PassageToolbar.tsx`.
 - **Thinking & Tool Trail:** `thinking/ThinkingBlock.tsx` (`OrbitalIconSpinner` + semantic chapter grouping + live open / auto-collapse on completion; internal tool rows & `FullOutputBlock` — no standalone exported tool-call block).
 - **Composer (`composer/`):** `Composer.tsx`, `ModelPicker`, `ModelPickerGroup`, `ModelHarnessStrip`, `ModelEffortCapsule`, `EffortSlider`, `EffortPopover`, `IconPillMenu`, `ComposerPopover`, `ComposerSendButton`, `ComposerDraftParts`, `ComposerContextRing`, `ComposerAttachMenu`, `MicButton`, `SlashCommandMenu`.
-- **Navigation:** `sidebar/ThreadSidebar.tsx`, `ThreadRow`, `ProjectThreadGroup`, `SidebarEnvSwitcher`, `AddProjectPopover`, `SideChatDrawer`.
+- **Navigation:** `sidebar/ThreadSidebar.tsx`, `ThreadRow` (two lines: name, then branch with the worktree icon), `ProjectThreadGroup`, `SidebarGroupBlock` (user-made project groups), `sidebar-layout.ts` (group and project order, kept in `usagii.sidebarLayout`), `sidebar-drag.ts` (pointer dragging of sessions, projects and groups), `SidebarEnvSwitcher`, `AddProjectPopover`, `SideChatDrawer`.
 
 ### 10.2 Chat Inline Blocks (`features/chat/` & `InlineBlockHost`)
 

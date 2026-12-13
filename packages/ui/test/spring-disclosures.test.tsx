@@ -181,9 +181,11 @@ test('ThreadSidebar collapses pinned and active rows without listing standalone 
   expect(view.queryByText('Worktrees') === null).toBe(true);
   expect(view.queryByRole('button', { name: 'feature' }) === null).toBe(true);
   const active = view.getByRole('button', { name: /Active thread/ });
-  const branch = view.getByRole('img', { name: 'feature' });
-  expect(branch.getAttribute('title')).toBe('feature');
-  expect(branch.previousElementSibling).toBe(view.getByText('Active thread'));
+  // The worktree branch is the row's second line, after the worktree icon, under the title.
+  const branch = view.getByText('feature');
+  const meta = branch.closest('.ura-thread-row-meta');
+  expect(meta?.querySelector('[role="img"][aria-label="Worktree"]')).not.toBeNull();
+  expect(meta?.previousElementSibling).toBe(view.getByText('Active thread'));
   expect(active.contains(branch)).toBe(true);
 
   for (const [group, text] of [

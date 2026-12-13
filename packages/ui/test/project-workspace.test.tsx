@@ -30,7 +30,7 @@ test('the sidebar submits an explicit clone destination and retains the form aft
       onToggleEnv={() => {}}
     />
   ));
-  fireEvent.click(view.getByRole('button', { name: 'Add project' }));
+  fireEvent.click(view.getByRole('button', { name: 'New project' }));
   fireEvent.click(view.getByRole('button', { name: /Clone from Git URL/ }));
   fireEvent.input(view.getByLabelText('Clone from Git URL'), {
     target: { value: 'https://example.com/team/repo.git' },
@@ -222,7 +222,7 @@ test('both worktree entry points bind the checked-out path; failed thread creati
   await waitFor(() => expect(newInBravo.disabled).toBe(false));
   expect(operations.slice(2)).toEqual(checkout);
 
-  fireEvent.click(view.getByRole('button', { name: 'Add project' }));
+  fireEvent.click(view.getByRole('button', { name: 'New project' }));
   fireEvent.click(view.getByRole('button', { name: 'New worktree session' }));
   await waitFor(() => expect(newInBravo.disabled).toBe(false));
   expect(operations.slice(6)).toEqual(checkout);

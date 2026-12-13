@@ -2027,7 +2027,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     // Manual worktree settings popover is removed; instead the Threads sidebar creates worktree threads directly.
     expect(view.queryByRole('button', { name: 'Project settings' })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Add project' }));
+    fireEvent.click(view.getByRole('button', { name: 'New project' }));
     fireEvent.click(view.getByRole('button', { name: 'New worktree session' }));
     await flush();
 
