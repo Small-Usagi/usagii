@@ -24,7 +24,7 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     section: 'buttons',
     status: 'canonical',
     summary:
-      'Primary action button with 4 borderless/tonal variants, 4 heights (24/28/32/38px), pill/row radii, spring rebound, and kinetic click ring ripple.',
+      'Primary action button with 4 variants (solid primary, outline secondary, ghost, soft destructive), no shadows, 4 heights (24/28/32/38px), pill/row radii, spring rebound, and kinetic click ring ripple.',
     importStatement: "import { Button, PillButton } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/Button.tsx',
     props: [

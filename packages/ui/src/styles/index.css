@@ -5265,13 +5265,12 @@ aside[data-dragging] * {
   opacity: 1;
 }
 
+/* No guide line, and only a small step in per level, so nested sessions keep their width. */
 .ura-sidebar-group-body {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-inline-start: 11px;
-  padding-inline-start: 7px;
-  border-inline-start: var(--ura-hairline) solid var(--ura-border-subtle);
+  margin-inline-start: var(--ura-space-2);
 }
 
 /* Thread rows: an <li> holding the open-thread button and the ••• menu button as siblings.
