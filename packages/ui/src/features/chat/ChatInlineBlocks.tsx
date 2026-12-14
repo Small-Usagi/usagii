@@ -5,18 +5,8 @@ import { ThinkingBlock } from '../../components/chat/thinking/ThinkingBlock';
 import { Badge, Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { HydratedActivity, HydratedPlanEntry } from '../../lib/chat-session';
-import { cn } from '../../lib/cn';
-import { ActionRow } from '../../primitives/controls/ActionRow';
 import { CommitGraph, type CommitGraphItem } from '../../primitives/display';
-import {
-  Check,
-  FileTypeIcon,
-  GitCommitHorizontal,
-  ListChecks,
-  ShieldAlert,
-} from '../../primitives/icon';
-import { CollapsibleCard } from '../../primitives/inline-block/CollapsibleCard';
-import { createFlipList } from '../../primitives/motion';
+import { FileTypeIcon, GitCommitHorizontal, ShieldAlert } from '../../primitives/icon';
 import type {
   InlineBlockComponentProps,
   InlineBlockRegistry,
@@ -50,10 +40,10 @@ export {
 };
 
 /**
- * @feature ChatInlineBlocks (`ReasoningPillBlock`, `ApprovalGateBlock`, `InlineDiffBlock`, `ChecklistBlock`)
+ * @feature ChatInlineBlocks (`ReasoningPillBlock`, `ApprovalGateBlock`, `InlineDiffBlock`)
  * @invariants
  * - Modular inline stream renderers mounted strictly through `<InlineBlockHost />` via `InlineBlockRegistry`.
- * - Approval gates, checklists, and tool/diff cards wrap bodies in `<CollapsibleCard />` (`<Collapse />` `expand` spring) on Warm Usagi semantic tokens (`9999px` pill actions + `12px` card frame) with zero raw hex/px literals or outer layout chrome.
+ * - Approval gates and tool/diff cards wrap bodies in `<CollapsibleCard />` (`<Collapse />` `expand` spring) on Warm Usagi semantic tokens (`9999px` pill actions + `12px` card frame) with zero raw hex/px literals or outer layout chrome.
  * - `ensureDefaultChatInlineBlocks` preserves any custom/plugin overrides already registered on `registry`.
  * @consumers `<Timeline />`, `<InspectorContent />`, `<InlineBlockHost />`, `InlineBlockRegistry`, `AppShell.tsx`
  */
@@ -106,23 +96,6 @@ export interface InlineDiffPayload {
   readonly onRevertHunk?: (filePath: string, hunkPatch: string, hunkId: string) => void;
   readonly onAskHunk?: (reference: string) => void;
   readonly onOpenParallel?: () => void;
-}
-
-export interface ChecklistItemPayload {
-  readonly itemId: string;
-  readonly label: string;
-  readonly checked: boolean;
-  readonly revision: number;
-}
-
-export interface ChecklistBlockPayload {
-  readonly title?: string;
-  readonly plan?: readonly HydratedPlanEntry[];
-  readonly items: readonly ChecklistItemPayload[];
-  readonly stale?: boolean;
-  readonly embedded?: boolean;
-  readonly onToggle?: (itemId: string, revision: number, nextChecked: boolean) => void;
-  readonly onRefresh?: () => void;
 }
 
 export interface GitGraphBlockPayload {
@@ -460,162 +433,9 @@ export function InlineDiffBlock(props: InlineBlockComponentProps<InlineDiffPaylo
   );
 }
 
-export function ChecklistBlock(
-  props: InlineBlockComponentProps<ChecklistBlockPayload>,
-): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const flipRef = createFlipList({ exitGhosts: false });
-  const planEntries = (): readonly HydratedPlanEntry[] => props.payload.plan ?? [];
-  const itemsById = createMemo(
-    () => new Map(props.payload.items.map((item) => [item.itemId, item])),
-  );
-  const itemIds = () => [...itemsById().keys()];
-  const totalCount = (): number => planEntries().length + props.payload.items.length;
-  const doneCount = (): number =>
-    planEntries().filter((entry) => entry.status === 'completed').length +
-    props.payload.items.filter((item) => item.checked).length;
-
-  const renderBody = (): JSX.Element => (
-    <div data-checklist-block={props.id} class="flex flex-col gap-2">
-      <Show when={props.payload.stale}>
-        <div
-          role="status"
-          class="rounded-control border border-solid border-safety-warning-border bg-safety-warning-bg p-3 flex flex-col gap-2"
-        >
-          <span class="text-caption text-safety-warning-fg">
-            {t('chat.inspector.checklistStale')}
-          </span>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              props.payload.onRefresh?.();
-            }}
-          >
-            {t('chat.inspector.checklistRefresh')}
-          </Button>
-        </div>
-      </Show>
-
-      <div class="ura-ctx-task-list" ref={flipRef}>
-        <For each={planEntries()}>
-          {(entry) => (
-            <div
-              class="ura-ctx-task-row is-readonly"
-              data-active={entry.status === 'in_progress' ? 'true' : undefined}
-              data-flip-item=""
-            >
-              <Show
-                when={entry.status === 'completed'}
-                fallback={
-                  <Show
-                    when={entry.status === 'in_progress'}
-                    fallback={<span class="ura-ctx-circle" aria-hidden="true" />}
-                  >
-                    <span class="ura-ctx-spinner" aria-hidden="true" />
-                  </Show>
-                }
-              >
-                <span class="ura-ctx-task-check-wrap" aria-hidden="true">
-                  <Check class="ura-ctx-task-check stroke-icon shrink-0" aria-hidden="true" />
-                </span>
-              </Show>
-              <span
-                class={cn('ura-ctx-task-text', {
-                  'is-done': entry.status === 'completed',
-                  'is-active': entry.status === 'in_progress',
-                })}
-              >
-                {entry.content}
-              </span>
-            </div>
-          )}
-        </For>
-
-        <For each={itemIds()}>
-          {(itemId) => {
-            const item = () => itemsById().get(itemId);
-            return (
-              <ActionRow
-                variant="compact"
-                data-flip-item={itemId}
-                ariaLabel={item()?.label}
-                ariaPressed={item()?.checked}
-                onClick={() => {
-                  const current = item();
-                  if (current) props.payload.onToggle?.(itemId, current.revision, !current.checked);
-                }}
-                class="ura-ctx-task-row"
-              >
-                <Show
-                  when={item()?.checked}
-                  fallback={<span class="ura-ctx-circle" aria-hidden="true" />}
-                >
-                  <span class="ura-ctx-task-check-wrap" aria-hidden="true">
-                    <Check class="ura-ctx-task-check stroke-icon shrink-0" aria-hidden="true" />
-                  </span>
-                </Show>
-                <span
-                  class={cn('ura-ctx-task-text', {
-                    'is-done': item()?.checked,
-                  })}
-                >
-                  {item()?.label}
-                </span>
-              </ActionRow>
-            );
-          }}
-        </For>
-      </div>
-    </div>
-  );
-
-  const progressPct = (): number =>
-    totalCount() > 0 ? Math.round((doneCount() / totalCount()) * 100) : 0;
-
-  return (
-    <Show
-      when={props.payload.embedded}
-      fallback={
-        <CollapsibleCard
-          id={`checklist-${props.id}`}
-          title={props.payload.title ?? t('chat.inspector.taskListHeading')}
-          icon={
-            <ListChecks class="stroke-icon w-4 h-4 shrink-0 text-fg-secondary" aria-hidden="true" />
-          }
-          statusBadge={
-            <span class="inline-flex items-center gap-2">
-              <span class="ura-checklist-progress-track" aria-hidden="true">
-                <span
-                  class="ura-checklist-progress-fill"
-                  style={{ '--ura-checklist-progress': `${progressPct()}%` }}
-                />
-              </span>
-              <Badge
-                size="xs"
-                showIcon={false}
-                tone={doneCount() === totalCount() && totalCount() > 0 ? 'success' : 'neutral'}
-              >
-                {t('chat.inspector.taskProgress', {
-                  done: String(doneCount()),
-                  total: String(totalCount()),
-                })}
-              </Badge>
-            </span>
-          }
-          defaultOpen
-        >
-          {renderBody()}
-        </CollapsibleCard>
-      }
-    >
-      {renderBody()}
-    </Show>
-  );
-}
-
 /**
  * Registers built-in chat inline stream renderers (`reasoning-pill`, `approval-gate`, `inline-diff`,
- * `checklist`, `git-graph`, `inline_question`, `subagent-card`, `auto-verify-receipt`). `subagent-card` is always
+ * `git-graph`, `inline_question`, `subagent-card`, `auto-verify-receipt`). `subagent-card` is always
  * registered; cards only render when the thread actually has subagent runs, which the persisted
  * `subagents.enabled` setting governs engine-side.
  */
@@ -635,11 +455,6 @@ export function registerDefaultChatInlineBlocks(registry: InlineBlockRegistry): 
       kind: 'inline-diff',
       label: 'Tool & Diff Output',
       component: InlineDiffBlock,
-    }),
-    registry.register<ChecklistBlockPayload>({
-      kind: 'checklist',
-      label: 'Checklist',
-      component: ChecklistBlock,
     }),
     registry.register<GitGraphBlockPayload>({
       kind: 'git-graph',
@@ -687,13 +502,6 @@ export function ensureDefaultChatInlineBlocks(registry: InlineBlockRegistry): vo
       kind: 'inline-diff',
       label: 'Tool & Diff Output',
       component: InlineDiffBlock,
-    });
-  }
-  if (!registry.has('checklist')) {
-    registry.register<ChecklistBlockPayload>({
-      kind: 'checklist',
-      label: 'Checklist',
-      component: ChecklistBlock,
     });
   }
   if (!registry.has('git-graph')) {

@@ -340,7 +340,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
               {
                 id: 'panel',
                 label: '16px Borderless Tonal',
-                desc: 'SectionCard & ChecklistBlock surface',
+                desc: 'SectionCard & inspector card surface',
               },
               { id: 'row', label: '8px Compact Row', desc: 'Tooltips & stacked list items' },
             ]}

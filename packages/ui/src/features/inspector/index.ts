@@ -15,4 +15,3 @@ export {
   SubagentsListCard,
   type SubagentsListCardProps,
 } from './SubagentsListCard';
-export { TaskListCard, type TaskListCardProps } from './TaskListCard';

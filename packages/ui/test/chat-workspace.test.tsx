@@ -1373,7 +1373,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     );
   });
 
-  test('supports ordered image paste slots, passage toolbar actions, Side Chat discard vs promote, checklist stale, grant denial, and split', async () => {
+  test('supports ordered image paste slots, passage toolbar actions, Side Chat discard vs promote, grant denial, and split', async () => {
     const fake = createStatefulChatIpc();
     const themeRoot = document.createElement('div');
     document.body.appendChild(themeRoot);
@@ -1392,16 +1392,16 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     ));
     await flush();
 
-    // 1. Checklist toggle & stale refresh notice in vertical Inspector cards BEFORE adding new turns.
+    // 1. Vertical Inspector cards: Project, then Subagents (no Task list card).
     const inspector = view.getByLabelText('Inspector');
     expect(inspector.className).toContain('h-fit');
     expect(inspector.className).toContain('max-h-full');
     expect(within(inspector).queryByText('Attachments')).toBeNull();
     expect(within(inspector).queryByText('Notes')).toBeNull();
     const projectCard = within(inspector).getByRole('region', { name: 'Project' });
-    const taskCard = within(inspector).getByRole('region', { name: 'Task list' });
+    expect(within(inspector).queryByRole('region', { name: 'Task list' })).toBeNull();
     const subagentsCard = within(inspector).getByRole('region', { name: 'Subagents' });
-    expect(Boolean(projectCard && taskCard && subagentsCard)).toBe(true);
+    expect(Boolean(projectCard && subagentsCard)).toBe(true);
     expect(within(projectCard).getByText('Branch')).toBeTruthy();
     expect(within(projectCard).getByText('Checks')).toBeTruthy();
     expect(within(projectCard).getByText('Passing')).toBeTruthy();
@@ -1414,17 +1414,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(within(subagentsCard).getByText('Subagents')).toBeTruthy();
     expect(within(subagentsCard).getByText('0')).toBeTruthy();
     expect(
-      taskCard.compareDocumentPosition(subagentsCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+      projectCard.compareDocumentPosition(subagentsCard) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    const chk = await view.findByLabelText('Verify build step');
-    fireEvent.click(chk);
-    await flush();
-    fake.triggerStaleNextToggle();
-    fireEvent.click(await view.findByLabelText('Verify build step'));
-    await flush();
-    expect(document.body.textContent).toContain('Checklist updated elsewhere. Refresh to edit.');
-    fireEvent.click(view.getByRole('button', { name: 'Refresh checklist' }));
-    await flush();
 
     // 2. Passage actions toolbar (Helpful toggle, Add to notes, Comment, By the way...).
     const selectReply = () => {
@@ -1849,7 +1840,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       fireEvent.click(inspectorBtn);
       await flush();
       const popover = view.getByRole('dialog', { name: 'Inspector' });
-      expect(popover.textContent).toContain('Task list');
+      expect(popover.textContent).not.toContain('Task list');
       expect(popover.textContent).toContain('Subagents');
       expect(within(popover).queryByRole('button', { name: /close/i })).toBeNull();
       expect(inspectorBtn.getAttribute('aria-expanded')).toBe('true');
@@ -2042,12 +2033,11 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     // The thought is both a timeline step and the raw reasoning text.
     expect(view.getAllByText('Planning ACP edit...').length).toBeGreaterThan(0);
     expect(view.getAllByText('Edit README').length).toBeGreaterThan(0);
-    // Rendered in both the Timeline and the Inspector Task list card.
-    expect(view.getAllByText('Apply patch').length).toBeGreaterThanOrEqual(2);
+    // The plan step shows in the Timeline; the Inspector has no Task list card.
+    expect(view.getAllByText('Apply patch').length).toBeGreaterThanOrEqual(1);
     const activeInspector = view.getByLabelText('Inspector');
-    const activeTaskCard = within(activeInspector).getByRole('region', { name: 'Task list' });
-    expect(within(activeTaskCard).getByText('Apply patch')).toBeTruthy();
-    expect(within(activeTaskCard).getByText('1/1')).toBeTruthy();
+    expect(within(activeInspector).queryByRole('region', { name: 'Task list' })).toBeNull();
+    expect(within(activeInspector).queryByText('Apply patch')).toBeNull();
     expect(view.queryAllByText(/^Unsupported update:/)).toHaveLength(0);
     expect(Boolean(view.queryByText('Switched harness (2 items packed)'))).toBe(false);
     expect(Boolean(view.queryByText('Handoff packet (2 items)'))).toBe(false);

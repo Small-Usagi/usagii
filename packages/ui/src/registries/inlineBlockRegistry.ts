@@ -8,7 +8,6 @@ export type InlineBlockKind =
   | 'inline-diff'
   | 'inline_question'
   | 'approval-gate'
-  | 'checklist'
   | 'ephemeral-secret'
   | 'jit-tool-install'
   | 'jit_install'

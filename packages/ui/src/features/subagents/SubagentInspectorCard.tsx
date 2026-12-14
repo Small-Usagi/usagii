@@ -247,7 +247,7 @@ type PopoverTarget =
  * - Pending segments (`data-interactive="false"`) are native-disabled: unfocusable, unclickable, no tooltip, no side chat.
  * - Collapsed compact tile caps tool-call chips at `MAX_COMPACT_CHIPS = 4` (`[ic][ic][ic][+N]` with right-aligned `+N` pill matching chip height).
  * - Composes strictly from `<Button />`, `<IconButton />`, `<GlassPopover />`, and `<Icon />` primitives with zero raw interactive tags or hardcoded literals.
- * @consumers `InspectorContent.tsx`, `packages/ui/test/subagent-inspector-card.test.tsx`
+ * @consumers `SubagentsListCard.tsx`, `SubagentSideChatPane.tsx`, kit page (`dev/kit/docs/motionAndBlocks.tsx`), `packages/ui/test/subagent-inspector-card.test.tsx`
  */
 export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.Element {
   const t = usePrimitiveTranslate();

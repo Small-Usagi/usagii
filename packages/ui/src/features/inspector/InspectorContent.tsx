@@ -4,7 +4,6 @@ import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { ProjectDetailsCard } from './ProjectDetailsCard';
 import { type InspectorSubagentItem, SubagentsListCard } from './SubagentsListCard';
-import { TaskListCard } from './TaskListCard';
 
 export type { InspectorSubagentItem } from './SubagentsListCard';
 
@@ -23,7 +22,7 @@ export interface InspectorContentProps {
   readonly onRetrySubagent?: (run: SubagentRunState) => void;
 }
 
-/** The Inspector's three cards (Project, Task list, Subagents), shared by the docked column and the titlebar popover. */
+/** The Inspector's two cards (Project, Subagents), shared by the docked column and the titlebar popover. */
 export function InspectorContent(props: InspectorContentProps): JSX.Element {
   return (
     <div class="ura-ctx-cards">
@@ -33,7 +32,6 @@ export function InspectorContent(props: InspectorContentProps): JSX.Element {
         onOpenGit={props.onOpenGit}
         onOpenHistory={props.onOpenHistory}
       />
-      <TaskListCard session={props.session} />
       <SubagentsListCard
         session={props.session}
         subagents={props.subagents}
