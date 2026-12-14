@@ -6568,7 +6568,11 @@ aside[data-dragging] * {
   transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-git-tl-commit:hover {
+.ura-git-tl-commit:disabled {
+  cursor: default;
+}
+
+.ura-git-tl-commit:hover:not(:disabled) {
   background: var(--ura-element-fill-hover);
 }
 
@@ -6587,14 +6591,41 @@ aside[data-dragging] * {
   color: var(--ura-fg-secondary);
 }
 
+/* A timeline row's first line: the subject, then the short id and age pinned to the right. */
+.ura-git-tl-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-git-tl-line > .ura-git-tl-subject {
+  flex: 1;
+  min-width: 0;
+}
+
 .ura-git-tl-meta {
   display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
+  flex-shrink: 0;
+  align-items: baseline;
+  gap: 6px;
   font-size: 10.5px;
   line-height: 1.4;
   color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-git-tl-refs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.ura-git-tl-node[data-tl-kind="uncommitted"] .ura-git-tl-subject {
+  color: var(--ura-fg-secondary);
 }
 
 .ura-git-tl-ref {

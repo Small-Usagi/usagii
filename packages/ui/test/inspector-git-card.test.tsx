@@ -1,6 +1,6 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, render } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { GitCommitEntry, GitStatusEntry, ProjectRecord } from '@usagii/shared';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { ProjectDetailsCard } from '../src/features/inspector/ProjectDetailsCard';
@@ -35,6 +35,8 @@ function renderCard(opts: {
   readonly branch: string;
   readonly entries?: readonly GitStatusEntry[];
   readonly commits: readonly GitCommitEntry[];
+  readonly onOpenGit?: () => void;
+  readonly syncGit?: (action: string) => Promise<boolean>;
 }) {
   const workspace = {
     activeProjectId: () => PROJECT.projectId,
@@ -56,6 +58,7 @@ function renderCard(opts: {
     loadFileDiff: async () => null,
     applyHunk: async () => {},
     selectWorktree: async () => {},
+    syncGit: opts.syncGit ?? (async () => true),
   } as unknown as WorkspaceSession;
   const session = createChatSession(
     createEngineIpc(async () => {
@@ -64,7 +67,11 @@ function renderCard(opts: {
   );
   const view = render(() => (
     <PrimitiveI18nProvider i18n={createI18n('en')}>
-      <ProjectDetailsCard session={session} workspaceSession={workspace} onOpenGit={() => {}} />
+      <ProjectDetailsCard
+        session={session}
+        workspaceSession={workspace}
+        onOpenGit={opts.onOpenGit ?? (() => {})}
+      />
     </PrimitiveI18nProvider>
   ));
   const kinds = () =>
@@ -75,14 +82,55 @@ function renderCard(opts: {
 }
 
 describe('Inspector git card', () => {
-  test('staged-only changes still offer Commit changes', () => {
+  test('staged-only changes still offer Commit changes in the Git actions menu', async () => {
     const { view } = renderCard({
       branch: 'feat/x',
       entries: [{ path: 'a.ts', indexStatus: 'M', worktreeStatus: ' ' }],
       commits: [commit('f1', 'feature work'), commit('b1', 'base', ['dev'])],
     });
-    expect(view.getByRole('button', { name: 'Commit changes' })).toBeTruthy();
-    expect(view.queryByRole('button', { name: 'Create PR' })).toBeNull();
+    expect(view.queryByRole('button', { name: 'Commit changes' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    await waitFor(() =>
+      expect(view.getByRole('menuitem', { name: /Commit changes/ })).toBeTruthy(),
+    );
+    expect(view.queryByRole('menuitem', { name: /Create PR/ })).toBeNull();
+    expect(view.getByRole('menuitem', { name: /Open Git pane/ })).toBeTruthy();
+    expect(view.getByText('1 uncommitted file')).toBeTruthy();
+  });
+
+  test('the uncommitted row opens the changes pane and the menu runs git actions', async () => {
+    const opened: string[] = [];
+    const synced: string[] = [];
+    const { view } = renderCard({
+      branch: 'feat/x',
+      entries: [
+        { path: 'a.ts', indexStatus: ' ', worktreeStatus: 'M' },
+        { path: 'b.ts', indexStatus: '?', worktreeStatus: '?' },
+      ],
+      commits: [commit('f1', 'feature work'), commit('b1', 'base', ['dev'])],
+      onOpenGit: () => opened.push('git'),
+      syncGit: async (action: string) => {
+        synced.push(action);
+        return true;
+      },
+    });
+    fireEvent.click(view.getByRole('button', { name: /^2 uncommitted files/ }));
+    expect(opened).toEqual(['git']);
+    expect(view.queryByRole('button', { name: /a\.ts/ })).toBeNull();
+
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Push/ })));
+    expect(synced).toEqual(['push']);
+  });
+
+  test('a commit row keeps its short id and age on its first line', () => {
+    const { view } = renderCard({
+      branch: 'dev',
+      commits: [commit('b2', 'tip', ['HEAD', 'dev'])],
+    });
+    const row = view.container.querySelector('[data-commit] .ura-git-tl-line');
+    expect(row?.textContent).toContain('tip');
+    expect(row?.querySelector('.ura-git-tl-meta')?.textContent).toContain('b2');
   });
 
   test('a clean default branch marks no fork and no branch commits', () => {

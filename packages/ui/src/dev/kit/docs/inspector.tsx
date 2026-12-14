@@ -416,7 +416,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'The side box on the right of a chat: the Project card (branch, sync, next step, changes and recent commits) above the Subagents card. The docked column and the titlebar popover both render it.',
+      'The side box on the right of a chat: the Project card (Git actions menu, branch, sync, uncommitted changes and recent commits) above the Subagents card. The docked column and the titlebar popover both render it.',
     guidelines: {
       doUse: [
         'Render it in the Inspector column or its titlebar popover, at the Inspector width.',
@@ -446,7 +446,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       {
         name: 'onOpenGit',
         type: '() => void',
-        description: 'Opens the Git pane, from Commit & push.',
+        description: 'Opens the Git pane: from the uncommitted row and the Git actions menu.',
       },
       { name: 'onOpenHistory', type: '() => void', description: 'Opens the full commit history.' },
       {
@@ -491,7 +491,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
             <InspectorContent
               session={session}
               workspaceSession={workspace}
-              onOpenGit={() => toast.info('Commit & push clicked')}
+              onOpenGit={() => toast.info('Git pane opened')}
               onOpenHistory={() => toast.info('History clicked')}
               subagentRuns={kitRuns(agents())}
               subagentProfiles={KIT_PROFILES}
@@ -510,17 +510,17 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'The Project card at the top of the side box: a status strip with the branch picker and where the branch stands against its upstream, one button for the next step, and a timeline whose top dot is the uncommitted changes, then the latest commits.',
+      'The Project card at the top of the side box: a Git actions menu in its header, a status strip with the branch picker and where the branch stands against its upstream, and a timeline whose top row opens the uncommitted changes in the Git pane, then the latest commits with their id and age on the right.',
     guidelines: {
       doUse: [
         'Use it as the first card of the side box, through InspectorContent.',
-        'Let the branch picker switch worktrees; a worktree shows its branch beside the project name.',
-        'Keep one next-step button: Commit changes while files are changed, Create PR on a clean branch.',
+        'Let the branch picker switch worktrees; the branch shows once, in the status strip.',
+        'Put git actions in the header menu: Commit changes while files are changed, Create PR on a clean branch, then push, pull, fetch, stash and the Git pane.',
         'Keep the timeline to the latest few commits; View history opens the full list.',
       ],
       avoid: [
         'Showing it with no active project; it falls back to a plain Project heading and no branch.',
-        'Loading every file’s hunks up front; a file loads its hunks when it is opened.',
+        'Listing the changed files or their diff counts in the card; the Git pane shows them.',
         'Showing a checks result that isn’t wired to real CI; leave it out until it is.',
         'Placing it outside the side box, where its fixed width and card style don’t fit.',
       ],
@@ -549,7 +549,11 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
         type: 'WorkspaceSession',
         description: 'Branch, worktrees, changed files, hunks and commits of the active project.',
       },
-      { name: 'onOpenGit', type: '() => void', description: 'Called by Commit & push.' },
+      {
+        name: 'onOpenGit',
+        type: '() => void',
+        description: 'Opens the Git pane, from the uncommitted row and the Git actions menu.',
+      },
       { name: 'onOpenHistory', type: '() => void', description: 'Opens the full commit history.' },
     ],
     playground: () => {
@@ -563,7 +567,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
               <ProjectDetailsCard
                 session={session}
                 workspaceSession={workspace}
-                onOpenGit={() => toast.info('Commit & push clicked')}
+                onOpenGit={() => toast.info('Git pane opened')}
                 onOpenHistory={() => toast.info('History clicked')}
               />
             </div>

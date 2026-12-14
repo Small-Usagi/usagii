@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, Show, untrack } from 'solid-js';
-import { Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
@@ -8,13 +7,26 @@ import { IconButton } from '../../primitives/controls/IconButton';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { SectionCard } from '../../primitives/display';
 import {
+  Archive,
+  ArchiveArrowUp,
+  ArrowDown,
+  ArrowUp,
   Check,
   Folder,
   GitBranch,
   GitCommitHorizontal,
   GitPullRequest,
+  History,
+  PanelRight,
+  RefreshCw,
 } from '../../primitives/icon';
+import {
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from '../../primitives/overlay/ContextMenu';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
+import { toast } from '../../primitives/overlay/GlassToastHost';
 import { ProjectTimeline } from './ProjectTimeline';
 
 export interface ProjectDetailsCardProps {
@@ -24,20 +36,25 @@ export interface ProjectDetailsCardProps {
   readonly onOpenHistory?: () => void;
 }
 
+type GitMenuSync = 'push' | 'pull' | 'fetch' | 'stash_push' | 'stash_pop';
+
 /**
- * Top Inspector card: the project and Commit & push, a status strip (branch picker over the worktrees and
- * where the branch stands against its upstream), one next-step button, and a timeline whose top dot is the
- * uncommitted changes, followed by the latest commits.
+ * Top Inspector card: the project with a Git actions menu, a status strip (branch picker over the worktrees
+ * and where the branch stands against its upstream), and a timeline whose top row is the uncommitted changes,
+ * which opens the changes pane, followed by the latest commits.
  */
 export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [branchMenuOpen, setBranchMenuOpen] = createSignal(false);
+  const [gitMenuOpen, setGitMenuOpen] = createSignal(false);
   let branchAnchorRef: HTMLDivElement | undefined;
+  let gitMenuAnchorRef: HTMLDivElement | undefined;
 
   createEffect(
     () => props.session.activeThreadId(),
     () => {
       setBranchMenuOpen(false);
+      setGitMenuOpen(false);
     },
   );
 
@@ -108,16 +125,28 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     return { kind: 'diverged', text: `↑${aheadBehind.ahead} ↓${aheadBehind.behind}`, title };
   };
 
-  /**
-   * The one next step: commit while there are changes, then open a PR from a branch. Changes come
-   * from the full status (staged and unstaged), since the diff list holds only the selected scope.
-   */
+  /** Changes come from the full status (staged and unstaged), since the diff list holds only the selected scope. */
   const hasChanges = (): boolean =>
-    (props.workspaceSession?.gitStatus()?.entries.length ?? 0) > 0 || diffFiles().length > 0;
-  const nextStep = (): 'commit' | 'pr' | null => {
-    if (!props.onOpenGit) return null;
-    if (hasChanges()) return 'commit';
-    return isWorktreeBranch() ? 'pr' : null;
+    (props.workspaceSession?.gitStatus()?.entries ?? []).length > 0 || diffFiles().length > 0;
+
+  const runSync = (action: GitMenuSync): void => {
+    setGitMenuOpen(false);
+    const workspaceSession = props.workspaceSession;
+    if (!workspaceSession) return;
+    const branch = activeBranch();
+    void workspaceSession.syncGit(action).then((ok) => {
+      if (!ok) return;
+      if (action === 'push') toast.info(t('git.toast.pushed', { branch }));
+      else if (action === 'pull') toast.info(t('git.toast.pulled', { branch }));
+      else if (action === 'fetch') toast.info(t('git.toast.fetched', { branch }));
+      else if (action === 'stash_push') toast.info(t('git.toast.stashed'));
+      else toast.info(t('git.toast.stashPopped'));
+    });
+  };
+
+  const openFromMenu = (open: (() => void) | undefined): void => {
+    setGitMenuOpen(false);
+    open?.();
   };
 
   return (
@@ -130,31 +159,101 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
               <Folder class="ura-ctx-folder-icon stroke-icon" />
             </span>
             <span class="ura-ctx-project-name truncate">{projectTitle()}</span>
-            <Show when={showWorktreeBadge()}>
-              <span
-                class="ura-ctx-worktree-tag font-code truncate"
-                title={
-                  activeWorktreePath()
-                    ? `${activeBranch()} — ${activeWorktreePath()}`
-                    : activeBranch()
-                }
-              >
-                · {activeBranch()}
-              </span>
-            </Show>
           </div>
-          <div class="ura-ctx-project-actions">
+          <div class="ura-ctx-project-actions relative" ref={gitMenuAnchorRef}>
             <IconButton
               variant="ghost"
               size="sm"
               radius="row"
-              ariaLabel={t('chat.inspector.commitPush')}
-              dataTooltip={t('chat.inspector.commitPush')}
-              onClick={() => props.onOpenGit?.()}
+              ariaLabel={t('chat.inspector.gitActions')}
+              dataTooltip={gitMenuOpen() ? undefined : t('chat.inspector.gitActions')}
+              ariaHasPopup="menu"
+              ariaExpanded={gitMenuOpen()}
+              onClick={() => setGitMenuOpen((prev) => !prev)}
               icon={
                 <GitCommitHorizontal class="ura-ctx-action-icon stroke-icon" aria-hidden="true" />
               }
             />
+            <ContextMenu
+              open={gitMenuOpen()}
+              onClose={() => setGitMenuOpen(false)}
+              ariaLabel={t('chat.inspector.gitActions')}
+              anchorEl={() => gitMenuAnchorRef}
+              placement="down"
+              align="end"
+            >
+              <Show when={props.onOpenGit && hasChanges()}>
+                <ContextMenuItem
+                  icon={
+                    <GitCommitHorizontal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                  }
+                  onSelect={() => openFromMenu(props.onOpenGit)}
+                >
+                  {t('chat.inspector.commitChanges')}
+                </ContextMenuItem>
+              </Show>
+              <Show when={props.onOpenGit && !hasChanges() && isWorktreeBranch()}>
+                <ContextMenuItem
+                  icon={<GitPullRequest class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  onSelect={() => openFromMenu(props.onOpenGit)}
+                >
+                  {t('chat.inspector.createPr')}
+                </ContextMenuItem>
+              </Show>
+              <Show when={props.workspaceSession}>
+                <ContextMenuItem
+                  icon={<ArrowUp class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  onSelect={() => runSync('push')}
+                >
+                  {t('git.sync.push')}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  icon={<ArrowDown class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  onSelect={() => runSync('pull')}
+                >
+                  {t('git.sync.pull')}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  icon={<RefreshCw class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  onSelect={() => runSync('fetch')}
+                >
+                  {t('git.sync.fetch')}
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  icon={<Archive class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  disabled={!hasChanges()}
+                  onSelect={() => runSync('stash_push')}
+                >
+                  {t('git.menu.stashPush')}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  icon={<ArchiveArrowUp class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  onSelect={() => runSync('stash_pop')}
+                >
+                  {t('git.menu.stashPop')}
+                </ContextMenuItem>
+              </Show>
+              <Show when={props.onOpenGit || props.onOpenHistory}>
+                <ContextMenuSeparator />
+              </Show>
+              <Show when={props.onOpenGit}>
+                <ContextMenuItem
+                  icon={<PanelRight class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  onSelect={() => openFromMenu(props.onOpenGit)}
+                >
+                  {t('chat.inspector.openGitPane')}
+                </ContextMenuItem>
+              </Show>
+              <Show when={props.onOpenHistory}>
+                <ContextMenuItem
+                  icon={<History class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  onSelect={() => openFromMenu(props.onOpenHistory)}
+                >
+                  {t('chat.inspector.viewHistory')}
+                </ContextMenuItem>
+              </Show>
+            </ContextMenu>
           </div>
         </header>
       }
@@ -165,6 +264,9 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
             <UnstyledButton
               variant="inline-picker-trigger"
               aria-label={`${t('chat.inspector.branchLabel')}: ${activeBranch()}`}
+              title={
+                showWorktreeBadge() ? `${activeBranch()} — ${activeWorktreePath()}` : undefined
+              }
               aria-expanded={branchMenuOpen() ? 'true' : 'false'}
               onClick={() => setBranchMenuOpen((prev) => !prev)}
             >
@@ -237,29 +339,6 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
             )}
           </Show>
         </div>
-
-        <Show when={nextStep()}>
-          {(step) => (
-            <Button
-              variant="secondary"
-              tone="info"
-              size="sm"
-              fullWidth
-              leadingIcon={
-                step() === 'commit' ? (
-                  <GitCommitHorizontal class="size-4 stroke-icon shrink-0" aria-hidden="true" />
-                ) : (
-                  <GitPullRequest class="size-4 stroke-icon shrink-0" aria-hidden="true" />
-                )
-              }
-              onClick={() => props.onOpenGit?.()}
-            >
-              {step() === 'commit'
-                ? t('chat.inspector.commitChanges')
-                : t('chat.inspector.createPr')}
-            </Button>
-          )}
-        </Show>
 
         <ProjectTimeline
           session={props.session}

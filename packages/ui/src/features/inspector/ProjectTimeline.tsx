@@ -5,7 +5,6 @@ import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
-import { ProjectChangesAccordion } from './ProjectChangesAccordion';
 
 export interface ProjectTimelineProps {
   readonly session: ChatSession;
@@ -45,21 +44,23 @@ function visibleRefs(refs: readonly string[] | undefined): readonly string[] {
 }
 
 /**
- * The Project card's timeline: uncommitted changes as the top dot, which opens into the changed files,
- * then the latest commits on one rail. Commits on the current branch take the accent; the base branch's
- * commits are muted, and the first of them is marked where the branch left it.
+ * The Project card's timeline: uncommitted changes as the top dot, which opens the changes pane, then the
+ * latest commits on one rail, each with its short id and age on the right. Commits on the current branch take
+ * the accent; the base branch's commits are muted, and the first of them is marked where the branch left it.
  */
 export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const diffFiles = () => props.workspaceSession?.diffFiles() ?? [];
+  /** Changed files across staged and unstaged, from the full status; the diff list holds only one scope. */
+  const changedCount = (): number => {
+    const entries: readonly unknown[] = props.workspaceSession?.gitStatus()?.entries ?? [];
+    return entries.length > 0 ? entries.length : (props.workspaceSession?.diffFiles().length ?? 0);
+  };
   const allCommits = (): readonly GitCommitEntry[] => props.workspaceSession?.commits() ?? [];
   const commits = () => allCommits().slice(0, props.limit ?? 5);
-  const totalAdded = (): number => diffFiles().reduce((sum, file) => sum + file.addedCount, 0);
-  const totalRemoved = (): number => diffFiles().reduce((sum, file) => sum + file.removedCount, 0);
-  const fileCount = (): string =>
-    diffFiles().length === 1
-      ? t('chat.inspector.fileCountOne')
-      : t('chat.inspector.fileCountMany', { count: String(diffFiles().length) });
+  const uncommittedLabel = (): string =>
+    changedCount() === 1
+      ? t('chat.inspector.uncommittedOne')
+      : t('chat.inspector.uncommittedMany', { count: String(changedCount()) });
 
   /**
    * Index of the first loaded commit that the base branch points at, found before the display limit,
@@ -82,19 +83,19 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
   return (
     <div class="ura-git-timeline" data-project-timeline>
       <ol class="ura-git-tl-list" aria-label={t('chat.inspector.recentCommits')}>
-        <Show when={diffFiles().length > 0}>
+        <Show when={changedCount() > 0}>
           <li class="ura-git-tl-node" data-tl-kind="uncommitted">
             <span class="ura-git-tl-dot" aria-hidden="true" />
-            <div class="ura-git-tl-body">
-              <ProjectChangesAccordion
-                session={props.session}
-                workspaceSession={props.workspaceSession}
-                totalAdded={totalAdded()}
-                totalRemoved={totalRemoved()}
-                onOpenGit={props.onOpenGit}
-                label={`${t('chat.inspector.uncommitted')} · ${fileCount()}`}
-              />
-            </div>
+            <UnstyledButton
+              variant="timeline-row"
+              title={t('chat.inspector.openChanges')}
+              disabled={!props.onOpenGit}
+              onClick={() => props.onOpenGit?.()}
+            >
+              <span class="ura-git-tl-line">
+                <span class="ura-git-tl-subject truncate">{uncommittedLabel()}</span>
+              </span>
+            </UnstyledButton>
           </li>
         </Show>
         <For each={commits()}>
@@ -112,15 +113,20 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
                 title={`${commit.shortOid} · ${commit.author}\n${commit.subject}`}
                 onClick={openCommit}
               >
-                <span class="ura-git-tl-subject truncate">{commit.subject}</span>
-                <span class="ura-git-tl-meta">
-                  <For each={visibleRefs(commit.refs)}>
-                    {(ref) => <span class="ura-git-tl-ref font-code truncate">{ref}</span>}
-                  </For>
-                  <span class="font-code">{commit.shortOid}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{formatShortTime(commit.dateIso)}</span>
+                <span class="ura-git-tl-line">
+                  <span class="ura-git-tl-subject truncate">{commit.subject}</span>
+                  <span class="ura-git-tl-meta">
+                    <span class="font-code">{commit.shortOid}</span>
+                    <span>{formatShortTime(commit.dateIso)}</span>
+                  </span>
                 </span>
+                <Show when={visibleRefs(commit.refs).length > 0}>
+                  <span class="ura-git-tl-refs">
+                    <For each={visibleRefs(commit.refs)}>
+                      {(ref) => <span class="ura-git-tl-ref font-code truncate">{ref}</span>}
+                    </For>
+                  </span>
+                </Show>
               </UnstyledButton>
             </li>
           )}

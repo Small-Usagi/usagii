@@ -1407,9 +1407,10 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(within(projectCard).queryByText('Checks')).toBeNull();
     expect(within(projectCard).queryByText('Passing')).toBeNull();
     expect(projectCard.querySelector('[data-project-timeline]')).not.toBeNull();
-    const commitBtn = within(projectCard).getByRole('button', { name: 'Commit & push' });
+    const commitBtn = within(projectCard).getByRole('button', { name: 'Git actions' });
     expect(within(projectCard).queryByRole('button', { name: 'Project settings' })).toBeNull();
-    expect(commitBtn.getAttribute('data-tooltip')).toBe('Commit & push');
+    expect(commitBtn.getAttribute('data-tooltip')).toBe('Git actions');
+    expect(commitBtn.getAttribute('aria-haspopup')).toBe('menu');
     fireEvent.mouseEnter(commitBtn);
     expect(within(projectCard).queryByRole('tooltip')).toBeNull();
     expect(within(subagentsCard).getByText('Subagents')).toBeTruthy();

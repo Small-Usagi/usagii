@@ -45,16 +45,16 @@ describe('kit Inspector pages', () => {
     );
   });
 
-  test('the Project card leads with the status strip, one next step and the timeline', async () => {
+  test('the Project card leads with the status strip, then the timeline', async () => {
     const view = render(() => page('project-details-card').playground());
     const text = () => view.container.textContent ?? '';
-    await waitFor(() => expect(text()).toContain('Uncommitted changes · 2 files'));
-    // The top dot starts open, so the changed files show without a click.
-    expect(text()).toContain('Composer.tsx');
+    await waitFor(() => expect(text()).toContain('2 uncommitted files'));
+    // The uncommitted row opens the changes pane; it doesn't list the files itself.
+    expect(text()).not.toContain('Composer.tsx');
     expect(view.getByRole('button', { name: /^Branch: feat\/composer-redesign/ })).toBeTruthy();
     expect(text()).toContain('↑2 ↓0');
-    expect(view.getByRole('button', { name: 'Commit changes' })).toBeTruthy();
-    expect(view.queryByRole('button', { name: 'Create PR' })).toBeNull();
+    expect(view.queryByRole('button', { name: 'Commit changes' })).toBeNull();
+    expect(view.getByRole('button', { name: 'Git actions' })).toBeTruthy();
     const timeline = view.container.querySelector('[data-project-timeline]');
     const kinds = [...(timeline?.querySelectorAll('[data-tl-kind]') ?? [])].map((node) =>
       node.getAttribute('data-tl-kind'),
@@ -62,13 +62,10 @@ describe('kit Inspector pages', () => {
     expect(kinds.slice(0, 4)).toEqual(['uncommitted', 'branch', 'branch', 'fork']);
 
     fireEvent.click(view.getByText('Branch not pushed'));
-    await waitFor(() => expect(view.queryByRole('button', { name: 'Create PR' })).not.toBeNull());
-    expect(text()).toContain('Not pushed');
-    expect(text()).not.toContain('Uncommitted changes');
-
-    fireEvent.click(view.getByText('On dev, up to date'));
-    await waitFor(() => expect(text()).toContain('Up to date'));
-    expect(view.queryByRole('button', { name: 'Create PR' })).toBeNull();
-    expect(view.queryByRole('button', { name: 'Commit changes' })).toBeNull();
+    await waitFor(() => expect(text()).toContain('Not pushed'));
+    expect(text()).not.toContain('uncommitted');
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    await waitFor(() => expect(view.getByRole('menuitem', { name: /Create PR/ })).toBeTruthy());
+    expect(view.queryByRole('menuitem', { name: /Commit changes/ })).toBeNull();
   });
 });
