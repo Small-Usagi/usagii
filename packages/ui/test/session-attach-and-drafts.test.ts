@@ -19,13 +19,28 @@ function textOf(state: ReturnType<typeof createOrderedDraft>): string {
     .join('');
 }
 
-describe('attachments sit beside the text, never inside it', () => {
-  test('attachForgeRef appends after the text and never splits it', () => {
+describe('attachments are chips in line with the text', () => {
+  test('attachForgeRef with no caret goes at the end of the text', () => {
     let doc = createOrderedDraft('Summarise this');
     doc = attachForgeRef(doc, { refId: `session:${OTHER}`, label: 'Old chat', kindTag: 'session' });
     expect(doc.parts.map((p) => p.kind)).toEqual(['text', 'forge_ref']);
     expect(textOf(doc)).toBe('Summarise this');
     expect(draftAttachments(doc).map((p) => p.refId)).toEqual([`session:${OTHER}`]);
+  });
+
+  test('attachForgeRef at the caret puts the chip inside the text', () => {
+    let doc = createOrderedDraft('Compare  with main');
+    doc = attachForgeRef(
+      doc,
+      { refId: 'file:a.ts', label: 'a.ts', kindTag: 'file' },
+      { partIndex: 0, offset: 8 },
+    );
+    expect(doc.parts.map((p) => (p.kind === 'text' ? p.text : p.kind))).toEqual([
+      'Compare ',
+      'forge_ref',
+      ' with main',
+    ]);
+    expect(toPlainPrompt(doc)).toBe('Compare [file file:a.ts: a.ts] with main');
   });
 
   test('attaching the same item twice keeps one chip', () => {

@@ -339,10 +339,9 @@ export function insertForgeRefAt(
 }
 
 /**
- * Attaches a forge reference (a session, file, issue or PR) to the draft as an attachment.
- * The reference goes at the end of the parts so it never splits the text the user is typing;
- * the composer shows attachments as inline chips, not between text segments. Attaching the
- * same `refId` twice is a no-op.
+ * Attaches a forge reference (a session, file, issue or PR) to the draft at `pos`, the caret,
+ * so it sits inline in the text like any other chip; with no `pos` it goes at the end.
+ * Attaching the same `refId` twice is a no-op.
  */
 export function attachForgeRef(
   state: OrderedDraftState,
@@ -351,19 +350,34 @@ export function attachForgeRef(
     readonly label: string;
     readonly kindTag: 'issue' | 'pr' | 'file' | 'session';
   },
+  pos?: DraftPosition,
 ): OrderedDraftState {
   if (state.parts.some((part) => part.kind === 'forge_ref' && part.refId === input.refId)) {
     return state;
   }
-  const { id, nextSeq } = nextId(state, 'ref');
-  return pushUndoSnapshot(
-    state,
-    [
-      ...state.parts,
-      { id, kind: 'forge_ref', refId: input.refId, label: input.label, kindTag: input.kindTag },
-    ],
-    nextSeq,
-  );
+  return insertForgeRefAt(state, input, pos);
+}
+
+/**
+ * Replaces the draft's parts with what the inline editor now shows (text typed between chips,
+ * chips deleted with Backspace) and pushes one undo step. Text runs keep their ids in order;
+ * a text part with an empty id gets a fresh one. Returns `state` unchanged when nothing differs.
+ */
+export function replaceDraftParts(
+  state: OrderedDraftState,
+  parts: readonly DraftPart[],
+): OrderedDraftState {
+  const normalized = normalizeParts(parts, state.nextSeq);
+  const same =
+    normalized.parts.length === state.parts.length &&
+    normalized.parts.every((part, i) => {
+      const prev = state.parts[i];
+      if (!prev || prev.kind !== part.kind) return false;
+      if (part.kind === 'text') return prev.kind === 'text' && prev.text === part.text;
+      return prev.id === part.id;
+    });
+  if (same) return state;
+  return pushUndoSnapshot(state, normalized.parts, normalized.nextSeq);
 }
 
 /** The draft's attachments (forge references), in the order they were attached. */

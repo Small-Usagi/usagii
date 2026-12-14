@@ -1,0 +1,415 @@
+import type { JSX } from '@solidjs/web';
+import { createEffect, onCleanup } from 'solid-js';
+import type { DraftPart, DraftPosition, OrderedDraftState } from '../../../lib/ordered-draft';
+import { removePart, replaceDraftParts } from '../../../lib/ordered-draft';
+import { FileText, GitPullRequest, Image, MessageSquare, X } from '../../../primitives/icon';
+import { FloatingScrollbar } from '../../primitives/FloatingScrollbar';
+import { usePrimitiveTranslate } from '../../primitives/shared';
+import {
+  CHIP_ATTR,
+  linearLength,
+  partsKey,
+  placeCaretAtLinear,
+  positionAtLinear,
+  readEditor,
+  TRAILING_ATTR,
+} from './inline-editor-dom';
+
+/** Props for {@link ComposerInlineEditor}. */
+export interface ComposerInlineEditorProps {
+  readonly draft: OrderedDraftState;
+  readonly onUpdateDraft: (updater: (prev: OrderedDraftState) => OrderedDraftState) => void;
+  /** The caret, as a draft position; attachments and pasted images go there. */
+  readonly onActivePosChange: (pos: DraftPosition) => void;
+  readonly onPaste: (ev: ClipboardEvent, pos: DraftPosition) => void;
+  readonly onKeyDown: (ev: KeyboardEvent) => void;
+  /** Combobox wiring for the `/` command menu. */
+  readonly commandMenu?: {
+    readonly open: boolean;
+    readonly listboxId: string;
+    readonly activeOptionId?: string;
+  };
+}
+
+/** Text and chip ids as one string, leaving out the chip `skipId`. */
+function flatKey(parts: readonly DraftPart[], skipId?: string): string {
+  let out = '';
+  for (const part of parts) {
+    if (part.id === skipId) continue;
+    out += part.kind === 'text' ? part.text : `\u0000${part.id}\u0000`;
+  }
+  return out;
+}
+
+/**
+ * @feature ComposerInlineEditor
+ * @invariants
+ * - One message box. Text and chips (attached sessions, files, PRs, issues and pasted images)
+ *   share one flow, in the draft's part order, the way OpenChamber shows attachments: a chip sits
+ *   in the line where it was attached, and text wraps around it.
+ * - Attaching or pasting goes in at the caret. Backspace or Delete next to a chip removes it, as
+ *   does its own remove button; undo brings it back.
+ * - Chips are not editable text. The draft keeps them as their own parts, so a session chip still
+ *   sends as a session reference and an image chip as an image.
+ * - Pasting takes plain text only; formatting shortcuts do nothing. Enter is the composer's (send,
+ *   or the `/` menu); Shift+Enter is a line break.
+ * - While an IME composes, the box is never rebuilt, so CJK input is not interrupted.
+ * @consumers `<Composer />`
+ */
+export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Element {
+  const t = usePrimitiveTranslate();
+  let box: HTMLDivElement | undefined;
+  let composing = false;
+  /** Rendered chips by part id, with what they show, so a rebuild reuses them. */
+  const chips = new Map<string, { el: HTMLElement; key: string; dispose: () => void }>();
+  /** The last caret as a linear offset, for restoring it when the draft changes from outside. */
+  let lastLinear = 0;
+  let lastLength = 0;
+  /** What the box last showed: text and chip ids in one string, for spotting a lone insert. */
+  let lastFlat: string | null = null;
+
+  const kindLabel = (part: DraftPart): string =>
+    part.kind === 'image'
+      ? t('chat.composer.attachments.kind.image')
+      : part.kind === 'forge_ref'
+        ? t(`chat.composer.attachments.kind.${part.kindTag}`)
+        : '';
+
+  // Icons render once, hidden, with the component; each chip gets a clone.
+  let iconBank: HTMLSpanElement | undefined;
+  const cloneIcon = (name: string): Node => {
+    const svg = iconBank?.querySelector(`[data-icon="${name}"] > *`);
+    return svg ? svg.cloneNode(true) : (box?.ownerDocument ?? document).createTextNode('');
+  };
+  const iconFor = (part: Exclude<DraftPart, { kind: 'text' }>): Node =>
+    cloneIcon(
+      part.kind === 'image'
+        ? 'image'
+        : part.kindTag === 'session'
+          ? 'session'
+          : part.kindTag === 'file'
+            ? 'file'
+            : 'pr',
+    );
+
+  const chipKey = (part: DraftPart): string =>
+    part.kind === 'image'
+      ? `${part.label}|${part.status}|${part.errorCode ?? ''}`
+      : part.kind === 'forge_ref'
+        ? `${part.kindTag}|${part.label}`
+        : '';
+
+  const buildChip = (part: Exclude<DraftPart, { kind: 'text' }>): HTMLElement => {
+    const doc = box?.ownerDocument ?? document;
+    const el = doc.createElement('span');
+    el.className = 'ura-chat-ref-chip ura-chat-inline-chip';
+    el.setAttribute('contenteditable', 'false');
+    el.setAttribute(CHIP_ATTR, part.id);
+    el.setAttribute('data-ref-kind', part.kind === 'image' ? 'image' : part.kindTag);
+    if (part.kind === 'image') el.setAttribute('data-part-status', part.status);
+    const kind = kindLabel(part);
+    const label =
+      part.kind === 'image' && part.status === 'pending'
+        ? `${part.label} · ${t('chat.composer.partDecoding')}`
+        : part.kind === 'image' && part.status === 'error'
+          ? `${part.label} · ${t('chat.composer.partFailed', { code: part.errorCode ?? 'error' })}`
+          : part.label;
+    el.title = `${kind}: ${label}`;
+    const removeLabel =
+      part.kind === 'image'
+        ? t('chat.composer.removePart', { label: part.label })
+        : t('chat.composer.attachments.remove', { label: part.label });
+    // Plain DOM: chips are built while the draft changes, outside any component.
+    const labelEl = doc.createElement('span');
+    labelEl.className = 'ura-chat-ref-chip-label';
+    labelEl.append(iconFor(part));
+    const sr = doc.createElement('span');
+    sr.className = 'sr-only';
+    sr.textContent = `${kind}: `;
+    const text = doc.createElement('span');
+    text.className = 'truncate';
+    text.textContent = label;
+    labelEl.append(sr, text);
+    const remove = doc.createElement('button');
+    remove.type = 'button';
+    remove.tabIndex = -1;
+    remove.className = 'ura-chat-ref-chip-remove';
+    remove.setAttribute('aria-label', removeLabel);
+    remove.append(cloneIcon('x'));
+    const onDown = (ev: MouseEvent): void => ev.preventDefault();
+    const onRemove = (): void => props.onUpdateDraft((prev) => removePart(prev, part.id));
+    remove.addEventListener('mousedown', onDown);
+    remove.addEventListener('click', onRemove);
+    el.append(labelEl, remove);
+    const dispose = (): void => {
+      remove.removeEventListener('mousedown', onDown);
+      remove.removeEventListener('click', onRemove);
+    };
+    chips.set(part.id, { el, key: chipKey(part), dispose });
+    return el;
+  };
+
+  /** Rebuilds the box from the draft, reusing chips whose content is unchanged. */
+  const rebuild = (parts: readonly DraftPart[]): void => {
+    if (!box) return;
+    const doc = box.ownerDocument;
+    const keep = new Set<string>();
+    const nodes: Node[] = [];
+    for (const part of parts) {
+      if (part.kind === 'text') {
+        nodes.push(doc.createTextNode(part.text));
+        continue;
+      }
+      const existing = chips.get(part.id);
+      if (existing && existing.key === chipKey(part)) {
+        nodes.push(existing.el);
+      } else {
+        existing?.dispose();
+        chips.delete(part.id);
+        nodes.push(buildChip(part));
+      }
+      keep.add(part.id);
+    }
+    for (const [id, chip] of chips) {
+      if (keep.has(id)) continue;
+      chip.dispose();
+      chips.delete(id);
+    }
+    const last = parts.at(-1);
+    // An ending newline, an ending chip or an empty box still needs a line to put the caret on.
+    if (!last || last.kind !== 'text' || last.text.endsWith('\n')) {
+      const br = doc.createElement('br');
+      br.setAttribute(TRAILING_ATTR, 'true');
+      nodes.push(br);
+    }
+    box.replaceChildren(...nodes);
+    box.dataset.empty = parts.length === 0 ? 'true' : 'false';
+  };
+
+  const selectionInBox = (): { node: Node; offset: number } | null => {
+    if (!box) return null;
+    const selection = box.ownerDocument.getSelection?.();
+    const node = selection?.anchorNode;
+    if (!selection || !node || !box.contains(node)) return null;
+    return { node, offset: selection.anchorOffset };
+  };
+
+  /** Reports the caret to the composer (attachments and images go there). */
+  const reportCaret = (): void => {
+    if (!box) return;
+    const read = readEditor(box, props.draft.parts, selectionInBox());
+    if (read.caret) props.onActivePosChange(read.caret);
+    if (read.linearCaret !== null) lastLinear = read.linearCaret;
+  };
+
+  /** Reads what the box shows back into the draft. */
+  const sync = (): void => {
+    if (!box || composing) return;
+    const read = readEditor(box, props.draft.parts, selectionInBox());
+    if (read.caret) props.onActivePosChange(read.caret);
+    if (read.linearCaret !== null) lastLinear = read.linearCaret;
+    lastLength = linearLength(read.parts);
+    lastFlat = flatKey(read.parts);
+    // A chip deleted with Backspace or Delete is gone from the box: let it go.
+    const shownIds = new Set(read.parts.map((part) => part.id));
+    for (const [id, chip] of chips) {
+      if (shownIds.has(id)) continue;
+      chip.dispose();
+      chips.delete(id);
+    }
+    props.onUpdateDraft((prev) => replaceDraftParts(prev, read.parts));
+    box.dataset.empty = read.parts.length === 0 ? 'true' : 'false';
+  };
+
+  /** Inserts plain text at the selection, replacing what is selected. */
+  const insertPlainText = (text: string): void => {
+    if (!box) return;
+    const doc = box.ownerDocument;
+    const selection = doc.getSelection?.();
+    if (!selection || selection.rangeCount === 0 || !box.contains(selection.anchorNode)) {
+      box.insertBefore(doc.createTextNode(text), box.querySelector(`[${TRAILING_ATTR}]`));
+      sync();
+      return;
+    }
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    const node = doc.createTextNode(text);
+    range.insertNode(node);
+    range.setStartAfter(node);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    sync();
+  };
+
+  // Keep the box in step with the draft. Typing changes the draft to what the box already shows,
+  // so the box is left alone; anything else (attach, undo, send, another session's draft)
+  // rebuilds it and puts the caret back where it belongs.
+  createEffect(
+    () => partsKey(props.draft.parts),
+    () => {
+      if (!box || composing) return;
+      const parts = props.draft.parts;
+      const shown = readEditor(box, parts, null).parts;
+      const chipIds = Array.from(box.querySelectorAll(`[${CHIP_ATTR}]`))
+        .map((el) => el.getAttribute(CHIP_ATTR))
+        .join(' ');
+      const partChipIds = parts
+        .filter((part) => part.kind !== 'text')
+        .map((part) => part.id)
+        .join(' ');
+      if (
+        partsKey(shown) === partsKey(parts) &&
+        chipIds === partChipIds &&
+        box.dataset.empty !== undefined
+      ) {
+        return;
+      }
+      const focused = box.ownerDocument.activeElement === box;
+      const before = new Set(chips.keys());
+      const previousFlat = lastFlat;
+      const length = linearLength(parts);
+      const grew = length - lastLength;
+      rebuild(parts);
+      lastLength = length;
+      lastFlat = flatKey(parts);
+      const added = parts.filter((part) => part.kind !== 'text' && !before.has(part.id));
+      // One chip came into the same draft (attach, paste), not a different draft opening.
+      const loneInsert =
+        added.length === 1 &&
+        previousFlat !== null &&
+        flatKey(parts, added[0]?.id) === previousFlat;
+      if (loneInsert) {
+        // One chip came in (attach, paste): the caret goes right after it.
+        const index = parts.findIndex((part) => part.id === added[0]?.id);
+        lastLinear = linearLength(parts.slice(0, index + 1));
+        box.focus();
+        placeCaretAtLinear(box, lastLinear);
+        props.onActivePosChange(positionAtLinear(parts, lastLinear));
+        return;
+      }
+      if (focused) {
+        lastLinear = Math.min(length, Math.max(0, lastLinear + Math.max(0, grew)));
+        placeCaretAtLinear(box, lastLinear);
+      }
+    },
+  );
+
+  // Combobox semantics only while the `/` menu is open; otherwise a plain multi-line textbox.
+  createEffect(
+    () => {
+      const menu = props.commandMenu;
+      return menu?.open
+        ? { listboxId: menu.listboxId, activeOptionId: menu.activeOptionId ?? null }
+        : null;
+    },
+    (menu) => {
+      if (!box) return;
+      const set = (name: string, value: string | null): void => {
+        if (value === null) box?.removeAttribute(name);
+        else box?.setAttribute(name, value);
+      };
+      set('role', menu ? 'combobox' : 'textbox');
+      set('aria-multiline', menu ? null : 'true');
+      set('aria-autocomplete', menu ? 'list' : null);
+      set('aria-expanded', menu ? 'true' : null);
+      set('aria-controls', menu ? menu.listboxId : null);
+      set('aria-activedescendant', menu ? menu.activeOptionId : null);
+    },
+  );
+
+  onCleanup(() => {
+    for (const chip of chips.values()) chip.dispose();
+    chips.clear();
+  });
+
+  return (
+    <div class="ura-scrollbar-frame">
+      {/* biome-ignore lint/a11y/useSemanticElements: a textarea cannot hold chips in line with the text */}
+      {/* biome-ignore lint/a11y/useFocusableInteractive: contenteditable is focusable; Solid 2.0 uses lowercase tabindex */}
+      <div
+        ref={(el) => {
+          box = el;
+        }}
+        id="chat-composer-input"
+        class="ura-chat-textarea ura-chat-inline-editor ura-autogrow ura-scrollbar-viewport"
+        contenteditable="true"
+        role="textbox"
+        aria-multiline="true"
+        tabindex="0"
+        aria-label={t('chat.composer.label')}
+        data-placeholder={t('chat.composer.placeholder')}
+        spellcheck={true}
+        onFocus={reportCaret}
+        onMouseUp={reportCaret}
+        onKeyUp={reportCaret}
+        onInput={sync}
+        onCompositionStart={() => {
+          composing = true;
+        }}
+        onCompositionEnd={() => {
+          composing = false;
+          sync();
+        }}
+        onBeforeInput={(ev) => {
+          const type = ev.inputType;
+          if (type === 'insertParagraph' || type === 'insertLineBreak') {
+            ev.preventDefault();
+            insertPlainText('\n');
+            return;
+          }
+          // No bold, italics or dropped markup: the draft is plain text and chips.
+          if (
+            type.startsWith('format') ||
+            type === 'insertFromDrop' ||
+            type.startsWith('history')
+          ) {
+            ev.preventDefault();
+          }
+        }}
+        onPaste={(ev) => {
+          const read = box ? readEditor(box, props.draft.parts, selectionInBox()) : null;
+          const pos = read?.caret ?? { partIndex: props.draft.parts.length, offset: 0 };
+          props.onPaste(ev, pos);
+          if (ev.defaultPrevented) return;
+          ev.preventDefault();
+          const text = ev.clipboardData?.getData('text/plain') ?? '';
+          if (text) insertPlainText(text.replace(/\r\n?/g, '\n'));
+        }}
+        onKeyDown={(ev) => {
+          props.onKeyDown(ev);
+          if (ev.defaultPrevented) return;
+          if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
+            // Enter that did not send (Shift+Enter, or nothing to send) is a line break.
+            ev.preventDefault();
+            insertPlainText('\n');
+          }
+        }}
+      />
+      <span
+        hidden
+        aria-hidden="true"
+        ref={(el) => {
+          iconBank = el;
+        }}
+      >
+        <span data-icon="session">
+          <MessageSquare class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        </span>
+        <span data-icon="file">
+          <FileText class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        </span>
+        <span data-icon="pr">
+          <GitPullRequest class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        </span>
+        <span data-icon="image">
+          <Image class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        </span>
+        <span data-icon="x">
+          <X class="stroke-icon w-3 h-3" aria-hidden="true" />
+        </span>
+      </span>
+      <FloatingScrollbar viewport={() => box} watch={() => partsKey(props.draft.parts)} />
+    </div>
+  );
+}

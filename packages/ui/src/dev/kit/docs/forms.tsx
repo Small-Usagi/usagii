@@ -990,7 +990,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
         'Show each file as a removable pill.',
       ],
       avoid: [
-        'Using it in the composer; the composer shows attachments as its own chips above the text.',
+        'Using it in the composer; the composer shows attachments as chips in line with the text.',
         'Uploading on pick before the form is sent.',
       ],
     },

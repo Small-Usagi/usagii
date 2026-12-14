@@ -28,12 +28,10 @@ import {
   canSendDraft,
   createOrderedDraft,
   type DraftPosition,
-  draftAttachments,
   hasPendingOrFailedImages,
   insertTextAt,
   type OrderedDraftState,
   redo,
-  removePart,
   undo,
 } from '../../lib/ordered-draft';
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
@@ -48,9 +46,8 @@ import {
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
-import { ComposerAttachmentChips } from './composer/ComposerAttachmentChips';
 import { ComposerContextRing } from './composer/ComposerContextRing';
-import { ComposerDraftParts } from './composer/ComposerDraftParts';
+import { ComposerInlineEditor } from './composer/ComposerInlineEditor';
 import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/ComposerPlanDock';
 import { ComposerSendButton } from './composer/ComposerSendButton';
 import type { IconPillMenuGroup } from './composer/IconPillMenu';
@@ -163,14 +160,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     ctrlHeld() ? alternateMidStreamMode() : defaultMidStreamMode();
 
   const draft = () => props.session.currentDraft();
-  /** Text and image parts; attachments (forge refs) render as chips, not as editor segments. */
-  const editableParts = () => draft().parts.filter((part) => part.kind !== 'forge_ref');
-  const isMultiPartDraft = (): boolean => {
-    const parts = editableParts();
-    return parts.length > 1 || (parts.length === 1 && parts[0]?.kind !== 'text');
-  };
+  /** The draft's text when it is text alone (the `/` menu only opens for a bare `/token`). */
   const singleTextPart = () => {
-    const parts = editableParts();
+    const parts = draft().parts;
     return parts.length === 1 && parts[0]?.kind === 'text' ? parts[0] : null;
   };
   const activeOpenTurn = () =>
@@ -317,7 +309,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     },
   );
   /** Raw text of a single-text draft (the menu only opens for a bare `/token`). */
-  const rawDraftText = (): string => (isMultiPartDraft() ? '' : (singleTextPart()?.text ?? ''));
+  const rawDraftText = (): string => singleTextPart()?.text ?? '';
   const slashMatches = createMemo(() => slashRegistry().match(rawDraftText()) ?? []);
   const [slashIndex, setSlashIndex] = createSignal(0);
   /** Text the menu was dismissed for (Escape); it reopens once the text changes. */
@@ -893,7 +885,11 @@ export function Composer(props: ComposerProps): JSX.Element {
       return;
     }
     props.session.updateCurrentDraft((prev) =>
-      attachForgeRef(prev, { refId: `file:${file.name}`, label: file.name, kindTag: 'file' }),
+      attachForgeRef(
+        prev,
+        { refId: `file:${file.name}`, label: file.name, kindTag: 'file' },
+        activePos(),
+      ),
     );
   };
 
@@ -903,7 +899,11 @@ export function Composer(props: ComposerProps): JSX.Element {
       if (!picked) return;
       const base = picked.split(/[\\/]/).pop() || picked;
       props.session.updateCurrentDraft((prev) =>
-        attachForgeRef(prev, { refId: `file:${picked}`, label: base, kindTag: 'file' }),
+        attachForgeRef(
+          prev,
+          { refId: `file:${picked}`, label: base, kindTag: 'file' },
+          activePos(),
+        ),
       );
       return;
     }
@@ -1026,17 +1026,9 @@ export function Composer(props: ComposerProps): JSX.Element {
           references={props.quotedReferences ?? []}
           onRemove={(id) => props.onRemoveQuotedReference?.(id)}
         />
-        {/* Attached sessions, files and PRs: inline chips; attaching never splits the text. */}
-        <ComposerAttachmentChips
-          attachments={draftAttachments(draft())}
-          onRemove={(partId) =>
-            props.session.updateCurrentDraft((prev) => removePart(prev, partId))
-          }
-        />
-        <ComposerDraftParts
+        {/* One message box: text and attachment chips share one flow, chips at the caret. */}
+        <ComposerInlineEditor
           draft={draft()}
-          isMultiPart={isMultiPartDraft()}
-          singleText={singleTextPart()}
           onUpdateDraft={(updater) => props.session.updateCurrentDraft(updater)}
           onActivePosChange={setActivePos}
           onPaste={handlePaste}
@@ -1104,21 +1096,25 @@ export function Composer(props: ComposerProps): JSX.Element {
               onAttachFileClick={handleAttachFileClick}
               onAttachSession={(item) => {
                 props.session.updateCurrentDraft((prev) =>
-                  attachForgeRef(prev, {
-                    refId: `session:${item.threadId}`,
-                    label: item.title,
-                    kindTag: 'session',
-                  }),
+                  attachForgeRef(
+                    prev,
+                    { refId: `session:${item.threadId}`, label: item.title, kindTag: 'session' },
+                    activePos(),
+                  ),
                 );
               }}
               onAttachPr={() => {
                 const branch = activeRepoBranch();
                 props.session.updateCurrentDraft((prev) =>
-                  attachForgeRef(prev, {
-                    refId: `pr:${branch}`,
-                    label: `${t('chat.composer.attachPr')} (${branch})`,
-                    kindTag: 'pr',
-                  }),
+                  attachForgeRef(
+                    prev,
+                    {
+                      refId: `pr:${branch}`,
+                      label: `${t('chat.composer.attachPr')} (${branch})`,
+                      kindTag: 'pr',
+                    },
+                    activePos(),
+                  ),
                 );
               }}
             />

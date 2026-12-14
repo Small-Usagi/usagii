@@ -105,7 +105,7 @@ const SOLID_TONE_CLASSES: Readonly<Record<BadgeTone, string>> = {
  * - Interactive badges keep a persistent `translate3d(0, 0, 0)` compositor layer (`will-change: transform`)
  *   and rebound on `--ura-spring-snappy` (disabled under reduced motion).
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
- * @consumers `ComposerDraftParts`, `SubagentCard`, `GenUiStatusCards`, `GenUiTable`, `GenUiSteps`, `GenUiSecretInput`, `ComponentKitShowcase`, `ComponentDocPage`, `packages/ui/src/dev/kit/docs/display.tsx`
+ * @consumers `ComposerInlineEditor`, `SubagentCard`, `GenUiStatusCards`, `GenUiTable`, `GenUiSteps`, `GenUiSecretInput`, `ComponentKitShowcase`, `ComponentDocPage`, `packages/ui/src/dev/kit/docs/display.tsx`
  */
 export function Badge(props: BadgeProps): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);

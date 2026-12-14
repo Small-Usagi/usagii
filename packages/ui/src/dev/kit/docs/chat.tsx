@@ -1,8 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For } from 'solid-js';
 import { Composer } from '../../../components/chat/Composer';
-import { ComposerAttachmentChips } from '../../../components/chat/composer/ComposerAttachmentChips';
 import { ComposerContextRing } from '../../../components/chat/composer/ComposerContextRing';
+import { ComposerInlineEditor } from '../../../components/chat/composer/ComposerInlineEditor';
 import { ComposerPlanDock } from '../../../components/chat/composer/ComposerPlanDock';
 import { ComposerSendButton } from '../../../components/chat/composer/ComposerSendButton';
 import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
@@ -15,8 +15,8 @@ import { createEngineIpc } from '../../../lib/engine-ipc';
 import {
   attachForgeRef,
   createOrderedDraft,
-  draftAttachments,
-  removePart,
+  type DraftPosition,
+  insertTextAt,
 } from '../../../lib/ordered-draft';
 import { Button, RangeSlider, SegmentedControl } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
@@ -363,7 +363,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'One composer per chat surface, docked under the timeline.',
         'Pass quotedReferences to show GenUI block quotes as inline chips in the draft.',
-        'Attach sessions, files and pull requests with attachForgeRef; they show as chips above the text, not inside it.',
+        'Attach sessions, files and pull requests with attachForgeRef at the caret; they show as chips in line with the text.',
         'Let the session own the draft, model, effort and send queue.',
       ],
       avoid: [
@@ -689,64 +689,92 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     keywords: ['context', 'tokens', 'window'],
   },
   {
-    id: 'composer-attachment-chips',
-    name: 'ComposerAttachmentChips',
+    id: 'composer-inline-editor',
+    name: 'ComposerInlineEditor',
     section: 'chat',
     status: 'canonical',
     summary:
-      'Sessions, files and pull requests attached to a draft, shown as a row of chips at the top of the composer. Each chip has a kind icon, its label and an X to remove it. The text you type stays one field beside them.',
+      'The message box inside the composer. Text and chips share one flow: an attached session, file or pull request, or a pasted image, sits as a chip where the caret was, and the text wraps around it. Backspace next to a chip, or its X, removes it.',
     importStatement:
-      "import { ComposerAttachmentChips } from '../components/chat/composer/ComposerAttachmentChips';",
-    sourcePath: 'packages/ui/src/components/chat/composer/ComposerAttachmentChips.tsx',
+      "import { ComposerInlineEditor } from '../components/chat/composer/ComposerInlineEditor';",
+    sourcePath: 'packages/ui/src/components/chat/composer/ComposerInlineEditor.tsx',
     guidelines: {
       doUse: [
-        'Attach sessions, files and pull requests with attachForgeRef, so each one shows as a chip in the row above the text.',
-        'Let people remove a chip with its X; the draft drops the attachment with it.',
+        'Attach with attachForgeRef and the caret from onActivePosChange, so the chip lands where the person is typing.',
+        'Let Backspace, Delete and the chip X remove an attachment; undo brings it back.',
+        'Keep the draft as ordered parts, so a session chip still sends as a session reference.',
       ],
       avoid: [
-        'Inserting an attachment in the middle of the text; chips sit beside the text, never inside it.',
+        'Showing attachments in a separate row above or below the text.',
+        'Putting markup in the box: paste takes plain text, and formatting shortcuts do nothing.',
         "Reading an attached session's queue: the session is read as a peek when the draft is sent, so its queued turns never start.",
       ],
     },
     props: [
       {
-        name: 'attachments',
-        type: 'readonly ForgeRefPart[]',
-        description: "The draft's attachments, from draftAttachments(draft).",
+        name: 'draft',
+        type: 'OrderedDraftState',
+        description: 'The draft to show: text parts and chips, in order.',
       },
       {
-        name: 'onRemove',
-        type: '(partId: string) => void',
-        description: 'Removes one attachment; the composer passes removePart.',
+        name: 'onUpdateDraft',
+        type: '(updater: (prev) => OrderedDraftState) => void',
+        description: 'Applies an edit (typing, a removed chip) to the draft.',
+      },
+      {
+        name: 'onActivePosChange',
+        type: '(pos: DraftPosition) => void',
+        description: 'Reports the caret; attachments and pasted images go there.',
+      },
+      {
+        name: 'onPaste',
+        type: '(ev: ClipboardEvent, pos: DraftPosition) => void',
+        description: 'Takes pasted images; anything it leaves goes in as plain text.',
+      },
+      {
+        name: 'onKeyDown',
+        type: '(ev: KeyboardEvent) => void',
+        description: 'The composer keys: Enter sends, Shift+Enter breaks the line.',
       },
     ],
     playground: () => {
-      const seeded = [
-        { refId: 'session:demo', label: 'Fix the login redirect', kindTag: 'session' as const },
-        { refId: 'file:src/auth.ts', label: 'src/auth.ts', kindTag: 'file' as const },
-        { refId: 'pr:75', label: 'Composer redesign', kindTag: 'pr' as const },
-      ];
-      const [draft, setDraft] = createSignal(
-        seeded.reduce((state, ref) => attachForgeRef(state, ref), createOrderedDraft('')),
-      );
+      const session = {
+        refId: 'session:demo',
+        label: 'Fix the login redirect',
+        kindTag: 'session' as const,
+      };
+      const file = { refId: 'file:src/auth.ts', label: 'src/auth.ts', kindTag: 'file' as const };
+      const pr = { refId: 'pr:75', label: 'Composer redesign', kindTag: 'pr' as const };
+      const seeded = () => {
+        let state = insertTextAt(createOrderedDraft(''), 'Compare ');
+        state = attachForgeRef(state, session);
+        state = insertTextAt(state, ' with the redirect in ');
+        state = attachForgeRef(state, file);
+        return insertTextAt(state, ' and tell me what changed.');
+      };
+      const [draft, setDraft] = createSignal(seeded());
+      const [caret, setCaret] = createSignal<DraftPosition | undefined>(undefined);
       return (
         <div class="flex flex-col gap-3">
-          <ComposerAttachmentChips
-            attachments={draftAttachments(draft())}
-            onRemove={(partId) => setDraft((prev) => removePart(prev, partId))}
-          />
+          <div class="ura-chat-composer-shell">
+            <ComposerInlineEditor
+              draft={draft()}
+              onUpdateDraft={(updater) => setDraft(updater)}
+              onActivePosChange={setCaret}
+              onPaste={() => undefined}
+              onKeyDown={() => undefined}
+            />
+          </div>
           <Button
             size="xs"
             variant="secondary"
-            onClick={() =>
-              setDraft(seeded.reduce((state, ref) => attachForgeRef(state, ref), draft()))
-            }
+            onClick={() => setDraft((prev) => attachForgeRef(prev, pr, caret()))}
           >
-            Attach them again
+            Attach a pull request at the caret
           </Button>
         </div>
       );
     },
-    keywords: ['attach', 'attachment', 'session', 'chip', 'composer'],
+    keywords: ['attach', 'attachment', 'session', 'chip', 'composer', 'inline', 'editor'],
   },
 ];
