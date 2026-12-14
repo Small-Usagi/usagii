@@ -618,6 +618,8 @@ export const JA_CATALOG = {
   'chat.inspector.commitChanges': '変更をコミット',
   'chat.inspector.viewHistory': '履歴を表示',
   'chat.inspector.gitActions': 'Git の操作',
+  'chat.inspector.gitActionFailed': '{branch} で{action}を完了できませんでした',
+  'chat.inspector.openGit': 'Git を開く',
   'chat.inspector.openGitPane': 'Git ペインを開く',
   'chat.inspector.openChanges': 'ステージ済み・未ステージの変更を開く',
   'chat.inspector.uncommittedOne': '未コミットのファイル 1 件',

@@ -275,6 +275,11 @@ function createKitInspectorWorkspace(state: () => KitGitState): WorkspaceSession
     selectWorktree: async (path: string) => {
       toast.info(`Switched to ${path === KIT_ROOT ? 'dev' : 'feat/composer-redesign'}`);
     },
+    // The Git actions menu calls this; the kit only shows that it was picked and never reaches the engine.
+    syncGit: async (action: string): Promise<boolean> => {
+      toast.info(`${action.replace('_', ' ')} picked (kit only)`);
+      return true;
+    },
   };
   return session as unknown as WorkspaceSession;
 }

@@ -595,6 +595,8 @@ export const ZH_HANS_CATALOG = {
   'chat.inspector.commitChanges': '提交变更',
   'chat.inspector.viewHistory': '查看历史',
   'chat.inspector.gitActions': 'Git 操作',
+  'chat.inspector.gitActionFailed': '{action}未能在 {branch} 上完成',
+  'chat.inspector.openGit': '打开 Git',
   'chat.inspector.openGitPane': '打开 Git 面板',
   'chat.inspector.openChanges': '打开已暂存和未暂存的更改',
   'chat.inspector.uncommittedOne': '1 个未提交的文件',

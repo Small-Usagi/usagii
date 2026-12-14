@@ -138,19 +138,43 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
   const hasChanges = (): boolean =>
     (props.workspaceSession?.gitStatus()?.entries ?? []).length > 0 || diffFiles().length > 0;
 
+  const SYNC_LABEL_KEYS = {
+    push: 'git.sync.push',
+    pull: 'git.sync.pull',
+    fetch: 'git.sync.fetch',
+    stash_push: 'git.menu.stashPush',
+    stash_pop: 'git.menu.stashPop',
+  } as const;
+
+  /**
+   * Runs a Git menu action against the worktree and branch the card shows: the session refuses it
+   * if the checkout moved underneath, so Push never publishes a branch the user didn't see. A failure
+   * gets an error toast that opens the Git pane, where the full error and any conflict are shown.
+   */
   const runSync = (action: GitMenuSync): void => {
     setGitMenuOpen(false);
     const workspaceSession = props.workspaceSession;
     if (!workspaceSession) return;
     const branch = activeBranch();
-    void workspaceSession.syncGit(action).then((ok) => {
-      if (!ok) return;
-      if (action === 'push') toast.info(t('git.toast.pushed', { branch }));
-      else if (action === 'pull') toast.info(t('git.toast.pulled', { branch }));
-      else if (action === 'fetch') toast.info(t('git.toast.fetched', { branch }));
-      else if (action === 'stash_push') toast.info(t('git.toast.stashed'));
-      else toast.info(t('git.toast.stashPopped'));
-    });
+    const expectedRepoPath = activeWorktreePath() ?? undefined;
+    const expectedBranch = workspaceSession.gitStatus()?.branch || undefined;
+    void workspaceSession
+      .syncGit(action, undefined, expectedRepoPath, expectedBranch)
+      .then((ok) => {
+        if (!ok) {
+          toast.error(
+            t('chat.inspector.gitActionFailed', { action: t(SYNC_LABEL_KEYS[action]), branch }),
+            props.onOpenGit ? t('chat.inspector.openGit') : undefined,
+            props.onOpenGit,
+          );
+          return;
+        }
+        if (action === 'push') toast.info(t('git.toast.pushed', { branch }));
+        else if (action === 'pull') toast.info(t('git.toast.pulled', { branch }));
+        else if (action === 'fetch') toast.info(t('git.toast.fetched', { branch }));
+        else if (action === 'stash_push') toast.info(t('git.toast.stashed'));
+        else toast.info(t('git.toast.stashPopped'));
+      });
   };
 
   const openFromMenu = (open: (() => void) | undefined): void => {

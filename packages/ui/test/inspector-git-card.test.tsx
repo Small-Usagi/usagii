@@ -42,7 +42,7 @@ function renderCard(opts: {
   readonly entries?: readonly GitStatusEntry[];
   readonly commits: readonly GitCommitEntry[];
   readonly onOpenGit?: () => void;
-  readonly syncGit?: (action: string) => Promise<boolean>;
+  readonly syncGit?: (action: string, ...rest: unknown[]) => Promise<boolean>;
 }) {
   const workspace = {
     activeProjectId: () => PROJECT.projectId,
@@ -127,6 +127,21 @@ describe('Inspector git card', () => {
     fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
     fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Push/ })));
     expect(synced).toEqual(['push']);
+  });
+
+  test('Git menu actions are tied to the worktree and branch the card shows', async () => {
+    const calls: unknown[][] = [];
+    const { view } = renderCard({
+      branch: 'feat/x',
+      commits: [commit('f1', 'feature work'), commit('b1', 'base', ['dev'])],
+      syncGit: async (...args: unknown[]) => {
+        calls.push(args);
+        return false;
+      },
+    });
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Pull/ })));
+    expect(calls).toEqual([['pull', undefined, PROJECT.rootPath, 'feat/x']]);
   });
 
   test('a commit row has its age top right, then its branch tag bottom left and short id bottom right', () => {
