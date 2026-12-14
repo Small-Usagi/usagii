@@ -516,7 +516,16 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
 
     deleteThread({ principalId, threadId, commandId }) {
       const existing = storedReceipt(principalId, commandId);
-      if (existing) return existing;
+      if (existing) {
+        // A retry of this same delete gets its receipt; the id reused for anything else does not.
+        const recorded = db
+          .query<{ kind: string; thread_id: string }, [string]>(
+            'SELECT kind, thread_id FROM event_log WHERE seq = CAST(?1 AS INTEGER)',
+          )
+          .get(existing.firstSeq);
+        if (recorded?.kind === 'thread.deleted' && recorded.thread_id === threadId) return existing;
+        throw new DbError('journal_conflict', 'command id already used for another operation');
+      }
       assertOwnedThread(principalId, threadId);
 
       const ts = now();

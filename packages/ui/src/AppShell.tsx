@@ -288,13 +288,25 @@ export function AppShell(props: AppShellProps): JSX.Element {
     ...(ahpClient ? { ahp: ahpClient } : {}),
     renderMode: () => (appearanceSession.state().settings.visualResponses ? 'auto' : 'text-only'),
     // A project's new-session draft runs its first turn in that project's folder.
+    // Throwing stops the send: the first turn never runs outside the draft's project.
     onNewSessionThreadCreated: async (threadId, projectId) => {
       if (!projectId) return;
       const project = workspaceSession.projects().find((p) => p.projectId === projectId);
-      if (!project) return;
+      if (!project) throw new Error('project_removed');
       await chatIpc.setThreadWorktree(threadId, project.rootPath);
-      if (workspaceSession.activeProjectId() !== projectId) {
-        await workspaceSession.selectProject(projectId, project.rootPath);
+      // Git, explorer and terminal follow the new session's checkout, unless another session
+      // took over the selection meanwhile.
+      const owner = chatSession.activeThreadId();
+      const stillOwns = owner === null || owner === threadId;
+      const sameCheckout =
+        workspaceSession.activeProjectId() === projectId &&
+        workspaceSession.activeWorktreePath() === project.rootPath;
+      if (stillOwns && !sameCheckout) {
+        try {
+          await workspaceSession.selectProject(projectId, project.rootPath);
+        } catch {
+          // The thread is bound; only the side panels failed to follow.
+        }
       }
     },
   });
@@ -767,6 +779,24 @@ export function AppShell(props: AppShellProps): JSX.Element {
     setPendingRewind(null);
     req?.resolve(confirmed);
   };
+  const PROJECT_REMOVED_KEY = 'usagii.projectRemoved';
+  const removedFlagStore = (): Storage | undefined =>
+    typeof window === 'undefined' ? undefined : window.localStorage;
+  const projectRemovedFlag = (): boolean => {
+    try {
+      const store = removedFlagStore();
+      return !store || store.getItem(PROJECT_REMOVED_KEY) === '1';
+    } catch {
+      return true;
+    }
+  };
+  const markProjectRemoved = (): void => {
+    try {
+      removedFlagStore()?.setItem(PROJECT_REMOVED_KEY, '1');
+    } catch {
+      // No storage: projectRemovedFlag() already reads as removed.
+    }
+  };
   /**
    * Resolves the checkout root and distro that rewinding `threadId` will target, or `null` when
    * the UI cannot prove which checkout the engine has bound to `threadId`. Never reads sidebar
@@ -785,6 +815,10 @@ export function AppShell(props: AppShellProps): JSX.Element {
     // git status cannot prove the checkout is the only one, so it also keeps the modal.
     const projects = workspaceSession.projects();
     if (projects.length !== 1) return null;
+    // Once a project has been removed, an older session can still be bound to its checkout while
+    // one other project remains, so one project no longer proves the target. This flag only ever
+    // adds the confirmation, so a stale value is safe.
+    if (projectRemovedFlag()) return null;
     const status = workspaceSession.gitStatus();
     if (!status || status.worktrees.length > 1) return null;
     const activeRoot = workspaceSession.activeWorktreePath();
@@ -1055,12 +1089,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
-  const handleDeleteThread = async (threadId: string): Promise<void> => {
-    if (!(await chatSession.deleteThread?.(threadId))) {
+  const handleDeleteThread = async (threadId: string, projectId: string | null): Promise<void> => {
+    if (!(await chatSession.deleteThread?.(threadId, projectId))) {
       spawnToast('error', i18n.t('chat.threads.deleteFailed'));
     }
   };
   const handleRemoveProject = async (projectId: string): Promise<void> => {
+    markProjectRemoved();
     if (!(await workspaceSession.removeProject?.(projectId))) {
       spawnToast('error', i18n.t('chat.threads.removeProjectFailed'));
     }
@@ -1080,7 +1115,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           parallelSession={parallelSession}
           onCreateProjectThread={handleCreateProjectThread}
           creatingProjectThread={creatingProjectThread()}
-          onDeleteThread={(threadId) => void handleDeleteThread(threadId)}
+          onDeleteThread={(threadId, projectId) => void handleDeleteThread(threadId, projectId)}
           onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
           pickDirectory={props.pickDirectory}
           onOpenGit={() => layout.openSplit('git')}
@@ -1102,7 +1137,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         <ThreadSidebar
           mode="archive"
           session={chatSession}
-          onDeleteThread={(threadId) => void handleDeleteThread(threadId)}
+          onDeleteThread={(threadId, projectId) => void handleDeleteThread(threadId, projectId)}
           workspaceSession={workspaceSession}
           parallelSession={parallelSession}
           pickDirectory={props.pickDirectory}

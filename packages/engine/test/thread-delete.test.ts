@@ -56,6 +56,21 @@ describe('thread.delete (soft delete)', () => {
     expect(again).toEqual(first);
     db.close();
   });
+
+  test('a command id that deleted one session cannot be reused to report another as deleted', async () => {
+    const { db, turns, ops } = setup();
+    const a = await turns.createThread({ principalId: OWNER, title: 'A', commandId: 'c-1' });
+    const b = await turns.createThread({ principalId: OWNER, title: 'B', commandId: 'c-2' });
+    ops.deleteThread({ principalId: OWNER, threadId: a.threadId, commandId: 'c-3' });
+    expect(() =>
+      ops.deleteThread({ principalId: OWNER, threadId: b.threadId, commandId: 'c-3' }),
+    ).toThrow(/another operation/);
+    const ids = ops
+      .listThreads({ principalId: OWNER, cursor: null, limit: 50 })
+      .items.map((item) => item.threadId);
+    expect(ids).toContain(b.threadId);
+    db.close();
+  });
 });
 
 describe('project.remove', () => {

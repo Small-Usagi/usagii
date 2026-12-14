@@ -1367,6 +1367,10 @@ export class DurableChatService implements ContextChatDelegate {
   private rewindEpoch = 0;
   /** Threads currently executing `thread.worktree.set` (serialized with `beginRewind`). */
   private readonly rebindingThreads = new Set<string>();
+  /** User `/spawn:` dispatches starting or running per thread; a delete waits for none. */
+  private readonly standaloneDispatches = new Map<string, number>();
+  /** Threads a delete is in flight on: nothing new may start there. */
+  private readonly deletingThreads = new Set<string>();
   /** Command IDs of queued follow-up sends currently inside `handleCommand` (replayable on busy). */
   private readonly queuedSendCommandIds = new Set<string>();
   /** Queued send command IDs that returned a no-launch replay and need immediate queue continuation. */
@@ -3021,6 +3025,7 @@ export class DurableChatService implements ContextChatDelegate {
     if (
       // `abortAll()` in progress: no new turn may start until it settles.
       this.abortingAllCount > 0 ||
+      this.deletingThreads.has(threadId) ||
       this.isThreadOccupied(threadId) ||
       this.isRewindBlocking(threadId, key, unresolvedWslDistro)
     ) {
@@ -3036,7 +3041,11 @@ export class DurableChatService implements ContextChatDelegate {
 
   /** Starts a rewind on `threadId` (refused while a turn is active/launching, a rewind runs, or a rebind is in flight). */
   private beginRewind(threadId: string): void {
-    if (this.isThreadOccupied(threadId) || this.rebindingThreads.has(threadId)) {
+    if (
+      this.isThreadOccupied(threadId) ||
+      this.rebindingThreads.has(threadId) ||
+      this.deletingThreads.has(threadId)
+    ) {
       throw new DurableChatError('thread_busy');
     }
     this.rewindingThreads.add(threadId);
@@ -5072,12 +5081,28 @@ export class DurableChatService implements ContextChatDelegate {
 
       case 'thread.delete': {
         const threadId = msg.payload.threadId;
-        // A running session is stopped by the person first; deleting it mid-turn is refused.
-        if (this.isTurnActive(threadId)) throw new DurableChatError('thread_busy');
-        const res = await this.worker.threadOp<{ firstSeq: string; lastSeq: string }>(
-          'deleteThread',
-          { principalId: this.principalId, threadId, commandId: msg.id },
-        );
+        // A session that still owns work (a turn active or launching, a rewind or rebind, a
+        // `/spawn:` worker) is stopped by the person first; deleting it then is refused. While the
+        // delete runs, nothing new may start on the thread.
+        if (
+          this.isThreadOccupied(threadId) ||
+          this.rebindingThreads.has(threadId) ||
+          (this.standaloneDispatches.get(threadId) ?? 0) > 0 ||
+          this.deletingThreads.has(threadId)
+        ) {
+          throw new DurableChatError('thread_busy');
+        }
+        this.deletingThreads.add(threadId);
+        let res: { firstSeq: string; lastSeq: string };
+        try {
+          res = await this.worker.threadOp<{ firstSeq: string; lastSeq: string }>('deleteThread', {
+            principalId: this.principalId,
+            threadId,
+            commandId: msg.id,
+          });
+        } finally {
+          this.deletingThreads.delete(threadId);
+        }
         // Subagent runs and file claims have no foreign key to the thread, so the delete
         // path clears them itself. Best effort: the thread is already hidden either way.
         const subagentWorker = this.worker as {
@@ -6412,6 +6437,45 @@ export class DurableChatService implements ContextChatDelegate {
   }> {
     const refused = (errorCode: string, summary: string) =>
       ({ ok: false, status: 'refused', errorCode, summary }) as const;
+    if (this.deletingThreads.has(input.threadId)) {
+      return refused('thread_busy', 'This session is being deleted.');
+    }
+    // Counted from here, so a delete can't slip in while the dispatch is still starting.
+    this.standaloneDispatches.set(
+      input.threadId,
+      (this.standaloneDispatches.get(input.threadId) ?? 0) + 1,
+    );
+    let handedOff = false;
+    try {
+      const result = await this.startSubagentDispatch(input, refused, () => {
+        handedOff = true;
+      });
+      return result;
+    } finally {
+      if (!handedOff) this.releaseStandaloneDispatch(input.threadId);
+    }
+  }
+
+  private releaseStandaloneDispatch(threadId: string): void {
+    const left = (this.standaloneDispatches.get(threadId) ?? 1) - 1;
+    if (left > 0) this.standaloneDispatches.set(threadId, left);
+    else this.standaloneDispatches.delete(threadId);
+  }
+
+  private async startSubagentDispatch(
+    input: { readonly threadId: string; readonly profileId: string; readonly task: string },
+    refused: (
+      errorCode: string,
+      summary: string,
+    ) => { ok: false; status: 'refused'; errorCode: string; summary: string },
+    handOff: () => void,
+  ): Promise<{
+    readonly ok: boolean;
+    readonly status: 'started' | 'refused';
+    readonly runId?: string;
+    readonly errorCode?: string;
+    readonly summary?: string;
+  }> {
     const gate = await this.resolveSubagentGate('request');
     if (!gate.enabled) return refused('subagents_disabled', 'Subagents are disabled in Settings.');
     const profile = await this.resolveSubagentProfile(input.profileId);
@@ -6465,6 +6529,8 @@ export class DurableChatService implements ContextChatDelegate {
       approvals,
       isActive: () => true,
     };
+    // The run now owns the count until it settles.
+    handOff();
     void this.runSubagentForParent(parent, {
       profileId: profile.id,
       task: input.task,
@@ -6490,7 +6556,10 @@ export class DurableChatService implements ContextChatDelegate {
           `[durable-chat] subagent dispatch failed (runId=${runId}): ${error instanceof Error ? error.name : 'error'}`,
         );
       })
-      .finally(() => this.releaseDispatchApprovals(input.threadId, approvals));
+      .finally(() => {
+        this.releaseDispatchApprovals(input.threadId, approvals);
+        this.releaseStandaloneDispatch(input.threadId);
+      });
     return { ok: true, status: 'started', runId };
   }
 

@@ -271,3 +271,70 @@ test('a git log reply for a superseded project selection is dropped', async () =
   expect(workspace.activeWorktreePath()).toBe(other.rootPath);
   expect(workspace.commits().map((c) => c.subject)).toEqual([`log for ${other.rootPath}`]);
 });
+
+const secondProject: ProjectRecord = {
+  ...plainProject,
+  projectId: 'second',
+  name: 'Second folder',
+  rootPath: 'C:\\projects\\second',
+};
+
+test('removing the active project lets go of its checkout, even when the next one cannot open', async () => {
+  let catalog: ProjectRecord[] = [plainProject, secondProject];
+  const workspace = createWorkspaceSession({
+    ...createNoopWorkspaceIpc(),
+    async listProjects() {
+      return { projects: catalog, activeProjectId: 'plain' };
+    },
+    async listExplorer(rootPath, relPath = '') {
+      if (rootPath === secondProject.rootPath) throw new AppearanceIpcError('not_found');
+      return {
+        rootPath,
+        relPath,
+        entries: [{ name: 'a.ts', relPath: 'a.ts', isDir: false, sizeBytes: 1 }],
+      };
+    },
+    async removeProject(projectId) {
+      catalog = catalog.filter((p) => p.projectId !== projectId);
+      return { projects: catalog, activeProjectId: catalog[0]?.projectId ?? null };
+    },
+  });
+  await workspace.load();
+  expect(workspace.activeWorktreePath()).toBe(plainProject.rootPath);
+  expect(await workspace.removeProject?.('plain')).toBe(true);
+  expect(workspace.activeProjectId()).toBeNull();
+  expect(workspace.activeWorktreePath()).toBeNull();
+  expect(workspace.explorerEntries()).toEqual([]);
+  workspace.dispose();
+});
+
+test('a project removed while its checkout loads never becomes active', async () => {
+  let catalog: ProjectRecord[] = [plainProject, secondProject];
+  let releaseListing: () => void = () => {};
+  const workspace = createWorkspaceSession({
+    ...createNoopWorkspaceIpc(),
+    async listProjects() {
+      return { projects: catalog, activeProjectId: 'plain' };
+    },
+    async listExplorer(rootPath, relPath = '') {
+      if (rootPath === secondProject.rootPath) {
+        await new Promise<void>((resolve) => {
+          releaseListing = resolve;
+        });
+      }
+      return { rootPath, relPath, entries: [] };
+    },
+    async removeProject(projectId) {
+      catalog = catalog.filter((p) => p.projectId !== projectId);
+      return { projects: catalog, activeProjectId: catalog[0]?.projectId ?? null };
+    },
+  });
+  await workspace.load();
+  const selecting = workspace.selectProject('second');
+  await Promise.resolve();
+  expect(await workspace.removeProject?.('second')).toBe(true);
+  releaseListing();
+  await selecting;
+  expect(workspace.activeProjectId()).toBe('plain');
+  workspace.dispose();
+});

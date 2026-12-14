@@ -118,3 +118,59 @@ describe('each project keeps its own new-session draft', () => {
     }
   });
 });
+
+describe('a project draft sends only once its session is bound to the project', () => {
+  test('a failed binding stops the send, drops the empty thread and keeps the draft', async () => {
+    const noop = createNoopChatIpc();
+    const deleted: string[] = [];
+    let sent = 0;
+    const session = createChatSession(
+      {
+        ...noop,
+        deleteThread: async (threadId) => {
+          deleted.push(threadId);
+          return { threadId, turnId: null, firstSeq: '1', lastSeq: '1' };
+        },
+        sendTurn: async (input) => {
+          sent += 1;
+          return noop.sendTurn(input);
+        },
+      },
+      {
+        onNewSessionThreadCreated: async () => {
+          throw new Error('project_removed');
+        },
+      },
+    );
+    try {
+      session.startNewSession('project-a');
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'keep me'));
+      expect(await session.sendCurrentDraft()).toBe('rejected');
+      expect(sent).toBe(0);
+      expect(deleted.length).toBe(1);
+      expect(textOf(session.currentDraft())).toBe('keep me');
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test("deleting the open session opens its own project's draft", async () => {
+    const noop = createNoopChatIpc();
+    const session = createChatSession({
+      ...noop,
+      deleteThread: async (threadId) => ({ threadId, turnId: null, firstSeq: '1', lastSeq: '1' }),
+    });
+    try {
+      session.startNewSession('project-a');
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'draft for A'));
+      const threadId = await session.createAndOpenThread('In B');
+      expect(threadId).not.toBeNull();
+      if (!threadId) return;
+      expect(await session.deleteThread?.(threadId, 'project-b')).toBe(true);
+      expect(session.newSessionProjectId?.()).toBe('project-b');
+      expect(textOf(session.currentDraft())).toBe('');
+    } finally {
+      session.dispose();
+    }
+  });
+});

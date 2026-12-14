@@ -109,7 +109,8 @@ export interface ThreadSidebarProps {
   /** Shows a collapse button at the pane's top right that hides the sidebar. */
   readonly onCollapse?: () => void;
   /** Shows "Delete session" (destructive, last) in each session's menu when given. */
-  readonly onDeleteThread?: (threadId: string) => void;
+  /** `projectId` is the session's own project (null: none), for the draft shown in its place. */
+  readonly onDeleteThread?: (threadId: string, projectId: string | null) => void;
   /** Shows "Remove project" (destructive, last) in each project's menu when given. */
   readonly onRemoveProject?: (projectId: string) => void;
   /**
@@ -364,8 +365,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     const pending = pendingRemoval();
     setPendingRemoval(null);
     if (!pending) return;
-    if (pending.kind === 'thread') props.onDeleteThread?.(pending.id);
-    else props.onRemoveProject?.(pending.id);
+    if (pending.kind === 'thread') {
+      const home = threadProjects()[pending.id] ?? null;
+      props.onDeleteThread?.(pending.id, home && projectIds().has(home) ? home : null);
+    } else props.onRemoveProject?.(pending.id);
   };
   let listEl: HTMLDivElement | undefined;
   const topFlipRef = createFlipList();
@@ -574,12 +577,18 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   });
 
   const attachThread = (item: ThreadListItem): void => {
+    // In at the composer's caret, like any other attachment.
+    const caret = props.session.draftCaret?.();
     props.session.updateCurrentDraft((prev) =>
-      attachForgeRef(prev, {
-        refId: `session:${item.threadId}`,
-        label: displayTitle(item),
-        kindTag: 'session',
-      }),
+      attachForgeRef(
+        prev,
+        {
+          refId: `session:${item.threadId}`,
+          label: displayTitle(item),
+          kindTag: 'session',
+        },
+        caret,
+      ),
     );
   };
 
@@ -594,7 +603,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   createEffect(
     () => props.session.lastNewSessionThread?.() ?? null,
     (created) => {
-      if (created?.projectId) assignThreadProject(created.threadId, created.projectId);
+      if (!created?.projectId) return;
+      // Keep a folder the session was moved into since; a reopened pane replays this record.
+      const folderId = untrack(folderState).threadFolders[created.threadId] ?? null;
+      assignThreadProject(created.threadId, created.projectId, folderId);
     },
   );
 

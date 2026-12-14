@@ -882,11 +882,15 @@ export interface ChatSession {
    * Deletes a session for good (the engine hides it from every list). Resolves false when it could
    * not be deleted, for example while a turn runs (`thread_busy`). Optional for test doubles.
    */
-  readonly deleteThread?: (threadId: string) => Promise<boolean>;
+  /** Deletes a session. `homeProjectId` is its project, whose new-session draft opens if it was open. */
+  readonly deleteThread?: (threadId: string, homeProjectId?: string | null) => Promise<boolean>;
   readonly pinThread: (threadId: string, pinned: boolean) => Promise<void>;
   readonly search: (query: string) => Promise<void>;
   readonly jumpToSearchHit: (hit: SearchHitItem) => Promise<void>;
   readonly updateCurrentDraft: (updater: (prev: OrderedDraftState) => OrderedDraftState) => void;
+  /** The composer's caret in the current draft, so attachments from elsewhere go in there. */
+  readonly draftCaret?: Accessor<DraftPosition | undefined>;
+  readonly setDraftCaret?: (pos: DraftPosition | undefined) => void;
   /**
    * Updates the draft of a specific thread (`null` = the no-thread draft). Async flows resolve the
    * thread before awaiting and write back here, so a thread switch mid-flight never edits the
@@ -1189,6 +1193,19 @@ export function createChatSession(
 
   const updateCurrentDraft = (updater: (prev: OrderedDraftState) => OrderedDraftState): void => {
     updateDraftForKey(draftKey(), updater);
+  };
+
+  const caretByKey = new Map<string, DraftPosition>();
+  const [caretVersion, setCaretVersion] = createSyncedSignal(0);
+  const draftCaret = (): DraftPosition | undefined => {
+    caretVersion();
+    return caretByKey.get(draftKey());
+  };
+  const setDraftCaret = (pos: DraftPosition | undefined): void => {
+    const key = draftKey();
+    if (pos) caretByKey.set(key, pos);
+    else caretByKey.delete(key);
+    setCaretVersion((v) => v + 1);
   };
 
   const updateDraftForThread: NonNullable<ChatSession['updateDraftForThread']> = (
@@ -1741,7 +1758,10 @@ export function createChatSession(
     }
   };
 
-  const deleteThread = async (threadId: string): Promise<boolean> => {
+  const deleteThread = async (
+    threadId: string,
+    homeProjectId?: string | null,
+  ): Promise<boolean> => {
     if (!ipc.deleteThread) {
       setErrorCode('unavailable');
       return false;
@@ -1750,8 +1770,8 @@ export function createChatSession(
       setErrorCode(null);
       await ipc.deleteThread(threadId);
       drafts.delete(threadId);
-      // The open session went away: show its project's new-session draft instead.
-      if (activeThreadId() === threadId) startNewSession(newSessionProjectId());
+      // The open session went away: show its own project's new-session draft instead.
+      if (activeThreadId() === threadId) startNewSession(homeProjectId ?? null);
       await refreshThreads();
       return true;
     } catch (err) {
@@ -1930,11 +1950,19 @@ export function createChatSession(
         const draftProjectId = newSessionProjectId();
         const accepted = await ipc.createThread(prompt.slice(0, 64));
         targetThreadId = accepted.threadId;
-        // Bind the thread to the draft's project before its first turn runs.
+        // Bind the thread to the draft's project before its first turn runs. If that fails, the
+        // turn must not run somewhere else: drop the empty thread and keep the draft to retry.
         try {
           await options.onNewSessionThreadCreated?.(targetThreadId, draftProjectId);
-        } catch {
-          // The thread still exists; it just runs in the default folder.
+        } catch (err) {
+          captureError(err);
+          try {
+            await ipc.deleteThread?.(targetThreadId);
+          } catch {
+            // Left behind empty; it holds no turns.
+          }
+          void refreshThreads();
+          return 'rejected';
         }
         setLastNewSessionThread({ threadId: targetThreadId, projectId: draftProjectId });
       }
@@ -2643,6 +2671,8 @@ export function createChatSession(
     search,
     jumpToSearchHit,
     updateCurrentDraft,
+    draftCaret,
+    setDraftCaret,
     updateDraftForThread,
     attachImageAsync,
     sendCurrentDraft,

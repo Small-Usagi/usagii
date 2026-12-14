@@ -255,6 +255,8 @@ export function createWorkspaceSession(
       ipc.getGitLog({ repoPath: rootPath, limit: 50, distro }).catch(() => null),
     ]);
     if (!isCurrentWorktreeRequest(request)) return false;
+    // A project removed while its checkout loaded never becomes active.
+    if (!projects().some((p) => p.projectId === project.projectId)) return false;
     withoutSyncFlush(() => {
       ++summaryRequest;
       ++generation;
@@ -381,6 +383,35 @@ export function createWorkspaceSession(
     return ipc.createProjectWorktree(projectId);
   };
 
+  /** Clears the active checkout: no project, folder, files, preview or Git state. */
+  const detachWorktree = (): void => {
+    withoutSyncFlush(() => {
+      ++summaryRequest;
+      ++generation;
+      ++worktreeVisit;
+      failedListings.clear();
+      latestListing.clear();
+      clearListingError();
+      setActiveProjectId(null);
+      setActiveWorktreePath(null);
+      setExplorerRelPath('');
+      setExplorerEntries([]);
+      previewRequest += 1;
+      setPreviewFile(null);
+      setGitStatus(null);
+      setDiffFiles([]);
+      setDiffFileDetails(emptyDict<GitDiffFile>());
+      setLoadingDiffFiles(emptyDict<boolean>());
+      setFailedDiffFiles(emptyDict<boolean>());
+      setIndexVersion(null);
+      setStaleWarning(false);
+      setCommits([]);
+      setBlameFile(null);
+      setBlameLines([]);
+    });
+    syncFlush();
+  };
+
   const removeProject = async (projectId: string): Promise<boolean> => {
     if (!ipc.removeProject) {
       setErrorCode('unavailable');
@@ -390,11 +421,14 @@ export function createWorkspaceSession(
       setErrorCode(null);
       const res = await ipc.removeProject(projectId);
       if (disposed) return false;
+      // Any checkout still loading for the removed project must not land after this.
+      ++worktreeRequest;
       setProjects(res.projects);
       if (activeProjectId() === projectId) {
+        // Let go of the removed checkout first, so nothing shows it if the next one can't open.
+        detachWorktree();
         const next = res.projects[0];
         if (next) await selectProject(next.projectId);
-        else setActiveProjectId(null);
       }
       return true;
     } catch (err) {

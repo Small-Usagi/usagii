@@ -41,7 +41,13 @@ export interface ProjectStore {
 }
 
 /**
+ * @primitive createProjectStore
  * Serialized SQLite store for M4 imported workspace projects.
+ * @invariants
+ * - One row per root path: importing a folder again updates its row and keeps its project id.
+ * - `removeProject` only forgets the catalogue row. The folder on disk, the sessions that ran there
+ *   and their worktree bindings are left as they are.
+ * @consumers `sqlite-worker` (project ops for `WorkspaceService`), `project-importer`
  */
 export function createProjectStore(db: Database, now: () => number): ProjectStore {
   return {
