@@ -650,11 +650,19 @@ export function toMidStreamPrompt(state: OrderedDraftState): string {
  * while a real edit (typed text, an added or removed pill) does not.
  */
 export function midStreamDraftIdentity(state: OrderedDraftState): string {
-  return JSON.stringify(
-    state.parts.flatMap((p) =>
-      p.kind === 'text' ? [['t', p.text]] : p.kind === 'mention' ? [['m', p.id, p.ref]] : [],
-    ),
-  );
+  // Attachments are excluded and the text around them coalesced: an image inserted mid-text splits
+  // one text part in two without changing what was sent.
+  const entries: Array<[string, ...string[]]> = [];
+  for (const p of state.parts) {
+    if (p.kind === 'text') {
+      const last = entries.at(-1);
+      if (last?.[0] === 't') last[1] = `${last[1] ?? ''}${p.text}`;
+      else entries.push(['t', p.text]);
+    } else if (p.kind === 'mention') {
+      entries.push(['m', p.id, p.ref]);
+    }
+  }
+  return JSON.stringify(entries);
 }
 
 export function toWireParts(state: OrderedDraftState): WireMessagePartDescriptor[] {

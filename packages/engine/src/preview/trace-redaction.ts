@@ -366,12 +366,14 @@ interface PlaceholderRule {
 }
 
 /**
- * Same credential shapes as `REDACTION_RULES`, plus well-known token formats, expressed with the
+ * Same credential shapes as `CREDENTIAL_PATTERNS`, plus well-known token formats, expressed with the
  * secret value in its own capture group so it can be hashed. Multi-line private keys run last so
  * line numbers of earlier findings stay exact.
  */
 const PLACEHOLDER_RULES: readonly PlaceholderRule[] = [
-  { id: 'bearer-token', pattern: /(Bearer\s+)([A-Za-z0-9._~+/-]{8,}=*)/gi, group: 2 },
+  // Assignment, query and bearer values carry no minimum length: short credentials
+  // (`password=abcde`, `Bearer abcdefg`, `?auth=abcde`) are masked like the `[REDACTED]` rules do.
+  { id: 'bearer-token', pattern: /(Bearer\s+)([A-Za-z0-9._~+/-]+=*)/gi, group: 2 },
   { id: 'sk-api-key', pattern: /\b(sk-[A-Za-z0-9_-]{8,})\b/g, group: 1 },
   { id: 'github-token', pattern: /\b(gh[pousr]_[A-Za-z0-9]{30,})\b/g, group: 1 },
   { id: 'aws-access-key', pattern: /\b((?:AKIA|ASIA)[0-9A-Z]{16})\b/g, group: 1 },
@@ -380,12 +382,15 @@ const PLACEHOLDER_RULES: readonly PlaceholderRule[] = [
   {
     id: 'credential-assignment',
     pattern:
-      /((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token|session|cookie)["']?\s*[=:]\s*["']?)([^\s&;,"'{}]{6,})/gi,
+      /((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token|session|cookie)["']?\s*[=:]\s*["']?)([^\s&;,"'{}]+)/gi,
     group: 2,
   },
   {
     id: 'credential-query-param',
-    pattern: /([?&](?:token|key|secret|auth|session|cookie)=)([^&\s"',}\\]{6,})/gi,
+    // A complete `{{API_KEY_<hash>}}` placeholder is matched as one value (and then kept), so a
+    // second pass never captures a `}`-less prefix of it and re-masks it into `{{…}}}}`.
+    pattern:
+      /([?&](?:token|key|secret|auth|session|cookie)=)(\{\{API_KEY_[0-9a-f]{8}\}\}|[^&\s"',}\\]+)/gi,
     group: 2,
   },
   { id: 'basic-auth-url', pattern: /(https?:\/\/[^:/\s]+:)([^@/\s]+)(@)/gi, group: 2 },

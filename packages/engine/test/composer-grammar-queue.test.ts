@@ -696,3 +696,68 @@ describe('TurnQueueController: Steer at next tool boundary vs. Queue after turn'
     );
   });
 });
+
+describe('review regressions (PR 9, round 3)', () => {
+  test('short assignment, bearer and query credentials are masked', () => {
+    const masked = maskSecretsWithPlaceholders(
+      'password=abcde\nAuthorization: Bearer abcdefg\nGET /x?auth=abcde',
+    );
+    expect(masked.text).not.toContain('abcde\n');
+    expect(masked.text).not.toContain('abcdefg');
+    expect(masked.text).not.toContain('auth=abcde');
+    expect(masked.findings.map((f) => f.ruleId).sort()).toEqual(
+      ['bearer-token', 'credential-assignment', 'credential-query-param'].sort(),
+    );
+  });
+
+  test('query-param placeholders survive a second masking pass unchanged', () => {
+    const once = maskSecretsWithPlaceholders('GET /cb?key=abcdef123456&x=1').text;
+    expect(once).toMatch(/\?key=\{\{API_KEY_[0-9a-f]{8}\}\}&x=1$/);
+    const twice = maskSecretsWithPlaceholders(once);
+    expect(twice.text).toBe(once);
+    expect(twice.findings).toEqual([]);
+  });
+
+  test('CRLF closing fences close; inline triple-backtick spans do not open a fence', () => {
+    expect(raws('```\r\nexample\r\n```\r\n@explore')).toEqual(['@explore']);
+    expect(raws('Example ```code``` then @explore')).toEqual(['@explore']);
+    // A backtick in the info string means it is not a fence: later lines stay live.
+    expect(raws('```js `x`\n@yes\n')).toEqual(['@yes']);
+  });
+
+  test('envelope parsing stays linear on adversarial input', () => {
+    const evil = `<active_skill>\n${'<active_skill>\na'.repeat(20_000)}`;
+    const started = performance.now();
+    const parsed = parseUserTurnEnvelope(evil);
+    expect(parsed.refs).toEqual([]);
+    expect(parsed.prompt).toBe(evil);
+    const attrs = `<attached_context>\n<context ${'a'.repeat(50_000)}/>\n</attached_context>\n\np`;
+    expect(parseUserTurnEnvelope(attrs).refs).toEqual([]);
+    expect(raws(`${'!'.repeat(50_000)}x`)).toEqual([]);
+    expect(threadSlug(`${'-'.repeat(50_000)}x`)).toBe('x');
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  test('a near-limit prompt keeps fitting after attachment expansion', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'composer-fit-'));
+    try {
+      writeFileSync(join(root, 'a.txt'), 'small file body');
+      const resolver = new ComposerMentionResolver();
+      resolver.register(createFileSource({ root, listFiles: async () => ['a.txt'] }));
+      const max = 16_384;
+      const bare = (prompt: string) =>
+        serializeUserTurnEnvelope({
+          prompt,
+          pills: [{ prefix: '!', kind: 'file', ref: '!file:a.txt' }],
+        });
+      const pad = max - Buffer.byteLength(bare(''));
+      const text = bare('p'.repeat(pad));
+      expect(Buffer.byteLength(text)).toBe(max);
+      const expanded = await resolver.expandUserTurnEnvelope(text, { maxBytes: max });
+      expect(Buffer.byteLength(expanded.text)).toBeLessThanOrEqual(max);
+      expect(parseUserTurnEnvelope(expanded.text).prompt).toBe('p'.repeat(pad));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

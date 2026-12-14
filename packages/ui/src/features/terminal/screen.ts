@@ -106,7 +106,10 @@ export const createXtermScreen: ScreenFactory = async (options) => {
       for (let y = Math.max(0, buffer.length - maxLines); y < buffer.length; y += 1) {
         const line = buffer.getLine(y);
         if (!line) continue;
-        const text = line.translateToString(true);
+        // A row whose next row soft-wraps from it keeps its trailing spaces: they may separate
+        // tokens across the wrap. Only the last row of a logical line is right-trimmed.
+        const continues = buffer.getLine(y + 1)?.isWrapped === true;
+        const text = line.translateToString(!continues);
         // Soft-wrapped rows continue the previous line.
         if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
         else lines.push(text);

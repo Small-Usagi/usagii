@@ -1,4 +1,9 @@
-import { type ActiveComposerTrigger, findActiveTrigger, templateTabStops } from '@usagii/shared';
+import {
+  type ActiveComposerTrigger,
+  findActiveTrigger,
+  isInsideCode,
+  templateTabStops,
+} from '@usagii/shared';
 import { type Accessor, createEffect, createMemo, onCleanup } from 'solid-js';
 import { createSyncedSignal } from '../../lib/sync-signal';
 import type {
@@ -19,6 +24,11 @@ export interface ComposerTriggerControllerOptions {
   readonly text: Accessor<string>;
   /** Caret offset inside {@link text}. */
   readonly caret: Accessor<number>;
+  /**
+   * Draft text before {@link text} (earlier segments, pills as their refs). Only used for code
+   * suppression: a fence opened there keeps a trigger in this segment inside code.
+   */
+  readonly precedingText?: Accessor<string>;
   /** Prefixes handled elsewhere (the `/` command menu owns `/`). */
   readonly excludePrefixes?: readonly MentionPrefix[];
   readonly limit?: number;
@@ -57,8 +67,13 @@ export function createComposerTriggerController(
 ): ComposerTriggerController {
   const excluded = new Set<MentionPrefix>(options.excludePrefixes ?? []);
   const active = createMemo<ActiveComposerTrigger | null>(() => {
-    const trigger = findActiveTrigger(options.text(), options.caret());
-    return trigger && !excluded.has(trigger.prefix) ? trigger : null;
+    const text = options.text();
+    const trigger = findActiveTrigger(text, options.caret());
+    if (!trigger || excluded.has(trigger.prefix)) return null;
+    const preceding = options.precedingText?.() ?? '';
+    // Code context spans the whole draft; the trigger range stays relative to this segment.
+    if (preceding && isInsideCode(preceding + text, preceding.length + trigger.start)) return null;
+    return trigger;
   }, undefined);
   const [candidates, setCandidates] = createSyncedSignal<readonly MentionCandidate[]>([]);
   /** Key (`prefix start:query`) of the search the current candidates came from. */

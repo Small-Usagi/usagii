@@ -379,6 +379,16 @@ export function Composer(props: ComposerProps): JSX.Element {
     registry: mentionRegistry,
     text: () => activeSegment()?.part.text ?? '',
     caret: () => activeSegment()?.caret ?? 0,
+    // Text of the draft before the caret's segment: an opening fence there (with a pill in
+    // between) still makes the trigger code.
+    precedingText: () => {
+      const seg = activeSegment();
+      if (!seg) return '';
+      return draft()
+        .parts.slice(0, seg.index)
+        .map((p) => (p.kind === 'text' ? p.text : p.kind === 'mention' ? p.ref : ' '))
+        .join('');
+    },
     excludePrefixes: ['/'],
   });
   /** Puts the caret into a text segment once the DOM has caught up with the draft. */
@@ -570,6 +580,12 @@ export function Composer(props: ComposerProps): JSX.Element {
    * own guarded path). Returns true when handled; the draft is then cleared.
    */
   const runRegisteredCommand = (): boolean => {
+    // An open `$ARGUMENTS` bar owns Send / Queue / Steer / Enter: run it with the values typed
+    // there instead of re-parsing the draft text (which would reopen the bar and drop them).
+    if (argsCommand()) {
+      submitArgumentsBar();
+      return true;
+    }
     const text = draftPlainText();
     const resolved = slashRegistry().resolve(text);
     if (!resolved || resolved.entry.id === 'rewind' || !resolved.entry.run) return false;
@@ -1400,12 +1416,15 @@ export function Composer(props: ComposerProps): JSX.Element {
                 if (entry.argumentsSchema?.length) {
                   openArgumentsBar(entry);
                 } else if (entry.acceptsArgs) {
-                  props.session.updateCurrentDraft(() => createOrderedDraft(`/${entry.command} `));
+                  // Attachments and undo history stay; only the text becomes the command.
+                  props.session.updateCurrentDraft((prev) =>
+                    replaceDraftText(prev, `/${entry.command} `),
+                  );
                 } else if (entry.id === 'rewind') {
                   runRewindCommand();
                 } else {
                   const result = entry.run?.({ args: '', text: `/${entry.command}` });
-                  if (result !== false) clearDraftText();
+                  if (result !== false) clearCommandText();
                 }
               }}
               onAttachImage={() => fileInputRef?.click()}

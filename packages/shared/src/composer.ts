@@ -154,13 +154,32 @@ export const COMPOSER_HARNESS_TARGETS = [
  * for search and display only: a picked thread is referenced by {@link threadRef} (its stable id).
  */
 export function threadSlug(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64);
+  const slug = trimCharsEnd(
+    trimCharsStart(title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), '-'),
+    '-',
+  ).slice(0, 64);
   if (!slug) return 'thread';
-  return /^[a-z]/.test(slug) ? slug : `t-${slug}`.slice(0, 64).replace(/-+$/, '');
+  return /^[a-z]/.test(slug) ? slug : trimCharsEnd(`t-${slug}`.slice(0, 64), '-');
+}
+
+/** Sentence punctuation the trigger grammar strips from the end of a token. */
+const TRAILING_PUNCT_CHARS = '.,;:!?)]}\'"';
+
+/**
+ * Strips a trailing run of `chars` with a linear scan. Regexes like `/[.-]+$/` backtrack
+ * quadratically on long runs of those characters (CodeQL polynomial ReDoS).
+ */
+function trimCharsEnd(value: string, chars: string): string {
+  let end = value.length;
+  while (end > 0 && chars.includes(value.charAt(end - 1))) end -= 1;
+  return value.slice(0, end);
+}
+
+/** Strips a leading run of `chars` with a linear scan. */
+function trimCharsStart(value: string, chars: string): string {
+  let start = 0;
+  while (start < value.length && chars.includes(value.charAt(start))) start += 1;
+  return value.slice(start);
 }
 
 /** Canonical ref of a picked thread: `#thread:<threadId>`, unambiguous across equal titles. */
@@ -176,8 +195,8 @@ export function threadRef(threadId: string): string {
  */
 export function encodeComposerRefArg(value: string): string {
   // Interior `.`, `,`, `:` … are left alone; only the run at the very end needs escaping.
-  const tail = /[.,;:!?)\]}'"]+$/.exec(value)?.[0] ?? '';
-  const body = value.slice(0, value.length - tail.length);
+  const body = trimCharsEnd(value, TRAILING_PUNCT_CHARS);
+  const tail = value.slice(body.length);
   const hex = (ch: string): string => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`;
   return body.replace(/[%\s#]/g, (ch) => encodeURIComponent(ch)) + tail.replace(/./g, hex);
 }
@@ -202,7 +221,8 @@ export function decodeComposerRefArg(value: string): string {
  * end of the text when the fence is never closed.
  */
 function fenceEnd(text: string, from: number, ticks: number): number {
-  const closeRe = new RegExp(`^[ \\t]{0,3}\`{${ticks},}[ \\t]*$`);
+  // `\r?`: a CRLF closing line still closes the fence.
+  const closeRe = new RegExp(`^[ \\t]{0,3}\`{${ticks},}[ \\t]*\\r?$`);
   let lineStart = text.indexOf('\n', from);
   while (lineStart >= 0) {
     lineStart += 1;
@@ -215,6 +235,21 @@ function fenceEnd(text: string, from: number, ticks: number): number {
 }
 
 /**
+ * True when the backtick run at `index` opens a fenced block (CommonMark): it starts its line
+ * after at most three spaces of indentation, and the rest of that line holds no backtick. Any
+ * other run (`Example ```code``` then`) is an inline span closed on the same line.
+ */
+function opensFence(text: string, index: number): boolean {
+  const lineStart = text.lastIndexOf('\n', index - 1) + 1;
+  const indent = text.slice(lineStart, index);
+  if (indent.length > 3 || indent.trim() !== '') return false;
+  let ticksEnd = index;
+  while (text[ticksEnd] === '`') ticksEnd += 1;
+  const nl = text.indexOf('\n', ticksEnd);
+  return !text.slice(ticksEnd, nl < 0 ? text.length : nl).includes('`');
+}
+
+/**
  * Returns `[start, end)` ranges of `text` that are code: fenced blocks (closed only by a fence line
  * at least as long as the opener; an unclosed fence runs to the end) and inline backtick spans (an
  * unclosed span runs to the end of its line).
@@ -224,7 +259,7 @@ export function codeRanges(text: string): ReadonlyArray<readonly [number, number
   let i = 0;
   const n = text.length;
   while (i < n) {
-    if (text.startsWith('```', i)) {
+    if (text.startsWith('```', i) && opensFence(text, i)) {
       let ticks = 3;
       while (text[i + ticks] === '`') ticks += 1;
       const end = fenceEnd(text, i + ticks, ticks);
@@ -276,7 +311,6 @@ const PREFIX_SET: ReadonlySet<string> = new Set(COMPOSER_TRIGGER_PREFIXES);
 const BOUNDARY_BEFORE = /[\s([{"'“‘]/;
 const NAME_RE = /^[A-Za-z][\w.-]*/;
 const ARG_RE = /^:[^\s]*/;
-const TRAILING_PUNCT = /[.,;:!?)\]}'"]+$/;
 const HEX_COLOR_RE = /^[0-9a-fA-F]{3,8}$/;
 
 function hasBoundaryBefore(text: string, index: number, prefix: ComposerTriggerPrefix): boolean {
@@ -307,7 +341,7 @@ function parseTokenAt(text: string, index: number): ComposerTriggerMatch | null 
   const argMatch = ARG_RE.exec(rest.slice(consumed));
   if (argMatch && argMatch[0].length > 1) {
     const rawArg = argMatch[0].slice(1);
-    const trimmed = rawArg.replace(TRAILING_PUNCT, '');
+    const trimmed = trimCharsEnd(rawArg, TRAILING_PUNCT_CHARS);
     if (trimmed.length > 0) {
       arg = trimmed;
       consumed += 1 + trimmed.length;
@@ -315,7 +349,7 @@ function parseTokenAt(text: string, index: number): ComposerTriggerMatch | null 
   }
   // Names never end with `.` / `-` (sentence punctuation, e.g. "ask @explore.").
   if (arg === undefined) {
-    const trimmedName = name.replace(/[.-]+$/, '');
+    const trimmedName = trimCharsEnd(name, '.-');
     consumed -= name.length - trimmedName.length;
     name = trimmedName;
   }
@@ -562,9 +596,59 @@ export interface ParsedEnvelopeRef {
   readonly content?: string;
 }
 
-const BLOCK_RE = /<(attached_context|active_skill|delegation_target)>\n([\s\S]*?)\n<\/\1>/g;
-const ENTRY_RE = /<context ([^>]*?)(?:\/>|>\n([\s\S]*?)\n<\/context>)/g;
-const ATTR_RE = /([a-z]+)="([^"]*)"/g;
+const ENVELOPE_SLOTS = ['attached_context', 'active_skill', 'delegation_target'] as const;
+
+function isLowerAscii(code: number): boolean {
+  return code >= 97 && code <= 122;
+}
+
+/** `name="value"` attributes, scanned linearly (no backtracking regex over client text). */
+function parseEnvelopeAttrs(source: string): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  let i = 0;
+  for (;;) {
+    const eq = source.indexOf('="', i);
+    if (eq < 0) break;
+    let nameStart = eq;
+    while (nameStart > i && isLowerAscii(source.charCodeAt(nameStart - 1))) nameStart -= 1;
+    const close = source.indexOf('"', eq + 2);
+    if (close < 0) break;
+    if (nameStart < eq)
+      attrs[source.slice(nameStart, eq)] = unescapeAttr(source.slice(eq + 2, close));
+    i = close + 1;
+  }
+  return attrs;
+}
+
+/** `<context …/>` and `<context …>\n…\n</context>` entries of one block body, in order. */
+function parseEnvelopeEntries(
+  body: string,
+): Array<{ readonly attrs: Record<string, string>; readonly content?: string }> {
+  const out: Array<{ attrs: Record<string, string>; content?: string }> = [];
+  const OPEN = '<context ';
+  const CLOSE = '\n</context>';
+  let i = 0;
+  for (;;) {
+    const open = body.indexOf(OPEN, i);
+    if (open < 0) break;
+    const gt = body.indexOf('>', open + OPEN.length);
+    if (gt < 0) break;
+    const head = body.slice(open + OPEN.length, gt);
+    if (head.endsWith('/')) {
+      out.push({ attrs: parseEnvelopeAttrs(head.slice(0, -1)) });
+      i = gt + 1;
+      continue;
+    }
+    const close = body[gt + 1] === '\n' ? body.indexOf(CLOSE, gt + 2) : -1;
+    if (close < 0) {
+      i = open + 1;
+      continue;
+    }
+    out.push({ attrs: parseEnvelopeAttrs(head), content: body.slice(gt + 2, close) });
+    i = close + CLOSE.length;
+  }
+  return out;
+}
 
 /** Parses envelope blocks at the head of a user turn back into refs plus the bare prompt. */
 export function parseUserTurnEnvelope(text: string): {
@@ -573,29 +657,36 @@ export function parseUserTurnEnvelope(text: string): {
 } {
   const refs: ParsedEnvelopeRef[] = [];
   let lastEnd = 0;
-  BLOCK_RE.lastIndex = 0;
-  for (let m = BLOCK_RE.exec(text); m; m = BLOCK_RE.exec(text)) {
-    // Envelope blocks are contiguous at the head of the turn, joined by exactly one newline; the
-    // blank line `serializeUserTurnEnvelope` writes before the prompt ends the envelope, so a
-    // literal `<attached_context>` example at the start of the prompt stays prompt text.
-    const gap = text.slice(lastEnd, m.index);
-    if (lastEnd === 0 ? gap.trim() !== '' : gap !== '\n') break;
-    const slot = m[1] as UserTurnEnvelopeSlot;
-    for (const entry of (m[2] ?? '').matchAll(ENTRY_RE)) {
-      const attrs: Record<string, string> = {};
-      for (const a of (entry[1] ?? '').matchAll(ATTR_RE)) {
-        if (a[1]) attrs[a[1]] = unescapeAttr(a[2] ?? '');
-      }
+  // Envelope blocks are contiguous at the head of the turn, joined by exactly one newline; the
+  // blank line `serializeUserTurnEnvelope` writes before the prompt ends the envelope, so a
+  // literal `<attached_context>` example at the start of the prompt stays prompt text. Parsed
+  // with `indexOf` scans: the text is client-controlled (no polynomial regex backtracking).
+  for (let first = true; ; first = false) {
+    let start = lastEnd;
+    if (first) {
+      while (start < text.length && /\s/.test(text.charAt(start))) start += 1;
+    } else {
+      if (text.charAt(lastEnd) !== '\n') break;
+      start = lastEnd + 1;
+    }
+    const slot = ENVELOPE_SLOTS.find((s) => text.startsWith(`<${s}>\n`, start));
+    if (!slot) break;
+    const bodyStart = start + slot.length + 3;
+    const closeTag = `\n</${slot}>`;
+    const close = text.indexOf(closeTag, bodyStart);
+    if (close < 0) break;
+    for (const entry of parseEnvelopeEntries(text.slice(bodyStart, close))) {
+      const { attrs } = entry;
       if (!attrs.ref || !attrs.kind) continue;
       refs.push({
         slot,
         ref: attrs.ref,
         kind: attrs.kind,
         ...(attrs.label ? { label: attrs.label } : {}),
-        ...(entry[2] !== undefined ? { content: entry[2] } : {}),
+        ...(entry.content !== undefined ? { content: entry.content } : {}),
       });
     }
-    lastEnd = m.index + m[0].length;
+    lastEnd = close + closeTag.length;
   }
   const prompt = refs.length > 0 ? text.slice(lastEnd).replace(/^\n+/, '') : text;
   return { refs, prompt };

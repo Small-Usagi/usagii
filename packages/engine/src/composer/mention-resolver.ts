@@ -481,6 +481,22 @@ function fitEnvelopeToBytes(
       ...(countTokens ? { tokenCount: countTokens(content) } : {}),
     };
   }
+  // No content left to trim but still over budget (the prompt alone is near the limit): shed
+  // envelope metadata, then whole refs from the end. The prompt itself is never cut, so whenever
+  // the unexpanded turn fit, the fitted one does too.
+  if (size() > maxBytes) {
+    for (let i = 0; i < out.length; i += 1) {
+      const { tokenCount: _tokens, ...rest } = out[i] as EnvelopePillInput;
+      out[i] = rest;
+    }
+  }
+  if (size() > maxBytes) {
+    for (let i = 0; i < out.length; i += 1) {
+      const { label: _label, ...rest } = out[i] as EnvelopePillInput;
+      out[i] = rest;
+    }
+  }
+  while (out.length > 0 && size() > maxBytes) out.pop();
   return out;
 }
 

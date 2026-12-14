@@ -34,6 +34,20 @@ export interface ComposerMentionSources {
 
 const TERMINAL_TAIL_CHARS = 8_000;
 
+/**
+ * Last {@link TERMINAL_TAIL_CHARS} of `raw`, starting on a whole line. A cut inside a line could drop
+ * a credential's label (`token=`) and leave its value unrecognisable to the engine's masker, so a
+ * truncated tail drops its partial first line; a tail with no newline at all is omitted.
+ */
+export function terminalTail(raw: string): string {
+  if (raw.length <= TERMINAL_TAIL_CHARS) return raw;
+  const tail = raw.slice(-TERMINAL_TAIL_CHARS);
+  // A cut that lands exactly on a line start keeps that line.
+  if (raw.charAt(raw.length - TERMINAL_TAIL_CHARS - 1) === '\n') return tail;
+  const newline = tail.indexOf('\n');
+  return newline >= 0 ? tail.slice(newline + 1) : '';
+}
+
 function rank<T>(
   items: readonly T[],
   query: string,
@@ -102,6 +116,8 @@ function scoped(input: {
   readonly kind: string;
   readonly label: string;
   readonly items: () => readonly { readonly value: string; readonly detail?: string }[];
+  /** Checked live; when false every row, the typed literal included, renders disabled. */
+  readonly available?: () => boolean;
 }): MentionProviderRegistration {
   return {
     prefix: '!',
@@ -109,6 +125,7 @@ function scoped(input: {
     mode: 'scoped',
     label: input.label,
     search: (query) => {
+      const disabled = input.available ? !input.available() : false;
       const rows = rank(input.items(), query, (i) => i.value).map(
         (i): MentionCandidate => ({
           id: `!${input.kind}:${i.value}`,
@@ -118,6 +135,7 @@ function scoped(input: {
           ref: `!${input.kind}:${encodeComposerRefArg(i.value)}`,
           label: i.value,
           ...(i.detail ? { detail: i.detail } : {}),
+          ...(disabled ? { disabled: true } : {}),
         }),
       );
       const literal = query.trim();
@@ -128,6 +146,7 @@ function scoped(input: {
           kind: input.kind,
           ref: `!${input.kind}:${literal}`,
           label: literal,
+          ...(disabled ? { disabled: true } : {}),
         });
       }
       return rows;
@@ -264,6 +283,8 @@ export function bindComposerMentionProviders(
         kind: 'branch',
         label: 'Branches',
         items: () => (branches && hasGitRepo() ? branches().map((b) => ({ value: b })) : []),
+        // Outside a repo the typed `!branch:<name>` literal is a disabled hint, never pickable.
+        available: hasGitRepo,
       }),
     );
   }
@@ -275,7 +296,7 @@ export function bindComposerMentionProviders(
     regs.push({
       ...single('terminal', 'Terminal output'),
       resolve: async (ref) => {
-        const content = terminalOutput().slice(-TERMINAL_TAIL_CHARS);
+        const content = terminalTail(terminalOutput());
         if (!content.trim()) return null;
         // Raw tail: the engine re-masks `!terminal` content with `{{API_KEY_<hash>}}` on send.
         return { id: ref, ref, label: 'Terminal output', content, tokenCount: 0 };

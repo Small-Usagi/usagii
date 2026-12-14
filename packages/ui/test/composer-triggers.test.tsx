@@ -512,3 +512,63 @@ describe('AttachPicker', () => {
     expect(picked).toEqual(['@explore']);
   });
 });
+
+describe('review regressions (PR 9, round 3)', () => {
+  test('terminal tails start on a whole line; a newline-free tail is omitted', async () => {
+    const { terminalTail } = await import('../src/features/composer/bind-mention-providers');
+    expect(terminalTail('short\nout')).toBe('short\nout');
+    const long = `token=${'v'.repeat(30)}\n${'x'.repeat(7_990)}`;
+    expect(terminalTail(long)).toBe('x'.repeat(7_990));
+    expect(terminalTail('y'.repeat(9_000))).toBe('');
+  });
+
+  test('branch literal rows are disabled outside a git repo', async () => {
+    const registry = createMentionProviderRegistry();
+    let inRepo = false;
+    bindComposerMentionProviders(registry, { hasGitRepo: () => inRepo });
+    const out = await registry.search('!', 'branch:main');
+    expect(out.find((r) => r.ref === '!branch:main')?.disabled).toBe(true);
+    inRepo = true;
+    const inside = await registry.search('!', 'branch:main');
+    expect(inside.find((r) => r.ref === '!branch:main')?.disabled).toBeUndefined();
+  });
+
+  test('mid-stream identity ignores a text split caused by an image insert', () => {
+    const base = createOrderedDraft('hello world');
+    const split = {
+      ...base,
+      parts: [
+        { id: 'a', kind: 'text' as const, text: 'hello' },
+        {
+          id: 'img',
+          kind: 'image' as const,
+          label: 'x.png',
+          status: 'pending' as const,
+        } as never,
+        { id: 'b', kind: 'text' as const, text: ' world' },
+      ],
+    };
+    expect(midStreamDraftIdentity(split)).toBe(midStreamDraftIdentity(base));
+  });
+
+  test('a fence opened in an earlier segment suppresses triggers in the active one', async () => {
+    const { registry } = makeRegistry();
+    const [preceding, setPreceding] = createSignal('```\ncode ');
+    let dispose!: () => void;
+    const controller = createRoot((d) => {
+      dispose = d;
+      return createComposerTriggerController({
+        registry: () => registry,
+        text: () => ' @exp',
+        caret: () => 5,
+        precedingText: preceding,
+      });
+    });
+    await tick();
+    expect(controller.active()).toBeNull();
+    setPreceding('plain text ');
+    await tick();
+    expect(controller.active()?.prefix).toBe('@');
+    dispose();
+  });
+});
