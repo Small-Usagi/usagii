@@ -296,6 +296,18 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(tooltip?.querySelectorAll('.ura-sa-pop-facts > div').length).toBe(3);
   });
 
+  test('the live tool word shows capitalised and bold in the current-step box', () => {
+    const { container } = render(() => (
+      <SubagentInspectorCard
+        run={makeLiveRun({ activeToolActivity: 'read chat-session.ts' })}
+        onOpenSideChat={() => undefined}
+      />
+    ));
+    const well = container.querySelector('.ura-sa-well-text');
+    expect(well?.querySelector('.ura-sa-well-verb')?.textContent).toBe('Read');
+    expect(well?.textContent).toBe('Read chat-session.ts');
+  });
+
   test('bar segments carry their step index for the drop into the list', () => {
     const { container } = render(() => (
       <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={() => undefined} />

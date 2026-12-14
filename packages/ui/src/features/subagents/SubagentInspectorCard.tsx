@@ -36,7 +36,6 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
-  Square,
   Terminal,
   X,
 } from '../../primitives/icon';
@@ -482,6 +481,22 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     const activity = props.run.activeToolActivity?.trim();
     if (activity) return activity;
     return activeStep()?.label ?? roleName();
+  });
+
+  /**
+   * The live tool activity ("read chat-session.ts") split into its tool word and target, so the
+   * current-step box can show the tool word capitalised and bold like the chat's tool call rows.
+   * Only plain tool activity is split: approvals, summaries and step labels show as they are.
+   */
+  const activeWellParts = createMemo((): { verb: string; rest: string } | undefined => {
+    if (props.pendingApproval) return undefined;
+    if (props.run.status !== 'running') return undefined;
+    const activity = props.run.activeToolActivity?.trim();
+    if (!activity) return undefined;
+    const match = /^([A-Za-z][\w-]*)(?:\s+(.+))?$/s.exec(activity);
+    if (!match?.[1]) return undefined;
+    const word = match[1];
+    return { verb: word.charAt(0).toUpperCase() + word.slice(1), rest: match[2]?.trim() ?? '' };
   });
 
   const recentFinishedSteps = createMemo((): readonly SubagentStep[] =>
@@ -1165,7 +1180,14 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                       data-shimmer={displayStatus() === 'running' ? 'true' : undefined}
                       title={activeWellText()}
                     >
-                      {activeWellText()}
+                      <Show when={activeWellParts()} fallback={activeWellText()}>
+                        {(parts) => (
+                          <>
+                            <span class="ura-sa-well-verb">{parts().verb}</span>
+                            <Show when={parts().rest}>{(rest) => ` ${rest()}`}</Show>
+                          </>
+                        )}
+                      </Show>
                     </span>
                   </div>
                 )}
@@ -1317,11 +1339,9 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                         <Show when={isRunning() && props.onAbort}>
                           {(abort) => (
                             <Button
-                              variant="secondary"
+                              variant="ghost"
                               size="xs"
-                              leadingIcon={
-                                <Square class="stroke-icon w-2.5 h-2.5" aria-hidden="true" />
-                              }
+                              leadingIcon={<span class="ura-sa-stop-glyph" aria-hidden="true" />}
                               onClick={() => abort()(props.run)}
                             >
                               {t('subagents.inspector.stop')}

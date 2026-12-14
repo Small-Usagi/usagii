@@ -567,6 +567,9 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
         align="start"
         padding="compact"
         anchorEl={() => shownCommit()?.anchor}
+        sideBoundaryEl={() =>
+          shownCommit()?.anchor?.closest<HTMLElement>('.ura-inspector-pane') ?? undefined
+        }
         onPointerEnter={clearTimers}
         onPointerLeave={leaveRow}
       >
@@ -576,13 +579,16 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
               class="ura-cg-hover"
               style={{ '--ura-cg-hover-lane': laneColorVar(shown().colorIndex, isInline()) }}
             >
+              <p class="ura-cg-hover-title">{shown().item.title}</p>
               <div class="ura-cg-hover-head">
-                <span class="ura-cg-hover-sha">{shown().item.shortId}</span>
+                <span class="ura-cg-hover-sha">
+                  <span class="ura-cg-hover-dot" aria-hidden="true" />
+                  {shown().item.shortId}
+                </span>
                 <Show when={shown().item.timeLabel}>
                   {(time) => <span class="ura-cg-hover-time">{time()}</span>}
                 </Show>
               </div>
-              <p class="ura-cg-hover-title">{shown().item.title}</p>
               <Show when={(shown().item.refs ?? []).length > 0}>
                 <div class="ura-cg-hover-refs">
                   <For each={shown().item.refs ?? []}>
@@ -600,7 +606,14 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
               >
                 <div class="ura-cg-hover-foot">
                   <Show when={shown().item.author}>
-                    {(author) => <span class="ura-cg-hover-author">{author()}</span>}
+                    {(author) => (
+                      <span class="ura-cg-hover-author">
+                        <span class="ura-cg-hover-avatar" aria-hidden="true">
+                          {author().trim().charAt(0).toUpperCase()}
+                        </span>
+                        <span class="ura-cg-hover-author-name">{author()}</span>
+                      </span>
+                    )}
                   </Show>
                   <span class="ura-cg-hover-stats">
                     <Show when={shown().item.filesChanged !== undefined}>

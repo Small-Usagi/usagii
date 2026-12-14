@@ -7052,27 +7052,26 @@ button.ura-cg-row:hover {
   color: var(--ura-status-success-fg);
 }
 
-/* Commit hover card: one shared card, a lane-coloured accent bar, id and time on top, subject, refs, author and stats. */
+/* Commit hover card: subject first, then the id as a lane-tinted chip and the time, refs, and a footer with the author and stats.
+   Spacing matches the subagent step popover so the Inspector's two hover cards read as one family. */
 .ura-cg-hover {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 8px;
   width: max-content;
-  min-width: 200px;
-  max-width: 280px;
-  padding-inline-start: 9px;
+  min-width: 220px;
+  max-width: 272px;
+  padding: 4px 4px 2px;
   white-space: normal;
 }
 
-.ura-cg-hover::before {
-  content: "";
-  position: absolute;
-  inset-block: 2px;
-  inset-inline-start: 0;
-  width: 3px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-cg-hover-lane, var(--ura-accent-solid));
+.ura-cg-hover-title {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: var(--ura-heading-weight);
+  color: var(--ura-fg-primary);
+  overflow-wrap: anywhere;
 }
 
 .ura-cg-hover-head {
@@ -7080,24 +7079,29 @@ button.ura-cg-row:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-family: var(--ura-font-code);
-  font-size: 10.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--ura-fg-muted);
 }
 
 .ura-cg-hover-sha {
-  color: var(--ura-cg-hover-lane, var(--ura-fg-secondary));
-  font-weight: var(--ura-label-weight);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ura-cg-hover-lane, var(--ura-fg-muted)) 12%, transparent);
+  font-family: var(--ura-font-code);
+  font-size: 10.5px;
+  color: var(--ura-fg-secondary);
 }
 
-.ura-cg-hover-title {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
-  font-weight: var(--ura-heading-weight);
-  color: var(--ura-fg-primary);
-  overflow-wrap: anywhere;
+.ura-cg-hover-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-cg-hover-lane, var(--ura-accent-solid));
 }
 
 .ura-cg-hover-refs {
@@ -7107,13 +7111,12 @@ button.ura-cg-row:hover {
 }
 
 .ura-cg-hover-ref {
-  padding: 1px 6px;
-  border-radius: 5px;
-  font-family: var(--ura-font-code);
-  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
   font-weight: var(--ura-label-weight);
   color: var(--ura-cg-hover-lane, var(--ura-fg-secondary));
-  background: color-mix(in srgb, var(--ura-cg-hover-lane, var(--ura-fg-muted)) 14%, transparent);
+  background: color-mix(in srgb, var(--ura-cg-hover-lane, var(--ura-fg-muted)) 12%, transparent);
   overflow-wrap: anywhere;
 }
 
@@ -7122,25 +7125,45 @@ button.ura-cg-row:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 5px;
+  padding-top: 8px;
   border-top: var(--ura-hairline) solid var(--ura-border-subtle);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ura-fg-muted);
 }
 
 .ura-cg-hover-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ura-cg-hover-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  font-size: 9px;
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-cg-hover-author-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--ura-fg-secondary);
 }
 
 .ura-cg-hover-stats {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
-  font-family: var(--ura-font-code);
   font-variant-numeric: tabular-nums;
 }
 
@@ -15718,6 +15741,33 @@ span.ura-thinking-detail {
 }
 
 /* A finished step's segment falling into its new list row (positioned at the row's icon, moved by transform). */
+/* Stop: a quiet ghost button with a filled square, its text lined up with the card's left edge;
+   it only turns red on hover, so a running card doesn't shout. */
+.ura-sa-foot-left > [data-variant="ghost"] {
+  margin-inline-start: -6px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-stop-glyph {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.ura-sa-foot-left > [data-variant="ghost"]:hover,
+.ura-sa-foot-left > [data-variant="ghost"]:focus-visible {
+  color: var(--ura-safety-error-fg);
+  background: color-mix(in srgb, var(--ura-safety-error-fg) 10%, transparent);
+}
+
+/* The tool word in the current-step box, bold like the chat's tool call rows (.ura-tool-row-verb). */
+.ura-sa-well-verb {
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
 .ura-sa-drop-ghost {
   position: absolute;
   left: var(--ura-sa-drop-left);
