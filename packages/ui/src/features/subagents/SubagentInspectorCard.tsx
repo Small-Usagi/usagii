@@ -824,7 +824,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
 
   // Widths are in "usual steps": a pending step takes 1.1, a finished one its own length, and the
   // running one grows from 0.75 as it runs, so long steps visibly take more of the bar.
-  const segmentWeight = (step: SubagentStep): number => {
+  const rawSegmentWeight = (step: SubagentStep): number => {
     const state = segmentVisualState(step);
     const active = state === 'running' || state === 'needs_you';
     const sec = active ? activeStepSec(step) : finishedStepSec(step);
@@ -837,6 +837,17 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
   const startedSteps = createMemo(() =>
     props.run.steps.filter((step) => segmentVisualState(step) !== 'pending'),
   );
+
+  /**
+   * Flex-grow below 1 in total fills only part of the track (one just-started step would sit at a
+   * quarter width), so weights are scaled up until they add to at least 1.
+   */
+  const segmentScale = (): number => {
+    const total = startedSteps().reduce((sum, step) => sum + rawSegmentWeight(step), 0);
+    return total > 0 && total < 1 ? 1 / total : 1;
+  };
+
+  const segmentWeight = (step: SubagentStep): number => rawSegmentWeight(step) * segmentScale();
 
   /** Seconds a step took (finished) or has run so far (running); undefined when not started or unknown. */
   const stepSeconds = (step: SubagentStep): number | undefined => {

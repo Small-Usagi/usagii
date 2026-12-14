@@ -331,9 +331,13 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     const { container } = render(() => (
       <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
     ));
-    const segments = container.querySelectorAll('.ura-sa-seg-hit');
+    const segments = container.querySelectorAll<HTMLElement>('.ura-sa-seg-hit');
     expect(segments.length).toBe(1);
     expect(segments[0]?.getAttribute('data-state')).toBe('running');
+    // A just-started step is scaled up so the lone segment fills the track, not a quarter of it.
+    expect(
+      Number(segments[0]?.style.getPropertyValue('--ura-sa-seg-weight')),
+    ).toBeGreaterThanOrEqual(1);
     expect(container.querySelectorAll('.ura-sa-well-viewport > .ura-sa-well-slot').length).toBe(1);
   });
 

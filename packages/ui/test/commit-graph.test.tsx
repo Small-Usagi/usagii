@@ -168,3 +168,39 @@ test('hovering a row opens a commit card with the subject, every ref and the sta
   await new Promise((resolve) => setTimeout(resolve, 400));
   expect(row.getAttribute('aria-describedby')).toBeNull();
 });
+
+test('a row with no commit (uncommitted changes) is one line and opens no hover card', async () => {
+  const view = render(() => (
+    <CommitGraph
+      variant="inline"
+      compact
+      shaAtEnd
+      items={[
+        {
+          id: 'uncommitted',
+          shortId: '',
+          title: '2 uncommitted files',
+          author: '',
+          timeLabel: '',
+          parents: ['aaaa1111'],
+          tone: 'accent',
+        },
+        {
+          id: 'aaaa1111',
+          shortId: 'aaaa111',
+          title: 'feat: a commit',
+          author: 'Alice',
+          timeLabel: '5m',
+          parents: [],
+        },
+      ]}
+      onSelectCommit={() => undefined}
+    />
+  ));
+  const rows = view.container.querySelectorAll('.ura-cg-row');
+  expect(rows[0]?.querySelector('.ura-cg-inline-bottom')).toBeNull();
+  expect(rows[1]?.querySelector('.ura-cg-inline-bottom')).not.toBeNull();
+  fireEvent.pointerEnter(rows[0] as HTMLElement);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(document.querySelector('.ura-cg-hover')).toBeNull();
+});

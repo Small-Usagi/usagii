@@ -15769,6 +15769,11 @@ span.ura-thinking-detail {
   transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
+/* Room between the icon, the duration and the edge of the hover highlight. */
+.ura-sa-step-item > .ura-action-row-compact {
+  padding: 3px 8px 3px 6px;
+}
+
 .ura-sa-step-item[data-age="1"] {
   opacity: 0.78;
 }
