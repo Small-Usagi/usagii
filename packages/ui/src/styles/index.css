@@ -16088,7 +16088,7 @@ span.ura-thinking-detail {
 }
 
 .ura-sa-chip-wrap + .ura-sa-chip-wrap {
-  margin-left: -8px;
+  margin-left: -5px;
 }
 
 .ura-sa-chip-strip:hover > .ura-sa-chip-wrap + .ura-sa-chip-wrap,
@@ -16130,19 +16130,16 @@ span.ura-thinking-detail {
 }
 
 .ura-sa-mini-chip-inner[data-state="running"] {
-  border-color: color-mix(in srgb, var(--ura-status-info-border) 55%, transparent);
   color: var(--ura-status-info-fg);
   background: var(--ura-status-info-bg);
 }
 
 .ura-sa-mini-chip-inner[data-state="needs_you"] {
-  border-color: color-mix(in srgb, var(--ura-safety-warning-border) 60%, transparent);
   color: var(--ura-safety-warning-fg);
   background: var(--ura-safety-warning-bg);
 }
 
 .ura-sa-mini-chip-inner[data-state="failed"] {
-  border-color: color-mix(in srgb, var(--ura-safety-error-border) 55%, transparent);
   color: var(--ura-safety-error-fg);
   background: var(--ura-safety-error-bg);
 }
