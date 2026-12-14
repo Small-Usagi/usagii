@@ -1016,6 +1016,64 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
+  test('Retry of a failed parent keeps each guarded child behind its own test', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [
+            { op: 'add', path: '/state/openuiVars', value: { note: '', done: false, x: 1 } },
+          ],
+        }),
+      ).toBe(false);
+      const guardA: JsonPatchOp = { op: 'test', path: '/state/openuiVars/done', value: false };
+      const guardB: JsonPatchOp = { op: 'test', path: '/state/openuiVars/x', value: 1 };
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [guardA, op('a', 1)] }),
+      ).toBe(false);
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [guardB, op('b', 2)] }),
+      ).toBe(false);
+      failing = false;
+      const before = submits.length;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      const sent = submits
+        .slice(before)
+        .map((s) => (s.interaction.kind === 'local' ? s.interaction.patches : []));
+      // The parent goes behind the first test without `b`, which goes only behind its own test.
+      expect(sent).toEqual([
+        [
+          guardA,
+          op('a', 1),
+          { op: 'add', path: '/state/openuiVars', value: { note: '', done: false, x: 1, a: 1 } },
+        ],
+        [guardB, op('b', 2)],
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry leaves out a value its list already sets with an add and then a replace', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      const list: JsonPatchOp[] = [
+        op('note', 'A'),
+        { op: 'test', path: '/state/openuiVars/done', value: false },
+        { op: 'replace', path: '/state/openuiVars/note', value: 'B' },
+      ];
+      expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: list })).toBe(false);
+      failing = false;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      expect(lastPatches(submits)).toEqual(list);
+    } finally {
+      session.dispose();
+    }
+  });
+
   test('Retry keeps its add after a guarded replace of the same value', async () => {
     let failing = true;
     const { session, submits } = await sessionWithBlock(() => !failing);
@@ -1340,6 +1398,85 @@ describe('chat-session local GenUI saves', () => {
       ).toBe(true);
       await session.selectThread(THREAD_A);
       expect(items()).toEqual(['x']);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a refused append stays failed under a newer guarded list whose test fails', async () => {
+    let release: ((ok: boolean) => void) | undefined;
+    const { session, items } = await closedThreadSession(
+      () => [],
+      () => {
+        if (release === undefined) {
+          return new Promise<boolean>((resolve) => {
+            release = resolve;
+          });
+        }
+        return true;
+      },
+    );
+    const ref = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+    try {
+      const append = session.dispatchUiLocalPatch?.({
+        ...ref,
+        patches: [{ op: 'add', path: '/state/items/-', value: 'x' }],
+      });
+      await session.selectThread(THREAD_A);
+      const guarded = session.dispatchUiLocalPatch?.({
+        ...ref,
+        patches: [
+          { op: 'test', path: '/state/allowed', value: true },
+          { op: 'add', path: '/state/items', value: ['y'] },
+        ],
+      });
+      await Bun.sleep(5);
+      release?.(false);
+      expect(await append).toBe(false);
+      expect(await guarded).toBe(true);
+      // The guarded list changed nothing (its test fails), so the append shows and stays failed.
+      expect(items()).toEqual(['x']);
+      const shown = session.genUiBlocksForTurn?.(TURN).find((b) => b.blockId === BLOCK);
+      expect(shown?.localSaveError).toBe(true);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a newer edit stays when a refused list removes its key', async () => {
+    let release: ((ok: boolean) => void) | undefined;
+    const { session } = await closedThreadSession(
+      () => [[{ op: 'add', path: '/state/openuiVars', value: { note: 'old', done: false } }]],
+      () => {
+        if (release === undefined) {
+          return new Promise<boolean>((resolve) => {
+            release = resolve;
+          });
+        }
+        return true;
+      },
+    );
+    const ref = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+    try {
+      const refused = session.dispatchUiLocalPatch?.({
+        ...ref,
+        patches: [
+          { op: 'test', path: '/state/openuiVars/done', value: false },
+          { op: 'remove', path: '/state/openuiVars/note' },
+          { op: 'add', path: '/state/openuiVars/other', value: 'A' },
+        ],
+      });
+      await session.selectThread(THREAD_A);
+      const newer = session.dispatchUiLocalPatch?.({
+        ...ref,
+        patches: [{ op: 'replace', path: '/state/openuiVars/note', value: 'new' }],
+      });
+      await Bun.sleep(5);
+      release?.(false);
+      expect(await refused).toBe(false);
+      expect(await newer).toBe(true);
+      const state = session.genUiBlocksForTurn?.(TURN).find((b) => b.blockId === BLOCK)?.state;
+      expect(state?.openuiVars).toEqual({ note: 'new', done: false, other: 'A' });
     } finally {
       session.dispose();
     }
