@@ -60,6 +60,8 @@ export interface GenUiBlockPayload {
   readonly onSubmit: (value: unknown) => Promise<void>;
   /** Applies and saves `/state` patches; may return or resolve `false` when the save failed. */
   readonly onLocalPatch: (patches: readonly JsonPatchOp[]) => unknown;
+  /** Sends again the block's `/state` saves that failed (the Retry save button). */
+  readonly onRetryLocalSave?: () => unknown;
   readonly onQuote?: (request: GenUiQuoteRequest) => void;
   readonly onContinueConversation?: (
     message: string,
@@ -177,7 +179,11 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
                 role="status"
               >
                 <span>Changes not saved to history yet.</span>
-                <Button size="xs" variant="ghost" onClick={() => varSaver.retry()}>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => void props.payload.onRetryLocalSave?.()}
+                >
                   Retry save
                 </Button>
               </div>

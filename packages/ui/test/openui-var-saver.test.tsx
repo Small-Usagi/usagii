@@ -168,14 +168,21 @@ describe('createOpenUiVarSaver', () => {
     });
   });
 
-  test('retry sends again only the fields whose save failed', async () => {
-    const { saver, sent } = saverWith({ results: [false] });
-    saver.update({ note: '', done: true });
+  test('when creating the openuiVars object fails, the next change sends it again', async () => {
+    const sent: JsonPatchOp[][] = [];
+    const saver = createOpenUiVarSaver({
+      initial: undefined,
+      send: (patches) => {
+        sent.push([...patches]);
+        return sent.length > 1;
+      },
+    });
+    saver.update({ done: true });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    saver.retry();
+    saver.update({ done: true, other: 1 });
     expect(sent).toEqual([
-      [{ op: 'add', path: '/state/openuiVars/done', value: true }],
-      [{ op: 'add', path: '/state/openuiVars/done', value: true }],
+      [{ op: 'add', path: '/state/openuiVars', value: { done: true } }],
+      [{ op: 'add', path: '/state/openuiVars', value: { done: true, other: 1 } }],
     ]);
   });
 

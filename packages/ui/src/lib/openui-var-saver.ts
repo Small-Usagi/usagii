@@ -36,13 +36,45 @@ function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/**
+ * Splits `/state` patches into batches that each fit one `local` UI interaction: at most
+ * {@link MAX_OPS_PER_BATCH} ops and `budgetBytes` UTF-8 bytes of JSON. Order is kept. An op that is
+ * over budget on its own still gets a batch of its own, so the caller sees the rejection.
+ */
+export function packPatchBatches(
+  ops: readonly JsonPatchOp[],
+  budgetBytes: number = OPENUI_VAR_SAVE_BUDGET_BYTES,
+): JsonPatchOp[][] {
+  const batches: JsonPatchOp[][] = [];
+  let batch: JsonPatchOp[] = [];
+  // `[]` plus one comma per op.
+  let batchBytes = 2;
+  for (const op of ops) {
+    const bytes = jsonByteLength(op) + 1;
+    if (
+      batch.length > 0 &&
+      (batchBytes + bytes > budgetBytes || batch.length >= MAX_OPS_PER_BATCH)
+    ) {
+      batches.push(batch);
+      batch = [];
+      batchBytes = 2;
+    }
+    batch.push(op);
+    batchBytes += bytes;
+  }
+  if (batch.length > 0) batches.push(batch);
+  return batches;
+}
+
 /** Options for {@link createOpenUiVarSaver}. */
 export interface OpenUiVarSaverOptions {
   /** `$variables` already saved for the block, or `undefined` when the block has none yet. */
   readonly initial: Readonly<Record<string, unknown>> | undefined;
   /**
    * Sends one batch of `/state` patches. Return (or resolve) `false` when it was not saved; any
-   * other result, including none, counts as saved.
+   * other result, including none, counts as saved. Failed per-field saves are the sender's to keep
+   * and retry (the chat session does, so they outlive this saver); the saver itself only resends
+   * the batch that creates the `openuiVars` object.
    */
   readonly send: (patches: readonly JsonPatchOp[]) => unknown;
   /** Called whenever the set of variables too large to save changes. */
@@ -61,8 +93,6 @@ export interface OpenUiVarSaver {
   update(next: Readonly<Record<string, unknown>>): void;
   /** Saves every variable that is waiting, now. */
   flush(): void;
-  /** Sends again every variable whose last save failed. */
-  retry(): void;
   /**
    * Stops the debounce timer and saves what is waiting on the next microtask (so a component
    * cleanup never writes state synchronously). No further `onOversizeChange` calls are made.
@@ -94,7 +124,6 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
   let parentInFlight = false;
   let timer: unknown;
   const waiting = new Set<string>();
-  const failed = new Set<string>();
   let oversize: readonly string[] = [];
   let disposed = false;
 
@@ -120,20 +149,6 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
     value: latest[name],
   });
 
-  const settle = (names: readonly string[], result: Promise<unknown>): void => {
-    void result.then(
-      (ok) => {
-        for (const name of names) {
-          if (ok === false) failed.add(name);
-          else failed.delete(name);
-        }
-      },
-      () => {
-        for (const name of names) failed.add(name);
-      },
-    );
-  };
-
   const run = (patches: readonly JsonPatchOp[]): Promise<unknown> => {
     try {
       return Promise.resolve(options.send(patches));
@@ -149,7 +164,7 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
     waiting.clear();
 
     const tooLarge = new Set(oversize);
-    type Entry = { readonly name: string; readonly op: JsonPatchOp; readonly bytes: number };
+    type Entry = { readonly name: string; readonly op: JsonPatchOp };
     const entries: Entry[] = [];
     for (const name of names) {
       const op = opFor(name);
@@ -160,7 +175,7 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
         continue;
       }
       tooLarge.delete(name);
-      entries.push({ name, op, bytes });
+      entries.push({ name, op });
     }
     setOversize([...tooLarge]);
     if (entries.length === 0) return;
@@ -183,7 +198,6 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
       }
       parentInFlight = true;
       const result = run([{ op: 'add', path: OPENUI_VARS_PATH, value }]);
-      settle(sent, result);
       const done = (ok: unknown): void => {
         parentInFlight = false;
         if (ok === false || ok === 'error') {
@@ -197,24 +211,12 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
       return;
     }
 
-    let batch: Entry[] = [];
-    let batchBytes = 2;
-    const sendBatch = (): void => {
-      if (batch.length === 0) return;
-      const sent = batch;
-      batch = [];
-      batchBytes = 2;
-      settle(
-        sent.map((entry) => entry.name),
-        run(sent.map((entry) => entry.op)),
-      );
-    };
-    for (const entry of entries) {
-      if (batchBytes + entry.bytes > budget || batch.length >= MAX_OPS_PER_BATCH) sendBatch();
-      batch.push(entry);
-      batchBytes += entry.bytes;
+    for (const batch of packPatchBatches(
+      entries.map((entry) => entry.op),
+      budget,
+    )) {
+      void run(batch).catch(() => undefined);
     }
-    sendBatch();
   };
 
   return {
@@ -242,12 +244,6 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
       flushNow();
     },
     flush: flushNow,
-    retry() {
-      for (const name of failed) waiting.add(name);
-      failed.clear();
-      for (const name of oversize) waiting.add(name);
-      flushNow();
-    },
     dispose() {
       disposed = true;
       cancelTimer();
