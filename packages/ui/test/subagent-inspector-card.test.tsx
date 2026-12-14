@@ -171,6 +171,11 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     ));
 
     expect(container.querySelector('[data-status="needs_you"]')).not.toBeNull();
+    // The header badge shrinks to its dot; the words stay for screen readers and on hover.
+    const badge = container.querySelector<HTMLElement>('.ura-sa-badge');
+    expect(badge?.dataset.dotOnly).toBe('true');
+    expect(badge?.getAttribute('title')).toBe('Needs you');
+    expect(badge?.querySelector('.sr-only')?.textContent).toBe('Needs you');
     fireEvent.click(getByRole('button', { name: 'Decline' }));
     fireEvent.click(getByRole('button', { name: 'Allow' }));
     expect(responses).toEqual([

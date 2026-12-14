@@ -15386,6 +15386,17 @@ span.ura-thinking-detail {
   color: var(--ura-safety-warning-fg);
 }
 
+.ura-sa-badge[data-dot-only="true"] {
+  width: 20px;
+  padding: 0;
+  justify-content: center;
+}
+
+.ura-sa-badge[data-dot-only="true"] .ura-sa-badge-dot {
+  width: 7px;
+  height: 7px;
+}
+
 .ura-sa-badge[data-status="needs_you"] .ura-sa-badge-dot {
   animation: ura-sa-dot-pulse 1.15s ease-in-out infinite;
 }

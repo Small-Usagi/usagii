@@ -957,9 +957,19 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
             </div>
 
             <div class="ura-sa-top-right">
-              <span class="ura-sa-badge" ref={badgeRef} data-status={displayStatus()}>
+              {/* "Needs you" shrinks to its pulsing dot: the amber bar and the Allow/Decline footer
+                  already say it, and the long word was cutting off the name and model. */}
+              <span
+                class="ura-sa-badge"
+                ref={badgeRef}
+                data-status={displayStatus()}
+                data-dot-only={displayStatus() === 'needs_you' ? 'true' : undefined}
+                title={displayStatus() === 'needs_you' ? statusLabel() : undefined}
+              >
                 <span class="ura-sa-badge-dot" aria-hidden="true" />
-                <span>{statusLabel()}</span>
+                <span class={displayStatus() === 'needs_you' ? 'sr-only' : undefined}>
+                  {statusLabel()}
+                </span>
               </span>
               <IconButton
                 size="xs"
