@@ -108,10 +108,15 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     return { kind: 'diverged', text: `↑${aheadBehind.ahead} ↓${aheadBehind.behind}`, title };
   };
 
-  /** The one next step: commit while there are changes, then open a PR from a branch. */
+  /**
+   * The one next step: commit while there are changes, then open a PR from a branch. Changes come
+   * from the full status (staged and unstaged), since the diff list holds only the selected scope.
+   */
+  const hasChanges = (): boolean =>
+    (props.workspaceSession?.gitStatus()?.entries.length ?? 0) > 0 || diffFiles().length > 0;
   const nextStep = (): 'commit' | 'pr' | null => {
     if (!props.onOpenGit) return null;
-    if (diffFiles().length > 0) return 'commit';
+    if (hasChanges()) return 'commit';
     return isWorktreeBranch() ? 'pr' : null;
   };
 

@@ -52,8 +52,8 @@ function visibleRefs(refs: readonly string[] | undefined): readonly string[] {
 export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const diffFiles = () => props.workspaceSession?.diffFiles() ?? [];
-  const commits = (): readonly GitCommitEntry[] =>
-    props.workspaceSession?.commits().slice(0, props.limit ?? 5) ?? [];
+  const allCommits = (): readonly GitCommitEntry[] => props.workspaceSession?.commits() ?? [];
+  const commits = () => allCommits().slice(0, props.limit ?? 5);
   const totalAdded = (): number => diffFiles().reduce((sum, file) => sum + file.addedCount, 0);
   const totalRemoved = (): number => diffFiles().reduce((sum, file) => sum + file.removedCount, 0);
   const fileCount = (): string =>
@@ -61,16 +61,21 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
       ? t('chat.inspector.fileCountOne')
       : t('chat.inspector.fileCountMany', { count: String(diffFiles().length) });
 
-  /** Index of the first commit that is on the base branch, or -1 when none of the listed ones is. */
+  /**
+   * Index of the first loaded commit that the base branch points at, found before the display limit,
+   * or -1 when none is. Only ref names are known here, so when the base branch has moved on since
+   * the fork (its tip is not in this history) no commit is marked as the branch's own.
+   */
   const baseIndex = createMemo(() =>
-    commits().findIndex((commit) =>
+    allCommits().findIndex((commit) =>
       (commit.refs ?? []).some(
         (ref) => ref === props.baseBranch || ref.endsWith(`/${props.baseBranch}`),
       ),
     ),
   );
   const isBranchCommit = (index: number): boolean =>
-    props.onBranch && (baseIndex() === -1 || index < baseIndex());
+    props.onBranch && baseIndex() !== -1 && index < baseIndex();
+  const isForkCommit = (index: number): boolean => props.onBranch && index === baseIndex();
 
   const openCommit = () => (props.onOpenHistory ?? props.onOpenGit)?.();
 
@@ -97,7 +102,7 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
             <li
               class="ura-git-tl-node"
               data-tl-kind={
-                isBranchCommit(index()) ? 'branch' : index() === baseIndex() ? 'fork' : 'base'
+                isBranchCommit(index()) ? 'branch' : isForkCommit(index()) ? 'fork' : 'base'
               }
               data-commit={commit.shortOid}
             >

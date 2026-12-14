@@ -213,7 +213,21 @@ function createKitInspectorWorkspace(state: () => KitGitState): WorkspaceSession
       branch: onFeature() ? 'feat/composer-redesign' : 'dev',
       headOid: onFeature() ? KIT_COMMITS_FEATURE[0]?.oid : KIT_COMMITS_DEV[0]?.oid,
       indexVersion: '0'.repeat(64),
-      entries: [],
+      entries:
+        state() === 'feature'
+          ? [
+              {
+                path: 'packages/ui/src/features/chat/Composer.tsx',
+                indexStatus: ' ',
+                worktreeStatus: 'M',
+              },
+              {
+                path: 'packages/ui/src/features/chat/ComposerPlanDock.tsx',
+                indexStatus: '?',
+                worktreeStatus: '?',
+              },
+            ]
+          : [],
       aheadBehind:
         state() === 'feature'
           ? { ahead: 2, behind: 0, upstream: 'origin/feat/composer-redesign' }
