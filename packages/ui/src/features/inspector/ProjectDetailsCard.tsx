@@ -177,10 +177,19 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
       .syncGit(action, undefined, expectedRepoPath, expectedBranch)
       .then((ok) => {
         if (!ok) {
+          // Open Git returns to the worktree the action ran in, even if another is selected by now.
+          const openFailedWorktree = props.onOpenGit
+            ? () => {
+                const open = props.onOpenGit;
+                if (expectedRepoPath && workspaceSession.activeWorktreePath() !== expectedRepoPath)
+                  void workspaceSession.selectWorktree(expectedRepoPath).then(() => open?.());
+                else open?.();
+              }
+            : undefined;
           toast.error(
             t('chat.inspector.gitActionFailed', { action: t(SYNC_LABEL_KEYS[action]), branch }),
-            props.onOpenGit ? t('chat.inspector.openGit') : undefined,
-            props.onOpenGit,
+            openFailedWorktree ? t('chat.inspector.openGit') : undefined,
+            openFailedWorktree,
           );
           return;
         }
