@@ -75,7 +75,7 @@ const paths = (submit: Submit | undefined): string[] =>
  */
 async function closedThreadSession(
   committed: () => readonly (readonly JsonPatchOp[])[],
-  decide: (input: Submit) => boolean,
+  decide: (input: Submit) => boolean | Promise<boolean>,
 ) {
   const row = (seq: number, kind: string, payload: unknown) => ({
     seq: String(seq),
@@ -127,7 +127,7 @@ async function closedThreadSession(
         blockId: input.blockId,
         actionId: input.actionId,
       };
-      return decide(input)
+      return (await decide(input))
         ? { ...ids, status: 'ok' }
         : { ...ids, status: 'rejected', code: 'invalid_value' };
     },
@@ -868,7 +868,7 @@ describe('chat-session local GenUI saves', () => {
       ).toBe(false);
       failing = false;
       expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
-      expect(lastPatches(submits)).toEqual([doneIs(true), op('note', 'B')]);
+      expect(lastPatches(submits)).toEqual([doneIs(true), op('note', 'B'), op('note', 'B')]);
     } finally {
       session.dispose();
     }
@@ -886,7 +886,7 @@ describe('chat-session local GenUI saves', () => {
       expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: list })).toBe(false);
       failing = false;
       expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
-      expect(lastPatches(submits)).toEqual(list);
+      expect(lastPatches(submits)).toEqual([...list, op('rev', 1), op('x', 'new')]);
     } finally {
       session.dispose();
     }
@@ -909,8 +909,8 @@ describe('chat-session local GenUI saves', () => {
       failing = false;
       expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
       const sent = lastPatches(submits);
-      // The list as it was, then the list it appended to, whole.
-      expect(sent).toEqual([...list, op('tags', ['t'])]);
+      // The list as it was, then each value it changed as it shows now.
+      expect(sent).toEqual([...list, op('rev', 2), op('tags', ['t'])]);
       // Applied to the state before the edit (as history does), the test passes and the list lands.
       expect(applyLocalPatchesToBlock(before, sent).state.openuiVars).toEqual(
         block()?.state.openuiVars,
@@ -919,6 +919,47 @@ describe('chat-session local GenUI saves', () => {
       expect(
         applyLocalPatchesToBlock(applyLocalPatchesToBlock(before, list), sent).state.openuiVars,
       ).toEqual(block()?.state.openuiVars);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry of two guarded lists keeps an edit saved while the first one waits', async () => {
+    let failing = true;
+    let release: ((ok: boolean) => void) | undefined;
+    let holdNext = false;
+    const { session, submits, block } = await sessionWithBlock(() => {
+      if (failing) return false;
+      if (!holdNext) return true;
+      holdNext = false;
+      return new Promise<boolean>((resolve) => {
+        release = resolve;
+      });
+    });
+    try {
+      const first: JsonPatchOp[] = [
+        { op: 'test', path: '/state/openuiVars/done', value: false },
+        op('a', 'A1'),
+      ];
+      const second: JsonPatchOp[] = [
+        { op: 'test', path: '/state/openuiVars/note', value: '' },
+        op('b', 'B1'),
+      ];
+      expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: first })).toBe(false);
+      expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: second })).toBe(false);
+      failing = false;
+      holdNext = true;
+      const retry = session.retryUiLocalSave?.(blockRef);
+      await Bun.sleep(5);
+      expect(submits).toHaveLength(3);
+      expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [op('b', 'C')] })).toBe(
+        true,
+      );
+      release?.(true);
+      expect(await retry).toBe(true);
+      // The second list still goes whole, and its last write of `b` is the value shown now.
+      expect(lastPatches(submits).at(-1)).toEqual(op('b', 'C'));
+      expect(block()?.state.openuiVars).toMatchObject({ a: 'A1', b: 'C' });
     } finally {
       session.dispose();
     }
@@ -977,6 +1018,64 @@ describe('chat-session local GenUI saves', () => {
       expect(lastPatches(submits)).toEqual([{ op: 'add', path: '/state/items', value: ['x'] }]);
     } finally {
       session.dispose();
+    }
+  });
+
+  test('an append the engine refuses after its thread opens again shows on the open block', async () => {
+    let release: ((ok: boolean) => void) | undefined;
+    const { session, items } = await closedThreadSession(
+      () => [],
+      () =>
+        new Promise<boolean>((resolve) => {
+          release = resolve;
+        }),
+    );
+    try {
+      const saved = session.dispatchUiLocalPatch?.({
+        threadId: THREAD_A,
+        turnId: TURN,
+        blockId: BLOCK,
+        patches: [{ op: 'add', path: '/state/items/-', value: 'x' }],
+      });
+      await session.selectThread(THREAD_A);
+      expect(items()).toEqual([]);
+      release?.(false);
+      expect(await saved).toBe(false);
+      expect(items()).toEqual(['x']);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('an append saved after a replace kept for a closed thread shows on return', async () => {
+    for (const historyHolds of [true, false]) {
+      const log: (readonly JsonPatchOp[])[] = [];
+      const { session, items } = await closedThreadSession(
+        () => (historyHolds ? log : []),
+        (input) => {
+          if (input.interaction.kind === 'local') log.push(input.interaction.patches);
+          return true;
+        },
+      );
+      const ref = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+      try {
+        expect(
+          await session.dispatchUiLocalPatch?.({
+            ...ref,
+            patches: [{ op: 'replace', path: '/state/items', value: ['a'] }],
+          }),
+        ).toBe(true);
+        expect(
+          await session.dispatchUiLocalPatch?.({
+            ...ref,
+            patches: [{ op: 'add', path: '/state/items/-', value: 'b' }],
+          }),
+        ).toBe(true);
+        await session.selectThread(THREAD_A);
+        expect(items()).toEqual(['a', 'b']);
+      } finally {
+        session.dispose();
+      }
     }
   });
 
