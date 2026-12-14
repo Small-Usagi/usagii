@@ -338,6 +338,87 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
+  test('an append sent while its thread is closed is not shown twice once history holds it', async () => {
+    const row = (seq: number, kind: string, payload: unknown) => ({
+      seq: String(seq),
+      turnId: TURN,
+      kind,
+      presetId: 'builder' as const,
+      presetVersion: 1,
+      createdAt: seq,
+      payloadJson: JSON.stringify(payload),
+    });
+    const noop = createNoopChatIpc();
+    let committed = false;
+    const ipc: ChatSessionIpc = {
+      ...noop,
+      openThread: async (threadId, afterSeq, limit) =>
+        threadId !== THREAD_A
+          ? noop.openThread(threadId, afterSeq, limit)
+          : {
+              threadId,
+              title: 'A',
+              archived: false,
+              pinned: false,
+              rows: [
+                row(1, 'turn.started', { prompt: 'hi' }),
+                row(2, 'ui.spec_patch', {
+                  blockId: BLOCK,
+                  sourceTier: 'frontier-spec',
+                  patches: [
+                    { op: 'add', path: '/state/openuiSource', value: 'root = Text("hi")' },
+                    { op: 'add', path: '/state/items', value: [] },
+                  ],
+                  isComplete: true,
+                }),
+                ...(committed
+                  ? [
+                      row(3, 'ui.spec_patch', {
+                        blockId: BLOCK,
+                        sourceTier: 'frontier-spec',
+                        patches: [{ op: 'add', path: '/state/items/-', value: 'x' }],
+                        isComplete: true,
+                      }),
+                    ]
+                  : []),
+              ],
+              nextAfterSeq: null,
+            },
+      subscribeGenUi: () => () => undefined,
+      // The journal holds the append as soon as it is sent.
+      submitUiInteraction: async (input) => {
+        committed = true;
+        return {
+          threadId: input.threadId,
+          turnId: input.turnId,
+          blockId: input.blockId,
+          actionId: input.actionId,
+          status: 'ok',
+        };
+      },
+    };
+    const session = createChatSession(ipc, { pollIntervalMs: 10_000 });
+    const items = () =>
+      session.genUiBlocksForTurn?.(TURN).find((b) => b.blockId === BLOCK)?.state?.items;
+    try {
+      await session.selectThread(THREAD_A);
+      expect(items()).toEqual([]);
+      await session.selectThread(THREAD_B);
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          threadId: THREAD_A,
+          turnId: TURN,
+          blockId: BLOCK,
+          patches: [{ op: 'add', path: '/state/items/-', value: 'x' }],
+        }),
+      ).toBe(true);
+      await session.selectThread(THREAD_A);
+      expect(items()).toEqual(['x']);
+    } finally {
+      session.dispose();
+    }
+  });
+
   test('a value too large to save replaces the older failed one and is never sent', async () => {
     let failing = true;
     const { session, submits, block } = await sessionWithBlock(() => !failing);
@@ -586,6 +667,71 @@ describe('chat-session local GenUI saves', () => {
       ];
       expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: small })).toBe(true);
       expect(lastPatches(submits)).toEqual(small);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry reads each value again just before its save, so an edit accepted meanwhile is kept', async () => {
+    let failing = true;
+    let hold: Promise<boolean> | undefined;
+    const { session, submits } = await sessionWithBlock(() => (failing ? false : (hold ?? true)));
+    try {
+      const big = 'x'.repeat(Math.ceil(GENUI_MAX_JSON_BYTES * 0.6));
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [
+            { op: 'add', path: '/state/a', value: big },
+            { op: 'add', path: '/state/b', value: big },
+            { op: 'add', path: '/state/items', value: [] },
+          ],
+        }),
+      ).toBe(false);
+      failing = false;
+      const first = Promise.withResolvers<boolean>();
+      hold = first.promise;
+      const retry = session.retryUiLocalSave?.(blockRef);
+      await Promise.resolve();
+      hold = undefined;
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [{ op: 'add', path: '/state/items/-', value: 'x' }],
+        }),
+      ).toBe(true);
+      first.resolve(true);
+      expect(await retry).toBe(true);
+      // "a" went first and was held; "b" and the list went after the append was accepted.
+      expect(lastPatches(submits)).toEqual([
+        { op: 'add', path: '/state/b', value: big },
+        { op: 'add', path: '/state/items', value: ['x'] },
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry of a guarded list too large for one save sends it whole, with its test, or not at all', async () => {
+    const { session, submits } = await sessionWithBlock(() => true);
+    try {
+      const half = 'x'.repeat(Math.ceil(GENUI_MAX_JSON_BYTES / 2));
+      const guard: JsonPatchOp = { op: 'test', path: '/state/openuiVars/done', value: false };
+      const before = submits.length;
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [guard, op('a', half), op('b', half)],
+        }),
+      ).toBe(false);
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(false);
+      expect(submits.length).toBe(before);
+      // A later save of "b" leaves only "a" failed; Retry sends it with the guard, in one save.
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [op('b', 'short')] }),
+      ).toBe(true);
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      expect(lastPatches(submits)).toEqual([guard, op('a', half)]);
     } finally {
       session.dispose();
     }
