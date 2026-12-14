@@ -15,19 +15,7 @@ export interface KitRunProgress {
   readonly startedAt: number;
   readonly finishedAt?: number;
   readonly steps: readonly KitTimedStep[];
-  /** The tool the running step is using; it changes every so often, like a real run's tool calls. */
-  readonly activeToolActivity?: string;
 }
-
-/** Tool calls the kit cycles through while a step runs. */
-export const KIT_TOOL_CALLS = [
-  'read composer.tsx',
-  'grep planDock',
-  'read chat-session.ts',
-  'list features/',
-];
-/** How long each kit tool call lasts, in ms (varied a little so the notches are not evenly spaced). */
-const KIT_TOOL_CALL_MS = [700, 1100, 850, 1300];
 
 /**
  * Steps that ran back to back for the given seconds and finished at `endMs`, so finished kit
@@ -69,7 +57,6 @@ export function createKitRunSimulation(
     let cursor = base;
     let currentStep = durationsSec.length;
     let running = false;
-    let activeToolActivity: string | undefined;
     durationsSec.forEach((sec, i) => {
       const end = cursor + sec * 1000;
       if (at >= end) {
@@ -78,13 +65,6 @@ export function createKitRunSimulation(
         steps.push({ status: 'running', startedAt: cursor });
         currentStep = i + 1;
         running = true;
-        let callAt = cursor;
-        let call = 0;
-        while (callAt + (KIT_TOOL_CALL_MS[call % KIT_TOOL_CALL_MS.length] ?? 900) <= at) {
-          callAt += KIT_TOOL_CALL_MS[call % KIT_TOOL_CALL_MS.length] ?? 900;
-          call += 1;
-        }
-        activeToolActivity = KIT_TOOL_CALLS[(call + i) % KIT_TOOL_CALLS.length];
       } else {
         steps.push({ status: 'pending' });
       }
@@ -94,7 +74,7 @@ export function createKitRunSimulation(
       status: running ? 'running' : 'completed',
       currentStep,
       startedAt: base,
-      ...(running ? { activeToolActivity } : { finishedAt: cursor }),
+      ...(running ? {} : { finishedAt: cursor }),
       steps,
     };
   };

@@ -2,11 +2,6 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { inspectorDocs } from '../src/dev/kit/docs/inspector';
-import { KIT_TOOL_CALLS } from '../src/dev/kit/subagent-simulation';
-
-/** The live Explore run shows the tool its running step is using, which the kit changes as it goes. */
-const showsExploreTool = (text: string | null): boolean =>
-  KIT_TOOL_CALLS.some((call) => (text ?? '').includes(call));
 
 afterEach(() => cleanup());
 
@@ -34,7 +29,7 @@ describe('kit Inspector pages', () => {
     const view = render(() => page('inspector-content').playground());
     await waitFor(() => expect(view.container.textContent).toContain('usagii'));
     expect(view.container.textContent).toContain('feat/composer-redesign');
-    expect(showsExploreTool(view.container.textContent)).toBe(true);
+    expect(view.container.textContent).toContain('Scan the composer files');
     expect(view.container.textContent).toContain('Report findings');
   });
 
@@ -45,7 +40,9 @@ describe('kit Inspector pages', () => {
     project.unmount();
 
     const subagents = render(() => page('subagents-list-card').playground());
-    await waitFor(() => expect(showsExploreTool(subagents.container.textContent)).toBe(true));
+    await waitFor(() =>
+      expect(subagents.container.textContent).toContain('Scan the composer files'),
+    );
   });
 
   test('the Project card leads with the status strip, then the timeline', async () => {

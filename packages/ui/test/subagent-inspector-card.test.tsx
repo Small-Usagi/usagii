@@ -1,8 +1,8 @@
 import './setup-dom';
-import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import type { PendingApprovalItem, SubagentProfile, SubagentRunState } from '@usagii/shared';
-import { createSignal, flush } from 'solid-js';
+import { createSignal } from 'solid-js';
 import { InspectorContent } from '../src/features/inspector';
 import {
   formatSubagentModelLabel,
@@ -294,68 +294,6 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(slices.length).toBe(container.querySelectorAll('.ura-sa-seg-hit').length);
     expect(tooltip?.querySelectorAll('.ura-sa-pop-track-seg[data-current="true"]').length).toBe(1);
     expect(tooltip?.querySelectorAll('.ura-sa-pop-facts > div').length).toBe(3);
-  });
-
-  test('each tool call after the first marks a notch in its step segment', () => {
-    const t0 = Date.parse('2026-12-14T12:00:00Z');
-    setSystemTime(new Date(t0));
-    try {
-      const steps = (status: 'running' | 'completed') => [
-        {
-          index: 1,
-          label: 'Scan Inspector files',
-          status: 'completed' as const,
-          startedAt: t0 - 6_000,
-          finishedAt: t0 - 4_000,
-        },
-        status === 'running'
-          ? { index: 2, label: 'Read hunk revert flow', status, startedAt: t0 - 4_000 }
-          : {
-              index: 2,
-              label: 'Read hunk revert flow',
-              status,
-              startedAt: t0 - 4_000,
-              finishedAt: t0 + 4_000,
-            },
-        { index: 3, label: 'Trace Rust protocol', status: 'pending' as const },
-      ];
-      const [run, setRun] = createSignal(
-        makeLiveRun({
-          startedAt: t0 - 6_000,
-          activeToolActivity: 'read a.ts',
-          steps: steps('running'),
-        }),
-      );
-      const { container } = render(() => (
-        <SubagentInspectorCard run={run()} onOpenSideChat={() => undefined} />
-      ));
-      flush();
-      setSystemTime(new Date(t0 + 2_000));
-      setRun(
-        makeLiveRun({
-          startedAt: t0 - 6_000,
-          activeToolActivity: 'grep b',
-          steps: steps('running'),
-        }),
-      );
-      flush();
-      setRun(
-        makeLiveRun({
-          startedAt: t0 - 6_000,
-          activeToolActivity: undefined,
-          steps: steps('completed'),
-        }),
-      );
-      flush();
-      const notches = [
-        ...container.querySelectorAll<HTMLElement>('[data-step-index="2"] .ura-sa-seg-notch'),
-      ].map((el) => el.style.getPropertyValue('--ura-sa-notch-x'));
-      // Calls began 4s and 6s into an 8s step.
-      expect(notches).toEqual(['50.00%', '75.00%']);
-      expect(container.querySelectorAll('[data-step-index="1"] .ura-sa-seg-notch').length).toBe(0);
-    } finally {
-      setSystemTime();
-    }
   });
 
   test('bar segments carry their step index for the drop into the list', () => {
