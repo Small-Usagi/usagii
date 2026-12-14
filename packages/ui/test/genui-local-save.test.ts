@@ -1096,6 +1096,122 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
+  test('Retry restores a field a later guarded list removed to its checkpoint', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [{ op: 'add', path: '/state/openuiVars', value: { done: false, b: 0 } }],
+        }),
+      ).toBe(false);
+      const guardA: JsonPatchOp = { op: 'test', path: '/state/openuiVars/done', value: false };
+      const guardB: JsonPatchOp = { op: 'test', path: '/state/openuiVars/b', value: 0 };
+      const removeB: JsonPatchOp = { op: 'remove', path: '/state/openuiVars/b' };
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [guardA, op('a', 1)] }),
+      ).toBe(false);
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [guardB, removeB, op('c', 3)],
+        }),
+      ).toBe(false);
+      failing = false;
+      const before = submits.length;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      const sent = submits
+        .slice(before)
+        .map((s) => (s.interaction.kind === 'local' ? s.interaction.patches : []));
+      // The parent holds `b` at 0 and no `c`, so the second list's test holds and it adds `c`.
+      expect(sent).toEqual([
+        [
+          guardA,
+          op('a', 1),
+          { op: 'add', path: '/state/openuiVars', value: { done: false, b: 0, a: 1 } },
+        ],
+        [guardB, removeB, op('c', 3)],
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry uses the nearest later list checkpoint for a shared value', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [{ op: 'add', path: '/state/openuiVars', value: { done: false, b: 0 } }],
+        }),
+      ).toBe(false);
+      const guardB: JsonPatchOp = { op: 'test', path: '/state/openuiVars/b', value: 0 };
+      const guardC: JsonPatchOp = { op: 'test', path: '/state/openuiVars/b', value: 1 };
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [guardB, op('b', 1), op('x', 1)],
+        }),
+      ).toBe(false);
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [guardC, op('b', 2), op('c', 3)],
+        }),
+      ).toBe(false);
+      failing = false;
+      const before = submits.length;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      const sent = submits
+        .slice(before)
+        .map((s) => (s.interaction.kind === 'local' ? s.interaction.patches : []));
+      // The first save leaves `b` at 1, what the second list's test checks.
+      expect(sent).toEqual([
+        [
+          guardB,
+          op('b', 1),
+          op('x', 1),
+          { op: 'add', path: '/state/openuiVars', value: { done: false, b: 1, x: 1 } },
+        ],
+        [guardC, op('b', 2), op('c', 3)],
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry does not carry a later guarded value at the same path behind an older test', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      const guard: JsonPatchOp = { op: 'test', path: '/state/openuiVars/done', value: false };
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [guard, op('f', 1), op('g', 1)],
+        }),
+      ).toBe(false);
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [guard, op('f', 2)] }),
+      ).toBe(false);
+      failing = false;
+      const before = submits.length;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      const sent = submits
+        .slice(before)
+        .map((s) => (s.interaction.kind === 'local' ? s.interaction.patches : []));
+      expect(sent).toEqual([
+        [guard, op('f', 1), op('g', 1)],
+        [guard, op('f', 2)],
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   test('a second Retry still carries the parent a refused guarded Retry was sent with', async () => {
     let failing = true;
     const { session, submits, block } = await sessionWithBlock(() => !failing);

@@ -3033,18 +3033,23 @@ export function createChatSession(
     if (!block) return false;
     retryingLocal.add(key);
     try {
-      // Values below the read path that it leaves out (another guarded list's, sent behind that
-      // list's own tests). Each is set back to what it held before that list, or removed when that
-      // is not known, so the parent's save keeps what that list's tests check.
-      const leftOut = new WeakMap<JsonPatchOp, readonly string[]>();
-      const checkpointAt = new Map<string, { readonly found: boolean; readonly value: unknown }>();
-      const valueAt = (path: string, omit: readonly string[] = []): JsonPatchOp => {
+      // Values at or below the read path that it leaves out (a later guarded list's, sent behind
+      // that list's own tests). Each is set back to what it held just before that list, so the
+      // parent's save keeps what that list's tests check; one whose earlier value is not known is
+      // removed.
+      type Checkpoint = { readonly found: boolean; readonly value: unknown };
+      type LeftOut = { readonly path: string; readonly before: Checkpoint | undefined };
+      const leftOut = new WeakMap<JsonPatchOp, readonly LeftOut[]>();
+      const valueAt = (path: string, omit: readonly LeftOut[] = []): JsonPatchOp => {
         const latest = currentLocalBlock(threadId, input.turnId, input.blockId) ?? block;
-        const found = readBlockStateAt(latest, path);
+        const itself = omit.find((o) => o.path === path);
+        const found = itself
+          ? (itself.before ?? { found: false, value: undefined })
+          : readBlockStateAt(latest, path);
         let value = found.value;
-        if (found.found && omit.length > 0) {
+        if (!itself && found.found && omit.length > 0) {
           value = structuredClone(value);
-          for (const below of omit) {
+          for (const { path: below, before } of omit) {
             const keys = below
               .slice(path.length + 1)
               .split('/')
@@ -3058,20 +3063,22 @@ export function createChatSession(
                   ? (parent as Record<string, unknown>)[k]
                   : undefined;
             }
-            if (
-              last === undefined ||
-              parent === null ||
-              typeof parent !== 'object' ||
-              !Object.hasOwn(parent, last)
-            ) {
-              continue;
-            }
-            const before = checkpointAt.get(below);
-            if (before?.found) {
-              (parent as Record<string, unknown>)[last] = structuredClone(before.value);
-            } else if (Array.isArray(parent)) {
-              parent.splice(Number(last), 1);
-            } else {
+            if (last === undefined || parent === null || typeof parent !== 'object') continue;
+            const own = Object.hasOwn(parent, last);
+            if (Array.isArray(parent)) {
+              // An index only, and only one the array holds.
+              if (!own || !/^(0|[1-9]\d*)$/.test(last)) continue;
+              if (before?.found) parent[Number(last)] = structuredClone(before.value);
+              else parent.splice(Number(last), 1);
+            } else if (before?.found) {
+              // Set as an own key (even where the later list removed it), never through a setter.
+              Object.defineProperty(parent, last, {
+                value: structuredClone(before.value),
+                enumerable: true,
+                writable: true,
+                configurable: true,
+              });
+            } else if (own) {
               delete (parent as Record<string, unknown>)[last];
             }
           }
@@ -3099,6 +3106,8 @@ export function createChatSession(
       const replays: JsonPatchOp[][] = [];
       const ownedBy: string[][] = [];
       const carriedBy: string[][] = [];
+      // Each list's own checkpoints: what each value it changes held just before it.
+      const checkpointsBy: Map<string, Checkpoint>[] = [];
       for (const guard of guards) {
         const own = [...guard.owned.keys()].filter(
           (path) => guardOwns(key, guard, path) && !guardedPaths.has(path),
@@ -3110,11 +3119,13 @@ export function createChatSession(
         // Values an earlier Retry carried in this list are carried again, read afresh.
         carriedBy.push(guard.ops.filter((op) => retryValueOps.has(op)).map((op) => op.path));
         ownedBy.push(own);
+        const checkpoints = new Map<string, Checkpoint>();
         for (const op of replay) {
           for (const [path, before] of guardCheckpoints.get(op) ?? []) {
-            if (!checkpointAt.has(path)) checkpointAt.set(path, before);
+            if (!checkpoints.has(path)) checkpoints.set(path, before);
           }
         }
+        checkpointsBy.push(checkpoints);
       }
       // The other failed paths, outermost only: each carries the current value of everything below.
       // One at or above a value a guarded list changed would carry that list's value past its test,
@@ -3127,13 +3138,28 @@ export function createChatSession(
           const changed = changedBy[i] ?? [];
           const above = rest.filter((path) => changed.some((c) => isSameOrBelow(c, path)));
           rest = rest.filter((path) => !above.includes(path));
-          // A parent's value leaves out what the later guarded lists changed below it, so each of
-          // those values is saved only where its own list's tests hold.
-          // Lists sent before this one have already saved theirs, so only later lists' values are
-          // left out.
-          const others = changedBy.flatMap((paths, j) => (j <= i ? [] : paths));
-          const tail = outermost([...changed, ...(carriedBy[i] ?? []), ...above]).map((path) =>
-            valueAt(path, outermost(others.filter((o) => o !== path && isSameOrBelow(o, path)))),
+          // A value this list carries leaves out what later guarded lists changed at or below it,
+          // each set back to that list's own checkpoint (the nearest later list's), so each of
+          // those values is saved only where its own list's tests hold. Lists sent before this one
+          // have already saved theirs, so only later lists' values are left out.
+          const later = new Map<string, Checkpoint | undefined>();
+          for (let j = i + 1; j < changedBy.length; j++) {
+            for (const path of changedBy[j] ?? []) {
+              if (!later.has(path)) later.set(path, checkpointsBy[j]?.get(path));
+            }
+          }
+          const tail = outermost([...changed, ...(carriedBy[i] ?? []), ...above]).flatMap(
+            (path) => {
+              const within = outermost([...later.keys()].filter((o) => isSameOrBelow(o, path)));
+              // A later list's value with no known checkpoint is left to that list alone.
+              if (within.includes(path) && later.get(path) === undefined) return [];
+              return [
+                valueAt(
+                  path,
+                  within.map((o) => ({ path: o, before: later.get(o) })),
+                ),
+              ];
+            },
           );
           const clears = new Map<string, number>();
           for (const [path, seq] of failed) {
