@@ -265,7 +265,7 @@ All registries live in `packages/ui/src/registries/` and decouple generic primit
 |---|---|---|---|
 | `rightPaneRegistry` | `rightPaneRegistry.ts` | ✅ Yes | `RightPaneComponentProps { paneId, tabId, kind, hidden?, onClose }` — `browser`, `terminal`, `side-chat`, `file-explorer`, `diff`, `git`, `git-history`, `context-inspector`, `subagent-chat` *(+ runtime `preview`, `new-tab` via escape hatch)* |
 | `bottomPaneRegistry` | `bottomPaneRegistry.ts` | ✅ Yes | `BottomPaneComponentProps { tabId, kind, hidden?, onClose }` (+ `headerActions?`, `floatingAccessory?`) — `terminal`, `verify-output`, `code-mode` |
-| `inlineBlockRegistry` | `inlineBlockRegistry.ts` | ✅ Yes | `InlineBlockComponentProps { id, kind, resourceUri?, payload }` — `reasoning-pill`, `subagent-card`, `inline-diff`, `inline_question`, `approval-gate`, `checklist`, `ephemeral-secret`, `jit-tool-install`, `jit_install`, `mcp-ui`, `genui-block` *(+ runtime `auto-verify-receipt`, `git-graph`)* |
+| `inlineBlockRegistry` | `inlineBlockRegistry.ts` | ✅ Yes | `InlineBlockComponentProps { id, kind, resourceUri?, payload }` — `reasoning-pill`, `subagent-card`, `inline-diff`, `inline_question`, `approval-gate`, `ephemeral-secret`, `jit-tool-install`, `jit_install`, `mcp-ui`, `genui-block` *(+ runtime `auto-verify-receipt`, `git-graph`)* |
 | `drawerRegistry` | `drawerRegistry.ts` | ✅ Yes | `DrawerComponentProps { drawerId, onClose }` — `agents`, `workflows`, `checklist`, `usage`, `archive`, `skills` |
 | `modalRegistry` | `modalRegistry.ts` | ✅ Yes | `ModalComponentProps { modalId, payload, onClose }` — `command-palette`, `settings-hub`, `confirm-gate`, `custom-provider-wizard`, `onboarding` |
 | `settingsRegistry` | `settingsRegistry.ts` | ✅ Yes *(omits `SettingsGroup` type)* | Sections `{ id, label, description?, icon?, group?, tint?, component, entries? }` + `groups()`, `search()` |
@@ -294,7 +294,6 @@ Rendered via `<InlineBlockHost id kind resourceUri payload registry={inlineBlock
 | `ReasoningPillBlock` | `features/chat/ChatInlineBlocks.tsx` | `reasoning-pill` | Compact collapsible reasoning summary card. |
 | `ApprovalGateBlock` | `features/chat/ChatInlineBlocks.tsx` | `approval-gate` | Inline tool/command approval card (Allow / Deny / Always Allow). |
 | `InlineDiffBlock` | `features/chat/ChatInlineBlocks.tsx` | `inline-diff` | Compact file diff card embedded in timeline. |
-| `ChecklistBlock` | `features/chat/ChatInlineBlocks.tsx` | `checklist` | Interactive task checklist card. |
 | `GitGraphBlock` | `features/chat/ChatInlineBlocks.tsx` | `git-graph` *(untyped in union)* | Inline `CommitGraph` embedded in chat. |
 | `SubagentCard` | `features/chat/blocks/SubagentCard.tsx` | `subagent-card` | Live subagent status card with `Now / Next` pill & side-chat launch. |
 | `InlineQuestionCard` | `features/chat/blocks/InlineQuestionCard.tsx` | `inline_question` | Structured agent question prompt inside timeline. |
