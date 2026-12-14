@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, onCleanup } from 'solid-js';
+import { createEffect, onCleanup, untrack } from 'solid-js';
 import type { DraftPart, DraftPosition, OrderedDraftState } from '../../../lib/ordered-draft';
 import { removePart, replaceDraftParts } from '../../../lib/ordered-draft';
 import { FileText, GitPullRequest, Image, MessageSquare, X } from '../../../primitives/icon';
@@ -12,6 +12,7 @@ import {
   placeCaretAtLinear,
   positionAtLinear,
   readEditor,
+  TEXT_PART_ATTR,
   TRAILING_ATTR,
 } from './inline-editor-dom';
 
@@ -67,6 +68,8 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
   let lastLength = 0;
   /** What the box last showed: text and chip ids in one string, for spotting a lone insert. */
   let lastFlat: string | null = null;
+  /** The draft changed while an IME was composing; the box catches up when composition ends. */
+  let missedWhileComposing = false;
 
   const kindLabel = (part: DraftPart): string =>
     part.kind === 'image'
@@ -157,7 +160,15 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     const nodes: Node[] = [];
     for (const part of parts) {
       if (part.kind === 'text') {
-        nodes.push(doc.createTextNode(part.text));
+        if (part.diffReference) {
+          // A Git line comment keeps its own part, so the diff view can still update it.
+          const span = doc.createElement('span');
+          span.setAttribute(TEXT_PART_ATTR, part.id);
+          span.append(doc.createTextNode(part.text));
+          nodes.push(span);
+        } else {
+          nodes.push(doc.createTextNode(part.text));
+        }
         continue;
       }
       const existing = chips.get(part.id);
@@ -202,23 +213,49 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     if (read.linearCaret !== null) lastLinear = read.linearCaret;
   };
 
+  /** `read` plus any chip of `draft` that was never drawn, after the part it followed. */
+  const keepUnshownChips = (
+    draft: readonly DraftPart[],
+    read: readonly DraftPart[],
+  ): readonly DraftPart[] => {
+    const readIds = new Set(read.map((part) => part.id));
+    const unshown = draft.filter(
+      (part) => part.kind !== 'text' && !readIds.has(part.id) && !chips.has(part.id),
+    );
+    if (unshown.length === 0) return read;
+    const out = [...read];
+    for (const part of unshown) {
+      const index = draft.findIndex((candidate) => candidate.id === part.id);
+      const before = draft
+        .slice(0, index)
+        .reverse()
+        .find((candidate) => out.some((item) => item.id === candidate.id));
+      const at = before ? out.findIndex((item) => item.id === before.id) + 1 : 0;
+      out.splice(at, 0, part);
+    }
+    return out;
+  };
+
   /** Reads what the box shows back into the draft. */
   const sync = (): void => {
     if (!box || composing) return;
     const read = readEditor(box, props.draft.parts, selectionInBox());
     if (read.caret) props.onActivePosChange(read.caret);
     if (read.linearCaret !== null) lastLinear = read.linearCaret;
-    lastLength = linearLength(read.parts);
-    lastFlat = flatKey(read.parts);
+    // A chip the draft gained while the box could not redraw (an image that finished loading
+    // during IME composition) was never shown, so the box can't have deleted it: keep it.
+    const parts = keepUnshownChips(props.draft.parts, read.parts);
+    lastLength = linearLength(parts);
+    lastFlat = flatKey(parts);
     // A chip deleted with Backspace or Delete is gone from the box: let it go.
-    const shownIds = new Set(read.parts.map((part) => part.id));
+    const shownIds = new Set(parts.map((part) => part.id));
     for (const [id, chip] of chips) {
       if (shownIds.has(id)) continue;
       chip.dispose();
       chips.delete(id);
     }
-    props.onUpdateDraft((prev) => replaceDraftParts(prev, read.parts));
-    box.dataset.empty = read.parts.length === 0 ? 'true' : 'false';
+    props.onUpdateDraft((prev) => replaceDraftParts(prev, parts));
+    box.dataset.empty = parts.length === 0 ? 'true' : 'false';
   };
 
   /** Inserts plain text at the selection, replacing what is selected. */
@@ -245,54 +282,62 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
   // Keep the box in step with the draft. Typing changes the draft to what the box already shows,
   // so the box is left alone; anything else (attach, undo, send, another session's draft)
   // rebuilds it and puts the caret back where it belongs.
+  const reconcile = (parts: readonly DraftPart[]): void => {
+    if (!box) return;
+    if (composing) {
+      missedWhileComposing = true;
+      return;
+    }
+    missedWhileComposing = false;
+    const shown = readEditor(box, parts, null).parts;
+    const chipIds = Array.from(box.querySelectorAll(`[${CHIP_ATTR}]`))
+      .map((el) => el.getAttribute(CHIP_ATTR))
+      .join(' ');
+    const partChipIds = parts
+      .filter((part) => part.kind !== 'text')
+      .map((part) => part.id)
+      .join(' ');
+    // A chip whose status or label changed (an image finished decoding or failed) must redraw.
+    const chipsCurrent = parts.every(
+      (part) => part.kind === 'text' || chips.get(part.id)?.key === chipKey(part),
+    );
+    if (
+      partsKey(shown) === partsKey(parts) &&
+      chipIds === partChipIds &&
+      chipsCurrent &&
+      box.dataset.empty !== undefined
+    ) {
+      return;
+    }
+    const focused = box.ownerDocument.activeElement === box;
+    const before = new Set(chips.keys());
+    const previousFlat = lastFlat;
+    const length = linearLength(parts);
+    const grew = length - lastLength;
+    rebuild(parts);
+    lastLength = length;
+    lastFlat = flatKey(parts);
+    const added = parts.filter((part) => part.kind !== 'text' && !before.has(part.id));
+    // One chip came into the same draft (attach, paste), not a different draft opening.
+    const loneInsert =
+      added.length === 1 && previousFlat !== null && flatKey(parts, added[0]?.id) === previousFlat;
+    if (loneInsert) {
+      // One chip came in (attach, paste): the caret goes right after it.
+      const index = parts.findIndex((part) => part.id === added[0]?.id);
+      lastLinear = linearLength(parts.slice(0, index + 1));
+      box.focus();
+      placeCaretAtLinear(box, lastLinear);
+      props.onActivePosChange(positionAtLinear(parts, lastLinear));
+      return;
+    }
+    lastLinear = Math.min(length, Math.max(0, lastLinear + Math.max(0, grew)));
+    if (focused) placeCaretAtLinear(box, lastLinear);
+    // Part indexes moved (a chip removed, text merged): tell the composer where the caret is now.
+    props.onActivePosChange(positionAtLinear(parts, lastLinear));
+  };
   createEffect(
-    () => partsKey(props.draft.parts),
-    () => {
-      if (!box || composing) return;
-      const parts = props.draft.parts;
-      const shown = readEditor(box, parts, null).parts;
-      const chipIds = Array.from(box.querySelectorAll(`[${CHIP_ATTR}]`))
-        .map((el) => el.getAttribute(CHIP_ATTR))
-        .join(' ');
-      const partChipIds = parts
-        .filter((part) => part.kind !== 'text')
-        .map((part) => part.id)
-        .join(' ');
-      if (
-        partsKey(shown) === partsKey(parts) &&
-        chipIds === partChipIds &&
-        box.dataset.empty !== undefined
-      ) {
-        return;
-      }
-      const focused = box.ownerDocument.activeElement === box;
-      const before = new Set(chips.keys());
-      const previousFlat = lastFlat;
-      const length = linearLength(parts);
-      const grew = length - lastLength;
-      rebuild(parts);
-      lastLength = length;
-      lastFlat = flatKey(parts);
-      const added = parts.filter((part) => part.kind !== 'text' && !before.has(part.id));
-      // One chip came into the same draft (attach, paste), not a different draft opening.
-      const loneInsert =
-        added.length === 1 &&
-        previousFlat !== null &&
-        flatKey(parts, added[0]?.id) === previousFlat;
-      if (loneInsert) {
-        // One chip came in (attach, paste): the caret goes right after it.
-        const index = parts.findIndex((part) => part.id === added[0]?.id);
-        lastLinear = linearLength(parts.slice(0, index + 1));
-        box.focus();
-        placeCaretAtLinear(box, lastLinear);
-        props.onActivePosChange(positionAtLinear(parts, lastLinear));
-        return;
-      }
-      if (focused) {
-        lastLinear = Math.min(length, Math.max(0, lastLinear + Math.max(0, grew)));
-        placeCaretAtLinear(box, lastLinear);
-      }
-    },
+    () => props.draft.parts,
+    (parts) => reconcile(parts),
   );
 
   // Combobox semantics only while the `/` menu is open; otherwise a plain multi-line textbox.
@@ -350,6 +395,8 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         onCompositionEnd={() => {
           composing = false;
           sync();
+          if (missedWhileComposing)
+            queueMicrotask(() => reconcile(untrack(() => props.draft.parts)));
         }}
         onBeforeInput={(ev) => {
           const type = ev.inputType;

@@ -14,8 +14,11 @@ import {
   type DraftPosition,
   insertTextAt,
   type OrderedDraftState,
+  reserveImageSlotAt,
+  resolveImageSlot,
   toPlainPrompt,
   undo,
+  updateDiffComment,
 } from '../src/lib/ordered-draft';
 
 const session = { refId: 'session:a', label: 'Fix login', kindTag: 'session' as const };
@@ -142,5 +145,74 @@ describe('reading the box back', () => {
     expect(positionAtLinear(parts, 8)).toEqual({ partIndex: 0, offset: 8 });
     expect(positionAtLinear(parts, 9)).toEqual({ partIndex: 2, offset: 0 });
     expect(positionAtLinear(parts, 999)).toEqual({ partIndex: 3, offset: 0 });
+  });
+});
+
+describe('the inline editor keeps chips and comments right (review fixes)', () => {
+  test('an image chip redraws when it finishes decoding', () => {
+    const reserved = reserveImageSlotAt(insertTextAt(createOrderedDraft(''), 'See '), {
+      label: 'shot.png',
+    });
+    const { box, setDraft } = mount(reserved.state);
+    const chip = () => box.querySelector('[data-ref-kind="image"]');
+    expect(chip()?.getAttribute('data-part-status')).toBe('pending');
+    setDraft((prev) =>
+      resolveImageSlot(prev, reserved.slotId, {
+        digest: 'sha256:abc',
+        mediaType: 'image/png',
+        width: 4,
+        height: 4,
+      }),
+    );
+    flush();
+    expect(chip()?.getAttribute('data-part-status')).toBe('ready');
+    expect(chip()?.textContent).not.toContain('Decoding');
+  });
+
+  test("removing a chip with its X tells the composer the caret's new place", () => {
+    const { box, draft, caret } = mount(seeded());
+    const remove = box.querySelector<HTMLButtonElement>('.ura-chat-ref-chip-remove');
+    remove?.click();
+    flush();
+    expect(draft().parts.map((part) => part.kind)).toEqual(['text']);
+    const pos = caret();
+    expect(pos?.partIndex).toBeLessThanOrEqual(draft().parts.length);
+    expect(pos?.partIndex).toBe(0);
+  });
+
+  test('a Git line comment stays updatable after typing after it', () => {
+    const start = updateDiffComment(createOrderedDraft(''), 'c1', 'a.ts:L3 — rename');
+    const { box, draft, setDraft } = mount(start);
+    const span = box.querySelector('[data-text-part]');
+    expect(span).not.toBeNull();
+    const text = span?.firstChild;
+    if (text) text.textContent = `${text.textContent}why?`;
+    fireEvent.input(box);
+    flush();
+    expect(toPlainPrompt(draft())).toBe('a.ts:L3 — rename why?');
+    setDraft((prev) => updateDiffComment(prev, 'c1', 'a.ts:L3 — rename it'));
+    flush();
+    expect(toPlainPrompt(draft())).toBe('a.ts:L3 — rename it why?');
+    setDraft((prev) => updateDiffComment(prev, 'c1', ''));
+    flush();
+    expect(toPlainPrompt(draft())).toBe('why?');
+  });
+
+  test('an image added while an IME composes is kept when composition ends', async () => {
+    const { box, draft, setDraft } = mount(insertTextAt(createOrderedDraft(''), 'Hello'));
+    fireEvent.compositionStart(box);
+    setDraft((prev) => reserveImageSlotAt(prev, { label: 'late.png' }).state);
+    flush();
+    const tail = box.childNodes[0];
+    if (tail) tail.textContent = 'Hello 世界';
+    fireEvent.compositionEnd(box);
+    flush();
+    expect(draft().parts.map((part) => part.kind)).toEqual(['text', 'image']);
+    await Promise.resolve();
+    flush();
+    expect(box.querySelector('[data-ref-kind="image"]')).not.toBeNull();
+    expect(
+      toPlainPrompt({ ...draft(), parts: draft().parts.filter((p) => p.kind === 'text') }),
+    ).toBe('Hello 世界');
   });
 });

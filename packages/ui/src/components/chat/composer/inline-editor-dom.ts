@@ -5,6 +5,8 @@ import type { DraftPart, DraftPosition } from '../../../lib/ordered-draft';
  * and chips (attached sessions, files, PRs, images) sit in one flow, in the draft's part order.
  *
  * - A text part is one text node (`white-space: pre-wrap`, so `\n` is a line break).
+ * - A text part that carries a Git line comment (`diffReference`) is an editable span carrying
+ *   `data-text-part`, so it reads back as the same part, with its comment, after typing.
  * - Any other part is one `contenteditable="false"` element carrying `data-draft-part`.
  * - A trailing `<br data-trailing>` keeps an ending newline (or an empty box) one line tall; it is
  *   never read back as text.
@@ -15,6 +17,8 @@ import type { DraftPart, DraftPosition } from '../../../lib/ordered-draft';
 
 export const CHIP_ATTR = 'data-draft-part';
 export const TRAILING_ATTR = 'data-trailing';
+/** An editable span holding one text part that must keep its identity (a Git line comment). */
+export const TEXT_PART_ATTR = 'data-text-part';
 
 /** What the editor shows, read back as parts, plus the caret if it is inside the editor. */
 export interface ReadBack {
@@ -57,7 +61,9 @@ export function readEditor(
   selection: { readonly node: Node; readonly offset: number } | null,
 ): ReadBack {
   const byId = new Map(known.map((part) => [part.id, part] as const));
-  const textIds = known.filter((part) => part.kind === 'text').map((part) => part.id);
+  const textIds = known
+    .filter((part) => part.kind === 'text' && !part.diffReference)
+    .map((part) => part.id);
   const parts: DraftPart[] = [];
   let run = '';
   let linearBefore = 0;
@@ -109,6 +115,22 @@ export function readEditor(
         linearBefore += 1;
         continue;
       }
+      const textPartId = child.getAttribute(TEXT_PART_ATTR);
+      if (textPartId !== null) {
+        flush();
+        walk(child);
+        const source = byId.get(textPartId);
+        if (run.length > 0) {
+          parts.push(
+            source?.kind === 'text' && source.diffReference
+              ? { id: textPartId, kind: 'text', text: run, diffReference: source.diffReference }
+              : { id: textPartId, kind: 'text', text: run },
+          );
+          linearBefore += run.length;
+          run = '';
+        }
+        continue;
+      }
       if (child.tagName === 'BR') {
         if (!child.hasAttribute(TRAILING_ATTR)) lineBreak();
         continue;
@@ -130,7 +152,9 @@ export function readEditor(
 export function partsKey(parts: readonly DraftPart[]): string {
   return parts
     .map((part) => {
-      if (part.kind === 'text') return `t:${part.text}`;
+      if (part.kind === 'text') {
+        return part.diffReference ? `d:${part.id}:${part.text}` : `t:${part.text}`;
+      }
       if (part.kind === 'image') return `i:${part.id}:${part.status}:${part.label}`;
       return `r:${part.id}:${part.label}`;
     })
@@ -144,36 +168,37 @@ export function placeCaretAtLinear(root: HTMLElement, linear: number): void {
   if (!selection) return;
   let left = Math.max(0, linear);
   const range = doc.createRange();
-  for (const child of Array.from(root.childNodes)) {
-    if (child.nodeType === 3) {
-      const size = child.textContent?.length ?? 0;
-      if (left <= size) {
-        range.setStart(child, left);
-        range.collapse(true);
-        selection.removeAllRanges();
-        selection.addRange(range);
-        return;
+  const place = (set: (r: Range) => void): true => {
+    set(range);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
+  };
+  const visit = (node: Node): boolean => {
+    for (const child of Array.from(node.childNodes)) {
+      if (child.nodeType === 3) {
+        const size = child.textContent?.length ?? 0;
+        if (left <= size) return place((r) => r.setStart(child, left));
+        left -= size;
+        continue;
       }
-      left -= size;
-      continue;
-    }
-    if (child instanceof HTMLElement && child.hasAttribute(CHIP_ATTR)) {
-      if (left === 0) {
-        range.setStartBefore(child);
-        range.collapse(true);
-        selection.removeAllRanges();
-        selection.addRange(range);
-        return;
+      if (!(child instanceof HTMLElement)) continue;
+      if (child.hasAttribute(CHIP_ATTR)) {
+        if (left === 0) return place((r) => r.setStartBefore(child));
+        left -= 1;
+        continue;
       }
-      left -= 1;
+      if (child.hasAttribute(TEXT_PART_ATTR) && visit(child)) return true;
     }
-  }
+    return false;
+  };
+  if (visit(root)) return;
   const trailing = Array.from(root.childNodes).find(
     (node) => node instanceof HTMLElement && node.hasAttribute(TRAILING_ATTR),
   );
-  if (trailing) range.setStartBefore(trailing);
-  else range.setStart(root, root.childNodes.length);
-  range.collapse(true);
-  selection.removeAllRanges();
-  selection.addRange(range);
+  place((r) => {
+    if (trailing) r.setStartBefore(trailing);
+    else r.setStart(root, root.childNodes.length);
+  });
 }

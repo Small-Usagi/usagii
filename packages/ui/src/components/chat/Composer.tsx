@@ -151,7 +151,14 @@ function formatReplayTokens(tokens: number): string {
 
 export function Composer(props: ComposerProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [activePos, setActivePos] = createSignal<DraftPosition | undefined>(undefined);
+  const [localPos, setLocalPos] = createSignal<DraftPosition | undefined>(undefined);
+  // The caret lives on the session when it can, so the sessions pane attaches there too.
+  const activePos = (): DraftPosition | undefined =>
+    props.session.draftCaret ? props.session.draftCaret() : localPos();
+  const setActivePos = (pos: DraftPosition | undefined): void => {
+    if (props.session.setDraftCaret) props.session.setDraftCaret(pos);
+    else setLocalPos(pos);
+  };
   const [ctrlHeld, setCtrlHeld] = createSignal(false);
   const defaultMidStreamMode = (): SendQueueMode => props.activeTurnSendMode ?? 'steer';
   const alternateMidStreamMode = (): SendQueueMode =>
