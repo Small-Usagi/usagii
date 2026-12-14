@@ -552,7 +552,11 @@ test('a timed run draws only steps that started: a jumped step stays off, a canc
   const { container } = render(() => (
     <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
   ));
-  expect(container.querySelectorAll('.ura-sa-seg-hit').length).toBe(2);
+  const segments = container.querySelectorAll<HTMLElement>('.ura-sa-seg-hit');
+  expect(segments.length).toBe(2);
+  // The cancelled step ran, so its segment opens its details like any other.
+  expect(segments[1]?.getAttribute('data-interactive')).toBe('true');
+  expect(segments[1]?.querySelector('button')?.disabled).toBe(false);
 });
 
 test('an older run without step times still draws its finished steps', () => {
@@ -570,4 +574,33 @@ test('an older run without step times still draws its finished steps', () => {
     <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
   ));
   expect(container.querySelectorAll('.ura-sa-seg-hit').length).toBe(3);
+});
+
+test('Escape declines a waiting permission only from the Allow/Decline controls', () => {
+  const decisions: string[] = [];
+  const run = makeFiveStepRun({ status: 'running', currentStep: 2 });
+  const approval: PendingApprovalItem = {
+    requestId: 'req-esc',
+    turnId: 'turn-1',
+    toolCallId: 'subagent:run-esc:tc-1',
+    toolKey: 'write_file',
+    title: 'Apply edit',
+    toolKind: 'edit',
+  };
+  const { container } = render(() => (
+    <SubagentInspectorCard
+      run={run}
+      pendingApproval={approval}
+      onRespondApproval={(_id, decision) => decisions.push(decision)}
+      onOpenSideChat={() => undefined}
+    />
+  ));
+  const shell = container.querySelector('.ura-sa-worker-shell') as HTMLElement;
+  fireEvent.keyDown(shell, { key: 'Escape' });
+  expect(decisions).toEqual([]);
+  const gateButton = container.querySelector(
+    '[data-subagent-approval-gate] button',
+  ) as HTMLButtonElement;
+  fireEvent.keyDown(gateButton, { key: 'Escape' });
+  expect(decisions).toEqual(['reject_once']);
 });

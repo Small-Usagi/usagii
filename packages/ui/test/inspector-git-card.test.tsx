@@ -144,6 +144,25 @@ describe('Inspector git card', () => {
     expect(calls).toEqual([['pull', undefined, PROJECT.rootPath, 'feat/x']]);
   });
 
+  test('Push and Pull wait for a confirmed branch from Git status', async () => {
+    const calls: unknown[][] = [];
+    const { view } = renderCard({
+      branch: '',
+      commits: [commit('f1', 'feature work')],
+      syncGit: async (...args: unknown[]) => {
+        calls.push(args);
+        return true;
+      },
+    });
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    const push = await waitFor(() => view.getByRole('menuitem', { name: /^Push/ }));
+    expect(push.getAttribute('aria-disabled') === 'true' || push.hasAttribute('disabled')).toBe(
+      true,
+    );
+    fireEvent.click(push);
+    expect(calls).toEqual([]);
+  });
+
   test('a commit row has its age top right, then its branch tag bottom left and short id bottom right', () => {
     const { view } = renderCard({
       branch: 'feat/composer-redesign',

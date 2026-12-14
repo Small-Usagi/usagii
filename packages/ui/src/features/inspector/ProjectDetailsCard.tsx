@@ -84,6 +84,10 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     activeProject()?.defaultBranch ||
     t('chat.inspector.branchFallback');
 
+  /** The checked-out branch as Git reported it; undefined while status is missing or HEAD is detached. */
+  const confirmedBranch = (): string | undefined =>
+    props.workspaceSession?.gitStatus()?.branch || undefined;
+
   const diffFiles = () => props.workspaceSession?.diffFiles() ?? [];
 
   createEffect(
@@ -148,7 +152,8 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
 
   /**
    * Runs a Git menu action against the worktree and branch the card shows: the session refuses it
-   * if the checkout moved underneath, so Push never publishes a branch the user didn't see. A failure
+   * if the checkout moved underneath, so Push never publishes a branch the user didn't see. Push and
+   * Pull need a confirmed branch from Git status. A failure
    * gets an error toast that opens the Git pane, where the full error and any conflict are shown.
    */
   const runSync = (action: GitMenuSync): void => {
@@ -157,7 +162,17 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     if (!workspaceSession) return;
     const branch = activeBranch();
     const expectedRepoPath = activeWorktreePath() ?? undefined;
-    const expectedBranch = workspaceSession.gitStatus()?.branch || undefined;
+    const expectedBranch = confirmedBranch();
+    // Push and Pull act on a branch: without a confirmed checkout the card could name a fallback
+    // branch while Git acts on another, so they are refused (the menu also disables them).
+    if (!expectedBranch && (action === 'push' || action === 'pull')) {
+      toast.error(
+        t('chat.inspector.gitActionFailed', { action: t(SYNC_LABEL_KEYS[action]), branch }),
+        props.onOpenGit ? t('chat.inspector.openGit') : undefined,
+        props.onOpenGit,
+      );
+      return;
+    }
     void workspaceSession
       .syncGit(action, undefined, expectedRepoPath, expectedBranch)
       .then((ok) => {
@@ -234,12 +249,14 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
               <Show when={props.workspaceSession}>
                 <ContextMenuItem
                   icon={<ArrowUp class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  disabled={!confirmedBranch()}
                   onSelect={() => runSync('push')}
                 >
                   {t('git.sync.push')}
                 </ContextMenuItem>
                 <ContextMenuItem
                   icon={<ArrowDown class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  disabled={!confirmedBranch()}
                   onSelect={() => runSync('pull')}
                 >
                   {t('git.sync.pull')}

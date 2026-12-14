@@ -398,16 +398,21 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     </Show>
   );
 
-  /** Esc declines and Enter allows while a permission waits and focus is inside this card. */
+  /**
+   * While a permission waits: Esc declines only with focus on the Allow/Decline controls (Esc
+   * elsewhere in the card, such as closing a popover, leaves the request pending), and Enter allows
+   * with focus on the card itself or on text that is not a control.
+   */
   const onGateKeyDown = (event: KeyboardEvent): void => {
     const approval = props.pendingApproval;
     if (!approval || event.defaultPrevented || event.isComposing) return;
+    const target = event.target as HTMLElement | null;
     if (event.key === 'Escape') {
+      if (!target?.closest('[data-subagent-approval-gate]')) return;
       event.preventDefault();
       props.onRespondApproval?.(approval.requestId, 'reject_once');
       return;
     }
-    const target = event.target as HTMLElement | null;
     if (event.key === 'Enter' && !target?.closest('button, a, input, textarea, select')) {
       event.preventDefault();
       props.onRespondApproval?.(approval.requestId, 'allow_once');
@@ -1257,7 +1262,9 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
               {(step) => {
                 const state = () => segmentVisualState(step());
                 // Only started steps are drawn, but a step can drop back (a retry), so keep the guard.
-                const interactive = () => state() !== 'pending';
+                // A step stopped while it ran (cancelled) keeps its start time and stays inspectable.
+                const interactive = () =>
+                  state() !== 'pending' || stepStartMs(step()) !== undefined;
                 let segRef: HTMLDivElement | undefined;
                 createEffect(
                   () => ({ inert: !interactive(), anchor: popoverTarget()?.anchor }),
