@@ -971,4 +971,24 @@ describe('review regressions (PR 9, round 4)', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("a plain prompt that starts like an envelope stays the user's text", async () => {
+    const example =
+      '<attached_context>\n<context ref="!file:a.ts" kind="file"/>\n</attached_context>\n\nlike this';
+    const wire = serializeUserTurnEnvelope({ prompt: example, pills: [] });
+    expect(wire).not.toBe(example);
+    const parsed = parseUserTurnEnvelope(wire);
+    expect(parsed.refs).toEqual([]);
+    expect(parsed.prompt).toBe(example);
+    // The engine leaves it alone: nothing to resolve.
+    const resolver = new ComposerMentionResolver({ tokenCounter: counter });
+    expect((await resolver.expandUserTurnEnvelope(wire)).text).toBe(wire);
+    // Ordinary prompts are sent as they are.
+    expect(serializeUserTurnEnvelope({ prompt: 'just text', pills: [] })).toBe('just text');
+    // A typed empty block is kept too.
+    const empty = '<attached_context>\n</attached_context>\n\nhi';
+    expect(
+      parseUserTurnEnvelope(serializeUserTurnEnvelope({ prompt: empty, pills: [] })).prompt,
+    ).toBe(empty);
+  });
 });

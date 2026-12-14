@@ -582,8 +582,97 @@ export function serializeUserTurnEnvelope(input: {
     const tag = ENVELOPE_TAG[slot];
     blocks.push(`<${tag}>\n${pills.map(renderPill).join('\n')}\n</${tag}>`);
   }
-  if (blocks.length === 0) return input.prompt;
+  if (blocks.length === 0) {
+    // A plain prompt that itself starts like an envelope (a pasted example) gets an empty
+    // envelope ahead of it, so it is read back as the user's text, never as attachments.
+    return parseUserTurnEnvelope(input.prompt).prompt === input.prompt
+      ? input.prompt
+      : `${EMPTY_ENVELOPE}\n\n${input.prompt}`;
+  }
   return `${blocks.join('\n')}\n\n${input.prompt}`;
+}
+
+/** An envelope with no attachments: marks the text after it as all prompt. */
+const EMPTY_ENVELOPE = '<attached_context>\n</attached_context>';
+
+const TRIMMED_MARKER = '\n[… trimmed to fit the prompt limit]';
+
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+
+function utf8Bytes(text: string): number {
+  return utf8Encoder.encode(text).length;
+}
+
+/** Cuts `text` to at most `maxBytes` UTF-8 bytes on a character boundary. */
+function truncateUtf8(text: string, maxBytes: number): string {
+  if (maxBytes <= 0) return '';
+  const bytes = utf8Encoder.encode(text);
+  if (bytes.length <= maxBytes) return text;
+  let end = maxBytes;
+  // Back off continuation bytes (10xxxxxx) so the cut never splits a character.
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
+  return utf8Decoder.decode(bytes.subarray(0, end));
+}
+
+/** `thread.send`'s prompt limit in UTF-8 bytes (see `turn-protocol.ts`). */
+export const USER_TURN_PROMPT_MAX_BYTES = 16_384;
+
+/**
+ * Trims attachment content, largest entry first, until the serialized envelope fits `maxBytes`.
+ * Entries that cannot keep any content become bare refs; the prompt itself is never cut. Used by
+ * the client before sending and by the engine after expanding.
+ */
+export function fitEnvelopeToBytes(
+  prompt: string,
+  inputs: readonly EnvelopePillInput[],
+  maxBytes: number,
+  countTokens?: (text: string) => number,
+): EnvelopePillInput[] {
+  const out = [...inputs];
+  const size = (): number => utf8Bytes(serializeUserTurnEnvelope({ prompt, pills: out }));
+  for (let guard = 0; guard < out.length * 2 + 2; guard += 1) {
+    const overflow = size() - maxBytes;
+    if (overflow <= 0) break;
+    let largest = -1;
+    for (let i = 0; i < out.length; i += 1) {
+      const c = out[i]?.content;
+      if (c !== undefined && (largest < 0 || c.length > (out[largest]?.content?.length ?? 0))) {
+        largest = i;
+      }
+    }
+    const entry = largest >= 0 ? out[largest] : undefined;
+    if (!entry || entry.content === undefined) break;
+    const keep = utf8Bytes(entry.content) - overflow - utf8Bytes(TRIMMED_MARKER) - 16;
+    if (keep <= 0) {
+      const { content: _content, tokenCount: _tokens, ...bare } = entry;
+      out[largest] = bare;
+      continue;
+    }
+    const content = `${truncateUtf8(entry.content, keep)}${TRIMMED_MARKER}`;
+    out[largest] = {
+      ...entry,
+      content,
+      ...(countTokens ? { tokenCount: countTokens(content) } : {}),
+    };
+  }
+  // No content left to trim but still over budget (the prompt alone is near the limit): shed
+  // envelope metadata, then whole refs from the end. The prompt itself is never cut, so whenever
+  // the unexpanded turn fit, the fitted one does too.
+  if (size() > maxBytes) {
+    for (let i = 0; i < out.length; i += 1) {
+      const { tokenCount: _tokens, ...rest } = out[i] as EnvelopePillInput;
+      out[i] = rest;
+    }
+  }
+  if (size() > maxBytes) {
+    for (let i = 0; i < out.length; i += 1) {
+      const { label: _label, ...rest } = out[i] as EnvelopePillInput;
+      out[i] = rest;
+    }
+  }
+  while (out.length > 0 && size() > maxBytes) out.pop();
+  return out;
 }
 
 /** A `<context>` entry parsed back out of an envelope. */
@@ -657,6 +746,7 @@ export function parseUserTurnEnvelope(text: string): {
 } {
   const refs: ParsedEnvelopeRef[] = [];
   let lastEnd = 0;
+  let consumed = false;
   // Envelope blocks are contiguous at the head of the turn, joined by exactly one newline; the
   // blank line `serializeUserTurnEnvelope` writes before the prompt ends the envelope, so a
   // literal `<attached_context>` example at the start of the prompt stays prompt text. Parsed
@@ -673,12 +763,15 @@ export function parseUserTurnEnvelope(text: string): {
     if (!slot) break;
     const bodyStart = start + slot.length + 3;
     const closeTag = `\n</${slot}>`;
-    const close = text.indexOf(closeTag, bodyStart);
+    // An empty block (`<slot>\n</slot>`) closes on the opening line's own newline.
+    const close = text.indexOf(closeTag, bodyStart - 1);
     if (close < 0) break;
-    for (const entry of parseEnvelopeEntries(text.slice(bodyStart, close))) {
+    const body = close < bodyStart ? '' : text.slice(bodyStart, close);
+    const blockRefs: ParsedEnvelopeRef[] = [];
+    for (const entry of parseEnvelopeEntries(body)) {
       const { attrs } = entry;
       if (!attrs.ref || !attrs.kind) continue;
-      refs.push({
+      blockRefs.push({
         slot,
         ref: attrs.ref,
         kind: attrs.kind,
@@ -686,8 +779,12 @@ export function parseUserTurnEnvelope(text: string): {
         ...(entry.content !== undefined ? { content: entry.content } : {}),
       });
     }
+    // A block with entries but no usable ref is literal text, not an envelope: stop there.
+    if (body !== '' && blockRefs.length === 0) break;
+    refs.push(...blockRefs);
     lastEnd = close + closeTag.length;
+    consumed = true;
   }
-  const prompt = refs.length > 0 ? text.slice(lastEnd).replace(/^\n+/, '') : text;
+  const prompt = consumed ? text.slice(lastEnd).replace(/^\n+/, '') : text;
   return { refs, prompt };
 }

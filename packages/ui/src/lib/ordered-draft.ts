@@ -2,7 +2,10 @@ import {
   type BlobMediaType,
   type ComposerMentionKind,
   type ComposerTriggerPrefix,
+  type EnvelopePillInput,
+  fitEnvelopeToBytes,
   serializeUserTurnEnvelope,
+  USER_TURN_PROMPT_MAX_BYTES,
 } from '@usagii/shared';
 
 /**
@@ -624,17 +627,22 @@ export function toPlainPrompt(state: OrderedDraftState): string {
   }
   const prompt = segments.join('').trim();
   const mentions = draftMentions(state);
-  if (!prompt || mentions.length === 0) return prompt;
+  if (!prompt) return prompt;
+  // With no mentions this is the prompt itself, unless it starts like an envelope: then it is
+  // marked as plain text so the engine and the timeline never read it as attachments.
+  // Attachment content is trimmed here, largest first, so the turn fits `thread.send`'s byte
+  // limit before it leaves (bare refs are kept when nothing else fits); the text is never cut.
+  const pills: EnvelopePillInput[] = mentions.map((m) => ({
+    prefix: m.prefix,
+    kind: m.mentionKind,
+    ref: m.ref,
+    label: m.label,
+    ...(m.tokenCount !== undefined ? { tokenCount: m.tokenCount } : {}),
+    ...(m.content !== undefined ? { content: m.content } : {}),
+  }));
   return serializeUserTurnEnvelope({
     prompt,
-    pills: mentions.map((m) => ({
-      prefix: m.prefix,
-      kind: m.mentionKind,
-      ref: m.ref,
-      label: m.label,
-      ...(m.tokenCount !== undefined ? { tokenCount: m.tokenCount } : {}),
-      ...(m.content !== undefined ? { content: m.content } : {}),
-    })),
+    pills: fitEnvelopeToBytes(prompt, pills, USER_TURN_PROMPT_MAX_BYTES),
   });
 }
 

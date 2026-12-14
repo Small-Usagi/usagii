@@ -609,4 +609,35 @@ describe('review regressions (PR 9, round 4)', () => {
     const resolved = setMentionResolution(undone, id, resolution);
     expect(draftMentions(redo(resolved))[0]?.content).toBe('captured output');
   });
+
+  test('a text-only draft that starts with an envelope example is shown as typed', () => {
+    const example =
+      '<attached_context>\n<context ref="!file:a.ts" kind="file"/>\n</attached_context>\n\nsee';
+    const sent = toPlainPrompt(createOrderedDraft(example));
+    const parsed = parseUserTurnEnvelope(sent);
+    expect(parsed.refs).toEqual([]);
+    expect(parsed.prompt).toBe(example);
+    expect(toPlainPrompt(createOrderedDraft('hello'))).toBe('hello');
+  });
+
+  test('attachment content is trimmed so the turn fits the send limit; the text is kept', () => {
+    const pill = insertMentionAt(
+      createOrderedDraft('!te look'),
+      { partIndex: 0, start: 0, end: 3 },
+      terminal,
+    );
+    const id = draftMentions(pill)[0]?.id ?? '';
+    const big = setMentionResolution(pill, id, {
+      tokenCount: 6000,
+      secretWarnings: 0,
+      content: 'あ'.repeat(6000),
+    });
+    const wire = toPlainPrompt(big);
+    expect(new TextEncoder().encode(wire).length).toBeLessThanOrEqual(16_384);
+    const parsed = parseUserTurnEnvelope(wire);
+    expect(parsed.prompt).toBe('!terminal look');
+    expect(parsed.refs.map((r) => r.ref)).toEqual(['!terminal']);
+    expect(parsed.refs[0]?.content?.length ?? 0).toBeGreaterThan(1000);
+  });
 });
+

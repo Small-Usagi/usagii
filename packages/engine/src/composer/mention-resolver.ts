@@ -17,6 +17,7 @@ import {
   decodeComposerRefArg,
   type EnvelopePillInput,
   encodeComposerRefArg,
+  fitEnvelopeToBytes,
   type ParsedEnvelopeRef,
   parseUserTurnEnvelope,
   RESOLVED_PILL_CONTENT_MAX_CHARS,
@@ -427,78 +428,6 @@ export class ComposerMentionResolver {
       ...(ref.content !== undefined ? { content: ref.content } : {}),
     };
   }
-}
-
-const TRIMMED_MARKER = '\n[… trimmed to fit the prompt limit]';
-
-function utf8Bytes(text: string): number {
-  return Buffer.byteLength(text, 'utf8');
-}
-
-/** Cuts `text` to at most `maxBytes` UTF-8 bytes on a character boundary. */
-function truncateUtf8(text: string, maxBytes: number): string {
-  if (maxBytes <= 0) return '';
-  if (utf8Bytes(text) <= maxBytes) return text;
-  return Buffer.from(text, 'utf8')
-    .subarray(0, maxBytes)
-    .toString('utf8')
-    .replace(/\uFFFD+$/, '');
-}
-
-/**
- * Trims attachment content, largest entry first, until the serialized envelope fits `maxBytes`.
- * Entries that cannot keep any content become bare refs; the prompt itself is never cut.
- */
-function fitEnvelopeToBytes(
-  prompt: string,
-  inputs: readonly EnvelopePillInput[],
-  maxBytes: number,
-  countTokens?: (text: string) => number,
-): EnvelopePillInput[] {
-  const out = [...inputs];
-  const size = (): number => utf8Bytes(serializeUserTurnEnvelope({ prompt, pills: out }));
-  for (let guard = 0; guard < out.length * 2 + 2; guard += 1) {
-    const overflow = size() - maxBytes;
-    if (overflow <= 0) break;
-    let largest = -1;
-    for (let i = 0; i < out.length; i += 1) {
-      const c = out[i]?.content;
-      if (c !== undefined && (largest < 0 || c.length > (out[largest]?.content?.length ?? 0))) {
-        largest = i;
-      }
-    }
-    const entry = largest >= 0 ? out[largest] : undefined;
-    if (!entry || entry.content === undefined) break;
-    const keep = utf8Bytes(entry.content) - overflow - utf8Bytes(TRIMMED_MARKER) - 16;
-    if (keep <= 0) {
-      const { content: _content, tokenCount: _tokens, ...bare } = entry;
-      out[largest] = bare;
-      continue;
-    }
-    const content = `${truncateUtf8(entry.content, keep)}${TRIMMED_MARKER}`;
-    out[largest] = {
-      ...entry,
-      content,
-      ...(countTokens ? { tokenCount: countTokens(content) } : {}),
-    };
-  }
-  // No content left to trim but still over budget (the prompt alone is near the limit): shed
-  // envelope metadata, then whole refs from the end. The prompt itself is never cut, so whenever
-  // the unexpanded turn fit, the fitted one does too.
-  if (size() > maxBytes) {
-    for (let i = 0; i < out.length; i += 1) {
-      const { tokenCount: _tokens, ...rest } = out[i] as EnvelopePillInput;
-      out[i] = rest;
-    }
-  }
-  if (size() > maxBytes) {
-    for (let i = 0; i < out.length; i += 1) {
-      const { label: _label, ...rest } = out[i] as EnvelopePillInput;
-      out[i] = rest;
-    }
-  }
-  while (out.length > 0 && size() > maxBytes) out.pop();
-  return out;
 }
 
 /**
