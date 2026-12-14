@@ -1292,6 +1292,97 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
+  test('Retry keeps a value saved below a later list checkpoint of its parent', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      const guardDone: JsonPatchOp = { op: 'test', path: '/state/openuiVars/done', value: false };
+      const guardNote: JsonPatchOp = { op: 'test', path: '/state/openuiVars/note', value: '' };
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [guardDone, op('group', { x: 1 }), op('s', 1)],
+        }),
+      ).toBe(false);
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [guardNote, op('group', { x: 2 }), op('h', 2)],
+        }),
+      ).toBe(false);
+      failing = false;
+      const groupX: JsonPatchOp = { op: 'add', path: '/state/openuiVars/group/x', value: 4 };
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [groupX, op('note', 'changed')],
+        }),
+      ).toBe(true);
+      const before = submits.length;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      const sent = submits
+        .slice(before)
+        .map((s) => (s.interaction.kind === 'local' ? s.interaction.patches : []));
+      // `group/x` was saved as 4 after the second list, so the first list's save keeps it.
+      expect(sent).toEqual([
+        [guardDone, op('group', { x: 1 }), op('s', 1), op('group', { x: 4 })],
+        [guardNote, op('group', { x: 2 }), op('h', 2), op('group', { x: 4 })],
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry keeps a value saved while it waited over a later list checkpoint', async () => {
+    let failing = true;
+    const gate = Promise.withResolvers<boolean>();
+    const { session, submits } = await sessionWithBlock((input) => {
+      const patches = input.interaction.kind === 'local' ? input.interaction.patches : [];
+      if (patches.some((p) => p.path === '/state/openuiVars/note' && p.op === 'add')) {
+        return gate.promise;
+      }
+      return !failing;
+    });
+    try {
+      const guardDone: JsonPatchOp = { op: 'test', path: '/state/openuiVars/done', value: false };
+      const guardNote: JsonPatchOp = { op: 'test', path: '/state/openuiVars/note', value: '' };
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [guardDone, op('f', 1), op('g', 1)],
+        }),
+      ).toBe(false);
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [guardNote, op('f', 2), op('h', 2)],
+        }),
+      ).toBe(false);
+      failing = false;
+      const before = submits.length;
+      const saving = session.dispatchUiLocalPatch?.({
+        ...blockRef,
+        patches: [op('f', 4), op('note', 'changed')],
+      });
+      while (submits.length === before) await new Promise((r) => setTimeout(r, 0));
+      const retrying = session.retryUiLocalSave?.(blockRef);
+      await new Promise((r) => setTimeout(r, 0));
+      gate.resolve(true);
+      expect(await saving).toBe(true);
+      expect(await retrying).toBe(true);
+      const sent = submits
+        .slice(before + 1)
+        .map((s) => (s.interaction.kind === 'local' ? s.interaction.patches : []));
+      // The save of `f` landed while Retry waited, so neither list's save sets it back.
+      expect(sent).toEqual([
+        [guardDone, op('f', 1), op('g', 1), op('f', 4)],
+        [guardNote, op('f', 2), op('h', 2), op('f', 4)],
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   test('a second Retry still carries the parent a refused guarded Retry was sent with', async () => {
     let failing = true;
     const { session, submits, block } = await sessionWithBlock(() => !failing);
