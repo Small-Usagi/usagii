@@ -31,7 +31,7 @@ import {
   FileText,
   FlaskConical,
   GitBranch,
-  PanelRight,
+  Menu01,
   RotateCcw,
   Search,
   ShieldAlert,
@@ -53,6 +53,22 @@ const MAX_SEGMENT_WEIGHT = 4;
 const MIN_SEGMENT_WEIGHT = 0.75;
 /** Smallest share the active step starts from; it then grows with its own clock. */
 const MIN_ACTIVE_SEGMENT_WEIGHT = 0.25;
+/** A new active segment grows in from nothing over this long, instead of appearing at its full share. */
+const SEGMENT_ENTRY_SEC = 0.55;
+
+/** Ease-out cubic for 0..1: fast at first, settling gently. */
+function easeOutCubic(x: number): number {
+  const t = Math.min(1, Math.max(0, x));
+  return 1 - (1 - t) ** 3;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 /** Compact collapsed tile shows up to 4 tool-chip slots (3 icons + `+N` overflow pill when >4). */
 export const MAX_COMPACT_CHIPS = 4;
@@ -262,7 +278,7 @@ type PopoverTarget =
  * @primitive SubagentInspectorCard
  * @invariants
  * - Renders inside the 320px Inspector `.ura-ctx-card` `Subagents` container (expanded worker card + collapsible compact tile) matching the local-only (untracked) `docs/design/mocks/subagent-card-mockup.html`.
- * - Header displays role icon, profile name, clean model subtitle only (never `in-process` / `sub-01`), status pill and `PanelRight` side-chat button. There is no separate collapse button: the whole header closes the card, and the whole collapsed row opens it.
+ * - Header displays role icon, profile name, clean model subtitle only (never `in-process` / `sub-01`), status pill and `Menu01` side-chat button. There is no separate collapse button: the whole header closes the card, and the whole collapsed row opens it.
  * - Proportional `5px` segmented progress bar has zero layout/height shift on hover; hovering a segment, step row, or compact `+N` overflow chip blooms a left-anchored `<GlassPopover role="tooltip" placement="left" />` linked through the anchor's `aria-describedby`.
  * - The tooltip stores the step's `index` (never the object) and re-reads it from `props.run`; steps render through `<For keyed={false}>` so live `subagent.update` frames patch the DOM in place. Every collapse/expand closes the tooltip and cancels its close timer.
  * - The bar shows only steps that have started: one segment per finished step, sized by how long it took, plus the active step, which grows with its own clock. Steps that haven't started get no segment, so a new run starts as one full-width bar that splits as steps finish.
@@ -830,7 +846,10 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     const sec = active ? activeStepSec(step) : finishedStepSec(step);
     if (sec === undefined) return 1;
     const min = active ? MIN_ACTIVE_SEGMENT_WEIGHT : MIN_SEGMENT_WEIGHT;
-    return Math.max(min, Math.min(MAX_SEGMENT_WEIGHT, sec / usualStepSec()));
+    const weight = Math.max(min, Math.min(MAX_SEGMENT_WEIGHT, sec / usualStepSec()));
+    // The active segment grows in from zero width, pushing the finished ones aside as it starts.
+    if (!active || prefersReducedMotion()) return weight;
+    return weight * easeOutCubic(sec / SEGMENT_ENTRY_SEC);
   };
 
   /** Steps that have started, in order: the only ones the progress bar draws. */
@@ -843,7 +862,14 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
    * quarter width), so weights are scaled up until they add to at least 1.
    */
   const segmentScale = (): number => {
-    const total = startedSteps().reduce((sum, step) => sum + rawSegmentWeight(step), 0);
+    const steps = startedSteps();
+    // The first step alone always fills the track; it has nothing to grow in beside.
+    if (steps.length === 1) {
+      const only = steps[0];
+      const weight = only ? rawSegmentWeight(only) : 0;
+      return weight > 0 ? 1 / weight : 1;
+    }
+    const total = steps.reduce((sum, step) => sum + rawSegmentWeight(step), 0);
     return total > 0 && total < 1 ? 1 / total : 1;
   };
 
@@ -1038,7 +1064,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                 variant="ghost"
                 active={Boolean(props.sideChatActive)}
                 ariaLabel={t('subagents.inspector.openSideChat', { name: roleName() })}
-                icon={<PanelRight class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
+                icon={<Menu01 class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
                 onClick={() => props.onOpenSideChat(props.run.runId)}
               />
             </div>
@@ -1119,7 +1145,10 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                     data-inspected={inspectedStepIndex() === step().index ? 'true' : undefined}
                     data-finished={props.run.status === 'completed' ? 'true' : undefined}
                     data-interactive={interactive() ? 'true' : 'false'}
-                    style={{ '--ura-sa-seg-weight': segmentWeight(step()).toFixed(3) }}
+                    style={{
+                      '--ura-sa-seg-weight': segmentWeight(step()).toFixed(3),
+                      '--ura-sa-seg-i': String(step().index - 1),
+                    }}
                     onPointerEnter={() => {
                       if (segRef && interactive()) openStepPopover(step().index, segRef);
                     }}
@@ -1140,9 +1169,8 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                       }}
                     >
                       <span class="ura-sa-seg-bar">
-                        <Show when={state() === 'running' || state() === 'needs_you'}>
-                          <span class="ura-sa-seg-fill" />
-                        </Show>
+                        {/* Always present, so a finishing step fades from its active colour to grey. */}
+                        <span class="ura-sa-seg-fill" />
                       </span>
                     </ActionRow>
                   </div>

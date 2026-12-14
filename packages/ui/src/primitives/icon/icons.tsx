@@ -84,6 +84,7 @@ import {
   LockIcon,
   Maximize01Icon,
   Maximize02Icon,
+  Menu01Icon,
   MessageAdd01Icon,
   Mic01Icon,
   Minimize01Icon,
@@ -204,6 +205,7 @@ export const Gauge = makeIcon(DashboardSpeed01Icon);
 export const GitBranch = makeIcon(GitBranchIcon);
 /** Two branches joining: the Inspector Project card's Git actions menu button. */
 export const GitMerge = makeIcon(GitMergeIcon);
+export const Menu01 = makeIcon(Menu01Icon);
 /** A forked branch: marks a session that runs in its own git worktree. */
 export const GitWorktree = makeIcon(GitForkIcon);
 export const GitCommitHorizontal = makeIcon(GitCommitIcon);

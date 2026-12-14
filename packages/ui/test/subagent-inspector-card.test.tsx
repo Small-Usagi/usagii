@@ -459,3 +459,25 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(container.querySelector('[role="tablist"]')).toBeNull();
   });
 });
+
+test('a step that has just started grows in from a sliver instead of appearing at full share', () => {
+  const now = Date.now();
+  const run = makeFiveStepRun({
+    status: 'running',
+    currentStep: 2,
+    steps: [
+      { index: 1, label: 'a', status: 'completed', startedAt: now - 12_000, finishedAt: now - 100 },
+      { index: 2, label: 'b', status: 'running', startedAt: now - 50 },
+      { index: 3, label: 'c', status: 'pending' },
+    ],
+  });
+  const { container } = render(() => (
+    <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
+  ));
+  const segments = [...container.querySelectorAll<HTMLElement>('.ura-sa-seg-hit')];
+  expect(segments.length).toBe(2);
+  const weights = segments.map((seg) => Number(seg.style.getPropertyValue('--ura-sa-seg-weight')));
+  expect(weights[1]).toBeLessThan(0.25);
+  // Every segment keeps its fill, so a finishing step can fade from its colour to grey.
+  for (const seg of segments) expect(seg.querySelector('.ura-sa-seg-fill')).not.toBeNull();
+});
