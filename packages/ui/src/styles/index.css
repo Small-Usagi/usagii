@@ -6470,10 +6470,14 @@ aside[data-dragging] * {
   color: var(--ura-fg-muted);
 }
 
+/* The ahead/behind counts sit in a column as wide as the header's Git actions button (sm, 28px) and are
+   centred in it, so the arrow and number line up under that icon by their visual middle, not their left edge. */
 .ura-git-sync {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 28px;
   gap: 6px;
   font-size: 11px;
   line-height: 1;
