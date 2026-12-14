@@ -334,6 +334,8 @@ export const EN_CATALOG = {
   'chat.threads.removalCancel': 'Cancel',
   'chat.threads.deleteFailed': "The session couldn't be deleted. Stop it first if it's running.",
   'chat.threads.removeProjectFailed': "The project couldn't be removed.",
+  'chat.threads.projectDraftKept':
+    'Your unsent message for that project is kept until you close the app. Add the same folder again to see it.',
   'chat.threads.viewLabel': 'Show sessions',
   'chat.threads.viewActive': 'Active',
   'chat.threads.archiveEmpty': 'No archived sessions',
@@ -608,6 +610,9 @@ export const EN_CATALOG = {
   'chat.inspector.gitActions': 'Git actions',
   'chat.inspector.gitActionFailed': "{action} didn't finish on {branch}",
   'chat.inspector.openGit': 'Open Git',
+  'chat.inspector.openGitFailed':
+    "That project's folder couldn't be opened, so its Git pane can't be shown. It may be missing or unavailable.",
+  'chat.inspector.openGitGone': "That project isn't open any more, so its Git pane can't be shown.",
   'chat.inspector.openGitPane': 'Open Git pane',
   'chat.inspector.openChanges': 'Open staged and unstaged changes',
   'chat.inspector.uncommittedOne': '1 uncommitted file',

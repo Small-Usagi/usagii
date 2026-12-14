@@ -9,6 +9,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
@@ -686,10 +687,10 @@ export class TurnCheckpointStore {
   hasOpenRewindAttempt(worktreeRoot: string, threadId?: string): boolean {
     try {
       if (threadId !== undefined) {
-        return existsSync(this.rewindAttemptPath(worktreeRoot, threadId));
+        return pathPresentOrUnknown(this.rewindAttemptPath(worktreeRoot, threadId));
       }
       const dir = join(this.resolveBaseDir(worktreeRoot), 'rewinds');
-      if (!existsSync(dir)) return false;
+      if (!pathPresentOrUnknown(dir)) return false;
       return readdirSync(dir).some((entry) => entry.endsWith('.json'));
     } catch {
       return true;
@@ -857,5 +858,37 @@ export class TurnCheckpointStore {
       }
     }
     return out.sort((a, b) => a.createdAt - b.createdAt);
+  }
+}
+
+/**
+ * Error codes that leave a path's state unknown (the location is there but could not be read), so a
+ * rewind attempt there may still be open. Any other failure (missing path, missing parent, a drive
+ * or share that is not reachable) counts as absent, as `existsSync` does.
+ */
+const UNKNOWN_STAT_CODES: ReadonlySet<string> = new Set([
+  'EACCES',
+  'EPERM',
+  'EIO',
+  'ELOOP',
+  'EMFILE',
+  'ENFILE',
+  'EBUSY',
+]);
+
+/**
+ * True when `path` exists or cannot be checked. `existsSync` reports false for a path it may not
+ * read, so an unreadable attempt would look absent; here a permission or I/O failure is not.
+ */
+export function pathPresentOrUnknown(
+  path: string,
+  stat: (path: string) => unknown = statSync,
+): boolean {
+  try {
+    stat(path);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    return code !== undefined && UNKNOWN_STAT_CODES.has(code);
   }
 }

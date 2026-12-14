@@ -330,6 +330,8 @@ export const ZH_HANT_CATALOG = {
   'chat.threads.removalCancel': '取消',
   'chat.threads.deleteFailed': '無法刪除此工作階段。如果它正在執行，請先停止。',
   'chat.threads.removeProjectFailed': '無法移除此專案。',
+  'chat.threads.projectDraftKept':
+    '此專案中未傳送的訊息會保留到關閉應用程式為止。再次新增同一資料夾即可看到。',
   'chat.threads.viewLabel': '顯示工作階段',
   'chat.threads.viewActive': '使用中',
   'chat.threads.archiveEmpty': '沒有已封存的工作階段',
@@ -597,6 +599,9 @@ export const ZH_HANT_CATALOG = {
   'chat.inspector.gitActions': 'Git 操作',
   'chat.inspector.gitActionFailed': '{action}未能在 {branch} 上完成',
   'chat.inspector.openGit': '開啟 Git',
+  'chat.inspector.openGitFailed':
+    '無法開啟此專案的資料夾，因此無法顯示其 Git 面板。資料夾可能已遺失或無法使用。',
+  'chat.inspector.openGitGone': '該專案已不再開啟，無法顯示其 Git 面板。',
   'chat.inspector.openGitPane': '開啟 Git 面板',
   'chat.inspector.openChanges': '開啟已暫存和未暫存的變更',
   'chat.inspector.uncommittedOne': '1 個未提交的檔案',

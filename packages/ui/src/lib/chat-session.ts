@@ -901,6 +901,14 @@ export interface ChatSession {
   readonly startNewSession: (projectId?: string | null) => void;
   /** The project whose new-session draft is open while no thread is (null: the Workspace). */
   readonly newSessionProjectId?: () => string | null;
+  /**
+   * Called after a project is removed: its new-session draft can no longer start a turn there, so
+   * if it is open the Workspace draft opens instead. The draft itself stays under the project's key
+   * in memory (never moved or sent elsewhere), so it is back if the same folder is added again
+   * before the app closes. Returns
+   * `kept` when the draft had content, or `empty`. Optional for test doubles.
+   */
+  readonly releaseProjectDraft?: (projectId: string) => 'kept' | 'empty';
   /** The last thread a new-session draft created, with the draft's project; null until one is. */
   readonly lastNewSessionThread?: () => {
     readonly threadId: string;
@@ -1787,6 +1795,12 @@ export function createChatSession(
     setChecklistItems([]);
     setChecklistStale(false);
     setPendingApprovals([]);
+  };
+
+  const releaseProjectDraft = (projectId: string): 'kept' | 'empty' => {
+    if (activeThreadId() === null && newSessionProjectId() === projectId) startNewSession(null);
+    const projectDraft = drafts.get(blankDraftKey(projectId));
+    return projectDraft && projectDraft.parts.length > 0 ? 'kept' : 'empty';
   };
 
   const createAndOpenThread = async (title: string): Promise<string | null> => {
@@ -3446,6 +3460,7 @@ export function createChatSession(
     createAndOpenThread,
     startNewSession,
     newSessionProjectId,
+    releaseProjectDraft,
     lastNewSessionThread,
     selectThread,
     archiveThread,

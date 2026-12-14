@@ -747,14 +747,16 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             digest: string | null;
             blob_ref: string | null;
           },
-          [string, number]
+          [string, number, string]
         >(
           `SELECT ordinal, kind, text, digest, blob_ref
            FROM message_part
            WHERE message_id = ?1 AND ordinal >= ?2
+             AND (EXISTS (SELECT 1 FROM turn WHERE turn_id = ?1 AND thread_id = ?3)
+               OR EXISTS (SELECT 1 FROM event_log WHERE turn_id = ?1 AND thread_id = ?3))
            ORDER BY ordinal ASC`,
         )
-        .all(turnId, afterOrdinal);
+        .all(turnId, afterOrdinal, threadId);
 
       return rows.map((r) => {
         if (r.kind === 'text') {

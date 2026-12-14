@@ -349,6 +349,8 @@ export const JA_CATALOG = {
   'chat.threads.deleteFailed':
     'セッションを削除できませんでした。実行中の場合は先に停止してください。',
   'chat.threads.removeProjectFailed': 'プロジェクトを削除できませんでした。',
+  'chat.threads.projectDraftKept':
+    'そのプロジェクトの未送信メッセージはアプリを閉じるまで保持されます。同じフォルダーをもう一度追加すると表示されます。',
   'chat.threads.viewLabel': '表示するセッション',
   'chat.threads.viewActive': 'アクティブ',
   'chat.threads.archiveEmpty': 'アーカイブされたセッションはありません',
@@ -620,6 +622,10 @@ export const JA_CATALOG = {
   'chat.inspector.gitActions': 'Git の操作',
   'chat.inspector.gitActionFailed': '{branch} で{action}を完了できませんでした',
   'chat.inspector.openGit': 'Git を開く',
+  'chat.inspector.openGitFailed':
+    'そのプロジェクトのフォルダーを開けなかったため、Git ペインを表示できません。フォルダーが見つからないか、利用できない可能性があります。',
+  'chat.inspector.openGitGone':
+    'そのプロジェクトはもう開かれていないため、Git ペインを表示できません。',
   'chat.inspector.openGitPane': 'Git ペインを開く',
   'chat.inspector.openChanges': 'ステージ済み・未ステージの変更を開く',
   'chat.inspector.uncommittedOne': '未コミットのファイル 1 件',
