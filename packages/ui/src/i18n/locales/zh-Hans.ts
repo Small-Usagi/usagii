@@ -330,7 +330,8 @@ export const ZH_HANS_CATALOG = {
   'chat.threads.removalCancel': '取消',
   'chat.threads.deleteFailed': '无法删除该会话。如果它正在运行，请先停止。',
   'chat.threads.removeProjectFailed': '无法移除该项目。',
-  'chat.threads.projectDraftKept': '该项目中未发送的消息已随项目保存。再次添加同一文件夹即可看到。',
+  'chat.threads.projectDraftKept':
+    '该项目中未发送的消息会保留到关闭应用为止。再次添加同一文件夹即可看到。',
   'chat.threads.viewLabel': '显示会话',
   'chat.threads.viewActive': '活跃',
   'chat.threads.archiveEmpty': '没有已归档的会话',
@@ -598,6 +599,8 @@ export const ZH_HANS_CATALOG = {
   'chat.inspector.gitActions': 'Git 操作',
   'chat.inspector.gitActionFailed': '{action}未能在 {branch} 上完成',
   'chat.inspector.openGit': '打开 Git',
+  'chat.inspector.openGitFailed':
+    '无法打开该项目的文件夹，因此无法显示其 Git 面板。文件夹可能已丢失或不可用。',
   'chat.inspector.openGitGone': '该项目已不再打开，无法显示其 Git 面板。',
   'chat.inspector.openGitPane': '打开 Git 面板',
   'chat.inspector.openChanges': '打开已暂存和未暂存的更改',

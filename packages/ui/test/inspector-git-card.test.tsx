@@ -251,6 +251,7 @@ describe('Inspector git card', () => {
           // The user picks a third project before this selection finishes.
           selectProject: async () => {
             projectId = 'p3';
+            return 'superseded';
           },
           selectWorktree: async () => {},
         },
@@ -262,6 +263,43 @@ describe('Inspector git card', () => {
       onAction?.();
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(messages).toHaveLength(1);
+      expect(opened).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("Open Git says so when the failed action's project can't be opened again", async () => {
+    let projectId = PROJECT.projectId;
+    const opened: string[] = [];
+    const messages: string[] = [];
+    let onAction: (() => void) | undefined;
+    const spy = spyOn(toast, 'error').mockImplementation((message, _label, action) => {
+      messages.push(String(message));
+      if (action) onAction = action;
+      return 0;
+    });
+    try {
+      const { view } = renderCard({
+        branch: 'feat/x',
+        commits: [commit('f1', 'feature work')],
+        syncGit: async () => false,
+        onOpenGit: () => opened.push(projectId),
+        workspace: {
+          activeProjectId: () => projectId,
+          activeWorktreePath: () => 'C:/b',
+          // The project is still listed, but its folder can't be opened.
+          selectProject: async () => 'failed',
+          selectWorktree: async () => {},
+        },
+      });
+      fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+      fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Fetch/ })));
+      await waitFor(() => expect(onAction).toBeDefined());
+      projectId = 'p2';
+      onAction?.();
+      await waitFor(() => expect(messages).toHaveLength(2));
+      expect(messages[1]).toContain("couldn't be opened");
       expect(opened).toEqual([]);
     } finally {
       spy.mockRestore();

@@ -902,8 +902,9 @@ export interface ChatSession {
   readonly newSessionProjectId?: () => string | null;
   /**
    * Called after a project is removed: its new-session draft can no longer start a turn there, so
-   * if it is open the Workspace draft opens instead. The draft itself stays saved with the project
-   * (never moved or sent elsewhere), so it is back if the same folder is added again. Returns
+   * if it is open the Workspace draft opens instead. The draft itself stays under the project's key
+   * in memory (never moved or sent elsewhere), so it is back if the same folder is added again
+   * before the app closes. Returns
    * `kept` when the draft had content, or `empty`. Optional for test doubles.
    */
   readonly releaseProjectDraft?: (projectId: string) => 'kept' | 'empty';

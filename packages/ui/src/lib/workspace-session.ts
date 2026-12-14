@@ -11,6 +11,9 @@ import type { Accessor } from 'solid-js';
 import { AppearanceIpcError, type PayloadOf, type WorkspaceSessionIpc } from './engine-ipc';
 import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
+/** What a project selection came to; see `WorkspaceSession.selectProject`. */
+export type ProjectSelection = 'selected' | 'missing' | 'superseded' | 'failed';
+
 export interface ExplorerPreviewFile {
   readonly relPath: string;
   readonly isBinary: boolean;
@@ -58,7 +61,12 @@ export interface WorkspaceSession {
    * in the Workspace. Optional for test doubles.
    */
   readonly removeProject?: (projectId: string) => Promise<boolean>;
-  readonly selectProject: (projectId: string, worktreePath?: string) => Promise<void>;
+  /**
+   * Opens a project (and optionally one of its worktrees). Resolves with what happened: `missing`
+   * when the project isn't registered, `superseded` when a newer selection took over, `failed`
+   * when its checkout couldn't be opened (the error is shown in the Git pane).
+   */
+  readonly selectProject: (projectId: string, worktreePath?: string) => Promise<ProjectSelection>;
   readonly selectWorktree: (path: string) => Promise<void>;
   readonly openExplorerDir: (relPath: string) => Promise<void>;
   /**
@@ -437,16 +445,23 @@ export function createWorkspaceSession(
     }
   };
 
-  const selectProject = async (projectId: string, worktreePath?: string): Promise<void> => {
+  const selectProject = async (
+    projectId: string,
+    worktreePath?: string,
+  ): Promise<ProjectSelection> => {
     const target = projects().find((p) => p.projectId === projectId);
-    if (!target) return;
+    if (!target) return 'missing';
     const request = ++worktreeRequest;
     try {
       setErrorCode(null);
       await refreshWorktree(worktreePath ?? target.rootPath, target, request);
     } catch (err) {
-      if (isCurrentWorktreeRequest(request)) captureError(err);
+      if (!isCurrentWorktreeRequest(request)) return 'superseded';
+      captureError(err);
+      return 'failed';
     }
+    if (!isCurrentWorktreeRequest(request)) return 'superseded';
+    return activeProjectId() === projectId ? 'selected' : 'failed';
   };
 
   const selectWorktree = async (path: string): Promise<void> => {
