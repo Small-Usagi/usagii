@@ -1,5 +1,5 @@
 import './setup-dom';
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { GitCommitEntry, GitStatusEntry, ProjectRecord } from '@usagii/shared';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
@@ -8,6 +8,7 @@ import { createI18n } from '../src/i18n/catalog';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
+import { toast } from '../src/primitives/overlay/GlassToastHost';
 
 afterEach(() => cleanup());
 
@@ -43,6 +44,7 @@ function renderCard(opts: {
   readonly commits: readonly GitCommitEntry[];
   readonly onOpenGit?: () => void;
   readonly syncGit?: (action: string, ...rest: unknown[]) => Promise<boolean>;
+  readonly workspace?: Record<string, unknown>;
 }) {
   const workspace = {
     activeProjectId: () => PROJECT.projectId,
@@ -65,6 +67,7 @@ function renderCard(opts: {
     applyHunk: async () => {},
     selectWorktree: async () => {},
     syncGit: opts.syncGit ?? (async () => true),
+    ...opts.workspace,
   } as unknown as WorkspaceSession;
   const session = createChatSession(
     createEngineIpc(async () => {
@@ -142,6 +145,165 @@ describe('Inspector git card', () => {
     fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
     fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Pull/ })));
     expect(calls).toEqual([['pull', undefined, PROJECT.rootPath, 'feat/x']]);
+  });
+
+  test("a failed action's Open Git returns to the project it ran in, not only its folder", async () => {
+    let projectId = PROJECT.projectId;
+    const selected: unknown[][] = [];
+    const worktreeOnly: unknown[] = [];
+    const opened: string[] = [];
+    let onAction: (() => void) | undefined;
+    const spy = spyOn(toast, 'error').mockImplementation((_message, _label, action) => {
+      onAction = action;
+      return 0;
+    });
+    try {
+      const { view } = renderCard({
+        branch: 'feat/x',
+        commits: [commit('f1', 'feature work')],
+        syncGit: async () => false,
+        onOpenGit: () => opened.push(projectId),
+        workspace: {
+          activeProjectId: () => projectId,
+          activeWorktreePath: () => (projectId === PROJECT.projectId ? PROJECT.rootPath : 'C:/b'),
+          selectProject: async (...args: unknown[]) => {
+            selected.push(args);
+            projectId = args[0] as string;
+          },
+          selectWorktree: async (path: string) => {
+            worktreeOnly.push(path);
+          },
+        },
+      });
+      fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+      fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Fetch/ })));
+      await waitFor(() => expect(onAction).toBeDefined());
+      // Another project is picked before Open Git is pressed.
+      projectId = 'p2';
+      onAction?.();
+      await waitFor(() => expect(opened).toEqual([PROJECT.projectId]));
+      expect(selected).toEqual([[PROJECT.projectId, PROJECT.rootPath]]);
+      expect(worktreeOnly).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("Open Git never opens another project's pane when the failed one was removed", async () => {
+    let projectId = PROJECT.projectId;
+    let removed = false;
+    const opened: string[] = [];
+    const messages: string[] = [];
+    let onAction: (() => void) | undefined;
+    const spy = spyOn(toast, 'error').mockImplementation((message, _label, action) => {
+      messages.push(String(message));
+      if (action) onAction = action;
+      return 0;
+    });
+    try {
+      const { view } = renderCard({
+        branch: 'feat/x',
+        commits: [commit('f1', 'feature work')],
+        syncGit: async () => false,
+        onOpenGit: () => opened.push(projectId),
+        workspace: {
+          activeProjectId: () => projectId,
+          projects: () => (removed ? [] : [PROJECT]),
+          activeWorktreePath: () => 'C:/b',
+          // The project was removed, so selecting it changes nothing.
+          selectProject: async () => {},
+          selectWorktree: async () => {},
+        },
+      });
+      fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+      fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Fetch/ })));
+      await waitFor(() => expect(onAction).toBeDefined());
+      projectId = 'p2';
+      removed = true;
+      onAction?.();
+      await waitFor(() => expect(messages).toHaveLength(2));
+      expect(messages[1]).toContain("isn't open any more");
+      expect(opened).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('Open Git stays quiet when another project was picked while it switched back', async () => {
+    let projectId = PROJECT.projectId;
+    const opened: string[] = [];
+    const messages: string[] = [];
+    let onAction: (() => void) | undefined;
+    const spy = spyOn(toast, 'error').mockImplementation((message, _label, action) => {
+      messages.push(String(message));
+      if (action) onAction = action;
+      return 0;
+    });
+    try {
+      const { view } = renderCard({
+        branch: 'feat/x',
+        commits: [commit('f1', 'feature work')],
+        syncGit: async () => false,
+        onOpenGit: () => opened.push(projectId),
+        workspace: {
+          activeProjectId: () => projectId,
+          activeWorktreePath: () => 'C:/b',
+          // The user picks a third project before this selection finishes.
+          selectProject: async () => {
+            projectId = 'p3';
+            return 'superseded';
+          },
+          selectWorktree: async () => {},
+        },
+      });
+      fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+      fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Fetch/ })));
+      await waitFor(() => expect(onAction).toBeDefined());
+      projectId = 'p2';
+      onAction?.();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(messages).toHaveLength(1);
+      expect(opened).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("Open Git says so when the failed action's project can't be opened again", async () => {
+    let projectId = PROJECT.projectId;
+    const opened: string[] = [];
+    const messages: string[] = [];
+    let onAction: (() => void) | undefined;
+    const spy = spyOn(toast, 'error').mockImplementation((message, _label, action) => {
+      messages.push(String(message));
+      if (action) onAction = action;
+      return 0;
+    });
+    try {
+      const { view } = renderCard({
+        branch: 'feat/x',
+        commits: [commit('f1', 'feature work')],
+        syncGit: async () => false,
+        onOpenGit: () => opened.push(projectId),
+        workspace: {
+          activeProjectId: () => projectId,
+          activeWorktreePath: () => 'C:/b',
+          // The project is still listed, but its folder can't be opened.
+          selectProject: async () => 'failed',
+          selectWorktree: async () => {},
+        },
+      });
+      fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+      fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Fetch/ })));
+      await waitFor(() => expect(onAction).toBeDefined());
+      projectId = 'p2';
+      onAction?.();
+      await waitFor(() => expect(messages).toHaveLength(2));
+      expect(messages[1]).toContain("couldn't be opened");
+      expect(opened).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test('Push and Pull wait for a confirmed branch from Git status', async () => {

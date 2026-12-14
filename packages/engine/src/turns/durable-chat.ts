@@ -3058,6 +3058,43 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   /**
+   * Refuses (`not_found`) a rewind of a deleted session. Called once {@link beginRewind} holds the
+   * thread, which a delete refuses, so the session can't be deleted between this check and the
+   * rewind's writes. Without it a request that arrives after the delete finished could read the
+   * retained checkpoints and rewrite the workspace for a session the person deleted.
+   */
+  private async assertRewindThreadLive(threadId: string): Promise<void> {
+    if (!(await this.hasThread(threadId))) throw new DurableChatError('not_found');
+  }
+
+  /**
+   * True while `threadId` has an unfinished durable rewind attempt (shadow checkpoint attempts, or
+   * a legacy progress file under a tracked rewind root or the default root). Fails closed when
+   * either store can't be read.
+   */
+  private async hasOpenRewindAttemptForThread(threadId: string): Promise<boolean> {
+    if (this.legacyRewindRootsUnreadable) {
+      this.loadLegacyRewindRoots();
+      if (this.legacyRewindRootsUnreadable) return true;
+    }
+    const legacyRoots = new Set(this.legacyRewindRoots);
+    if (this.defaultWorktreeRoot) legacyRoots.add(this.defaultWorktreeRoot);
+    for (const root of legacyRoots) {
+      if (this.checkpointStore.hasOpenRewindAttempt(root, threadId)) return true;
+    }
+    if (typeof this.checkpointManager.listOpenRewindAttempts === 'function') {
+      try {
+        const open = await this.checkpointManager.listOpenRewindAttempts();
+        if (!Array.isArray(open)) return true;
+        if (open.some((attempt) => attempt.threadId === threadId)) return true;
+      } catch {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Reserves every root a rewind reads or writes (checkpoint root and bound root). Waits (bounded
    * by `REWIND_SETTLE_WAIT_MS`) for overlapping finished turns whose adapter is still tearing
    * down, then refuses with `thread_busy` while anything else claims an overlapping root (or any
@@ -3153,6 +3190,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.beginRewind(input.threadId);
     let reserved: string[] = [];
     try {
+      await this.assertRewindThreadLive(input.threadId);
       const shadow = await this.checkpointManager
         .getCheckpoint(input.threadId, input.turnId)
         .catch(() => null);
@@ -3439,6 +3477,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.beginRewind(input.threadId);
     let reserved: string[] = [];
     try {
+      await this.assertRewindThreadLive(input.threadId);
       const [bindingLookup, allShadow] = await Promise.all([
         this.worker
           .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId: input.threadId })
@@ -5088,9 +5127,9 @@ export class DurableChatService implements ContextChatDelegate {
       case 'thread.delete': {
         const threadId = msg.payload.threadId;
         // A session that still owns work (a turn active or launching, a deferred Auto-Verify
-        // self-heal, a rewind, switch or rebind, or a `/spawn:` worker) is stopped by the person
-        // first; deleting it then is refused. While the delete runs, nothing new may start on the
-        // thread.
+        // self-heal, a rewind (also an unfinished one), switch or rebind, or a `/spawn:` worker)
+        // is stopped by the person first; deleting it then is refused. While the delete runs,
+        // nothing new may start on the thread.
         if (
           this.isThreadOccupied(threadId) ||
           this.hasPendingSelfHeal(threadId) ||
@@ -5104,6 +5143,16 @@ export class DurableChatService implements ContextChatDelegate {
         this.deletingThreads.add(threadId);
         let res: { firstSeq: string; lastSeq: string };
         try {
+          // A partial rewind leaves a durable attempt after its live reservation ends. Deleting
+          // the session would hide it while the attempt kept blocking its worktree for every
+          // other session, so the delete waits until the rewind is finished or reset. A session
+          // that is already deleted skips this, so a resent delete still gets its stored receipt.
+          if (
+            (await this.hasThread(threadId)) &&
+            (await this.hasOpenRewindAttemptForThread(threadId))
+          ) {
+            throw new DurableChatError('thread_busy');
+          }
           res = await this.worker.threadOp<{ firstSeq: string; lastSeq: string }>('deleteThread', {
             principalId: this.principalId,
             threadId,
