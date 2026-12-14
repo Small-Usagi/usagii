@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import type {
   GitCommitEntry,
   GitDiffFile,
+  PendingApprovalItem,
   ProjectRecord,
   SubagentProfile,
   SubagentRunState,
@@ -10,16 +11,24 @@ import { createSignal } from 'solid-js';
 import { InspectorContent } from '../../../features/inspector/InspectorContent';
 import { ProjectDetailsCard } from '../../../features/inspector/ProjectDetailsCard';
 import { SubagentsListCard } from '../../../features/inspector/SubagentsListCard';
-import { createChatSession } from '../../../lib/chat-session';
+import { type ChatSession, createChatSession } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
 import { createSyncedSignal } from '../../../lib/sync-signal';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
 import { SegmentedControl, toast } from '../../../primitives';
+import {
+  createKitRunSimulation,
+  type KitRunProgress,
+  kitFinishedSteps,
+} from '../subagent-simulation';
 import type { ComponentDocEntry } from '../types';
 
-/** A chat session with no engine, so the cards read an idle thread with no pending approvals. */
-function kitChatSession() {
+/**
+ * A chat session with no engine. Its pending approvals come from the kit's own state, so a subagent can wait on a
+ * permission; answering one only shows a toast.
+ */
+function kitChatSession(approvals: () => readonly PendingApprovalItem[] = () => []): ChatSession {
   let saved: string | null = null;
   const composerStorage: ComposerStoragePort = {
     load: () => saved,
@@ -27,12 +36,19 @@ function kitChatSession() {
       saved = JSON.stringify(preferences);
     },
   };
-  return createChatSession(
+  const base = createChatSession(
     createEngineIpc(async () => {
       throw new Error('The component kit has no engine.');
     }),
     { composerStorage },
   );
+  return {
+    ...base,
+    pendingApprovals: approvals,
+    respondToApproval: async (_requestId, decision) => {
+      toast.info(decision === 'allow_once' ? 'Allowed once' : 'Declined');
+    },
+  };
 }
 
 const KIT_ROOT = 'C:/Users/you/projects/usagii';
@@ -259,6 +275,11 @@ function createKitInspectorWorkspace(state: () => KitGitState): WorkspaceSession
     selectWorktree: async (path: string) => {
       toast.info(`Switched to ${path === KIT_ROOT ? 'dev' : 'feat/composer-redesign'}`);
     },
+    // The Git actions menu calls this; the kit only shows that it was picked and never reaches the engine.
+    syncGit: async (action: string): Promise<boolean> => {
+      toast.info(`${action.replace('_', ' ')} picked (kit only)`);
+      return true;
+    },
   };
   return session as unknown as WorkspaceSession;
 }
@@ -279,6 +300,20 @@ const KIT_PROFILES: readonly SubagentProfile[] = [
     maxTurns: 8,
   },
   {
+    id: 'implement',
+    name: 'Implement',
+    role: 'Makes the change in a worktree',
+    roleKind: 'implement',
+    modelTier: 'standard',
+    harnessId: 'claude-code',
+    providerId: 'anthropic',
+    modelId: 'anthropic/claude-sonnet-4-5',
+    reasoningEffort: 'medium',
+    workspaceMode: 'worktree',
+    toolPolicies: { read_file: 'allow', edit_file: 'ask' },
+    maxTurns: 20,
+  },
+  {
     id: 'review',
     name: 'Review',
     role: 'Reviews a diff for bugs',
@@ -296,10 +331,51 @@ const KIT_PROFILES: readonly SubagentProfile[] = [
 
 type KitSubagentState = 'busy' | 'done' | 'none';
 
-function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
+const KIT_IMPLEMENT_RUN = 'run-kit-inspector-3';
+
+/** While runs are busy, the Implement run waits on permission to edit a file. */
+function kitApprovals(state: KitSubagentState): readonly PendingApprovalItem[] {
+  if (state !== 'busy') return [];
+  return [
+    {
+      requestId: `apr-sub-${KIT_IMPLEMENT_RUN}-1`,
+      turnId: 'turn-kit-1',
+      toolCallId: `subagent:${KIT_IMPLEMENT_RUN}:1`,
+      toolKey: 'edit_file',
+      title: 'edit durable-chat.ts',
+      toolKind: 'edit',
+    },
+  ] as unknown as readonly PendingApprovalItem[];
+}
+
+/** How long each Explore step takes in the kit, in seconds, so the bar's segments differ. */
+const KIT_EXPLORE_STEP_SEC = [2.4, 4.6, 1.8] as const;
+
+/**
+ * The sample runs. `baseMs` is when the page opened, so times stay put between updates; `explore`
+ * is the live Explore run while runs are busy, which keeps stepping through its plan.
+ */
+function kitRuns(
+  state: KitSubagentState,
+  baseMs: number,
+  explore?: KitRunProgress,
+): readonly SubagentRunState[] {
   if (state === 'none') return [];
-  const startedAt = Date.now() - 40_000;
+  const startedAt = baseMs - 40_000;
   const busy = state === 'busy';
+  const exploreProgress: KitRunProgress =
+    busy && explore
+      ? explore
+      : {
+          status: 'completed',
+          currentStep: 3,
+          startedAt,
+          finishedAt: startedAt + 22_000,
+          steps: kitFinishedSteps(KIT_EXPLORE_STEP_SEC, startedAt + 22_000),
+        };
+  const exploreLabels = ['Scan the composer files', 'Read the plan state', 'Return the call map'];
+  const implementSteps = kitFinishedSteps([3.1, 6.4], baseMs - 4_000);
+  const reviewSteps = kitFinishedSteps([9, 21], startedAt - 90_000);
   return [
     {
       runId: 'run-kit-inspector-1',
@@ -307,23 +383,50 @@ function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
       profileName: 'Explore',
       roleKind: 'explore',
       executionMode: 'in_process',
-      status: busy ? 'running' : 'completed',
-      currentStep: busy ? 2 : 3,
+      status: exploreProgress.status,
+      currentStep: exploreProgress.currentStep,
       totalSteps: 3,
-      startedAt,
-      finishedAt: busy ? undefined : startedAt + 22_000,
-      returnEnvelope: busy ? undefined : 'Found the plan entries in chat-session.ts.',
-      steps: [
-        {
-          index: 1,
-          label: 'Scan the composer files',
-          status: 'completed',
-          summary: 'Found 6 files',
-        },
-        { index: 2, label: 'Read the plan state', status: busy ? 'running' : 'completed' },
-        { index: 3, label: 'Return the call map', status: busy ? 'pending' : 'completed' },
-      ],
+      startedAt: exploreProgress.startedAt,
+      finishedAt: exploreProgress.finishedAt,
+      returnEnvelope:
+        exploreProgress.status === 'completed'
+          ? 'Found the plan entries in chat-session.ts.'
+          : undefined,
+      steps: exploreProgress.steps.map((step, i) => ({
+        index: i + 1,
+        label: exploreLabels[i] ?? '',
+        ...step,
+        ...(i === 0 && step.status === 'completed' ? { summary: 'Found 6 files' } : {}),
+      })),
     },
+    ...(busy
+      ? [
+          {
+            runId: KIT_IMPLEMENT_RUN,
+            profileId: 'implement',
+            profileName: 'Implement',
+            roleKind: 'implement',
+            executionMode: 'in_process',
+            status: 'running',
+            currentStep: 3,
+            totalSteps: 5,
+            startedAt: implementSteps[0]?.startedAt ?? baseMs,
+            activeToolActivity: 'edit durable-chat.ts',
+            steps: [
+              { index: 1, label: 'Claimed 3 files in worktree', ...implementSteps[0] },
+              { index: 2, label: 'Drafted delta hydration', ...implementSteps[1] },
+              {
+                index: 3,
+                label: 'Edit durable-chat.ts',
+                status: 'running',
+                startedAt: baseMs - 4_000,
+              },
+              { index: 4, label: 'Run the chat tests', status: 'pending' },
+              { index: 5, label: 'Hand back the diff', status: 'pending' },
+            ],
+          },
+        ]
+      : []),
     {
       runId: 'run-kit-inspector-2',
       profileId: 'review',
@@ -337,11 +440,36 @@ function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
       finishedAt: startedAt - 90_000,
       returnEnvelope: 'No blocking issues in the diff.',
       steps: [
-        { index: 1, label: 'Read the diff', status: 'completed' },
-        { index: 2, label: 'Report findings', status: 'completed' },
+        { index: 1, label: 'Read the diff', ...reviewSteps[0] },
+        { index: 2, label: 'Report findings', ...reviewSteps[1] },
       ],
     },
   ] as unknown as readonly SubagentRunState[];
+}
+
+/**
+ * The side box as the app lays it out: a 320px column with the pane's own top and edge insets on the app's
+ * canvas, beside a stand-in chat, so the cards read at the size they have in a real window.
+ */
+function KitAppFrame(props: { readonly children: JSX.Element }): JSX.Element {
+  return (
+    <div class="ura-kit-frame-h-560 flex w-full min-w-0 overflow-hidden rounded-panel border border-solid border-border-subtle bg-bg-canvas">
+      <div aria-hidden="true" class="flex-1 min-w-0 flex flex-col justify-end gap-3 p-4">
+        <div class="self-end ura-kit-stub-short h-10 rounded-panel bg-bg-elevated" />
+        <div class="flex flex-col gap-2">
+          <div class="w-full h-2.5 rounded-control bg-bg-subtle" />
+          <div class="ura-kit-stub-long h-2.5 rounded-control bg-bg-subtle" />
+          <div class="ura-kit-stub-short h-2.5 rounded-control bg-bg-subtle" />
+        </div>
+        <div class="w-full h-composer-min rounded-panel border border-solid border-border-subtle bg-bg-elevated" />
+      </div>
+      <div class="ura-inspector-pane w-inspector min-w-inspector shrink-0 pr-3 pb-3 flex flex-col min-h-0 h-full overflow-hidden">
+        <div class="h-fit max-h-full w-full min-w-0 flex flex-col overflow-y-auto overflow-x-hidden scrollbar-ura">
+          {props.children}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 const subagentCallbacks = {
@@ -377,7 +505,7 @@ const subagentControl = (
     value={value()}
     onChange={onChange}
     options={[
-      { value: 'busy', label: 'One running' },
+      { value: 'busy', label: 'Running, one needs you' },
       { value: 'done', label: 'All finished' },
       { value: 'none', label: 'None yet' },
     ]}
@@ -391,7 +519,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'The side box on the right of a chat: the Project card (branch, sync, next step, changes and recent commits) above the Subagents card. The docked column and the titlebar popover both render it.',
+      'The side box on the right of a chat: the Project card (Git actions menu, branch, sync, uncommitted changes and recent commits) above the Subagents card. The docked column and the titlebar popover both render it.',
     guidelines: {
       doUse: [
         'Render it in the Inspector column or its titlebar popover, at the Inspector width.',
@@ -421,7 +549,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       {
         name: 'onOpenGit',
         type: '() => void',
-        description: 'Opens the Git pane, from Commit & push.',
+        description: 'Opens the Git pane: from the uncommitted row and the Git actions menu.',
       },
       { name: 'onOpenHistory', type: '() => void', description: 'Opens the full commit history.' },
       {
@@ -458,21 +586,23 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     playground: () => {
       const [git, setGit] = createSignal<KitGitState>('feature');
       const [agents, setAgents] = createSignal<KitSubagentState>('busy');
-      const session = kitChatSession();
+      const session = kitChatSession(() => kitApprovals(agents()));
+      const baseMs = Date.now();
+      const explore = createKitRunSimulation(KIT_EXPLORE_STEP_SEC);
       const workspace = createKitInspectorWorkspace(git);
       return (
         <div class="flex flex-col gap-3">
-          <div class="w-inspector">
+          <KitAppFrame>
             <InspectorContent
               session={session}
               workspaceSession={workspace}
-              onOpenGit={() => toast.info('Commit & push clicked')}
+              onOpenGit={() => toast.info('Git pane opened')}
               onOpenHistory={() => toast.info('History clicked')}
-              subagentRuns={kitRuns(agents())}
+              subagentRuns={kitRuns(agents(), baseMs, explore())}
               subagentProfiles={KIT_PROFILES}
               {...subagentCallbacks}
             />
-          </div>
+          </KitAppFrame>
           {gitControl(git, setGit)}
           {subagentControl(agents, setAgents)}
         </div>
@@ -485,17 +615,17 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'The Project card at the top of the side box: a status strip with the branch picker and where the branch stands against its upstream, one button for the next step, and a timeline whose top dot is the uncommitted changes, then the latest commits.',
+      'The Project card at the top of the side box: a Git actions menu in its header, a status strip with the branch picker and where the branch stands against its upstream, and a timeline whose top row opens the uncommitted changes in the Git pane, then the latest commits with their id and age on the right.',
     guidelines: {
       doUse: [
         'Use it as the first card of the side box, through InspectorContent.',
-        'Let the branch picker switch worktrees; a worktree shows its branch beside the project name.',
-        'Keep one next-step button: Commit changes while files are changed, Create PR on a clean branch.',
+        'Let the branch picker switch worktrees; the branch shows once, in the status strip.',
+        'Put git actions in the header menu: Commit changes while files are changed, Create PR on a clean branch, then push, pull, fetch, stash and the Git pane.',
         'Keep the timeline to the latest few commits; View history opens the full list.',
       ],
       avoid: [
         'Showing it with no active project; it falls back to a plain Project heading and no branch.',
-        'Loading every file’s hunks up front; a file loads its hunks when it is opened.',
+        'Listing the changed files or their diff counts in the card; the Git pane shows them.',
         'Showing a checks result that isn’t wired to real CI; leave it out until it is.',
         'Placing it outside the side box, where its fixed width and card style don’t fit.',
       ],
@@ -524,7 +654,11 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
         type: 'WorkspaceSession',
         description: 'Branch, worktrees, changed files, hunks and commits of the active project.',
       },
-      { name: 'onOpenGit', type: '() => void', description: 'Called by Commit & push.' },
+      {
+        name: 'onOpenGit',
+        type: '() => void',
+        description: 'Opens the Git pane, from the uncommitted row and the Git actions menu.',
+      },
       { name: 'onOpenHistory', type: '() => void', description: 'Opens the full commit history.' },
     ],
     playground: () => {
@@ -533,14 +667,16 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       const workspace = createKitInspectorWorkspace(git);
       return (
         <div class="flex flex-col gap-3">
-          <div class="ura-ctx-cards w-inspector">
-            <ProjectDetailsCard
-              session={session}
-              workspaceSession={workspace}
-              onOpenGit={() => toast.info('Commit & push clicked')}
-              onOpenHistory={() => toast.info('History clicked')}
-            />
-          </div>
+          <KitAppFrame>
+            <div class="ura-ctx-cards">
+              <ProjectDetailsCard
+                session={session}
+                workspaceSession={workspace}
+                onOpenGit={() => toast.info('Git pane opened')}
+                onOpenHistory={() => toast.info('History clicked')}
+              />
+            </div>
+          </KitAppFrame>
           {gitControl(git, setGit)}
         </div>
       );
@@ -618,17 +754,21 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     ],
     playground: () => {
       const [agents, setAgents] = createSignal<KitSubagentState>('busy');
-      const session = kitChatSession();
+      const session = kitChatSession(() => kitApprovals(agents()));
+      const baseMs = Date.now();
+      const explore = createKitRunSimulation(KIT_EXPLORE_STEP_SEC);
       return (
         <div class="flex flex-col gap-3">
-          <div class="ura-ctx-cards w-inspector">
-            <SubagentsListCard
-              session={session}
-              subagentRuns={kitRuns(agents())}
-              subagentProfiles={KIT_PROFILES}
-              {...subagentCallbacks}
-            />
-          </div>
+          <KitAppFrame>
+            <div class="ura-ctx-cards">
+              <SubagentsListCard
+                session={session}
+                subagentRuns={kitRuns(agents(), baseMs, explore())}
+                subagentProfiles={KIT_PROFILES}
+                {...subagentCallbacks}
+              />
+            </div>
+          </KitAppFrame>
           {subagentControl(agents, setAgents)}
         </div>
       );

@@ -29,7 +29,7 @@ describe('kit Inspector pages', () => {
     const view = render(() => page('inspector-content').playground());
     await waitFor(() => expect(view.container.textContent).toContain('usagii'));
     expect(view.container.textContent).toContain('feat/composer-redesign');
-    expect(view.container.textContent).toContain('Read the plan state');
+    expect(view.container.textContent).toContain('Scan the composer files');
     expect(view.container.textContent).toContain('Report findings');
   });
 
@@ -45,30 +45,36 @@ describe('kit Inspector pages', () => {
     );
   });
 
-  test('the Project card leads with the status strip, one next step and the timeline', async () => {
+  test('the Project card leads with the status strip, then the timeline', async () => {
     const view = render(() => page('project-details-card').playground());
     const text = () => view.container.textContent ?? '';
-    await waitFor(() => expect(text()).toContain('Uncommitted changes · 2 files'));
-    // The top dot starts open, so the changed files show without a click.
-    expect(text()).toContain('Composer.tsx');
+    await waitFor(() => expect(text()).toContain('2 uncommitted files'));
+    // The uncommitted row opens the changes pane; it doesn't list the files itself.
+    expect(text()).not.toContain('Composer.tsx');
     expect(view.getByRole('button', { name: /^Branch: feat\/composer-redesign/ })).toBeTruthy();
-    expect(text()).toContain('↑2 ↓0');
-    expect(view.getByRole('button', { name: 'Commit changes' })).toBeTruthy();
-    expect(view.queryByRole('button', { name: 'Create PR' })).toBeNull();
+    const sync = view.container.querySelector('.ura-git-sync');
+    expect(sync?.querySelector('[data-dir="ahead"]')?.textContent).toBe('2');
+    expect(sync?.querySelector('[data-dir="behind"]')).toBeNull();
+    expect(sync?.getAttribute('aria-label')).toContain('2 ahead');
+    expect(view.queryByRole('button', { name: 'Commit changes' })).toBeNull();
+    expect(view.getByRole('button', { name: 'Git actions' })).toBeTruthy();
     const timeline = view.container.querySelector('[data-project-timeline]');
-    const kinds = [...(timeline?.querySelectorAll('[data-tl-kind]') ?? [])].map((node) =>
-      node.getAttribute('data-tl-kind'),
+    const lanes = [...(timeline?.querySelectorAll('[data-commit-id]') ?? [])].map((node) =>
+      node.getAttribute('data-lane'),
     );
-    expect(kinds.slice(0, 4)).toEqual(['uncommitted', 'branch', 'branch', 'fork']);
+    // Uncommitted changes and the two branch commits run on their own lane, then the base line.
+    expect(lanes.slice(0, 4)).toEqual(['1', '1', '1', '0']);
 
     fireEvent.click(view.getByText('Branch not pushed'));
-    await waitFor(() => expect(view.queryByRole('button', { name: 'Create PR' })).not.toBeNull());
-    expect(text()).toContain('Not pushed');
-    expect(text()).not.toContain('Uncommitted changes');
-
-    fireEvent.click(view.getByText('On dev, up to date'));
-    await waitFor(() => expect(text()).toContain('Up to date'));
-    expect(view.queryByRole('button', { name: 'Create PR' })).toBeNull();
-    expect(view.queryByRole('button', { name: 'Commit changes' })).toBeNull();
+    await waitFor(() =>
+      expect(view.container.querySelector('.ura-git-sync')?.getAttribute('aria-label')).toBe(
+        'Not pushed',
+      ),
+    );
+    expect(text()).not.toContain('Not pushed');
+    expect(text()).not.toContain('uncommitted');
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    await waitFor(() => expect(view.getByRole('menuitem', { name: /Create PR/ })).toBeTruthy());
+    expect(view.queryByRole('menuitem', { name: /Commit changes/ })).toBeNull();
   });
 });

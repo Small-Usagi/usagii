@@ -136,6 +136,16 @@ export function formatToolActivity(
   return file ? `Running ${safeName} on ${file}…` : `Running ${safeName}…`;
 }
 
+/** One step as the tracker keeps it; times are epoch ms from the tracker's clock. */
+interface TrackedStep {
+  index: number;
+  label: string;
+  status: SubagentStep['status'];
+  summary?: string;
+  startedAt?: number;
+  finishedAt?: number;
+}
+
 /**
  * @primitive StepTracker
  * @invariants
@@ -159,12 +169,7 @@ export class StepTracker {
   private readonly onEmit?: (state: SubagentRunState) => void;
   private readonly onFlushTerminal?: (state: SubagentRunState) => void;
 
-  private readonly steps: Array<{
-    index: number;
-    label: string;
-    status: SubagentStep['status'];
-    summary?: string;
-  }>;
+  private readonly steps: TrackedStep[];
   private currentStep = 1;
   private status: SubagentRunState['status'] = 'running';
   private activeToolActivity?: string;
@@ -200,11 +205,11 @@ export class StepTracker {
       .slice(0, STEP_TRACKER_MAX_STEPS);
     const finalLabels = cleanedLabels.length > 0 ? cleanedLabels : ['Execute task'];
     this.totalSteps = finalLabels.length;
-    this.steps = finalLabels.map((label, idx) => ({
-      index: idx + 1,
-      label,
-      status: idx === 0 ? 'running' : 'pending',
-    }));
+    this.steps = finalLabels.map((label, idx) =>
+      idx === 0
+        ? { index: 1, label, status: 'running' as const, startedAt: this.startedAt }
+        : { index: idx + 1, label, status: 'pending' as const },
+    );
   }
 
   /** Returns an immutable snapshot of current `1/5 -> 5/5` progress with `nextStepLabel`. */
@@ -229,6 +234,8 @@ export class StepTracker {
         label: step.label,
         status: step.status,
         ...(step.summary !== undefined ? { summary: step.summary } : {}),
+        ...(step.startedAt !== undefined ? { startedAt: step.startedAt } : {}),
+        ...(step.finishedAt !== undefined ? { finishedAt: step.finishedAt } : {}),
       })),
       ...(this.activeToolActivity ? { activeToolActivity: this.activeToolActivity } : {}),
       ...(nextStepLabel ? { nextStepLabel } : {}),
@@ -257,8 +264,9 @@ export class StepTracker {
 
     const currentIdx = this.currentStep - 1;
     const current = this.steps[currentIdx];
+    const at = this.now();
     if (current) {
-      current.status = 'completed';
+      this.finishStep(current, 'completed', at);
       if (input.summary !== undefined) current.summary = input.summary;
     }
 
@@ -278,7 +286,7 @@ export class StepTracker {
       this.currentStep = targetStep;
       const next = this.steps[targetStep - 1];
       if (next) {
-        next.status = 'running';
+        this.startStep(next, at);
         if (input.nextLabel) next.label = input.nextLabel;
       }
       this.activeToolActivity = undefined;
@@ -304,13 +312,14 @@ export class StepTracker {
       Math.min(this.totalSteps, Math.floor(ratio * this.totalSteps) + 1),
     );
     if (targetStep > this.currentStep) {
+      const at = this.now();
       for (let i = 0; i < targetStep - 1; i += 1) {
         const prev = this.steps[i];
-        if (prev && prev.status !== 'completed') prev.status = 'completed';
+        if (prev && prev.status !== 'completed') this.finishStep(prev, 'completed', at);
       }
       this.currentStep = targetStep;
       const active = this.steps[targetStep - 1];
-      if (active) active.status = 'running';
+      if (active) this.startStep(active, at);
       this.scheduleEmit();
     }
     return this.snapshot();
@@ -319,25 +328,27 @@ export class StepTracker {
   /** Marks all steps completed, flushes IPC immediately, and invokes `onFlushTerminal` once. */
   complete(returnEnvelope?: string): SubagentRunState {
     if (this.terminalFlushed) return this.snapshot();
+    const at = this.now();
     for (const step of this.steps) {
       if (step.status === 'running' || step.status === 'pending') {
-        step.status = 'completed';
+        this.finishStep(step, 'completed', at);
       }
     }
     this.currentStep = this.totalSteps;
     this.status = 'completed';
     this.activeToolActivity = undefined;
     if (returnEnvelope !== undefined) this.returnEnvelope = returnEnvelope;
-    this.finishedAt = this.now();
+    this.finishedAt = at;
     return this.flushTerminal();
   }
 
   /** Marks the current step failed and remaining steps skipped, flushing once. */
   fail(errorSummary?: string): SubagentRunState {
     if (this.terminalFlushed) return this.snapshot();
+    const at = this.now();
     const current = this.steps[this.currentStep - 1];
     if (current) {
-      current.status = 'failed';
+      this.finishStep(current, 'failed', at);
       if (errorSummary) current.summary = errorSummary.slice(0, 400);
     }
     for (let i = this.currentStep; i < this.steps.length; i += 1) {
@@ -347,23 +358,45 @@ export class StepTracker {
     this.status = 'failed';
     this.activeToolActivity = undefined;
     if (errorSummary) this.returnEnvelope = errorSummary.slice(0, 1200);
-    this.finishedAt = this.now();
+    this.finishedAt = at;
     return this.flushTerminal();
   }
 
   /** Marks the run cancelled, skipping remaining steps, and flushes once. */
   cancel(): SubagentRunState {
     if (this.terminalFlushed) return this.snapshot();
+    const at = this.now();
     for (let i = this.currentStep - 1; i < this.steps.length; i += 1) {
       const rest = this.steps[i];
       if (rest && (rest.status === 'running' || rest.status === 'pending')) {
-        rest.status = 'skipped';
+        this.finishStep(rest, 'skipped', at);
       }
     }
     this.status = 'cancelled';
     this.activeToolActivity = undefined;
-    this.finishedAt = this.now();
+    this.finishedAt = at;
     return this.flushTerminal();
+  }
+
+  /** Marks a step running and stamps when it started (kept if it already started). */
+  private startStep(step: TrackedStep, at: number): void {
+    step.status = 'running';
+    step.startedAt ??= at;
+    step.finishedAt = undefined;
+  }
+
+  /**
+   * Moves a step to a finished status. Only a step that actually ran gets a finish time, so a
+   * step that was jumped over carries no timing and the Inspector's progress bar leaves it off.
+   */
+  private finishStep(
+    step: TrackedStep,
+    status: 'completed' | 'failed' | 'skipped',
+    at: number,
+  ): void {
+    const ran = step.status === 'running';
+    step.status = status;
+    if (ran && step.startedAt !== undefined) step.finishedAt = at;
   }
 
   /** Flushes any pending coalesced IPC emission immediately. */

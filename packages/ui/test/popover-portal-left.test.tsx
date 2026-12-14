@@ -18,13 +18,25 @@ function fakeRect(left: number, top: number, width: number, height: number): DOM
   } as DOMRect;
 }
 
-function renderLeftPopover(anchorLeft: number): HTMLElement {
+function renderLeftPopover(anchorLeft: number, boundaryLeft?: number): HTMLElement {
   const anchor = document.createElement('button');
   anchor.getBoundingClientRect = () => fakeRect(anchorLeft, 300, 100, 20);
   document.body.appendChild(anchor);
+  let boundary: HTMLElement | undefined;
+  if (boundaryLeft !== undefined) {
+    boundary = document.createElement('button');
+    boundary.getBoundingClientRect = () => fakeRect(boundaryLeft, 0, 320, 700);
+    document.body.appendChild(boundary);
+  }
   const [panel, setPanel] = createSignal<HTMLElement>();
   render(() => (
-    <PopoverPortal open anchorEl={() => anchor} panelEl={panel} placement="left">
+    <PopoverPortal
+      open
+      anchorEl={() => anchor}
+      panelEl={panel}
+      placement="left"
+      sideBoundaryEl={boundary ? () => boundary : undefined}
+    >
       <div
         data-testid="left-panel"
         ref={(el) => {
@@ -63,5 +75,22 @@ describe('PopoverPortal placement="left"', () => {
     expect(panel.getAttribute('data-placement')).toBe('left');
     expect(panel.getAttribute('data-flipped')).toBe('true');
     expect(panel.style.transformOrigin).toBe('0px 40px');
+  });
+
+  test('with a side boundary, sits outside the container left edge, centred on the anchor', () => {
+    const panel = renderLeftPopover(600, 500);
+    // left = boundary.left (500) - offset (8) - panel width (200)
+    expect(panel.style.left).toBe('292px');
+    expect(panel.style.top).toBe('270px');
+    expect(panel.getAttribute('data-placement')).toBe('left');
+    expect(panel.hasAttribute('data-flipped')).toBe(false);
+  });
+
+  test('with a side boundary and no room outside it, drops below the anchor instead of flipping', () => {
+    const panel = renderLeftPopover(160, 100);
+    // below: top = anchor.bottom (320) + offset (8)
+    expect(panel.style.top).toBe('328px');
+    expect(panel.getAttribute('data-placement')).toBe('down');
+    expect(panel.hasAttribute('data-flipped')).toBe(false);
   });
 });
