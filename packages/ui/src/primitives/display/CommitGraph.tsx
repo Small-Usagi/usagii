@@ -265,7 +265,8 @@ function edgePath(edge: GraphEdge, rowHeight: number): string {
  * - Hovering or focusing a row opens one shared commit hover card (`<GlassPopover role="tooltip" placement="left" />`,
  *   linked through the row's `aria-describedby`) after a short delay. It sits left of the row, takes the right
  *   side when the left is cramped, and drops below the row when neither side fits. Rows carry no native `title`.
- * - Rows are focusable buttons only when `onSelectCommit` is provided.
+ * - Rows are buttons only when `onSelectCommit` is provided. Without it, rows that have a commit still
+ *   take keyboard focus (`tabindex="0"`), so the hover card can be reached without a pointer.
  * - Optional per-item `laneHint` (clamped to `0..MAX_LANES - 1`) claims that lane when it is free
  *   (`1` = the blue `--ura-status-info-fg` worktree lane); when a hinted commit's first parent is
  *   unhinted and lane 0 is free, the parent continues on lane 0 so the branch visibly merges back.
@@ -296,6 +297,29 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
   createEffect(hovered, (target) => {
     if (target) setShownCommit(target);
   });
+  let cardRef: HTMLDivElement | undefined;
+  /** The row element for a commit id; rows are rebuilt when `items` change. */
+  const rowFor = (id: string): HTMLElement | undefined =>
+    Array.from(cardRef?.querySelectorAll<HTMLElement>('[data-commit-id]') ?? [])
+      .find((wrap) => wrap.getAttribute('data-commit-id') === id)
+      ?.querySelector<HTMLElement>('.ura-cg-row') ?? undefined;
+  /**
+   * The card reads its commit from the current graph by id, so new `items` (a fetch, a new
+   * commit) update what it shows instead of leaving an old snapshot. It closes when the commit
+   * is no longer in the graph.
+   */
+  const liveShown = createMemo((): HoveredCommit | null => {
+    const shown = shownCommit();
+    if (!shown) return null;
+    const node = layout().nodes.find((candidate) => candidate.item.id === shown.item.id);
+    return node ? { item: node.item, colorIndex: node.colorIndex, anchor: shown.anchor } : null;
+  });
+  /** The row the card sits beside, found again when the old row element was replaced. */
+  const liveAnchor = (): HTMLElement | undefined => {
+    const shown = liveShown();
+    if (!shown) return undefined;
+    return shown.anchor.isConnected ? shown.anchor : (rowFor(shown.item.id) ?? shown.anchor);
+  };
   /** Opens after a short pause, or at once when the card is already showing another row. */
   const hoverRow = (node: PositionedNode, anchor: HTMLElement): void => {
     clearTimers();
@@ -325,9 +349,19 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
     clearTimers();
     setHovered(null);
   };
+  createEffect(
+    () => {
+      const open = hovered();
+      return open !== null && !layout().nodes.some((node) => node.item.id === open.item.id);
+    },
+    (gone) => {
+      if (gone) closeCard();
+    },
+  );
 
   return (
     <div
+      ref={cardRef}
       class={cn('ura-cg-card', props.class)}
       data-compact={props.compact ? 'true' : 'false'}
       data-variant={props.variant ?? 'default'}
@@ -433,6 +467,7 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
                   <Dynamic
                     component={props.onSelectCommit ? 'button' : 'div'}
                     type={props.onSelectCommit ? 'button' : undefined}
+                    tabindex={!props.onSelectCommit && node.item.shortId ? 0 : undefined}
                     class="ura-cg-row"
                     aria-describedby={hovered()?.item.id === node.item.id ? hoverCardId : undefined}
                     onPointerEnter={(event: PointerEvent) =>
@@ -566,14 +601,14 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
         placement="left"
         align="start"
         padding="compact"
-        anchorEl={() => shownCommit()?.anchor}
+        anchorEl={liveAnchor}
         sideBoundaryEl={() =>
-          shownCommit()?.anchor?.closest<HTMLElement>('.ura-inspector-pane') ?? undefined
+          liveAnchor()?.closest<HTMLElement>('.ura-inspector-pane') ?? undefined
         }
         onPointerEnter={clearTimers}
         onPointerLeave={leaveRow}
       >
-        <Show when={shownCommit()}>
+        <Show when={liveShown()}>
           {(shown) => (
             <div
               class="ura-cg-hover"

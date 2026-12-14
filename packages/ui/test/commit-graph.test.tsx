@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
+import { createSignal, flush } from 'solid-js';
 import { CommitGraph, inlineRefLabel } from '../src/primitives/display/CommitGraph';
 
 afterEach(cleanup);
@@ -202,5 +203,45 @@ test('a row with no commit (uncommitted changes) is one line and opens no hover 
   expect(rows[1]?.querySelector('.ura-cg-inline-bottom')).not.toBeNull();
   fireEvent.pointerEnter(rows[0] as HTMLElement);
   await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(document.querySelector('.ura-cg-hover')).toBeNull();
+});
+
+test('rows with a commit take keyboard focus even without a select handler', async () => {
+  const view = render(() => (
+    <CommitGraph
+      variant="inline"
+      compact
+      items={[
+        { id: 'c1', shortId: 'abc1234', title: 'one', author: 'Sam', timeLabel: '2h' },
+        { id: 'u', shortId: '', title: '1 uncommitted file', author: '', timeLabel: '' },
+      ]}
+    />
+  ));
+  const rows = view.container.querySelectorAll<HTMLElement>('.ura-cg-row');
+  expect(rows[0]?.tagName).toBe('DIV');
+  expect(rows[0]?.getAttribute('tabindex')).toBe('0');
+  expect(rows[1]?.getAttribute('tabindex')).toBeNull();
+  fireEvent.focus(rows[0] as HTMLElement);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(document.querySelector('.ura-cg-hover')?.textContent).toContain('one');
+});
+
+test('the hover card follows new commit data and closes when the commit is gone', async () => {
+  const [items, setItems] = createSignal([
+    { id: 'c1', shortId: 'abc1234', title: 'old subject', author: 'Sam', timeLabel: '2h' },
+  ]);
+  const view = render(() => <CommitGraph variant="inline" compact items={items()} />);
+  const row = view.container.querySelector('.ura-cg-row') as HTMLElement;
+  fireEvent.pointerEnter(row);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(document.querySelector('.ura-cg-hover')?.textContent).toContain('old subject');
+  setItems([
+    { id: 'c1', shortId: 'abc1234', title: 'new subject', author: 'Sam', timeLabel: '3h' },
+  ]);
+  flush();
+  expect(document.querySelector('.ura-cg-hover')?.textContent).toContain('new subject');
+  setItems([{ id: 'c2', shortId: 'def5678', title: 'other', author: 'Sam', timeLabel: 'now' }]);
+  flush();
+  await new Promise((resolve) => setTimeout(resolve, 400));
   expect(document.querySelector('.ura-cg-hover')).toBeNull();
 });
