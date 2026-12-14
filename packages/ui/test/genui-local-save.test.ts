@@ -204,6 +204,30 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
+  test('a save sent after the user leaves the thread shows its value on return', async () => {
+    const { session, block } = await sessionWithBlock(() => true);
+    try {
+      await session.dispatchUiLocalPatch?.({
+        threadId: THREAD_A,
+        turnId: TURN,
+        blockId: BLOCK,
+        patches: [op('note', 'old')],
+      });
+      await session.selectThread(THREAD_B);
+      await session.dispatchUiLocalPatch?.({
+        threadId: THREAD_A,
+        turnId: TURN,
+        blockId: BLOCK,
+        patches: [op('note', 'new')],
+      });
+      await session.selectThread(THREAD_A);
+      const vars = block()?.state?.openuiVars as { note?: string } | undefined;
+      expect(vars?.note).toBe('new');
+    } finally {
+      session.dispose();
+    }
+  });
+
   test("saves go to the block's own thread after the user switches threads", async () => {
     const { session, submits } = await sessionWithBlock(() => true);
     try {

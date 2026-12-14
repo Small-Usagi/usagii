@@ -2568,6 +2568,21 @@ export function createChatSession(
       updateLiveGenUiBlock(input.turnId, input.blockId, (existing) =>
         applyLocalPatchesToBlock(existing, safePatches),
       );
+    } else {
+      // The block's thread is no longer open (a saver flushed on unmount after a switch). Its
+      // cached live block would win over the hydrated state on return, so patch that entry too.
+      setLiveGenUiByTurn((prev) => {
+        const list = prev[input.turnId];
+        const idx =
+          list?.findIndex((b) => b.blockId === input.blockId && b.threadId === threadId) ?? -1;
+        if (!list || idx < 0) return prev;
+        return {
+          ...prev,
+          [input.turnId]: list.map((b, i) =>
+            i === idx ? applyLocalPatchesToBlock(b, safePatches) : b,
+          ),
+        };
+      });
     }
     if (!threadId || !ipc.submitUiInteraction) return true;
     const key = localBlockKey(threadId, input.turnId, input.blockId);
