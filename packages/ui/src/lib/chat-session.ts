@@ -934,11 +934,12 @@ export interface ChatSession {
     readonly blockId: string;
     readonly value: unknown;
   }) => Promise<PayloadOf<'ui_action_result'> | null>;
+  /** Applies `/state` patches locally, then saves them; resolves `false` when the save failed. */
   readonly dispatchUiLocalPatch?: (input: {
     readonly turnId: string;
     readonly blockId: string;
     readonly patches: readonly JsonPatchOp[];
-  }) => void;
+  }) => Promise<boolean>;
   readonly dispose: () => void;
 }
 
@@ -2426,11 +2427,11 @@ export function createChatSession(
     return result;
   };
 
-  const dispatchUiLocalPatch = (input: {
+  const dispatchUiLocalPatch = async (input: {
     readonly turnId: string;
     readonly blockId: string;
     readonly patches: readonly JsonPatchOp[];
-  }): void => {
+  }): Promise<boolean> => {
     const safePatches = input.patches.filter(
       (op) =>
         (op.path === '/state' || op.path.startsWith('/state/')) &&
@@ -2438,38 +2439,35 @@ export function createChatSession(
           op.from === '/state' ||
           op.from.startsWith('/state/')),
     );
-    if (safePatches.length === 0) return;
+    if (safePatches.length === 0) return true;
     updateLiveGenUiBlock(input.turnId, input.blockId, (existing) => ({
       ...applyLocalPatchesToBlock(existing, safePatches),
       localSaveError: undefined,
     }));
     const threadId = activeThreadId();
-    if (!threadId || !ipc.submitUiInteraction) return;
+    if (!threadId || !ipc.submitUiInteraction) return true;
     const actionId = `loc-${Date.now().toString(36)}-${++genUiActionSeq}`;
-    void ipc
-      .submitUiInteraction({
+    const markFailed = (): false => {
+      if (!disposed) {
+        updateLiveGenUiBlock(input.turnId, input.blockId, (existing) => ({
+          ...existing,
+          localSaveError: true,
+        }));
+      }
+      return false;
+    };
+    try {
+      const res = await ipc.submitUiInteraction({
         threadId,
         turnId: input.turnId,
         blockId: input.blockId,
         actionId,
         interaction: { kind: 'local', patches: safePatches },
-      })
-      .then((res) => {
-        if (disposed) return;
-        if (res.status === 'rejected') {
-          updateLiveGenUiBlock(input.turnId, input.blockId, (existing) => ({
-            ...existing,
-            localSaveError: true,
-          }));
-        }
-      })
-      .catch(() => {
-        if (disposed) return;
-        updateLiveGenUiBlock(input.turnId, input.blockId, (existing) => ({
-          ...existing,
-          localSaveError: true,
-        }));
       });
+      return res.status === 'rejected' ? markFailed() : true;
+    } catch {
+      return markFailed();
+    }
   };
 
   const unsubscribeGenUi = ipc.subscribeGenUi?.((payload, frameId) => {

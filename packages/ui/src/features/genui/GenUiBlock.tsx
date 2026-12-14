@@ -1,8 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import type { JsonPatchOp } from '@usagii/shared';
-import { createMemo, Match, Show, Switch } from 'solid-js';
+import { createMemo, createSignal, Match, onCleanup, Show, Switch, untrack } from 'solid-js';
 import { Badge, Button } from '../../components/primitives';
 import { type GenUiBlockState, resolveRootMacro } from '../../lib/genui-store';
+import { createOpenUiVarSaver } from '../../lib/openui-var-saver';
 import { type OpenUiActionPayload, OpenUiRenderer } from '../../primitives/genui/openui-solid';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import type {
@@ -57,7 +58,8 @@ export interface GenUiBlockPayload {
   readonly block: GenUiBlockState;
   readonly turnActive: boolean;
   readonly onSubmit: (value: unknown) => Promise<void>;
-  readonly onLocalPatch: (patches: readonly JsonPatchOp[]) => void;
+  /** Applies and saves `/state` patches; may return or resolve `false` when the save failed. */
+  readonly onLocalPatch: (patches: readonly JsonPatchOp[]) => unknown;
   readonly onQuote?: (request: GenUiQuoteRequest) => void;
   readonly onContinueConversation?: (
     message: string,
@@ -150,8 +152,18 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
     return undefined;
   };
 
+  // Each `$variable` saves on its own so one long value cannot push the others over the
+  // GenUI interaction limit (see `createOpenUiVarSaver`).
+  const [oversizeVars, setOversizeVars] = createSignal<readonly string[]>([]);
+  const varSaver = createOpenUiVarSaver({
+    initial: untrack(persistedOpenUiVars),
+    send: (patches) => props.payload.onLocalPatch(patches),
+    onOversizeChange: setOversizeVars,
+  });
+  onCleanup(() => varSaver.dispose());
+
   const handleOpenUiStateChange = (nextState: Readonly<Record<string, unknown>>): void => {
-    props.payload.onLocalPatch([{ op: 'add', path: '/state/openuiVars', value: nextState }]);
+    varSaver.update(nextState);
   };
 
   return (
@@ -165,18 +177,18 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
                 role="status"
               >
                 <span>Changes not saved to history yet.</span>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => {
-                    const vars = persistedOpenUiVars();
-                    if (vars) {
-                      handleOpenUiStateChange(vars);
-                    }
-                  }}
-                >
+                <Button size="xs" variant="ghost" onClick={() => varSaver.retry()}>
                   Retry save
                 </Button>
+              </div>
+            </Show>
+            <Show when={oversizeVars().length > 0}>
+              <div
+                class="flex items-center gap-2 px-3 py-1.5 mb-2 rounded-control border border-safety-warning-border bg-safety-warning-bg text-caption text-safety-warning-fg"
+                role="status"
+                data-openui-oversize="true"
+              >
+                <span>A field is too long to save. Shorten it to keep your changes.</span>
               </div>
             </Show>
             <OpenUiRenderer

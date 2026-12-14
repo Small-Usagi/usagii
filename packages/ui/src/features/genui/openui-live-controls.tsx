@@ -4,6 +4,8 @@
  * - Live two-way `$variable` controls and live read-outs for the GenUI `Calculator` frame: `Input`, `TextArea`,
  *   `Checkbox`, `Stepper`, `DatePicker`, `ColorPicker`, `Badge` and `Progress`. Each control reads and writes
  *   its bound `$variable` through `useStateField`, so dependent expressions recompute with no LLM round-trip.
+ * - `Input` and `TextArea` stop at {@link OPENUI_TEXT_MAX_CHARS} characters, with a counter near the cap,
+ *   so no single field can outgrow one save.
  * - Read-outs (`Badge`, `Progress`) take plain props; an expression such as `"$" + @Round($a * $b)` is evaluated
  *   by the renderer before it reaches them.
  * - `CALCULATOR_CHILD_TYPES` is the closed set a Calculator renders: these controls, `Segmented`, `Slider`,
@@ -20,6 +22,15 @@ import { DatePicker } from '../../primitives/controls/DatePicker';
 import { NumberStepper } from '../../primitives/controls/NumberStepper';
 import { ProgressBar } from '../../primitives/display/ProgressBar';
 import { defineComponent, reactive } from '../../primitives/genui/openui-solid';
+
+/**
+ * Most characters a live `Input` or `TextArea` takes. Each `$variable` saves on its own and a save
+ * must stay under the 64 KiB GenUI interaction limit; 16,000 characters fit even at 3 UTF-8 bytes
+ * per character (CJK text). The counter shows from {@link OPENUI_TEXT_COUNT_FROM} characters on.
+ */
+export const OPENUI_TEXT_MAX_CHARS = 16_000;
+/** Length at which a live text field starts showing its `used / max` counter. */
+export const OPENUI_TEXT_COUNT_FROM = 12_000;
 
 const fieldKey = (
   ctx: { readonly componentId?: string; readonly statementId?: string },
@@ -42,6 +53,8 @@ export const OpenUiInputComponent = defineComponent({
         label={ctx.props.label ?? ''}
         value={String(field().value ?? '')}
         placeholder={ctx.props.placeholder}
+        maxLength={OPENUI_TEXT_MAX_CHARS}
+        showCountFrom={OPENUI_TEXT_COUNT_FROM}
         onInput={(next) => field().setValue(next)}
       />
     );
@@ -64,6 +77,8 @@ export const OpenUiTextAreaComponent = defineComponent({
         label={ctx.props.label ?? ''}
         value={String(field().value ?? '')}
         placeholder={ctx.props.placeholder}
+        maxLength={OPENUI_TEXT_MAX_CHARS}
+        showCountFrom={OPENUI_TEXT_COUNT_FROM}
         onInput={(next) => field().setValue(next)}
       />
     );

@@ -70,6 +70,17 @@ export const formDocs: readonly ComponentDocEntry[] = [
         description: 'Password only: adds an eye button that shows or hides the value.',
       },
       { name: 'helperText', type: 'string', description: 'Muted line under the field.' },
+      {
+        name: 'maxLength',
+        type: 'number',
+        description: 'Caps the length of the text and shows a used / max counter.',
+      },
+      {
+        name: 'showCountFrom',
+        type: 'number',
+        defaultValue: '0',
+        description: 'With maxLength, shows the counter only once the text is this long.',
+      },
       { name: 'error', type: 'string', description: 'Inline error; replaces the helper text.' },
       {
         name: 'disabled',
@@ -121,7 +132,17 @@ export const formDocs: readonly ComponentDocEntry[] = [
         defaultValue: 'false',
         description: 'Uses the code font, for prompts and config.',
       },
-      { name: 'maxLength', type: 'number', description: 'Caps the length of the text.' },
+      {
+        name: 'maxLength',
+        type: 'number',
+        description: 'Caps the length of the text and shows a used / max counter.',
+      },
+      {
+        name: 'showCountFrom',
+        type: 'number',
+        defaultValue: '0',
+        description: 'With maxLength, shows the counter only once the text is this long.',
+      },
       { name: 'helperText', type: 'string', description: 'Muted line under the field.' },
       { name: 'error', type: 'string', description: 'Inline error; replaces the helper text.' },
       { name: 'onInput', type: '(value: string) => void', description: 'Change callback.' },

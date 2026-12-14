@@ -304,7 +304,9 @@ describe('GenUI frontend macro components', () => {
         },
       }),
       {
-        onLocalPatch: (ops) => patches.push([...ops]),
+        onLocalPatch: (ops) => {
+          patches.push([...ops]);
+        },
       },
     );
 

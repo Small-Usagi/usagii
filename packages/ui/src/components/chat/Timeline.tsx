@@ -807,13 +807,12 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                                     value,
                                                   });
                                                 },
-                                                onLocalPatch: (patches) => {
+                                                onLocalPatch: (patches) =>
                                                   props.session.dispatchUiLocalPatch?.({
                                                     turnId: currentTurn.turnId,
                                                     blockId: block.blockId,
                                                     patches,
-                                                  });
-                                                },
+                                                  }),
                                                 onQuote: props.onQuoteGenUiBlock
                                                   ? (req) => setActiveQuoteRequest(req)
                                                   : undefined,
