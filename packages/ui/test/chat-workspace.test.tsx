@@ -1483,10 +1483,11 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       fireEvent.change(fileInput);
     }
     await flush();
-    const compSeg = view.getAllByLabelText(/Message segment/)[0];
-    if (!compSeg) {
-      throw new Error('expected composer segment');
-    }
+    // The attached file shows as a chip above the text; the text stays one field.
+    const chips = document.querySelector('[data-composer-attachments]');
+    expect(chips?.textContent).toContain('notes.txt');
+    expect(view.queryAllByLabelText(/Message segment/)).toHaveLength(0);
+    const compSeg = view.getByLabelText('Message composer');
     fireEvent.keyDown(compSeg, { key: 'z', ctrlKey: true });
     await flush();
     const redoTarget = view.getAllByLabelText(/Message/)[0];

@@ -1123,6 +1123,7 @@ export type DurableInboundMessage = Extract<
       | 'checklist.toggle'
       | 'turn.display.get'
       | 'thread.archive'
+      | 'thread.delete'
       | 'thread.pin'
       | 'thread.list'
       | 'thread.filter.set'
@@ -1175,6 +1176,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'checklist.toggle',
   'turn.display.get',
   'thread.archive',
+  'thread.delete',
   'thread.pin',
   'thread.list',
   'thread.filter.set',
@@ -4467,7 +4469,12 @@ export class DurableChatService implements ContextChatDelegate {
           },
         );
         // Resume follow-ups restored after an engine restart once a client opens the idle thread.
-        if (msg.payload.afterSeq === null && !this.isTurnActive(msg.payload.threadId)) {
+        // A peek (reading another session's transcript to attach it) never resumes them.
+        if (
+          msg.payload.afterSeq === null &&
+          msg.payload.peek !== true &&
+          !this.isTurnActive(msg.payload.threadId)
+        ) {
           const threadId = msg.payload.threadId;
           setTimeout(() => {
             if (!this.isTurnActive(threadId)) this.dispatchNextQueuedTurn(threadId);
@@ -5060,6 +5067,32 @@ export class DurableChatService implements ContextChatDelegate {
             firstSeq: res.firstSeq,
             lastSeq: res.lastSeq,
           },
+        };
+      }
+
+      case 'thread.delete': {
+        const threadId = msg.payload.threadId;
+        // A running session is stopped by the person first; deleting it mid-turn is refused.
+        if (this.isTurnActive(threadId)) throw new DurableChatError('thread_busy');
+        const res = await this.worker.threadOp<{ firstSeq: string; lastSeq: string }>(
+          'deleteThread',
+          { principalId: this.principalId, threadId, commandId: msg.id },
+        );
+        // Subagent runs and file claims have no foreign key to the thread, so the delete
+        // path clears them itself. Best effort: the thread is already hidden either way.
+        const subagentWorker = this.worker as {
+          subagentOp?: (op: string, input: unknown) => Promise<unknown>;
+        };
+        if (typeof subagentWorker.subagentOp === 'function') {
+          await subagentWorker
+            .subagentOp('deleteThreadData', { parentThreadId: threadId })
+            .catch(() => undefined);
+        }
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'thread.accepted',
+          payload: { threadId, turnId: null, firstSeq: res.firstSeq, lastSeq: res.lastSeq },
         };
       }
 

@@ -153,7 +153,20 @@ const threadCreate = durableEnvelope(
 );
 const threadOpen = durableEnvelope(
   'thread.open',
-  z.strictObject({ threadId, afterSeq: nullableCursor, limit: z.int().min(1).max(16) }),
+  z.strictObject({
+    threadId,
+    afterSeq: nullableCursor,
+    limit: z.int().min(1).max(16),
+    /**
+     * @primitive `thread.open.peek` (additive durable v1 wire field)
+     * @invariants Optional boolean. `true` reads the thread's rows only: opening an idle thread
+     * from the start does not resume its queued follow-ups. Omitted or `false` keeps the normal
+     * open, which does resume them.
+     * @consumers `DurableChatService` (`thread.open`), `chat-session.ts` (attached-session context),
+     * `engine-ipc.ts`, `src-tauri/src/protocol.rs`
+     */
+    peek: z.boolean().optional(),
+  }),
 );
 const threadSend = durableEnvelope(
   'thread.send',
@@ -276,6 +289,14 @@ const threadArchive = durableEnvelope(
   'thread.archive',
   z.strictObject({ threadId, archived: z.boolean() }),
 );
+/**
+ * @primitive `thread.delete` (additive durable v1 request)
+ * @invariants Strict `{ threadId }`; replies `thread.accepted`. The thread is hidden from every
+ * list and search and reads as `not_found` afterwards; refused with `thread_busy` while a turn runs.
+ * @consumers `DurableChatService`, `chat-session.ts` (`deleteThread`), `engine-ipc.ts`,
+ * `src-tauri/src/protocol.rs`
+ */
+const threadDelete = durableEnvelope('thread.delete', z.strictObject({ threadId }));
 const threadPin = durableEnvelope('thread.pin', z.strictObject({ threadId, pinned: z.boolean() }));
 const threadList = durableEnvelope(
   'thread.list',
@@ -1105,6 +1126,7 @@ export const DURABLE_MESSAGE_TYPES = [
   'checklist.stale',
   'turn.display',
   'thread.archive',
+  'thread.delete',
   'thread.pin',
   'thread.list',
   'thread.filter.set',
@@ -1217,6 +1239,7 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   checklistStale,
   turnDisplay,
   threadArchive,
+  threadDelete,
   threadPin,
   threadList,
   threadFilterSet,

@@ -338,6 +338,43 @@ export function insertForgeRefAt(
   );
 }
 
+/**
+ * Attaches a forge reference (a session, file, issue or PR) to the draft as an attachment.
+ * The reference goes at the end of the parts so it never splits the text the user is typing;
+ * the composer shows attachments as inline chips, not between text segments. Attaching the
+ * same `refId` twice is a no-op.
+ */
+export function attachForgeRef(
+  state: OrderedDraftState,
+  input: {
+    readonly refId: string;
+    readonly label: string;
+    readonly kindTag: 'issue' | 'pr' | 'file' | 'session';
+  },
+): OrderedDraftState {
+  if (state.parts.some((part) => part.kind === 'forge_ref' && part.refId === input.refId)) {
+    return state;
+  }
+  const { id, nextSeq } = nextId(state, 'ref');
+  return pushUndoSnapshot(
+    state,
+    [
+      ...state.parts,
+      { id, kind: 'forge_ref', refId: input.refId, label: input.label, kindTag: input.kindTag },
+    ],
+    nextSeq,
+  );
+}
+
+/** The draft's attachments (forge references), in the order they were attached. */
+export function draftAttachments(
+  state: OrderedDraftState,
+): ReadonlyArray<Extract<DraftPart, { kind: 'forge_ref' }>> {
+  return state.parts.filter(
+    (part): part is Extract<DraftPart, { kind: 'forge_ref' }> => part.kind === 'forge_ref',
+  );
+}
+
 /** Removes any part by ID and coalesces adjacent text parts cleanly. */
 export function removePart(state: OrderedDraftState, partId: string): OrderedDraftState {
   const filtered = state.parts.filter((part) => part.id !== partId);

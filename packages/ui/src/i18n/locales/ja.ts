@@ -339,6 +339,16 @@ export const JA_CATALOG = {
   'chat.threads.moveTo': '移動',
   'chat.threads.deleteSession': 'セッションを削除',
   'chat.threads.removeProject': 'プロジェクトを削除',
+  'chat.threads.deleteConfirmTitle': '「{title}」を削除しますか？',
+  'chat.threads.deleteConfirmBody':
+    'セッションとメッセージは Usagii から削除されます。元に戻せません。',
+  'chat.threads.removeProjectConfirmTitle': '「{name}」を削除しますか？',
+  'chat.threads.removeProjectConfirmBody':
+    'プロジェクトは一覧から外れます。フォルダーとファイルはディスクに残り、セッションはワークスペースに移ります。',
+  'chat.threads.removalCancel': 'キャンセル',
+  'chat.threads.deleteFailed':
+    'セッションを削除できませんでした。実行中の場合は先に停止してください。',
+  'chat.threads.removeProjectFailed': 'プロジェクトを削除できませんでした。',
   'chat.threads.viewLabel': '表示するセッション',
   'chat.threads.viewActive': 'アクティブ',
   'chat.threads.archiveEmpty': 'アーカイブされたセッションはありません',
@@ -578,6 +588,12 @@ export const JA_CATALOG = {
   'chat.composer.refs.label': '参照ブロック ({count})',
   'chat.composer.refs.remove': '参照 {title} を削除',
   'chat.composer.refs.noComment': 'コメントなし',
+  'chat.composer.attachments.label': '添付 ({count})',
+  'chat.composer.attachments.remove': '添付 {label} を削除',
+  'chat.composer.attachments.kind.session': 'セッション',
+  'chat.composer.attachments.kind.file': 'ファイル',
+  'chat.composer.attachments.kind.pr': 'プルリクエスト',
+  'chat.composer.attachments.kind.issue': 'Issue',
   'chat.composer.pendingImagesBlocked':
     '送信前に処理中の画像を待つか失敗した画像を削除してください。',
   'chat.composer.partDecoding': 'デコード中…',

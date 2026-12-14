@@ -48,6 +48,15 @@ export interface ComposerDraftPartsProps {
 export function ComposerDraftParts(props: ComposerDraftPartsProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [gapDrafts, setGapDrafts] = createSignal<Record<string, string>>({});
+  /** Index of the single text part among all parts (attachments may sit beside it). */
+  const singleIndex = (): number => {
+    const id = props.singleText?.id;
+    const index = id ? props.draft.parts.findIndex((part) => part.id === id) : -1;
+    return index < 0 ? 0 : index;
+  };
+  /** The next part after `index` that the editor shows (attachments render as chips). */
+  const nextEditable = (index: number) =>
+    props.draft.parts.slice(index + 1).find((part) => part.kind !== 'forge_ref');
 
   return (
     <Show
@@ -73,31 +82,30 @@ export function ComposerDraftParts(props: ComposerDraftPartsProps): JSX.Element 
           value={props.singleText?.text ?? ''}
           onFocus={(ev) =>
             props.onActivePosChange({
-              partIndex: 0,
+              partIndex: singleIndex(),
               offset: ev.currentTarget.selectionStart ?? ev.currentTarget.value.length,
             })
           }
           onClick={(ev) =>
             props.onActivePosChange({
-              partIndex: 0,
+              partIndex: singleIndex(),
               offset: ev.currentTarget.selectionStart ?? ev.currentTarget.value.length,
             })
           }
           onInput={(ev) => {
             const val = ev.currentTarget.value;
             const caret = ev.currentTarget.selectionStart ?? val.length;
-            props.onActivePosChange({ partIndex: 0, offset: caret });
+            props.onActivePosChange({ partIndex: singleIndex(), offset: caret });
             props.onUpdateDraft((prev) => {
-              const first = prev.parts[0];
-              if (prev.parts.length === 1 && first && first.kind === 'text') {
-                return setTextPart(prev, first.id, val);
-              }
+              // Attachments (forge refs) sit beside the one text part, so edit it by id.
+              const text = prev.parts.find((part) => part.kind === 'text');
+              if (text) return setTextPart(prev, text.id, val);
               return insertTextAt(prev, val, { partIndex: 0, offset: 0 });
             });
           }}
           onPaste={(ev) =>
             props.onPaste(ev, {
-              partIndex: 0,
+              partIndex: singleIndex(),
               offset: ev.currentTarget.selectionStart ?? ev.currentTarget.value.length,
             })
           }
@@ -108,12 +116,13 @@ export function ComposerDraftParts(props: ComposerDraftPartsProps): JSX.Element 
       <div class="ura-chat-draft-parts flex flex-col gap-2">
         <For each={props.draft.parts}>
           {(part, idx) => {
-            const isLast = () => idx() === props.draft.parts.length - 1;
+            const isLast = () => nextEditable(idx()) === undefined;
             const nextIsNonText = () => {
-              const next = props.draft.parts[idx() + 1];
+              const next = nextEditable(idx());
               return next !== undefined && next.kind !== 'text';
             };
-            const needsGapAfter = () => part.kind !== 'text' && (isLast() || nextIsNonText());
+            // Attachments render as chips above the editor, so they need no gap of their own.
+            const needsGapAfter = () => part.kind === 'image' && (isLast() || nextIsNonText());
             const gapKey = () => `gap-${part.id}`;
 
             return (
@@ -172,25 +181,6 @@ export function ComposerDraftParts(props: ComposerDraftPartsProps): JSX.Element 
                       type="button"
                       aria-label={t('chat.composer.removePart', {
                         label: part.kind === 'image' ? part.label : '',
-                      })}
-                      onClick={() => props.onUpdateDraft((prev) => removePart(prev, part.id))}
-                      class="inline-flex items-center justify-center rounded-pill p-1 border-0 bg-transparent hover:bg-element-fill-hover text-fg-secondary cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
-                    >
-                      <Trash2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                    </button>
-                  </div>
-                </Show>
-
-                <Show when={part.kind === 'forge_ref'}>
-                  <div
-                    data-draft-part={part.id}
-                    class="inline-flex items-center gap-2 rounded-pill border border-solid border-border-subtle bg-element-fill-rest px-3 py-1 text-caption text-fg-primary w-fit"
-                  >
-                    <span>{part.kind === 'forge_ref' ? `${part.refId}: ${part.label}` : ''}</span>
-                    <button
-                      type="button"
-                      aria-label={t('chat.composer.removePart', {
-                        label: part.kind === 'forge_ref' ? part.label : '',
                       })}
                       onClick={() => props.onUpdateDraft((prev) => removePart(prev, part.id))}
                       class="inline-flex items-center justify-center rounded-pill p-1 border-0 bg-transparent hover:bg-element-fill-hover text-fg-secondary cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"

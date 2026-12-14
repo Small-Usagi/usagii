@@ -53,6 +53,11 @@ export interface WorkspaceSession {
   readonly createProjectWorktree: (
     projectId: string,
   ) => Promise<PayloadOf<'project.worktree.created'>>;
+  /**
+   * Removes a project from the app's list. Its folder, files and sessions stay; the sessions show
+   * in the Workspace. Optional for test doubles.
+   */
+  readonly removeProject?: (projectId: string) => Promise<boolean>;
   readonly selectProject: (projectId: string, worktreePath?: string) => Promise<void>;
   readonly selectWorktree: (path: string) => Promise<void>;
   readonly openExplorerDir: (relPath: string) => Promise<void>;
@@ -374,6 +379,28 @@ export function createWorkspaceSession(
   const createProjectWorktree = async (projectId: string) => {
     if (!ipc.createProjectWorktree) throw new AppearanceIpcError('unavailable');
     return ipc.createProjectWorktree(projectId);
+  };
+
+  const removeProject = async (projectId: string): Promise<boolean> => {
+    if (!ipc.removeProject) {
+      setErrorCode('unavailable');
+      return false;
+    }
+    try {
+      setErrorCode(null);
+      const res = await ipc.removeProject(projectId);
+      if (disposed) return false;
+      setProjects(res.projects);
+      if (activeProjectId() === projectId) {
+        const next = res.projects[0];
+        if (next) await selectProject(next.projectId);
+        else setActiveProjectId(null);
+      }
+      return true;
+    } catch (err) {
+      captureError(err);
+      return false;
+    }
   };
 
   const selectProject = async (projectId: string, worktreePath?: string): Promise<void> => {
@@ -890,6 +917,7 @@ export function createWorkspaceSession(
     importProject,
     createProject,
     createProjectWorktree,
+    removeProject,
     selectProject,
     selectWorktree,
     openExplorerDir,

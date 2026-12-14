@@ -124,7 +124,7 @@ test('a slow catalog write cannot overwrite a newer project selection', async ()
   expect(workspace.projects()).toContain(plainProject);
 });
 
-test('both worktree entry points bind the checked-out path; failed thread creation keeps the selected project', async () => {
+test('New session in a project opens its draft without creating a session; both worktree entry points bind the checked-out path', async () => {
   const projectA: ProjectRecord = {
     projectId: 'alpha',
     name: 'Alpha',
@@ -206,11 +206,12 @@ test('both worktree entry points bind the checked-out path; failed thread creati
   await waitFor(() => expect(operations).toEqual([`explore:${projectA.rootPath}`]));
   const newInBravo = view.getByRole<HTMLButtonElement>('button', { name: 'New session in Bravo' });
   fireEvent.click(newInBravo);
-  await waitFor(() => {
-    expect(operations.at(-1)).toBe('thread:New session');
-    expect(newInBravo.disabled).toBe(false);
-  });
-  expect(operations).not.toContain(`explore:${projectB.rootPath}`);
+  // The project's own blank draft opens and the project is selected; the session itself is only
+  // created when the first message is sent.
+  await waitFor(() =>
+    expect(operations).toEqual([`explore:${projectA.rootPath}`, `explore:${projectB.rootPath}`]),
+  );
+  expect(operations.some((op) => op.startsWith('thread:'))).toBe(false);
 
   fireEvent.click(view.getByRole('button', { name: 'New worktree session in Bravo' }));
   const checkout = [

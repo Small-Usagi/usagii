@@ -287,6 +287,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const chatSession = createChatSession(chatIpc, {
     ...(ahpClient ? { ahp: ahpClient } : {}),
     renderMode: () => (appearanceSession.state().settings.visualResponses ? 'auto' : 'text-only'),
+    // A project's new-session draft runs its first turn in that project's folder.
+    onNewSessionThreadCreated: async (threadId, projectId) => {
+      if (!projectId) return;
+      const project = workspaceSession.projects().find((p) => p.projectId === projectId);
+      if (!project) return;
+      await chatIpc.setThreadWorktree(threadId, project.rootPath);
+      if (workspaceSession.activeProjectId() !== projectId) {
+        await workspaceSession.selectProject(projectId, project.rootPath);
+      }
+    },
   });
   createEffect(
     () => undefined,
@@ -1045,6 +1055,17 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
+  const handleDeleteThread = async (threadId: string): Promise<void> => {
+    if (!(await chatSession.deleteThread?.(threadId))) {
+      spawnToast('error', i18n.t('chat.threads.deleteFailed'));
+    }
+  };
+  const handleRemoveProject = async (projectId: string): Promise<void> => {
+    if (!(await workspaceSession.removeProject?.(projectId))) {
+      spawnToast('error', i18n.t('chat.threads.removeProjectFailed'));
+    }
+  };
+
   const shellDrawerRegistry = createDrawerRegistry([
     {
       id: 'threads',
@@ -1059,6 +1080,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           parallelSession={parallelSession}
           onCreateProjectThread={handleCreateProjectThread}
           creatingProjectThread={creatingProjectThread()}
+          onDeleteThread={(threadId) => void handleDeleteThread(threadId)}
+          onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
           pickDirectory={props.pickDirectory}
           onOpenGit={() => layout.openSplit('git')}
           envKind={envKind()}
@@ -1079,6 +1102,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         <ThreadSidebar
           mode="archive"
           session={chatSession}
+          onDeleteThread={(threadId) => void handleDeleteThread(threadId)}
           workspaceSession={workspaceSession}
           parallelSession={parallelSession}
           pickDirectory={props.pickDirectory}

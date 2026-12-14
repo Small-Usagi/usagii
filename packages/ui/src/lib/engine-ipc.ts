@@ -71,10 +71,12 @@ export class AppearanceIpcError extends Error {
 export interface ChatSessionIpc {
   createThread(title: string): Promise<PayloadOf<'thread.accepted'>>;
   listThreads(cursor?: string | null, limit?: number): Promise<PayloadOf<'thread.list.result'>>;
+  /** `peek` reads rows only: it never resumes the thread's queued follow-ups. */
   openThread(
     threadId: string,
     afterSeq?: string | null,
     limit?: number,
+    peek?: boolean,
   ): Promise<PayloadOf<'thread.snapshot'>>;
   sendTurn(input: {
     readonly threadId: string;
@@ -100,6 +102,8 @@ export interface ChatSessionIpc {
     afterThoughtByte?: number,
   ): Promise<PayloadOf<'turn.display'>>;
   archiveThread(threadId: string, archived: boolean): Promise<PayloadOf<'thread.accepted'>>;
+  /** Deletes a session (hidden from every list afterwards). Optional for test doubles. */
+  deleteThread?(threadId: string): Promise<PayloadOf<'thread.accepted'>>;
   pinThread(threadId: string, pinned: boolean): Promise<PayloadOf<'thread.accepted'>>;
   setThreadFilter(filter: ThreadFilter): Promise<ThreadFilter>;
   getThreadFilter(): Promise<ThreadFilter>;
@@ -173,6 +177,8 @@ export interface WorkspaceSessionIpc {
   importProject(rootPath: string, name?: string): Promise<PayloadOf<'project.list.result'>>;
   createProject?(input: PayloadOf<'project.create'>): Promise<PayloadOf<'project.list.result'>>;
   createProjectWorktree?(projectId: string): Promise<PayloadOf<'project.worktree.created'>>;
+  /** Forgets a project; its folder and sessions stay. Optional for test doubles. */
+  removeProject?(projectId: string): Promise<PayloadOf<'project.list.result'>>;
   listProjects(): Promise<PayloadOf<'project.list.result'>>;
   listExplorer(rootPath: string, relPath?: string): Promise<PayloadOf<'explorer.list.result'>>;
   readExplorerFile(rootPath: string, relPath: string): Promise<PayloadOf<'explorer.read.result'>>;
@@ -503,8 +509,13 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       threadId: string,
       afterSeq: string | null = null,
       limit = 16,
+      peek = false,
     ): Promise<PayloadOf<'thread.snapshot'>> {
-      return request('thread.open', { threadId, afterSeq, limit }, 'thread.snapshot');
+      return request(
+        'thread.open',
+        peek ? { threadId, afterSeq, limit, peek: true } : { threadId, afterSeq, limit },
+        'thread.snapshot',
+      );
     },
 
     sendTurn(input): Promise<PayloadOf<'thread.accepted'>> {
@@ -556,6 +567,10 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
 
     archiveThread(threadId: string, archived: boolean): Promise<PayloadOf<'thread.accepted'>> {
       return request('thread.archive', { threadId, archived }, 'thread.accepted');
+    },
+
+    deleteThread(threadId: string): Promise<PayloadOf<'thread.accepted'>> {
+      return request('thread.delete', { threadId }, 'thread.accepted');
     },
 
     pinThread(threadId: string, pinned: boolean): Promise<PayloadOf<'thread.accepted'>> {
@@ -811,6 +826,10 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
 
     createProjectWorktree(projectId: string): Promise<PayloadOf<'project.worktree.created'>> {
       return request('project.worktree.create', { projectId }, 'project.worktree.created');
+    },
+
+    removeProject(projectId: string): Promise<PayloadOf<'project.list.result'>> {
+      return request('project.remove', { projectId }, 'project.list.result');
     },
 
     listProjects(): Promise<PayloadOf<'project.list.result'>> {

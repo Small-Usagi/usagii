@@ -1,0 +1,105 @@
+import './setup-dom';
+import { describe, expect, test } from 'bun:test';
+import { createNoopChatIpc } from '../src/AppShell';
+import { createChatSession } from '../src/lib/chat-session';
+import {
+  attachForgeRef,
+  createOrderedDraft,
+  draftAttachments,
+  setTextPart,
+  toPlainPrompt,
+} from '../src/lib/ordered-draft';
+
+const OTHER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+function textOf(state: ReturnType<typeof createOrderedDraft>): string {
+  return state.parts
+    .filter((p) => p.kind === 'text')
+    .map((p) => (p.kind === 'text' ? p.text : ''))
+    .join('');
+}
+
+describe('attachments sit beside the text, never inside it', () => {
+  test('attachForgeRef appends after the text and never splits it', () => {
+    let doc = createOrderedDraft('Summarise this');
+    doc = attachForgeRef(doc, { refId: `session:${OTHER}`, label: 'Old chat', kindTag: 'session' });
+    expect(doc.parts.map((p) => p.kind)).toEqual(['text', 'forge_ref']);
+    expect(textOf(doc)).toBe('Summarise this');
+    expect(draftAttachments(doc).map((p) => p.refId)).toEqual([`session:${OTHER}`]);
+  });
+
+  test('attaching the same item twice keeps one chip', () => {
+    let doc = createOrderedDraft('');
+    const ref = { refId: 'file:a.ts', label: 'a.ts', kindTag: 'file' as const };
+    doc = attachForgeRef(doc, ref);
+    const again = attachForgeRef(doc, ref);
+    expect(draftAttachments(again)).toHaveLength(1);
+    expect(again).toBe(doc);
+  });
+
+  test('typing after an attachment still edits the one text part', () => {
+    let doc = attachForgeRef(createOrderedDraft('Hi'), {
+      refId: 'file:b.ts',
+      label: 'b.ts',
+      kindTag: 'file',
+    });
+    const textPart = doc.parts.find((p) => p.kind === 'text');
+    doc = setTextPart(doc, textPart?.id ?? '', 'Hi there');
+    expect(doc.parts.map((p) => p.kind)).toEqual(['text', 'forge_ref']);
+    expect(toPlainPrompt(doc)).toContain('Hi there');
+  });
+});
+
+describe('attaching a session reads it without touching its queue', () => {
+  test('the attached session is opened as a peek', async () => {
+    const noop = createNoopChatIpc();
+    const opens: { threadId: string; peek: boolean | undefined }[] = [];
+    const session = createChatSession({
+      ...noop,
+      openThread: async (threadId, afterSeq, limit, peek) => {
+        opens.push({ threadId, peek });
+        return noop.openThread(threadId, afterSeq, limit);
+      },
+    });
+    try {
+      session.updateCurrentDraft((prev) =>
+        attachForgeRef(setTextPart(prev, '', 'What did we decide?'), {
+          refId: `session:${OTHER}`,
+          label: 'Planning',
+          kindTag: 'session',
+        }),
+      );
+      await session.sendCurrentDraft();
+      const reads = opens.filter((o) => o.threadId === OTHER);
+      expect(reads.length).toBeGreaterThan(0);
+      expect(reads.every((o) => o.peek === true)).toBe(true);
+    } finally {
+      session.dispose();
+    }
+  });
+});
+
+describe('each project keeps its own new-session draft', () => {
+  test('switching projects swaps the blank draft and coming back restores it', () => {
+    const session = createChatSession(createNoopChatIpc());
+    try {
+      session.startNewSession('project-a');
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'draft for A'));
+      expect(textOf(session.currentDraft())).toBe('draft for A');
+
+      session.startNewSession('project-b');
+      expect(textOf(session.currentDraft())).toBe('');
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'draft for B'));
+
+      session.startNewSession(null);
+      expect(textOf(session.currentDraft())).toBe('');
+
+      session.startNewSession('project-a');
+      expect(textOf(session.currentDraft())).toBe('draft for A');
+      session.startNewSession('project-b');
+      expect(textOf(session.currentDraft())).toBe('draft for B');
+    } finally {
+      session.dispose();
+    }
+  });
+});

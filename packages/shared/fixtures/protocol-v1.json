@@ -32,6 +32,7 @@
     "checklist.stale",
     "turn.display",
     "thread.archive",
+    "thread.delete",
     "thread.pin",
     "thread.list",
     "thread.filter.set",
@@ -71,6 +72,7 @@
     "project.create",
     "project.worktree.create",
     "project.worktree.created",
+    "project.remove",
     "project.list",
     "project.list.result",
     "explorer.list",
@@ -484,6 +486,24 @@
     {
       "name": "thread-open-cursor-above-2^53",
       "raw": "{\"v\":1,\"id\":\"22222222-2222-4222-8222-222222222223\",\"type\":\"thread.open\",\"payload\":{\"threadId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"afterSeq\":\"9007199254740993\",\"limit\":1}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "thread-open-peek",
+      "raw": "{\"v\":1,\"id\":\"22222222-2222-4222-8222-222222222224\",\"type\":\"thread.open\",\"payload\":{\"threadId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"afterSeq\":null,\"limit\":16,\"peek\":true}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "thread-open-peek-not-boolean",
+      "raw": "{\"v\":1,\"id\":\"22222222-2222-4222-8222-222222222225\",\"type\":\"thread.open\",\"payload\":{\"threadId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"afterSeq\":null,\"limit\":16,\"peek\":\"yes\"}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "thread-delete-valid",
+      "raw": "{\"v\":1,\"id\":\"22222222-2222-4222-8222-222222222226\",\"type\":\"thread.delete\",\"payload\":{\"threadId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"}}",
       "expect": "ok",
       "expectEnvelope": "ok"
     },

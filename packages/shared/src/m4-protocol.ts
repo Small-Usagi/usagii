@@ -171,6 +171,17 @@ const projectWorktreeCreated = m4Envelope(
   z.strictObject({ worktreePath: pathText, branch: utf8Bytes(1, 128) }),
 );
 
+/**
+ * @primitive `project.remove` workspace request.
+ * @invariants Removes the project from the app's list only; its folder and files are untouched and
+ * its sessions stay (they show in the Workspace). Replies `project.list.result`.
+ * @consumers Chat sidebar (Remove project), workspace session, Rust pipe bridge, WorkspaceService.
+ */
+const projectRemove = m4Envelope(
+  'project.remove',
+  z.strictObject({ projectId: z.string().regex(IDENT_RE) }),
+);
+
 const projectList = m4Envelope('project.list', z.strictObject({}));
 
 const projectListResult = m4Envelope(
@@ -596,6 +607,7 @@ export const m4MessageSchema = z.discriminatedUnion('type', [
   projectCreate,
   projectWorktreeCreate,
   projectWorktreeCreated,
+  projectRemove,
   projectList,
   projectListResult,
   explorerList,
@@ -640,6 +652,7 @@ export const M4_MESSAGE_TYPES: readonly M4Message['type'][] = [
   'project.create',
   'project.worktree.create',
   'project.worktree.created',
+  'project.remove',
   'project.list',
   'project.list.result',
   'explorer.list',

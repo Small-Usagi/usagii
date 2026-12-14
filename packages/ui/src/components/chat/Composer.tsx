@@ -24,14 +24,16 @@ import {
   visibleHarnessTabs,
 } from '../../lib/model-catalog';
 import {
+  attachForgeRef,
   canSendDraft,
   createOrderedDraft,
   type DraftPosition,
+  draftAttachments,
   hasPendingOrFailedImages,
-  insertForgeRefAt,
   insertTextAt,
   type OrderedDraftState,
   redo,
+  removePart,
   undo,
 } from '../../lib/ordered-draft';
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
@@ -46,6 +48,7 @@ import {
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
+import { ComposerAttachmentChips } from './composer/ComposerAttachmentChips';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerDraftParts } from './composer/ComposerDraftParts';
 import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/ComposerPlanDock';
@@ -160,12 +163,14 @@ export function Composer(props: ComposerProps): JSX.Element {
     ctrlHeld() ? alternateMidStreamMode() : defaultMidStreamMode();
 
   const draft = () => props.session.currentDraft();
+  /** Text and image parts; attachments (forge refs) render as chips, not as editor segments. */
+  const editableParts = () => draft().parts.filter((part) => part.kind !== 'forge_ref');
   const isMultiPartDraft = (): boolean => {
-    const parts = draft().parts;
+    const parts = editableParts();
     return parts.length > 1 || (parts.length === 1 && parts[0]?.kind !== 'text');
   };
   const singleTextPart = () => {
-    const parts = draft().parts;
+    const parts = editableParts();
     return parts.length === 1 && parts[0]?.kind === 'text' ? parts[0] : null;
   };
   const activeOpenTurn = () =>
@@ -345,7 +350,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     const result = resolved.entry.run({ args: resolved.args, text });
     if (result === false) return false;
     // A command never goes out as a prompt, even with attachments; those stay in the draft.
-    if (isMultiPartDraft()) {
+    if (draft().parts.some((part) => part.kind !== 'text')) {
       props.session.updateCurrentDraft((prev) => {
         const kept = prev.parts.filter((p) => p.kind !== 'text');
         return kept.length === 0
@@ -888,11 +893,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       return;
     }
     props.session.updateCurrentDraft((prev) =>
-      insertForgeRefAt(
-        prev,
-        { refId: `file:${file.name}`, label: file.name, kindTag: 'file' },
-        activePos(),
-      ),
+      attachForgeRef(prev, { refId: `file:${file.name}`, label: file.name, kindTag: 'file' }),
     );
   };
 
@@ -902,11 +903,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       if (!picked) return;
       const base = picked.split(/[\\/]/).pop() || picked;
       props.session.updateCurrentDraft((prev) =>
-        insertForgeRefAt(
-          prev,
-          { refId: `file:${picked}`, label: base, kindTag: 'file' },
-          activePos(),
-        ),
+        attachForgeRef(prev, { refId: `file:${picked}`, label: base, kindTag: 'file' }),
       );
       return;
     }
@@ -1029,6 +1026,13 @@ export function Composer(props: ComposerProps): JSX.Element {
           references={props.quotedReferences ?? []}
           onRemove={(id) => props.onRemoveQuotedReference?.(id)}
         />
+        {/* Attached sessions, files and PRs: inline chips; attaching never splits the text. */}
+        <ComposerAttachmentChips
+          attachments={draftAttachments(draft())}
+          onRemove={(partId) =>
+            props.session.updateCurrentDraft((prev) => removePart(prev, partId))
+          }
+        />
         <ComposerDraftParts
           draft={draft()}
           isMultiPart={isMultiPartDraft()}
@@ -1100,29 +1104,21 @@ export function Composer(props: ComposerProps): JSX.Element {
               onAttachFileClick={handleAttachFileClick}
               onAttachSession={(item) => {
                 props.session.updateCurrentDraft((prev) =>
-                  insertForgeRefAt(
-                    prev,
-                    {
-                      refId: `session:${item.threadId}`,
-                      label: item.title,
-                      kindTag: 'session',
-                    },
-                    activePos(),
-                  ),
+                  attachForgeRef(prev, {
+                    refId: `session:${item.threadId}`,
+                    label: item.title,
+                    kindTag: 'session',
+                  }),
                 );
               }}
               onAttachPr={() => {
                 const branch = activeRepoBranch();
                 props.session.updateCurrentDraft((prev) =>
-                  insertForgeRefAt(
-                    prev,
-                    {
-                      refId: `pr:${branch}`,
-                      label: `${t('chat.composer.attachPr')} (${branch})`,
-                      kindTag: 'pr',
-                    },
-                    activePos(),
-                  ),
+                  attachForgeRef(prev, {
+                    refId: `pr:${branch}`,
+                    label: `${t('chat.composer.attachPr')} (${branch})`,
+                    kindTag: 'pr',
+                  }),
                 );
               }}
             />

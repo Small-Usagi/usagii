@@ -16,7 +16,7 @@ import {
 } from 'solid-js';
 import type { ChatSession } from '../../lib/chat-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
-import { insertForgeRefAt } from '../../lib/ordered-draft';
+import { attachForgeRef } from '../../lib/ordered-draft';
 import type { ParallelSession } from '../../lib/parallel-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Button } from '../../primitives/controls/Button';
@@ -54,7 +54,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../primitives/overlay';
-import { SegmentedControl } from '../primitives';
+import { Dialog, SegmentedControl } from '../primitives';
 import { FloatingScrollbar } from '../primitives/FloatingScrollbar';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
@@ -354,6 +354,19 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const [openMenuGroupId, setOpenMenuGroupId] = createSignal<string | null>(null);
   const [renamingGroupId, setRenamingGroupId] = createSignal<string | null>(null);
   const [groupDraft, setGroupDraft] = createSignal('');
+  // Delete session and Remove project ask first, in one shared dialog.
+  const [pendingRemoval, setPendingRemoval] = createSignal<{
+    readonly kind: 'thread' | 'project';
+    readonly id: string;
+    readonly label: string;
+  } | null>(null);
+  const confirmRemoval = (): void => {
+    const pending = pendingRemoval();
+    setPendingRemoval(null);
+    if (!pending) return;
+    if (pending.kind === 'thread') props.onDeleteThread?.(pending.id);
+    else props.onRemoveProject?.(pending.id);
+  };
   let listEl: HTMLDivElement | undefined;
   const topFlipRef = createFlipList();
   const looseFlipRef = createFlipList();
@@ -500,6 +513,13 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   };
 
   const createProjectThread = async (projectId: string, worktree: boolean): Promise<void> => {
+    if (!worktree) {
+      // A plain new session is the project's own draft: it comes back as it was left, and its
+      // thread is made (and joins this project) when the first message is sent.
+      props.session.startNewSession(projectId);
+      if (projectId !== activeProjectId()) void props.workspaceSession?.selectProject(projectId);
+      return;
+    }
     const created = await props.onCreateProjectThread?.(projectId, worktree);
     if (!created) return;
     assignThreadProject(created.threadId, projectId);
@@ -555,7 +575,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   const attachThread = (item: ThreadListItem): void => {
     props.session.updateCurrentDraft((prev) =>
-      insertForgeRefAt(prev, {
+      attachForgeRef(prev, {
         refId: `session:${item.threadId}`,
         label: displayTitle(item),
         kindTag: 'session',
@@ -563,10 +583,20 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     );
   };
 
-  // A new session is only a blank chat until its first message creates the thread.
+  // A new session is only a blank draft until its first message creates the thread. Each project
+  // has its own draft; the top button opens the shown project's in the segmented view, else the
+  // Workspace's.
   const handleNewThread = (): void => {
-    props.session.startNewSession();
+    props.session.startNewSession(segmented() ? segmentProjectId() || null : null);
   };
+
+  // A draft's first message made its thread: file it under the draft's project.
+  createEffect(
+    () => props.session.lastNewSessionThread?.() ?? null,
+    (created) => {
+      if (created?.projectId) assignThreadProject(created.threadId, created.projectId);
+    },
+  );
 
   const handleNewGroup = (): void => {
     const id = newGroupId();
@@ -598,9 +628,14 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
   const handleDrop = (item: SidebarDragItem, target: SidebarDropTarget): void => {
     if (item.kind === 'thread') {
-      if (target.kind === 'folder') assignThreadProject(item.id, target.projectId, target.folderId);
-      else if (target.kind === 'project') assignThreadProject(item.id, target.projectId);
-      else if (target.kind === 'loose') assignThreadProject(item.id, null);
+      // Only moves inside the session's own project; the drag refuses other drops, and this is
+      // the backstop if one gets through.
+      const home = homeProjectOf(item.id);
+      if (target.kind === 'folder' && target.projectId === home) {
+        assignThreadProject(item.id, target.projectId, target.folderId);
+      } else if (target.kind === 'project' && target.projectId === home) {
+        assignThreadProject(item.id, target.projectId);
+      }
       return;
     }
     if (target.kind !== 'slot') return;
@@ -643,14 +678,15 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         label: t('chat.threads.moveOutOfFolder'),
       });
     }
-    const targets: ThreadMoveTarget[] = projectsList()
-      .filter((project) => project.projectId !== current)
-      .map((project) => ({
-        projectId: project.projectId,
-        label: project.name,
-      }));
-    if (known) targets.push({ projectId: null, label: t('chat.threads.moveOutOfProject') });
-    return [...folderTargets, ...targets];
+    // A session stays in its project: it moves between that project's folders like a file, never
+    // to another project (its worktree and history belong to the project it started in).
+    return folderTargets;
+  };
+
+  /** The project a session belongs to, as the drag reads it; null when it is in none. */
+  const homeProjectOf = (threadId: string): string | null => {
+    const current = threadProjects()[threadId] ?? null;
+    return current !== null && projectIds().has(current) ? current : null;
   };
 
   const projectMoveTargets = (projectId: string): ProjectMoveTarget[] => {
@@ -815,6 +851,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       title={displayTitle(item)}
       branch={threadBranch(item)?.branch ?? null}
       worktree={threadBranch(item)?.worktree ?? false}
+      homeProjectId={homeProjectOf(item.threadId)}
       moveTargets={threadMoveTargets(item)}
       onMove={(projectId, folderId) =>
         assignThreadProject(item.threadId, projectId, folderId ?? null)
@@ -845,7 +882,13 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           ? () => attachThread(item)
           : undefined
       }
-      onDelete={props.onDeleteThread ? () => props.onDeleteThread?.(item.threadId) : undefined}
+      // A running session can't be deleted; the person stops it first.
+      onDelete={
+        props.onDeleteThread && item.activeTurnId === null
+          ? () =>
+              setPendingRemoval({ kind: 'thread', id: item.threadId, label: displayTitle(item) })
+          : undefined
+      }
     />
   );
 
@@ -876,7 +919,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           moveTargets={projectMoveTargets(projectId)}
           onMoveToGroup={(target) => moveProjectTo(projectId, target)}
           onRemoveProject={
-            props.onRemoveProject ? () => props.onRemoveProject?.(projectId) : undefined
+            props.onRemoveProject
+              ? () => setPendingRemoval({ kind: 'project', id: projectId, label: proj().name })
+              : undefined
           }
           onSelectProject={() => void props.workspaceSession?.selectProject(projectId)}
           onCreateThread={(worktree) => void createProjectThread(projectId, worktree)}
@@ -1327,6 +1372,33 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                 onChange: pickSegment,
               }
             : undefined
+        }
+      />
+
+      <Dialog
+        open={pendingRemoval() !== null}
+        title={
+          pendingRemoval()?.kind === 'project'
+            ? t('chat.threads.removeProjectConfirmTitle', { name: pendingRemoval()?.label ?? '' })
+            : t('chat.threads.deleteConfirmTitle', { title: pendingRemoval()?.label ?? '' })
+        }
+        description={
+          pendingRemoval()?.kind === 'project'
+            ? t('chat.threads.removeProjectConfirmBody')
+            : t('chat.threads.deleteConfirmBody')
+        }
+        onClose={() => setPendingRemoval(null)}
+        actions={
+          <>
+            <Button size="xs" variant="secondary" onClick={() => setPendingRemoval(null)}>
+              {t('chat.threads.removalCancel')}
+            </Button>
+            <Button size="xs" variant="destructive" onClick={confirmRemoval}>
+              {pendingRemoval()?.kind === 'project'
+                ? t('chat.threads.removeProject')
+                : t('chat.threads.deleteSession')}
+            </Button>
+          </>
         }
       />
     </aside>

@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 249] = [
+pub const MESSAGE_TYPES: [&str; 251] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -44,6 +44,7 @@ pub const MESSAGE_TYPES: [&str; 249] = [
     "checklist.stale",
     "turn.display",
     "thread.archive",
+    "thread.delete",
     "thread.pin",
     "thread.list",
     "thread.filter.set",
@@ -83,6 +84,7 @@ pub const MESSAGE_TYPES: [&str; 249] = [
     "project.create",
     "project.worktree.create",
     "project.worktree.created",
+    "project.remove",
     "project.list",
     "project.list.result",
     "explorer.list",
@@ -619,8 +621,12 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             }
         }
         "thread.open" => {
-            require_only(obj, &["threadId", "afterSeq", "limit"])?;
+            require_only(obj, &["threadId", "afterSeq", "limit", "peek"])?;
             require_uuid(obj, "threadId")?;
+            match obj.get("peek") {
+                None | Some(Value::Bool(_)) => {}
+                _ => return Err(durable_rejected()),
+            }
             match obj.get("afterSeq") {
                 Some(Value::Null) => {}
                 Some(Value::String(s)) if is_canonical_cursor(s) => {}
@@ -919,6 +925,11 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         // Thread-ops request frames: strict keys, fixed codes, no value echo.
+        "thread.delete" => {
+            require_only(obj, &["threadId"])?;
+            require_uuid(obj, "threadId")?;
+            Ok(())
+        }
         "thread.archive" | "thread.pin" => {
             require_only(
                 obj,
@@ -1084,6 +1095,13 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     }
                 }
                 _ => return Err(durable_rejected()),
+            }
+            Ok(())
+        }
+        "project.remove" => {
+            require_only(obj, &["projectId"])?;
+            if !is_identifier(require_str(obj, "projectId")?) {
+                return Err(durable_rejected());
             }
             Ok(())
         }
@@ -3136,6 +3154,15 @@ mod tests {
             "thread.pin",
             r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","pinned":false}"#,
         );
+        accepts(
+            "thread.delete",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}"#,
+        );
+        accepts(
+            "thread.open",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","afterSeq":null,"limit":16,"peek":true}"#,
+        );
+        accepts("project.remove", r#"{"projectId":"proj-0123456789abcdef"}"#);
         accepts("thread.list", r#"{"cursor":null,"limit":16}"#);
         accepts("thread.filter.set", r#"{"filter":"pinned"}"#);
         accepts("thread.filter.get", r#"{}"#);
@@ -3225,6 +3252,15 @@ mod tests {
             "thread.list",
             r#"{"cursor":null,"limit":9999,"SECRET":"x"}"#,
         );
+        rejects(
+            "thread.delete",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","archived":true}"#,
+        );
+        rejects(
+            "thread.open",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","afterSeq":null,"limit":16,"peek":"yes"}"#,
+        );
+        rejects("project.remove", r#"{"projectId":"../etc"}"#);
         rejects("thread.filter.set", r#"{"filter":"unknown"}"#);
         rejects("thread.filter.get", r#"{"unexpected":true}"#);
         rejects("search.query", r#"{"text":"","cursor":null,"limit":20}"#);
