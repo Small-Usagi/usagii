@@ -136,14 +136,6 @@ export function formatToolActivity(
   return file ? `Running ${safeName} on ${file}…` : `Running ${safeName}…`;
 }
 
-/**
- * @primitive StepTracker
- * @invariants
- * - Memory-buffered `1/5 -> 5/5` progress tracker with `Next:` lookahead (`nextStepLabel`) and zero per-step SQLite writes during live execution.
- * - Coalesces rapid tool/step updates onto a `16ms` IPC batch timer (`STEP_TRACKER_BATCH_MS`) and flushes synchronously exactly once to `onFlushTerminal` on completion, failure, or cancellation. The terminal flush runs before the final `onEmit`, and a throwing `onEmit` is contained, so a UI listener can never lose the persisted record.
- * - Supports explicit `advance_step` tool calls and deterministic `currentTurn / maxTurns` proportional fallback when a worker does not invoke `advance_step`.
- * @consumers `SubagentOrchestrator`, `<SubagentCard />`, `packages/engine/test/subagents.test.ts`
- */
 /** One step as the tracker keeps it; times are epoch ms from the tracker's clock. */
 interface TrackedStep {
   index: number;
@@ -154,6 +146,14 @@ interface TrackedStep {
   finishedAt?: number;
 }
 
+/**
+ * @primitive StepTracker
+ * @invariants
+ * - Memory-buffered `1/5 -> 5/5` progress tracker with `Next:` lookahead (`nextStepLabel`) and zero per-step SQLite writes during live execution.
+ * - Coalesces rapid tool/step updates onto a `16ms` IPC batch timer (`STEP_TRACKER_BATCH_MS`) and flushes synchronously exactly once to `onFlushTerminal` on completion, failure, or cancellation. The terminal flush runs before the final `onEmit`, and a throwing `onEmit` is contained, so a UI listener can never lose the persisted record.
+ * - Supports explicit `advance_step` tool calls and deterministic `currentTurn / maxTurns` proportional fallback when a worker does not invoke `advance_step`.
+ * @consumers `SubagentOrchestrator`, `<SubagentCard />`, `packages/engine/test/subagents.test.ts`
+ */
 export class StepTracker {
   readonly runId: string;
   readonly profileId: string;
@@ -387,7 +387,7 @@ export class StepTracker {
 
   /**
    * Moves a step to a finished status. Only a step that actually ran gets a finish time, so a
-   * step that was jumped over carries no timing and the progress bar gives it a default share.
+   * step that was jumped over carries no timing and the Inspector's progress bar leaves it off.
    */
   private finishStep(
     step: TrackedStep,

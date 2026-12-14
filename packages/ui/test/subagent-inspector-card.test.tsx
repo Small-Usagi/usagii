@@ -1,5 +1,5 @@
 import './setup-dom';
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import type { PendingApprovalItem, SubagentProfile, SubagentRunState } from '@usagii/shared';
 import { createSignal } from 'solid-js';
@@ -12,6 +12,17 @@ import {
 } from '../src/features/subagents/SubagentInspectorCard';
 import { SubagentSideChatPane } from '../src/features/subagents/SubagentSideChatPane';
 import type { ChatSession } from '../src/lib/chat-session';
+
+/** A fixed clock for the timing tests, so a slow machine can't move the widths they check. */
+const FIXED_NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
+function freezeClock(): number {
+  setSystemTime(new Date(FIXED_NOW));
+  return FIXED_NOW;
+}
+
+afterEach(() => {
+  setSystemTime();
+});
 
 const EXPLORE_PROFILE: SubagentProfile = {
   id: 'explore',
@@ -356,7 +367,7 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
   });
 
   test('a run whose first step is running shows one full-width segment', () => {
-    const now = Date.now();
+    const now = freezeClock();
     const run = makeFiveStepRun({
       status: 'running',
       currentStep: 1,
@@ -380,7 +391,7 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
   });
 
   test('segments take widths from how long each step ran, and the active one grows with its clock', () => {
-    const now = Date.now();
+    const now = freezeClock();
     const run = makeFiveStepRun({
       status: 'running',
       currentStep: 3,
@@ -499,7 +510,7 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
 });
 
 test('a step that has just started grows in from a sliver instead of appearing at full share', () => {
-  const now = Date.now();
+  const now = freezeClock();
   const run = makeFiveStepRun({
     status: 'running',
     currentStep: 2,
@@ -518,4 +529,45 @@ test('a step that has just started grows in from a sliver instead of appearing a
   expect(weights[1]).toBeLessThan(0.25);
   // Every segment keeps its fill, so a finishing step can fade from its colour to grey.
   for (const seg of segments) expect(seg.querySelector('.ura-sa-seg-fill')).not.toBeNull();
+});
+
+test('a timed run draws only steps that started: a jumped step stays off, a cancelled one stays on', () => {
+  const now = freezeClock();
+  const run = makeFiveStepRun({
+    status: 'cancelled',
+    currentStep: 3,
+    steps: [
+      {
+        index: 1,
+        label: 'a',
+        status: 'completed',
+        startedAt: now - 9_000,
+        finishedAt: now - 6_000,
+      },
+      { index: 2, label: 'b', status: 'completed' },
+      { index: 3, label: 'c', status: 'skipped', startedAt: now - 6_000, finishedAt: now - 1_000 },
+      { index: 4, label: 'd', status: 'skipped' },
+    ],
+  });
+  const { container } = render(() => (
+    <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
+  ));
+  expect(container.querySelectorAll('.ura-sa-seg-hit').length).toBe(2);
+});
+
+test('an older run without step times still draws its finished steps', () => {
+  const run = makeFiveStepRun({
+    status: 'running',
+    currentStep: 3,
+    steps: [
+      { index: 1, label: 'a', status: 'completed' },
+      { index: 2, label: 'b', status: 'completed' },
+      { index: 3, label: 'c', status: 'running' },
+      { index: 4, label: 'd', status: 'pending' },
+    ],
+  });
+  const { container } = render(() => (
+    <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
+  ));
+  expect(container.querySelectorAll('.ura-sa-seg-hit').length).toBe(3);
 });

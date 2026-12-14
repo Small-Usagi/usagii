@@ -39,7 +39,7 @@ import {
   Terminal,
   X,
 } from '../../primitives/icon';
-import { canAnimate, motionAnimate, stopMotion } from '../../primitives/motion';
+import { canAnimate, isReducedMotion, motionAnimate, stopMotion } from '../../primitives/motion';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 
 const EASE_EXPO = [0.16, 1, 0.3, 1] as const;
@@ -59,14 +59,6 @@ const SEGMENT_ENTRY_SEC = 0.55;
 function easeOutCubic(x: number): number {
   const t = Math.min(1, Math.max(0, x));
   return 1 - (1 - t) ** 3;
-}
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
 }
 
 /** Compact collapsed tile shows up to 4 tool-chip slots (3 icons + `+N` overflow pill when >4). */
@@ -734,13 +726,18 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
   };
 
   /** Newest finished step drops in at the top; older rows slide down into place (FLIP). */
+  // The first run only records what was already finished, so the first step to finish live
+  // still drops in even though nothing had finished before it.
   let newestStepSeen: number | undefined;
+  let finishedStepsSeen = false;
   createEffect(
     () => recentFinishedSteps()[0]?.index,
     (newest) => {
       const previous = newestStepSeen;
+      const firstRun = !finishedStepsSeen;
       newestStepSeen = newest;
-      if (previous === undefined || newest === undefined || newest === previous) return;
+      finishedStepsSeen = true;
+      if (firstRun || newest === undefined || newest === previous) return;
       const rows = stepsListRef
         ? Array.from(stepsListRef.children).filter(
             (c): c is HTMLElement => c instanceof HTMLElement,
@@ -829,19 +826,47 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
   const seenFinishedAt = new Map<number, number>();
   const pausedMs = new Map<number, number>();
   let pauseStartedAt: number | undefined;
+  /** Step the open pause belongs to, recorded when the gate opens. */
+  let pausedStepIndex: number | undefined;
+  let observedRunId: string | undefined;
   const [frameNow, setFrameNow] = createSignal(Date.now());
+  // Bumped whenever the observed start/finish times change, so labels built from them update.
+  const [observedVersion, setObservedVersion] = createSignal(0);
 
   createEffect(
-    () => props.run.steps.map((step) => ({ index: step.index, status: step.status })),
-    (steps) => {
+    () => ({
+      runId: props.run.runId,
+      steps: props.run.steps.map((step) => ({ index: step.index, status: step.status })),
+    }),
+    ({ runId, steps }) => {
       const now = Date.now();
+      let changed = false;
+      // Observed times belong to one run: a new run id starts them over.
+      if (runId !== observedRunId) {
+        observedRunId = runId;
+        changed = seenStartedAt.size + seenFinishedAt.size + pausedMs.size > 0;
+        seenStartedAt.clear();
+        seenFinishedAt.clear();
+        pausedMs.clear();
+      }
       for (const step of steps) {
-        if (step.status === 'running') {
-          if (!seenStartedAt.has(step.index)) seenStartedAt.set(step.index, now);
+        if (step.status === 'pending') {
+          // A step back at pending (a restarted run) has not started in this run.
+          if (seenStartedAt.delete(step.index)) changed = true;
+          if (seenFinishedAt.delete(step.index)) changed = true;
+          pausedMs.delete(step.index);
+        } else if (step.status === 'running') {
+          if (!seenStartedAt.has(step.index)) {
+            seenStartedAt.set(step.index, now);
+            changed = true;
+          }
+          if (seenFinishedAt.delete(step.index)) changed = true;
         } else if (seenStartedAt.has(step.index) && !seenFinishedAt.has(step.index)) {
           seenFinishedAt.set(step.index, now);
+          changed = true;
         }
       }
+      if (changed) setObservedVersion((v) => v + 1);
     },
   );
 
@@ -856,19 +881,23 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     () => ({ tick: ticking(), gate: displayStatus() === 'needs_you', index: runningStepIndex() }),
     ({ tick, gate, index }) => {
       const now = Date.now();
-      if (gate && pauseStartedAt === undefined) pauseStartedAt = now;
+      if (gate && pauseStartedAt === undefined) {
+        pauseStartedAt = now;
+        pausedStepIndex = index;
+      }
       if (!gate && pauseStartedAt !== undefined) {
-        if (index !== undefined)
-          pausedMs.set(index, (pausedMs.get(index) ?? 0) + now - pauseStartedAt);
+        // Charge the wait to the step that was running when the gate opened, even if the run has
+        // moved on to another step by the time it closes.
+        const paused = pausedStepIndex ?? index;
+        if (paused !== undefined)
+          pausedMs.set(paused, (pausedMs.get(paused) ?? 0) + now - pauseStartedAt);
         pauseStartedAt = undefined;
+        pausedStepIndex = undefined;
       }
       setFrameNow(now);
       if (!tick) return;
-      const reduced =
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (reduced || typeof requestAnimationFrame !== 'function') {
+      // The app's Reduce Motion setting (or the OS one) drops the bar to a once-a-second tick.
+      if (isReducedMotion() || typeof requestAnimationFrame !== 'function') {
         const id = setInterval(() => setFrameNow(Date.now()), 1000);
         return () => clearInterval(id);
       }
@@ -880,12 +909,15 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     },
   );
 
-  const stepStartMs = (step: SubagentStep): number | undefined =>
-    step.startedAt ?? seenStartedAt.get(step.index);
+  const stepStartMs = (step: SubagentStep): number | undefined => {
+    observedVersion();
+    return step.startedAt ?? seenStartedAt.get(step.index);
+  };
 
   /** Seconds a finished step ran, when known. */
   const finishedStepSec = (step: SubagentStep): number | undefined => {
     const started = stepStartMs(step);
+    observedVersion();
     const finished = step.finishedAt ?? seenFinishedAt.get(step.index);
     if (started === undefined || finished === undefined || finished < started) return undefined;
     return Math.max(0, (finished - started - (pausedMs.get(step.index) ?? 0)) / 1000);
@@ -919,13 +951,27 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     const min = active ? MIN_ACTIVE_SEGMENT_WEIGHT : MIN_SEGMENT_WEIGHT;
     const weight = Math.max(min, Math.min(MAX_SEGMENT_WEIGHT, sec / usualStepSec()));
     // The active segment grows in from zero width, pushing the finished ones aside as it starts.
-    if (!active || prefersReducedMotion()) return weight;
+    if (!active || isReducedMotion()) return weight;
     return weight * easeOutCubic(sec / SEGMENT_ENTRY_SEC);
   };
 
-  /** Steps that have started, in order: the only ones the progress bar draws. */
+  /** Whether this run's steps carry engine start times (older saved runs have none). */
+  const runHasStepTimes = createMemo(() =>
+    props.run.steps.some((step) => step.startedAt !== undefined),
+  );
+
+  /**
+   * Steps that have started, in order: the only ones the progress bar draws. A run with start
+   * times goes by them, so a step jumped over (completed without running) stays off the bar and a
+   * step cancelled while it ran stays on it. An older run without times falls back to the status.
+   */
   const startedSteps = createMemo(() =>
-    props.run.steps.filter((step) => segmentVisualState(step) !== 'pending'),
+    props.run.steps.filter((step) => {
+      const state = segmentVisualState(step);
+      if (state === 'running' || state === 'needs_you') return true;
+      if (runHasStepTimes()) return stepStartMs(step) !== undefined;
+      return state !== 'pending';
+    }),
   );
 
   /**
@@ -944,7 +990,12 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     return total > 0 && total < 1 ? 1 / total : 1;
   };
 
-  const segmentWeight = (step: SubagentStep): number => rawSegmentWeight(step) * segmentScale();
+  const segmentWeight = (step: SubagentStep): number => {
+    const weight = rawSegmentWeight(step) * segmentScale();
+    // A lone step that has not ticked yet has a raw weight of 0; it still fills the track.
+    if (weight <= 0 && startedSteps().length === 1) return 1;
+    return weight;
+  };
 
   /** Seconds a step took (finished) or has run so far (running); undefined when not started or unknown. */
   const stepSeconds = (step: SubagentStep): number | undefined => {
@@ -969,6 +1020,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
 
   /** When the step started, counted from the start of the run: `+0:02`. */
   const stepStartedLabel = (step: SubagentStep): string => {
+    if (step.status === 'pending') return '—';
     const started = stepStartMs(step);
     if (started === undefined || !props.run.startedAt) return '—';
     return `+${formatSubagentElapsed(props.run.startedAt, started, started)}`;
