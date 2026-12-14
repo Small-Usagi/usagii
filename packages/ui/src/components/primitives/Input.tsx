@@ -33,6 +33,10 @@ export interface InputProps {
   readonly required?: boolean;
   readonly clearable?: boolean;
   readonly helperText?: string;
+  /** Hard cap; shows a `used / max` counter under the field. */
+  readonly maxLength?: number;
+  /** With `maxLength`, show the counter only once the text is at least this long (default `0`: always). */
+  readonly showCountFrom?: number;
   readonly error?: string;
   readonly locale?: SupportedLocale;
   readonly onInput: (value: string) => void;
@@ -42,6 +46,8 @@ export interface InputProps {
  * @primitive Input
  * @invariants
  * - Recessed `36px` tall field (`rounded-control`, `12px` radius) with subtle border (`--ura-border-subtle`), linked label, optional clear pill, helper text, and error-shake validation alert.
+ * - `maxLength` is enforced by the element and mirrored by a live `used / max` counter (as on
+ *   `Textarea`); `showCountFrom` hides that counter until the text reaches the given length.
  * - `readOnly` preserves normal contrast, focus and text selection; `disabled` blocks interaction. Neither changes the stored value.
  * - Merges state classes exclusively through `cn()` with zero `classList` usage.
  * @consumers `BrowserPreviewPanel`, settings forms, custom provider & auth modals
@@ -52,10 +58,13 @@ export function Input(props: InputProps): JSX.Element {
   const helperId = `${inputId}-helper`;
   const errorId = `${inputId}-error`;
   const statusId = `${inputId}-status`;
+  const counterId = `${inputId}-count`;
   let inputEl: HTMLInputElement | undefined;
 
   const hasHelper = (): boolean => props.helperText !== undefined && props.helperText.length > 0;
   const hasError = (): boolean => props.error !== undefined && props.error.length > 0;
+  const showCounter = (): boolean =>
+    props.maxLength !== undefined && props.value.length >= (props.showCountFrom ?? 0);
   const [revealed, setRevealed] = createSignal(false);
   const canReveal = (): boolean => Boolean(props.revealable) && props.type === 'password';
   const inputType = (): string => (canReveal() && revealed() ? 'text' : (props.type ?? 'text'));
@@ -73,6 +82,9 @@ export function Input(props: InputProps): JSX.Element {
     const ids: string[] = [];
     if (hasHelper()) {
       ids.push(helperId);
+    }
+    if (showCounter()) {
+      ids.push(counterId);
     }
     if (hasError()) {
       ids.push(errorId);
@@ -111,6 +123,7 @@ export function Input(props: InputProps): JSX.Element {
           disabled={props.disabled}
           readonly={props.readOnly}
           required={props.required}
+          maxlength={props.maxLength}
           aria-required={props.required ? 'true' : undefined}
           aria-busy={props.loading ? 'true' : undefined}
           aria-invalid={hasError() ? 'true' : undefined}
@@ -156,10 +169,19 @@ export function Input(props: InputProps): JSX.Element {
           </button>
         </Show>
       </div>
-      <Show when={hasHelper()}>
-        <span id={helperId} class="text-caption font-ui text-fg-secondary">
-          {props.helperText}
-        </span>
+      <Show when={hasHelper() || showCounter()}>
+        <div class="flex items-start justify-between gap-2">
+          <span id={helperId} class="text-caption font-ui text-fg-secondary">
+            {props.helperText}
+          </span>
+          <Show when={showCounter() ? props.maxLength : undefined}>
+            {(max) => (
+              <span id={counterId} class="text-caption font-ui text-fg-muted tabular-nums">
+                {`${String(props.value.length)} / ${String(max())}`}
+              </span>
+            )}
+          </Show>
+        </div>
       </Show>
       <Show when={props.loading}>
         <PrimitiveStatusNote id={statusId} loading text={props.loadingText} locale={props.locale} />

@@ -213,7 +213,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                     <span class="ura-sa-badge-dot" aria-hidden="true" />
                     <span>{statusLabel()}</span>
                   </span>
-                  <span class="ura-sa-well-time font-code">{elapsed()}</span>
+                  <span class="ura-sa-well-time">{elapsed()}</span>
                   <Show when={isRunning() && props.onAbort}>
                     {(abort) => (
                       <Button
@@ -344,7 +344,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                                 </span>
                                 <span class="ura-sa-sc-event-title">{step().label}</span>
                               </span>
-                              <span class="ura-sa-step-dur font-code">
+                              <span class="ura-sa-step-dur">
                                 {`${step().index}/${totalSteps()}`}
                               </span>
                             </div>

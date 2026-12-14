@@ -31,7 +31,7 @@ export interface ActionRowProps {
  * - `ariaDescribedBy` forwards to `aria-describedby` so a hover/focus tooltip surface describes the row; `disabled`
  *   rows are native-disabled (unfocusable, unclickable).
  * - Zero `features/*`, `adapters/*`, or domain-schema imports; uses Warm Usagi tokens and `--ura-ease-expo-out`.
- * @consumers Chat Checklist (`ChatInlineBlocks.tsx`), File Explorer (`FileExplorerPane.tsx`), Command Palette / Search / Git file lists, `<SubagentInspectorCard />` segments / step rows / chips (`ariaDescribedBy` → step tooltip)
+ * @consumers File Explorer (`FileExplorerPane.tsx`), Command Palette / Search / Git file lists, `<SubagentInspectorCard />` segments / step rows / chips (`ariaDescribedBy` → step tooltip)
  */
 export function ActionRow(props: ActionRowProps): JSX.Element {
   const rest = omit(

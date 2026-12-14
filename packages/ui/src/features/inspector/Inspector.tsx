@@ -24,7 +24,7 @@ export interface InspectorProps {
   readonly onRetrySubagent?: (run: SubagentRunState) => void;
 }
 
-/** Docked 300px Inspector column for wide windows; narrow windows use `InspectorTitlebarButton` instead. */
+/** Docked 320px Inspector column for wide windows; narrow windows use `InspectorTitlebarButton` instead. */
 export function Inspector(props: InspectorProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const narrow = useInspectorNarrow();

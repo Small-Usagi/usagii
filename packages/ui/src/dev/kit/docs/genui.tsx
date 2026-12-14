@@ -340,7 +340,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
               {
                 id: 'panel',
                 label: '16px Borderless Tonal',
-                desc: 'SectionCard & ChecklistBlock surface',
+                desc: 'SectionCard & inspector card surface',
               },
               { id: 'row', label: '8px Compact Row', desc: 'Tooltips & stacked list items' },
             ]}
@@ -1070,7 +1070,8 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
       {
         name: 'Input / TextArea(label, $var, placeholder?)',
         type: 'Input / Textarea',
-        description: 'Writes the typed text to the $variable.',
+        description:
+          'Writes the typed text to the $variable. Stops at 16,000 characters, with a counter from 12,000.',
       },
       {
         name: 'DatePicker / ColorPicker(label, $var)',

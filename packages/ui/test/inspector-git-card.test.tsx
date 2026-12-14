@@ -1,0 +1,242 @@
+import './setup-dom';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import type { GitCommitEntry, GitStatusEntry, ProjectRecord } from '@usagii/shared';
+import { PrimitiveI18nProvider } from '../src/components/primitives';
+import { ProjectDetailsCard } from '../src/features/inspector/ProjectDetailsCard';
+import { createI18n } from '../src/i18n/catalog';
+import { createChatSession } from '../src/lib/chat-session';
+import { createEngineIpc } from '../src/lib/engine-ipc';
+import type { WorkspaceSession } from '../src/lib/workspace-session';
+
+afterEach(() => cleanup());
+
+const PROJECT: ProjectRecord = {
+  projectId: 'p1',
+  name: 'repo',
+  rootPath: 'C:/repo',
+  envKind: 'windows',
+  distro: null,
+  defaultBranch: 'dev',
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+const commit = (
+  id: string,
+  subject: string,
+  refs: readonly string[] = [],
+  parents: readonly string[] = [],
+): GitCommitEntry => ({
+  oid: id.padEnd(40, '0'),
+  shortOid: id.padEnd(7, '0'),
+  author: 'a',
+  dateIso: new Date(0).toISOString(),
+  subject,
+  refs: [...refs],
+  parents: parents.map((parent) => parent.padEnd(40, '0')),
+});
+
+function renderCard(opts: {
+  readonly branch: string;
+  readonly entries?: readonly GitStatusEntry[];
+  readonly commits: readonly GitCommitEntry[];
+  readonly onOpenGit?: () => void;
+  readonly syncGit?: (action: string, ...rest: unknown[]) => Promise<boolean>;
+}) {
+  const workspace = {
+    activeProjectId: () => PROJECT.projectId,
+    projects: () => [PROJECT],
+    activeWorktreePath: () => PROJECT.rootPath,
+    gitStatus: () => ({
+      repoPath: PROJECT.rootPath,
+      envKind: 'windows',
+      branch: opts.branch,
+      headOid: opts.commits[0]?.oid ?? null,
+      indexVersion: '0'.repeat(64),
+      entries: opts.entries ?? [],
+      worktrees: [],
+    }),
+    diffFiles: () => [],
+    diffFileDetails: () => ({}),
+    commits: () => opts.commits,
+    loadLog: async () => {},
+    loadFileDiff: async () => null,
+    applyHunk: async () => {},
+    selectWorktree: async () => {},
+    syncGit: opts.syncGit ?? (async () => true),
+  } as unknown as WorkspaceSession;
+  const session = createChatSession(
+    createEngineIpc(async () => {
+      throw new Error('no engine');
+    }),
+  );
+  const view = render(() => (
+    <PrimitiveI18nProvider i18n={createI18n('en')}>
+      <ProjectDetailsCard
+        session={session}
+        workspaceSession={workspace}
+        onOpenGit={opts.onOpenGit ?? (() => {})}
+      />
+    </PrimitiveI18nProvider>
+  ));
+  const lanes = () =>
+    Array.from(view.container.querySelectorAll('[data-commit-id]')).map((node) =>
+      node.getAttribute('data-lane'),
+    );
+  return { view, lanes };
+}
+
+describe('Inspector git card', () => {
+  test('staged-only changes still offer Commit changes in the Git actions menu', async () => {
+    const { view } = renderCard({
+      branch: 'feat/x',
+      entries: [{ path: 'a.ts', indexStatus: 'M', worktreeStatus: ' ' }],
+      commits: [commit('f1', 'feature work'), commit('b1', 'base', ['dev'])],
+    });
+    expect(view.queryByRole('button', { name: 'Commit changes' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    await waitFor(() =>
+      expect(view.getByRole('menuitem', { name: /Commit changes/ })).toBeTruthy(),
+    );
+    expect(view.queryByRole('menuitem', { name: /Create PR/ })).toBeNull();
+    expect(view.getByRole('menuitem', { name: /Open Git pane/ })).toBeTruthy();
+    expect(view.getByText('1 uncommitted file')).toBeTruthy();
+  });
+
+  test('the uncommitted row opens the changes pane and the menu runs git actions', async () => {
+    const opened: string[] = [];
+    const synced: string[] = [];
+    const { view } = renderCard({
+      branch: 'feat/x',
+      entries: [
+        { path: 'a.ts', indexStatus: ' ', worktreeStatus: 'M' },
+        { path: 'b.ts', indexStatus: '?', worktreeStatus: '?' },
+      ],
+      commits: [commit('f1', 'feature work'), commit('b1', 'base', ['dev'])],
+      onOpenGit: () => opened.push('git'),
+      syncGit: async (action: string) => {
+        synced.push(action);
+        return true;
+      },
+    });
+    fireEvent.click(view.getByRole('button', { name: /^2 uncommitted files/ }));
+    expect(opened).toEqual(['git']);
+    expect(view.queryByRole('button', { name: /a\.ts/ })).toBeNull();
+
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Push/ })));
+    expect(synced).toEqual(['push']);
+  });
+
+  test('Git menu actions are tied to the worktree and branch the card shows', async () => {
+    const calls: unknown[][] = [];
+    const { view } = renderCard({
+      branch: 'feat/x',
+      commits: [commit('f1', 'feature work'), commit('b1', 'base', ['dev'])],
+      syncGit: async (...args: unknown[]) => {
+        calls.push(args);
+        return false;
+      },
+    });
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Pull/ })));
+    expect(calls).toEqual([['pull', undefined, PROJECT.rootPath, 'feat/x']]);
+  });
+
+  test('Push and Pull wait for a confirmed branch from Git status', async () => {
+    const calls: unknown[][] = [];
+    const { view } = renderCard({
+      branch: '',
+      commits: [commit('f1', 'feature work')],
+      syncGit: async (...args: unknown[]) => {
+        calls.push(args);
+        return true;
+      },
+    });
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    const push = await waitFor(() => view.getByRole('menuitem', { name: /^Push/ }));
+    expect(push.getAttribute('aria-disabled') === 'true' || push.hasAttribute('disabled')).toBe(
+      true,
+    );
+    fireEvent.click(push);
+    expect(calls).toEqual([]);
+  });
+
+  test('a commit row has its age top right, then its branch tag bottom left and short id bottom right', () => {
+    const { view } = renderCard({
+      branch: 'feat/composer-redesign',
+      commits: [
+        commit('f1', 'tip', ['HEAD', 'feat/composer-redesign'], ['b1']),
+        commit('b1', 'base', ['dev']),
+      ],
+    });
+    const row = view.container.querySelector(`[data-commit-id="${'f1'.padEnd(40, '0')}"]`);
+    const top = row?.querySelector('.ura-cg-inline-top');
+    expect(top?.querySelector('.ura-cg-subject')?.textContent).toBe('tip');
+    expect(top?.lastElementChild?.textContent).toMatch(/^\d+[mhd]$|^now$/);
+    const refs = row?.querySelector('.ura-cg-inline-refs');
+    expect(refs?.textContent).toBe('composer…');
+    expect(row?.querySelector('.ura-cg-inline-stats')?.textContent).toBe('f100000');
+  });
+
+  test('a branch runs on its own lane and curves back into the base line at the fork', () => {
+    const { view, lanes } = renderCard({
+      branch: 'feat/x',
+      entries: [{ path: 'a.ts', indexStatus: 'M', worktreeStatus: ' ' }],
+      commits: [
+        commit('f2', 'two', [], ['f1']),
+        commit('f1', 'one', [], ['b1']),
+        commit('b1', 'base', ['origin/dev']),
+      ],
+    });
+    expect(lanes()).toEqual(['1', '1', '1', '0']);
+    const curves = [...view.container.querySelectorAll('.ura-cg-edge')].filter((edge) =>
+      edge.getAttribute('d')?.includes('C'),
+    );
+    expect(curves.length).toBe(1);
+    expect(
+      view.container.querySelector('[data-project-timeline]')?.hasAttribute('data-split'),
+    ).toBe(true);
+  });
+
+  test('a clean default branch stays on one lane', () => {
+    const { view, lanes } = renderCard({
+      branch: 'dev',
+      commits: [commit('b2', 'tip', ['HEAD', 'dev'], ['b1']), commit('b1', 'older')],
+    });
+    expect(lanes()).toEqual(['0', '0']);
+    expect(
+      view.container.querySelector('[data-project-timeline]')?.hasAttribute('data-split'),
+    ).toBe(false);
+  });
+
+  test('without uncommitted changes the branch commits still take their own lane', () => {
+    const { lanes } = renderCard({
+      branch: 'feat/x',
+      commits: [
+        commit('f2', 'two', [], ['f1']),
+        commit('f1', 'one', [], ['b1']),
+        commit('b1', 'base', ['origin/dev']),
+      ],
+    });
+    expect(lanes()).toEqual(['1', '1', '0']);
+  });
+
+  test('when the base branch has moved on, no commit is claimed for the branch', () => {
+    const { lanes } = renderCard({
+      branch: 'feat/x',
+      commits: [commit('f1', 'one', [], ['b1']), commit('b1', 'shared ancestor')],
+    });
+    expect(lanes()).toEqual(['0', '0']);
+  });
+
+  test('the fork point is found past the display limit', () => {
+    const commits = [
+      ...Array.from({ length: 6 }, (_, i) => commit(`f${i}`, `feature ${i}`)),
+      commit('b1', 'base', ['dev']),
+    ];
+    const { lanes } = renderCard({ branch: 'feat/x', commits });
+    expect(lanes()).toEqual(['1', '1', '1', '1', '1']);
+  });
+});

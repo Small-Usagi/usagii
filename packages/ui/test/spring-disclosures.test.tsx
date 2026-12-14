@@ -79,7 +79,7 @@ test('CollapsibleCard hides its initially closed content without remounting it',
   expect(view.getByText('Read more')).toBe(content);
 });
 
-test('Inspector Changes hides diff actions until expanded and keeps them mounted when closed', () => {
+test('Inspector uncommitted changes open the changes pane instead of listing files', () => {
   const files: GitDiffFile[] = [
     {
       oldPath: 'src/app.ts',
@@ -91,29 +91,30 @@ test('Inspector Changes hides diff actions until expanded and keeps them mounted
       hunks: [],
     },
   ];
+  let opened = 0;
   const view = render(() => {
     const session = createChatSession(createNoopChatIpc());
     const workspaceSession = {
       ...createWorkspaceSession(createNoopWorkspaceIpc()),
       diffFiles: () => files,
     };
-    return <Inspector session={session} workspaceSession={workspaceSession} open />;
+    return (
+      <Inspector
+        session={session}
+        workspaceSession={workspaceSession}
+        open
+        onOpenGit={() => {
+          opened += 1;
+        }}
+      />
+    );
   });
 
-  const trigger = view.getByRole('button', { name: /^Changes/ });
-  const filePath = view.getByText('src/app.ts');
-  const file = () => view.queryByRole('button', { name: /^src\/app\.ts/ });
-  expect(file() === null).toBe(true);
-
-  fireEvent.click(trigger);
-  expect(trigger.getAttribute('aria-expanded')).toBe('true');
-  expect(file()).not.toBeNull();
-
-  fireEvent.click(trigger);
-  expect(trigger.getAttribute('aria-expanded')).toBe('false');
-  expect(file() === null).toBe(true);
-  expect(filePath.closest('[hidden]')?.id).toBe(trigger.getAttribute('aria-controls') ?? '');
-  expect(view.getByText('src/app.ts')).toBe(filePath);
+  const row = view.getByRole('button', { name: /^1 uncommitted file/ });
+  expect(row.getAttribute('aria-expanded')).toBeNull();
+  expect(view.queryByText('src/app.ts')).toBeNull();
+  fireEvent.click(row);
+  expect(opened).toBe(1);
 });
 
 test('ThreadSidebar collapses pinned and active rows without listing standalone worktrees', () => {

@@ -405,3 +405,37 @@ describe('Concurrency, depth and roles', () => {
     ).toBe('explore');
   });
 });
+
+describe('StepTracker step timing', () => {
+  test('stamps when each step starts and stops, and leaves jumped-over steps untimed', () => {
+    let clock = 1_000;
+    const tracker = new StepTracker({
+      runId: 'timed',
+      profileId: 'p',
+      stepLabels: ['a', 'b', 'c', 'd'],
+      now: () => clock,
+    });
+    expect(tracker.snapshot().steps[0]).toMatchObject({ status: 'running', startedAt: 1_000 });
+
+    clock = 4_000;
+    tracker.advanceStep({});
+    clock = 9_000;
+    const state = tracker.advanceStep({ stepIndex: 4 });
+    const [a, b, c, d] = state.steps;
+    expect(a).toMatchObject({ status: 'completed', startedAt: 1_000, finishedAt: 4_000 });
+    expect(b).toMatchObject({ status: 'completed', startedAt: 4_000, finishedAt: 9_000 });
+    expect(c?.status).toBe('completed');
+    expect(c?.startedAt).toBeUndefined();
+    expect(c?.finishedAt).toBeUndefined();
+    expect(d).toMatchObject({ status: 'running', startedAt: 9_000 });
+    expect(d?.finishedAt).toBeUndefined();
+
+    clock = 12_000;
+    const done = tracker.complete('ok');
+    expect(done.steps[3]).toMatchObject({
+      status: 'completed',
+      startedAt: 9_000,
+      finishedAt: 12_000,
+    });
+  });
+});

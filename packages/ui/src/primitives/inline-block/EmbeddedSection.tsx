@@ -43,7 +43,7 @@ export interface EmbeddedSectionProps {
  *   compositions inside `Card` / `Grid` / `Stack` never produce double-bordered boxes-inside-boxes.
  * - A nested section hides its own Quote button; the enclosing `Card` / `Calculator` quotes it.
  * - Uses `cn()` from `packages/ui/src/lib/cn.ts` exclusively (zero `classList`, zero feature/domain imports).
- * @consumers `GenUi*` components, `OpenUiCardComponent`, `AutoVerifyReceipt`, `ChecklistBlock`
+ * @consumers `GenUi*` components, `OpenUiCardComponent`, `AutoVerifyReceipt`
  */
 export function EmbeddedSection(props: EmbeddedSectionProps): JSX.Element {
   const inheritedNested = useContext(EmbeddedSectionContext);

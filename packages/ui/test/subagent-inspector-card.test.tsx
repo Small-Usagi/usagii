@@ -1,5 +1,5 @@
 import './setup-dom';
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import type { PendingApprovalItem, SubagentProfile, SubagentRunState } from '@usagii/shared';
 import { createSignal } from 'solid-js';
@@ -12,6 +12,17 @@ import {
 } from '../src/features/subagents/SubagentInspectorCard';
 import { SubagentSideChatPane } from '../src/features/subagents/SubagentSideChatPane';
 import type { ChatSession } from '../src/lib/chat-session';
+
+/** A fixed clock for the timing tests, so a slow machine can't move the widths they check. */
+const FIXED_NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
+function freezeClock(): number {
+  setSystemTime(new Date(FIXED_NOW));
+  return FIXED_NOW;
+}
+
+afterEach(() => {
+  setSystemTime();
+});
 
 const EXPLORE_PROFILE: SubagentProfile = {
   id: 'explore',
@@ -171,6 +182,11 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     ));
 
     expect(container.querySelector('[data-status="needs_you"]')).not.toBeNull();
+    // The header badge shrinks to its dot; the words stay for screen readers and on hover.
+    const badge = container.querySelector<HTMLElement>('.ura-sa-badge');
+    expect(badge?.dataset.dotOnly).toBe('true');
+    expect(badge?.getAttribute('title')).toBe('Needs you');
+    expect(badge?.querySelector('.sr-only')?.textContent).toBe('Needs you');
     fireEvent.click(getByRole('button', { name: 'Decline' }));
     fireEvent.click(getByRole('button', { name: 'Allow' }));
     expect(responses).toEqual([
@@ -275,6 +291,44 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(after?.getAttribute('data-collapsed')).toBe('true');
   });
 
+  test('step tooltip shows the state, the step slice of the run and a facts line', () => {
+    const { container } = render(() => (
+      <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={() => undefined} />
+    ));
+    const row = container.querySelector('.ura-sa-step-item');
+    fireEvent.pointerEnter(row as Element);
+    const tooltip = document.querySelector('[role="tooltip"]');
+    expect(tooltip?.querySelector('.ura-sa-pop-state')?.getAttribute('data-tone')).toBe(
+      'completed',
+    );
+    const slices = tooltip?.querySelectorAll('.ura-sa-pop-track-seg') ?? [];
+    expect(slices.length).toBe(container.querySelectorAll('.ura-sa-seg-hit').length);
+    expect(tooltip?.querySelectorAll('.ura-sa-pop-track-seg[data-current="true"]').length).toBe(1);
+    expect(tooltip?.querySelectorAll('.ura-sa-pop-facts > div').length).toBe(3);
+  });
+
+  test('the live tool word shows capitalised and bold in the current-step box', () => {
+    const { container } = render(() => (
+      <SubagentInspectorCard
+        run={makeLiveRun({ activeToolActivity: 'read chat-session.ts' })}
+        onOpenSideChat={() => undefined}
+      />
+    ));
+    const well = container.querySelector('.ura-sa-well-text');
+    expect(well?.querySelector('.ura-sa-well-verb')?.textContent).toBe('Read');
+    expect(well?.textContent).toBe('Read chat-session.ts');
+  });
+
+  test('bar segments carry their step index for the drop into the list', () => {
+    const { container } = render(() => (
+      <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={() => undefined} />
+    ));
+    const indexes = [...container.querySelectorAll('.ura-sa-seg-hit')].map((el) =>
+      el.getAttribute('data-step-index'),
+    );
+    expect(indexes).toEqual(['1', '2']);
+  });
+
   test('step tooltip is role="tooltip", described-by its anchor, and closes on collapse', () => {
     const { container, getByRole } = render(() => (
       <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={() => undefined} />
@@ -293,25 +347,113 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
   });
 
-  test('pending progress segments are disabled and never open the tooltip or side chat', () => {
+  test('the bar draws only started steps; steps that have not started get no segment', () => {
     const opened: string[] = [];
     const { container } = render(() => (
       <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={(id) => opened.push(id)} />
     ));
 
-    const pending = container.querySelectorAll('.ura-sa-seg-hit[data-interactive="false"]');
-    expect(pending.length).toBe(3);
-    for (const seg of pending) {
-      const button = seg.querySelector('button');
-      expect(button?.disabled).toBe(true);
-      fireEvent.pointerEnter(seg);
-      fireEvent.click(button as HTMLButtonElement);
+    const segments = container.querySelectorAll('.ura-sa-seg-hit');
+    // makeLiveRun has 1 finished step, 1 running and 3 not started.
+    expect(segments.length).toBe(2);
+    expect(container.querySelectorAll('.ura-sa-seg-hit[data-interactive="false"]').length).toBe(0);
+    for (const seg of segments) {
+      expect(seg.querySelector('button')?.disabled).toBe(false);
     }
-    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    expect(container.querySelector('.ura-sa-seg-hit:last-child')?.getAttribute('data-state')).toBe(
+      'running',
+    );
     expect(opened).toEqual([]);
+  });
 
-    const active = container.querySelector('.ura-sa-seg-hit[data-interactive="true"] button');
-    expect((active as HTMLButtonElement | null)?.disabled).toBe(false);
+  test('a run whose first step is running shows one full-width segment', () => {
+    const now = freezeClock();
+    const run = makeFiveStepRun({
+      status: 'running',
+      currentStep: 1,
+      steps: [
+        { index: 1, label: 'a', status: 'running', startedAt: now - 1_000 },
+        { index: 2, label: 'b', status: 'pending' },
+        { index: 3, label: 'c', status: 'pending' },
+      ],
+    });
+    const { container } = render(() => (
+      <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
+    ));
+    const segments = container.querySelectorAll<HTMLElement>('.ura-sa-seg-hit');
+    expect(segments.length).toBe(1);
+    expect(segments[0]?.getAttribute('data-state')).toBe('running');
+    // A just-started step is scaled up so the lone segment fills the track, not a quarter of it.
+    expect(
+      Number(segments[0]?.style.getPropertyValue('--ura-sa-seg-weight')),
+    ).toBeGreaterThanOrEqual(1);
+    expect(container.querySelectorAll('.ura-sa-well-viewport > .ura-sa-well-slot').length).toBe(1);
+  });
+
+  test('segments take widths from how long each step ran, and the active one grows with its clock', () => {
+    const now = freezeClock();
+    const run = makeFiveStepRun({
+      status: 'running',
+      currentStep: 3,
+      steps: [
+        {
+          index: 1,
+          label: 'a',
+          status: 'completed',
+          startedAt: now - 40_000,
+          finishedAt: now - 30_000,
+        },
+        {
+          index: 2,
+          label: 'b',
+          status: 'completed',
+          startedAt: now - 30_000,
+          finishedAt: now - 10_000,
+        },
+        { index: 3, label: 'c', status: 'running', startedAt: now - 7_500 },
+        { index: 4, label: 'd', status: 'pending' },
+        { index: 5, label: 'e', status: 'pending' },
+      ],
+    });
+    const { container } = render(() => (
+      <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
+    ));
+    const weights = [...container.querySelectorAll<HTMLElement>('.ura-sa-seg-hit')].map((seg) =>
+      Number(seg.style.getPropertyValue('--ura-sa-seg-weight')),
+    );
+    // Only the 3 started steps are drawn. Usual step = (10 s + 20 s) / 2 = 15 s.
+    expect(weights.length).toBe(3);
+    // A 10 s step is shorter than usual, so it keeps the smallest finished share.
+    expect(weights[0]).toBeCloseTo(0.75);
+    expect(weights[1]).toBeCloseTo(20 / 15, 1);
+    // The running step has run 7.5 s of a usual 15 s.
+    expect(weights[2]).toBeCloseTo(7.5 / 15, 1);
+    expect(weights[1]).toBeGreaterThan(weights[0] ?? 0);
+  });
+
+  test('the whole header closes the card and the whole collapsed row opens it', () => {
+    const sideChats: string[] = [];
+    const { container, getByRole } = render(() => (
+      <SubagentInspectorCard
+        run={makeFiveStepRun({ runId: 'run-toggle', profileName: 'Explore' })}
+        onOpenSideChat={(runId) => sideChats.push(runId)}
+      />
+    ));
+    const header = container.querySelector('header.ura-sa-top');
+    expect(header?.getAttribute('data-row-toggle')).toBe('true');
+    expect(header?.querySelector('.ura-sa-row-toggle button')).toBe(
+      getByRole('button', { name: 'Collapse Explore' }),
+    );
+    // The side chat button stays its own button above the toggle.
+    fireEvent.click(getByRole('button', { name: /side chat/i }));
+    expect(sideChats).toEqual(['run-toggle']);
+    expect(container.querySelector('header.ura-sa-top')).not.toBeNull();
+
+    fireEvent.click(getByRole('button', { name: 'Collapse Explore' }));
+    const row = container.querySelector('.ura-sa-compact-body');
+    expect(row?.getAttribute('data-row-toggle')).toBe('true');
+    fireEvent.click(getByRole('button', { name: 'Expand Explore' }));
+    expect(container.querySelector('header.ura-sa-top')).not.toBeNull();
   });
 
   test('SubagentSideChatPane keeps its input node and typed text across live updates', () => {
@@ -365,4 +507,100 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(switcher?.getAttribute('aria-label')).toBeTruthy();
     expect(container.querySelector('[role="tablist"]')).toBeNull();
   });
+});
+
+test('a step that has just started grows in from a sliver instead of appearing at full share', () => {
+  const now = freezeClock();
+  const run = makeFiveStepRun({
+    status: 'running',
+    currentStep: 2,
+    steps: [
+      { index: 1, label: 'a', status: 'completed', startedAt: now - 12_000, finishedAt: now - 100 },
+      { index: 2, label: 'b', status: 'running', startedAt: now - 50 },
+      { index: 3, label: 'c', status: 'pending' },
+    ],
+  });
+  const { container } = render(() => (
+    <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
+  ));
+  const segments = [...container.querySelectorAll<HTMLElement>('.ura-sa-seg-hit')];
+  expect(segments.length).toBe(2);
+  const weights = segments.map((seg) => Number(seg.style.getPropertyValue('--ura-sa-seg-weight')));
+  expect(weights[1]).toBeLessThan(0.25);
+  // Every segment keeps its fill, so a finishing step can fade from its colour to grey.
+  for (const seg of segments) expect(seg.querySelector('.ura-sa-seg-fill')).not.toBeNull();
+});
+
+test('a timed run draws only steps that started: a jumped step stays off, a cancelled one stays on', () => {
+  const now = freezeClock();
+  const run = makeFiveStepRun({
+    status: 'cancelled',
+    currentStep: 3,
+    steps: [
+      {
+        index: 1,
+        label: 'a',
+        status: 'completed',
+        startedAt: now - 9_000,
+        finishedAt: now - 6_000,
+      },
+      { index: 2, label: 'b', status: 'completed' },
+      { index: 3, label: 'c', status: 'skipped', startedAt: now - 6_000, finishedAt: now - 1_000 },
+      { index: 4, label: 'd', status: 'skipped' },
+    ],
+  });
+  const { container } = render(() => (
+    <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
+  ));
+  const segments = container.querySelectorAll<HTMLElement>('.ura-sa-seg-hit');
+  expect(segments.length).toBe(2);
+  // The cancelled step ran, so its segment opens its details like any other.
+  expect(segments[1]?.getAttribute('data-interactive')).toBe('true');
+  expect(segments[1]?.querySelector('button')?.disabled).toBe(false);
+});
+
+test('an older run without step times still draws its finished steps', () => {
+  const run = makeFiveStepRun({
+    status: 'running',
+    currentStep: 3,
+    steps: [
+      { index: 1, label: 'a', status: 'completed' },
+      { index: 2, label: 'b', status: 'completed' },
+      { index: 3, label: 'c', status: 'running' },
+      { index: 4, label: 'd', status: 'pending' },
+    ],
+  });
+  const { container } = render(() => (
+    <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
+  ));
+  expect(container.querySelectorAll('.ura-sa-seg-hit').length).toBe(3);
+});
+
+test('Escape declines a waiting permission only from the Allow/Decline controls', () => {
+  const decisions: string[] = [];
+  const run = makeFiveStepRun({ status: 'running', currentStep: 2 });
+  const approval: PendingApprovalItem = {
+    requestId: 'req-esc',
+    turnId: 'turn-1',
+    toolCallId: 'subagent:run-esc:tc-1',
+    toolKey: 'write_file',
+    title: 'Apply edit',
+    toolKind: 'edit',
+  };
+  const { container } = render(() => (
+    <SubagentInspectorCard
+      run={run}
+      pendingApproval={approval}
+      onRespondApproval={(_id, decision) => decisions.push(decision)}
+      onOpenSideChat={() => undefined}
+    />
+  ));
+  const shell = container.querySelector('.ura-sa-worker-shell') as HTMLElement;
+  fireEvent.keyDown(shell, { key: 'Escape' });
+  expect(decisions).toEqual([]);
+  const gateButton = container.querySelector(
+    '[data-subagent-approval-gate] button',
+  ) as HTMLButtonElement;
+  fireEvent.keyDown(gateButton, { key: 'Escape' });
+  expect(decisions).toEqual(['reject_once']);
 });

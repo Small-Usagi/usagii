@@ -12,13 +12,11 @@ import {
   registerDefaultChatInlineBlocks,
 } from '../src/features/chat/ChatInlineBlocks';
 import { DiffHunkActions, formatHunkReference } from '../src/features/diff/DiffHunkActions';
-import { InspectorContent } from '../src/features/inspector';
 import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession, HydratedTurn } from '../src/lib/chat-session';
 import type { PayloadOf } from '../src/lib/engine-ipc';
 import { createOrderedDraft, type OrderedDraftState } from '../src/lib/ordered-draft';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
-import type { WorkspaceSession } from '../src/lib/workspace-session';
 import { ChatWorkspace } from '../src/pages/ChatWorkspace';
 import { InlineBlockHost } from '../src/primitives';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
@@ -523,52 +521,7 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     expect(reverted).toEqual(['h-1']);
     expect(asked).toEqual(['src/app.ts:L10-L13']);
 
-    // InspectorContent hunk injection into composer draft
-    const { session, getDraftText } = makeBaseChatSession();
-    const workspaceSession = {
-      activeProjectId: () => 'proj-1',
-      activeWorktreePath: () => 'C:\\repo',
-      projects: () => [
-        { projectId: 'proj-1', name: 'usagii', rootPath: 'C:\\repo', defaultBranch: 'main' },
-      ],
-      gitStatus: () => ({ branch: 'main', headOid: 'abc1234', worktrees: [] }),
-      diffFiles: () => [
-        {
-          oldPath: 'packages/ui/src/App.tsx',
-          newPath: 'packages/ui/src/App.tsx',
-          status: 'modified',
-          isBinary: false,
-          addedCount: 3,
-          removedCount: 1,
-          hunks: [
-            {
-              hunkId: 'h-insp-1',
-              header: '@@ -20,2 +20,4 @@',
-              oldStart: 20,
-              oldLines: 2,
-              newStart: 20,
-              newLines: 4,
-              patch: '@@ -20,2 +20,4 @@\n+x\n',
-              lines: [],
-            },
-          ],
-        },
-      ],
-      diffFileDetails: () => ({}),
-      loadFileDiff: async () => null,
-      commits: () => [],
-      applyHunk: async () => {},
-      selectWorktree: async () => {},
-    } as unknown as WorkspaceSession;
-
-    const insp = render(() => (
-      <PrimitiveI18nProvider i18n={createI18n('en')}>
-        <InspectorContent session={session} workspaceSession={workspaceSession} />
-      </PrimitiveI18nProvider>
-    ));
-    fireEvent.click(insp.getByRole('button', { name: /Changes/ }));
-    fireEvent.click(insp.getByRole('button', { name: 'Ask & Fix' }));
-    expect(getDraftText()).toContain('packages/ui/src/App.tsx:L20-L23');
+    // The Inspector's uncommitted row opens the changes pane, so hunk actions live there and not in the card.
     expect(typeof DiffHunkActions).toBe('function');
   });
 

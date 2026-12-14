@@ -19,6 +19,8 @@ export type UnstyledButtonVariant =
   | 'popover-link'
   | 'section-accordion-toggle'
   | 'file-row'
+  | 'timeline-row'
+  | 'timeline-link'
   | 'ghost-tile-trigger'
   | 'canvas-surface'
   | 'wizard-dot'
@@ -51,6 +53,8 @@ export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, str
   'popover-link': `${POPOVER_ITEM_BASE_CLASS} ura-ctx-branch-link`,
   'section-accordion-toggle': 'ura-ctx-changes-toggle',
   'file-row': 'ura-ctx-diff-file',
+  'timeline-row': 'ura-git-tl-commit',
+  'timeline-link': 'ura-git-tl-more',
   'ghost-tile-trigger': `ura-usage-trigger w-control-height h-control-height inline-flex shrink-0 items-center justify-center rounded-control border border-solid border-transparent bg-transparent hover:bg-element-fill-hover aria-expanded:bg-element-fill-hover text-fg-primary cursor-pointer ${FOCUS_RING}`,
   'canvas-surface': `w-full p-2 rounded-control bg-bg-canvas border border-solid border-border-subtle ${FOCUS_RING}`,
   'wizard-dot': `ura-wizard-dot cursor-pointer border-0 p-0 ${FOCUS_RING} disabled:cursor-not-allowed`,
