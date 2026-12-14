@@ -664,7 +664,61 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     },
   );
 
-  /** Newest finished step unfolds at the top; older rows slide down into place (FLIP). */
+  /**
+   * A finished step drops out of its bar segment into the list: a copy of the segment falls and
+   * shrinks onto the new row's icon while the row fades in under it. Without a segment to drop
+   * from, the row unfolds from just above.
+   */
+  const dropStepIntoList = (stepIndex: number, row: HTMLElement): boolean => {
+    const shell = shellRef;
+    if (!shell || !canAnimate(shell)) return false;
+    const bar = shell.querySelector<HTMLElement>(
+      `[data-step-index="${stepIndex}"] .ura-sa-seg-bar`,
+    );
+    const icon = row.querySelector<HTMLElement>('.ura-sa-step-ic') ?? row;
+    if (!bar) return false;
+    const shellRect = shell.getBoundingClientRect();
+    const from = bar.getBoundingClientRect();
+    const to = icon.getBoundingClientRect();
+    if (from.width <= 0 || to.width <= 0) return false;
+    const ghost = document.createElement('span');
+    ghost.className = 'ura-sa-drop-ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.dataset.state = bar.closest<HTMLElement>('[data-state]')?.dataset.state ?? 'completed';
+    ghost.style.setProperty('--ura-sa-drop-left', `${to.left - shellRect.left}px`);
+    ghost.style.setProperty('--ura-sa-drop-top', `${to.top - shellRect.top}px`);
+    ghost.style.setProperty('--ura-sa-drop-w', `${to.width}px`);
+    ghost.style.setProperty('--ura-sa-drop-h', `${to.height}px`);
+    shell.appendChild(ghost);
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    const sx = from.width / to.width;
+    const sy = from.height / to.height;
+    const fall = motionAnimate(
+      ghost,
+      {
+        transform: [
+          `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+          'translate(0px, 0px) scale(1, 1)',
+        ],
+        opacity: [1, 1, 0.85, 0],
+      },
+      { duration: 0.5, ease: EASE_EXPO },
+    );
+    void fall.finished.finally(() => ghost.remove());
+    // Each track's frames are evenly spaced, so the row stays hidden for the first third of the fall.
+    void motionAnimate(
+      row,
+      {
+        opacity: [0, 0, 0.7, 1],
+        transform: ['translateY(-4px)', 'translateY(-4px)', 'translateY(0)'],
+      },
+      { duration: 0.5, ease: EASE_EXPO },
+    );
+    return true;
+  };
+
+  /** Newest finished step drops in at the top; older rows slide down into place (FLIP). */
   let newestStepSeen: number | undefined;
   createEffect(
     () => recentFinishedSteps()[0]?.index,
@@ -680,11 +734,13 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
       const [first, second] = rows;
       if (!first) return;
       const shift = second ? second.offsetTop - first.offsetTop : 0;
-      void motionAnimate(
-        first,
-        { opacity: [0, 1], transform: ['translateY(-6px)', 'translateY(0)'] },
-        { duration: 0.36, ease: EASE_EXPO },
-      );
+      if (!dropStepIntoList(newest, first)) {
+        void motionAnimate(
+          first,
+          { opacity: [0, 1], transform: ['translateY(-6px)', 'translateY(0)'] },
+          { duration: 0.36, ease: EASE_EXPO },
+        );
+      }
       if (shift <= 0) return;
       for (const row of rows.slice(1)) {
         void motionAnimate(
@@ -1142,6 +1198,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                     ref={segRef}
                     class="ura-sa-seg-hit"
                     data-state={state()}
+                    data-step-index={step().index}
                     data-inspected={inspectedStepIndex() === step().index ? 'true' : undefined}
                     data-finished={props.run.status === 'completed' ? 'true' : undefined}
                     data-interactive={interactive() ? 'true' : 'false'}
@@ -1329,6 +1386,9 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
         role="tooltip"
         ariaLabel={t('subagents.card.roadmapAria', { name: roleName() })}
         placement="left"
+        sideBoundaryEl={() =>
+          displayedTarget()?.anchor?.closest<HTMLElement>('.ura-inspector-pane') ?? undefined
+        }
         align="start"
         padding="compact"
         originBloom
@@ -1372,7 +1432,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
           >
             {(step) => (
               <div class="ura-sa-pop-step">
-                <div class="ura-sa-pop-ident">
+                <header class="ura-sa-pop-ident">
                   <span class="ura-sa-pop-icon">
                     {renderSubagentToolIcon(
                       inferSubagentStepToolKind(
@@ -1392,8 +1452,27 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                       })}`}
                     </span>
                   </span>
+                  <span class="ura-sa-pop-state" data-tone={step().status}>
+                    <span class="ura-sa-pop-state-dot" aria-hidden="true" />
+                    {stepStatusText(step().status)}
+                  </span>
+                </header>
+                {/* This step's slice of the run so far: every started step, sized by its time. */}
+                <div class="ura-sa-pop-track" aria-hidden="true">
+                  <For keyed={false} each={startedSteps()}>
+                    {(item) => (
+                      <span
+                        class="ura-sa-pop-track-seg"
+                        data-current={item().index === step().index ? 'true' : undefined}
+                        data-state={item().status}
+                        style={{
+                          '--ura-sa-pop-grow': String(Math.max(0.05, stepSeconds(item()) ?? 0)),
+                        }}
+                      />
+                    )}
+                  </For>
                 </div>
-                <dl class="ura-sa-pop-metrics">
+                <dl class="ura-sa-pop-facts">
                   <div>
                     <dt>{t('subagents.inspector.popStarted')}</dt>
                     <dd>{stepStartedLabel(step())}</dd>
@@ -1405,10 +1484,6 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                   <div>
                     <dt>{t('subagents.inspector.popShare')}</dt>
                     <dd>{stepShareLabel(step())}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('subagents.inspector.popState')}</dt>
-                    <dd data-tone={step().status}>{stepStatusText(step().status)}</dd>
                   </div>
                 </dl>
                 <Show when={step().summary?.trim()}>

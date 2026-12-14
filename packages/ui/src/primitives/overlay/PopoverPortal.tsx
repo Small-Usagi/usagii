@@ -86,6 +86,13 @@ export interface PopoverPortalProps {
    * `'right'` mirrors it: beside the anchor's right edge, flipping left when cramped.
    */
   readonly placement?: 'down' | 'up' | 'left' | 'right';
+  /**
+   * Optional container for side placements. When given, a `'left'` panel sits outside the container's
+   * left edge (a `'right'` panel outside its right edge), vertically centred on the anchor, and never
+   * flips to the other side: when it does not fit outside the container it drops below the anchor
+   * (or above, when below is cramped). Down/up placements ignore it.
+   */
+  readonly sideBoundaryEl?: () => HTMLElement | undefined;
   readonly align?: 'start' | 'center' | 'end';
   readonly matchAnchorWidth?: boolean;
   /** Optional upper bound on panel width (px), still clamped to the viewport width. */
@@ -160,6 +167,7 @@ function syncAnchoredPopoverPosition(
     readonly matchAnchorWidth: boolean;
     readonly maxWidthPx?: number;
     readonly offsetPx: number;
+    readonly sideBoundary?: HTMLElement;
   },
 ): void {
   if (typeof window === 'undefined' || !anchor || !anchor.isConnected || !panel.isConnected) {
@@ -188,16 +196,25 @@ function syncAnchoredPopoverPosition(
   const panelW = Math.max(panelRect.width, panel.offsetWidth);
   const panelH = Math.max(panelRect.height, panel.offsetHeight);
 
-  const sideSpaceLeft = anchorRect.left - opts.offsetPx - VIEWPORT_MARGIN_PX;
-  const sideSpaceRight =
-    window.innerWidth - VIEWPORT_MARGIN_PX - (anchorRect.right + opts.offsetPx);
+  // With a side boundary, the side edges are the container's, and the panel stays on the asked side.
+  const boundary =
+    opts.sideBoundary?.isConnected === true ? opts.sideBoundary.getBoundingClientRect() : undefined;
+  const edgeLeft = boundary ? boundary.left : anchorRect.left;
+  const edgeRight = boundary ? boundary.right : anchorRect.right;
+  const sideSpaceLeft = edgeLeft - opts.offsetPx - VIEWPORT_MARGIN_PX;
+  const sideSpaceRight = window.innerWidth - VIEWPORT_MARGIN_PX - (edgeRight + opts.offsetPx);
   // A side panel that fits on neither side drops below the anchor (or above, when below is cramped).
-  const sideFits = panelW <= sideSpaceLeft || panelW <= sideSpaceRight;
+  const sideFits = boundary
+    ? opts.placement === 'left'
+      ? panelW <= sideSpaceLeft
+      : panelW <= sideSpaceRight
+    : panelW <= sideSpaceLeft || panelW <= sideSpaceRight;
   if ((opts.placement === 'left' || opts.placement === 'right') && sideFits) {
     const spaceLeft = sideSpaceLeft;
     const spaceRight = sideSpaceRight;
-    const placeOnLeft =
-      opts.placement === 'left'
+    const placeOnLeft = boundary
+      ? opts.placement === 'left'
+      : opts.placement === 'left'
         ? panelW <= spaceLeft || spaceLeft >= spaceRight
         : !(panelW <= spaceRight || spaceRight >= spaceLeft);
     const availableH = Math.max(120, Math.floor(window.innerHeight - VIEWPORT_MARGIN_PX * 2));
@@ -213,9 +230,7 @@ function syncAnchoredPopoverPosition(
         anchorCenterY - clampedH / 2,
       ),
     );
-    const rawLeft = placeOnLeft
-      ? anchorRect.left - opts.offsetPx - panelW
-      : anchorRect.right + opts.offsetPx;
+    const rawLeft = placeOnLeft ? edgeLeft - opts.offsetPx - panelW : edgeRight + opts.offsetPx;
     const left = Math.max(
       VIEWPORT_MARGIN_PX,
       Math.min(
@@ -298,6 +313,8 @@ function syncAnchoredPopoverPosition(
  *   transform origin on the edge facing the anchor; it flips to the anchor's right (`data-flipped="true"`,
  *   origin on the panel's left edge) only when the left side is too narrow and the right side is roomier.
  *   `data-placement` stays `"left"` either way. `placement="right"` mirrors it (flips to the anchor's left).
+ * - `sideBoundaryEl` moves a side panel outside that container's edge (still centred on the anchor) and
+ *   turns off the side flip: a panel that cannot fit outside the container drops below or above the anchor.
  *   When neither side fits, a side panel takes the `'down'` path (flipping up when below is cramped).
  * - Opt-in `bloom` ({@link createPopoverBloom}): positions the panel, then runs `animateOriginBloom` from the
  *   inline resting-box origin; on close keeps the portal and panel mounted (inert, `pointer-events: none`,
@@ -355,6 +372,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
     matchAnchorWidth: Boolean(props.matchAnchorWidth),
     maxWidthPx: props.maxWidthPx,
     offsetPx: props.offsetPx ?? DEFAULT_OFFSET_PX,
+    sideBoundary: props.sideBoundaryEl?.(),
   }));
 
   const syncPosition = (panel: HTMLElement): void => {

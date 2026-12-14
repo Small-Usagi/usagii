@@ -1750,7 +1750,6 @@ export const JA_CATALOG = {
   'subagents.inspector.popStarted': '開始',
   'subagents.inspector.popTook': '所要',
   'subagents.inspector.popShare': '割合',
-  'subagents.inspector.popState': '状態',
   'subagents.inspector.stepOf': 'ステップ {index}/{total}',
   'subagents.inspector.stop': '停止',
   'subagents.inspector.retry': '再試行',

@@ -1673,7 +1673,6 @@ export const ZH_HANS_CATALOG = {
   'subagents.inspector.popStarted': '开始',
   'subagents.inspector.popTook': '用时',
   'subagents.inspector.popShare': '占比',
-  'subagents.inspector.popState': '状态',
   'subagents.inspector.stepOf': '第 {index}/{total} 步',
   'subagents.inspector.stop': '停止',
   'subagents.inspector.retry': '重试',

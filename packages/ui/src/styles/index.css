@@ -15717,6 +15717,24 @@ span.ura-thinking-detail {
   background: var(--ura-safety-error-border);
 }
 
+/* A finished step's segment falling into its new list row (positioned at the row's icon, moved by transform). */
+.ura-sa-drop-ghost {
+  position: absolute;
+  left: var(--ura-sa-drop-left);
+  top: var(--ura-sa-drop-top);
+  width: var(--ura-sa-drop-w);
+  height: var(--ura-sa-drop-h);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ura-fg-primary) 25%, transparent);
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ura-sa-drop-ghost[data-state="failed"] {
+  background: var(--ura-safety-error-border);
+}
+
 .ura-sa-seg-fill {
   position: absolute;
   inset: 0;
@@ -15993,16 +16011,41 @@ span.ura-thinking-detail {
   text-overflow: ellipsis;
 }
 
+/* Collapsed tile chips sit in an overlapping stack and fan out while the pointer or focus is on them.
+   Each chip has an opaque backing and a ring in the card colour so the overlap reads cleanly. */
 .ura-sa-chip-strip {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   flex-shrink: 0;
+  padding: 2px;
 }
 
 .ura-sa-chip-wrap {
+  position: relative;
   display: inline-flex;
   align-items: center;
+  border-radius: 6px;
+  background: var(--ura-bg-elevated);
+  box-shadow: 0 0 0 1.5px var(--ura-bg-elevated);
+  transition:
+    margin-left 260ms var(--ura-ease-expo-out),
+    transform 200ms var(--ura-ease-expo-out);
+}
+
+.ura-sa-chip-wrap + .ura-sa-chip-wrap {
+  margin-left: -8px;
+}
+
+.ura-sa-chip-strip:hover > .ura-sa-chip-wrap + .ura-sa-chip-wrap,
+.ura-sa-chip-strip:focus-within > .ura-sa-chip-wrap + .ura-sa-chip-wrap {
+  margin-left: 3px;
+}
+
+.ura-sa-chip-strip:hover > .ura-sa-chip-wrap:hover,
+.ura-sa-chip-strip > .ura-sa-chip-wrap:focus-within {
+  z-index: 1;
+  transform: translateY(-1px);
 }
 
 .ura-sa-chip-wrap > .ura-action-row {
@@ -16158,25 +16201,26 @@ span.ura-thinking-detail {
   text-overflow: ellipsis;
 }
 
-/* Step detail card: icon and title, four figures between hairlines, then the summary and target. */
+/* Step detail card: header with the state on the right, this step's slice of the run, a facts line,
+   then the summary and target. Its own padding sits inside the compact popover padding. */
 .ura-sa-pop-step {
-  width: 264px;
+  width: 272px;
   max-width: 100%;
-  gap: 0;
+  gap: 10px;
+  padding: 4px 4px 2px;
 }
 
 .ura-sa-pop-ident {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
-  margin-bottom: 8px;
 }
 
 .ura-sa-pop-icon {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   background: var(--ura-bg-subtle);
   color: var(--ura-fg-secondary);
   display: grid;
@@ -16187,8 +16231,9 @@ span.ura-thinking-detail {
 .ura-sa-pop-ident-text {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .ura-sa-pop-source {
@@ -16199,23 +16244,83 @@ span.ura-thinking-detail {
   text-overflow: ellipsis;
 }
 
-.ura-sa-pop-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  margin: 0;
-  padding: 7px 0;
-  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
-}
-
-.ura-sa-pop-metrics dt {
-  margin: 0 0 2px;
-  font-size: 10.5px;
+.ura-sa-pop-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: var(--ura-label-weight);
   color: var(--ura-fg-muted);
 }
 
-.ura-sa-pop-metrics dd {
+.ura-sa-pop-state-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.ura-sa-pop-state[data-tone="completed"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-sa-pop-state[data-tone="running"] {
+  color: var(--ura-status-info-fg);
+}
+
+.ura-sa-pop-state[data-tone="failed"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-sa-pop-track {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+
+.ura-sa-pop-track-seg {
+  flex: var(--ura-sa-pop-grow, 1) 1 0;
+  min-width: 3px;
+  border-radius: 999px;
+  background: var(--ura-border-subtle);
+}
+
+.ura-sa-pop-track-seg[data-current="true"] {
+  background: var(--ura-fg-secondary);
+}
+
+.ura-sa-pop-track-seg[data-current="true"][data-state="running"] {
+  background: var(--ura-status-info-fg);
+}
+
+.ura-sa-pop-track-seg[data-current="true"][data-state="failed"] {
+  background: var(--ura-safety-error-fg);
+}
+
+/* One line of figures: label muted, value in full colour. */
+.ura-sa-pop-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.ura-sa-pop-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.ura-sa-pop-facts dt {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-pop-facts dd {
   margin: 0;
   font-size: 12px;
   font-weight: var(--ura-label-weight);
@@ -16224,27 +16329,16 @@ span.ura-thinking-detail {
   white-space: nowrap;
 }
 
-.ura-sa-pop-metrics dd[data-tone="completed"] {
-  color: var(--ura-status-success-fg);
-}
-
-.ura-sa-pop-metrics dd[data-tone="running"] {
-  color: var(--ura-status-info-fg);
-}
-
-.ura-sa-pop-metrics dd[data-tone="failed"] {
-  color: var(--ura-safety-error-fg);
-}
-
-.ura-sa-pop-metrics dd[data-tone="skipped"],
-.ura-sa-pop-metrics dd[data-tone="pending"] {
-  color: var(--ura-fg-muted);
-}
-
 .ura-sa-pop-step > .ura-sa-pop-summary {
-  margin-top: 8px;
+  padding-top: 8px;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.5;
+}
+
+.ura-sa-pop-step > .ura-sa-pop-code {
+  margin-top: 0;
+  padding: 6px 9px;
 }
 
 .ura-sa-pop-overflow-list {
@@ -16498,6 +16592,7 @@ span.ura-thinking-detail {
   .ura-sa-seg-fill::after,
   .ura-sa-step-item,
   .ura-sa-mini-chip-inner,
+  .ura-sa-chip-wrap,
   .ura-sa-dot-only {
     animation: none;
     transition: none;
@@ -16519,6 +16614,7 @@ span.ura-thinking-detail {
 [data-reduced-motion="true"] .ura-sa-seg-fill::after,
 [data-reduced-motion="true"] .ura-sa-step-item,
 [data-reduced-motion="true"] .ura-sa-mini-chip-inner,
+[data-reduced-motion="true"] .ura-sa-chip-wrap,
 [data-reduced-motion="true"] .ura-sa-dot-only {
   animation: none;
   transition: none;

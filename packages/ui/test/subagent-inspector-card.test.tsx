@@ -280,6 +280,32 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(after?.getAttribute('data-collapsed')).toBe('true');
   });
 
+  test('step tooltip shows the state, the step slice of the run and a facts line', () => {
+    const { container } = render(() => (
+      <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={() => undefined} />
+    ));
+    const row = container.querySelector('.ura-sa-step-item');
+    fireEvent.pointerEnter(row as Element);
+    const tooltip = document.querySelector('[role="tooltip"]');
+    expect(tooltip?.querySelector('.ura-sa-pop-state')?.getAttribute('data-tone')).toBe(
+      'completed',
+    );
+    const slices = tooltip?.querySelectorAll('.ura-sa-pop-track-seg') ?? [];
+    expect(slices.length).toBe(container.querySelectorAll('.ura-sa-seg-hit').length);
+    expect(tooltip?.querySelectorAll('.ura-sa-pop-track-seg[data-current="true"]').length).toBe(1);
+    expect(tooltip?.querySelectorAll('.ura-sa-pop-facts > div').length).toBe(3);
+  });
+
+  test('bar segments carry their step index for the drop into the list', () => {
+    const { container } = render(() => (
+      <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={() => undefined} />
+    ));
+    const indexes = [...container.querySelectorAll('.ura-sa-seg-hit')].map((el) =>
+      el.getAttribute('data-step-index'),
+    );
+    expect(indexes).toEqual(['1', '2']);
+  });
+
   test('step tooltip is role="tooltip", described-by its anchor, and closes on collapse', () => {
     const { container, getByRole } = render(() => (
       <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={() => undefined} />

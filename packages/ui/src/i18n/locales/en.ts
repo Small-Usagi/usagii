@@ -1721,7 +1721,6 @@ export const EN_CATALOG = {
   'subagents.inspector.popStarted': 'Started',
   'subagents.inspector.popTook': 'Took',
   'subagents.inspector.popShare': 'Share',
-  'subagents.inspector.popState': 'State',
   'subagents.inspector.stepOf': 'Step {index} of {total}',
   'subagents.inspector.stop': 'Stop',
   'subagents.inspector.retry': 'Retry',

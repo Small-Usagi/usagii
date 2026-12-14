@@ -1673,7 +1673,6 @@ export const ZH_HANT_CATALOG = {
   'subagents.inspector.popStarted': '開始',
   'subagents.inspector.popTook': '用時',
   'subagents.inspector.popShare': '佔比',
-  'subagents.inspector.popState': '狀態',
   'subagents.inspector.stepOf': '第 {index}/{total} 步',
   'subagents.inspector.stop': '停止',
   'subagents.inspector.retry': '重試',

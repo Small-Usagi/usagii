@@ -22,6 +22,8 @@ export interface GlassPopoverProps {
   readonly ariaLabel?: string;
   /** Forwarded to `<PopoverPortal placement />`; `'left'` / `'right'` sit beside the anchor and flip to the other side when cramped. */
   readonly placement?: 'down' | 'up' | 'left' | 'right';
+  /** Forwarded to `<PopoverPortal sideBoundaryEl />`: a side panel opens outside this container, else above or below the anchor. */
+  readonly sideBoundaryEl?: () => HTMLElement | undefined;
   readonly align?: 'start' | 'end';
   readonly originBloom?: boolean;
   readonly shadow?: boolean;
@@ -143,6 +145,7 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
       anchorEl={props.anchorEl}
       panelEl={panelEl}
       placement={props.placement}
+      sideBoundaryEl={props.sideBoundaryEl}
       align={props.align}
       bloom={jsBloom() ? bloom : undefined}
     >
