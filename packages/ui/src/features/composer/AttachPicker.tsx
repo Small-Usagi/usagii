@@ -100,7 +100,14 @@ export function AttachPicker(props: AttachPickerProps): JSX.Element {
   };
 
   const tabLabel = (value: AttachPickerTab): JSX.Element =>
-    value === 'media' ? <Image class="w-4 h-4" aria-label={t('composer.attach.media')} /> : value;
+    value === 'media' ? (
+      <>
+        <Image class="w-4 h-4" aria-hidden="true" />
+        <span class="sr-only">{t('composer.attach.media')}</span>
+      </>
+    ) : (
+      value
+    );
 
   return (
     <div class="inline-flex" ref={(el) => (anchor = el)} data-attach-picker="true">
