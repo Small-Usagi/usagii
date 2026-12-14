@@ -92,7 +92,15 @@ export interface ComposerKindStatus {
 const SEARCH_LIMIT = 50;
 
 /** Kinds whose content is always masked, whoever supplied it (engine source or client pill). */
-const ALWAYS_MASKED_KINDS: ReadonlySet<string> = new Set(['file', 'terminal', 'symbol']);
+const ALWAYS_MASKED_KINDS: ReadonlySet<string> = new Set([
+  'file',
+  'terminal',
+  'symbol',
+  'diff',
+  'staged',
+  'commit',
+  'branch',
+]);
 
 function fuzzyScore(label: string, query: string): number {
   if (!query) return 1;
@@ -823,15 +831,24 @@ export function createSymbolSource(input: {
   };
 }
 
-/** Binds `!diff`, `!staged`, `!commit:<sha>` and `!branch:<name>` to a `DiffProvider`. */
+/**
+ * Binds `!diff`, `!staged`, `!commit:<sha>` and `!branch:<name>` to a `DiffProvider`.
+ * A diff shows the same worktree text as `!file`, so every git source is secret-masked too.
+ */
 export function createDiffSources(provider: DiffProvider): ComposerContextSource[] {
   const sources: ComposerContextSource[] = [
     createSingleSource({
       kind: 'diff',
       label: 'Working tree diff',
       read: () => provider.workingDiff(),
+      maskSecrets: true,
     }),
-    createSingleSource({ kind: 'staged', label: 'Staged diff', read: () => provider.stagedDiff() }),
+    createSingleSource({
+      kind: 'staged',
+      label: 'Staged diff',
+      read: () => provider.stagedDiff(),
+      maskSecrets: true,
+    }),
   ];
   const { commit, branchDiff } = provider;
   if (commit) {
@@ -840,6 +857,7 @@ export function createDiffSources(provider: DiffProvider): ComposerContextSource
       kind: 'commit',
       mode: 'scoped',
       label: 'Commits',
+      maskSecrets: true,
       search: async (query) =>
         ((await provider.listCommits?.(query)) ?? []).map((c) => ({
           prefix: '!',
@@ -861,6 +879,7 @@ export function createDiffSources(provider: DiffProvider): ComposerContextSource
       kind: 'branch',
       mode: 'scoped',
       label: 'Branches',
+      maskSecrets: true,
       search: async (query) =>
         ((await provider.listBranches?.(query)) ?? []).map((b) => ({
           prefix: '!',

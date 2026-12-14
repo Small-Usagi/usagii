@@ -579,6 +579,24 @@ describe('ComposerMentionResolver indexing', () => {
     expect((await resolver.resolve('!diff'))?.content).toBe('diff --git a b');
   });
 
+  test('git diff sources mask secrets like `!file` does', async () => {
+    const resolver = new ComposerMentionResolver();
+    const leaked = '+DATABASE_URL=postgres://app:violet-river-42@db.example/app';
+    for (const s of createDiffSources({
+      workingDiff: async () => leaked,
+      stagedDiff: async () => leaked,
+      commit: async () => leaked,
+      branchDiff: async () => leaked,
+    })) {
+      resolver.register(s);
+    }
+    for (const ref of ['!diff', '!staged', '!commit:abcd1234', '!branch:main']) {
+      const pill = await resolver.resolve(ref);
+      expect(pill?.content).toBeDefined();
+      expect(pill?.content).not.toContain('violet-river-42');
+    }
+  });
+
   test('`@` holds agents & execution targets only; workspace kinds are refused there', () => {
     const resolver = new ComposerMentionResolver();
     expect(() =>
