@@ -332,6 +332,13 @@ export function Composer(props: ComposerProps): JSX.Element {
       .join('')
       .trim();
   const isRewindCommand = (): boolean => draftPlainText() === '/rewind';
+  /**
+   * The draft the composer shows: its thread, or its project's blank draft. Two blank drafts have
+   * no thread id, so anything that belongs to one draft (the arguments bar, a pending snippet)
+   * is keyed by this instead.
+   */
+  const composerDraftKey = (): string =>
+    props.session.activeThreadId() ?? `blank:${props.session.newSessionProjectId?.() ?? ''}`;
 
   // ---- `/` command menu (registry-driven; `/rewind` is the built-in entry) ----
   const slashRegistry = (): SlashCommandRegistry => props.slashCommands ?? slashCommandRegistry;
@@ -463,13 +470,13 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (candidate.kind === 'snippet') {
       // Owner + revision captured now: the expansion applies only if the same draft still holds
       // exactly the text the trigger range was measured against (edits made meanwhile survive).
-      const ownerThreadId = props.session.activeThreadId();
+      const ownerKey = composerDraftKey();
       const textAtPick = seg.part.text;
       void mentionRegistry()
         .resolve(candidate.ref)
         .then((resolved) => {
           if (!resolved?.content) return;
-          if (props.session.activeThreadId() !== ownerThreadId) return;
+          if (composerDraftKey() !== ownerKey) return;
           const current = draft().parts.find((p) => p.id === seg.part.id);
           if (current?.kind !== 'text' || current.text !== textAtPick) return;
           const next = expandSnippetAt(textAtPick, trigger, seg.caret, resolved.content);
@@ -508,6 +515,15 @@ export function Composer(props: ComposerProps): JSX.Element {
   // ---- Inline `$ARGUMENTS` parameter bar (commands that declare `argumentsSchema`) ----
   const [argsCommand, setArgsCommand] = createSignal<SlashCommandRegistration | null>(null);
   const [argValues, setArgValues] = createSignal<Record<string, string>>({});
+  /** What opening the bar replaced, so Cancel can put it back. */
+  let argsOpened: {
+    readonly key: string;
+    readonly parts: OrderedDraftState['parts'];
+    readonly priorText: string;
+    readonly token: string;
+  } | null = null;
+  const draftTextOf = (state: OrderedDraftState): string =>
+    state.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('');
   const openArgumentsBar = (entry: SlashCommandRegistration, positional = ''): void => {
     const specs = entry.argumentsSchema ?? [];
     const values = initialArgumentValues(specs);
@@ -521,21 +537,41 @@ export function Composer(props: ComposerProps): JSX.Element {
     setArgValues(values);
     setArgsCommand(entry);
     // Attachments already in the draft stay; only the text becomes the command token.
-    props.session.updateCurrentDraft((prev) => replaceDraftText(prev, `/${entry.command} `));
+    const token = `/${entry.command} `;
+    const priorText = draftTextOf(draft());
+    props.session.updateCurrentDraft((prev) => replaceDraftText(prev, token));
+    argsOpened = { key: composerDraftKey(), parts: draft().parts, priorText, token };
   };
   const closeArgumentsBar = (): void => {
+    argsOpened = null;
     setArgsCommand(null);
     setArgValues({});
   };
-  // The bar and its command belong to the thread that opened them.
-  let lastArgsThreadId: string | null | undefined;
+  /**
+   * Cancel puts back the text the command token replaced, so the cancelled command is not left
+   * ready to run on the next Send. Text typed since, and attachments, are kept.
+   */
+  const cancelArgumentsBar = (): void => {
+    const opened = argsOpened;
+    closeArgumentsBar();
+    if (!opened || opened.key !== composerDraftKey()) return;
+    const now = draft();
+    if (now.parts === opened.parts) {
+      props.session.updateCurrentDraft((prev) => undo(prev));
+    } else if (draftTextOf(now) === opened.token) {
+      props.session.updateCurrentDraft((prev) => replaceDraftText(prev, opened.priorText));
+    }
+  };
+  // The bar and its command belong to the draft that opened them (a thread, or one project's
+  // blank draft).
+  let lastArgsDraftKey: string | undefined;
   createEffect(
-    () => props.session.activeThreadId(),
-    (threadId) => {
-      if (lastArgsThreadId !== undefined && lastArgsThreadId !== threadId) {
+    () => composerDraftKey(),
+    (key) => {
+      if (lastArgsDraftKey !== undefined && lastArgsDraftKey !== key) {
         closeArgumentsBar();
       }
-      lastArgsThreadId = threadId;
+      lastArgsDraftKey = key;
     },
   );
   const submitArgumentsBar = (): void => {
@@ -718,8 +754,13 @@ export function Composer(props: ComposerProps): JSX.Element {
       setMidStreamSending(false);
     }
   };
-  /** `/rewind` targets the latest settled (completed or stopped) turn, never an open one. */
-  const runRewindCommand = (): boolean => {
+  /**
+   * `/rewind` targets the latest settled (completed or stopped) turn, never an open one. A typed
+   * `/rewind` clears its command text (attachments stay); from the attach picker there is no
+   * command text, so the draft is left as it is.
+   */
+  const runRewindCommand = (opts: { readonly clearText?: boolean } = {}): boolean => {
+    const clearText = opts.clearText ?? true;
     if (!props.onRewindTurn) return false;
     if (activeOpenTurn()) {
       // The engine refuses rewind while a turn runs; say so instead of opening a doomed confirm.
@@ -737,11 +778,11 @@ export function Composer(props: ComposerProps): JSX.Element {
       // Handled either way: `/rewind` must never fall through and reach the agent as a prompt
       // (the Enter path never sent it; the Send button used to).
       spawnToast('info', t('chat.rewind.nothingCaptured'));
-      props.session.updateCurrentDraft(() => createOrderedDraft(''));
+      if (clearText) clearCommandText();
       return true;
     }
     void props.onRewindTurn(target.turnId);
-    props.session.updateCurrentDraft(() => createOrderedDraft(''));
+    if (clearText) clearCommandText();
     return true;
   };
   const sendDraft = async () => {
@@ -1313,7 +1354,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               values={argValues()}
               onChange={(name, value) => setArgValues((prev) => ({ ...prev, [name]: value }))}
               onSubmit={submitArgumentsBar}
-              onCancel={closeArgumentsBar}
+              onCancel={cancelArgumentsBar}
             />
           )}
         </Show>
@@ -1334,9 +1375,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         {/* One message box: text and attachment chips share one flow, chips at the caret. */}
         <ComposerInlineEditor
           draft={draft()}
-          draftKey={
-            props.session.activeThreadId() ?? `blank:${props.session.newSessionProjectId?.() ?? ''}`
-          }
+          draftKey={composerDraftKey()}
           onUpdateDraft={(updater) => props.session.updateCurrentDraft(updater)}
           onActivePosChange={setActivePos}
           onPaste={handlePaste}
@@ -1421,7 +1460,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                     replaceDraftText(prev, `/${entry.command} `),
                   );
                 } else if (entry.id === 'rewind') {
-                  runRewindCommand();
+                  runRewindCommand({ clearText: false });
                 } else {
                   const result = entry.run?.({ args: '', text: `/${entry.command}` });
                   if (result !== false) clearCommandText();
