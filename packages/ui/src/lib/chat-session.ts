@@ -171,6 +171,28 @@ export interface HydratedTurn {
   readonly byteEnd: number;
 }
 
+/** Applies local `/state` ops saved while a thread was closed to its hydrated GenUI blocks. */
+function applyDeferredLiveOps(
+  turns: readonly HydratedTurn[],
+  deferred: readonly {
+    readonly turnId: string;
+    readonly blockId: string;
+    readonly ops: readonly JsonPatchOp[];
+  }[],
+): HydratedTurn[] {
+  return turns.map((turn) => {
+    const entries = deferred.filter((entry) => entry.turnId === turn.turnId);
+    if (entries.length === 0 || !turn.genUiBlocks) return turn;
+    let blocks = turn.genUiBlocks;
+    for (const entry of entries) {
+      blocks = blocks.map((block) =>
+        block.blockId === entry.blockId ? applyLocalPatchesToBlock(block, entry.ops) : block,
+      );
+    }
+    return { ...turn, genUiBlocks: blocks };
+  });
+}
+
 export interface HydratedThread {
   readonly threadId: string;
   readonly title: string;
@@ -948,11 +970,16 @@ export interface ChatSession {
     readonly blockId: string;
     readonly patches: readonly JsonPatchOp[];
   }) => Promise<boolean>;
-  /** Sends again every `/state` op of the block whose save failed; resolves `false` if any still fail. */
+  /**
+   * Sends again every `/state` op of the block whose save failed; resolves `false` if any still
+   * fail or were held back. Ops at or under a path in `skipPaths` stay failed and are not sent (a
+   * field whose newer value is too large to save must not be overwritten by an older one).
+   */
   readonly retryUiLocalSave?: (input: {
     readonly threadId?: string;
     readonly turnId: string;
     readonly blockId: string;
+    readonly skipPaths?: readonly string[];
   }) => Promise<boolean>;
   readonly dispose: () => void;
 }
@@ -978,8 +1005,8 @@ export function createChatSession(
     Readonly<Record<string, readonly GenUiBlockState[]>>
   >({});
   // Local `/state` ops sent for a thread that was not open and had no live block to patch (a saver
-  // flushed on unmount after a switch). Applied to the live block when that thread is next hydrated,
-  // so a return that loads history before the save lands still shows the edit.
+  // flushed on unmount after a switch). Applied to that block in the turns published when the thread
+  // is next hydrated, so a return that loads history before the save lands still shows the edit.
   const deferredLiveOps = new Map<
     string,
     { readonly turnId: string; readonly blockId: string; readonly ops: readonly JsonPatchOp[] }[]
@@ -1325,21 +1352,17 @@ export function createChatSession(
     if (!isCurrent()) return;
 
     const encoder = new TextEncoder();
+    // Saves sent while this thread was closed go into the published turns themselves, so a block
+    // that mounts during the publish seeds its controls from the saved values.
+    const deferred = deferredLiveOps.get(threadId);
+    deferredLiveOps.delete(threadId);
+    const publishedTurns = deferred ? applyDeferredLiveOps(turns, deferred) : turns;
     setActiveThreadId(threadId);
-    setActiveThread({ threadId, title, archived, pinned, turns });
+    setActiveThread({ threadId, title, archived, pinned, turns: publishedTurns });
     setChecklistTurnId(nextChecklistTurnId);
     setChecklistItems(checklist);
     setChecklistStale(false);
     setPendingApprovals(approvals);
-    const deferred = deferredLiveOps.get(threadId);
-    if (deferred) {
-      deferredLiveOps.delete(threadId);
-      for (const entry of deferred) {
-        updateLiveGenUiBlock(entry.turnId, entry.blockId, (existing) =>
-          applyLocalPatchesToBlock(existing, entry.ops),
-        );
-      }
-    }
     for (const turn of turns) {
       if (turn.status === 'open') {
         const currentLive = streamingTextByTurn()[turn.turnId] ?? turn.assistantText;
@@ -2630,20 +2653,29 @@ export function createChatSession(
     readonly threadId?: string;
     readonly turnId: string;
     readonly blockId: string;
+    readonly skipPaths?: readonly string[];
   }): Promise<boolean> => {
     const threadId = input.threadId ?? activeThreadId();
     if (!threadId) return true;
     const key = localBlockKey(threadId, input.turnId, input.blockId);
     const failed = failedLocalOps.get(key);
     if (!failed || failed.size === 0) return true;
+    const skip = input.skipPaths ?? [];
+    const skipped = (path: string): boolean =>
+      skip.some((p) => path === p || path.startsWith(`${p}/`));
     // The failed ops stay (and so does the warning) until each one saves; a second Retry while
     // this one is in flight does nothing.
     if (retryingLocal.has(key)) return false;
     retryingLocal.add(key);
     try {
-      const ops = [...failed.values()].sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
+      const total = failed.size;
+      const ops = [...failed.values()]
+        .filter((op) => !skipped(op.path))
+        .sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
+      if (ops.length === 0) return false;
       const reserved = reserveLocalOps(key, ops);
-      return await sendLocalOps(threadId, input.turnId, input.blockId, ops, reserved);
+      const saved = await sendLocalOps(threadId, input.turnId, input.blockId, ops, reserved);
+      return saved && ops.length === total;
     } finally {
       retryingLocal.delete(key);
     }

@@ -318,8 +318,46 @@ describe('chat-session local GenUI saves', () => {
       });
       await session.selectThread(THREAD_A);
       expect(note()).toBe('new');
+      // The thread is published with the save already in its history blocks, so a control that
+      // mounts during that publish (and seeds itself once) shows the new value too.
+      const published = session
+        .activeThread()
+        ?.turns.find((t) => t.turnId === TURN)
+        ?.genUiBlocks?.find((b) => b.blockId === BLOCK)?.state?.openuiVars as
+        | { note?: string }
+        | undefined;
+      expect(published?.note).toBe('new');
       held.resolve(true);
       expect(await pending).toBe(true);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry leaves a field alone whose newer value is too large to save', async () => {
+    let failing = true;
+    const { session, submits, block } = await sessionWithBlock(() => !failing);
+    try {
+      const patch = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...patch,
+          patches: [op('note', 'older'), op('done', true)],
+        }),
+      ).toBe(false);
+      failing = false;
+      const before = submits.length;
+      // "note" now holds a value too large to save, so its older failed value must not go out.
+      expect(
+        await session.retryUiLocalSave?.({ ...patch, skipPaths: ['/state/openuiVars/note'] }),
+      ).toBe(false);
+      expect(submits.slice(before).flatMap(paths)).toEqual(['/state/openuiVars/done']);
+      expect(block()?.localSaveError).toBe(true);
+      // With only the skipped field left, Retry sends nothing.
+      expect(
+        await session.retryUiLocalSave?.({ ...patch, skipPaths: ['/state/openuiVars/note'] }),
+      ).toBe(false);
+      expect(submits.length).toBe(before + 1);
     } finally {
       session.dispose();
     }

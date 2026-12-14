@@ -246,4 +246,58 @@ describe('GenUiBlock live OpenUI saves', () => {
     );
     expect(view.container.querySelector('[data-openui-oversize]')).toBeNull();
   });
+
+  test('Retry save skips a field whose current value is too large to save', async () => {
+    const i18n = createI18n('en');
+    const registry = createInlineBlockRegistry();
+    registerGenUiInlineBlocks(registry);
+    const openuiSource = [
+      '$notes = ""',
+      '$tests = false',
+      'root = Calculator("Release", [notes, flag])',
+      'notes = TextArea("Notes", $notes)',
+      'flag = Checkbox("Include tests", $tests)',
+    ].join('\n');
+    const block: GenUiBlockState = {
+      blockId: 'openui-blk-retry-oversize',
+      turnId: TURN_ID,
+      threadId: THREAD_ID,
+      sourceTier: 'frontier-spec' as UiCapabilityTier,
+      root: null,
+      elements: {},
+      state: { openuiSource, openuiVars: { $notes: '', $tests: false } },
+      isComplete: true,
+      status: 'ready',
+      localSaveError: true,
+    };
+    const retries: (readonly string[])[] = [];
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <InlineBlockHost<GenUiBlockPayload>
+          id="host-openui-retry-oversize"
+          kind="genui-block"
+          registry={registry}
+          payload={{
+            block,
+            turnActive: true,
+            onSubmit: async () => undefined,
+            onLocalPatch: () => Promise.resolve(true),
+            onRetryLocalSave: (skipPaths) => {
+              retries.push(skipPaths);
+            },
+          }}
+        />
+      </PrimitiveI18nProvider>
+    ));
+
+    // Control characters escape to six bytes each in JSON, so this value cannot fit one save.
+    fireEvent.input(view.getByLabelText('Notes'), {
+      target: { value: '\u0001'.repeat(OPENUI_TEXT_MAX_CHARS) },
+    });
+    fireEvent.click(view.getByRole('button', { name: 'Retry save' }));
+    await waitFor(() => {
+      expect(retries).toEqual([['/state/openuiVars/$notes']]);
+    });
+    expect(view.container.querySelector('[data-openui-oversize]')).not.toBeNull();
+  });
 });
