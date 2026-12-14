@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import type {
   GitCommitEntry,
   GitDiffFile,
+  PendingApprovalItem,
   ProjectRecord,
   SubagentProfile,
   SubagentRunState,
@@ -10,7 +11,7 @@ import { createSignal } from 'solid-js';
 import { InspectorContent } from '../../../features/inspector/InspectorContent';
 import { ProjectDetailsCard } from '../../../features/inspector/ProjectDetailsCard';
 import { SubagentsListCard } from '../../../features/inspector/SubagentsListCard';
-import { createChatSession } from '../../../lib/chat-session';
+import { type ChatSession, createChatSession } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
 import { createSyncedSignal } from '../../../lib/sync-signal';
@@ -18,8 +19,11 @@ import type { WorkspaceSession } from '../../../lib/workspace-session';
 import { SegmentedControl, toast } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
-/** A chat session with no engine, so the cards read an idle thread with no pending approvals. */
-function kitChatSession() {
+/**
+ * A chat session with no engine. Its pending approvals come from the kit's own state, so a subagent can wait on a
+ * permission; answering one only shows a toast.
+ */
+function kitChatSession(approvals: () => readonly PendingApprovalItem[] = () => []): ChatSession {
   let saved: string | null = null;
   const composerStorage: ComposerStoragePort = {
     load: () => saved,
@@ -27,12 +31,19 @@ function kitChatSession() {
       saved = JSON.stringify(preferences);
     },
   };
-  return createChatSession(
+  const base = createChatSession(
     createEngineIpc(async () => {
       throw new Error('The component kit has no engine.');
     }),
     { composerStorage },
   );
+  return {
+    ...base,
+    pendingApprovals: approvals,
+    respondToApproval: async (_requestId, decision) => {
+      toast.info(decision === 'allow_once' ? 'Allowed once' : 'Declined');
+    },
+  };
 }
 
 const KIT_ROOT = 'C:/Users/you/projects/usagii';
@@ -279,6 +290,20 @@ const KIT_PROFILES: readonly SubagentProfile[] = [
     maxTurns: 8,
   },
   {
+    id: 'implement',
+    name: 'Implement',
+    role: 'Makes the change in a worktree',
+    roleKind: 'implement',
+    modelTier: 'standard',
+    harnessId: 'claude-code',
+    providerId: 'anthropic',
+    modelId: 'anthropic/claude-sonnet-4-5',
+    reasoningEffort: 'medium',
+    workspaceMode: 'worktree',
+    toolPolicies: { read_file: 'allow', edit_file: 'ask' },
+    maxTurns: 20,
+  },
+  {
     id: 'review',
     name: 'Review',
     role: 'Reviews a diff for bugs',
@@ -295,6 +320,23 @@ const KIT_PROFILES: readonly SubagentProfile[] = [
 ] as unknown as readonly SubagentProfile[];
 
 type KitSubagentState = 'busy' | 'done' | 'none';
+
+const KIT_IMPLEMENT_RUN = 'run-kit-inspector-3';
+
+/** While runs are busy, the Implement run waits on permission to edit a file. */
+function kitApprovals(state: KitSubagentState): readonly PendingApprovalItem[] {
+  if (state !== 'busy') return [];
+  return [
+    {
+      requestId: `apr-sub-${KIT_IMPLEMENT_RUN}-1`,
+      turnId: 'turn-kit-1',
+      toolCallId: `subagent:${KIT_IMPLEMENT_RUN}:1`,
+      toolKey: 'edit_file',
+      title: 'edit durable-chat.ts',
+      toolKind: 'edit',
+    },
+  ] as unknown as readonly PendingApprovalItem[];
+}
 
 function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
   if (state === 'none') return [];
@@ -324,6 +366,29 @@ function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
         { index: 3, label: 'Return the call map', status: busy ? 'pending' : 'completed' },
       ],
     },
+    ...(busy
+      ? [
+          {
+            runId: KIT_IMPLEMENT_RUN,
+            profileId: 'implement',
+            profileName: 'Implement',
+            roleKind: 'implement',
+            executionMode: 'in_process',
+            status: 'running',
+            currentStep: 3,
+            totalSteps: 5,
+            startedAt: Date.now() - 5_000,
+            activeToolActivity: 'edit durable-chat.ts',
+            steps: [
+              { index: 1, label: 'Claimed 3 files in worktree', status: 'completed' },
+              { index: 2, label: 'Drafted delta hydration', status: 'completed' },
+              { index: 3, label: 'Edit durable-chat.ts', status: 'running' },
+              { index: 4, label: 'Run the chat tests', status: 'pending' },
+              { index: 5, label: 'Hand back the diff', status: 'pending' },
+            ],
+          },
+        ]
+      : []),
     {
       runId: 'run-kit-inspector-2',
       profileId: 'review',
@@ -402,7 +467,7 @@ const subagentControl = (
     value={value()}
     onChange={onChange}
     options={[
-      { value: 'busy', label: 'One running' },
+      { value: 'busy', label: 'Running, one needs you' },
       { value: 'done', label: 'All finished' },
       { value: 'none', label: 'None yet' },
     ]}
@@ -483,7 +548,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     playground: () => {
       const [git, setGit] = createSignal<KitGitState>('feature');
       const [agents, setAgents] = createSignal<KitSubagentState>('busy');
-      const session = kitChatSession();
+      const session = kitChatSession(() => kitApprovals(agents()));
       const workspace = createKitInspectorWorkspace(git);
       return (
         <div class="flex flex-col gap-3">
@@ -649,7 +714,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     ],
     playground: () => {
       const [agents, setAgents] = createSignal<KitSubagentState>('busy');
-      const session = kitChatSession();
+      const session = kitChatSession(() => kitApprovals(agents()));
       return (
         <div class="flex flex-col gap-3">
           <KitAppFrame>

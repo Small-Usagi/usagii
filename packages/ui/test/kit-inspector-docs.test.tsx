@@ -56,10 +56,11 @@ describe('kit Inspector pages', () => {
     expect(view.queryByRole('button', { name: 'Commit changes' })).toBeNull();
     expect(view.getByRole('button', { name: 'Git actions' })).toBeTruthy();
     const timeline = view.container.querySelector('[data-project-timeline]');
-    const kinds = [...(timeline?.querySelectorAll('[data-tl-kind]') ?? [])].map((node) =>
-      node.getAttribute('data-tl-kind'),
+    const lanes = [...(timeline?.querySelectorAll('[data-commit-id]') ?? [])].map((node) =>
+      node.getAttribute('data-lane'),
     );
-    expect(kinds.slice(0, 4)).toEqual(['uncommitted', 'branch', 'branch', 'fork']);
+    // Uncommitted changes and the two branch commits run on their own lane, then the base line.
+    expect(lanes.slice(0, 4)).toEqual(['1', '1', '1', '0']);
 
     fireEvent.click(view.getByText('Branch not pushed'));
     await waitFor(() => expect(text()).toContain('Not pushed'));

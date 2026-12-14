@@ -314,6 +314,23 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect((active as HTMLButtonElement | null)?.disabled).toBe(false);
   });
 
+  test('the well holds one slot line, and pending segments keep a fixed share of the bar', () => {
+    const { container } = render(() => (
+      <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={() => undefined} />
+    ));
+    const slots = container.querySelectorAll('.ura-sa-well-viewport > .ura-sa-well-slot');
+    expect(slots.length).toBe(1);
+    expect(slots[0]?.querySelector('.ura-sa-well-text')).toBeTruthy();
+    const pending = container.querySelectorAll<HTMLElement>(
+      '.ura-sa-seg-hit[data-interactive="false"]',
+    );
+    for (const seg of pending) {
+      expect(Number(seg.style.getPropertyValue('--ura-sa-seg-weight'))).toBeCloseTo(1.1);
+    }
+    const fill = container.querySelector<HTMLElement>('.ura-sa-seg-fill');
+    expect(Number(fill?.style.getPropertyValue('--ura-sa-seg-ratio'))).toBeGreaterThan(0);
+  });
+
   test('SubagentSideChatPane keeps its input node and typed text across live updates', () => {
     const [runs, setRuns] = createSignal<readonly SubagentRunState[]>([makeLiveRun()]);
     const { getByLabelText } = render(() => (

@@ -1,10 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import type { GitCommitEntry } from '@usagii/shared';
-import { createMemo, For, Show } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
+import { CommitGraph, type CommitGraphItem } from '../../primitives/display/CommitGraph';
 
 export interface ProjectTimelineProps {
   readonly session: ChatSession;
@@ -31,22 +32,14 @@ function formatShortTime(dateIso: string): string {
   return `${Math.floor(h / 24)}d`;
 }
 
-/** The ref names worth a chip: no HEAD, and a remote copy only when its local branch isn't listed. */
-function visibleRefs(refs: readonly string[] | undefined): readonly string[] {
-  if (!refs) return [];
-  const names = refs.filter((ref) => ref !== 'HEAD');
-  return names
-    .filter((ref) => {
-      const slash = ref.indexOf('/');
-      return !(ref.startsWith('origin/') && names.includes(ref.slice(slash + 1)));
-    })
-    .slice(0, 2);
-}
+/** Graph id of the uncommitted-changes node; selecting it opens the changes pane, not a commit. */
+export const UNCOMMITTED_NODE_ID = 'uncommitted';
 
 /**
- * The Project card's timeline: uncommitted changes as the top dot, which opens the changes pane, then the
- * latest commits: subject and age on top, branch tag and short id underneath. On a branch, its own commits run on a
- * second lane in the accent and curve back into the base branch's lane at the commit where the branch left it.
+ * The Project card's timeline, drawn with the Git pane's commit graph: uncommitted changes as the top dot,
+ * which opens the changes pane, then the latest commits with subject and age on top, branch tag and short
+ * id underneath. Lanes come from the commits' parents, so a branch runs in its own colour and curves back
+ * into the base branch's lane where it left it, and merges show as their own lines.
  */
 export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -63,9 +56,9 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
       : t('chat.inspector.uncommittedMany', { count: String(changedCount()) });
 
   /**
-   * Index of the first loaded commit that the base branch points at, found before the display limit,
-   * or -1 when none is. Only ref names are known here, so when the base branch has moved on since
-   * the fork (its tip is not in this history) no commit is marked as the branch's own.
+   * Index of the first loaded commit that the base branch points at, or -1 when none is. Only ref names
+   * are known here, so when the base branch has moved on since the fork (its tip is not in this history)
+   * no commit is marked as the branch's own and everything stays on one lane.
    */
   const baseIndex = createMemo(() =>
     allCommits().findIndex((commit) =>
@@ -74,90 +67,57 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
       ),
     ),
   );
-  const isBranchCommit = (index: number): boolean =>
-    props.onBranch && baseIndex() !== -1 && index < baseIndex();
-  const isForkCommit = (index: number): boolean => props.onBranch && index === baseIndex();
   /** True when the branch's own commits are listed above the fork, so they get a lane of their own. */
   const split = (): boolean => props.onBranch && baseIndex() > 0;
-  const commitLane = (index: number): string => (split() && isBranchCommit(index) ? '1' : '0');
 
-  const openCommit = () => (props.onOpenHistory ?? props.onOpenGit)?.();
+  const items = createMemo((): readonly CommitGraphItem[] => {
+    const listed = commits();
+    const mapped: CommitGraphItem[] = listed.map((commit, index) => ({
+      id: commit.oid,
+      shortId: commit.shortOid,
+      title: commit.subject,
+      author: commit.author,
+      timeLabel: formatShortTime(commit.dateIso),
+      parents: commit.parents,
+      refs: (commit.refs ?? []).filter((ref) => ref !== 'HEAD'),
+      laneHint: split() && index < baseIndex() ? 1 : undefined,
+    }));
+    const head = listed[0];
+    if (changedCount() > 0) {
+      mapped.unshift({
+        id: UNCOMMITTED_NODE_ID,
+        shortId: '',
+        title: uncommittedLabel(),
+        author: '',
+        timeLabel: '',
+        parents: head ? [head.oid] : [],
+        laneHint: split() ? 1 : undefined,
+        tone: 'accent',
+      });
+    }
+    return mapped;
+  });
+
+  const onSelect = (id: string): void => {
+    if (id === UNCOMMITTED_NODE_ID) props.onOpenGit?.();
+    else (props.onOpenHistory ?? props.onOpenGit)?.();
+  };
 
   return (
-    <div class="ura-git-timeline" data-project-timeline>
-      <ol
-        class="ura-git-tl-list"
-        data-split={split() ? '' : undefined}
-        aria-label={t('chat.inspector.recentCommits')}
-      >
-        <Show when={changedCount() > 0}>
-          <li class="ura-git-tl-node" data-tl-kind="uncommitted" data-lane={split() ? '1' : '0'}>
-            <span class="ura-git-tl-gutter" aria-hidden="true">
-              <span class="ura-git-tl-dot" />
-            </span>
-            <UnstyledButton
-              variant="timeline-row"
-              title={t('chat.inspector.openChanges')}
-              disabled={!props.onOpenGit}
-              onClick={() => props.onOpenGit?.()}
-            >
-              <span class="ura-git-tl-line">
-                <span class="ura-git-tl-subject truncate">{uncommittedLabel()}</span>
-              </span>
-            </UnstyledButton>
-          </li>
-        </Show>
-        <For each={commits()}>
-          {(commit, index) => (
-            <li
-              class="ura-git-tl-node"
-              data-tl-kind={
-                isBranchCommit(index()) ? 'branch' : isForkCommit(index()) ? 'fork' : 'base'
-              }
-              data-lane={commitLane(index())}
-              data-join={split() && isForkCommit(index()) ? '' : undefined}
-              data-commit={commit.shortOid}
-            >
-              <span class="ura-git-tl-gutter" aria-hidden="true">
-                <span class="ura-git-tl-dot" />
-              </span>
-              <UnstyledButton
-                variant="timeline-row"
-                title={`${commit.shortOid} · ${commit.author}\n${commit.subject}`}
-                onClick={openCommit}
-              >
-                <span class="ura-git-tl-line">
-                  <span class="ura-git-tl-subject truncate">{commit.subject}</span>
-                  <span class="ura-git-tl-time">{formatShortTime(commit.dateIso)}</span>
-                </span>
-                <span class="ura-git-tl-meta">
-                  <Show when={visibleRefs(commit.refs)[0]}>
-                    {(ref) => (
-                      <span
-                        class="ura-git-tl-ref font-code"
-                        title={visibleRefs(commit.refs).join(', ')}
-                      >
-                        <span class="truncate">{ref()}</span>
-                        <Show when={visibleRefs(commit.refs).length > 1}>
-                          <span class="ura-git-tl-ref-more">
-                            +{visibleRefs(commit.refs).length - 1}
-                          </span>
-                        </Show>
-                      </span>
-                    )}
-                  </Show>
-                  <span class="ura-git-tl-oid font-code">{commit.shortOid}</span>
-                </span>
-              </UnstyledButton>
-            </li>
-          )}
-        </For>
-      </ol>
+    <section
+      class="ura-git-timeline"
+      data-project-timeline
+      data-split={split() ? '' : undefined}
+      aria-label={t('chat.inspector.recentCommits')}
+    >
+      <Show when={items().length > 0}>
+        <CommitGraph variant="inline" compact shaAtEnd items={items()} onSelectCommit={onSelect} />
+      </Show>
       <Show when={props.onOpenHistory && commits().length > 0}>
         <UnstyledButton variant="timeline-link" onClick={() => props.onOpenHistory?.()}>
           {t('chat.inspector.viewHistory')}
         </UnstyledButton>
       </Show>
-    </div>
+    </section>
   );
 }

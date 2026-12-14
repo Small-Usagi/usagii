@@ -19,6 +19,8 @@ import {
 } from 'solid-js';
 import { Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
+import { HarnessLogo } from '../../lib/HarnessLogo';
+import { getHarnessIconSpec } from '../../lib/harness-icon-catalog';
 import { ActionRow } from '../../primitives/controls/ActionRow';
 import { IconButton } from '../../primitives/controls/IconButton';
 import {
@@ -29,7 +31,6 @@ import {
   FileText,
   FlaskConical,
   GitBranch,
-  Maximize2,
   Minimize,
   PanelRight,
   RotateCcw,
@@ -40,7 +41,15 @@ import {
   Terminal,
   X,
 } from '../../primitives/icon';
+import { canAnimate, motionAnimate, stopMotion } from '../../primitives/motion';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
+
+const EASE_EXPO = [0.16, 1, 0.3, 1] as const;
+const EASE_POP = [0.34, 1.24, 0.64, 1] as const;
+/** Assumed step length before the card has timed any step of its own. */
+const DEFAULT_STEP_SEC = 12;
+/** Caps one long step so it can't squeeze the rest of the bar to slivers. */
+const MAX_SEGMENT_WEIGHT = 40;
 
 /** Compact collapsed tile shows up to 4 tool-chip slots (3 icons + `+N` overflow pill when >4). */
 export const MAX_COMPACT_CHIPS = 4;
@@ -355,6 +364,37 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     }
   });
 
+  /** The harness's own mark (Claude, Gemini, …) when the profile names one that has a logo; else the role icon shows. */
+  const harnessMarkId = (): string | undefined => {
+    const id = props.profile?.harnessId;
+    if (!id || isSubagentInheritHarnessId(id)) return undefined;
+    return getHarnessIconSpec(id).assetPath ? id : undefined;
+  };
+  const renderIdentityMark = (compact: boolean): JSX.Element => (
+    <Show
+      when={harnessMarkId()}
+      fallback={renderSubagentRoleIcon(props.run.roleKind ?? props.profile?.roleKind, compact)}
+    >
+      {(id) => <HarnessLogo harnessId={id()} compact />}
+    </Show>
+  );
+
+  /** Esc declines and Enter allows while a permission waits and focus is inside this card. */
+  const onGateKeyDown = (event: KeyboardEvent): void => {
+    const approval = props.pendingApproval;
+    if (!approval || event.defaultPrevented || event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      props.onRespondApproval?.(approval.requestId, 'reject_once');
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (event.key === 'Enter' && !target?.closest('button, a, input, textarea, select')) {
+      event.preventDefault();
+      props.onRespondApproval?.(approval.requestId, 'allow_once');
+    }
+  };
+
   const roleName = (): string =>
     props.run.profileName ?? props.profile?.name ?? props.run.profileId;
 
@@ -467,6 +507,270 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     }
   };
 
+  // ---- Motion (mirrors docs/design/mocks/subagent-card-mockup.html) ----
+  let shellRef: HTMLElement | undefined;
+  let compactBodyRef: HTMLDivElement | undefined;
+  let tileBodyRef: HTMLDivElement | undefined;
+  let badgeRef: HTMLSpanElement | undefined;
+  let wellViewportRef: HTMLDivElement | undefined;
+  let wellSlotRef: HTMLDivElement | undefined;
+  let wellSnapshot: HTMLElement | undefined;
+  let stepsListRef: HTMLOListElement | undefined;
+  let footRef: HTMLElement | undefined;
+  let restingHeight = 0;
+
+  /** Tweens the shell from its last rendered height to the new one (380ms expo), like the mock. */
+  const morphShellHeight = (): void => {
+    const el = shellRef;
+    if (!el) return;
+    stopMotion(el);
+    el.style.height = '';
+    const from = restingHeight;
+    const to = el.getBoundingClientRect().height;
+    restingHeight = to;
+    if (from <= 0 || Math.abs(to - from) < 1 || !canAnimate(el)) return;
+    void motionAnimate(
+      el,
+      { height: [`${from}px`, `${to}px`] },
+      { duration: 0.38, ease: EASE_EXPO, layout: true },
+    );
+  };
+
+  const shellObserver =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver(() => {
+          if (shellRef) restingHeight = shellRef.getBoundingClientRect().height;
+        });
+  onCleanup(() => shellObserver?.disconnect());
+
+  const setShellRef = (el: HTMLElement): void => {
+    shellRef = el;
+    shellObserver?.observe(el);
+  };
+
+  const footKind = createMemo((): 'gate' | 'retry' | 'idle' => {
+    if (props.pendingApproval) return 'gate';
+    if ((props.run.status === 'failed' || props.run.status === 'cancelled') && props.onRetry) {
+      return 'retry';
+    }
+    return 'idle';
+  });
+
+  /** Changes that alter the card's height; each one morphs the shell instead of jumping. */
+  const layoutKey = createMemo(
+    () =>
+      `${collapsed() ? 'c' : 'e'}|${footKind()}|${recentFinishedSteps().length}|${displayStatus()}`,
+  );
+  let layoutKeySeen = false;
+  createEffect(
+    () => layoutKey(),
+    () => {
+      if (!layoutKeySeen) {
+        layoutKeySeen = true;
+        restingHeight = shellRef?.getBoundingClientRect().height ?? 0;
+        return;
+      }
+      morphShellHeight();
+    },
+  );
+
+  let collapsedSeen = false;
+  createEffect(
+    () => collapsed(),
+    (isCollapsed) => {
+      if (!collapsedSeen) {
+        collapsedSeen = true;
+        return;
+      }
+      if (isCollapsed && compactBodyRef) {
+        void motionAnimate(
+          compactBodyRef,
+          { opacity: [0, 1], transform: ['scale(0.96)', 'scale(1)'] },
+          { duration: 0.28, ease: EASE_EXPO },
+        );
+      } else if (!isCollapsed && tileBodyRef) {
+        void motionAnimate(
+          tileBodyRef,
+          {
+            opacity: [0, 1],
+            transform: ['translateY(-4px) scale(0.985)', 'translateY(0) scale(1)'],
+          },
+          { duration: 0.32, ease: EASE_EXPO },
+        );
+      }
+    },
+  );
+
+  let statusSeen = false;
+  createEffect(
+    () => displayStatus(),
+    () => {
+      if (!statusSeen) {
+        statusSeen = true;
+        return;
+      }
+      if (badgeRef) {
+        void motionAnimate(
+          badgeRef,
+          { transform: ['scale(0.92)', 'scale(1)'] },
+          { duration: 0.26, ease: EASE_POP },
+        );
+      }
+    },
+  );
+
+  let footSeen = false;
+  createEffect(
+    () => footKind(),
+    () => {
+      if (!footSeen) {
+        footSeen = true;
+        return;
+      }
+      if (footRef) {
+        void motionAnimate(
+          footRef,
+          { opacity: [0, 1], transform: ['translateY(5px)', 'translateY(0)'] },
+          { duration: 0.28, ease: EASE_EXPO },
+        );
+      }
+    },
+  );
+
+  /** Newest finished step unfolds at the top; older rows slide down into place (FLIP). */
+  let newestStepSeen: number | undefined;
+  createEffect(
+    () => recentFinishedSteps()[0]?.index,
+    (newest) => {
+      const previous = newestStepSeen;
+      newestStepSeen = newest;
+      if (previous === undefined || newest === undefined || newest === previous) return;
+      const rows = stepsListRef
+        ? Array.from(stepsListRef.children).filter(
+            (c): c is HTMLElement => c instanceof HTMLElement,
+          )
+        : [];
+      const [first, second] = rows;
+      if (!first) return;
+      const shift = second ? second.offsetTop - first.offsetTop : 0;
+      void motionAnimate(
+        first,
+        { opacity: [0, 1], transform: ['translateY(-6px)', 'translateY(0)'] },
+        { duration: 0.36, ease: EASE_EXPO },
+      );
+      if (shift <= 0) return;
+      for (const row of rows.slice(1)) {
+        void motionAnimate(
+          row,
+          { transform: [`translateY(${-shift}px)`, 'translateY(0)'] },
+          { duration: 0.34, ease: EASE_EXPO },
+        );
+      }
+    },
+  );
+
+  /** One key per well "slot": a new key reels the old line up and out and the new one in. */
+  const wellKey = createMemo((): string => {
+    const status = displayStatus();
+    if (status === 'needs_you') return `gate:${activeWellText()}`;
+    if (status === 'completed') return 'done';
+    if (status === 'failed' || status === 'cancelled') return `err:${activeWellText()}`;
+    return `run:${activeWellText()}`;
+  });
+
+  const snapshotWellSlot = (): void => {
+    if (!wellSlotRef) return;
+    const clone = wellSlotRef.cloneNode(true);
+    if (!(clone instanceof HTMLElement)) return;
+    clone.removeAttribute('style');
+    clone.setAttribute('aria-hidden', 'true');
+    clone.dataset.ghost = 'true';
+    wellSnapshot = clone;
+  };
+
+  let wellSeen = false;
+  createEffect(
+    () => wellKey(),
+    () => {
+      const viewport = wellViewportRef;
+      const incoming = wellSlotRef;
+      const ghost = wellSnapshot;
+      if (wellSeen && viewport && incoming && canAnimate(viewport)) {
+        if (ghost && ghost !== incoming) {
+          viewport.insertBefore(ghost, viewport.firstChild);
+          void motionAnimate(
+            ghost,
+            {
+              opacity: [1, 0],
+              transform: ['translateY(0)', 'translateY(-12px)'],
+              filter: ['blur(0px)', 'blur(2px)'],
+            },
+            { duration: 0.26, ease: EASE_EXPO, settle: 'keep' },
+          ).finished.then(() => ghost.remove());
+        }
+        void motionAnimate(
+          incoming,
+          {
+            opacity: [0, 1],
+            transform: ['translateY(12px)', 'translateY(0)'],
+            filter: ['blur(2px)', 'blur(0px)'],
+          },
+          { duration: 0.34, ease: EASE_EXPO },
+        );
+      }
+      wellSeen = true;
+      snapshotWellSlot();
+    },
+  );
+
+  // Step timing is not in the protocol yet, so the card times steps itself from when it first sees
+  // them run. Segment widths follow those durations; the running fill grows toward the usual length.
+  const stepStartedAt = new Map<number, number>();
+  const [stepDurations, setStepDurations] = createSignal<Readonly<Record<number, number>>>({});
+  createEffect(
+    () => props.run.steps.map((step) => ({ index: step.index, status: step.status })),
+    (steps) => {
+      const now = Date.now();
+      let next: Record<number, number> | undefined;
+      for (const step of steps) {
+        if (step.status === 'running') {
+          if (!stepStartedAt.has(step.index)) stepStartedAt.set(step.index, now);
+          continue;
+        }
+        const started = stepStartedAt.get(step.index);
+        if (step.status === 'completed' && started !== undefined) {
+          next ??= { ...stepDurations() };
+          if (next[step.index] === undefined) next[step.index] = (now - started) / 1000;
+        }
+      }
+      if (next) setStepDurations(next);
+    },
+  );
+
+  const runningElapsedSec = (step: SubagentStep): number => {
+    const started = stepStartedAt.get(step.index);
+    return started === undefined ? 0 : Math.max(0, (nowMs() - started) / 1000);
+  };
+
+  const usualStepSec = createMemo((): number => {
+    const known = Object.values(stepDurations());
+    if (known.length === 0) return DEFAULT_STEP_SEC;
+    return known.reduce((sum, sec) => sum + sec, 0) / known.length;
+  });
+
+  const segmentWeight = (step: SubagentStep): number => {
+    const state = segmentVisualState(step);
+    if (state === 'pending') return 1.1;
+    const known = stepDurations()[step.index];
+    const sec =
+      known ?? (state === 'running' || state === 'needs_you' ? runningElapsedSec(step) : 1);
+    return Math.max(0.75, Math.min(MAX_SEGMENT_WEIGHT, sec || 1));
+  };
+
+  const segmentFillRatio = (step: SubagentStep): number =>
+    Math.min(1, Math.max(0.06, runningElapsedSec(step) / Math.max(0.4, usualStepSec())));
+
   return (
     <article
       data-flip-item
@@ -474,11 +778,13 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
       data-status={displayStatus()}
       data-collapsed={collapsed() ? 'true' : 'false'}
       class="ura-sa-worker-shell"
+      ref={setShellRef}
+      onKeyDown={onGateKeyDown}
     >
       <Show
         when={!collapsed()}
         fallback={
-          <div class="ura-sa-compact-body">
+          <div class="ura-sa-compact-body" ref={compactBodyRef}>
             <div class="ura-sa-compact-expand-wrap">
               <ActionRow
                 variant="compact"
@@ -487,9 +793,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                 onClick={() => setCollapsed(false)}
               >
                 <span class="ura-sa-compact-left">
-                  <span class="ura-sa-compact-vendor">
-                    {renderSubagentRoleIcon(props.run.roleKind ?? props.profile?.roleKind, true)}
-                  </span>
+                  <span class="ura-sa-compact-vendor">{renderIdentityMark(true)}</span>
                   <span class="ura-sa-compact-name">{roleName()}</span>
                 </span>
               </ActionRow>
@@ -574,24 +878,15 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
               />
               <span class="sr-only">{statusLabel()}</span>
               <span class="ura-sa-well-time font-code">{elapsedLabel()}</span>
-              <IconButton
-                size="xs"
-                variant="ghost"
-                ariaLabel={t('subagents.inspector.expandCard', { name: roleName() })}
-                icon={<Maximize2 class="stroke-icon w-3 h-3" aria-hidden="true" />}
-                onClick={() => setCollapsed(false)}
-              />
             </div>
           </div>
         }
       >
-        <div class="ura-sa-tile-body">
+        <div class="ura-sa-tile-body" ref={tileBodyRef}>
           {/* Header: role icon, name + clean model subtitle, status pill, side chat + collapse buttons */}
           <header class="ura-sa-top">
             <div class="ura-sa-ident">
-              <span class="ura-sa-vendor-box">
-                {renderSubagentRoleIcon(props.run.roleKind ?? props.profile?.roleKind)}
-              </span>
+              <span class="ura-sa-vendor-box">{renderIdentityMark(false)}</span>
               <div class="ura-sa-name-col">
                 <span class="ura-sa-role">{roleName()}</span>
                 <Show when={modelSubtitle().length > 0}>
@@ -603,7 +898,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
             </div>
 
             <div class="ura-sa-top-right">
-              <span class="ura-sa-badge" data-status={displayStatus()}>
+              <span class="ura-sa-badge" ref={badgeRef} data-status={displayStatus()}>
                 <span class="ura-sa-badge-dot" aria-hidden="true" />
                 <span>{statusLabel()}</span>
               </span>
@@ -627,38 +922,48 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
 
           {/* Recessed Active Step Well */}
           <div class="ura-sa-well" data-status={displayStatus()}>
-            <div class="ura-sa-well-left">
-              <span class="ura-sa-tool-sq" data-status={displayStatus()}>
-                <Show
-                  when={!props.pendingApproval}
-                  fallback={<ShieldAlert class="stroke-icon w-3 h-3" aria-hidden="true" />}
-                >
-                  <Show
-                    when={props.run.status !== 'completed'}
-                    fallback={<Check class="stroke-icon w-3 h-3" aria-hidden="true" />}
-                  >
-                    <Show
-                      when={props.run.status !== 'failed' && props.run.status !== 'cancelled'}
-                      fallback={<X class="stroke-icon w-3 h-3" aria-hidden="true" />}
+            <div class="ura-sa-well-viewport" ref={wellViewportRef}>
+              <Show when={wellKey()} keyed>
+                {(_key) => (
+                  <div class="ura-sa-well-slot" ref={wellSlotRef}>
+                    <span class="ura-sa-tool-sq" data-status={displayStatus()}>
+                      <Show
+                        when={!props.pendingApproval}
+                        fallback={<ShieldAlert class="stroke-icon w-3 h-3" aria-hidden="true" />}
+                      >
+                        <Show
+                          when={props.run.status !== 'completed'}
+                          fallback={<Check class="stroke-icon w-3 h-3" aria-hidden="true" />}
+                        >
+                          <Show
+                            when={props.run.status !== 'failed' && props.run.status !== 'cancelled'}
+                            fallback={<X class="stroke-icon w-3 h-3" aria-hidden="true" />}
+                          >
+                            {renderSubagentToolIcon(
+                              inferSubagentStepToolKind(
+                                activeStep()?.label ?? '',
+                                props.run.activeToolActivity,
+                                activeStep()?.status,
+                              ),
+                            )}
+                          </Show>
+                        </Show>
+                      </Show>
+                    </span>
+                    <span
+                      class={
+                        displayStatus() === 'needs_you'
+                          ? 'ura-sa-well-code font-code'
+                          : 'ura-sa-well-text ura-shimmer-text'
+                      }
+                      data-shimmer={displayStatus() === 'running' ? 'true' : undefined}
+                      title={activeWellText()}
                     >
-                      {renderSubagentToolIcon(
-                        inferSubagentStepToolKind(
-                          activeStep()?.label ?? '',
-                          props.run.activeToolActivity,
-                          activeStep()?.status,
-                        ),
-                      )}
-                    </Show>
-                  </Show>
-                </Show>
-              </span>
-              <span
-                class="ura-sa-well-text ura-shimmer-text"
-                data-shimmer={displayStatus() === 'running' ? 'true' : undefined}
-                title={activeWellText()}
-              >
-                {activeWellText()}
-              </span>
+                      {activeWellText()}
+                    </span>
+                  </div>
+                )}
+              </Show>
             </div>
             <span class="ura-sa-well-time font-code">{elapsedLabel()}</span>
           </div>
@@ -689,6 +994,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                     data-state={state()}
                     data-finished={props.run.status === 'completed' ? 'true' : undefined}
                     data-interactive={interactive() ? 'true' : 'false'}
+                    style={{ '--ura-sa-seg-weight': segmentWeight(step()).toFixed(3) }}
                     onPointerEnter={() => {
                       if (segRef && interactive()) openStepPopover(step().index, segRef);
                     }}
@@ -710,7 +1016,10 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                     >
                       <span class="ura-sa-seg-bar">
                         <Show when={state() === 'running' || state() === 'needs_you'}>
-                          <span class="ura-sa-seg-fill" />
+                          <span
+                            class="ura-sa-seg-fill"
+                            style={{ '--ura-sa-seg-ratio': segmentFillRatio(step()).toFixed(4) }}
+                          />
                         </Show>
                       </span>
                     </ActionRow>
@@ -722,7 +1031,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
 
           {/* Flush-left Completed / Recent Step Rows */}
           <Show when={recentFinishedSteps().length > 0}>
-            <ol class="ura-sa-steps-list">
+            <ol class="ura-sa-steps-list" ref={stepsListRef}>
               <For keyed={false} each={recentFinishedSteps()}>
                 {(step, idx) => {
                   const kind = () =>
@@ -786,7 +1095,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
           </Show>
 
           {/* Footer: Needs-You Approval Gate OR Full-Width Retry OR Progress Counter (+ Stop) */}
-          <footer class="ura-sa-foot">
+          <footer class="ura-sa-foot" ref={footRef}>
             <Show
               when={props.pendingApproval}
               keyed
@@ -837,20 +1146,24 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
               {(approval) => (
                 <div class="ura-sa-gate-split" data-subagent-approval-gate={approval.requestId}>
                   <Button
-                    variant="destructive"
+                    variant="secondary"
                     size="sm"
                     class="w-full"
+                    ariaLabel={t('subagents.inspector.decline')}
                     onClick={() => props.onRespondApproval?.(approval.requestId, 'reject_once')}
                   >
-                    {t('subagents.inspector.decline')}
+                    <span>{t('subagents.inspector.decline')}</span>
+                    <kbd class="ura-sa-kbd">Esc</kbd>
                   </Button>
                   <Button
                     variant="primary"
                     size="sm"
                     class="w-full"
+                    ariaLabel={t('subagents.inspector.allow')}
                     onClick={() => props.onRespondApproval?.(approval.requestId, 'allow_once')}
                   >
-                    {t('subagents.inspector.allow')}
+                    <span>{t('subagents.inspector.allow')}</span>
+                    <kbd class="ura-sa-kbd">↵</kbd>
                   </Button>
                 </div>
               )}

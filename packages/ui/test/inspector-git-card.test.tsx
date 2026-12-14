@@ -22,13 +22,19 @@ const PROJECT: ProjectRecord = {
   updatedAt: 0,
 };
 
-const commit = (id: string, subject: string, refs: readonly string[] = []): GitCommitEntry => ({
+const commit = (
+  id: string,
+  subject: string,
+  refs: readonly string[] = [],
+  parents: readonly string[] = [],
+): GitCommitEntry => ({
   oid: id.padEnd(40, '0'),
   shortOid: id.padEnd(7, '0'),
   author: 'a',
   dateIso: new Date(0).toISOString(),
   subject,
   refs: [...refs],
+  parents: parents.map((parent) => parent.padEnd(40, '0')),
 });
 
 function renderCard(opts: {
@@ -74,11 +80,11 @@ function renderCard(opts: {
       />
     </PrimitiveI18nProvider>
   ));
-  const kinds = () =>
-    Array.from(view.container.querySelectorAll('[data-commit]')).map((node) =>
-      node.getAttribute('data-tl-kind'),
+  const lanes = () =>
+    Array.from(view.container.querySelectorAll('[data-commit-id]')).map((node) =>
+      node.getAttribute('data-lane'),
     );
-  return { view, kinds };
+  return { view, lanes };
 }
 
 describe('Inspector git card', () => {
@@ -123,78 +129,72 @@ describe('Inspector git card', () => {
     expect(synced).toEqual(['push']);
   });
 
-  test('a commit row has its age top right, then its branch tag and short id underneath', () => {
+  test('a commit row has its age top right, then its branch tag bottom left and short id bottom right', () => {
     const { view } = renderCard({
       branch: 'feat/composer-redesign',
       commits: [
-        commit('f1', 'tip', ['HEAD', 'feat/composer-redesign']),
+        commit('f1', 'tip', ['HEAD', 'feat/composer-redesign'], ['b1']),
         commit('b1', 'base', ['dev']),
       ],
     });
-    const row = view.container.querySelector('[data-commit="f100000"]');
-    const line = row?.querySelector('.ura-git-tl-line');
-    expect(line?.querySelector('.ura-git-tl-subject')?.textContent).toBe('tip');
-    expect(line?.lastElementChild?.textContent).toMatch(/^\d+[mhd]$|^now$/);
-    const meta = row?.querySelector('.ura-git-tl-meta');
-    const ref = meta?.firstElementChild;
-    expect(ref?.textContent).toBe('feat/composer-redesign');
-    expect(ref?.getAttribute('title')).toBe('feat/composer-redesign');
-    expect(meta?.lastElementChild?.textContent).toBe('f100000');
+    const row = view.container.querySelector(`[data-commit-id="${'f1'.padEnd(40, '0')}"]`);
+    const top = row?.querySelector('.ura-cg-inline-top');
+    expect(top?.querySelector('.ura-cg-subject')?.textContent).toBe('tip');
+    expect(top?.lastElementChild?.textContent).toMatch(/^\d+[mhd]$|^now$/);
+    const refs = row?.querySelector('.ura-cg-inline-refs');
+    expect(refs?.textContent).toBe('feat/composer-redesign');
+    expect(row?.querySelector('.ura-cg-inline-stats')?.textContent).toBe('f100000');
   });
 
-  test('a branch runs on its own lane and joins the base line at the fork', () => {
-    const { view } = renderCard({
+  test('a branch runs on its own lane and curves back into the base line at the fork', () => {
+    const { view, lanes } = renderCard({
       branch: 'feat/x',
       entries: [{ path: 'a.ts', indexStatus: 'M', worktreeStatus: ' ' }],
-      commits: [commit('f2', 'two'), commit('f1', 'one'), commit('b1', 'base', ['origin/dev'])],
+      commits: [
+        commit('f2', 'two', [], ['f1']),
+        commit('f1', 'one', [], ['b1']),
+        commit('b1', 'base', ['origin/dev']),
+      ],
     });
-    const nodes = [...view.container.querySelectorAll('[data-tl-kind]')];
-    expect(nodes.map((node) => node.getAttribute('data-lane'))).toEqual(['1', '1', '1', '0']);
-    expect(nodes.map((node) => node.hasAttribute('data-join'))).toEqual([
-      false,
-      false,
-      false,
-      true,
-    ]);
-    expect(view.container.querySelector('.ura-git-tl-list')?.hasAttribute('data-split')).toBe(true);
+    expect(lanes()).toEqual(['1', '1', '1', '0']);
+    const curves = [...view.container.querySelectorAll('.ura-cg-edge')].filter((edge) =>
+      edge.getAttribute('d')?.includes('C'),
+    );
+    expect(curves.length).toBe(1);
+    expect(
+      view.container.querySelector('[data-project-timeline]')?.hasAttribute('data-split'),
+    ).toBe(true);
   });
 
   test('a clean default branch stays on one lane', () => {
-    const { view } = renderCard({
+    const { view, lanes } = renderCard({
       branch: 'dev',
-      commits: [commit('b2', 'tip', ['HEAD', 'dev']), commit('b1', 'older')],
+      commits: [commit('b2', 'tip', ['HEAD', 'dev'], ['b1']), commit('b1', 'older')],
     });
-    const lanes = [...view.container.querySelectorAll('[data-tl-kind]')].map((node) =>
-      node.getAttribute('data-lane'),
-    );
-    expect(lanes).toEqual(['0', '0']);
-    expect(view.container.querySelector('.ura-git-tl-list')?.hasAttribute('data-split')).toBe(
-      false,
-    );
+    expect(lanes()).toEqual(['0', '0']);
+    expect(
+      view.container.querySelector('[data-project-timeline]')?.hasAttribute('data-split'),
+    ).toBe(false);
   });
 
-  test('a clean default branch marks no fork and no branch commits', () => {
-    const { kinds } = renderCard({
-      branch: 'dev',
-      commits: [commit('b2', 'tip', ['HEAD', 'dev']), commit('b1', 'older')],
-    });
-    expect(kinds()).toEqual(['base', 'base']);
-  });
-
-  test('a feature branch marks its own commits and the fork point', () => {
-    const { kinds } = renderCard({
+  test('without uncommitted changes the branch commits still take their own lane', () => {
+    const { lanes } = renderCard({
       branch: 'feat/x',
-      commits: [commit('f2', 'two'), commit('f1', 'one'), commit('b1', 'base', ['origin/dev'])],
+      commits: [
+        commit('f2', 'two', [], ['f1']),
+        commit('f1', 'one', [], ['b1']),
+        commit('b1', 'base', ['origin/dev']),
+      ],
     });
-    expect(kinds()).toEqual(['branch', 'branch', 'fork']);
+    expect(lanes()).toEqual(['1', '1', '0']);
   });
 
   test('when the base branch has moved on, no commit is claimed for the branch', () => {
-    const { kinds } = renderCard({
+    const { lanes } = renderCard({
       branch: 'feat/x',
-      commits: [commit('f1', 'one'), commit('b1', 'shared ancestor')],
+      commits: [commit('f1', 'one', [], ['b1']), commit('b1', 'shared ancestor')],
     });
-    expect(kinds()).toEqual(['base', 'base']);
+    expect(lanes()).toEqual(['0', '0']);
   });
 
   test('the fork point is found past the display limit', () => {
@@ -202,7 +202,7 @@ describe('Inspector git card', () => {
       ...Array.from({ length: 6 }, (_, i) => commit(`f${i}`, `feature ${i}`)),
       commit('b1', 'base', ['dev']),
     ];
-    const { kinds } = renderCard({ branch: 'feat/x', commits });
-    expect(kinds()).toEqual(['branch', 'branch', 'branch', 'branch', 'branch']);
+    const { lanes } = renderCard({ branch: 'feat/x', commits });
+    expect(lanes()).toEqual(['1', '1', '1', '1', '1']);
   });
 });

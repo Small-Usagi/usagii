@@ -35,6 +35,8 @@ export interface CommitGraphProps {
   /** Optional right-aligned header action (e.g. `Open Git` pill in inline chat blocks). */
   readonly headerAction?: JSX.Element;
   readonly onSelectCommit?: (id: string) => void;
+  /** Inline rows only: put the short id at the end of the second line instead of after the refs. */
+  readonly shaAtEnd?: boolean;
   readonly footer?: JSX.Element;
   readonly class?: string;
 }
@@ -335,7 +337,11 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
                 node.item.additions !== undefined ||
                 node.item.deletions !== undefined;
               return (
-                <li class="ura-cg-row-wrap">
+                <li
+                  class="ura-cg-row-wrap"
+                  data-commit-id={node.item.id}
+                  data-lane={String(node.lane)}
+                >
                   <Dynamic
                     component={props.onSelectCommit ? 'button' : 'div'}
                     type={props.onSelectCommit ? 'button' : undefined}
@@ -415,27 +421,34 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
                             <Show when={node.item.badge}>
                               {(badge) => <span class="ura-cg-badge">{badge()}</span>}
                             </Show>
-                            <span class="ura-cg-sha">{node.item.shortId}</span>
+                            <Show when={!props.shaAtEnd}>
+                              <span class="ura-cg-sha">{node.item.shortId}</span>
+                            </Show>
                           </span>
                           <span class="ura-cg-inline-stats">
-                            <Show
-                              when={hasDiffStats()}
-                              fallback={
-                                <Show when={node.item.author}>
-                                  {(author) => <span class="ura-cg-author">{author()}</span>}
+                            <Show when={props.shaAtEnd && !hasDiffStats()}>
+                              <span class="ura-cg-sha">{node.item.shortId}</span>
+                            </Show>
+                            <Show when={!props.shaAtEnd || hasDiffStats()} fallback={null}>
+                              <Show
+                                when={hasDiffStats()}
+                                fallback={
+                                  <Show when={node.item.author}>
+                                    {(author) => <span class="ura-cg-author">{author()}</span>}
+                                  </Show>
+                                }
+                              >
+                                <Show when={node.item.filesChanged !== undefined}>
+                                  <span class="ura-cg-files">
+                                    {`${node.item.filesChanged} ${node.item.filesChanged === 1 ? 'file' : 'files'}`}
+                                  </span>
                                 </Show>
-                              }
-                            >
-                              <Show when={node.item.filesChanged !== undefined}>
-                                <span class="ura-cg-files">
-                                  {`${node.item.filesChanged} ${node.item.filesChanged === 1 ? 'file' : 'files'}`}
-                                </span>
-                              </Show>
-                              <Show when={node.item.additions !== undefined}>
-                                <span class="ura-cg-stat-add">{`+${node.item.additions}`}</span>
-                              </Show>
-                              <Show when={node.item.deletions !== undefined}>
-                                <span class="ura-cg-stat-del">{`−${node.item.deletions}`}</span>
+                                <Show when={node.item.additions !== undefined}>
+                                  <span class="ura-cg-stat-add">{`+${node.item.additions}`}</span>
+                                </Show>
+                                <Show when={node.item.deletions !== undefined}>
+                                  <span class="ura-cg-stat-del">{`−${node.item.deletions}`}</span>
+                                </Show>
                               </Show>
                             </Show>
                           </span>

@@ -6492,123 +6492,6 @@ aside[data-dragging] * {
   border-block-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
 }
 
-.ura-git-tl-list {
-  position: relative;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-}
-
-/*
- * Each row draws its own piece of the rail in its gutter. Lane 0 is the base line; on a branch, the branch's own commits
- * run on lane 1 and the fork row curves that lane back into the base line's dot. --tl-dot-y is a dot's centre.
- */
-.ura-git-tl-list {
-  --tl-dot-y: 12.75px;
-  --tl-lane-gap: 12px;
-}
-
-.ura-git-tl-node {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  gap: var(--ura-space-2);
-  min-width: 0;
-}
-
-.ura-git-tl-gutter {
-  position: relative;
-  flex-shrink: 0;
-  width: 9.5px;
-}
-
-.ura-git-tl-list[data-split] .ura-git-tl-gutter {
-  width: calc(9.5px + var(--tl-lane-gap));
-}
-
-.ura-git-tl-gutter::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 4px;
-  width: 1.5px;
-  background: var(--ura-border-subtle);
-}
-
-.ura-git-tl-node:first-child .ura-git-tl-gutter::before {
-  inset-block-start: var(--tl-dot-y);
-}
-
-.ura-git-tl-node:last-child .ura-git-tl-gutter::before {
-  inset-block-end: auto;
-  height: var(--tl-dot-y);
-}
-
-.ura-git-tl-node:first-child:last-child .ura-git-tl-gutter::before {
-  display: none;
-}
-
-.ura-git-tl-node[data-lane="1"] .ura-git-tl-gutter::before {
-  inset-inline-start: calc(4px + var(--tl-lane-gap));
-  background: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
-}
-
-/* The fork row: the base line starts at its dot, and the branch lane comes down and curves into that dot. */
-.ura-git-tl-node[data-join] .ura-git-tl-gutter::before {
-  inset-block-start: var(--tl-dot-y);
-}
-
-.ura-git-tl-node[data-join] .ura-git-tl-gutter::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 4.75px;
-  width: var(--tl-lane-gap);
-  height: var(--tl-dot-y);
-  border-inline-end: 1.5px solid color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
-  border-block-end: 1.5px solid color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
-  border-end-end-radius: 8px;
-}
-
-.ura-git-tl-dot {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: 8px;
-  inset-inline-start: 0;
-  width: 9.5px;
-  height: 9.5px;
-  border-radius: 50%;
-  border: 1.5px solid var(--ura-fg-muted);
-  background: var(--ura-bg-surface);
-}
-
-.ura-git-tl-node[data-lane="1"] .ura-git-tl-dot {
-  inset-inline-start: var(--tl-lane-gap);
-}
-
-.ura-git-tl-node[data-tl-kind="uncommitted"] .ura-git-tl-dot {
-  border-style: dashed;
-  border-color: var(--ura-safety-warning-fg);
-}
-
-.ura-git-tl-node[data-tl-kind="branch"] .ura-git-tl-dot {
-  border-color: var(--ura-accent-solid);
-  background: var(--ura-accent-solid);
-}
-
-.ura-git-tl-node[data-tl-kind="fork"] .ura-git-tl-dot {
-  border-color: var(--ura-fg-secondary);
-  background: var(--ura-fg-secondary);
-}
-
-.ura-git-tl-body {
-  flex: 1;
-  min-width: 0;
-  padding-block: 4px;
-}
-
 .ura-git-tl-commit {
   flex: 1;
   min-width: 0;
@@ -6639,80 +6522,6 @@ aside[data-dragging] * {
   outline-offset: var(--ura-focus-ring-offset);
 }
 
-.ura-git-tl-subject {
-  font-size: 12px;
-  line-height: 1.35;
-  color: var(--ura-fg-primary);
-}
-
-.ura-git-tl-node[data-tl-kind="base"] .ura-git-tl-subject {
-  color: var(--ura-fg-secondary);
-}
-
-/* A commit row: subject with its age at the top right, then the branch tag at the left and the short id at the right. */
-.ura-git-tl-line {
-  display: flex;
-  align-items: baseline;
-  gap: var(--ura-space-2);
-  min-width: 0;
-}
-
-.ura-git-tl-line > .ura-git-tl-subject {
-  flex: 1;
-  min-width: 0;
-}
-
-.ura-git-tl-time {
-  flex-shrink: 0;
-  font-size: 10.5px;
-  line-height: 1.4;
-  color: var(--ura-fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.ura-git-tl-meta {
-  display: flex;
-  align-items: baseline;
-  gap: var(--ura-space-2);
-  min-width: 0;
-  font-size: 10.5px;
-  line-height: 1.4;
-  color: var(--ura-fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.ura-git-tl-node[data-tl-kind="uncommitted"] .ura-git-tl-subject {
-  color: var(--ura-fg-secondary);
-}
-
-.ura-git-tl-oid {
-  flex-shrink: 0;
-  margin-inline-start: auto;
-}
-
-.ura-git-tl-ref {
-  min-width: 0;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
-  padding: 0 5px;
-  font-size: 10.5px;
-  line-height: 1.4;
-  white-space: nowrap;
-  border-radius: var(--ura-radius-pill);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  color: var(--ura-fg-secondary);
-}
-
-.ura-git-tl-ref-more {
-  color: var(--ura-fg-muted);
-}
-
-.ura-git-tl-node[data-tl-kind="branch"] .ura-git-tl-ref {
-  border-color: color-mix(in srgb, var(--ura-accent-solid) 40%, transparent);
-  color: var(--ura-accent-fg);
-}
-
 .ura-git-tl-more {
   align-self: flex-start;
   padding: 2px 0;
@@ -6731,6 +6540,13 @@ aside[data-dragging] * {
 .ura-git-tl-more:focus-visible {
   outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
   outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* The git card's graph sits flat inside the Project card: no card chrome of its own. */
+.ura-git-timeline > .ura-cg-card[data-variant="inline"] {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
 }
 
 /* Warm Usagi CommitGraph Primitive */
@@ -15430,7 +15246,7 @@ span.ura-thinking-detail {
 
 .ura-sa-worker-shell {
   position: relative;
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--ura-bg-elevated);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   overflow: hidden;
@@ -15528,7 +15344,7 @@ span.ura-thinking-detail {
   height: 20px;
   padding: 0 7px;
   border-radius: var(--ura-radius-pill);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: var(--ura-label-weight);
   line-height: 1;
   white-space: nowrap;
@@ -15592,11 +15408,11 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   gap: var(--ura-space-2);
-  padding: 6px 8px;
-  border-radius: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
   background: var(--ura-bg-subtle);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
-  min-height: 34px;
+  height: 36px;
   transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
 }
 
@@ -15609,18 +15425,37 @@ span.ura-thinking-detail {
   border-color: color-mix(in srgb, var(--ura-safety-error-border) 48%, transparent);
 }
 
-.ura-sa-well-left {
+.ura-sa-well-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  overflow: hidden;
+}
+
+/* One line of the well; a new line reels in from below while the old one leaves upward. */
+.ura-sa-well-slot {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   gap: var(--ura-space-2);
   min-width: 0;
-  flex: 1;
+}
+
+.ura-sa-well-code {
+  font-size: 11px;
+  color: var(--ura-fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .ura-sa-tool-sq {
   width: 22px;
   height: 22px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--ura-bg-elevated);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-secondary);
@@ -15671,10 +15506,12 @@ span.ura-thinking-detail {
 .ura-sa-seg-hit {
   position: relative;
   flex: 1 1 0;
-  min-width: 12px;
+  min-width: 14px;
   height: 14px;
   display: flex;
   align-items: center;
+  flex-grow: var(--ura-sa-seg-weight, 1);
+  transition: flex-grow 380ms var(--ura-ease-expo-out);
 }
 
 .ura-sa-seg-hit > .ura-action-row {
@@ -15709,21 +15546,21 @@ span.ura-thinking-detail {
 .ura-sa-seg-track:has(.ura-sa-seg-hit[data-interactive="true"]:hover)
   .ura-sa-seg-hit:not(:hover)
   .ura-sa-seg-bar {
-  opacity: 0.42;
+  opacity: 0.45;
 }
 
 .ura-sa-seg-hit[data-state="completed"] .ura-sa-seg-bar {
-  background: color-mix(in srgb, var(--ura-fg-primary) 26%, transparent);
+  background: color-mix(in srgb, var(--ura-fg-primary) 25%, transparent);
 }
 
 .ura-sa-seg-hit[data-interactive="true"][data-state="completed"]:hover .ura-sa-seg-bar {
-  background: color-mix(in srgb, var(--ura-fg-primary) 54%, transparent);
+  background: color-mix(in srgb, var(--ura-fg-primary) 50%, transparent);
 }
 
 .ura-sa-seg-hit[data-state="completed"][data-finished="true"] .ura-sa-seg-bar {
   background: color-mix(
     in srgb,
-    var(--ura-status-success-border) 66%,
+    var(--ura-status-success-border) 62%,
     var(--ura-element-fill-hover)
   );
 }
@@ -15742,6 +15579,11 @@ span.ura-thinking-detail {
   inset: 0;
   border-radius: var(--ura-radius-pill);
   background: var(--ura-status-info-border);
+  transform-origin: left center;
+  transform: scaleX(var(--ura-sa-seg-ratio, 0));
+  transition:
+    transform 1s linear,
+    background-color 220ms var(--ura-ease-expo-out);
 }
 
 .ura-sa-seg-hit[data-state="needs_you"] .ura-sa-seg-fill {
@@ -15816,7 +15658,7 @@ span.ura-thinking-detail {
 .ura-sa-step-ic {
   width: 18px;
   height: 18px;
-  border-radius: 8px;
+  border-radius: 5px;
   background: var(--ura-bg-subtle);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-muted);
@@ -15886,6 +15728,27 @@ span.ura-thinking-detail {
   width: 100%;
 }
 
+/* Key hint inside the Decline / Allow buttons (Esc, Return). */
+.ura-sa-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: var(--ura-font-code);
+  font-size: 10px;
+  font-weight: var(--ura-label-weight);
+  line-height: 1;
+  background: color-mix(in srgb, var(--ura-fg-primary) 8%, transparent);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-gate-split > :last-child .ura-sa-kbd {
+  background: rgb(25 20 8 / 16%);
+  color: inherit;
+}
+
 /* Compact collapsed worker tile (<=4 chip slots + right-aligned +N pill) */
 .ura-sa-compact-body {
   display: flex;
@@ -15916,7 +15779,7 @@ span.ura-thinking-detail {
 .ura-sa-compact-vendor {
   width: 22px;
   height: 22px;
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--ura-bg-subtle);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-secondary);
@@ -15956,7 +15819,7 @@ span.ura-thinking-detail {
 .ura-sa-mini-chip-inner {
   width: 19px;
   height: 19px;
-  border-radius: var(--ura-radius-pill);
+  border-radius: 5px;
   border: var(--ura-hairline) solid transparent;
   background: var(--ura-bg-subtle);
   color: var(--ura-fg-muted);
