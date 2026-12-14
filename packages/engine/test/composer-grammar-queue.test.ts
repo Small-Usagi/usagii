@@ -761,3 +761,130 @@ describe('review regressions (PR 9, round 3)', () => {
     }
   });
 });
+
+describe('slash command discovery limits', () => {
+  test('loads namespaced workflows and skips oversized files and invalid names', () => {
+    const root = mkdtempSync(join(tmpdir(), 'usagii-command-limits-'));
+    try {
+      const workflows = join(root, '.usagii', 'workflows', 'review', 'frontend');
+      mkdirSync(workflows, { recursive: true });
+      // Two UTF-8 bytes per é: these files land exactly at and just over the byte cap.
+      const template = 'é'.repeat(16);
+      writeFileSync(join(workflows, 'check.md'), template);
+      writeFileSync(join(workflows, 'oversized.md'), `${template}x`);
+      writeFileSync(join(workflows, 'invalid name.md'), 'Review it');
+      writeFileSync(join(workflows, 'notes.txt'), 'not a command');
+
+      expect(
+        loadSlashCommands({ worktreeRoot: root, userHomeDir: root, maxFileBytes: 32 }),
+      ).toEqual([{ name: 'review-frontend:check', source: 'workflow', template }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('CRLF frontmatter preserves valid inline arguments in declaration order', () => {
+    const raw = [
+      '---',
+      'args: ["file", "focus", "not valid"]',
+      'description: "Review: selected file"',
+      '  - ignored',
+      '---',
+      'Review $file for $focus',
+    ].join('\r\n');
+
+    expect(parseCommandFrontmatter(raw)).toEqual({
+      description: 'Review: selected file',
+      arguments: [{ name: 'file' }, { name: 'focus' }],
+      body: 'Review $file for $focus',
+    });
+  });
+});
+
+describe('turn queue event snapshots', () => {
+  test('the combined steer and queue limit rejects only the full thread without emitting an update', () => {
+    const events: AgentEvent[] = [];
+    const controller = new TurnQueueController({
+      isTurnActive: () => true,
+      now: () => 1,
+      emit: (event) => events.push(event),
+    });
+    for (let i = 0; i < 32; i++) {
+      expect(
+        controller.enqueue({
+          id: `item-${i}`,
+          threadId: 'full',
+          prompt: `follow-up ${i}`,
+          mode: i % 2 === 0 ? 'steer' : 'queue',
+        }).accepted,
+      ).toBe(true);
+    }
+    expect(controller.items('full')).toHaveLength(32);
+    expect(
+      controller.enqueue({ id: 'overflow', threadId: 'full', prompt: 'extra', mode: 'steer' })
+        .accepted,
+    ).toBe(false);
+    expect(events).toHaveLength(32);
+    expect(agentEventSchema.parse(events.at(-1))).toMatchObject({
+      kind: 'turn_queued_updated',
+      reason: 'enqueued',
+      threadId: 'full',
+      items: controller.items('full'),
+    });
+
+    expect(
+      controller.enqueue({ id: 'other', threadId: 'other', prompt: 'extra', mode: 'steer' })
+        .accepted,
+    ).toBe(true);
+    controller.onTurnSettled('full', { stopped: true });
+    expect(controller.items('full')).toEqual([]);
+    expect(controller.items('other').map((item) => item.id)).toEqual(['other']);
+  });
+
+  test('queue snapshots expose the submitted prompt while the adapter receives the expanded steer', () => {
+    const events: AgentEvent[] = [];
+    const controller = new TurnQueueController({
+      isTurnActive: () => true,
+      now: () => 1,
+      emit: (event) => events.push(event),
+    });
+    controller.enqueue({
+      id: 's1',
+      threadId: 'thread',
+      prompt: 'Review it\n\nInternal hook context',
+      mode: 'steer',
+      metadata: { payload: { prompt: 'Review it' } },
+    });
+
+    expect(events[0]).toEqual({
+      v: 1,
+      kind: 'turn_queued_updated',
+      threadId: 'thread',
+      reason: 'enqueued',
+      items: [
+        {
+          id: 's1',
+          threadId: 'thread',
+          prompt: 'Review it',
+          mode: 'steer',
+          status: 'steer_queued',
+          createdAt: 1,
+        },
+      ],
+    });
+    expect(controller.atToolBoundary('thread', { turnId: 'turn' })).toContain(
+      'Review it\n\nInternal hook context',
+    );
+    expect(events.slice(1)).toEqual([
+      { v: 1, kind: 'turn_steered', threadId: 'thread', turnId: 'turn', itemIds: ['s1'] },
+      {
+        v: 1,
+        kind: 'turn_queued_updated',
+        threadId: 'thread',
+        turnId: 'turn',
+        reason: 'steered',
+        items: [],
+      },
+    ]);
+  });
+});
