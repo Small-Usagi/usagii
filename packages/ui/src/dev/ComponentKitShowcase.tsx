@@ -23,6 +23,7 @@ import { explorerDocs } from './kit/docs/explorer';
 import { formDocs } from './kit/docs/forms';
 import { foundationDocs } from './kit/docs/foundations';
 import { genuiDocs } from './kit/docs/genui';
+import { inspectorDocs } from './kit/docs/inspector';
 import { layoutDocs } from './kit/docs/layout';
 import { motionAndBlockDocs } from './kit/docs/motionAndBlocks';
 import { overlayDocs } from './kit/docs/overlays';
@@ -37,6 +38,7 @@ const ALL_DOCS: readonly ComponentDocEntry[] = [
   ...foundationDocs,
   ...layoutDocs,
   ...explorerDocs,
+  ...inspectorDocs,
   ...buttonDocs,
   ...formDocs,
   ...overlayDocs,

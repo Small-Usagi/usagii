@@ -1,0 +1,614 @@
+import type { JSX } from '@solidjs/web';
+import type {
+  GitCommitEntry,
+  GitDiffFile,
+  ProjectRecord,
+  SubagentProfile,
+  SubagentRunState,
+} from '@usagii/shared';
+import { createSignal } from 'solid-js';
+import { InspectorContent } from '../../../features/inspector/InspectorContent';
+import { ProjectDetailsCard } from '../../../features/inspector/ProjectDetailsCard';
+import { SubagentsListCard } from '../../../features/inspector/SubagentsListCard';
+import { createChatSession } from '../../../lib/chat-session';
+import type { ComposerStoragePort } from '../../../lib/composer-preferences';
+import { createEngineIpc } from '../../../lib/engine-ipc';
+import { createSyncedSignal } from '../../../lib/sync-signal';
+import type { WorkspaceSession } from '../../../lib/workspace-session';
+import { SegmentedControl, toast } from '../../../primitives';
+import type { ComponentDocEntry } from '../types';
+
+/** A chat session with no engine, so the cards read an idle thread with no pending approvals. */
+function kitChatSession() {
+  let saved: string | null = null;
+  const composerStorage: ComposerStoragePort = {
+    load: () => saved,
+    save: (preferences) => {
+      saved = JSON.stringify(preferences);
+    },
+  };
+  return createChatSession(
+    createEngineIpc(async () => {
+      throw new Error('The component kit has no engine.');
+    }),
+    { composerStorage },
+  );
+}
+
+const KIT_ROOT = 'C:/Users/you/projects/usagii';
+const KIT_WORKTREE = 'C:/Users/you/projects/usagii-wt/composer-redesign';
+
+const KIT_PROJECT: ProjectRecord = {
+  projectId: 'kit-usagii',
+  name: 'usagii',
+  rootPath: KIT_ROOT,
+  envKind: 'windows',
+  distro: null,
+  defaultBranch: 'dev',
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+const hunk = (
+  hunkId: string,
+  start: number,
+  lines: readonly { kind: 'context' | 'add' | 'del'; text: string }[],
+): GitDiffFile['hunks'][number] => {
+  let oldLine = start;
+  let newLine = start;
+  const numbered = lines.map((line) => {
+    const row = {
+      kind: line.kind,
+      oldLine: line.kind === 'add' ? null : oldLine,
+      newLine: line.kind === 'del' ? null : newLine,
+      text: line.text,
+    };
+    if (line.kind !== 'add') oldLine += 1;
+    if (line.kind !== 'del') newLine += 1;
+    return row;
+  });
+  const oldLines = lines.filter((line) => line.kind !== 'add').length;
+  const newLines = lines.filter((line) => line.kind !== 'del').length;
+  return {
+    hunkId,
+    header: `@@ -${start},${oldLines} +${start},${newLines} @@`,
+    oldStart: start,
+    oldLines,
+    newStart: start,
+    newLines,
+    patch: '',
+    lines: numbered,
+  } as GitDiffFile['hunks'][number];
+};
+
+/** The changed files, as the status list gives them: counts only, hunks load when a file opens. */
+const KIT_DIFF_FILES: readonly GitDiffFile[] = [
+  {
+    oldPath: 'packages/ui/src/components/chat/Composer.tsx',
+    newPath: 'packages/ui/src/components/chat/Composer.tsx',
+    status: 'modified',
+    isBinary: false,
+    addedCount: 3,
+    removedCount: 1,
+    hunks: [],
+  },
+  {
+    oldPath: 'packages/ui/src/components/chat/composer/ComposerPlanDock.tsx',
+    newPath: 'packages/ui/src/components/chat/composer/ComposerPlanDock.tsx',
+    status: 'added',
+    isBinary: false,
+    addedCount: 2,
+    removedCount: 0,
+    hunks: [],
+  },
+];
+
+/** What loadFileDiff returns for each file above. */
+const KIT_DIFF_DETAILS: Readonly<Record<string, GitDiffFile>> = {
+  'packages/ui/src/components/chat/Composer.tsx': {
+    ...(KIT_DIFF_FILES[0] as GitDiffFile),
+    hunks: [
+      hunk('kit-h1', 42, [
+        { kind: 'context', text: '  return (' },
+        { kind: 'del', text: '    <div class="ura-composer">' },
+        { kind: 'add', text: '    <div class="ura-composer" data-plan={hasPlan()}>' },
+        { kind: 'add', text: '      <ComposerPlanDock entries={planEntries()} />' },
+        { kind: 'add', text: '      <ComposerInlineEditor draft={draft()} />' },
+      ]),
+    ],
+  },
+  'packages/ui/src/components/chat/composer/ComposerPlanDock.tsx': {
+    ...(KIT_DIFF_FILES[1] as GitDiffFile),
+    hunks: [
+      hunk('kit-h2', 1, [
+        { kind: 'add', text: "import type { JSX } from '@solidjs/web';" },
+        {
+          kind: 'add',
+          text: 'export function ComposerPlanDock(props: PlanDockProps): JSX.Element {',
+        },
+      ]),
+    ],
+  },
+};
+
+const minutesAgo = (minutes: number): string =>
+  new Date(Date.now() - minutes * 60_000).toISOString();
+
+const KIT_COMMITS_DEV: readonly GitCommitEntry[] = [
+  {
+    oid: 'a1c4e9f0000000000000000000000000000000d1',
+    shortOid: 'a1c4e9f',
+    author: 'you',
+    dateIso: minutesAgo(25),
+    subject: 'Merge pull request #80 from feat/sessions-docs-wiring',
+    parents: [
+      'b2d5f0a0000000000000000000000000000000d2',
+      'c3e6a1b0000000000000000000000000000000f1',
+    ],
+    refs: ['dev', 'origin/dev'],
+  },
+  {
+    oid: 'c3e6a1b0000000000000000000000000000000f1',
+    shortOid: 'c3e6a1b',
+    author: 'you',
+    dateIso: minutesAgo(40),
+    subject: 'feat(ui): attachments inline in the composer',
+    parents: ['b2d5f0a0000000000000000000000000000000d2'],
+  },
+  {
+    oid: 'b2d5f0a0000000000000000000000000000000d2',
+    shortOid: 'b2d5f0a',
+    author: 'you',
+    dateIso: minutesAgo(180),
+    subject: 'Merge pull request #79 from fix/menu-keyboard',
+    parents: ['d4f7b2c0000000000000000000000000000000d3'],
+  },
+  {
+    oid: 'd4f7b2c0000000000000000000000000000000d3',
+    shortOid: 'd4f7b2c',
+    author: 'you',
+    dateIso: minutesAgo(600),
+    subject: 'chore: bump version to 0.1.0',
+    parents: [],
+  },
+];
+
+const KIT_COMMITS_FEATURE: readonly GitCommitEntry[] = [
+  {
+    oid: 'e5a8c3d0000000000000000000000000000000e1',
+    shortOid: 'e5a8c3d',
+    author: 'you',
+    dateIso: minutesAgo(8),
+    subject: 'feat(ui): plan dock above the composer',
+    parents: ['f6b9d4e0000000000000000000000000000000e2'],
+    refs: ['HEAD', 'feat/composer-redesign'],
+  },
+  {
+    oid: 'f6b9d4e0000000000000000000000000000000e2',
+    shortOid: 'f6b9d4e',
+    author: 'you',
+    dateIso: minutesAgo(15),
+    subject: 'feat(ui): model picker grouped by harness',
+    parents: [KIT_COMMITS_DEV[0]?.oid ?? ''],
+  },
+  ...KIT_COMMITS_DEV,
+];
+
+type KitGitState = 'feature' | 'clean';
+
+/**
+ * Only the parts of a workspace session the Inspector reads. The branch picker switches between the
+ * main checkout on dev and a worktree on a feature branch; opening a file fills in its hunks.
+ */
+function createKitInspectorWorkspace(state: () => KitGitState): WorkspaceSession {
+  const [details, setDetails] = createSyncedSignal<Readonly<Record<string, GitDiffFile>>>({});
+  const onFeature = () => state() === 'feature';
+  const session = {
+    activeProjectId: () => KIT_PROJECT.projectId,
+    projects: () => [KIT_PROJECT],
+    activeWorktreePath: () => (onFeature() ? KIT_WORKTREE : KIT_ROOT),
+    gitStatus: () => ({
+      repoPath: onFeature() ? KIT_WORKTREE : KIT_ROOT,
+      envKind: 'windows' as const,
+      branch: onFeature() ? 'feat/composer-redesign' : 'dev',
+      headOid: onFeature() ? KIT_COMMITS_FEATURE[0]?.oid : KIT_COMMITS_DEV[0]?.oid,
+      indexVersion: '0'.repeat(64),
+      entries: [],
+      worktrees: [
+        { path: KIT_ROOT, branch: 'dev', headOid: KIT_COMMITS_DEV[0]?.oid ?? '', isMain: true },
+        {
+          path: KIT_WORKTREE,
+          branch: 'feat/composer-redesign',
+          headOid: KIT_COMMITS_FEATURE[0]?.oid ?? '',
+          isMain: false,
+        },
+      ],
+    }),
+    diffFiles: () => (onFeature() ? KIT_DIFF_FILES : []),
+    diffFileDetails: details,
+    commits: () => (onFeature() ? KIT_COMMITS_FEATURE : KIT_COMMITS_DEV),
+    loadLog: async () => {},
+    loadFileDiff: async (filePath: string) => {
+      const file = KIT_DIFF_DETAILS[filePath] ?? null;
+      if (file) setDetails((prev) => ({ ...prev, [filePath]: file }));
+      return file;
+    },
+    applyHunk: async (mode: string) => {
+      toast.info(`${mode.replace('_', ' ')} clicked`);
+    },
+    selectWorktree: async (path: string) => {
+      toast.info(`Switched to ${path === KIT_ROOT ? 'dev' : 'feat/composer-redesign'}`);
+    },
+  };
+  return session as unknown as WorkspaceSession;
+}
+
+const KIT_PROFILES: readonly SubagentProfile[] = [
+  {
+    id: 'explore',
+    name: 'Explore',
+    role: 'Read-only codebase exploration',
+    roleKind: 'explore',
+    modelTier: 'lightweight',
+    harnessId: 'gemini-cli',
+    providerId: 'google',
+    modelId: 'google/gemini-2.5-flash',
+    reasoningEffort: 'low',
+    workspaceMode: 'read_only',
+    toolPolicies: { read_file: 'allow', grep_search: 'allow' },
+    maxTurns: 8,
+  },
+  {
+    id: 'review',
+    name: 'Review',
+    role: 'Reviews a diff for bugs',
+    roleKind: 'review',
+    modelTier: 'standard',
+    harnessId: 'claude-code',
+    providerId: 'anthropic',
+    modelId: 'anthropic/claude-sonnet',
+    reasoningEffort: 'medium',
+    workspaceMode: 'read_only',
+    toolPolicies: { read_file: 'allow' },
+    maxTurns: 12,
+  },
+] as unknown as readonly SubagentProfile[];
+
+type KitSubagentState = 'busy' | 'done' | 'none';
+
+function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
+  if (state === 'none') return [];
+  const startedAt = Date.now() - 40_000;
+  const busy = state === 'busy';
+  return [
+    {
+      runId: 'run-kit-inspector-1',
+      profileId: 'explore',
+      profileName: 'Explore',
+      roleKind: 'explore',
+      executionMode: 'in_process',
+      status: busy ? 'running' : 'completed',
+      currentStep: busy ? 2 : 3,
+      totalSteps: 3,
+      startedAt,
+      finishedAt: busy ? undefined : startedAt + 22_000,
+      returnEnvelope: busy ? undefined : 'Found the plan entries in chat-session.ts.',
+      steps: [
+        {
+          index: 1,
+          label: 'Scan the composer files',
+          status: 'completed',
+          summary: 'Found 6 files',
+        },
+        { index: 2, label: 'Read the plan state', status: busy ? 'running' : 'completed' },
+        { index: 3, label: 'Return the call map', status: busy ? 'pending' : 'completed' },
+      ],
+    },
+    {
+      runId: 'run-kit-inspector-2',
+      profileId: 'review',
+      profileName: 'Review',
+      roleKind: 'review',
+      executionMode: 'in_process',
+      status: 'completed',
+      currentStep: 2,
+      totalSteps: 2,
+      startedAt: startedAt - 120_000,
+      finishedAt: startedAt - 90_000,
+      returnEnvelope: 'No blocking issues in the diff.',
+      steps: [
+        { index: 1, label: 'Read the diff', status: 'completed' },
+        { index: 2, label: 'Report findings', status: 'completed' },
+      ],
+    },
+  ] as unknown as readonly SubagentRunState[];
+}
+
+const subagentCallbacks = {
+  onOpenSubagentSideChat: (runId: string) => toast.info(`Opened ${runId} in the side chat`),
+  onAbortSubagent: () => toast.warning('Stop clicked'),
+  onRetrySubagent: () => toast.info('Retry clicked'),
+};
+
+const gitControl = (
+  value: () => KitGitState,
+  onChange: (next: KitGitState) => void,
+): JSX.Element => (
+  <SegmentedControl
+    ariaLabel="Git state"
+    compact
+    value={value()}
+    onChange={onChange}
+    options={[
+      { value: 'feature', label: 'Feature branch, 2 files changed' },
+      { value: 'clean', label: 'On dev, clean' },
+    ]}
+  />
+);
+
+const subagentControl = (
+  value: () => KitSubagentState,
+  onChange: (next: KitSubagentState) => void,
+): JSX.Element => (
+  <SegmentedControl
+    ariaLabel="Subagents"
+    compact
+    value={value()}
+    onChange={onChange}
+    options={[
+      { value: 'busy', label: 'One running' },
+      { value: 'done', label: 'All finished' },
+      { value: 'none', label: 'None yet' },
+    ]}
+  />
+);
+
+export const inspectorDocs: readonly ComponentDocEntry[] = [
+  {
+    id: 'inspector-content',
+    name: 'InspectorContent',
+    section: 'layout',
+    status: 'canonical',
+    summary:
+      'The side box on the right of a chat: the Project card (branch, checks, changes and recent commits) above the Subagents card. The docked column and the titlebar popover both render it.',
+    guidelines: {
+      doUse: [
+        'Render it in the Inspector column or its titlebar popover, at the Inspector width.',
+        'Pass the workspace session of the active project, so the Project card shows its branch and changes.',
+        'Pass subagentRuns and subagentProfiles from the chat session, so each run gets its own card.',
+      ],
+      avoid: [
+        'Adding a third card here for a one-off view; a plan or checklist belongs in the composer plan dock.',
+        'Wrapping it in another card or border; each card already draws its own.',
+        'Rendering it without a workspace session in the app; the Project card then shows no branch.',
+      ],
+    },
+    importStatement: "import { InspectorContent } from '@/features/inspector/InspectorContent';",
+    sourcePath: 'packages/ui/src/features/inspector/InspectorContent.tsx',
+    keywords: ['inspector', 'side box', 'side panel', 'right panel', 'git', 'subagents', 'context'],
+    props: [
+      {
+        name: 'session',
+        type: 'ChatSession',
+        description: 'The chat session: active thread and pending approvals.',
+      },
+      {
+        name: 'workspaceSession',
+        type: 'WorkspaceSession',
+        description: 'The active project: branch, worktrees, changed files and commits.',
+      },
+      {
+        name: 'onOpenGit',
+        type: '() => void',
+        description: 'Opens the Git pane, from Commit & push.',
+      },
+      { name: 'onOpenHistory', type: '() => void', description: 'Opens the full commit history.' },
+      {
+        name: 'subagentRuns',
+        type: 'readonly SubagentRunState[]',
+        description: 'The thread’s subagent runs, one card each.',
+      },
+      {
+        name: 'subagentProfiles',
+        type: 'readonly SubagentProfile[]',
+        description: 'Profiles, for each run’s role icon and model.',
+      },
+      {
+        name: 'activeSubagentSideChatId',
+        type: 'string | null',
+        description: 'The run open in the side chat, which its card marks.',
+      },
+      {
+        name: 'onOpenSubagentSideChat',
+        type: '(runId: string) => void',
+        description: 'Opens a run in the side chat.',
+      },
+      {
+        name: 'onAbortSubagent',
+        type: '(run: SubagentRunState) => void',
+        description: 'Stops a running run.',
+      },
+      {
+        name: 'onRetrySubagent',
+        type: '(run: SubagentRunState) => void',
+        description: 'Retries a failed run.',
+      },
+    ],
+    playground: () => {
+      const [git, setGit] = createSignal<KitGitState>('feature');
+      const [agents, setAgents] = createSignal<KitSubagentState>('busy');
+      const session = kitChatSession();
+      const workspace = createKitInspectorWorkspace(git);
+      return (
+        <div class="flex flex-col gap-3">
+          <div class="w-inspector">
+            <InspectorContent
+              session={session}
+              workspaceSession={workspace}
+              onOpenGit={() => toast.info('Commit & push clicked')}
+              onOpenHistory={() => toast.info('History clicked')}
+              subagentRuns={kitRuns(agents())}
+              subagentProfiles={KIT_PROFILES}
+              {...subagentCallbacks}
+            />
+          </div>
+          {gitControl(git, setGit)}
+          {subagentControl(agents, setAgents)}
+        </div>
+      );
+    },
+  },
+  {
+    id: 'project-details-card',
+    name: 'ProjectDetailsCard',
+    section: 'layout',
+    status: 'canonical',
+    summary:
+      'The Project card at the top of the side box: project name, Commit & push, a branch picker over the worktrees, checks, the changed files with their hunks, and a small commit graph.',
+    guidelines: {
+      doUse: [
+        'Use it as the first card of the side box, through InspectorContent.',
+        'Let the branch picker switch worktrees; a worktree shows its branch beside the project name.',
+        'Keep the commit graph to the latest few commits; the full list belongs in the history view.',
+      ],
+      avoid: [
+        'Showing it with no active project; it falls back to a plain Project heading and no branch.',
+        'Loading every file’s hunks up front; a file loads its hunks when it is opened.',
+        'Placing it outside the side box, where its fixed width and card style don’t fit.',
+      ],
+    },
+    importStatement:
+      "import { ProjectDetailsCard } from '@/features/inspector/ProjectDetailsCard';",
+    sourcePath: 'packages/ui/src/features/inspector/ProjectDetailsCard.tsx',
+    keywords: [
+      'project',
+      'git',
+      'branch',
+      'worktree',
+      'changes',
+      'diff',
+      'commit graph',
+      'inspector',
+    ],
+    props: [
+      {
+        name: 'session',
+        type: 'ChatSession',
+        description: 'Used for the active thread and to quote a hunk into the draft.',
+      },
+      {
+        name: 'workspaceSession',
+        type: 'WorkspaceSession',
+        description: 'Branch, worktrees, changed files, hunks and commits of the active project.',
+      },
+      { name: 'onOpenGit', type: '() => void', description: 'Called by Commit & push.' },
+      { name: 'onOpenHistory', type: '() => void', description: 'Opens the full commit history.' },
+    ],
+    playground: () => {
+      const [git, setGit] = createSignal<KitGitState>('feature');
+      const session = kitChatSession();
+      const workspace = createKitInspectorWorkspace(git);
+      return (
+        <div class="flex flex-col gap-3">
+          <div class="ura-ctx-cards w-inspector">
+            <ProjectDetailsCard
+              session={session}
+              workspaceSession={workspace}
+              onOpenGit={() => toast.info('Commit & push clicked')}
+              onOpenHistory={() => toast.info('History clicked')}
+            />
+          </div>
+          {gitControl(git, setGit)}
+        </div>
+      );
+    },
+  },
+  {
+    id: 'subagents-list-card',
+    name: 'SubagentsListCard',
+    section: 'layout',
+    status: 'canonical',
+    summary:
+      'The Subagents card in the side box: a collapsible list with one SubagentInspectorCard per run, and a count of how many are still running in its header.',
+    guidelines: {
+      doUse: [
+        'Use it as the second card of the side box, through InspectorContent.',
+        'Pass runs and profiles together, so each card shows its role and model.',
+        'Let it stay collapsed and idle when the thread has no subagents.',
+      ],
+      avoid: [
+        'Filtering out finished runs; the list keeps them so their results stay one click away.',
+        'Passing parallel-run candidates as subagentRuns; they go in subagents, as plain rows.',
+        'Adding run controls outside the run cards; stop and retry live on each card.',
+      ],
+    },
+    importStatement: "import { SubagentsListCard } from '@/features/inspector/SubagentsListCard';",
+    sourcePath: 'packages/ui/src/features/inspector/SubagentsListCard.tsx',
+    keywords: ['subagents', 'agents', 'runs', 'inspector', 'side box'],
+    props: [
+      {
+        name: 'session',
+        type: 'ChatSession',
+        description: 'Used to match and answer a run’s pending approval.',
+      },
+      {
+        name: 'subagentRuns',
+        type: 'readonly SubagentRunState[]',
+        description: 'The runs to list, one card each.',
+      },
+      {
+        name: 'subagentProfiles',
+        type: 'readonly SubagentProfile[]',
+        description: 'Profiles, for each run’s role icon and model.',
+      },
+      {
+        name: 'subagents',
+        type: 'readonly InspectorSubagentItem[]',
+        description:
+          'Parallel-run candidates, shown as plain rows under the runs with a Focus button.',
+      },
+      {
+        name: 'onFocusSubagent',
+        type: '(id: string) => void',
+        description: 'Focus button on a parallel-run candidate row.',
+      },
+      {
+        name: 'activeSubagentSideChatId',
+        type: 'string | null',
+        description: 'The run open in the side chat, which its card marks.',
+      },
+      {
+        name: 'onOpenSubagentSideChat',
+        type: '(runId: string) => void',
+        description: 'Opens a run in the side chat.',
+      },
+      {
+        name: 'onAbortSubagent',
+        type: '(run: SubagentRunState) => void',
+        description: 'Stops a running run.',
+      },
+      {
+        name: 'onRetrySubagent',
+        type: '(run: SubagentRunState) => void',
+        description: 'Retries a failed run.',
+      },
+    ],
+    playground: () => {
+      const [agents, setAgents] = createSignal<KitSubagentState>('busy');
+      const session = kitChatSession();
+      return (
+        <div class="flex flex-col gap-3">
+          <div class="ura-ctx-cards w-inspector">
+            <SubagentsListCard
+              session={session}
+              subagentRuns={kitRuns(agents())}
+              subagentProfiles={KIT_PROFILES}
+              {...subagentCallbacks}
+            />
+          </div>
+          {subagentControl(agents, setAgents)}
+        </div>
+      );
+    },
+  },
+];
