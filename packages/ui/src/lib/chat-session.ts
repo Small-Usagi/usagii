@@ -977,6 +977,13 @@ export function createChatSession(
   const [liveGenUiByTurn, setLiveGenUiByTurn] = createSyncedSignal<
     Readonly<Record<string, readonly GenUiBlockState[]>>
   >({});
+  // Local `/state` ops sent for a thread that was not open and had no live block to patch (a saver
+  // flushed on unmount after a switch). Applied to the live block when that thread is next hydrated,
+  // so a return that loads history before the save lands still shows the edit.
+  const deferredLiveOps = new Map<
+    string,
+    { readonly turnId: string; readonly blockId: string; readonly ops: readonly JsonPatchOp[] }[]
+  >();
   const [queuedByThread, setQueuedByThread] = createSyncedSignal<
     Readonly<Record<string, readonly QueuedFollowUpItem[]>>
   >({});
@@ -1324,6 +1331,15 @@ export function createChatSession(
     setChecklistItems(checklist);
     setChecklistStale(false);
     setPendingApprovals(approvals);
+    const deferred = deferredLiveOps.get(threadId);
+    if (deferred) {
+      deferredLiveOps.delete(threadId);
+      for (const entry of deferred) {
+        updateLiveGenUiBlock(entry.turnId, entry.blockId, (existing) =>
+          applyLocalPatchesToBlock(existing, entry.ops),
+        );
+      }
+    }
     for (const turn of turns) {
       if (turn.status === 'open') {
         const currentLive = streamingTextByTurn()[turn.turnId] ?? turn.assistantText;
@@ -2469,6 +2485,7 @@ export function createChatSession(
   // edit of the same path has been accepted.
   const localOpSeq = new Map<string, number>();
   let localOpCounter = 0;
+  const retryingLocal = new Set<string>();
 
   const reserveLocalOps = (key: string, ops: readonly JsonPatchOp[]): Map<JsonPatchOp, number> => {
     const reserved = new Map<JsonPatchOp, number>();
@@ -2531,7 +2548,16 @@ export function createChatSession(
       } catch {
         saved = false;
       }
-      if (saved) continue;
+      if (saved) {
+        // A saved retry clears its failed op, unless a later edit has already replaced it there.
+        const failed = failedLocalOps.get(key);
+        if (failed && batch.some((op) => failed.get(op.path) === op)) {
+          for (const op of batch) if (failed.get(op.path) === op) failed.delete(op.path);
+          if (failed.size === 0) failedLocalOps.delete(key);
+          bumpFailedLocal();
+        }
+        continue;
+      }
       allSaved = false;
       const stillCurrent = batch.filter((op) => isCurrentLocalOp(key, op, reserved.get(op)));
       if (stillCurrent.length === 0) continue;
@@ -2570,19 +2596,28 @@ export function createChatSession(
       );
     } else {
       // The block's thread is no longer open (a saver flushed on unmount after a switch). Its
-      // cached live block would win over the hydrated state on return, so patch that entry too.
-      setLiveGenUiByTurn((prev) => {
-        const list = prev[input.turnId];
-        const idx =
-          list?.findIndex((b) => b.blockId === input.blockId && b.threadId === threadId) ?? -1;
-        if (!list || idx < 0) return prev;
-        return {
-          ...prev,
-          [input.turnId]: list.map((b, i) =>
-            i === idx ? applyLocalPatchesToBlock(b, safePatches) : b,
-          ),
-        };
-      });
+      // cached live block would win over the hydrated state on return, so patch that entry too;
+      // with no entry, keep the ops for that thread's next hydration.
+      const list = liveGenUiByTurn()[input.turnId];
+      const idx =
+        list?.findIndex((b) => b.blockId === input.blockId && b.threadId === threadId) ?? -1;
+      if (!list || idx < 0) {
+        const pending = deferredLiveOps.get(threadId) ?? [];
+        pending.push({ turnId: input.turnId, blockId: input.blockId, ops: safePatches });
+        deferredLiveOps.set(threadId, pending);
+      } else {
+        setLiveGenUiByTurn((prev) => {
+          const current = prev[input.turnId] ?? list;
+          return {
+            ...prev,
+            [input.turnId]: current.map((b) =>
+              b.blockId === input.blockId && b.threadId === threadId
+                ? applyLocalPatchesToBlock(b, safePatches)
+                : b,
+            ),
+          };
+        });
+      }
     }
     if (!threadId || !ipc.submitUiInteraction) return true;
     const key = localBlockKey(threadId, input.turnId, input.blockId);
@@ -2601,11 +2636,17 @@ export function createChatSession(
     const key = localBlockKey(threadId, input.turnId, input.blockId);
     const failed = failedLocalOps.get(key);
     if (!failed || failed.size === 0) return true;
-    failedLocalOps.delete(key);
-    bumpFailedLocal();
-    const ops = [...failed.values()].sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
-    const reserved = reserveLocalOps(key, ops);
-    return sendLocalOps(threadId, input.turnId, input.blockId, ops, reserved);
+    // The failed ops stay (and so does the warning) until each one saves; a second Retry while
+    // this one is in flight does nothing.
+    if (retryingLocal.has(key)) return false;
+    retryingLocal.add(key);
+    try {
+      const ops = [...failed.values()].sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
+      const reserved = reserveLocalOps(key, ops);
+      return await sendLocalOps(threadId, input.turnId, input.blockId, ops, reserved);
+    } finally {
+      retryingLocal.delete(key);
+    }
   };
 
   const unsubscribeGenUi = ipc.subscribeGenUi?.((payload, frameId) => {

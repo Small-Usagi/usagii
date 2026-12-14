@@ -228,6 +228,103 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
+  test('Retry keeps the warning until the resend saves, and a second Retry meanwhile sends nothing', async () => {
+    let fail = true;
+    const held = Promise.withResolvers<boolean>();
+    const { session, submits, block } = await sessionWithBlock(() => (fail ? false : held.promise));
+    try {
+      const patch = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+      await session.dispatchUiLocalPatch?.({ ...patch, patches: [op('note', 'x')] });
+      expect(block()?.localSaveError).toBe(true);
+      fail = false;
+      const retry = session.retryUiLocalSave?.(patch);
+      // The resend is still in flight, so the field is still unsaved.
+      expect(block()?.localSaveError).toBe(true);
+      expect(await session.retryUiLocalSave?.(patch)).toBe(false);
+      expect(submits).toHaveLength(2);
+      held.resolve(true);
+      expect(await retry).toBe(true);
+      expect(block()?.localSaveError).toBeUndefined();
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a save sent after leaving a thread whose block is only in history shows on a quick return', async () => {
+    const row = (seq: number, kind: string, payload: unknown) => ({
+      seq: String(seq),
+      turnId: TURN,
+      kind,
+      presetId: 'builder' as const,
+      presetVersion: 1,
+      createdAt: seq,
+      payloadJson: JSON.stringify(payload),
+    });
+    const noop = createNoopChatIpc();
+    const held = Promise.withResolvers<boolean>();
+    const ipc: ChatSessionIpc = {
+      ...noop,
+      openThread: async (threadId, afterSeq, limit) =>
+        threadId !== THREAD_A
+          ? noop.openThread(threadId, afterSeq, limit)
+          : {
+              threadId,
+              title: 'A',
+              archived: false,
+              pinned: false,
+              rows: [
+                row(1, 'turn.started', { prompt: 'hi' }),
+                row(2, 'ui.spec_patch', {
+                  blockId: BLOCK,
+                  sourceTier: 'frontier-spec',
+                  patches: [
+                    { op: 'add', path: '/state/openuiSource', value: 'root = Text("hi")' },
+                    { op: 'add', path: '/state/openuiVars', value: { note: 'old' } },
+                  ],
+                  isComplete: true,
+                }),
+              ],
+              nextAfterSeq: null,
+            },
+      subscribeGenUi: () => () => undefined,
+      // The save has not landed in history when the user comes back.
+      submitUiInteraction: async (input) => {
+        await held.promise;
+        return {
+          threadId: input.threadId,
+          turnId: input.turnId,
+          blockId: input.blockId,
+          actionId: input.actionId,
+          status: 'ok',
+        };
+      },
+    };
+    const session = createChatSession(ipc, { pollIntervalMs: 10_000 });
+    const note = () =>
+      (
+        session.genUiBlocksForTurn?.(TURN).find((b) => b.blockId === BLOCK)?.state?.openuiVars as
+          | { note?: string }
+          | undefined
+      )?.note;
+    try {
+      await session.selectThread(THREAD_A);
+      expect(note()).toBe('old');
+      await session.selectThread(THREAD_B);
+      const pending = session.dispatchUiLocalPatch?.({
+        threadId: THREAD_A,
+        turnId: TURN,
+        blockId: BLOCK,
+        patches: [op('note', 'new')],
+      });
+      await session.selectThread(THREAD_A);
+      expect(note()).toBe('new');
+      held.resolve(true);
+      expect(await pending).toBe(true);
+    } finally {
+      session.dispose();
+    }
+  });
+
   test("saves go to the block's own thread after the user switches threads", async () => {
     const { session, submits } = await sessionWithBlock(() => true);
     try {
