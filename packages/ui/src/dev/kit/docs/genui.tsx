@@ -132,12 +132,50 @@ const CHART_DEMOS: readonly ChartDemo[] = [
   },
 ];
 
+const CHART_GUIDELINES: Record<string, NonNullable<ComponentDocEntry['guidelines']>> = {
+  bar: {
+    doUse: [
+      'Use bars to compare values across categories.',
+      'Keep to a few series and label the axis units.',
+    ],
+    avoid: [
+      'Using bars for a trend over time; use a line chart.',
+      'More than about ten categories.',
+    ],
+  },
+  line: {
+    doUse: [
+      'Use lines for a trend over ordered steps, such as days or builds.',
+      'Keep to a few series so the lines stay readable.',
+    ],
+    avoid: ['Using lines for unordered categories.', 'Plotting a single point.'],
+  },
+  donut: {
+    doUse: [
+      'Use a donut for the parts of one whole, with the total in the middle.',
+      'Keep to about six slices.',
+    ],
+    avoid: [
+      'Using it for values that do not add up to a whole.',
+      'Comparing two wholes with two donuts; use bars.',
+    ],
+  },
+  radar: {
+    doUse: [
+      'Use a radar to compare a few series across the same set of axes.',
+      'Keep every axis on the same scale.',
+    ],
+    avoid: ['Using it for one series; use bars.', 'More than about eight axes.'],
+  },
+};
+
 const chartDocs: readonly ComponentDocEntry[] = CHART_DEMOS.map((demo) => ({
   id: `genui-chart-${demo.kind}`,
   name: `GenUiChart · ${demo.label}`,
   section: 'genui',
   status: 'canonical',
   summary: `${demo.summary} Pure SVG with tokenized colors and hover tooltips.`,
+  guidelines: CHART_GUIDELINES[demo.kind],
   importStatement: "import { GenUiChart } from '../features/genui';",
   sourcePath: 'packages/ui/src/features/genui/GenUiChart.tsx',
   keywords: ['genui', 'chart', demo.kind, 'svg'],
@@ -238,6 +276,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Interactive single- or multi-choice prompt rendered inline by the agent (supersedes legacy InlineQuestionCard), with optional free-text custom answer and attachments.',
+    guidelines: {
+      doUse: [
+        'Use it when the agent needs one answer before it can go on.',
+        'Offer a custom answer when the options may not cover every case.',
+      ],
+      avoid: [
+        'More than about six options; split the question or use a paged prompt.',
+        'Asking several unrelated questions in one block; use GenUiPagedPrompt.',
+      ],
+    },
     importStatement: "import { GenUiChoice } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiChoice.tsx',
     keywords: ['genui', 'choice', 'question', 'prompt', 'radio', 'options'],
@@ -421,6 +469,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Multi-select question for picking several options at once: CheckboxRowList rows (title, description, trailing check) that fill amber when picked, a live selected count, and a count on the primary pill. Choice with multiple renders it.',
+    guidelines: {
+      doUse: [
+        'Use it when several options can apply, such as features to include.',
+        "Keep each option's description to one line.",
+      ],
+      avoid: [
+        'Using it when only one answer makes sense; use GenUiChoice.',
+        'Long option lists without grouping.',
+      ],
+    },
     importStatement: "import { GenUiMultiChoice } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiMultiChoice.tsx',
     keywords: ['genui', 'multi', 'multiple choice', 'multi-select', 'checkbox', 'question'],
@@ -500,6 +558,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Dynamic multi-field form block built only from Input, Textarea, Checkbox, SegmentedControl, RangeSlider, NumberStepper, DatePicker and ColorPicker. Legacy select and boolean fields render as a SegmentedControl and a Checkbox.',
+    guidelines: {
+      doUse: [
+        'Use it when the agent needs a few related values at once, such as a name and a date.',
+        'Give each field a clear label and a sensible default.',
+      ],
+      avoid: [
+        'Building long forms. Put choice, multi-choice and text questions on GenUiPagedPrompt pages; split dates, colours and numbers over several smaller GenUiForm blocks.',
+        'Asking for secrets in it; use GenUiSecretInput.',
+      ],
+    },
     importStatement: "import { GenUiForm } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiForm.tsx',
     keywords: ['genui', 'form', 'fields', 'input', 'date', 'color', 'stepper'],
@@ -578,6 +646,13 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Multi-step wizard prompt walking the user through sequential choice, multi-choice, and text questions inside one compact card. Multi-choice pages use the same CheckboxRowList rows as GenUiMultiChoice.',
+    guidelines: {
+      doUse: [
+        'Use it for a short sequence of questions that depend on each other.',
+        'Keep each page to one question.',
+      ],
+      avoid: ['Using it for a single question.', 'More than about five pages.'],
+    },
     importStatement: "import { GenUiPagedPrompt } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiPagedPrompt.tsx',
     keywords: ['genui', 'wizard', 'paged', 'steps', 'prompt'],
@@ -667,6 +742,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Masked ephemeral secret input block for API keys and tokens — never echoed back to the chat transcript.',
+    guidelines: {
+      doUse: [
+        'Use it for API keys and tokens the agent needs.',
+        'Say what the secret is for and where it is stored.',
+      ],
+      avoid: [
+        "Asking for passwords to other people's accounts.",
+        'Echoing the value back in chat or a later block.',
+      ],
+    },
     importStatement: "import { GenUiSecretInput } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiSecretInput.tsx',
     keywords: ['genui', 'secret', 'password', 'token', 'api key'],
@@ -778,6 +863,13 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary: 'Proportional horizontal metric bars with a value readout and semantic tone per row.',
+    guidelines: {
+      doUse: [
+        'Use it for a short list of figures with a share or level each.',
+        'Pick tones from the meaning of the figure.',
+      ],
+      avoid: ['Using it for trends over time; use a line chart.', 'Long lists; use a table.'],
+    },
     importStatement: "import { GenUiMetricBars } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiMetricBars.tsx',
     keywords: ['genui', 'metrics', 'bars', 'share', 'percent'],
@@ -806,6 +898,13 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary: 'KPI stat strip with directional delta indicators.',
+    guidelines: {
+      doUse: [
+        'Use it for three to five headline figures with their change.',
+        'Say what period the change covers.',
+      ],
+      avoid: ['Putting more than about five stats in a row.', 'Stats with no context or unit.'],
+    },
     importStatement: "import { GenUiStatRow } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiStatRow.tsx',
     keywords: ['genui', 'kpi', 'stats', 'delta'],
@@ -1014,6 +1113,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Mermaid flowchart, sequence or ER diagram rendered synchronously by Pele, with a Visual / Source switch and copyable source.',
+    guidelines: {
+      doUse: [
+        'Use it for flows, sequences and data models the agent explains.',
+        'Keep diagrams small enough to read without scrolling.',
+      ],
+      avoid: [
+        'Drawing layered systems with it; use GenUiArchitectureStack.',
+        'Very large graphs that will not fit the timeline.',
+      ],
+    },
     importStatement: "import { GenUiDiagram } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiDiagram.tsx',
     keywords: ['genui', 'diagram', 'mermaid', 'pele', 'flowchart', 'pipeline'],
@@ -1062,6 +1171,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Calm placeholder while a GenUI block streams its first complete element: title, tier badge and three soft pulsing lines.',
+    guidelines: {
+      doUse: [
+        'Let the host show it while a block streams its first complete element.',
+        'Keep it calm: one title, a badge and three lines.',
+      ],
+      avoid: [
+        'Showing it after the block has rendered.',
+        'Using it as a general loading state outside GenUI.',
+      ],
+    },
     importStatement: "import { GenUiSkeleton } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiSkeleton.tsx',
     keywords: ['genui', 'skeleton', 'loading', 'streaming', 'placeholder'],
@@ -1077,6 +1196,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'GenUI-only snapshot grid: summary chips above 2–3 column tiles with a tinted icon, title, subtitle and a bold metric.',
+    guidelines: {
+      doUse: [
+        'Use it for a snapshot of a few items, each with an icon and a bold figure.',
+        'Add summary chips above when there is an overall count.',
+      ],
+      avoid: [
+        'Using it for long lists; use a table.',
+        'Cards with no figure; use GenUiStatusCards.',
+      ],
+    },
     importStatement: "import { GenUiInfoCardGrid } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiInfoCardGrid.tsx',
     keywords: ['genui', 'info', 'cards', 'snapshot', 'kpi', 'chips'],
@@ -1139,6 +1268,13 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary: 'Status summary cards with semantic badges and bullet points.',
+    guidelines: {
+      doUse: [
+        'Use it to summarise the state of a few things, with a tone and two or three points each.',
+        'Match the badge tone to the state.',
+      ],
+      avoid: ['Long paragraphs in a card.', 'Using it for figures alone; use GenUiStatRow.'],
+    },
     importStatement: "import { GenUiStatusCards } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiStatusCards.tsx',
     keywords: ['genui', 'status', 'cards', 'summary'],
@@ -1177,6 +1313,13 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary: 'Structured key-value inspection card with inline badge markup.',
+    guidelines: {
+      doUse: [
+        'Use it for the details of one thing, such as a build or a request.',
+        'Put the most important keys first.',
+      ],
+      avoid: ['Using it for many items; use a table.', 'Values that are whole paragraphs.'],
+    },
     importStatement: "import { GenUiKeyValueCard } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiKeyValueCard.tsx',
     keywords: ['genui', 'keyvalue', 'card', 'inspect'],
@@ -1205,6 +1348,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary: 'Ordered vertical step timeline with a badge and tone per step.',
+    guidelines: {
+      doUse: [
+        'Use it for an ordered set of steps with their status.',
+        'Write each step as something to do.',
+      ],
+      avoid: [
+        'Using it for unordered lists.',
+        "Live plans of the current turn; the composer's plan dock shows those.",
+      ],
+    },
     importStatement: "import { GenUiSteps } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiSteps.tsx',
     keywords: ['genui', 'steps', 'timeline'],
@@ -1248,6 +1401,13 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary: 'Layered system architecture diagram of stacked horizontal bands.',
+    guidelines: {
+      doUse: [
+        'Use it for layered systems, top to bottom.',
+        'Name each layer and keep its items short.',
+      ],
+      avoid: ['Using it for flows; use GenUiDiagram.', 'More than about six layers.'],
+    },
     importStatement: "import { GenUiArchitectureStack } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiArchitectureStack.tsx',
     keywords: ['genui', 'architecture', 'layers', 'diagram'],
@@ -1294,6 +1454,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Code inside a GenUI layout: file path and language header, syntax colors, line numbers that can start mid-file, highlighted lines, a wrap toggle (on by default), Copy, and Quote.',
+    guidelines: {
+      doUse: [
+        'Use it for code inside a GenUI layout, with the file path and highlighted lines.',
+        'Start the line numbers where the snippet starts in the file.',
+      ],
+      avoid: [
+        'Using it for code in a plain reply; a markdown fence already renders as a code block.',
+        'Whole files; show the part that matters.',
+      ],
+    },
     importStatement: "import { GenUiCodeSnippet } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiCodeSnippet.tsx',
     keywords: ['genui', 'code', 'snippet', 'highlight', 'wrap'],
@@ -1347,6 +1517,13 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary: 'Stateful inline tabs that keep the active tab in the block state.',
+    guidelines: {
+      doUse: [
+        'Use tabs to put a few related views of the same subject in one block.',
+        'Keep tab labels to one or two words.',
+      ],
+      avoid: ['Hiding important content in a later tab.', 'Nesting tabs inside tabs.'],
+    },
     importStatement: "import { GenUiTabs } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiTabs.tsx',
     keywords: ['genui', 'tabs', 'panes'],
@@ -1379,6 +1556,16 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Visual media card supporting overlay, split, and compact layouts with sanitized image URLs, badges, chips, and actions.',
+    guidelines: {
+      doUse: [
+        'Use it for images and previews, picking overlay, split or compact by how much text goes with the image.',
+        'Give every image alt text.',
+      ],
+      avoid: [
+        'Using untrusted image URLs without the sanitizer.',
+        'Cards with no image; use a plain card.',
+      ],
+    },
     importStatement: "import { MediaCard } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/MediaCard.tsx',
     keywords: ['genui', 'media', 'card', 'image', 'overlay', 'split'],

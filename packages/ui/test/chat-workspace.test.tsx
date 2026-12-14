@@ -41,6 +41,21 @@ import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { usageMeterRegistry } from '../src/registries';
 import type { MediaQueryListLike, MediaQueryPort } from '../src/theme/media-queries';
 
+/** Types into the composer's message box: replaces its text (chips stay) and fires input. */
+function typeComposer(box: HTMLElement, text: string): void {
+  for (const node of Array.from(box.childNodes)) if (node.nodeType === 3) node.remove();
+  box.insertBefore(document.createTextNode(text), box.firstChild);
+  fireEvent.input(box);
+}
+
+/** The text in the composer's message box, without chips. */
+function composerText(box: HTMLElement): string {
+  return Array.from(box.childNodes)
+    .filter((node) => node.nodeType === 3)
+    .map((node) => node.textContent ?? '')
+    .join('');
+}
+
 function createStaticMediaPort(): MediaQueryPort {
   const list = (media: string): MediaQueryListLike => ({
     media,
@@ -750,6 +765,7 @@ const roots: HTMLElement[] = [];
 
 beforeEach(() => {
   window.localStorage.removeItem('usagii.layout.v1');
+  window.localStorage.removeItem('usagii.projectRemoved');
   // Composer model/target persistence is now default-on; clear it so each test starts fresh.
   const composerKeys: string[] = [];
   for (let i = 0; i < window.localStorage.length; i += 1) {
@@ -1062,14 +1078,14 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(document.body.textContent).not.toContain('t/s');
 
     // Type draft into composer.
-    const box = view.getByLabelText('Message composer') as HTMLTextAreaElement;
+    const box = view.getByLabelText('Message composer');
     const shell = box.closest('.ura-chat-composer-shell');
     expect(shell?.querySelector('.ura-scrollbar-track')).toBeTruthy();
     const toolbar = shell?.querySelector('.ura-chat-composer-toolbar');
     expect(toolbar?.contains(view.getByRole('button', { name: /Attach or link/ }))).toBe(true);
     expect(toolbar?.contains(view.getByRole('button', { name: /^Model/ }))).toBe(true);
     expect(toolbar?.contains(view.getByRole('button', { name: 'Send' }))).toBe(true);
-    fireEvent.input(box, { target: { value: 'Preserved unsent message' } });
+    typeComposer(box, 'Preserved unsent message');
 
     // Open Settings dialog (Appearance + Diagnostics tabs) and close without losing draft.
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
@@ -1083,8 +1099,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     fireEvent.click(view.getByRole('button', { name: 'Close' }));
     await flush();
-    const restoredSegment = view.getByLabelText('Message segment 1') as HTMLTextAreaElement;
-    expect(restoredSegment.value).toBe('Preserved unsent message');
+    expect(composerText(view.getByLabelText('Message composer'))).toBe('Preserved unsent message');
   });
 
   test('shows completed reply metadata without a provider or status dot and uses quiet icon actions', async () => {
@@ -1247,10 +1262,9 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     ));
     await flush();
 
-    const input = view.getByLabelText('Message composer') as HTMLTextAreaElement;
-    fireEvent.input(input, { target: { value: 'STREAM_ME hello' } });
+    const seg1 = view.getByLabelText('Message composer');
+    typeComposer(seg1, 'STREAM_ME hello');
     await flush();
-    const seg1 = view.getByLabelText('Message segment 1') as HTMLTextAreaElement;
 
     // IME composition / keyCode 229 Enter must NOT send.
     fireEvent.keyDown(seg1, { key: 'Enter', isComposing: true, keyCode: 229 });
@@ -1308,8 +1322,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     await flush();
     expect(view.queryByText('No API key for Acme API')).toBeNull();
 
-    const composerNext = view.getByLabelText('Message composer') as HTMLTextAreaElement;
-    fireEvent.input(composerNext, { target: { value: 'Reviewer audit check' } });
+    typeComposer(view.getByLabelText('Message composer'), 'Reviewer audit check');
     await flush();
     fireEvent.click(view.getByRole('button', { name: 'Send' }));
     await flush();
@@ -1347,9 +1360,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(rebound.getByRole('tab', { name: /^OpenCode/ }));
     expect(rebound.queryByRole('option', { name: 'Acme Model' })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: /^Model/ }));
-    fireEvent.input(view.getByLabelText('Message composer'), {
-      target: { value: 'Rebound check' },
-    });
+    typeComposer(view.getByLabelText('Message composer'), 'Rebound check');
     await flush();
     fireEvent.click(view.getByRole('button', { name: 'Send' }));
     await waitFor(() =>
@@ -1483,10 +1494,11 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       fireEvent.change(fileInput);
     }
     await flush();
-    const compSeg = view.getAllByLabelText(/Message segment/)[0];
-    if (!compSeg) {
-      throw new Error('expected composer segment');
-    }
+    // The attached file shows as a chip inside the message box, in line with the text.
+    const compSeg = view.getByLabelText('Message composer');
+    const chip = compSeg.querySelector('[data-ref-kind="file"]');
+    expect(chip?.textContent).toContain('notes.txt');
+    expect(chip?.getAttribute('contenteditable')).toBe('false');
     fireEvent.keyDown(compSeg, { key: 'z', ctrlKey: true });
     await flush();
     const redoTarget = view.getAllByLabelText(/Message/)[0];
@@ -1658,20 +1670,27 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
 
     const composer = view.getByLabelText('Message composer');
     fireEvent.paste(composer, { clipboardData: { files: [makeFile('first.png', 1)] } });
-    fireEvent.paste(view.getByLabelText('Message segment 2'), {
-      clipboardData: { files: [makeFile('second.png', 2)] },
-    });
-    fireEvent.paste(view.getByLabelText('Message segment 3'), {
-      clipboardData: { files: [makeFile('broken.png', 3)] },
-    });
     await flush();
+    fireEvent.paste(composer, { clipboardData: { files: [makeFile('second.png', 2)] } });
+    await flush();
+    fireEvent.paste(composer, { clipboardData: { files: [makeFile('broken.png', 3)] } });
+    await flush();
+    // Each pasted image is a chip in the box, in paste order.
+    expect(
+      Array.from(composer.querySelectorAll('[data-ref-kind="image"]')).map((el) => el.textContent),
+    ).toEqual([
+      expect.stringContaining('first.png'),
+      expect.stringContaining('second.png'),
+      expect.stringContaining('broken.png'),
+    ]);
 
     expect(deferred.size).toBe(3);
     expect(view.getByRole('button', { name: 'Send' }).hasAttribute('disabled')).toBe(true);
 
     // Type between first.png and second.png while all uploads remain pending!
-    const gapInput = view.getByLabelText('Message segment 2') as HTMLInputElement;
-    fireEvent.input(gapInput, { target: { value: 'between images' } });
+    const secondChip = composer.querySelectorAll('[data-ref-kind="image"]')[1];
+    composer.insertBefore(document.createTextNode('between images'), secondChip ?? null);
+    fireEvent.input(composer);
     await flush();
 
     const keys = [...deferred.keys()];
@@ -1998,14 +2017,14 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(actions).toEqual([]);
     expect(Boolean(view.queryByRole('button', { name: 'Switch harness' }))).toBe(false);
 
-    const composerBox = view.getByLabelText('Message composer') as HTMLTextAreaElement;
-    fireEvent.input(composerBox, { target: { value: 'Run ACP diagnostics' } });
+    const composerBox = view.getByLabelText('Message composer');
+    typeComposer(composerBox, 'Run ACP diagnostics');
     fireEvent.click(view.getByRole('button', { name: 'Send' }));
     await waitFor(() => {
       expect(view.getByText('Chat error (worker_failed)')).toBeTruthy();
     });
     expect(actions).toEqual(['switch:start']);
-    expect(composerBox.value).toBe('Run ACP diagnostics');
+    expect(composerText(composerBox)).toBe('Run ACP diagnostics');
 
     fireEvent.keyDown(composerBox, { key: 'Enter' });
     fireEvent.keyDown(composerBox, { key: 'Enter' });
@@ -2351,7 +2370,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     restored.dispose();
   });
 
-  test('typing into the empty composer preserves the same textarea node and focus across keystrokes', async () => {
+  test('typing into the empty composer preserves the same message box node and focus across keystrokes', async () => {
     const fake = createStatefulChatIpc();
     const themeRoot = document.createElement('div');
     document.body.appendChild(themeRoot);
@@ -2370,19 +2389,20 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     ));
     await flush();
 
-    const initialTextarea = view.getByLabelText('Message composer') as HTMLTextAreaElement;
-    initialTextarea.focus();
-    expect(document.activeElement).toBe(initialTextarea);
+    const initialBox = view.getByLabelText('Message composer');
+    initialBox.focus();
+    expect(document.activeElement).toBe(initialBox);
 
-    fireEvent.input(initialTextarea, { target: { value: 'h' } });
+    typeComposer(initialBox, 'h');
     await flush();
-    expect(document.activeElement).toBe(initialTextarea);
-    expect(initialTextarea.value).toBe('h');
+    expect(document.activeElement).toBe(initialBox);
+    expect(view.getByLabelText('Message composer')).toBe(initialBox);
+    expect(composerText(initialBox)).toBe('h');
 
-    fireEvent.input(initialTextarea, { target: { value: 'hello' } });
+    typeComposer(initialBox, 'hello');
     await flush();
-    expect(document.activeElement).toBe(initialTextarea);
-    expect(initialTextarea.value).toBe('hello');
+    expect(document.activeElement).toBe(initialBox);
+    expect(composerText(initialBox)).toBe('hello');
   });
 
   test('Rewind is gated by checkpoint.list and confirms through the ModalHost dialog', async () => {

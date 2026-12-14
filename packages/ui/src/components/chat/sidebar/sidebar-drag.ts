@@ -7,7 +7,8 @@ import { type Accessor, createEffect, createSignal } from 'solid-js';
  * default `dragDropEnabled`) swallows HTML5 drops on Windows.
  *
  * The pane marks its parts with data attributes, and this module reads only those:
- * - `data-sb-drag="thread|project|group"` + `data-sb-id` + `data-sb-label` on what can be picked up;
+ * - `data-sb-drag="thread|project|group"` + `data-sb-id` + `data-sb-label` on what can be picked up,
+ *   and on a session `data-sb-home` (its project id, or empty for none);
  * - `data-sb-folder="<id>"` + `data-sb-folder-project` on a folder of sessions inside a project;
  * - `data-sb-project="<id>"` on a project block, with `data-sb-container` (its group id, or empty at
  *   the top level) and `data-sb-index` (its place in that list);
@@ -24,6 +25,13 @@ export type SidebarDragKind = 'thread' | 'project' | 'group';
 export interface SidebarDragItem {
   readonly kind: SidebarDragKind;
   readonly id: string;
+  /**
+   * For a session: the project it belongs to (`''` for none), read from `data-sb-home`. A session
+   * moves only inside its own project (between its folders and the project's top level), so drops
+   * on another project, another project's folder, or the loose section are refused. Undefined
+   * (no attribute) keeps the old behaviour for callers that don't say.
+   */
+  readonly home?: string;
 }
 
 export type SidebarDropTarget =
@@ -81,18 +89,24 @@ export function resolveSidebarDrop(
   const loose = el.closest<HTMLElement>('[data-sb-loose]');
 
   if (item.kind === 'thread') {
+    // Sessions move like files in folders, inside their own project only.
+    const ownProject = (projectId: string): boolean =>
+      item.home === undefined || item.home === projectId;
     const folder = el.closest<HTMLElement>('[data-sb-folder]');
     if (folder) {
       const folderId = folder.getAttribute('data-sb-folder') ?? '';
       const projectId = folder.getAttribute('data-sb-folder-project') ?? '';
+      if (!ownProject(projectId)) return null;
       return { target: { kind: 'folder', projectId, folderId }, marker: folder, position: 'into' };
     }
     const project = el.closest<HTMLElement>('[data-sb-project]');
     if (project) {
       const projectId = project.getAttribute('data-sb-project') ?? '';
+      if (!ownProject(projectId)) return null;
       return { target: { kind: 'project', projectId }, marker: project, position: 'into' };
     }
-    if (loose) return { target: { kind: 'loose' }, marker: loose, position: 'into' };
+    if (loose && ownProject(''))
+      return { target: { kind: 'loose' }, marker: loose, position: 'into' };
     return null;
   }
 
@@ -362,7 +376,10 @@ export function createSidebarDrag(options: SidebarDragOptions): SidebarDrag {
       if ((kind !== 'thread' && kind !== 'project' && kind !== 'group') || !id) return;
       pending = {
         source,
-        item: { kind, id },
+        item:
+          kind === 'thread' && source.hasAttribute('data-sb-home')
+            ? { kind, id, home: source.getAttribute('data-sb-home') ?? '' }
+            : { kind, id },
         label: source.getAttribute('data-sb-label') ?? '',
         pointerType: ev.pointerType,
         pointerId: ev.pointerId,

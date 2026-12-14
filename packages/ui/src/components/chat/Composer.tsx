@@ -24,11 +24,11 @@ import {
   visibleHarnessTabs,
 } from '../../lib/model-catalog';
 import {
+  attachForgeRef,
   canSendDraft,
   createOrderedDraft,
   type DraftPosition,
   hasPendingOrFailedImages,
-  insertForgeRefAt,
   insertTextAt,
   type OrderedDraftState,
   redo,
@@ -47,7 +47,7 @@ import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
-import { ComposerDraftParts } from './composer/ComposerDraftParts';
+import { ComposerInlineEditor } from './composer/ComposerInlineEditor';
 import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/ComposerPlanDock';
 import { ComposerSendButton } from './composer/ComposerSendButton';
 import type { IconPillMenuGroup } from './composer/IconPillMenu';
@@ -151,7 +151,14 @@ function formatReplayTokens(tokens: number): string {
 
 export function Composer(props: ComposerProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [activePos, setActivePos] = createSignal<DraftPosition | undefined>(undefined);
+  const [localPos, setLocalPos] = createSignal<DraftPosition | undefined>(undefined);
+  // The caret lives on the session when it can, so the sessions pane attaches there too.
+  const activePos = (): DraftPosition | undefined =>
+    props.session.draftCaret ? props.session.draftCaret() : localPos();
+  const setActivePos = (pos: DraftPosition | undefined): void => {
+    if (props.session.setDraftCaret) props.session.setDraftCaret(pos);
+    else setLocalPos(pos);
+  };
   const [ctrlHeld, setCtrlHeld] = createSignal(false);
   const defaultMidStreamMode = (): SendQueueMode => props.activeTurnSendMode ?? 'steer';
   const alternateMidStreamMode = (): SendQueueMode =>
@@ -160,10 +167,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     ctrlHeld() ? alternateMidStreamMode() : defaultMidStreamMode();
 
   const draft = () => props.session.currentDraft();
-  const isMultiPartDraft = (): boolean => {
-    const parts = draft().parts;
-    return parts.length > 1 || (parts.length === 1 && parts[0]?.kind !== 'text');
-  };
+  /** The draft's text when it is text alone (the `/` menu only opens for a bare `/token`). */
   const singleTextPart = () => {
     const parts = draft().parts;
     return parts.length === 1 && parts[0]?.kind === 'text' ? parts[0] : null;
@@ -312,7 +316,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     },
   );
   /** Raw text of a single-text draft (the menu only opens for a bare `/token`). */
-  const rawDraftText = (): string => (isMultiPartDraft() ? '' : (singleTextPart()?.text ?? ''));
+  const rawDraftText = (): string => singleTextPart()?.text ?? '';
   const slashMatches = createMemo(() => slashRegistry().match(rawDraftText()) ?? []);
   const [slashIndex, setSlashIndex] = createSignal(0);
   /** Text the menu was dismissed for (Escape); it reopens once the text changes. */
@@ -345,7 +349,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     const result = resolved.entry.run({ args: resolved.args, text });
     if (result === false) return false;
     // A command never goes out as a prompt, even with attachments; those stay in the draft.
-    if (isMultiPartDraft()) {
+    if (draft().parts.some((part) => part.kind !== 'text')) {
       props.session.updateCurrentDraft((prev) => {
         const kept = prev.parts.filter((p) => p.kind !== 'text');
         return kept.length === 0
@@ -888,7 +892,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       return;
     }
     props.session.updateCurrentDraft((prev) =>
-      insertForgeRefAt(
+      attachForgeRef(
         prev,
         { refId: `file:${file.name}`, label: file.name, kindTag: 'file' },
         activePos(),
@@ -902,7 +906,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       if (!picked) return;
       const base = picked.split(/[\\/]/).pop() || picked;
       props.session.updateCurrentDraft((prev) =>
-        insertForgeRefAt(
+        attachForgeRef(
           prev,
           { refId: `file:${picked}`, label: base, kindTag: 'file' },
           activePos(),
@@ -1029,10 +1033,12 @@ export function Composer(props: ComposerProps): JSX.Element {
           references={props.quotedReferences ?? []}
           onRemove={(id) => props.onRemoveQuotedReference?.(id)}
         />
-        <ComposerDraftParts
+        {/* One message box: text and attachment chips share one flow, chips at the caret. */}
+        <ComposerInlineEditor
           draft={draft()}
-          isMultiPart={isMultiPartDraft()}
-          singleText={singleTextPart()}
+          draftKey={
+            props.session.activeThreadId() ?? `blank:${props.session.newSessionProjectId?.() ?? ''}`
+          }
           onUpdateDraft={(updater) => props.session.updateCurrentDraft(updater)}
           onActivePosChange={setActivePos}
           onPaste={handlePaste}
@@ -1100,13 +1106,9 @@ export function Composer(props: ComposerProps): JSX.Element {
               onAttachFileClick={handleAttachFileClick}
               onAttachSession={(item) => {
                 props.session.updateCurrentDraft((prev) =>
-                  insertForgeRefAt(
+                  attachForgeRef(
                     prev,
-                    {
-                      refId: `session:${item.threadId}`,
-                      label: item.title,
-                      kindTag: 'session',
-                    },
+                    { refId: `session:${item.threadId}`, label: item.title, kindTag: 'session' },
                     activePos(),
                   ),
                 );
@@ -1114,7 +1116,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               onAttachPr={() => {
                 const branch = activeRepoBranch();
                 props.session.updateCurrentDraft((prev) =>
-                  insertForgeRefAt(
+                  attachForgeRef(
                     prev,
                     {
                       refId: `pr:${branch}`,

@@ -388,7 +388,7 @@ describe('Codex-inspired ergonomics & execution UI', () => {
     await waitForCondition(() => getDraftText() === '');
 
     session.updateCurrentDraft(() => createOrderedDraft('Please check edge cases'));
-    const textarea = view.container.querySelector('textarea');
+    const textarea = view.container.querySelector<HTMLElement>('#chat-composer-input');
     expect(textarea).toBeTruthy();
     if (textarea) {
       fireEvent.keyDown(textarea, { key: 'Enter', ctrlKey: true });
@@ -446,7 +446,7 @@ describe('Codex-inspired ergonomics & execution UI', () => {
         />
       </PrimitiveI18nProvider>
     ));
-    const textarea = view.container.querySelector('textarea');
+    const textarea = view.container.querySelector<HTMLElement>('#chat-composer-input');
     if (textarea) fireEvent.keyDown(textarea, { key: 'Enter' });
     // Neither steered to the agent nor rewound: the engine would refuse while a turn runs, so
     // the Composer shows the busy toast and keeps the draft.

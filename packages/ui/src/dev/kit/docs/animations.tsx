@@ -51,6 +51,16 @@ export const animationDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Word-by-word rAF-paced <StreamingText /> with bounded 24-node sliding window. Live labels use <ShimmerText />, on its own page.',
+    guidelines: {
+      doUse: [
+        'Use StreamingText for assistant text that arrives word by word while a turn runs.',
+        'Let it settle to plain text once the stream ends, so finished replies are not animated again.',
+      ],
+      avoid: [
+        'Animating static labels or headings with it; use ShimmerText for a live label instead.',
+        'Raising the sliding window to animate long replies: it is capped at 24 nodes to stay smooth.',
+      ],
+    },
     importStatement: "import { StreamingText } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/motion/StreamingText.tsx',
     keywords: ['text', 'streaming', 'shimmer', 'typing', 'thinking', 'raf'],
@@ -220,6 +230,16 @@ export const animationDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Retained-exit <Presence /> origin bloom: scale 0.9 ↔ 1 with opacity, interruptible mid-flight, used by popovers, menus and modals.',
+    guidelines: {
+      doUse: [
+        'Wrap anything that opens and closes in place, such as popovers, menus and modals, so its exit plays before it unmounts.',
+        'Set the origin to the control that opened it, so it blooms from that spot.',
+      ],
+      avoid: [
+        'Toggling visibility with Show alone when the element should fade out: it disappears in one frame.',
+        'Hand-written keyframes for open and close; the shared bloom keeps every surface consistent.',
+      ],
+    },
     importStatement: "import { Presence } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/motion/RetainedPresence.tsx',
     keywords: ['presence', 'bloom', 'open', 'close', 'exit', 'modal', 'popover'],
@@ -278,6 +298,16 @@ export const animationDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       '<Collapse /> accordion height glide: 480ms open / 360ms close via WAAPI, reversing mid-flight. CollapsibleCard is built on it.',
+    guidelines: {
+      doUse: [
+        'Use Collapse for any section that expands and folds in place, or CollapsibleCard when you also need the header.',
+        'Keep the content mounted inside it so the height glide can measure it.',
+      ],
+      avoid: [
+        'Animating max-height or height with CSS transitions of your own.',
+        'Nesting a Collapse inside a scrolling list row that already animates its height.',
+      ],
+    },
     importStatement: "import { Collapse } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/motion/Collapse.tsx',
     keywords: ['collapse', 'accordion', 'height', 'expand', 'disclosure'],
@@ -327,6 +357,16 @@ export const animationDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Layout-preserving FLIP list choreography (createFlipList) for smooth adds, removes, and reorders, plus staggered row cascade.',
+    guidelines: {
+      doUse: [
+        'Use createFlipList when rows are added, removed or reordered, so the others glide into place.',
+        'Use Cascade for a short staggered entrance when a list first appears.',
+      ],
+      avoid: [
+        'Cascading long lists or every re-render: the stagger should play once.',
+        'Mixing FLIP with a second transform animation on the same rows.',
+      ],
+    },
     importStatement: "import { createFlipList } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/motion/flip.ts',
     keywords: ['flip', 'list', 'reorder', 'stagger', 'cascade', 'add', 'remove'],
@@ -452,6 +492,16 @@ export const animationDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'All 6 named SPRING_PRESETS mirrored to --ura-spring-* CSS tokens so JS WAAPI and CSS transitions share one physical curve.',
+    guidelines: {
+      doUse: [
+        'Pick one of the named SPRING_PRESETS, or its --ura-spring-* token in CSS, for any motion.',
+        'Use the snappy preset for presses and toggles and the soft one for panels.',
+      ],
+      avoid: [
+        'Inventing a new easing curve or duration in a component.',
+        'Running springs when reduced motion is on; the shared helpers already turn them off.',
+      ],
+    },
     importStatement: "import { motionAnimate, SPRING_PRESETS } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/motion/springs.ts',
     keywords: ['spring', 'snappy', 'popover', 'soft', 'pane', 'expand', 'exit', 'physics'],
@@ -548,6 +598,16 @@ export const animationDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       '28×28 SVG whip-spinning dash arc + counter-orbiting dot with generous inner clearance wrapping Hugeicons <BrainIcon /> for live thinking states.',
+    guidelines: {
+      doUse: [
+        'Use it only for live thinking states, such as a running Thought block.',
+        'Swap it for the static icon as soon as the work ends.',
+      ],
+      avoid: [
+        'Using it as a general loading spinner for buttons or pages.',
+        'Showing more than one at a time in the same row.',
+      ],
+    },
     importStatement:
       "import { OrbitalIconSpinner } from '../primitives';\nimport { BrainIcon } from '../primitives/icon';",
     sourcePath: 'packages/ui/src/primitives/motion/OrbitalIconSpinner.tsx',

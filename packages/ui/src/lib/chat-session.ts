@@ -206,6 +206,15 @@ export interface ChatSessionOptions {
   readonly ahp?: AhpClient;
   /** Optional dynamic render mode resolver (`auto` vs `text-only` when visual responses are disabled). */
   readonly renderMode?: () => 'auto' | 'cards' | 'text-only';
+  /**
+   * Runs when sending a new-session draft creates its thread, before the first turn is sent, so the
+   * host can bind the thread to the draft's project (its worktree root). `projectId` is null for the
+   * Workspace draft.
+   */
+  readonly onNewSessionThreadCreated?: (
+    threadId: string,
+    projectId: string | null,
+  ) => Promise<void> | void;
 }
 
 const AHP_GATE_DECISION: Readonly<
@@ -854,14 +863,34 @@ export interface ChatSession {
   readonly setThreadWorktree: (rootPath: string) => Promise<boolean>;
   readonly setFilter: (next: ThreadFilter) => Promise<void>;
   readonly createAndOpenThread: (title: string) => Promise<string | null>;
-  /** Opens a blank chat with no thread; the thread is created when the first message is sent. */
-  readonly startNewSession: () => void;
+  /**
+   * Opens the blank new-session draft of a project (null or omitted: the Workspace, no project).
+   * Each project keeps its own draft, so going back to a project's New session brings back what
+   * was typed there. The thread is created when the first message is sent.
+   */
+  readonly startNewSession: (projectId?: string | null) => void;
+  /** The project whose new-session draft is open while no thread is (null: the Workspace). */
+  readonly newSessionProjectId?: () => string | null;
+  /** The last thread a new-session draft created, with the draft's project; null until one is. */
+  readonly lastNewSessionThread?: () => {
+    readonly threadId: string;
+    readonly projectId: string | null;
+  } | null;
   readonly selectThread: (threadId: string) => Promise<void>;
   readonly archiveThread: (threadId: string, archived: boolean) => Promise<void>;
+  /**
+   * Deletes a session for good (the engine hides it from every list). Resolves false when it could
+   * not be deleted, for example while a turn runs (`thread_busy`). Optional for test doubles.
+   */
+  /** Deletes a session. `homeProjectId` is its project, whose new-session draft opens if it was open. */
+  readonly deleteThread?: (threadId: string, homeProjectId?: string | null) => Promise<boolean>;
   readonly pinThread: (threadId: string, pinned: boolean) => Promise<void>;
   readonly search: (query: string) => Promise<void>;
   readonly jumpToSearchHit: (hit: SearchHitItem) => Promise<void>;
   readonly updateCurrentDraft: (updater: (prev: OrderedDraftState) => OrderedDraftState) => void;
+  /** The composer's caret in the current draft, so attachments from elsewhere go in there. */
+  readonly draftCaret?: Accessor<DraftPosition | undefined>;
+  readonly setDraftCaret?: (pos: DraftPosition | undefined) => void;
   /**
    * Updates the draft of a specific thread (`null` = the no-thread draft). Async flows resolve the
    * thread before awaiting and write back here, so a thread switch mid-flight never edits the
@@ -1129,7 +1158,15 @@ export function createChatSession(
   let pollingBusy = false;
   let lastCompletionCheckAt = 0;
 
-  const draftKey = (): string => activeThreadId() ?? EMPTY_DRAFT_KEY;
+  // The new-session drafts: one per project (and one for the Workspace), never shared.
+  const [newSessionProjectId, setNewSessionProjectId] = createSyncedSignal<string | null>(null);
+  const [lastNewSessionThread, setLastNewSessionThread] = createSyncedSignal<{
+    readonly threadId: string;
+    readonly projectId: string | null;
+  } | null>(null);
+  const blankDraftKey = (projectId: string | null): string =>
+    projectId ? `${EMPTY_DRAFT_KEY}:${projectId}` : EMPTY_DRAFT_KEY;
+  const draftKey = (): string => activeThreadId() ?? blankDraftKey(newSessionProjectId());
 
   const getDraftForKey = (key: string): OrderedDraftState => {
     const existing = drafts.get(key);
@@ -1158,11 +1195,24 @@ export function createChatSession(
     updateDraftForKey(draftKey(), updater);
   };
 
+  const caretByKey = new Map<string, DraftPosition>();
+  const [caretVersion, setCaretVersion] = createSyncedSignal(0);
+  const draftCaret = (): DraftPosition | undefined => {
+    caretVersion();
+    return caretByKey.get(draftKey());
+  };
+  const setDraftCaret = (pos: DraftPosition | undefined): void => {
+    const key = draftKey();
+    if (pos) caretByKey.set(key, pos);
+    else caretByKey.delete(key);
+    setCaretVersion((v) => v + 1);
+  };
+
   const updateDraftForThread: NonNullable<ChatSession['updateDraftForThread']> = (
     threadId,
     updater,
   ) => {
-    updateDraftForKey(threadId ?? EMPTY_DRAFT_KEY, updater);
+    updateDraftForKey(threadId ?? blankDraftKey(newSessionProjectId()), updater);
   };
 
   const captureError = (err: unknown): void => {
@@ -1209,9 +1259,11 @@ export function createChatSession(
     }
   };
 
+  /** Reads every row of a thread; `peek` reads without resuming its queued follow-ups. */
   const fetchAllThreadRows = async (
     threadId: string,
     maxPages = 64,
+    peek = false,
   ): Promise<{
     title: string;
     archived: boolean;
@@ -1225,7 +1277,9 @@ export function createChatSession(
     let pinned = false;
 
     for (let page = 0; page < maxPages; page++) {
-      const snap = await ipc.openThread(threadId, afterSeq, 16);
+      const snap: PayloadOf<'thread.snapshot'> = peek
+        ? await ipc.openThread(threadId, afterSeq, 16, true)
+        : await ipc.openThread(threadId, afterSeq, 16);
       title = snap.title;
       archived = Boolean(snap.archived);
       pinned = Boolean(snap.pinned);
@@ -1652,7 +1706,8 @@ export function createChatSession(
    * Leaves the open thread for a blank chat. No thread exists until the first message is sent:
    * sending with no active thread creates one titled from the prompt.
    */
-  const startNewSession = (): void => {
+  const startNewSession = (projectId: string | null = null): void => {
+    setNewSessionProjectId(projectId);
     hydrationSelection += 1;
     requestedThreadId = null;
     setErrorCode(null);
@@ -1700,6 +1755,28 @@ export function createChatSession(
       }
     } catch (err) {
       captureError(err);
+    }
+  };
+
+  const deleteThread = async (
+    threadId: string,
+    homeProjectId?: string | null,
+  ): Promise<boolean> => {
+    if (!ipc.deleteThread) {
+      setErrorCode('unavailable');
+      return false;
+    }
+    try {
+      setErrorCode(null);
+      await ipc.deleteThread(threadId);
+      drafts.delete(threadId);
+      // The open session went away: show its own project's new-session draft instead.
+      if (activeThreadId() === threadId) startNewSession(homeProjectId ?? null);
+      await refreshThreads();
+      return true;
+    } catch (err) {
+      captureError(err);
+      return false;
     }
   };
 
@@ -1800,7 +1877,12 @@ export function createChatSession(
       seen.add(threadId);
       try {
         // Read to the end: rows come oldest first, and the newest turns are the ones kept.
-        const { title, rows } = await fetchAllThreadRows(threadId, ATTACHED_SESSION_MAX_PAGES);
+        const { title, rows } = await fetchAllThreadRows(
+          threadId,
+          ATTACHED_SESSION_MAX_PAGES,
+          // Reading another session to attach it must never start that session's queued turn.
+          true,
+        );
         const transcript = parseRowsIntoTurns(rows, new Map(), threadId)
           .map((turn) =>
             [
@@ -1865,8 +1947,24 @@ export function createChatSession(
         }
       }
       if (!targetThreadId) {
+        const draftProjectId = newSessionProjectId();
         const accepted = await ipc.createThread(prompt.slice(0, 64));
         targetThreadId = accepted.threadId;
+        // Bind the thread to the draft's project before its first turn runs. If that fails, the
+        // turn must not run somewhere else: drop the empty thread and keep the draft to retry.
+        try {
+          await options.onNewSessionThreadCreated?.(targetThreadId, draftProjectId);
+        } catch (err) {
+          captureError(err);
+          try {
+            await ipc.deleteThread?.(targetThreadId);
+          } catch {
+            // Left behind empty; it holds no turns.
+          }
+          void refreshThreads();
+          return 'rejected';
+        }
+        setLastNewSessionThread({ threadId: targetThreadId, projectId: draftProjectId });
       }
       // What the model reads: the person's words plus any attached session's transcript.
       const modelPrompt = await withSessionContext(prompt, draft);
@@ -2564,12 +2662,17 @@ export function createChatSession(
     setFilter,
     createAndOpenThread,
     startNewSession,
+    newSessionProjectId,
+    lastNewSessionThread,
     selectThread,
     archiveThread,
+    deleteThread,
     pinThread,
     search,
     jumpToSearchHit,
     updateCurrentDraft,
+    draftCaret,
+    setDraftCaret,
     updateDraftForThread,
     attachImageAsync,
     sendCurrentDraft,

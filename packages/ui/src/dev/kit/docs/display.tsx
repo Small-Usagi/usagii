@@ -34,6 +34,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Borderless tonal or solid status badge across 7 semantic tones, 2 sizes (xs/sm), and pill/square shapes. Warning enforces accessible "Warning:" prefix (R6).',
+    guidelines: {
+      doUse: [
+        'Use it for a short status or count beside a title, in one of the 7 tones.',
+        'Keep warning badges with their Warning: prefix, so the meaning does not rely on colour.',
+      ],
+      avoid: [
+        'Badges as buttons; they are not interactive.',
+        'Long text in a badge; put sentences in the body instead.',
+      ],
+    },
     importStatement: "import { Badge } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/Badge.tsx',
     props: [
@@ -201,6 +211,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Borderless 16px (--ura-radius-panel) tonal container with idle, static header, and zero-snap collapsible (<Collapse />) modes.',
+    guidelines: {
+      doUse: [
+        'Use it to group related content on a page or in a pane.',
+        'Use the collapsible mode for secondary content people open now and then.',
+      ],
+      avoid: [
+        'Nesting SectionCards inside each other.',
+        'Adding borders or shadows; the tonal surface already sets it apart.',
+      ],
+    },
     importStatement: "import { SectionCard } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/SectionCard.tsx',
     props: [
@@ -274,6 +294,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Reusable collapsible disclosure primitive in two presets: default (borderless tonal card) and inline (transparent at rest, darker --ura-bg-surface on hover/open, 4px concentric inset header).',
+    guidelines: {
+      doUse: [
+        'Use the default preset for a card that folds on its own, and inline inside dense lists such as the timeline.',
+        'Write the header so people know what is inside before they open it.',
+      ],
+      avoid: [
+        'Collapsing content that people need every time; leave it open.',
+        'Building your own disclosure with Show and a chevron.',
+      ],
+    },
     importStatement: "import { CollapsibleCard } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/inline-block/CollapsibleCard.tsx',
     props: [
@@ -340,6 +370,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       '148px tall selection cards (min 260px, 12px radius) with 2px honey-gold selection ring and badges.',
+    guidelines: {
+      doUse: [
+        'Use it for two to six options that each need a title, a sentence and maybe a badge.',
+        'Keep cards the same height so the grid reads as one choice.',
+      ],
+      avoid: [
+        'Using it for long lists; RadioRowList scans faster.',
+        'Putting actions inside the cards; the whole card is the choice.',
+      ],
+    },
     importStatement: "import { ChoiceCardGrid } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/ChoiceCardGrid.tsx',
     props: [
@@ -389,6 +429,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Actionable card grid (72px default, 120px tall) with optional dashed leading add-card.',
+    guidelines: {
+      doUse: [
+        'Use it for a set of things people open or start, such as templates.',
+        'Add the dashed lead card when people can create a new one.',
+      ],
+      avoid: [
+        'Using it for picking one option; use ChoiceCardGrid.',
+        'Mixing card heights in one grid.',
+      ],
+    },
     importStatement: "import { ActionCardGrid } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/ActionCardGrid.tsx',
     props: [
@@ -449,6 +499,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     section: 'display',
     status: 'canonical',
     summary: '6px pill progress track supporting 6 semantic tones.',
+    guidelines: {
+      doUse: [
+        'Use it for progress toward a known total, with the tone that matches the state.',
+        'Pair it with a label or figure that says what is measured.',
+      ],
+      avoid: [
+        'Using it for work with no known total; use a spinner or ShimmerText.',
+        'Recolouring the track with classes.',
+      ],
+    },
     importStatement: "import { ProgressBar } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/ProgressBar.tsx',
     props: [
@@ -499,6 +559,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Multi-lane (MAX_LANES = 5) SVG git commit graph with refs, diff stats, and keyboard-focusable rows.',
+    guidelines: {
+      doUse: [
+        "Use it to show a branch's recent commits with their refs and diff stats.",
+        'Use the inline variant inside chat blocks and the full one in the Git pane.',
+      ],
+      avoid: [
+        'Feeding it hundreds of commits at once; page or trim the history first.',
+        'Drawing more than five lanes; the graph is capped to stay readable.',
+      ],
+    },
     importStatement: "import { CommitGraph } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/CommitGraph.tsx',
     props: [
@@ -578,6 +648,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Centered empty placeholder with a 40×40px icon well, optional heading, explanatory copy, and action button.',
+    guidelines: {
+      doUse: [
+        'Use it wherever a list or pane has nothing to show yet.',
+        'Say what will appear here and offer the one action that fills it.',
+      ],
+      avoid: [
+        'Leaving a blank pane with no explanation.',
+        'Using it for errors; use InlineAlert or ErrorBoundaryCard.',
+      ],
+    },
     importStatement: "import { EmptyState } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/EmptyState.tsx',
     props: [
@@ -629,6 +709,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Dynamic middle-ellipsis text primitive preserving both head and tail of long file paths or IDs via ResizeObserver.',
+    guidelines: {
+      doUse: [
+        'Use it for file paths, branch names and IDs, where the start and the end both matter.',
+        'Put the full value in a tooltip or title.',
+      ],
+      avoid: [
+        'Using it for prose; end truncation reads better for sentences.',
+        'Wrapping it in a container with no width limit; it only cuts when space runs out.',
+      ],
+    },
     importStatement: "import { MiddleTruncate } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/MiddleTruncate.tsx',
     props: [
@@ -672,6 +762,16 @@ export const displayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Miniature app shell preview painted strictly from a structural SwatchPalette across icon, compact, card, and hero sizes.',
+    guidelines: {
+      doUse: [
+        'Use it to preview a theme before people apply it.',
+        'Pick the size that fits: icon or compact in lists, card or hero in the theme picker.',
+      ],
+      avoid: [
+        'Passing raw colours; give it a SwatchPalette so it stays structural.',
+        'Using it as a general illustration.',
+      ],
+    },
     importStatement: "import { ThemeSwatchPreview } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/ThemeSwatchPreview.tsx',
     props: [

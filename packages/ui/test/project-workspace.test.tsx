@@ -124,7 +124,7 @@ test('a slow catalog write cannot overwrite a newer project selection', async ()
   expect(workspace.projects()).toContain(plainProject);
 });
 
-test('both worktree entry points bind the checked-out path; failed thread creation keeps the selected project', async () => {
+test('New session in a project opens its draft without creating a session; both worktree entry points bind the checked-out path', async () => {
   const projectA: ProjectRecord = {
     projectId: 'alpha',
     name: 'Alpha',
@@ -206,11 +206,12 @@ test('both worktree entry points bind the checked-out path; failed thread creati
   await waitFor(() => expect(operations).toEqual([`explore:${projectA.rootPath}`]));
   const newInBravo = view.getByRole<HTMLButtonElement>('button', { name: 'New session in Bravo' });
   fireEvent.click(newInBravo);
-  await waitFor(() => {
-    expect(operations.at(-1)).toBe('thread:New session');
-    expect(newInBravo.disabled).toBe(false);
-  });
-  expect(operations).not.toContain(`explore:${projectB.rootPath}`);
+  // The project's own blank draft opens and the project is selected; the session itself is only
+  // created when the first message is sent.
+  await waitFor(() =>
+    expect(operations).toEqual([`explore:${projectA.rootPath}`, `explore:${projectB.rootPath}`]),
+  );
+  expect(operations.some((op) => op.startsWith('thread:'))).toBe(false);
 
   fireEvent.click(view.getByRole('button', { name: 'New worktree session in Bravo' }));
   const checkout = [
@@ -269,4 +270,109 @@ test('a git log reply for a superseded project selection is dropped', async () =
   await staleLoad;
   expect(workspace.activeWorktreePath()).toBe(other.rootPath);
   expect(workspace.commits().map((c) => c.subject)).toEqual([`log for ${other.rootPath}`]);
+});
+
+const secondProject: ProjectRecord = {
+  ...plainProject,
+  projectId: 'second',
+  name: 'Second folder',
+  rootPath: 'C:\\projects\\second',
+};
+
+test('removing the active project lets go of its checkout, even when the next one cannot open', async () => {
+  let catalog: ProjectRecord[] = [plainProject, secondProject];
+  const workspace = createWorkspaceSession({
+    ...createNoopWorkspaceIpc(),
+    async listProjects() {
+      return { projects: catalog, activeProjectId: 'plain' };
+    },
+    async listExplorer(rootPath, relPath = '') {
+      if (rootPath === secondProject.rootPath) throw new AppearanceIpcError('not_found');
+      return {
+        rootPath,
+        relPath,
+        entries: [{ name: 'a.ts', relPath: 'a.ts', isDir: false, sizeBytes: 1 }],
+      };
+    },
+    async removeProject(projectId) {
+      catalog = catalog.filter((p) => p.projectId !== projectId);
+      return { projects: catalog, activeProjectId: catalog[0]?.projectId ?? null };
+    },
+  });
+  await workspace.load();
+  expect(workspace.activeWorktreePath()).toBe(plainProject.rootPath);
+  expect(await workspace.removeProject?.('plain')).toBe(true);
+  expect(workspace.activeProjectId()).toBeNull();
+  expect(workspace.activeWorktreePath()).toBeNull();
+  expect(workspace.explorerEntries()).toEqual([]);
+  workspace.dispose();
+});
+
+test('a project removed while its checkout loads never becomes active', async () => {
+  let catalog: ProjectRecord[] = [plainProject, secondProject];
+  let releaseListing: () => void = () => {};
+  const workspace = createWorkspaceSession({
+    ...createNoopWorkspaceIpc(),
+    async listProjects() {
+      return { projects: catalog, activeProjectId: 'plain' };
+    },
+    async listExplorer(rootPath, relPath = '') {
+      if (rootPath === secondProject.rootPath) {
+        await new Promise<void>((resolve) => {
+          releaseListing = resolve;
+        });
+      }
+      return { rootPath, relPath, entries: [] };
+    },
+    async removeProject(projectId) {
+      catalog = catalog.filter((p) => p.projectId !== projectId);
+      return { projects: catalog, activeProjectId: catalog[0]?.projectId ?? null };
+    },
+  });
+  await workspace.load();
+  const selecting = workspace.selectProject('second');
+  await Promise.resolve();
+  expect(await workspace.removeProject?.('second')).toBe(true);
+  releaseListing();
+  await selecting;
+  expect(workspace.activeProjectId()).toBe('plain');
+  workspace.dispose();
+});
+
+test('removing an inactive project does not cancel an in-flight selection for a surviving project', async () => {
+  const thirdProject: ProjectRecord = {
+    ...plainProject,
+    projectId: 'third',
+    name: 'Third folder',
+    rootPath: 'C:\\projects\\third',
+  };
+  let catalog: ProjectRecord[] = [plainProject, secondProject, thirdProject];
+  let releaseSecond: () => void = () => {};
+  const workspace = createWorkspaceSession({
+    ...createNoopWorkspaceIpc(),
+    async listProjects() {
+      return { projects: catalog, activeProjectId: 'plain' };
+    },
+    async listExplorer(rootPath, relPath = '') {
+      if (rootPath === secondProject.rootPath) {
+        await new Promise<void>((resolve) => {
+          releaseSecond = resolve;
+        });
+      }
+      return { rootPath, relPath, entries: [] };
+    },
+    async removeProject(projectId) {
+      catalog = catalog.filter((p) => p.projectId !== projectId);
+      return { projects: catalog, activeProjectId: catalog[0]?.projectId ?? null };
+    },
+  });
+  await workspace.load();
+  const selectingSecond = workspace.selectProject('second');
+  await Promise.resolve();
+  expect(await workspace.removeProject?.('third')).toBe(true);
+  releaseSecond();
+  await selectingSecond;
+  expect(workspace.activeProjectId()).toBe('second');
+  expect(workspace.activeWorktreePath()).toBe(secondProject.rootPath);
+  workspace.dispose();
 });

@@ -2428,12 +2428,37 @@ body,
   color: color-mix(in srgb, var(--ura-fg-muted) 80%, var(--ura-bg-elevated));
 }
 
-.ura-chat-draft-parts {
-  padding: var(--ura-space-2) var(--ura-space-4) 0;
+.ura-chat-inline-editor {
+  position: relative;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
 }
 
-.ura-chat-draft-parts .ura-chat-textarea {
-  padding-inline: 0 var(--ura-space-3);
+/* The placeholder: shown while the box holds nothing, text or chips. */
+.ura-chat-inline-editor[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  pointer-events: none;
+  color: var(--ura-fg-muted);
+}
+
+[data-mode="dark"] .ura-chat-inline-editor[data-empty="true"]::before {
+  color: color-mix(in srgb, var(--ura-fg-muted) 80%, var(--ura-bg-elevated));
+}
+
+/* A chip in line with the text: one line tall, never split across lines, never selected as text. */
+.ura-chat-inline-chip {
+  margin-inline: calc(var(--ura-space-1) / 2);
+  vertical-align: middle;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.ura-chat-inline-chip[data-part-status="error"] {
+  border-color: color-mix(in srgb, var(--ura-safety-error-fg) 45%, var(--ura-border-subtle));
 }
 
 /* <InlineAlert variant="docked" />: a quiet tab attached to the top edge of the next surface. */
@@ -19512,8 +19537,7 @@ span.ura-thinking-detail {
   gap: var(--ura-space-1);
 }
 
-.ura-chat-ref-chips + .ura-chat-textarea,
-.ura-chat-ref-chips + .ura-chat-draft-parts {
+.ura-chat-ref-chips + .ura-scrollbar-frame .ura-chat-textarea {
   padding-top: var(--ura-space-1_5);
 }
 

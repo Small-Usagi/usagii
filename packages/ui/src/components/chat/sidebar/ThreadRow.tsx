@@ -48,7 +48,12 @@ export interface ThreadRowProps {
   readonly branch: string | null;
   /** True when the session runs in its own git worktree (shows the worktree icon before the branch). */
   readonly worktree: boolean;
-  /** Projects the session can move to from its menu; `null` is "out of any project". */
+  /**
+   * The project the session belongs to (null: none). Set on the row as `data-sb-home`, so a drag
+   * can only drop it inside its own project.
+   */
+  readonly homeProjectId?: string | null;
+  /** Folders of its own project the session can move to from its menu. */
   readonly moveTargets?: readonly ThreadMoveTarget[];
   /** Moves the session to a project (null: out of any project), and into a folder there if given. */
   readonly onMove?: (projectId: string | null, folderId?: string | null) => void;
@@ -108,6 +113,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
       data-flip-item
       data-sb-drag="thread"
       data-sb-id={props.item.threadId}
+      data-sb-home={props.homeProjectId === undefined ? undefined : (props.homeProjectId ?? '')}
       data-sb-label={props.title}
       data-two-line={props.branch ? 'true' : undefined}
       data-status={props.status}

@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For } from 'solid-js';
 import { Composer } from '../../../components/chat/Composer';
 import { ComposerContextRing } from '../../../components/chat/composer/ComposerContextRing';
+import { ComposerInlineEditor } from '../../../components/chat/composer/ComposerInlineEditor';
 import { ComposerPlanDock } from '../../../components/chat/composer/ComposerPlanDock';
 import { ComposerSendButton } from '../../../components/chat/composer/ComposerSendButton';
 import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
@@ -11,6 +12,12 @@ import type { GenUiQuotedReference } from '../../../features/genui/GenUiQuotePop
 import { createChatSession, type HydratedPlanEntry } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
+import {
+  attachForgeRef,
+  createOrderedDraft,
+  type DraftPosition,
+  insertTextAt,
+} from '../../../lib/ordered-draft';
 import { Button, RangeSlider, SegmentedControl } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
@@ -356,6 +363,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'One composer per chat surface, docked under the timeline.',
         'Pass quotedReferences to show GenUI block quotes as inline chips in the draft.',
+        'Attach sessions, files and pull requests with attachForgeRef at the caret; they show as chips in line with the text.',
         'Let the session own the draft, model, effort and send queue.',
       ],
       avoid: [
@@ -439,6 +447,16 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       "The composer's one action button. Idle it is a dark Send pill that turns accent on hover, disabled while the draft is empty. While a turn runs it becomes a red Stop, or, once the draft has text, an accent Steer or Queue button.",
+    guidelines: {
+      doUse: [
+        'Let the composer drive it: it switches between Send, Stop, Steer and Queue from the session state.',
+        'Keep it the only send path, so Enter and the button always do the same thing.',
+      ],
+      avoid: [
+        'Adding a second send or stop button next to it.',
+        'Restyling Stop; the red tone is how people find it mid-turn.',
+      ],
+    },
     importStatement:
       "import { ComposerSendButton } from '../components/chat/composer/ComposerSendButton';",
     sourcePath: 'packages/ui/src/components/chat/composer/ComposerSendButton.tsx',
@@ -567,6 +585,16 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       "The model button's popover. Harness tabs run along the top, then a filter field, then each provider's models in a collapsible group, with starred models gathered under Favorites. Use the sliders to add harnesses and providers.",
+    guidelines: {
+      doUse: [
+        "Open it from the composer's model button so the harness and model stay tied to the session.",
+        'Let people star models; starred ones collect under Favorites at the top.',
+      ],
+      avoid: [
+        'Listing models outside the picker in a separate menu.',
+        'Hiding a harness tab instead of turning it off in Settings.',
+      ],
+    },
     importStatement:
       "import { ModelEffortCapsule } from '../components/chat/composer/ModelEffortCapsule';",
     sourcePath: 'packages/ui/src/components/chat/composer/ModelPicker.tsx',
@@ -610,6 +638,16 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       "A small ring on the left of the composer toolbar, beside the Permissions pill, that fills as the conversation uses up the model's context window. Its tooltip gives the exact count.",
+    guidelines: {
+      doUse: [
+        'Keep it on the left of the composer toolbar, beside the Permissions pill.',
+        'Let the tooltip carry the exact token count.',
+      ],
+      avoid: [
+        'Turning it into a progress bar or text readout in the toolbar.',
+        'Showing it for models that report no context window.',
+      ],
+    },
     importStatement:
       "import { ComposerContextRing } from '../components/chat/composer/ComposerContextRing';",
     sourcePath: 'packages/ui/src/components/chat/composer/ComposerContextRing.tsx',
@@ -649,5 +687,94 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       );
     },
     keywords: ['context', 'tokens', 'window'],
+  },
+  {
+    id: 'composer-inline-editor',
+    name: 'ComposerInlineEditor',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'The message box inside the composer. Text and chips share one flow: an attached session, file or pull request, or a pasted image, sits as a chip where the caret was, and the text wraps around it. Backspace next to a chip, or its X, removes it.',
+    importStatement:
+      "import { ComposerInlineEditor } from '../components/chat/composer/ComposerInlineEditor';",
+    sourcePath: 'packages/ui/src/components/chat/composer/ComposerInlineEditor.tsx',
+    guidelines: {
+      doUse: [
+        'Attach with attachForgeRef and the caret from onActivePosChange, so the chip lands where the person is typing.',
+        'Let Backspace, Delete and the chip X remove an attachment; undo brings it back.',
+        'Keep the draft as ordered parts, so a session chip still sends as a session reference.',
+      ],
+      avoid: [
+        'Showing attachments in a separate row above or below the text.',
+        'Putting markup in the box: paste takes plain text, and formatting shortcuts do nothing.',
+        "Reading an attached session's queue: the session is read as a peek when the draft is sent, so its queued turns never start.",
+      ],
+    },
+    props: [
+      {
+        name: 'draft',
+        type: 'OrderedDraftState',
+        description: 'The draft to show: text parts and chips, in order.',
+      },
+      {
+        name: 'onUpdateDraft',
+        type: '(updater: (prev) => OrderedDraftState) => void',
+        description: 'Applies an edit (typing, a removed chip) to the draft.',
+      },
+      {
+        name: 'onActivePosChange',
+        type: '(pos: DraftPosition) => void',
+        description: 'Reports the caret; attachments and pasted images go there.',
+      },
+      {
+        name: 'onPaste',
+        type: '(ev: ClipboardEvent, pos: DraftPosition) => void',
+        description: 'Takes pasted images; anything it leaves goes in as plain text.',
+      },
+      {
+        name: 'onKeyDown',
+        type: '(ev: KeyboardEvent) => void',
+        description: 'The composer keys: Enter sends, Shift+Enter breaks the line.',
+      },
+    ],
+    playground: () => {
+      const session = {
+        refId: 'session:demo',
+        label: 'Fix the login redirect',
+        kindTag: 'session' as const,
+      };
+      const file = { refId: 'file:src/auth.ts', label: 'src/auth.ts', kindTag: 'file' as const };
+      const pr = { refId: 'pr:75', label: 'Composer redesign', kindTag: 'pr' as const };
+      const seeded = () => {
+        let state = insertTextAt(createOrderedDraft(''), 'Compare ');
+        state = attachForgeRef(state, session);
+        state = insertTextAt(state, ' with the redirect in ');
+        state = attachForgeRef(state, file);
+        return insertTextAt(state, ' and tell me what changed.');
+      };
+      const [draft, setDraft] = createSignal(seeded());
+      const [caret, setCaret] = createSignal<DraftPosition | undefined>(undefined);
+      return (
+        <div class="flex flex-col gap-3">
+          <div class="ura-chat-composer-shell">
+            <ComposerInlineEditor
+              draft={draft()}
+              onUpdateDraft={(updater) => setDraft(updater)}
+              onActivePosChange={setCaret}
+              onPaste={() => undefined}
+              onKeyDown={() => undefined}
+            />
+          </div>
+          <Button
+            size="xs"
+            variant="secondary"
+            onClick={() => setDraft((prev) => attachForgeRef(prev, pr, caret()))}
+          >
+            Attach a pull request at the caret
+          </Button>
+        </div>
+      );
+    },
+    keywords: ['attach', 'attachment', 'session', 'chip', 'composer', 'inline', 'editor'],
   },
 ];

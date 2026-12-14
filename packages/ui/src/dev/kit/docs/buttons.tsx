@@ -166,6 +166,16 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Circular/square icon-only action button (24/28/32/38px, 50% icon proportion, optical centroid centering) with mandatory ariaLabel.',
+    guidelines: {
+      doUse: [
+        'Always pass ariaLabel; it is the only name a screen reader gets.',
+        'Pick the size that matches the row: 24 or 28px in dense toolbars, 32 or 38px on their own.',
+      ],
+      avoid: [
+        'Icon-only buttons for actions that need a word to be understood; use Button with a label.',
+        'Adding padding or a background through class; choose a variant instead.',
+      ],
+    },
     importStatement: "import { IconButton } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/IconButton.tsx',
     props: [
@@ -270,6 +280,16 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Shell/chrome icon button for ActivityRail, sidebar navigation, and pane toolbars with pressed & quietPressed toggle states.',
+    guidelines: {
+      doUse: [
+        'Use it in the shell: the activity rail, sidebar headers and pane toolbars.',
+        'Use pressed for a toggle that stays on, and quietPressed when the state should stay subtle.',
+      ],
+      avoid: [
+        'Using it inside cards or chat blocks; use IconButton there.',
+        'Leaving a toggle without pressed, so people cannot see that it is on.',
+      ],
+    },
     importStatement: "import { ChromeIconButton } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/ChromeIconButton.tsx',
     props: [
@@ -344,6 +364,16 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Tactile press-and-hold confirmation button (1150ms default) for destructive or irreversible actions.',
+    guidelines: {
+      doUse: [
+        'Use it for actions that cannot be undone, such as discarding work or deleting data.',
+        'Say in the label what will happen, such as Hold to delete.',
+      ],
+      avoid: [
+        'Using it for ordinary or easily undone actions; a plain Button is quicker.',
+        'Shortening the hold time so it feels like a click.',
+      ],
+    },
     importStatement: "import { HoldToConfirmButton } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/HoldToConfirmButton.tsx',
     props: [
@@ -393,6 +423,16 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     section: 'buttons',
     status: 'canonical',
     summary: 'Dashed add-slot button for creating new items (subagents, endpoints, rules).',
+    guidelines: {
+      doUse: [
+        'Put it at the end of a list or grid to add one more item of that kind.',
+        'Name the thing it adds, such as Add endpoint.',
+      ],
+      avoid: [
+        'Using it as the main call to action on a page.',
+        'Showing it when the list is empty; use EmptyState with an action instead.',
+      ],
+    },
     importStatement: "import { DashedAddButton } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/DashedAddButton.tsx',
     props: [
@@ -419,6 +459,16 @@ export const buttonDocs: readonly ComponentDocEntry[] = [
     section: 'buttons',
     status: 'canonical',
     summary: 'Primary action button fused with a GlassMenu chevron selector.',
+    guidelines: {
+      doUse: [
+        'Use it when one action is the usual choice and a few close variants live behind the chevron.',
+        'Keep the main label the default action, and list the variants in the menu.',
+      ],
+      avoid: [
+        'Hiding unrelated actions in the menu.',
+        'Using it when every option is equally likely; use a Select or SegmentedControl.',
+      ],
+    },
     importStatement: "import { SplitMenuButton } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/SplitMenuButton.tsx',
     props: [

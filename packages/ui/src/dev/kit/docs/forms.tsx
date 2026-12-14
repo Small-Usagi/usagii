@@ -42,6 +42,13 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       '36px single-line field on the 12px control radius, with helper text, a clear button, an error state and an eye toggle for passwords.',
+    guidelines: {
+      doUse: [
+        'Use it for one line of text, with a label and helper text when the format matters.',
+        'Show the error state with a message that says how to fix it.',
+      ],
+      avoid: ['Using it for long text; use Textarea.', 'Placeholder text as the only label.'],
+    },
     importStatement: "import { Input } from '../primitives';",
     sourcePath: 'packages/ui/src/components/primitives/Input.tsx',
     props: [
@@ -106,6 +113,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Multi-line field that grows with its text from 120px to 360px, with an optional mono face, helper text, error and length limit.',
+    guidelines: {
+      doUse: [
+        'Use it for prompts, notes and anything longer than a line.',
+        'Set a length limit when the backend has one, so people see the count.',
+      ],
+      avoid: [
+        'Fixing its height; it grows from 120px to 360px on its own.',
+        'Using it for code without the mono face.',
+      ],
+    },
     importStatement: "import { Textarea } from '../components/primitives/Textarea';",
     sourcePath: 'packages/ui/src/components/primitives/Textarea.tsx',
     props: [
@@ -153,6 +170,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'PopoverPortal-backed listbox selector with groups, detail text, badges, and compact 28px mode.',
+    guidelines: {
+      doUse: [
+        'Use it to pick one value from a list of more than about five options.',
+        'Group options and add detail text when they need explaining.',
+      ],
+      avoid: [
+        'Using it for two to five options that fit on screen; use SegmentedControl or RadioRowList.',
+        'Building a custom dropdown with a popover and buttons.',
+      ],
+    },
     importStatement: "import { Select } from '../primitives';",
     sourcePath: 'packages/ui/src/components/primitives/Select.tsx',
     props: [
@@ -198,6 +225,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       '36×20px on/off control (role="switch") whose thumb squashes on the snappy spring, with loading, disabled and error states.',
+    guidelines: {
+      doUse: [
+        'Use it for a setting that takes effect at once, such as turning a feature on.',
+        'Show the loading state while the change is saved.',
+      ],
+      avoid: [
+        'Using it in a form that saves on submit; use Checkbox there.',
+        'Labels that read as questions; say what the setting does.',
+      ],
+    },
     importStatement: "import { Switch } from '../primitives';",
     sourcePath: 'packages/ui/src/components/primitives/Switch.tsx',
     props: [
@@ -238,6 +275,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       '16×16px box on a 5px radius with a check mark, an indeterminate (mixed) state, and disabled and error states.',
+    guidelines: {
+      doUse: [
+        'Use it for yes or no choices in a form, and for picking several items.',
+        'Use the mixed state for a parent that has some children picked.',
+      ],
+      avoid: [
+        'Using it for settings that apply at once; use Switch.',
+        'A single checkbox for picking one of several options; use RadioRowList.',
+      ],
+    },
     importStatement: "import { Checkbox } from '../components/primitives/Checkbox';",
     sourcePath: 'packages/ui/src/components/primitives/Checkbox.tsx',
     props: [
@@ -287,6 +334,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       '32px pill track (28px compact) with spring-animated sliding indicator for 2–5 mutually exclusive modes.',
+    guidelines: {
+      doUse: [
+        'Use it for two to five modes that switch a view or a setting at once.',
+        'Keep labels short, one or two words.',
+      ],
+      avoid: [
+        'More than five segments; use Select.',
+        'Using it for navigation between pages; use Tabs.',
+      ],
+    },
     importStatement: "import { SegmentedControl } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/SegmentedControl.tsx',
     props: [
@@ -345,6 +402,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Stacked 8px exclusive-choice radio rows with a soft-spring sliding selection highlight, custom animated radio dot, descriptions, and inline disabled reasons.',
+    guidelines: {
+      doUse: [
+        'Use it to pick one option when each needs a description.',
+        'Say why an option is off with its disabled reason.',
+      ],
+      avoid: [
+        'Using it for many short options; use Select.',
+        'Picking several options; use CheckboxRowList.',
+      ],
+    },
     importStatement: "import { RadioRowList } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/RadioRowList.tsx',
     props: [
@@ -398,6 +465,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Multi-select sibling of RadioRowList: stacked 8px rows with a bold label, description and trailing squircle check; picked rows fill amber with an accent edge.',
+    guidelines: {
+      doUse: [
+        'Use it to pick several options that each need a title and a description.',
+        'Show how many are picked when the list is long.',
+      ],
+      avoid: [
+        'Using it for a single yes or no; use Checkbox.',
+        'Mixing it with radio rows in the same group.',
+      ],
+    },
     importStatement: "import { CheckboxRowList } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/CheckboxRowList.tsx',
     keywords: ['checkbox', 'multi-select', 'multiple choice', 'rows', 'list'],
@@ -453,6 +530,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Magnetic effort detent slider with real 24×24 draggable knob, breakaway stretch physics, and effort gradient fills.',
+    guidelines: {
+      doUse: [
+        'Use it for effort or other settings with a few named steps.',
+        'Label each step so people know what it means.',
+      ],
+      avoid: [
+        'Using it for free numeric values; use RangeSlider.',
+        'More than about five detents.',
+      ],
+    },
     importStatement: "import { DetentSlider } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/DetentSlider.tsx',
     props: [
@@ -517,6 +604,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       "Numeric range slider: label with a muted hint, a mono value pill, a thin accent track and a round ringed thumb that grows while dragged. With few steps it is magnetic, using DetentSlider's motion: the thumb leans and stretches toward the pointer, then springs onto the nearest step. With many steps, or continuous set, it follows the pointer 1:1 and eases smoothly when you click the track.",
+    guidelines: {
+      doUse: [
+        'Use it for numeric values within a range, with a unit or hint in the label.',
+        'Keep few steps magnetic and use continuous for fine values.',
+      ],
+      avoid: [
+        'Using it when people need an exact number; pair it with NumberStepper or use that instead.',
+        'Hiding the value pill.',
+      ],
+    },
     importStatement: "import { RangeSlider } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/RangeSlider.tsx',
     props: [
@@ -627,6 +724,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Increment/decrement numeric stepper with unit suffix and optional reset-to-default button.',
+    guidelines: {
+      doUse: [
+        'Use it for small exact numbers, such as counts and limits.',
+        'Add the reset button when there is a sensible default.',
+      ],
+      avoid: [
+        'Using it for large ranges where a slider is quicker.',
+        'Leaving off the unit when the number has one.',
+      ],
+    },
     importStatement: "import { NumberStepper } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/NumberStepper.tsx',
     props: [
@@ -677,6 +784,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Multi-tag 9999px pill chip editor inside a recessed 12px control container with Enter/comma commit and Backspace pop.',
+    guidelines: {
+      doUse: [
+        'Use it for short lists of free values, such as labels or hosts.',
+        'Tell people that Enter or a comma adds a tag.',
+      ],
+      avoid: [
+        'Using it for picking from a known list; use CheckboxRowList or Select.',
+        'Long values that do not fit a chip.',
+      ],
+    },
     importStatement: "import { TagChipInput } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/TagChipInput.tsx',
     props: [
@@ -712,6 +829,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       '14px --ura-radius-floating settings card with hairline-divided label/description/control rows.',
+    guidelines: {
+      doUse: [
+        'Use it on settings pages: one group per topic, one row per setting.',
+        'Give each row a description when the label alone is not enough.',
+      ],
+      avoid: [
+        'Nesting groups inside each other.',
+        'Putting full forms with submit buttons inside a row.',
+      ],
+    },
     importStatement: "import { PropertyGroup, PropertyRow } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/form/PropertyRow.tsx',
     props: [
@@ -767,6 +894,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       '12px rounded-control trigger opening a frosted GlassPopover ISO calendar grid (YYYY-MM-DD).',
+    guidelines: {
+      doUse: [
+        'Use it for picking a single date, stored as YYYY-MM-DD.',
+        'Expect the trigger to show the ISO date as stored; it has no display format or locale yet.',
+      ],
+      avoid: [
+        'Using it for times or ranges it does not support.',
+        'Typing your own date format into an Input instead.',
+      ],
+    },
     importStatement: "import { DatePicker } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/DatePicker.tsx',
     props: [
@@ -805,6 +942,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       '12px rounded-control trigger opening a frosted GlassPopover HSV + hex (#RRGGBB) picker with preset swatches.',
+    guidelines: {
+      doUse: [
+        'Use it for theme and accent colours, with preset swatches first.',
+        'Store the value as #RRGGBB.',
+      ],
+      avoid: [
+        'Using it where a semantic tone would do; tones keep contrast safe.',
+        'Free colour picking for status colours.',
+      ],
+    },
     importStatement: "import { ColorPicker } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/ColorPicker.tsx',
     props: [
@@ -837,6 +984,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Compact attachment chip tray with file picker trigger and removable attachment pills for forms and GenUI response bars.',
+    guidelines: {
+      doUse: [
+        'Use it in forms and GenUI response bars where people attach files to an answer.',
+        'Show each file as a removable pill.',
+      ],
+      avoid: [
+        'Using it in the composer; the composer shows attachments as chips in line with the text.',
+        'Uploading on pick before the form is sent.',
+      ],
+    },
     importStatement: "import { InlineAttachmentBar } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/InlineAttachmentBar.tsx',
     props: [
@@ -902,6 +1059,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Floating sticky pill bar for contextual actions (Discard/Save on dirty forms, Clear/Send on review comments). Rises in on the popover spring and sinks out on the bloom close curve.',
+    guidelines: {
+      doUse: [
+        'Use it for Discard and Save on a form with unsaved changes, or Clear and Send on review comments.',
+        'Show it only while there is something to save or send.',
+      ],
+      avoid: [
+        'Keeping it on screen when nothing has changed.',
+        'Putting more than two or three actions in it.',
+      ],
+    },
     importStatement: "import { StickyActionBar } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/form/StickyActionBar.tsx',
     props: [
@@ -966,6 +1133,16 @@ export const formDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Domain-free drag-and-drop & keyboard reorderable list with FLIP sibling glides and accessible up/down move buttons.',
+    guidelines: {
+      doUse: [
+        'Use it when the order of items matters and people set it, such as fallback models.',
+        'Keep the up and down buttons, so the order can be changed from the keyboard.',
+      ],
+      avoid: [
+        'Using it for lists sorted by a rule; sort them instead.',
+        'Adding your own drag handlers on top of it.',
+      ],
+    },
     importStatement: "import { ReorderList } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/reorder/ReorderList.tsx',
     props: [

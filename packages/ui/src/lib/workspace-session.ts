@@ -53,6 +53,11 @@ export interface WorkspaceSession {
   readonly createProjectWorktree: (
     projectId: string,
   ) => Promise<PayloadOf<'project.worktree.created'>>;
+  /**
+   * Removes a project from the app's list. Its folder, files and sessions stay; the sessions show
+   * in the Workspace. Optional for test doubles.
+   */
+  readonly removeProject?: (projectId: string) => Promise<boolean>;
   readonly selectProject: (projectId: string, worktreePath?: string) => Promise<void>;
   readonly selectWorktree: (path: string) => Promise<void>;
   readonly openExplorerDir: (relPath: string) => Promise<void>;
@@ -250,6 +255,8 @@ export function createWorkspaceSession(
       ipc.getGitLog({ repoPath: rootPath, limit: 50, distro }).catch(() => null),
     ]);
     if (!isCurrentWorktreeRequest(request)) return false;
+    // A project removed while its checkout loaded never becomes active.
+    if (!projects().some((p) => p.projectId === project.projectId)) return false;
     withoutSyncFlush(() => {
       ++summaryRequest;
       ++generation;
@@ -374,6 +381,60 @@ export function createWorkspaceSession(
   const createProjectWorktree = async (projectId: string) => {
     if (!ipc.createProjectWorktree) throw new AppearanceIpcError('unavailable');
     return ipc.createProjectWorktree(projectId);
+  };
+
+  /** Clears the active checkout: no project, folder, files, preview or Git state. */
+  const detachWorktree = (): void => {
+    withoutSyncFlush(() => {
+      ++summaryRequest;
+      ++generation;
+      ++worktreeVisit;
+      failedListings.clear();
+      latestListing.clear();
+      clearListingError();
+      setActiveProjectId(null);
+      setActiveWorktreePath(null);
+      setExplorerRelPath('');
+      setExplorerEntries([]);
+      previewRequest += 1;
+      setPreviewFile(null);
+      setGitStatus(null);
+      setDiffFiles([]);
+      setDiffFileDetails(emptyDict<GitDiffFile>());
+      setLoadingDiffFiles(emptyDict<boolean>());
+      setFailedDiffFiles(emptyDict<boolean>());
+      setIndexVersion(null);
+      setStaleWarning(false);
+      setCommits([]);
+      setBlameFile(null);
+      setBlameLines([]);
+    });
+    syncFlush();
+  };
+
+  const removeProject = async (projectId: string): Promise<boolean> => {
+    if (!ipc.removeProject) {
+      setErrorCode('unavailable');
+      return false;
+    }
+    try {
+      setErrorCode(null);
+      const res = await ipc.removeProject(projectId);
+      if (disposed) return false;
+      setProjects(res.projects);
+      if (activeProjectId() === projectId) {
+        // Cancel any in-flight checkout load for the removed active project before detaching.
+        ++worktreeRequest;
+        // Let go of the removed checkout first, so nothing shows it if the next one can't open.
+        detachWorktree();
+        const next = res.projects[0];
+        if (next) await selectProject(next.projectId);
+      }
+      return true;
+    } catch (err) {
+      captureError(err);
+      return false;
+    }
   };
 
   const selectProject = async (projectId: string, worktreePath?: string): Promise<void> => {
@@ -890,6 +951,7 @@ export function createWorkspaceSession(
     importProject,
     createProject,
     createProjectWorktree,
+    removeProject,
     selectProject,
     selectWorktree,
     openExplorerDir,

@@ -5,12 +5,12 @@ import { createThreadOpsStore } from '../src/db/thread-ops-store';
 test('late GenUI answers from compacted turns go into the next ACP prompt exactly once as a delta', () => {
   using db = new Database(':memory:');
   db.exec(`
-    CREATE TABLE thread (thread_id TEXT, owner_id TEXT, title TEXT);
+    CREATE TABLE thread (thread_id TEXT, owner_id TEXT, title TEXT, deleted_at INTEGER);
     CREATE TABLE turn (thread_id TEXT, turn_id TEXT, ordinal INTEGER);
     CREATE TABLE queued_followups (item_id TEXT, thread_id TEXT, prompt TEXT, payload_json TEXT, created_at INTEGER);
     CREATE TABLE context_pins (thread_id TEXT, kind TEXT, target TEXT);
     CREATE TABLE event_log (seq INTEGER, thread_id TEXT, turn_id TEXT, kind TEXT, payload_json TEXT);
-    INSERT INTO thread VALUES ('thread', 'owner', 'Title');
+    INSERT INTO thread VALUES ('thread', 'owner', 'Title', NULL);
     INSERT INTO turn VALUES ('thread', 'old', 1), ('thread', 'previous', 2),
       ('thread', 'current', 3), ('thread', 'next', 4);
     INSERT INTO event_log VALUES

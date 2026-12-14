@@ -159,6 +159,16 @@ export const foundationDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Concentric 4-step (+ pill) corner radius hierarchy (row 8px, control 12px, floating 14px, panel 16px, pill 9999px) and Inter / JetBrains Mono type scale — zero active radius drift.',
+    guidelines: {
+      doUse: [
+        'Pick the radius by nesting: row 8px inside control 12px inside floating 14px inside panel 16px, and pill for standalone buttons.',
+        'Use the type scale tokens for every text size.',
+      ],
+      avoid: [
+        'Arbitrary radius or font-size values in classes.',
+        'Mono type for prose; keep it for code, paths and figures.',
+      ],
+    },
     importStatement: '/* Tailwind utilities bridged in packages/ui/src/styles/index.css */',
     sourcePath: 'packages/ui/src/styles/index.css',
     playground: () => (
@@ -204,6 +214,16 @@ export const foundationDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Semantic icon components backed by @hugeicons/core-free-icons rendered through Icon.tsx (1.75 stroke default).',
+    guidelines: {
+      doUse: [
+        'Use the semantic icon components from Icon.tsx, at the default 1.75 stroke.',
+        'Give icon-only controls an accessible name on the control, not the icon.',
+      ],
+      avoid: [
+        'Importing icons from other sets or pasting raw SVG.',
+        'Changing stroke widths per use.',
+      ],
+    },
     importStatement: "import { Globe, GitBranch, Terminal, Lightbulb } from '../primitives/icon';",
     sourcePath: 'packages/ui/src/primitives/icon/icons.tsx',
     props: [

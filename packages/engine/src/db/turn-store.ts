@@ -398,9 +398,11 @@ export function createTurnStore(
       throw invalid();
     }
     const row = db
-      .query<{ owner_id: string }, [string]>('SELECT owner_id FROM thread WHERE thread_id = ?1')
+      .query<{ owner_id: string; deleted_at: number | null }, [string]>(
+        'SELECT owner_id, deleted_at FROM thread WHERE thread_id = ?1',
+      )
       .get(threadId);
-    if (row && row.owner_id !== principal) throw notFound();
+    if (row && (row.owner_id !== principal || row.deleted_at !== null)) throw notFound();
   }
 
   function applyProjection(

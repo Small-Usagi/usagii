@@ -274,8 +274,12 @@ describe('ThreadSidebar redesign', () => {
     });
   });
 
-  test('a session moves to another project, and out of any project, from its menu', async () => {
-    const { container, getByRole } = renderSidebar();
+  test('a session moves between folders of its own project and never to another project', async () => {
+    writeFolderState(window.localStorage, {
+      folders: [{ id: 'f1', projectId: 'p-app', name: 'Docs' }],
+      threadFolders: {},
+    });
+    const { container, getByRole, queryByRole } = renderSidebar();
     const openMenu = () => {
       const more = rowOf(container, 'Main folder session').querySelector<HTMLButtonElement>(
         '.ura-thread-more-btn',
@@ -285,25 +289,44 @@ describe('ThreadSidebar redesign', () => {
     };
     openMenu();
     fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move to' })));
-    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'site' })));
+    await waitFor(() => getByRole('menuitem', { name: 'Docs' }));
+    // Other projects and "out of the project" are not offered.
+    expect(queryByRole('menuitem', { name: 'site' })).toBeNull();
+    expect(queryByRole('menuitem', { name: 'Move out of project' })).toBeNull();
+    fireEvent.click(getByRole('menuitem', { name: 'Docs' }));
     await waitFor(() => {
-      const site = container.querySelector('[data-sb-project="p-site"]');
-      expect(site?.textContent).toContain('Main folder session');
+      const folder = container.querySelector('[data-sb-project="p-app"] [data-sb-folder="f1"]');
+      expect(folder?.textContent).toContain('Main folder session');
     });
     openMenu();
     fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move to' })));
-    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move out of project' })));
+    fireEvent.click(await waitFor(() => getByRole('menuitem', { name: 'Move out of folder' })));
     await waitFor(() => {
-      expect(container.querySelector('[data-sb-loose]')?.textContent).toContain(
-        'Main folder session',
-      );
+      const folder = container.querySelector('[data-sb-project="p-app"] [data-sb-folder="f1"]');
+      expect(folder?.textContent ?? '').not.toContain('Main folder session');
     });
     expect(JSON.parse(window.localStorage.getItem('usagii.threadProjects') ?? '{}')).toEqual({
       't-wt': 'p-app',
+      't-main': 'p-app',
     });
   });
 
+  test('a session in no project offers no Move to', async () => {
+    const { container, getByRole, queryByRole } = renderSidebar();
+    const more = rowOf(container, 'Loose session').querySelector<HTMLButtonElement>(
+      '.ura-thread-more-btn',
+    );
+    if (!more) throw new Error('no menu button');
+    fireEvent.click(more);
+    await waitFor(() => getByRole('menuitem', { name: 'Archive session' }));
+    expect(queryByRole('menuitem', { name: 'Move to' })).toBeNull();
+  });
+
   test('the session menu: Move to opens a nested menu, Archive and Delete come last', async () => {
+    writeFolderState(window.localStorage, {
+      folders: [{ id: 'f1', projectId: 'p-app', name: 'Docs' }],
+      threadFolders: {},
+    });
     const deleted: string[] = [];
     const { container, getByRole, getAllByRole } = renderSidebar(undefined, {
       onDeleteThread: (id) => deleted.push(id),
@@ -327,7 +350,7 @@ describe('ThreadSidebar redesign', () => {
       'Delete session',
     ]);
     // The projects are not in the menu itself, only in the nested one.
-    expect(getAllByRole('menuitem').some((el) => el.textContent === 'site')).toBe(false);
+    expect(getAllByRole('menuitem').some((el) => el.textContent === 'Docs')).toBe(false);
     const moveTo = getByRole('menuitem', { name: 'Move to' });
     expect(moveTo.getAttribute('aria-haspopup')).toBe('menu');
     fireEvent.click(moveTo);
@@ -337,7 +360,16 @@ describe('ThreadSidebar redesign', () => {
     const del = getByRole('menuitem', { name: 'Delete session' });
     expect(del.classList.contains('is-danger')).toBe(true);
     fireEvent.click(del);
-    expect(deleted).toEqual(['t-main']);
+    // Deleting asks first; nothing is deleted until the person confirms.
+    const confirm = await waitFor(() => getByRole('dialog'));
+    expect(deleted).toEqual([]);
+    expect(confirm.textContent).toContain('Main folder session');
+    const confirmButton = [...confirm.querySelectorAll('button')].find(
+      (el) => el.textContent === 'Delete session',
+    );
+    if (!confirmButton) throw new Error('no confirm button');
+    fireEvent.click(confirmButton);
+    await waitFor(() => expect(deleted).toEqual(['t-main']));
   });
 
   test('without onDeleteThread the menu has no Delete', async () => {
@@ -465,7 +497,24 @@ describe('ThreadSidebar redesign', () => {
     expect(last?.textContent).toBe('Remove project');
     expect(last?.classList.contains('is-danger')).toBe(true);
     if (last) fireEvent.click(last);
-    expect(removed).toEqual(['p-site']);
+    const confirm = await waitFor(() => getByRole('dialog'));
+    expect(removed).toEqual([]);
+    const cancel = [...confirm.querySelectorAll('button')].find(
+      (el) => el.textContent === 'Cancel',
+    );
+    if (cancel) fireEvent.click(cancel);
+    expect(removed).toEqual([]);
+    fireEvent.click(getByRole('button', { name: 'Options for site' }));
+    const again = await waitFor(() => getByRole('menu', { name: 'Options for site' }));
+    const items2 = [...again.querySelectorAll('[role="menuitem"]')];
+    fireEvent.click(items2[items2.length - 1] as HTMLElement);
+    const confirm2 = await waitFor(() => getByRole('dialog'));
+    const removeButton = [...confirm2.querySelectorAll('button')].find(
+      (el) => el.textContent === 'Remove project',
+    );
+    if (!removeButton) throw new Error('no confirm button');
+    fireEvent.click(removeButton);
+    await waitFor(() => expect(removed).toEqual(['p-site']));
   });
 
   test('the Active and Done switch heads the scrolling list and swaps it', async () => {
@@ -583,11 +632,15 @@ describe('ThreadSidebar redesign', () => {
 });
 
 describe('dragging in the sessions pane', () => {
-  test('dragging a session onto a project moves it there, and the click after is swallowed', async () => {
+  test('dragging a session onto a folder of its project moves it there, and the click after is swallowed', async () => {
+    writeFolderState(window.localStorage, {
+      folders: [{ id: 'f1', projectId: 'p-app', name: 'Docs' }],
+      threadFolders: {},
+    });
     const { container } = renderSidebar();
-    const row = rowOf(container, 'Loose session');
-    const target = container.querySelector('[data-sb-project="p-site"] [data-sb-head]');
-    if (!target) throw new Error('no site header');
+    const row = rowOf(container, 'Main folder session');
+    const target = container.querySelector('[data-sb-project="p-app"] [data-sb-folder="f1"]');
+    if (!target) throw new Error('no folder');
     const original = document.elementFromPoint;
     document.elementFromPoint = () => target;
     try {
@@ -597,16 +650,13 @@ describe('dragging in the sessions pane', () => {
       // Under the slop distance nothing starts.
       expect(document.querySelector('.ura-sb-drag-ghost')).toBeNull();
       fireEvent.pointerMove(window, { clientX: 30, clientY: 40, pointerType: 'mouse' });
-      expect(document.querySelector('.ura-sb-drag-ghost')?.textContent).toBe('Loose session');
+      expect(document.querySelector('.ura-sb-drag-ghost')?.textContent).toBe('Main folder session');
       expect(row.getAttribute('data-drag-source')).toBe('true');
-      expect(container.querySelector('[data-sb-project="p-site"]')?.getAttribute('data-drop')).toBe(
-        'into',
-      );
       fireEvent.pointerUp(window, { clientX: 30, clientY: 40, pointerType: 'mouse' });
       expect(document.querySelector('.ura-sb-drag-ghost')).toBeNull();
       const moved = await waitFor(() => {
-        const el = rowOf(container, 'Loose session');
-        expect(el.closest('[data-sb-project="p-site"]')).not.toBeNull();
+        const el = rowOf(container, 'Main folder session');
+        expect(el.closest('[data-sb-folder="f1"]')).not.toBeNull();
         return el;
       });
       expect(moved.hasAttribute('data-drag-source')).toBe(false);
@@ -614,9 +664,34 @@ describe('dragging in the sessions pane', () => {
       // The click that ends the drag does not open the session.
       fireEvent.click(moved.querySelector('.ura-thread-row-main') as HTMLElement);
       expect(moved.classList.contains('is-selected')).toBe(false);
+      expect(readFolderState(window.localStorage).threadFolders).toMatchObject({ 't-main': 'f1' });
+    } finally {
+      document.elementFromPoint = original;
+    }
+  });
+
+  test('dragging a session onto another project leaves it where it was', async () => {
+    const { container } = renderSidebar();
+    const row = rowOf(container, 'Main folder session');
+    const target = container.querySelector('[data-sb-project="p-site"] [data-sb-head]');
+    if (!target) throw new Error('no site header');
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => target;
+    try {
+      const main = row.querySelector('.ura-thread-row-main') as HTMLElement;
+      fireEvent.pointerDown(main, { button: 0, clientX: 10, clientY: 10, pointerType: 'mouse' });
+      fireEvent.pointerMove(window, { clientX: 30, clientY: 40, pointerType: 'mouse' });
+      expect(
+        container.querySelector('[data-sb-project="p-site"]')?.getAttribute('data-drop'),
+      ).toBeNull();
+      fireEvent.pointerUp(window, { clientX: 30, clientY: 40, pointerType: 'mouse' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(
+        rowOf(container, 'Main folder session').closest('[data-sb-project="p-app"]'),
+      ).not.toBeNull();
       expect(
         JSON.parse(window.localStorage.getItem('usagii.threadProjects') ?? '{}'),
-      ).toMatchObject({ 't-loose': 'p-site' });
+      ).toMatchObject({ 't-main': 'p-app' });
     } finally {
       document.elementFromPoint = original;
     }
