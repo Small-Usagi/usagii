@@ -191,6 +191,7 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Use it for small panels with inputs or pickers that open from a control.',
         'Anchor it to the control that opens it.',
+        'Use padding="compact" for small hover cards, such as the Inspector step and commit popovers.',
       ],
       avoid: [
         'Using it for action lists; use GlassMenu or ContextMenu.',
@@ -208,9 +209,15 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
       },
       {
         name: 'placement',
-        type: '"down" | "up" | "left"',
+        type: '"down" | "up" | "left" | "right"',
         defaultValue: '"down"',
         description: 'Popover side.',
+      },
+      {
+        name: 'padding',
+        type: '"default" | "compact"',
+        defaultValue: '"default"',
+        description: 'Content inset: 12px/14px by default, 6px/8px for compact hover cards.',
       },
       {
         name: 'align',

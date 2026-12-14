@@ -298,45 +298,46 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
   });
 
-  test('pending progress segments are disabled and never open the tooltip or side chat', () => {
+  test('the bar draws only started steps; steps that have not started get no segment', () => {
     const opened: string[] = [];
     const { container } = render(() => (
       <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={(id) => opened.push(id)} />
     ));
 
-    const pending = container.querySelectorAll('.ura-sa-seg-hit[data-interactive="false"]');
-    expect(pending.length).toBe(3);
-    for (const seg of pending) {
-      const button = seg.querySelector('button');
-      expect(button?.disabled).toBe(true);
-      fireEvent.pointerEnter(seg);
-      fireEvent.click(button as HTMLButtonElement);
+    const segments = container.querySelectorAll('.ura-sa-seg-hit');
+    // makeLiveRun has 1 finished step, 1 running and 3 not started.
+    expect(segments.length).toBe(2);
+    expect(container.querySelectorAll('.ura-sa-seg-hit[data-interactive="false"]').length).toBe(0);
+    for (const seg of segments) {
+      expect(seg.querySelector('button')?.disabled).toBe(false);
     }
-    expect(document.querySelector('[role="tooltip"]')).toBeNull();
-    expect(opened).toEqual([]);
-
-    const active = container.querySelector('.ura-sa-seg-hit[data-interactive="true"] button');
-    expect((active as HTMLButtonElement | null)?.disabled).toBe(false);
-  });
-
-  test('the well holds one slot line, and pending segments keep a fixed share of the bar', () => {
-    const { container } = render(() => (
-      <SubagentInspectorCard run={makeLiveRun()} onOpenSideChat={() => undefined} />
-    ));
-    const slots = container.querySelectorAll('.ura-sa-well-viewport > .ura-sa-well-slot');
-    expect(slots.length).toBe(1);
-    expect(slots[0]?.querySelector('.ura-sa-well-text')).toBeTruthy();
-    const pending = container.querySelectorAll<HTMLElement>(
-      '.ura-sa-seg-hit[data-interactive="false"]',
+    expect(container.querySelector('.ura-sa-seg-hit:last-child')?.getAttribute('data-state')).toBe(
+      'running',
     );
-    for (const seg of pending) {
-      expect(Number(seg.style.getPropertyValue('--ura-sa-seg-weight'))).toBeCloseTo(1.1);
-    }
-    const fill = container.querySelector<HTMLElement>('.ura-sa-seg-fill');
-    expect(Number(fill?.style.getPropertyValue('--ura-sa-seg-ratio'))).toBeGreaterThan(0);
+    expect(opened).toEqual([]);
   });
 
-  test('segments take widths from how long each step ran, and the running fill reads the same clock', () => {
+  test('a run whose first step is running shows one full-width segment', () => {
+    const now = Date.now();
+    const run = makeFiveStepRun({
+      status: 'running',
+      currentStep: 1,
+      steps: [
+        { index: 1, label: 'a', status: 'running', startedAt: now - 1_000 },
+        { index: 2, label: 'b', status: 'pending' },
+        { index: 3, label: 'c', status: 'pending' },
+      ],
+    });
+    const { container } = render(() => (
+      <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
+    ));
+    const segments = container.querySelectorAll('.ura-sa-seg-hit');
+    expect(segments.length).toBe(1);
+    expect(segments[0]?.getAttribute('data-state')).toBe('running');
+    expect(container.querySelectorAll('.ura-sa-well-viewport > .ura-sa-well-slot').length).toBe(1);
+  });
+
+  test('segments take widths from how long each step ran, and the active one grows with its clock', () => {
     const now = Date.now();
     const run = makeFiveStepRun({
       status: 'running',
@@ -367,19 +368,14 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     const weights = [...container.querySelectorAll<HTMLElement>('.ura-sa-seg-hit')].map((seg) =>
       Number(seg.style.getPropertyValue('--ura-sa-seg-weight')),
     );
-    // Usual step = (10 s + 20 s) / 2 = 15 s.
-    // A 10 s step is shorter than usual, so it keeps the smallest share.
+    // Only the 3 started steps are drawn. Usual step = (10 s + 20 s) / 2 = 15 s.
+    expect(weights.length).toBe(3);
+    // A 10 s step is shorter than usual, so it keeps the smallest finished share.
     expect(weights[0]).toBeCloseTo(0.75);
     expect(weights[1]).toBeCloseTo(20 / 15, 1);
-    expect(weights[2]).toBeGreaterThanOrEqual(0.75);
-    expect(weights[3]).toBeCloseTo(1.1);
+    // The running step has run 7.5 s of a usual 15 s.
+    expect(weights[2]).toBeCloseTo(7.5 / 15, 1);
     expect(weights[1]).toBeGreaterThan(weights[0] ?? 0);
-    const ratio = Number(
-      container
-        .querySelector<HTMLElement>('.ura-sa-seg-fill')
-        ?.style.getPropertyValue('--ura-sa-seg-ratio'),
-    );
-    expect(ratio).toBeCloseTo(7.5 / 15, 1);
   });
 
   test('the whole header closes the card and the whole collapsed row opens it', () => {

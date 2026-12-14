@@ -49,10 +49,10 @@ const EASE_POP = [0.34, 1.24, 0.64, 1] as const;
 const DEFAULT_STEP_SEC = 12;
 /** Caps one long step so it can't squeeze the rest of the bar to slivers. */
 const MAX_SEGMENT_WEIGHT = 4;
-/** Share of the bar a step that hasn't started keeps, in usual step lengths (as in the mockup). */
-const PENDING_SEGMENT_WEIGHT = 1.1;
-/** Smallest share a started step gets, so a quick step stays visible. */
+/** Smallest share a finished step gets, so a quick step stays visible. */
 const MIN_SEGMENT_WEIGHT = 0.75;
+/** Smallest share the active step starts from; it then grows with its own clock. */
+const MIN_ACTIVE_SEGMENT_WEIGHT = 0.25;
 
 /** Compact collapsed tile shows up to 4 tool-chip slots (3 icons + `+N` overflow pill when >4). */
 export const MAX_COMPACT_CHIPS = 4;
@@ -96,6 +96,15 @@ export function formatSubagentModelLabel(
     .replace(/^claude-/i, '')
     .replace(/[-_]+/g, ' ')
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+/** Formats how long a step took or has run: `2.6s`, `14s`, `1m 04s`. */
+export function formatSubagentStepDuration(sec: number): string {
+  if (sec < 10) return `${(Math.floor(sec * 10) / 10).toFixed(1)}s`;
+  if (sec < 60) return `${Math.floor(sec)}s`;
+  const whole = Math.floor(sec);
+  const secs = whole % 60;
+  return `${Math.floor(whole / 60)}m ${secs < 10 ? `0${secs}` : String(secs)}s`;
 }
 
 /** Formats elapsed seconds as `m:ss` (e.g. `0:04`, `1:18`). */
@@ -252,11 +261,11 @@ type PopoverTarget =
 /**
  * @primitive SubagentInspectorCard
  * @invariants
- * - Renders inside the 300px Inspector `.ura-ctx-card` `Subagents` container (expanded worker card + collapsible compact tile) matching the local-only (untracked) `docs/design/mocks/subagent-card-mockup.html`.
+ * - Renders inside the 320px Inspector `.ura-ctx-card` `Subagents` container (expanded worker card + collapsible compact tile) matching the local-only (untracked) `docs/design/mocks/subagent-card-mockup.html`.
  * - Header displays role icon, profile name, clean model subtitle only (never `in-process` / `sub-01`), status pill and `PanelRight` side-chat button. There is no separate collapse button: the whole header closes the card, and the whole collapsed row opens it.
  * - Proportional `5px` segmented progress bar has zero layout/height shift on hover; hovering a segment, step row, or compact `+N` overflow chip blooms a left-anchored `<GlassPopover role="tooltip" placement="left" />` linked through the anchor's `aria-describedby`.
  * - The tooltip stores the step's `index` (never the object) and re-reads it from `props.run`; steps render through `<For keyed={false}>` so live `subagent.update` frames patch the DOM in place. Every collapse/expand closes the tooltip and cancels its close timer.
- * - Pending segments (`data-interactive="false"`) are native-disabled: unfocusable, unclickable, no tooltip, no side chat.
+ * - The bar shows only steps that have started: one segment per finished step, sized by how long it took, plus the active step, which grows with its own clock. Steps that haven't started get no segment, so a new run starts as one full-width bar that splits as steps finish.
  * - Collapsed compact tile caps tool-call chips at `MAX_COMPACT_CHIPS = 4` (`[ic][ic][ic][+N]` with right-aligned `+N` pill matching chip height).
  * - Composes strictly from `<Button />`, `<IconButton />`, `<GlassPopover />`, and `<Icon />` primitives with zero raw interactive tags or hardcoded literals.
  * @consumers `SubagentsListCard.tsx`, `SubagentSideChatPane.tsx`, kit page (`dev/kit/docs/motionAndBlocks.tsx`), `packages/ui/test/subagent-inspector-card.test.tsx`
@@ -817,15 +826,51 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
   // running one grows from 0.75 as it runs, so long steps visibly take more of the bar.
   const segmentWeight = (step: SubagentStep): number => {
     const state = segmentVisualState(step);
-    if (state === 'pending') return PENDING_SEGMENT_WEIGHT;
-    const sec =
-      state === 'running' || state === 'needs_you' ? activeStepSec(step) : finishedStepSec(step);
+    const active = state === 'running' || state === 'needs_you';
+    const sec = active ? activeStepSec(step) : finishedStepSec(step);
     if (sec === undefined) return 1;
-    return Math.max(MIN_SEGMENT_WEIGHT, Math.min(MAX_SEGMENT_WEIGHT, sec / usualStepSec()));
+    const min = active ? MIN_ACTIVE_SEGMENT_WEIGHT : MIN_SEGMENT_WEIGHT;
+    return Math.max(min, Math.min(MAX_SEGMENT_WEIGHT, sec / usualStepSec()));
   };
 
-  const segmentFillRatio = (step: SubagentStep): number =>
-    Math.min(1, Math.max(0.06, activeStepSec(step) / Math.max(0.4, usualStepSec())));
+  /** Steps that have started, in order: the only ones the progress bar draws. */
+  const startedSteps = createMemo(() =>
+    props.run.steps.filter((step) => segmentVisualState(step) !== 'pending'),
+  );
+
+  /** Seconds a step took (finished) or has run so far (running); undefined when not started or unknown. */
+  const stepSeconds = (step: SubagentStep): number | undefined => {
+    if (step.status === 'pending') return undefined;
+    if (step.status === 'running') return activeStepSec(step);
+    return finishedStepSec(step);
+  };
+
+  const stepDurationLabel = (step: SubagentStep): string => {
+    const sec = stepSeconds(step);
+    return sec === undefined ? '' : formatSubagentStepDuration(sec);
+  };
+
+  /** The step's share of all time spent on steps so far, as a whole percent. */
+  const stepShareLabel = (step: SubagentStep): string => {
+    const sec = stepSeconds(step);
+    if (sec === undefined) return '—';
+    const total = props.run.steps.reduce((sum, item) => sum + (stepSeconds(item) ?? 0), 0);
+    if (total <= 0) return '—';
+    return `${Math.max(1, Math.round((sec / total) * 100))}%`;
+  };
+
+  /** When the step started, counted from the start of the run: `+0:02`. */
+  const stepStartedLabel = (step: SubagentStep): string => {
+    const started = stepStartMs(step);
+    if (started === undefined || !props.run.startedAt) return '—';
+    return `+${formatSubagentElapsed(props.run.startedAt, started, started)}`;
+  };
+
+  /** Step index the popover is showing, so its row and bar can be highlighted. */
+  const inspectedStepIndex = (): number | undefined => {
+    const target = popoverTarget();
+    return target?.kind === 'step' ? target.stepIndex : undefined;
+  };
 
   return (
     <article
@@ -916,7 +961,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                         ariaDescribedBy={describedBy(overflowRef)}
                         onClick={() => setCollapsed(false)}
                       >
-                        <span class="ura-sa-mini-overflow-label font-code">
+                        <span class="ura-sa-mini-overflow-label">
                           {`+${compactChips().folded.length}`}
                         </span>
                       </ActionRow>
@@ -934,7 +979,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                 title={statusLabel()}
               />
               <span class="sr-only">{statusLabel()}</span>
-              <span class="ura-sa-well-time font-code">{elapsedLabel()}</span>
+              <span class="ura-sa-well-time">{elapsedLabel()}</span>
             </div>
           </div>
         }
@@ -965,19 +1010,17 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
             </div>
 
             <div class="ura-sa-top-right">
-              {/* "Needs you" shrinks to its pulsing dot: the amber bar and the Allow/Decline footer
-                  already say it, and the long word was cutting off the name and model. */}
+              {/* Every status shows as its dot alone (name in the tooltip and for screen readers):
+                  a word badge was cutting off the name and model, and one style keeps cards alike. */}
               <span
                 class="ura-sa-badge"
                 ref={badgeRef}
                 data-status={displayStatus()}
-                data-dot-only={displayStatus() === 'needs_you' ? 'true' : undefined}
-                title={displayStatus() === 'needs_you' ? statusLabel() : undefined}
+                data-dot-only="true"
+                title={statusLabel()}
               >
                 <span class="ura-sa-badge-dot" aria-hidden="true" />
-                <span class={displayStatus() === 'needs_you' ? 'sr-only' : undefined}>
-                  {statusLabel()}
-                </span>
+                <span class="sr-only">{statusLabel()}</span>
               </span>
               <IconButton
                 size="xs"
@@ -1023,7 +1066,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                     <span
                       class={
                         displayStatus() === 'needs_you'
-                          ? 'ura-sa-well-code font-code'
+                          ? 'ura-sa-well-code'
                           : 'ura-sa-well-text ura-shimmer-text'
                       }
                       data-shimmer={displayStatus() === 'running' ? 'true' : undefined}
@@ -1035,7 +1078,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                 )}
               </Show>
             </div>
-            <span class="ura-sa-well-time font-code">{elapsedLabel()}</span>
+            <span class="ura-sa-well-time">{elapsedLabel()}</span>
           </div>
 
           {/* Zero-shift Proportional Segmented Progress Bar */}
@@ -1043,10 +1086,10 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
             class="ura-sa-seg-track"
             aria-label={t('subagents.card.roadmapAria', { name: roleName() })}
           >
-            <For keyed={false} each={props.run.steps}>
+            <For keyed={false} each={startedSteps()}>
               {(step) => {
                 const state = () => segmentVisualState(step());
-                // Pending segments are inert: unfocusable, unclickable, and never open the tooltip.
+                // Only started steps are drawn, but a step can drop back (a retry), so keep the guard.
                 const interactive = () => state() !== 'pending';
                 let segRef: HTMLDivElement | undefined;
                 createEffect(
@@ -1062,6 +1105,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                     ref={segRef}
                     class="ura-sa-seg-hit"
                     data-state={state()}
+                    data-inspected={inspectedStepIndex() === step().index ? 'true' : undefined}
                     data-finished={props.run.status === 'completed' ? 'true' : undefined}
                     data-interactive={interactive() ? 'true' : 'false'}
                     style={{ '--ura-sa-seg-weight': segmentWeight(step()).toFixed(3) }}
@@ -1086,10 +1130,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                     >
                       <span class="ura-sa-seg-bar">
                         <Show when={state() === 'running' || state() === 'needs_you'}>
-                          <span
-                            class="ura-sa-seg-fill"
-                            style={{ '--ura-sa-seg-ratio': segmentFillRatio(step()).toFixed(4) }}
-                          />
+                          <span class="ura-sa-seg-fill" />
                         </Show>
                       </span>
                     </ActionRow>
@@ -1130,6 +1171,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                       ref={rowRef}
                       class="ura-sa-step-item"
                       data-age={String(idx)}
+                      data-inspected={inspectedStepIndex() === step().index ? 'true' : undefined}
                       onPointerEnter={() => {
                         if (rowRef) openStepPopover(step().index, rowRef);
                       }}
@@ -1152,9 +1194,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                             </span>
                             <span class="ura-sa-step-label">{step().label}</span>
                           </span>
-                          <span class="ura-sa-step-dur font-code">
-                            {`${step().index}/${totalSteps()}`}
-                          </span>
+                          <span class="ura-sa-step-dur">{stepDurationLabel(step())}</span>
                         </span>
                       </ActionRow>
                     </li>
@@ -1181,7 +1221,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                         <Show when={isRunning() && props.onAbort}>
                           {(abort) => (
                             <Button
-                              variant="ghost"
+                              variant="secondary"
                               size="xs"
                               leadingIcon={
                                 <Square class="stroke-icon w-2.5 h-2.5" aria-hidden="true" />
@@ -1194,7 +1234,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                         </Show>
                       </div>
                       <div class="ura-sa-foot-right">
-                        <span class="ura-sa-frac font-code" data-subagent-progress="true">
+                        <span class="ura-sa-frac" data-subagent-progress="true">
                           {progressFraction()}
                         </span>
                       </div>
@@ -1251,6 +1291,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
         ariaLabel={t('subagents.card.roadmapAria', { name: roleName() })}
         placement="left"
         align="start"
+        padding="compact"
         originBloom
         anchorEl={() => displayedTarget()?.anchor}
         onPointerEnter={cancelPopoverClose}
@@ -1264,7 +1305,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                 <div class="ura-sa-pop-overflow">
                   <div class="ura-sa-pop-head">
                     <span class="ura-sa-pop-title">{roleName()}</span>
-                    <span class="ura-sa-pop-meta font-code">
+                    <span class="ura-sa-pop-meta">
                       {t('subagents.inspector.moreSteps', {
                         count: String(compactChips().folded.length),
                       })}
@@ -1281,9 +1322,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                             )}
                             <span>{step().label}</span>
                           </span>
-                          <span class="ura-sa-pop-meta font-code">
-                            {`${step().index}/${totalSteps()}`}
-                          </span>
+                          <span class="ura-sa-pop-meta">{stepDurationLabel(step())}</span>
                         </div>
                       )}
                     </For>
@@ -1294,12 +1333,45 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
           >
             {(step) => (
               <div class="ura-sa-pop-step">
-                <div class="ura-sa-pop-head">
-                  <span class="ura-sa-pop-title">{step().label}</span>
-                  <span class="ura-sa-pop-meta font-code">
-                    {`${step().index}/${totalSteps()} · ${stepStatusText(step().status)}`}
+                <div class="ura-sa-pop-ident">
+                  <span class="ura-sa-pop-icon">
+                    {renderSubagentToolIcon(
+                      inferSubagentStepToolKind(
+                        step().label,
+                        step().status === 'running' ? props.run.activeToolActivity : undefined,
+                        step().status,
+                      ),
+                      step().status,
+                    )}
+                  </span>
+                  <span class="ura-sa-pop-ident-text">
+                    <span class="ura-sa-pop-title">{step().label}</span>
+                    <span class="ura-sa-pop-source">
+                      {`${roleName()} · ${t('subagents.inspector.stepOf', {
+                        index: String(step().index),
+                        total: String(totalSteps()),
+                      })}`}
+                    </span>
                   </span>
                 </div>
+                <dl class="ura-sa-pop-metrics">
+                  <div>
+                    <dt>{t('subagents.inspector.popStarted')}</dt>
+                    <dd>{stepStartedLabel(step())}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('subagents.inspector.popTook')}</dt>
+                    <dd>{stepDurationLabel(step()) || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('subagents.inspector.popShare')}</dt>
+                    <dd>{stepShareLabel(step())}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('subagents.inspector.popState')}</dt>
+                    <dd data-tone={step().status}>{stepStatusText(step().status)}</dd>
+                  </div>
+                </dl>
                 <Show when={step().summary?.trim()}>
                   {(summary) => <p class="ura-sa-pop-summary">{summary()}</p>}
                 </Show>
@@ -1310,7 +1382,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                       : undefined
                   }
                 >
-                  {(activity) => <div class="ura-sa-pop-code font-code">{activity()}</div>}
+                  {(activity) => <div class="ura-sa-pop-code">{activity()}</div>}
                 </Show>
               </div>
             )}

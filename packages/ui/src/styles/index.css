@@ -794,6 +794,13 @@ body,
   padding: var(--ura-space-3) var(--ura-space-3_5);
 }
 
+/* GlassPopover padding="compact": small hover cards (the Inspector's step and commit popovers). */
+[data-popover-surface="true"][data-padding="compact"].rounded-floating:not([role="menu"]):not(
+  [role="listbox"]
+) {
+  padding: 6px 8px;
+}
+
 /* Surfaces that opted into the JS origin bloom (data-motion-bloom) are animated by motionAnimate only. */
 [role="menu"].rounded-floating:not([data-motion-bloom="true"]),
 [role="listbox"].rounded-floating:not([data-motion-bloom="true"]),
@@ -7054,15 +7061,15 @@ button.ura-cg-row:hover {
   width: max-content;
   min-width: 200px;
   max-width: 280px;
-  padding: 5px 8px 6px 13px;
+  padding-inline-start: 9px;
   white-space: normal;
 }
 
 .ura-cg-hover::before {
   content: "";
   position: absolute;
-  inset-block: 6px;
-  inset-inline-start: 3px;
+  inset-block: 2px;
+  inset-inline-start: 0;
   width: 3px;
   border-radius: var(--ura-radius-pill);
   background: var(--ura-cg-hover-lane, var(--ura-accent-solid));
@@ -15526,7 +15533,7 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   gap: var(--ura-space-2);
-  padding: 7px 9px;
+  padding: 6px 10px 6px 6px;
   border-radius: 9px;
   background: var(--ura-bg-subtle);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
@@ -15562,7 +15569,8 @@ span.ura-thinking-detail {
 }
 
 .ura-sa-well-code {
-  font-size: 11px;
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
   color: var(--ura-fg-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -15575,7 +15583,6 @@ span.ura-thinking-detail {
   height: 22px;
   border-radius: 6px;
   background: var(--ura-bg-elevated);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-secondary);
   display: grid;
   place-items: center;
@@ -15631,6 +15638,16 @@ span.ura-thinking-detail {
   flex-grow: var(--ura-sa-seg-weight, 1);
   will-change: flex-grow;
   transition: flex-grow 380ms var(--ura-ease-expo-out);
+  /* A step that starts joins the bar from the right instead of popping in. */
+  animation: ura-sa-seg-in 320ms var(--ura-ease-expo-out) both;
+}
+
+@keyframes ura-sa-seg-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.4);
+    transform-origin: right center;
+  }
 }
 
 /* The active step's width is set every frame, so a transition would only make it lag behind. */
@@ -15670,6 +15687,9 @@ span.ura-thinking-detail {
 
 .ura-sa-seg-track:has(.ura-sa-seg-hit[data-interactive="true"]:hover)
   .ura-sa-seg-hit:not(:hover)
+  .ura-sa-seg-bar,
+.ura-sa-seg-track:has(.ura-sa-seg-hit[data-inspected="true"])
+  .ura-sa-seg-hit:not([data-inspected="true"])
   .ura-sa-seg-bar {
   opacity: 0.45;
 }
@@ -15678,7 +15698,8 @@ span.ura-thinking-detail {
   background: color-mix(in srgb, var(--ura-fg-primary) 25%, transparent);
 }
 
-.ura-sa-seg-hit[data-interactive="true"][data-state="completed"]:hover .ura-sa-seg-bar {
+.ura-sa-seg-hit[data-interactive="true"][data-state="completed"]:hover .ura-sa-seg-bar,
+.ura-sa-seg-hit[data-inspected="true"][data-state="completed"] .ura-sa-seg-bar {
   background: color-mix(in srgb, var(--ura-fg-primary) 50%, transparent);
 }
 
@@ -15704,9 +15725,7 @@ span.ura-thinking-detail {
   inset: 0;
   border-radius: var(--ura-radius-pill);
   background: var(--ura-status-info-border);
-  transform-origin: left center;
-  transform: scaleX(var(--ura-sa-seg-ratio, 0));
-  /* Set every frame while the step runs; only the colour change between states is eased. */
+  /* The active segment is filled whole; its width, not its fill, shows how long it has run. */
   transition: background-color 220ms var(--ura-ease-expo-out);
 }
 
@@ -15758,8 +15777,14 @@ span.ura-thinking-detail {
   opacity: 0.56;
 }
 
-.ura-sa-step-item:hover {
+.ura-sa-step-item:hover,
+.ura-sa-step-item[data-inspected="true"] {
   opacity: 1;
+}
+
+/* The step the popover shows, whether opened from its row or its bar, reads as hovered. */
+.ura-sa-step-item[data-inspected="true"] .ura-action-row {
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-sa-step-row-inner {
@@ -15784,7 +15809,6 @@ span.ura-thinking-detail {
   height: 18px;
   border-radius: 5px;
   background: var(--ura-bg-subtle);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-muted);
   display: grid;
   place-items: center;
@@ -15915,7 +15939,6 @@ span.ura-thinking-detail {
 .ura-sa-compact-body > .ura-sa-compact-left {
   flex: 1;
   min-width: 0;
-  padding-inline: 4px;
 }
 
 .ura-sa-compact-left {
@@ -16057,8 +16080,7 @@ span.ura-thinking-detail {
 .ura-sa-step-popover-body {
   width: max-content;
   min-width: 180px;
-  max-width: 240px;
-  padding: 3px 5px 4px;
+  max-width: 280px;
   white-space: normal;
 }
 
@@ -16071,7 +16093,7 @@ span.ura-thinking-detail {
 
 .ura-sa-pop-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
   min-width: 0;
@@ -16102,13 +16124,104 @@ span.ura-thinking-detail {
 }
 
 .ura-sa-pop-code {
-  font-size: 10.5px;
-  line-height: 1.35;
-  color: var(--ura-fg-secondary);
+  margin-top: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
   background: var(--ura-bg-subtle);
-  border-radius: 5px;
-  padding: 2px 6px;
-  word-break: break-word;
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Step detail card: icon and title, four figures between hairlines, then the summary and target. */
+.ura-sa-pop-step {
+  width: 264px;
+  max-width: 100%;
+  gap: 0;
+}
+
+.ura-sa-pop-ident {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.ura-sa-pop-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ura-sa-pop-ident-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ura-sa-pop-source {
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-sa-pop-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 7px 0;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-sa-pop-metrics dt {
+  margin: 0 0 2px;
+  font-size: 10.5px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-pop-metrics dd {
+  margin: 0;
+  font-size: 12px;
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-primary);
+  white-space: nowrap;
+}
+
+.ura-sa-pop-metrics dd[data-tone="completed"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-sa-pop-metrics dd[data-tone="running"] {
+  color: var(--ura-status-info-fg);
+}
+
+.ura-sa-pop-metrics dd[data-tone="failed"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-sa-pop-metrics dd[data-tone="skipped"],
+.ura-sa-pop-metrics dd[data-tone="pending"] {
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-pop-step > .ura-sa-pop-summary {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .ura-sa-pop-overflow-list {
@@ -16356,6 +16469,7 @@ span.ura-thinking-detail {
   .ura-sa-badge,
   .ura-sa-badge-dot,
   .ura-sa-well,
+  .ura-sa-seg-hit,
   .ura-sa-seg-bar,
   .ura-sa-seg-fill::after,
   .ura-sa-step-item,
@@ -16375,6 +16489,7 @@ span.ura-thinking-detail {
 [data-reduced-motion="true"] .ura-sa-badge,
 [data-reduced-motion="true"] .ura-sa-badge-dot,
 [data-reduced-motion="true"] .ura-sa-well,
+[data-reduced-motion="true"] .ura-sa-seg-hit,
 [data-reduced-motion="true"] .ura-sa-seg-bar,
 [data-reduced-motion="true"] .ura-sa-seg-fill::after,
 [data-reduced-motion="true"] .ura-sa-step-item,

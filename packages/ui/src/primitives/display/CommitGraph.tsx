@@ -551,6 +551,7 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
         ariaLabel="Commit details"
         placement="left"
         align="start"
+        padding="compact"
         anchorEl={() => shownCommit()?.anchor}
         onPointerEnter={clearTimers}
         onPointerLeave={leaveRow}

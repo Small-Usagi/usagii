@@ -443,7 +443,7 @@ function kitRuns(
 }
 
 /**
- * The side box as the app lays it out: a 300px column with the pane's own top and edge insets on the app's
+ * The side box as the app lays it out: a 320px column with the pane's own top and edge insets on the app's
  * canvas, beside a stand-in chat, so the cards read at the size they have in a real window.
  */
 function KitAppFrame(props: { readonly children: JSX.Element }): JSX.Element {

@@ -25,6 +25,11 @@ export interface GlassPopoverProps {
   readonly align?: 'start' | 'end';
   readonly originBloom?: boolean;
   readonly shadow?: boolean;
+  /**
+   * Inset of a content popover (not a menu or listbox). `default` keeps the roomy 12px/14px
+   * dialog inset; `compact` uses a 6px/8px inset for small hover cards such as the Inspector's.
+   */
+  readonly padding?: 'default' | 'compact';
   readonly anchorEl?: () => HTMLElement | undefined;
   /** Pointer entered the surface; hover-intent consumers cancel their pending close here. */
   readonly onPointerEnter?: () => void;
@@ -152,6 +157,7 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
         aria-label={props.ariaLabel}
         data-popover-surface="true"
         data-shadow={props.shadow ? 'true' : undefined}
+        data-padding={props.padding === 'compact' ? 'compact' : undefined}
         data-placement={props.placement ?? 'down'}
         data-align={props.align === 'end' ? 'end' : 'start'}
         onPointerEnter={() => props.onPointerEnter?.()}
