@@ -215,4 +215,73 @@ describe('the inline editor keeps chips and comments right (review fixes)', () =
       toPlainPrompt({ ...draft(), parts: draft().parts.filter((p) => p.kind === 'text') }),
     ).toBe('Hello 世界');
   });
+
+  test('switching drafts during IME composition never writes the old DOM into the new draft', () => {
+    const [draftKey, setDraftKey] = createSignal('thread-a');
+    const drafts: Record<string, OrderedDraftState> = {
+      'thread-a': insertTextAt(createOrderedDraft(''), 'Draft A'),
+      'thread-b': insertTextAt(createOrderedDraft(''), 'Draft B'),
+    };
+    const [version, setVersion] = createSignal(0);
+    const currentDraft = () => {
+      version();
+      return drafts[draftKey()] ?? createOrderedDraft('');
+    };
+    const ui = render(() => (
+      <ComposerInlineEditor
+        draft={currentDraft()}
+        draftKey={draftKey()}
+        onUpdateDraft={(updater) => {
+          const key = draftKey();
+          drafts[key] = updater(drafts[key] ?? createOrderedDraft(''));
+          setVersion((v) => v + 1);
+        }}
+        onActivePosChange={() => undefined}
+        onPaste={() => undefined}
+        onKeyDown={() => undefined}
+      />
+    ));
+    flush();
+    const box = ui.getByLabelText('Message composer');
+    expect(box.textContent).toBe('Draft A');
+
+    fireEvent.compositionStart(box);
+    const textNode = box.childNodes[0];
+    if (textNode) textNode.textContent = 'Draft A 漢字';
+    // Async thread hydration switches to thread B while IME is still composing in A.
+    setDraftKey('thread-b');
+    flush();
+    // Box stays untouched while IME is open.
+    expect(box.textContent).toBe('Draft A 漢字');
+
+    fireEvent.compositionEnd(box);
+    flush();
+    // Draft B must remain untouched and the box must reconcile to Draft B.
+    const draftB = drafts['thread-b'];
+    expect(draftB ? toPlainPrompt(draftB) : null).toBe('Draft B');
+    expect(box.textContent).toBe('Draft B');
+  });
+
+  test('an image inserted mid-text while an IME composes keeps its insertion boundary', async () => {
+    const { box, draft, setDraft } = mount(insertTextAt(createOrderedDraft(''), 'Hello world'));
+    fireEvent.compositionStart(box);
+    // Insert image chip between "Hello" and " world" while IME is active.
+    setDraft(
+      (prev) => reserveImageSlotAt(prev, { label: 'mid.png' }, { partIndex: 0, offset: 5 }).state,
+    );
+    flush();
+    const node = box.childNodes[0];
+    if (node) node.textContent = 'Hello 世界 world';
+    fireEvent.compositionEnd(box);
+    flush();
+    const parts = draft().parts;
+    expect(parts.map((part) => part.kind)).toEqual(['text', 'image', 'text']);
+    const first = parts[0];
+    const third = parts[2];
+    expect(first?.kind === 'text' ? first.text : null).toBe('Hello 世界');
+    expect(third?.kind === 'text' ? third.text : null).toBe(' world');
+    await Promise.resolve();
+    flush();
+    expect(shown(box)).toEqual(['Hello 世界', '[image:mid.png · Decoding…]', ' world']);
+  });
 });

@@ -19,6 +19,8 @@ import {
 /** Props for {@link ComposerInlineEditor}. */
 export interface ComposerInlineEditorProps {
   readonly draft: OrderedDraftState;
+  /** Identity of the active draft (thread id or blank-project key), so IME composition never writes into a different draft. */
+  readonly draftKey?: string;
   readonly onUpdateDraft: (updater: (prev: OrderedDraftState) => OrderedDraftState) => void;
   /** The caret, as a draft position; attachments and pasted images go there. */
   readonly onActivePosChange: (pos: DraftPosition) => void;
@@ -61,6 +63,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
   const t = usePrimitiveTranslate();
   let box: HTMLDivElement | undefined;
   let composing = false;
+  let composingDraftKey: string | undefined;
   /** Rendered chips by part id, with what they show, so a rebuild reuses them. */
   const chips = new Map<string, { el: HTMLElement; key: string; dispose: () => void }>();
   /** The last caret as a linear offset, for restoring it when the draft changes from outside. */
@@ -213,7 +216,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     if (read.linearCaret !== null) lastLinear = read.linearCaret;
   };
 
-  /** `read` plus any chip of `draft` that was never drawn, after the part it followed. */
+  /** `read` plus any chip of `draft` that was never drawn, at its insertion boundary. */
   const keepUnshownChips = (
     draft: readonly DraftPart[],
     read: readonly DraftPart[],
@@ -230,7 +233,40 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         .slice(0, index)
         .reverse()
         .find((candidate) => out.some((item) => item.id === candidate.id));
-      const at = before ? out.findIndex((item) => item.id === before.id) + 1 : 0;
+      const beforeIdx = before ? out.findIndex((item) => item.id === before.id) : -1;
+      const beforeOut = beforeIdx >= 0 ? out[beforeIdx] : undefined;
+      const after = draft[index + 1];
+      if (
+        before?.kind === 'text' &&
+        beforeOut?.kind === 'text' &&
+        after?.kind === 'text' &&
+        !out.some((item) => item.id === after.id)
+      ) {
+        // The chip split a text run that the DOM never redrew, so `beforeOut` holds the merged text.
+        let trailingText = '';
+        for (let i = index + 1; i < draft.length; i += 1) {
+          const candidate = draft[i];
+          if (!candidate || out.some((item) => item.id === candidate.id)) break;
+          if (candidate.kind === 'text') trailingText += candidate.text;
+        }
+        if (trailingText.length > 0 && beforeOut.text.endsWith(trailingText)) {
+          const splitAt = beforeOut.text.length - trailingText.length;
+          const replacement: DraftPart[] = [];
+          if (splitAt > 0)
+            replacement.push({ ...beforeOut, text: beforeOut.text.slice(0, splitAt) });
+          replacement.push(part, { ...after, text: trailingText });
+          out.splice(beforeIdx, 1, ...replacement);
+          continue;
+        }
+        if (beforeOut.text.startsWith(before.text) && beforeOut.text.length > before.text.length) {
+          out.splice(beforeIdx, 1, { ...beforeOut, text: before.text }, part, {
+            ...after,
+            text: beforeOut.text.slice(before.text.length),
+          });
+          continue;
+        }
+      }
+      const at = beforeIdx >= 0 ? beforeIdx + 1 : 0;
       out.splice(at, 0, part);
     }
     return out;
@@ -391,9 +427,16 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         onInput={sync}
         onCompositionStart={() => {
           composing = true;
+          composingDraftKey = props.draftKey;
         }}
         onCompositionEnd={() => {
+          const draftChanged = composingDraftKey !== props.draftKey;
           composing = false;
+          composingDraftKey = undefined;
+          if (draftChanged) {
+            reconcile(untrack(() => props.draft.parts));
+            return;
+          }
           sync();
           if (missedWhileComposing)
             queueMicrotask(() => reconcile(untrack(() => props.draft.parts)));

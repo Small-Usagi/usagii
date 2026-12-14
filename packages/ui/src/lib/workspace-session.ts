@@ -421,10 +421,10 @@ export function createWorkspaceSession(
       setErrorCode(null);
       const res = await ipc.removeProject(projectId);
       if (disposed) return false;
-      // Any checkout still loading for the removed project must not land after this.
-      ++worktreeRequest;
       setProjects(res.projects);
       if (activeProjectId() === projectId) {
+        // Cancel any in-flight checkout load for the removed active project before detaching.
+        ++worktreeRequest;
         // Let go of the removed checkout first, so nothing shows it if the next one can't open.
         detachWorktree();
         const next = res.projects[0];

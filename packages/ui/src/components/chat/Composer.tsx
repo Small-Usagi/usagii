@@ -1036,6 +1036,9 @@ export function Composer(props: ComposerProps): JSX.Element {
         {/* One message box: text and attachment chips share one flow, chips at the caret. */}
         <ComposerInlineEditor
           draft={draft()}
+          draftKey={
+            props.session.activeThreadId() ?? `blank:${props.session.newSessionProjectId?.() ?? ''}`
+          }
           onUpdateDraft={(updater) => props.session.updateCurrentDraft(updater)}
           onActivePosChange={setActivePos}
           onPaste={handlePaste}

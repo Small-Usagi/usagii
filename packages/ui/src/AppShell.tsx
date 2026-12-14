@@ -780,9 +780,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
     req?.resolve(confirmed);
   };
   const PROJECT_REMOVED_KEY = 'usagii.projectRemoved';
+  let projectRemovedInMemory = false;
   const removedFlagStore = (): Storage | undefined =>
     typeof window === 'undefined' ? undefined : window.localStorage;
   const projectRemovedFlag = (): boolean => {
+    if (projectRemovedInMemory) return true;
     try {
       const store = removedFlagStore();
       return !store || store.getItem(PROJECT_REMOVED_KEY) === '1';
@@ -790,11 +792,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
       return true;
     }
   };
-  const markProjectRemoved = (): void => {
+  const markProjectRemoved = (): boolean => {
+    projectRemovedInMemory = true;
     try {
-      removedFlagStore()?.setItem(PROJECT_REMOVED_KEY, '1');
+      const store = removedFlagStore();
+      if (!store) return false;
+      store.setItem(PROJECT_REMOVED_KEY, '1');
+      return true;
     } catch {
-      // No storage: projectRemovedFlag() already reads as removed.
+      // Storage failed; the in-memory flag keeps this session conservative.
+      return false;
     }
   };
   /**

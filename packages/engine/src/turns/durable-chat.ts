@@ -2205,17 +2205,23 @@ export class DurableChatService implements ContextChatDelegate {
    * dispatched self-heal send settles (`selfHealSendsInFlight`), not just until the verifier exits,
    * so a follow-up cannot reserve the thread while that send still awaits its prompt hooks.
    */
+  /** True while Auto-Verify holds a deferred self-heal (awaiting verifier exit or send admission) for `threadId`. */
+  private hasPendingSelfHeal(threadId: string): boolean {
+    for (const pending of this.pendingSelfHealDispatches) {
+      if (pending.threadId === threadId && !pending.cancelled) return true;
+    }
+    for (const heldThreadId of this.selfHealSendsInFlight.values()) {
+      if (heldThreadId === threadId) return true;
+    }
+    return false;
+  }
+
   private dispatchNextQueuedTurn(threadId: string): void {
     if (this.rewindingThreads.has(threadId)) {
       this.deferredQueueThreads.add(threadId);
       return;
     }
-    for (const pending of this.pendingSelfHealDispatches) {
-      if (pending.threadId === threadId && !pending.cancelled) return;
-    }
-    for (const heldThreadId of this.selfHealSendsInFlight.values()) {
-      if (heldThreadId === threadId) return;
-    }
+    if (this.hasPendingSelfHeal(threadId)) return;
     const queued = this.turnQueue.shiftQueuedTurn(threadId);
     const queuedPayload = queued?.metadata?.payload as
       | Extract<Message, { readonly type: 'thread.send' }>['payload']
@@ -5081,11 +5087,14 @@ export class DurableChatService implements ContextChatDelegate {
 
       case 'thread.delete': {
         const threadId = msg.payload.threadId;
-        // A session that still owns work (a turn active or launching, a rewind or rebind, a
-        // `/spawn:` worker) is stopped by the person first; deleting it then is refused. While the
-        // delete runs, nothing new may start on the thread.
+        // A session that still owns work (a turn active or launching, a deferred Auto-Verify
+        // self-heal, a rewind, switch or rebind, or a `/spawn:` worker) is stopped by the person
+        // first; deleting it then is refused. While the delete runs, nothing new may start on the
+        // thread.
         if (
           this.isThreadOccupied(threadId) ||
+          this.hasPendingSelfHeal(threadId) ||
+          this.switchingThreads.has(threadId) ||
           this.rebindingThreads.has(threadId) ||
           (this.standaloneDispatches.get(threadId) ?? 0) > 0 ||
           this.deletingThreads.has(threadId)
@@ -5102,16 +5111,6 @@ export class DurableChatService implements ContextChatDelegate {
           });
         } finally {
           this.deletingThreads.delete(threadId);
-        }
-        // Subagent runs and file claims have no foreign key to the thread, so the delete
-        // path clears them itself. Best effort: the thread is already hidden either way.
-        const subagentWorker = this.worker as {
-          subagentOp?: (op: string, input: unknown) => Promise<unknown>;
-        };
-        if (typeof subagentWorker.subagentOp === 'function') {
-          await subagentWorker
-            .subagentOp('deleteThreadData', { parentThreadId: threadId })
-            .catch(() => undefined);
         }
         return {
           v: PROTOCOL_VERSION,
@@ -5375,10 +5374,15 @@ export class DurableChatService implements ContextChatDelegate {
 
       case 'thread.worktree.set': {
         const { threadId, rootPath } = msg.payload;
-        // Serialize rebinding with live rewinds (and other rebinds) on this thread so a rebind
-        // cannot race with a rewind's bound-folder authorization. Pre-existing durable attempts do
-        // not block rebinding, so an operator can always rebind back to finish/reset a stuck attempt.
-        if (this.rewindingThreads.has(threadId) || this.rebindingThreads.has(threadId)) {
+        // Serialize rebinding with live rewinds, deletes and other rebinds on this thread so a
+        // rebind cannot race with a rewind's bound-folder authorization or a thread deletion.
+        // Pre-existing durable attempts do not block rebinding, so an operator can always rebind
+        // back to finish/reset a stuck attempt.
+        if (
+          this.rewindingThreads.has(threadId) ||
+          this.rebindingThreads.has(threadId) ||
+          this.deletingThreads.has(threadId)
+        ) {
           throw new DurableChatError('thread_busy');
         }
         let spec: ReturnType<typeof buildWorktreeSpawnSpec>;
@@ -5390,6 +5394,13 @@ export class DurableChatService implements ContextChatDelegate {
         this.rebindingThreads.add(threadId);
         let saved: WorktreeBinding;
         try {
+          // Verify the thread still exists and is not soft-deleted before writing its binding.
+          await this.worker.threadOp('openThreadFull', {
+            principalId: this.principalId,
+            threadId,
+            afterSeq: null,
+            limit: 1,
+          });
           saved = await this.worker.acpOp<WorktreeBinding>('setThreadWorktree', {
             threadId,
             rootPath,
@@ -6482,6 +6493,25 @@ export class DurableChatService implements ContextChatDelegate {
     if (!profile) return refused('unknown_profile', `Unknown subagent profile: ${input.profileId}`);
     if (!isSubagentProfileEnabled(profile)) {
       return refused('profile_disabled', await this.disabledProfileSummary(profile));
+    }
+    try {
+      await this.worker.threadOp('openThreadFull', {
+        principalId: this.principalId,
+        threadId: input.threadId,
+        afterSeq: null,
+        limit: 1,
+      });
+    } catch (error) {
+      const code =
+        error instanceof DurableChatError
+          ? error.code
+          : error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+            ? error.code
+            : null;
+      if (code === 'not_found') {
+        return refused('not_found', 'This session has been deleted.');
+      }
+      throw error;
     }
     const binding = await this.worker
       .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId: input.threadId })

@@ -556,6 +556,10 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             'UPDATE thread SET deleted_at = ?2, revision = revision + 1, updated_at = ?2 WHERE thread_id = ?1',
             [threadId, ts],
           );
+          // Subagent runs and file claims have no FK to `thread`; clear them in the same
+          // transaction so deletion never acknowledges with orphaned subagent state behind.
+          db.run('DELETE FROM subagent_file_claims WHERE parent_thread_id = ?1', [threadId]);
+          db.run('DELETE FROM subagent_runs WHERE parent_thread_id = ?1', [threadId]);
           return { firstSeq: inserted.seq, lastSeq: inserted.seq };
         })
         .immediate();
