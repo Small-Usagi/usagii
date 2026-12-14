@@ -6,7 +6,6 @@ import {
   attachForgeRef,
   createOrderedDraft,
   draftAttachments,
-  removePart,
   setTextPart,
   toPlainPrompt,
 } from '../src/lib/ordered-draft';
@@ -120,117 +119,84 @@ describe('each project keeps its own new-session draft', () => {
   });
 });
 
-describe("a removed project's draft moves to the Workspace", () => {
-  test('the open draft keeps its text and now targets the Workspace', () => {
+describe("a removed project's draft stays with the project", () => {
+  test('the open draft gives way to the Workspace draft and is back if the project returns', () => {
     const session = createChatSession(createNoopChatIpc());
     try {
+      session.startNewSession(null);
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'workspace words'));
       session.startNewSession('project-a');
       session.updateCurrentDraft((prev) => setTextPart(prev, '', 'draft for A'));
-      expect(session.releaseProjectDraft?.('project-a')).toBe('moved');
+      expect(session.releaseProjectDraft?.('project-a')).toBe('kept');
+      // Nothing from project A reaches the Workspace draft, which now opens.
       expect(session.newSessionProjectId?.()).toBeNull();
-      expect(textOf(session.currentDraft())).toBe('draft for A');
-      // Nothing is left behind under the removed project.
+      expect(textOf(session.currentDraft())).toBe('workspace words');
+      // The same folder added again gets its draft back.
       session.startNewSession('project-a');
-      expect(textOf(session.currentDraft())).toBe('');
+      expect(textOf(session.currentDraft())).toBe('draft for A');
     } finally {
       session.dispose();
     }
   });
 
-  test('text already in the Workspace draft stays, with the moved text after it', () => {
+  test('another open draft is left alone', () => {
     const session = createChatSession(createNoopChatIpc());
     try {
-      session.startNewSession(null);
-      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'workspace words'));
       session.startNewSession('project-a');
       session.updateCurrentDraft((prev) => setTextPart(prev, '', 'draft for A'));
       session.startNewSession('project-b');
-      expect(session.releaseProjectDraft?.('project-a')).toBe('moved');
-      // The open draft (project B's) is left alone.
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'draft for B'));
+      expect(session.releaseProjectDraft?.('project-a')).toBe('kept');
       expect(session.newSessionProjectId?.()).toBe('project-b');
-      session.startNewSession(null);
-      expect(textOf(session.currentDraft())).toBe('workspace words\n\ndraft for A');
+      expect(textOf(session.currentDraft())).toBe('draft for B');
     } finally {
       session.dispose();
     }
   });
 
-  test('references moved from two projects stay separate chips', () => {
-    const session = createChatSession(createNoopChatIpc());
-    try {
-      session.startNewSession(null);
-      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'workspace words'));
-      for (const [project, file] of [
-        ['project-a', 'a.ts'],
-        ['project-b', 'b.ts'],
-      ] as const) {
-        session.startNewSession(project);
-        session.updateCurrentDraft((prev) =>
-          attachForgeRef(prev, { refId: `file:${file}`, label: file, kindTag: 'file' }),
-        );
-      }
-      session.startNewSession(null);
-      expect(session.releaseProjectDraft?.('project-a')).toBe('moved');
-      expect(session.releaseProjectDraft?.('project-b')).toBe('moved');
-      const refs = draftAttachments(session.currentDraft());
-      expect(refs.map((p) => p.refId)).toEqual(['file:a.ts', 'file:b.ts']);
-      const ids = session.currentDraft().parts.map((p) => p.id);
-      expect(new Set(ids).size).toBe(ids.length);
-      session.updateCurrentDraft((prev) => removePart(prev, refs[0]?.id ?? ''));
-      expect(draftAttachments(session.currentDraft()).map((p) => p.refId)).toEqual(['file:b.ts']);
-    } finally {
-      session.dispose();
-    }
-  });
-
-  test('pending pictures moved from a project still get their own upload', async () => {
+  test('a pending picture still fills its own draft after the project goes', async () => {
     const noop = createNoopChatIpc();
-    const uploads: ((digest: string) => void)[] = [];
+    let finish: ((digest: string) => void) | undefined;
     const session = createChatSession({
       ...noop,
       putBlob: (input) =>
         new Promise((resolve) => {
-          uploads.push((digest) =>
+          finish = (digest) =>
             resolve({
               digest,
               mediaType: input.mediaType,
               width: input.width,
               height: input.height,
               byteLength: 1,
-            }),
-          );
+            });
         }),
     });
-    const image = { mediaType: 'image/png' as const, width: 1, height: 1, contentBase64: 'AA==' };
     try {
-      session.startNewSession(null);
-      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'workspace words'));
-      const workspaceUpload = session.attachImageAsync({ ...image, label: 'workspace.png' });
       session.startNewSession('project-a');
-      const projectUpload = session.attachImageAsync({ ...image, label: 'project.png' });
+      const upload = session.attachImageAsync({
+        mediaType: 'image/png',
+        width: 1,
+        height: 1,
+        contentBase64: 'AA==',
+        label: 'project.png',
+      });
       await Promise.resolve();
-      expect(uploads).toHaveLength(2);
-      session.startNewSession(null);
-      expect(session.releaseProjectDraft?.('project-a')).toBe('moved');
-
-      uploads[1]?.('sha256:project');
-      uploads[0]?.('sha256:workspace');
-      await Promise.all([workspaceUpload, projectUpload]);
-
+      expect(session.releaseProjectDraft?.('project-a')).toBe('kept');
+      finish?.('sha256:project');
+      await upload;
+      expect(session.currentDraft().parts.some((p) => p.kind === 'image')).toBe(false);
+      session.startNewSession('project-a');
       const images = session
         .currentDraft()
         .parts.filter((p) => p.kind === 'image')
         .map((p) => (p.kind === 'image' ? [p.label, p.status, p.digest] : []));
-      expect(images).toEqual([
-        ['workspace.png', 'ready', 'sha256:workspace'],
-        ['project.png', 'ready', 'sha256:project'],
-      ]);
+      expect(images).toEqual([['project.png', 'ready', 'sha256:project']]);
     } finally {
       session.dispose();
     }
   });
 
-  test('a draft being sent when its project goes moves only if the send fails', async () => {
+  test('a draft being sent when its project goes is never copied to the Workspace', async () => {
     for (const bindingFails of [false, true]) {
       const noop = createNoopChatIpc();
       let release: (() => void) | undefined;
@@ -260,10 +226,12 @@ describe("a removed project's draft moves to the Workspace", () => {
         const sending = session.sendCurrentDraft();
         await Promise.resolve();
         // The project is removed while its draft is on the way.
-        expect(session.releaseProjectDraft?.('project-a')).toBe('empty');
+        session.releaseProjectDraft?.('project-a');
         release?.();
         await sending;
         session.startNewSession(null);
+        expect(textOf(session.currentDraft())).toBe('');
+        session.startNewSession('project-a');
         expect(textOf(session.currentDraft())).toBe(bindingFails ? 'send me once' : '');
       } finally {
         session.dispose();
@@ -271,7 +239,7 @@ describe("a removed project's draft moves to the Workspace", () => {
     }
   });
 
-  test('an empty project draft moves nothing', () => {
+  test('an empty project draft reports nothing', () => {
     const session = createChatSession(createNoopChatIpc());
     try {
       session.startNewSession('project-a');
