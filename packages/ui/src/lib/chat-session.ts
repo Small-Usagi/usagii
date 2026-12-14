@@ -2973,25 +2973,29 @@ export function createChatSession(
       // order, then the current value of each value they changed.
       const guards = failedLocalGuards.get(key) ?? [];
       failedLocalGuards.delete(key);
-      const lists: JsonPatchOp[][] = [];
       const guardedPaths = new Set<string>();
+      const replays: JsonPatchOp[][] = [];
       for (const guard of guards) {
         const own = [...guard.owned.keys()].filter(
           (path) => guardOwns(key, guard, path) && !guardedPaths.has(path),
         );
         if (own.length === 0) continue;
         for (const path of own) guardedPaths.add(path);
-        const replay = guard.ops.filter((op) => !retryValueOps.has(op));
-        // Read again just before the save, so it carries any edit saved while this list waited;
-        // dropped there if the list's own last write sets that same value.
-        const tail = outermost(replay.flatMap(changedPaths)).map(valueAt);
-        lists.push([...replay, ...tail]);
+        replays.push(guard.ops.filter((op) => !retryValueOps.has(op)));
       }
       // The other failed paths, outermost only: each carries the current value of everything below.
-      const rest = outermost([...failed.keys()].filter((path) => !guardedPaths.has(path))).map(
-        valueAt,
-      );
-      if (rest.length > 0) lists.push(rest);
+      // One at or above a value a guarded list changed would carry that list's value past its test,
+      // so it goes in that list's save instead, after the test.
+      let rest = outermost([...failed.keys()].filter((path) => !guardedPaths.has(path)));
+      const lists: JsonPatchOp[][] = replays.map((replay) => {
+        const changed = replay.flatMap(changedPaths);
+        const above = rest.filter((path) => changed.some((c) => isSameOrBelow(c, path)));
+        rest = rest.filter((path) => !above.includes(path));
+        // Read again just before the save, so it carries any edit saved while this list waited;
+        // dropped there if the list's own last write sets that same value.
+        return [...replay, ...outermost([...changed, ...above]).map(valueAt)];
+      });
+      if (rest.length > 0) lists.push(rest.map(valueAt));
       let allSaved = true;
       for (const ops of lists) {
         const reserved = reserveLocalOps(key, slotsFor(ops));

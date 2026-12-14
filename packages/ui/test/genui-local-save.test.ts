@@ -984,6 +984,38 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
+  test('Retry sends a failed parent with a newer guarded child after the child test', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [
+            { op: 'add', path: '/state/openuiVars', value: { note: '', done: false, x: 1 } },
+          ],
+        }),
+      ).toBe(false);
+      const guard: JsonPatchOp = { op: 'test', path: '/state/openuiVars/done', value: false };
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [guard, op('note', 'B')] }),
+      ).toBe(false);
+      failing = false;
+      const before = submits.length;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      // One save: the child's list as it was, then the parent's current value, so the parent
+      // carries the child's value only where the child's test holds.
+      expect(submits.slice(before)).toHaveLength(1);
+      expect(lastPatches(submits)).toEqual([
+        guard,
+        op('note', 'B'),
+        { op: 'add', path: '/state/openuiVars', value: { note: 'B', done: false, x: 1 } },
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   test('Retry keeps its add after a guarded replace of the same value', async () => {
     let failing = true;
     const { session, submits } = await sessionWithBlock(() => !failing);
