@@ -92,7 +92,7 @@ export interface ComposerKindStatus {
 const SEARCH_LIMIT = 50;
 
 /** Kinds whose content is always masked, whoever supplied it (engine source or client pill). */
-const ALWAYS_MASKED_KINDS: ReadonlySet<string> = new Set(['file', 'terminal']);
+const ALWAYS_MASKED_KINDS: ReadonlySet<string> = new Set(['file', 'terminal', 'symbol']);
 
 function fuzzyScore(label: string, query: string): number {
   if (!query) return 1;
@@ -771,6 +771,8 @@ export function createSymbolSource(input: {
     kind: 'symbol',
     mode: 'scoped',
     label: 'Symbols',
+    // An excerpt comes from the same worktree files as `!file`, so it is masked the same way.
+    maskSecrets: true,
     search: (query) =>
       rankByQuery(symbols(), query, (s) => s.symbolName).map((s) => ({
         prefix: '!',

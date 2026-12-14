@@ -369,6 +369,34 @@ describe('review regressions (PR 9)', () => {
     }
   });
 
+  test('a !symbol excerpt is secret-masked like !file', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'composer-sym-mask-'));
+    try {
+      writeFileSync(
+        join(root, 'cfg.ts'),
+        'function config() {\n  const password = "hunter2-secret";\n}\n',
+      );
+      const ledger = {
+        listEntries: () => [
+          {
+            symbolName: 'config',
+            filePath: 'cfg.ts',
+            lineStart: 1,
+            lineEnd: 3,
+            signature: 'function config()',
+          },
+        ],
+      } as unknown as Pick<AstWorkingSetLedger, 'listEntries'>;
+      const resolver = new ComposerMentionResolver({ tokenCounter: counter });
+      resolver.register(createSymbolSource({ ledger, threadId: () => 't', root }));
+      const pill = await resolver.resolve('!symbol:cfg.ts#config');
+      expect(pill?.content).toContain('function config()');
+      expect(pill?.content).not.toContain('hunter2-secret');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test('pre-filled #thread content is capped; a throwing source leaves its ref bare', async () => {
     const resolver = new ComposerMentionResolver({ tokenCounter: counter });
     resolver.register(
@@ -916,6 +944,23 @@ describe('review regressions (PR 9, round 4)', () => {
     expect(maskSecretsWithPlaceholders('see https://example.com:8080/a@b').text).toBe(
       'see https://example.com:8080/a@b',
     );
+  });
+
+  test('a basic-auth URL whose user name holds an @ still has its password masked', () => {
+    const masked = maskSecretsWithPlaceholders(
+      'see https://alice@example.com:violet-river@db.example/app',
+    );
+    expect(masked.text).not.toContain('violet-river');
+    expect(masked.text).toMatch(
+      /https:\/\/alice@example\.com:\{\{API_KEY_[0-9a-f]{8}\}\}@db\.example\/app$/,
+    );
+  });
+
+  test('a long run of scheme-like text is masked in bounded time', () => {
+    const text = `${'a://b'.repeat(20_000)}${'x'.repeat(100_000)}`;
+    const started = performance.now();
+    maskSecretsWithPlaceholders(text);
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   test('a private key cut off before its END line is masked to the end of the excerpt', () => {

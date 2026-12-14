@@ -407,11 +407,12 @@ const PLACEHOLDER_RULES: readonly PlaceholderRule[] = [
       /([?&](?:token|key|secret|auth|session|cookie)=)(\{\{API_KEY_[0-9a-f]{8}\}\}|[^&\s"',}\\]+)/gi,
     group: 2,
   },
-  // Any scheme (`postgres://`, `redis://`…); the password runs to the authority's last `@`, so
-  // one with a literal `@` is masked whole.
+  // Any scheme (`postgres://`, `redis://`…). The user name may hold an `@` (an email login) and
+  // the password runs to the authority's last `@`, so one with a literal `@` is masked whole. Both
+  // are length-bounded so a long run of ordinary text can't make the scan quadratic.
   {
     id: 'basic-auth-url',
-    pattern: /(\b[a-z][a-z0-9+.-]*:\/\/[^:/@\s]+:)([^/?#\s]+)(@)/gi,
+    pattern: /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^:/\s]{1,256}:)([^/?#\s]{1,512})(@)/gi,
     group: 2,
   },
   // A block cut off by a bounded read (no END line) is masked through the end of the excerpt.
