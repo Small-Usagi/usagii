@@ -194,7 +194,7 @@ const KIT_COMMITS_FEATURE: readonly GitCommitEntry[] = [
   ...KIT_COMMITS_DEV,
 ];
 
-type KitGitState = 'feature' | 'clean';
+type KitGitState = 'feature' | 'ready' | 'clean';
 
 /**
  * Only the parts of a workspace session the Inspector reads. The branch picker switches between the
@@ -202,7 +202,7 @@ type KitGitState = 'feature' | 'clean';
  */
 function createKitInspectorWorkspace(state: () => KitGitState): WorkspaceSession {
   const [details, setDetails] = createSyncedSignal<Readonly<Record<string, GitDiffFile>>>({});
-  const onFeature = () => state() === 'feature';
+  const onFeature = () => state() !== 'clean';
   const session = {
     activeProjectId: () => KIT_PROJECT.projectId,
     projects: () => [KIT_PROJECT],
@@ -213,7 +213,27 @@ function createKitInspectorWorkspace(state: () => KitGitState): WorkspaceSession
       branch: onFeature() ? 'feat/composer-redesign' : 'dev',
       headOid: onFeature() ? KIT_COMMITS_FEATURE[0]?.oid : KIT_COMMITS_DEV[0]?.oid,
       indexVersion: '0'.repeat(64),
-      entries: [],
+      entries:
+        state() === 'feature'
+          ? [
+              {
+                path: 'packages/ui/src/features/chat/Composer.tsx',
+                indexStatus: ' ',
+                worktreeStatus: 'M',
+              },
+              {
+                path: 'packages/ui/src/features/chat/ComposerPlanDock.tsx',
+                indexStatus: '?',
+                worktreeStatus: '?',
+              },
+            ]
+          : [],
+      aheadBehind:
+        state() === 'feature'
+          ? { ahead: 2, behind: 0, upstream: 'origin/feat/composer-redesign' }
+          : state() === 'ready'
+            ? { ahead: 0, behind: 0, upstream: null }
+            : { ahead: 0, behind: 0, upstream: 'origin/dev' },
       worktrees: [
         { path: KIT_ROOT, branch: 'dev', headOid: KIT_COMMITS_DEV[0]?.oid ?? '', isMain: true },
         {
@@ -224,7 +244,7 @@ function createKitInspectorWorkspace(state: () => KitGitState): WorkspaceSession
         },
       ],
     }),
-    diffFiles: () => (onFeature() ? KIT_DIFF_FILES : []),
+    diffFiles: () => (state() === 'feature' ? KIT_DIFF_FILES : []),
     diffFileDetails: details,
     commits: () => (onFeature() ? KIT_COMMITS_FEATURE : KIT_COMMITS_DEV),
     loadLog: async () => {},
@@ -340,8 +360,9 @@ const gitControl = (
     value={value()}
     onChange={onChange}
     options={[
-      { value: 'feature', label: 'Feature branch, 2 files changed' },
-      { value: 'clean', label: 'On dev, clean' },
+      { value: 'feature', label: 'Changes to commit' },
+      { value: 'ready', label: 'Branch not pushed' },
+      { value: 'clean', label: 'On dev, up to date' },
     ]}
   />
 );
@@ -370,7 +391,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'The side box on the right of a chat: the Project card (branch, checks, changes and recent commits) above the Subagents card. The docked column and the titlebar popover both render it.',
+      'The side box on the right of a chat: the Project card (branch, sync, next step, changes and recent commits) above the Subagents card. The docked column and the titlebar popover both render it.',
     guidelines: {
       doUse: [
         'Render it in the Inspector column or its titlebar popover, at the Inspector width.',
@@ -464,16 +485,18 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'The Project card at the top of the side box: project name, Commit & push, a branch picker over the worktrees, checks, the changed files with their hunks, and a small commit graph.',
+      'The Project card at the top of the side box: a status strip with the branch picker and where the branch stands against its upstream, one button for the next step, and a timeline whose top dot is the uncommitted changes, then the latest commits.',
     guidelines: {
       doUse: [
         'Use it as the first card of the side box, through InspectorContent.',
         'Let the branch picker switch worktrees; a worktree shows its branch beside the project name.',
-        'Keep the commit graph to the latest few commits; the full list belongs in the history view.',
+        'Keep one next-step button: Commit changes while files are changed, Create PR on a clean branch.',
+        'Keep the timeline to the latest few commits; View history opens the full list.',
       ],
       avoid: [
         'Showing it with no active project; it falls back to a plain Project heading and no branch.',
         'Loading every file’s hunks up front; a file loads its hunks when it is opened.',
+        'Showing a checks result that isn’t wired to real CI; leave it out until it is.',
         'Placing it outside the side box, where its fixed width and card style don’t fit.',
       ],
     },

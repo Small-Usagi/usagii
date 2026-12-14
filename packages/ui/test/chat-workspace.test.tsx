@@ -1402,10 +1402,11 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(within(inspector).queryByRole('region', { name: 'Task list' })).toBeNull();
     const subagentsCard = within(inspector).getByRole('region', { name: 'Subagents' });
     expect(Boolean(projectCard && subagentsCard)).toBe(true);
-    expect(within(projectCard).getByText('Branch')).toBeTruthy();
-    expect(within(projectCard).getByText('Checks')).toBeTruthy();
-    expect(within(projectCard).getByText('Passing')).toBeTruthy();
-    expect(within(projectCard).getByText('Changes')).toBeTruthy();
+    // The status strip leads with the branch picker; no unwired Checks row.
+    expect(within(projectCard).getByRole('button', { name: /^Branch: / })).toBeTruthy();
+    expect(within(projectCard).queryByText('Checks')).toBeNull();
+    expect(within(projectCard).queryByText('Passing')).toBeNull();
+    expect(projectCard.querySelector('[data-project-timeline]')).not.toBeNull();
     const commitBtn = within(projectCard).getByRole('button', { name: 'Commit & push' });
     expect(within(projectCard).queryByRole('button', { name: 'Project settings' })).toBeNull();
     expect(commitBtn.getAttribute('data-tooltip')).toBe('Commit & push');
