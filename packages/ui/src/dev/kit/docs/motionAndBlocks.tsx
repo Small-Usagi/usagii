@@ -448,9 +448,19 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
         description: 'Starts as the compact tile of tool chips.',
       },
       {
-        name: 'onOpenSideChat / onAbort / onRetry',
-        type: '(run) => void',
-        description: 'Open the run in the side chat, stop a running run, or retry a failed one.',
+        name: 'onOpenSideChat',
+        type: '(runId: string) => void',
+        description: 'Opens the run in the side chat.',
+      },
+      {
+        name: 'onAbort',
+        type: '(run: SubagentRunState) => void',
+        description: 'Stops a running run.',
+      },
+      {
+        name: 'onRetry',
+        type: '(run: SubagentRunState) => void',
+        description: 'Retries a failed run.',
       },
     ],
     playground: () => {
