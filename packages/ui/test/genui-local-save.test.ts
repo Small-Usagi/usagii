@@ -1056,6 +1056,113 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
+  test('Retry keeps a later guarded value at what its test checked in the parent', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [
+            { op: 'add', path: '/state/openuiVars', value: { note: '', done: false, b: 0 } },
+          ],
+        }),
+      ).toBe(false);
+      const guardA: JsonPatchOp = { op: 'test', path: '/state/openuiVars/done', value: false };
+      const guardB: JsonPatchOp = { op: 'test', path: '/state/openuiVars/b', value: 0 };
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [guardA, op('a', 1)] }),
+      ).toBe(false);
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [guardB, op('b', 2)] }),
+      ).toBe(false);
+      failing = false;
+      const before = submits.length;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      const sent = submits
+        .slice(before)
+        .map((s) => (s.interaction.kind === 'local' ? s.interaction.patches : []));
+      // The parent keeps `b` at 0, so the second list's test still holds after it.
+      expect(sent).toEqual([
+        [
+          guardA,
+          op('a', 1),
+          { op: 'add', path: '/state/openuiVars', value: { note: '', done: false, b: 0, a: 1 } },
+        ],
+        [guardB, op('b', 2)],
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a second Retry still carries the parent a refused guarded Retry was sent with', async () => {
+    let failing = true;
+    const { session, submits, block } = await sessionWithBlock(() => !failing);
+    try {
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [{ op: 'add', path: '/state/openuiVars', value: { note: '', done: false } }],
+        }),
+      ).toBe(false);
+      const guard: JsonPatchOp = { op: 'test', path: '/state/openuiVars/done', value: false };
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [guard, op('a', 1)] }),
+      ).toBe(false);
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(false);
+      failing = false;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      expect(lastPatches(submits)).toEqual([
+        guard,
+        op('a', 1),
+        { op: 'add', path: '/state/openuiVars', value: { note: '', done: false, a: 1 } },
+      ]);
+      expect(block()?.localSaveError).toBeUndefined();
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry follows only own keys when it leaves out a value', async () => {
+    // A probe on the shared prototype, removed again below, shows whether Retry deletes through it.
+    // oxlint-disable-next-line no-extend-native
+    Object.defineProperty(Object.prototype, '__usagiProbe', {
+      value: 1,
+      configurable: true,
+      writable: true,
+    });
+    let failing = true;
+    const { session } = await sessionWithBlock(() => !failing);
+    try {
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [{ op: 'add', path: '/state/openuiVars', value: { note: '', done: false } }],
+        }),
+      ).toBe(false);
+      const guard: JsonPatchOp = { op: 'test', path: '/state/openuiVars/done', value: false };
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [guard, op('a', 1)] }),
+      ).toBe(false);
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [
+            guard,
+            { op: 'add', path: '/state/openuiVars/__proto__/__usagiProbe', value: 2 },
+          ],
+        }),
+      ).toBe(false);
+      failing = false;
+      await session.retryUiLocalSave?.(blockRef);
+      expect(Object.hasOwn(Object.prototype, '__usagiProbe')).toBe(true);
+    } finally {
+      session.dispose();
+      delete (Object.prototype as Record<string, unknown>).__usagiProbe;
+    }
+  });
+
   test('Retry leaves out a value its list already sets with an add and then a replace', async () => {
     let failing = true;
     const { session, submits } = await sessionWithBlock(() => !failing);

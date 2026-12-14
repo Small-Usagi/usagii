@@ -2547,6 +2547,12 @@ export function createChatSession(
   // Ops Retry made from a block's current value (and not from an edit), so a guarded list that
   // fails again is replayed from its own ops, without them.
   const retryValueOps = new WeakSet<JsonPatchOp>();
+  // For each op of a guarded list, what each value the list changes held on the block just before
+  // the list was shown, so Retry can save a parent around that list without its newer value.
+  const guardCheckpoints = new WeakMap<
+    JsonPatchOp,
+    ReadonlyMap<string, { readonly found: boolean; readonly value: unknown }>
+  >();
   // Saves in flight, per block, with the paths their ops touch. A save waits for every one in flight
   // that touches the same value, at, above or below it, so saves of one value (an edit, a Retry)
   // reach the engine in the order they were made and the newest is recorded last.
@@ -2965,6 +2971,13 @@ export function createChatSession(
       !shownOn ||
       !safePatches.some((op) => op.op === 'test') ||
       applyLocalPatchesToBlock(shownOn, safePatches).state !== shownOn.state;
+    if (shownOn && safePatches.some((op) => op.op === 'test')) {
+      const checkpoint = new Map<string, { readonly found: boolean; readonly value: unknown }>();
+      for (const path of safePatches.flatMap(changedPaths)) {
+        if (!checkpoint.has(path)) checkpoint.set(path, readBlockStateAt(shownOn, path));
+      }
+      for (const op of safePatches) guardCheckpoints.set(op, checkpoint);
+    }
     const onNotSaved = showLocalOps(threadId, input.turnId, input.blockId, safePatches, repeatable)
       ? undefined
       : (batch: readonly JsonPatchOp[], newer: readonly LocalOpEntry[]): void => {
@@ -3021,8 +3034,10 @@ export function createChatSession(
     retryingLocal.add(key);
     try {
       // Values below the read path that it leaves out (another guarded list's, sent behind that
-      // list's own tests).
+      // list's own tests). Each is set back to what it held before that list, or removed when that
+      // is not known, so the parent's save keeps what that list's tests check.
       const leftOut = new WeakMap<JsonPatchOp, readonly string[]>();
+      const checkpointAt = new Map<string, { readonly found: boolean; readonly value: unknown }>();
       const valueAt = (path: string, omit: readonly string[] = []): JsonPatchOp => {
         const latest = currentLocalBlock(threadId, input.turnId, input.blockId) ?? block;
         const found = readBlockStateAt(latest, path);
@@ -3035,16 +3050,29 @@ export function createChatSession(
               .split('/')
               .map((k) => k.replaceAll('~1', '/').replaceAll('~0', '~'));
             const last = keys.pop();
+            // Only the value's own keys are followed, never one it inherits.
             let parent: unknown = value;
             for (const k of keys) {
               parent =
-                parent !== null && typeof parent === 'object'
+                parent !== null && typeof parent === 'object' && Object.hasOwn(parent, k)
                   ? (parent as Record<string, unknown>)[k]
                   : undefined;
             }
-            if (last !== undefined && parent !== null && typeof parent === 'object') {
-              if (Array.isArray(parent)) parent.splice(Number(last), 1);
-              else delete (parent as Record<string, unknown>)[last];
+            if (
+              last === undefined ||
+              parent === null ||
+              typeof parent !== 'object' ||
+              !Object.hasOwn(parent, last)
+            ) {
+              continue;
+            }
+            const before = checkpointAt.get(below);
+            if (before?.found) {
+              (parent as Record<string, unknown>)[last] = structuredClone(before.value);
+            } else if (Array.isArray(parent)) {
+              parent.splice(Number(last), 1);
+            } else {
+              delete (parent as Record<string, unknown>)[last];
             }
           }
         }
@@ -3070,14 +3098,23 @@ export function createChatSession(
       const guardedPaths = new Set<string>();
       const replays: JsonPatchOp[][] = [];
       const ownedBy: string[][] = [];
+      const carriedBy: string[][] = [];
       for (const guard of guards) {
         const own = [...guard.owned.keys()].filter(
           (path) => guardOwns(key, guard, path) && !guardedPaths.has(path),
         );
         if (own.length === 0) continue;
         for (const path of own) guardedPaths.add(path);
-        replays.push(guard.ops.filter((op) => !retryValueOps.has(op)));
+        const replay = guard.ops.filter((op) => !retryValueOps.has(op));
+        replays.push(replay);
+        // Values an earlier Retry carried in this list are carried again, read afresh.
+        carriedBy.push(guard.ops.filter((op) => retryValueOps.has(op)).map((op) => op.path));
         ownedBy.push(own);
+        for (const op of replay) {
+          for (const [path, before] of guardCheckpoints.get(op) ?? []) {
+            if (!checkpointAt.has(path)) checkpointAt.set(path, before);
+          }
+        }
       }
       // The other failed paths, outermost only: each carries the current value of everything below.
       // One at or above a value a guarded list changed would carry that list's value past its test,
@@ -3090,10 +3127,12 @@ export function createChatSession(
           const changed = changedBy[i] ?? [];
           const above = rest.filter((path) => changed.some((c) => isSameOrBelow(c, path)));
           rest = rest.filter((path) => !above.includes(path));
-          // A parent's value leaves out what the other guarded lists changed below it, so each of
+          // A parent's value leaves out what the later guarded lists changed below it, so each of
           // those values is saved only where its own list's tests hold.
-          const others = changedBy.flatMap((paths, j) => (j === i ? [] : paths));
-          const tail = outermost([...changed, ...above]).map((path) =>
+          // Lists sent before this one have already saved theirs, so only later lists' values are
+          // left out.
+          const others = changedBy.flatMap((paths, j) => (j <= i ? [] : paths));
+          const tail = outermost([...changed, ...(carriedBy[i] ?? []), ...above]).map((path) =>
             valueAt(path, outermost(others.filter((o) => o !== path && isSameOrBelow(o, path)))),
           );
           const clears = new Map<string, number>();
