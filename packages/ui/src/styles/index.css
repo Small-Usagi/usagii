@@ -15717,6 +15717,34 @@ span.ura-thinking-detail {
   background: var(--ura-safety-error-border);
 }
 
+/* A tool call starting inside a step's segment: a thin cut across the bar. */
+.ura-sa-seg-notch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--ura-sa-notch-x);
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: var(--ura-bg-elevated);
+  opacity: 0.85;
+  z-index: 1;
+  pointer-events: none;
+  animation: ura-sa-notch-in 320ms var(--ura-ease-expo-out) both;
+}
+
+.ura-sa-seg-hit[data-state="completed"] .ura-sa-seg-notch {
+  opacity: 0.55;
+}
+
+@keyframes ura-sa-notch-in {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
 /* A finished step's segment falling into its new list row (positioned at the row's icon, moved by transform). */
 .ura-sa-drop-ghost {
   position: absolute;
@@ -16593,6 +16621,7 @@ span.ura-thinking-detail {
   .ura-sa-step-item,
   .ura-sa-mini-chip-inner,
   .ura-sa-chip-wrap,
+  .ura-sa-seg-notch,
   .ura-sa-dot-only {
     animation: none;
     transition: none;
@@ -16615,6 +16644,7 @@ span.ura-thinking-detail {
 [data-reduced-motion="true"] .ura-sa-step-item,
 [data-reduced-motion="true"] .ura-sa-mini-chip-inner,
 [data-reduced-motion="true"] .ura-sa-chip-wrap,
+[data-reduced-motion="true"] .ura-sa-seg-notch,
 [data-reduced-motion="true"] .ura-sa-dot-only {
   animation: none;
   transition: none;

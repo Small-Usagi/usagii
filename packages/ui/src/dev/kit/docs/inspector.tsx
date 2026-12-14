@@ -383,6 +383,7 @@ function kitRuns(
       totalSteps: 3,
       startedAt: exploreProgress.startedAt,
       finishedAt: exploreProgress.finishedAt,
+      activeToolActivity: exploreProgress.activeToolActivity,
       returnEnvelope:
         exploreProgress.status === 'completed'
           ? 'Found the plan entries in chat-session.ts.'

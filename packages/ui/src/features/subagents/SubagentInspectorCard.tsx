@@ -73,6 +73,9 @@ function prefersReducedMotion(): boolean {
 /** Compact collapsed tile shows up to 4 tool-chip slots (3 icons + `+N` overflow pill when >4). */
 export const MAX_COMPACT_CHIPS = 4;
 
+/** Most tool-call notches kept for one step's segment. */
+const MAX_TOOL_NOTCHES = 24;
+
 export type SubagentDisplayStatus = 'running' | 'needs_you' | 'completed' | 'failed' | 'cancelled';
 
 export type SubagentStepToolKind = 'search' | 'file' | 'terminal' | 'git' | 'shield' | 'check';
@@ -868,6 +871,42 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
   const stepStartMs = (step: SubagentStep): number | undefined =>
     step.startedAt ?? seenStartedAt.get(step.index);
 
+  /**
+   * When the running step's tool changed, per step index, so its segment can mark each tool call
+   * with a notch. The run only reports the current tool, so the times are the ones seen here.
+   */
+  const [toolCallTimes, setToolCallTimes] = createSignal<ReadonlyMap<number, readonly number[]>>(
+    new Map(),
+  );
+  createEffect(
+    () => {
+      const step = runningStepIndex();
+      const activity = props.run.activeToolActivity?.trim() ?? '';
+      return step === undefined || !activity ? '' : `${step}|${activity}`;
+    },
+    (key) => {
+      if (!key) return;
+      const step = Number(key.slice(0, key.indexOf('|')));
+      const at = Date.now();
+      setToolCallTimes((prev) => {
+        const next = new Map(prev);
+        next.set(step, [...(prev.get(step) ?? []), at].slice(-MAX_TOOL_NOTCHES));
+        return next;
+      });
+    },
+  );
+
+  /** Where each tool call after the step's first one began, as 0 to 1 across its segment. */
+  const toolNotches = (step: SubagentStep): readonly number[] => {
+    const times = toolCallTimes().get(step.index);
+    const started = stepStartMs(step);
+    if (!times || times.length === 0 || started === undefined) return [];
+    const end =
+      step.status === 'running' ? frameNow() : (step.finishedAt ?? seenFinishedAt.get(step.index));
+    if (end === undefined || end <= started) return [];
+    return times.map((at) => (at - started) / (end - started)).filter((x) => x > 0.06 && x < 0.97);
+  };
+
   /** Seconds a finished step ran, when known. */
   const finishedStepSec = (step: SubagentStep): number | undefined => {
     const started = stepStartMs(step);
@@ -1228,6 +1267,14 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                       <span class="ura-sa-seg-bar">
                         {/* Always present, so a finishing step fades from its active colour to grey. */}
                         <span class="ura-sa-seg-fill" />
+                        <For keyed={false} each={toolNotches(step())}>
+                          {(x) => (
+                            <span
+                              class="ura-sa-seg-notch"
+                              style={{ '--ura-sa-notch-x': `${(x() * 100).toFixed(2)}%` }}
+                            />
+                          )}
+                        </For>
                       </span>
                     </ActionRow>
                   </div>
