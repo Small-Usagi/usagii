@@ -2593,21 +2593,30 @@ export function createChatSession(
   const isCurrentLocalOp = (key: string, reservation: LocalReservation | undefined): boolean =>
     reservation !== undefined &&
     localOpSeq.get(`${key} ${reservation.slot}`)?.seq === reservation.seq;
-  // A later edit of the block set the whole value at or above `path`, so an older op there no
-  // longer shows.
-  const supersededLocal = (key: string, path: string, seq: number): boolean => {
-    for (const [slotKey, entry] of localOpSeq) {
-      if (
-        entry.seq > seq &&
-        slotKey.startsWith(`${key} `) &&
-        setsWholeValue(entry.op) &&
-        isSameOrBelow(path, entry.op.path)
-      ) {
-        return true;
-      }
-    }
-    return false;
-  };
+  // Whole values the block's later edits set at, above or below what `ops` changed, oldest first:
+  // applied after a refused list is shown, so it shows as it would have, with those edits on top.
+  const newerLocalOps = (
+    key: string,
+    ops: readonly JsonPatchOp[],
+    seqs: readonly number[],
+  ): JsonPatchOp[] =>
+    [...localOpSeq]
+      .filter(
+        ([slotKey, entry]) =>
+          slotKey.startsWith(`${key} `) &&
+          setsWholeValue(entry.op) &&
+          ops.some(
+            (op, i) =>
+              op.op !== 'test' &&
+              entry.seq > (seqs[i] ?? 0) &&
+              opPaths([op]).some(
+                (path) => isSameOrBelow(path, entry.op.path) || isSameOrBelow(entry.op.path, path),
+              ),
+          ),
+      )
+      .map(([, entry]) => entry)
+      .sort((a, b) => a.seq - b.seq)
+      .map((entry) => entry.op);
 
   // The path whose whole value Retry sends for a path an op changed: cut at the first array index
   // or append (`-`), so a list is always sent whole and an insert or append is never repeated. A
@@ -2706,6 +2715,8 @@ export function createChatSession(
     );
     if (!last || last.path !== op.path || !setsWholeValue(last)) return false;
     if (op.op === 'remove' || last.op === 'remove') return op.op === last.op;
+    // A `replace` does nothing where the value is missing (as in history that lacks it).
+    if (last.op !== 'add') return false;
     return (
       'value' in last && 'value' in op && JSON.stringify(last.value) === JSON.stringify(op.value)
     );
@@ -2718,7 +2729,7 @@ export function createChatSession(
     ops: readonly JsonPatchOp[],
     reserved: Map<JsonPatchOp, LocalReservation>,
     refresh?: (op: JsonPatchOp) => JsonPatchOp,
-    onNotSaved?: (batch: readonly JsonPatchOp[]) => void,
+    onNotSaved?: (batch: readonly JsonPatchOp[], newer: readonly JsonPatchOp[]) => void,
   ): Promise<boolean> => {
     if (ops.length === 0 || !ipc.submitUiInteraction) return true;
     const submit = ipc.submitUiInteraction;
@@ -2801,13 +2812,15 @@ export function createChatSession(
         }
         // A newer failure takes its paths over from older guarded lists.
         pruneLocalGuards(key);
-        // Shown without what a later edit of the block has since replaced.
-        if (refused) {
-          onNotSaved?.(
-            batch.filter(
-              (op, i) =>
-                op.op === 'test' ||
-                !supersededLocal(key, op.path, reserved.get(current[i] ?? op)?.seq ?? 0),
+        // Shown as it was sent (so its tests see what they checked), then the later edits it
+        // touched, so they stay on top.
+        if (refused && onNotSaved) {
+          onNotSaved(
+            batch,
+            newerLocalOps(
+              key,
+              batch,
+              batch.map((op, i) => reserved.get(current[i] ?? op)?.seq ?? 0),
             ),
           );
         }
@@ -2902,8 +2915,9 @@ export function createChatSession(
       (threadId != null && coveredByDeferred(threadId, input.turnId, input.blockId, safePatches));
     const onNotSaved = showLocalOps(threadId, input.turnId, input.blockId, safePatches, repeatable)
       ? undefined
-      : (batch: readonly JsonPatchOp[]): void => {
+      : (batch: readonly JsonPatchOp[], newer: readonly JsonPatchOp[]): void => {
           showLocalOps(threadId, input.turnId, input.blockId, batch, true);
+          if (newer.length > 0) showLocalOps(threadId, input.turnId, input.blockId, newer, true);
         };
     if (!threadId || !ipc.submitUiInteraction) return true;
     const key = localBlockKey(threadId, input.turnId, input.blockId);

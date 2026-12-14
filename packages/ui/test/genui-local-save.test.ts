@@ -984,6 +984,24 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
+  test('Retry keeps its add after a guarded replace of the same value', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      const list: JsonPatchOp[] = [
+        { op: 'test', path: '/state/openuiVars/done', value: false },
+        { op: 'replace', path: '/state/openuiVars/note', value: 'B' },
+      ];
+      expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: list })).toBe(false);
+      failing = false;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      // History may lack `note`, where the `replace` does nothing, so the `add` stays.
+      expect(lastPatches(submits)).toEqual([...list, op('note', 'B')]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   test('two inserts at the same index waiting behind a save are both sent', async () => {
     let release: ((ok: boolean) => void) | undefined;
     let hold = false;
@@ -1168,6 +1186,92 @@ describe('chat-session local GenUI saves', () => {
       expect(await replace).toBe(true);
       await session.selectThread(THREAD_A);
       expect(items()).toEqual(['y']);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a refused guarded list keeps its checks and a newer edit stays on top', async () => {
+    let release: ((ok: boolean) => void) | undefined;
+    const log: (readonly JsonPatchOp[])[] = [];
+    const { session } = await closedThreadSession(
+      () => log,
+      (input) => {
+        if (release === undefined) {
+          return new Promise<boolean>((resolve) => {
+            release = resolve;
+          });
+        }
+        if (input.interaction.kind === 'local') log.push(input.interaction.patches);
+        return true;
+      },
+    );
+    const ref = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+    try {
+      const guarded = session.dispatchUiLocalPatch?.({
+        ...ref,
+        patches: [
+          { op: 'add', path: '/state/rev', value: 1 },
+          { op: 'test', path: '/state/rev', value: 1 },
+          { op: 'add', path: '/state/note', value: 'A' },
+        ],
+      });
+      await Bun.sleep(5);
+      const newer = session.dispatchUiLocalPatch?.({
+        ...ref,
+        patches: [{ op: 'add', path: '/state/rev', value: 2 }],
+      });
+      await Bun.sleep(5);
+      release?.(false);
+      expect(await guarded).toBe(false);
+      expect(await newer).toBe(true);
+      await session.selectThread(THREAD_A);
+      const state = session.genUiBlocksForTurn?.(TURN).find((b) => b.blockId === BLOCK)?.state;
+      expect(state).toMatchObject({ rev: 2, note: 'A' });
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a refused move keeps its source removal under a newer edit of its target', async () => {
+    let release: ((ok: boolean) => void) | undefined;
+    const log: (readonly JsonPatchOp[])[] = [
+      [
+        { op: 'add', path: '/state/a', value: 'x' },
+        { op: 'add', path: '/state/b', value: 'old' },
+      ],
+    ];
+    const { session } = await closedThreadSession(
+      () => log,
+      (input) => {
+        if (release === undefined) {
+          return new Promise<boolean>((resolve) => {
+            release = resolve;
+          });
+        }
+        if (input.interaction.kind === 'local') log.push(input.interaction.patches);
+        return true;
+      },
+    );
+    const ref = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+    try {
+      const move = session.dispatchUiLocalPatch?.({
+        ...ref,
+        patches: [{ op: 'move', from: '/state/a', path: '/state/b' }],
+      });
+      await Bun.sleep(5);
+      const newer = session.dispatchUiLocalPatch?.({
+        ...ref,
+        patches: [{ op: 'add', path: '/state/b', value: 'new' }],
+      });
+      await Bun.sleep(5);
+      release?.(false);
+      expect(await move).toBe(false);
+      expect(await newer).toBe(true);
+      await session.selectThread(THREAD_A);
+      const state = session.genUiBlocksForTurn?.(TURN).find((b) => b.blockId === BLOCK)?.state;
+      expect(state?.b).toBe('new');
+      expect(state).not.toHaveProperty('a');
     } finally {
       session.dispose();
     }
