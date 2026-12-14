@@ -10,7 +10,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TurnCheckpointStore } from '../src/checkpoints/turn-checkpoint-store';
+import {
+  pathPresentOrUnknown,
+  TurnCheckpointStore,
+} from '../src/checkpoints/turn-checkpoint-store';
 
 const THREAD = 'thread-1';
 const tempDirs: string[] = [];
@@ -417,13 +420,31 @@ test.skipIf(process.platform === 'win32')(
 );
 
 describe('an open rewind attempt that cannot be checked', () => {
+  const failingStat = (code: string) => () => {
+    throw Object.assign(new Error(code), { code });
+  };
+
   test('counts as open, so a delete waits instead of hiding it', () => {
+    // existsSync reports a path it may not read as absent; a permission or I/O failure is unknown.
+    for (const code of ['EACCES', 'EPERM', 'EIO']) {
+      expect(pathPresentOrUnknown('/x/rewinds/t.json', failingStat(code))).toBe(true);
+    }
+    expect(pathPresentOrUnknown('/x/rewinds/t.json', () => ({}))).toBe(true);
+  });
+
+  test('a missing path, parent or share still counts as no attempt', () => {
+    for (const code of ['ENOENT', 'ENOTDIR', 'UNKNOWN']) {
+      expect(pathPresentOrUnknown('/x/rewinds/t.json', failingStat(code))).toBe(false);
+    }
     const store = new TurnCheckpointStore();
-    const root = makeRoot();
-    expect(store.hasOpenRewindAttempt(root, THREAD)).toBe(false);
-    // A name too long to stat fails with ENAMETOOLONG, which existsSync reports as "absent".
-    (store as unknown as { rewindAttemptPath: () => string }).rewindAttemptPath = () =>
-      join(root, 'x'.repeat(300));
-    expect(store.hasOpenRewindAttempt(root, THREAD)).toBe(true);
+    expect(store.hasOpenRewindAttempt(makeRoot(), THREAD)).toBe(false);
+  });
+
+  test('a check that throws outright counts as open', () => {
+    const store = new TurnCheckpointStore();
+    (store as unknown as { rewindAttemptPath: () => string }).rewindAttemptPath = () => {
+      throw new Error('unreadable');
+    };
+    expect(store.hasOpenRewindAttempt(makeRoot(), THREAD)).toBe(true);
   });
 });
