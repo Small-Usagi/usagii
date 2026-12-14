@@ -448,7 +448,7 @@ export const usageDocs: readonly ComponentDocEntry[] = [
       'One provider’s usage breakdown: brand row with its billing kind, a threshold bar per window with its reset time, the overflow banner, or spend and a 7-day sparkbar for unbounded APIs.',
     guidelines: {
       doUse: [
-        "Use it for one provider's usage breakdown in Settings › Usage.",
+        "Use it for one provider's usage breakdown in the activity rail's usage popover, which links to Settings for meter setup.",
         'Show reset times so people know when limits clear.',
       ],
       avoid: [
@@ -540,9 +540,10 @@ export const usageDocs: readonly ComponentDocEntry[] = [
     guidelines: {
       doUse: [
         'Pick the ring, bar or sparkbar by the kind of figure: quota, threshold or spend over time.',
-        'Colour by remaining share only.',
+        'Colour quota and credit meters by remaining share. Overflow and unbounded usage show a blue ring instead.',
+        'Show one figure as a ring and a bar in different places when each suits its spot, like the weekly quota in the activity rail and its popover.',
       ],
-      avoid: ['Mixing meter kinds for the same figure.', 'Custom colours for meters.'],
+      avoid: ['Two meter kinds for the same figure side by side.', 'Custom colours for meters.'],
     },
     importStatement:
       "import { UsageMeter, UsageMeterBar, UsageMeterSparkbar } from '../primitives';",

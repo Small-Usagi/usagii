@@ -897,7 +897,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
     guidelines: {
       doUse: [
         'Use it for picking a single date, stored as YYYY-MM-DD.',
-        "Show the date in the person's format in the trigger.",
+        'Expect the trigger to show the ISO date as stored; it has no display format or locale yet.',
       ],
       avoid: [
         'Using it for times or ranges it does not support.',

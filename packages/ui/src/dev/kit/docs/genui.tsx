@@ -564,7 +564,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
         'Give each field a clear label and a sensible default.',
       ],
       avoid: [
-        'Building long forms; split them over GenUiPagedPrompt.',
+        'Building long forms. Put choice, multi-choice and text questions on GenUiPagedPrompt pages; split dates, colours and numbers over several smaller GenUiForm blocks.',
         'Asking for secrets in it; use GenUiSecretInput.',
       ],
     },

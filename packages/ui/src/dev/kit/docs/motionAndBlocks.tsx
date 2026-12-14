@@ -501,7 +501,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     guidelines: {
       doUse: [
         "Show it after automated checks run on a turn's changes.",
-        'Link to the full results from it.',
+        'Keep the summary short: it shows on hover over the pill, and the block has no link to full results.',
       ],
       avoid: ['Showing it when no checks ran.', 'Using it for general status; use a Badge.'],
     },
