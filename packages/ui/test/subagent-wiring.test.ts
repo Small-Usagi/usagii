@@ -45,7 +45,7 @@ describe('subagent inline block registration (no env gate)', () => {
     const registry = createInlineBlockRegistry();
     const dispose = registerDefaultChatInlineBlocks(registry);
     expect(registry.has('subagent-card')).toBe(true);
-    expect(registry.has('checklist')).toBe(true);
+    expect(registry.has('checklist')).toBe(false);
     dispose();
     expect(registry.has('subagent-card')).toBe(false);
   });

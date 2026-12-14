@@ -11,6 +11,9 @@ import type { Accessor } from 'solid-js';
 import { AppearanceIpcError, type PayloadOf, type WorkspaceSessionIpc } from './engine-ipc';
 import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
+/** What a project selection came to; see `WorkspaceSession.selectProject`. */
+export type ProjectSelection = 'selected' | 'missing' | 'superseded' | 'failed';
+
 export interface ExplorerPreviewFile {
   readonly relPath: string;
   readonly isBinary: boolean;
@@ -53,7 +56,17 @@ export interface WorkspaceSession {
   readonly createProjectWorktree: (
     projectId: string,
   ) => Promise<PayloadOf<'project.worktree.created'>>;
-  readonly selectProject: (projectId: string, worktreePath?: string) => Promise<void>;
+  /**
+   * Removes a project from the app's list. Its folder, files and sessions stay; the sessions show
+   * in the Workspace. Optional for test doubles.
+   */
+  readonly removeProject?: (projectId: string) => Promise<boolean>;
+  /**
+   * Opens a project (and optionally one of its worktrees). Resolves with what happened: `missing`
+   * when the project isn't registered, `superseded` when a newer selection took over, `failed`
+   * when its checkout couldn't be opened (the error is shown in the Git pane).
+   */
+  readonly selectProject: (projectId: string, worktreePath?: string) => Promise<ProjectSelection>;
   readonly selectWorktree: (path: string) => Promise<void>;
   readonly openExplorerDir: (relPath: string) => Promise<void>;
   /**
@@ -250,6 +263,8 @@ export function createWorkspaceSession(
       ipc.getGitLog({ repoPath: rootPath, limit: 50, distro }).catch(() => null),
     ]);
     if (!isCurrentWorktreeRequest(request)) return false;
+    // A project removed while its checkout loaded never becomes active.
+    if (!projects().some((p) => p.projectId === project.projectId)) return false;
     withoutSyncFlush(() => {
       ++summaryRequest;
       ++generation;
@@ -376,16 +391,77 @@ export function createWorkspaceSession(
     return ipc.createProjectWorktree(projectId);
   };
 
-  const selectProject = async (projectId: string, worktreePath?: string): Promise<void> => {
+  /** Clears the active checkout: no project, folder, files, preview or Git state. */
+  const detachWorktree = (): void => {
+    withoutSyncFlush(() => {
+      ++summaryRequest;
+      ++generation;
+      ++worktreeVisit;
+      failedListings.clear();
+      latestListing.clear();
+      clearListingError();
+      setActiveProjectId(null);
+      setActiveWorktreePath(null);
+      setExplorerRelPath('');
+      setExplorerEntries([]);
+      previewRequest += 1;
+      setPreviewFile(null);
+      setGitStatus(null);
+      setDiffFiles([]);
+      setDiffFileDetails(emptyDict<GitDiffFile>());
+      setLoadingDiffFiles(emptyDict<boolean>());
+      setFailedDiffFiles(emptyDict<boolean>());
+      setIndexVersion(null);
+      setStaleWarning(false);
+      setCommits([]);
+      setBlameFile(null);
+      setBlameLines([]);
+    });
+    syncFlush();
+  };
+
+  const removeProject = async (projectId: string): Promise<boolean> => {
+    if (!ipc.removeProject) {
+      setErrorCode('unavailable');
+      return false;
+    }
+    try {
+      setErrorCode(null);
+      const res = await ipc.removeProject(projectId);
+      if (disposed) return false;
+      setProjects(res.projects);
+      if (activeProjectId() === projectId) {
+        // Cancel any in-flight checkout load for the removed active project before detaching.
+        ++worktreeRequest;
+        // Let go of the removed checkout first, so nothing shows it if the next one can't open.
+        detachWorktree();
+        const next = res.projects[0];
+        if (next) await selectProject(next.projectId);
+      }
+      return true;
+    } catch (err) {
+      captureError(err);
+      return false;
+    }
+  };
+
+  const selectProject = async (
+    projectId: string,
+    worktreePath?: string,
+  ): Promise<ProjectSelection> => {
     const target = projects().find((p) => p.projectId === projectId);
-    if (!target) return;
+    if (!target) return 'missing';
     const request = ++worktreeRequest;
     try {
       setErrorCode(null);
       await refreshWorktree(worktreePath ?? target.rootPath, target, request);
     } catch (err) {
-      if (isCurrentWorktreeRequest(request)) captureError(err);
+      if (!isCurrentWorktreeRequest(request)) return 'superseded';
+      captureError(err);
+      return 'failed';
     }
+    if (!isCurrentWorktreeRequest(request)) return 'superseded';
+    return activeProjectId() === projectId ? 'selected' : 'failed';
   };
 
   const selectWorktree = async (path: string): Promise<void> => {
@@ -728,9 +804,13 @@ export function createWorkspaceSession(
     }
   };
 
+  // A blame reply is applied only during the checkout visit it was requested in: one that lands
+  // after the project was removed or another checkout opened would show the old file's lines.
   const loadBlame = async (filePath: string): Promise<void> => {
     const repoPath = activeWorktreePath();
     if (!repoPath) return;
+    const visit = worktreeVisit;
+    const isCurrentVisit = (): boolean => !disposed && visit === worktreeVisit;
     try {
       setErrorCode(null);
       const res = await ipc.getGitBlame({
@@ -738,12 +818,12 @@ export function createWorkspaceSession(
         filePath,
         ...(activeDistro() ? { distro: activeDistro() } : {}),
       });
-      if (!disposed) {
+      if (isCurrentVisit()) {
         setBlameFile(res.filePath);
         setBlameLines(res.lines);
       }
     } catch (err) {
-      captureError(err);
+      if (isCurrentVisit()) captureError(err);
     }
   };
 
@@ -890,6 +970,7 @@ export function createWorkspaceSession(
     importProject,
     createProject,
     createProjectWorktree,
+    removeProject,
     selectProject,
     selectWorktree,
     openExplorerDir,

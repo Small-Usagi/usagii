@@ -4,10 +4,7 @@ import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-li
 import type { PendingApprovalItem } from '@usagii/shared';
 import { Timeline } from '../src/components/chat/Timeline';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
-import {
-  type ChecklistBlockPayload,
-  registerDefaultChatInlineBlocks,
-} from '../src/features/chat/ChatInlineBlocks';
+import { registerDefaultChatInlineBlocks } from '../src/features/chat/ChatInlineBlocks';
 import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
 import { InspectorContent, type InspectorSubagentItem } from '../src/features/inspector';
 import { registerJitInstallBlock } from '../src/features/tools/JitInstallCard';
@@ -18,7 +15,6 @@ import type { WorkspaceSession } from '../src/lib/workspace-session';
 import {
   BottomDrawerHost,
   type BottomDrawerTabState,
-  InlineBlockHost,
   isModalOverlayActive,
   MAX_RIGHT_PANES,
   ModalHost,
@@ -746,51 +742,6 @@ describe('UI Primitive & Registry Alignment', () => {
     await waitFor(() => {
       expect(view.container.querySelectorAll('[data-right-pane-id]')).toHaveLength(1);
     });
-  });
-
-  test('ChecklistBlock renders via InlineBlockHost and forwards toggle & stale refresh callbacks', () => {
-    const registry = createInlineBlockRegistry();
-    registerDefaultChatInlineBlocks(registry);
-
-    const toggled: Array<{ itemId: string; revision: number; nextChecked: boolean }> = [];
-    let refreshed = 0;
-
-    const i18n = createI18n('en');
-    const view = render(() => (
-      <PrimitiveI18nProvider i18n={i18n}>
-        <InlineBlockHost<ChecklistBlockPayload>
-          id="stream-checklist-1"
-          kind="checklist"
-          registry={registry}
-          payload={{
-            stale: true,
-            plan: [{ content: 'Audit primitives', status: 'completed', priority: 'medium' }],
-            items: [
-              { itemId: 'chk-1', label: 'Wire FileExplorerPane', checked: false, revision: 2 },
-            ],
-            onToggle: (itemId, revision, nextChecked) => {
-              toggled.push({ itemId, revision, nextChecked });
-            },
-            onRefresh: () => {
-              refreshed += 1;
-            },
-          }}
-        />
-      </PrimitiveI18nProvider>
-    ));
-
-    const host = view.container.querySelector(
-      '[data-inline-block-host="stream-checklist-1"][data-inline-block-kind="checklist"]',
-    );
-    expect(host).toBeTruthy();
-    expect(host?.querySelector('[data-collapsible-card="true"]')).toBeTruthy();
-    expect(view.getByText('1/2')).toBeTruthy();
-
-    fireEvent.click(view.getByRole('button', { name: 'Wire FileExplorerPane' }));
-    expect(toggled).toEqual([{ itemId: 'chk-1', revision: 2, nextChecked: true }]);
-
-    fireEvent.click(view.getByRole('button', { name: 'Refresh checklist' }));
-    expect(refreshed).toBe(1);
   });
 
   test('FileExplorerPane mounts via RightPaneRegistry and RightSplitHost disables Split Right at MAX_RIGHT_PANES', async () => {

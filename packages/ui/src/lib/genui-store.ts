@@ -310,6 +310,19 @@ function sanitizeOpValueForPath(
 }
 
 /** Pure immutable RFC 6902 patch applicator for GenUI block documents. */
+/**
+ * Reads the value at a `/state` JSON Pointer in a block. `found` is false when nothing is there (or
+ * the pointer is not valid).
+ */
+export function readBlockStateAt(
+  block: GenUiBlockState,
+  path: string,
+): { readonly found: boolean; readonly value: unknown } {
+  const segments = decodePointer(path);
+  if (!segments) return { found: false, value: undefined };
+  return getAtPath({ root: block.root, elements: block.elements, state: block.state }, segments);
+}
+
 export function applyJsonPatchOps(doc: GenUiDocument, ops: readonly JsonPatchOp[]): GenUiDocument {
   let current: GenUiDocument = {
     root: doc.root,

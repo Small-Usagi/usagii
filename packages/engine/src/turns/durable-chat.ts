@@ -1123,6 +1123,7 @@ export type DurableInboundMessage = Extract<
       | 'checklist.toggle'
       | 'turn.display.get'
       | 'thread.archive'
+      | 'thread.delete'
       | 'thread.pin'
       | 'thread.list'
       | 'thread.filter.set'
@@ -1175,6 +1176,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'checklist.toggle',
   'turn.display.get',
   'thread.archive',
+  'thread.delete',
   'thread.pin',
   'thread.list',
   'thread.filter.set',
@@ -1365,6 +1367,10 @@ export class DurableChatService implements ContextChatDelegate {
   private rewindEpoch = 0;
   /** Threads currently executing `thread.worktree.set` (serialized with `beginRewind`). */
   private readonly rebindingThreads = new Set<string>();
+  /** User `/spawn:` dispatches starting or running per thread; a delete waits for none. */
+  private readonly standaloneDispatches = new Map<string, number>();
+  /** Threads a delete is in flight on: nothing new may start there. */
+  private readonly deletingThreads = new Set<string>();
   /** Command IDs of queued follow-up sends currently inside `handleCommand` (replayable on busy). */
   private readonly queuedSendCommandIds = new Set<string>();
   /** Queued send command IDs that returned a no-launch replay and need immediate queue continuation. */
@@ -2199,17 +2205,23 @@ export class DurableChatService implements ContextChatDelegate {
    * dispatched self-heal send settles (`selfHealSendsInFlight`), not just until the verifier exits,
    * so a follow-up cannot reserve the thread while that send still awaits its prompt hooks.
    */
+  /** True while Auto-Verify holds a deferred self-heal (awaiting verifier exit or send admission) for `threadId`. */
+  private hasPendingSelfHeal(threadId: string): boolean {
+    for (const pending of this.pendingSelfHealDispatches) {
+      if (pending.threadId === threadId && !pending.cancelled) return true;
+    }
+    for (const heldThreadId of this.selfHealSendsInFlight.values()) {
+      if (heldThreadId === threadId) return true;
+    }
+    return false;
+  }
+
   private dispatchNextQueuedTurn(threadId: string): void {
     if (this.rewindingThreads.has(threadId)) {
       this.deferredQueueThreads.add(threadId);
       return;
     }
-    for (const pending of this.pendingSelfHealDispatches) {
-      if (pending.threadId === threadId && !pending.cancelled) return;
-    }
-    for (const heldThreadId of this.selfHealSendsInFlight.values()) {
-      if (heldThreadId === threadId) return;
-    }
+    if (this.hasPendingSelfHeal(threadId)) return;
     const queued = this.turnQueue.shiftQueuedTurn(threadId);
     const queuedPayload = queued?.metadata?.payload as
       | Extract<Message, { readonly type: 'thread.send' }>['payload']
@@ -3019,6 +3031,7 @@ export class DurableChatService implements ContextChatDelegate {
     if (
       // `abortAll()` in progress: no new turn may start until it settles.
       this.abortingAllCount > 0 ||
+      this.deletingThreads.has(threadId) ||
       this.isThreadOccupied(threadId) ||
       this.isRewindBlocking(threadId, key, unresolvedWslDistro)
     ) {
@@ -3034,10 +3047,51 @@ export class DurableChatService implements ContextChatDelegate {
 
   /** Starts a rewind on `threadId` (refused while a turn is active/launching, a rewind runs, or a rebind is in flight). */
   private beginRewind(threadId: string): void {
-    if (this.isThreadOccupied(threadId) || this.rebindingThreads.has(threadId)) {
+    if (
+      this.isThreadOccupied(threadId) ||
+      this.rebindingThreads.has(threadId) ||
+      this.deletingThreads.has(threadId)
+    ) {
       throw new DurableChatError('thread_busy');
     }
     this.rewindingThreads.add(threadId);
+  }
+
+  /**
+   * Refuses (`not_found`) a rewind of a deleted session. Called once {@link beginRewind} holds the
+   * thread, which a delete refuses, so the session can't be deleted between this check and the
+   * rewind's writes. Without it a request that arrives after the delete finished could read the
+   * retained checkpoints and rewrite the workspace for a session the person deleted.
+   */
+  private async assertRewindThreadLive(threadId: string): Promise<void> {
+    if (!(await this.hasThread(threadId))) throw new DurableChatError('not_found');
+  }
+
+  /**
+   * True while `threadId` has an unfinished durable rewind attempt (shadow checkpoint attempts, or
+   * a legacy progress file under a tracked rewind root or the default root). Fails closed when
+   * either store can't be read.
+   */
+  private async hasOpenRewindAttemptForThread(threadId: string): Promise<boolean> {
+    if (this.legacyRewindRootsUnreadable) {
+      this.loadLegacyRewindRoots();
+      if (this.legacyRewindRootsUnreadable) return true;
+    }
+    const legacyRoots = new Set(this.legacyRewindRoots);
+    if (this.defaultWorktreeRoot) legacyRoots.add(this.defaultWorktreeRoot);
+    for (const root of legacyRoots) {
+      if (this.checkpointStore.hasOpenRewindAttempt(root, threadId)) return true;
+    }
+    if (typeof this.checkpointManager.listOpenRewindAttempts === 'function') {
+      try {
+        const open = await this.checkpointManager.listOpenRewindAttempts();
+        if (!Array.isArray(open)) return true;
+        if (open.some((attempt) => attempt.threadId === threadId)) return true;
+      } catch {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -3136,6 +3190,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.beginRewind(input.threadId);
     let reserved: string[] = [];
     try {
+      await this.assertRewindThreadLive(input.threadId);
       const shadow = await this.checkpointManager
         .getCheckpoint(input.threadId, input.turnId)
         .catch(() => null);
@@ -3422,6 +3477,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.beginRewind(input.threadId);
     let reserved: string[] = [];
     try {
+      await this.assertRewindThreadLive(input.threadId);
       const [bindingLookup, allShadow] = await Promise.all([
         this.worker
           .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId: input.threadId })
@@ -4467,7 +4523,12 @@ export class DurableChatService implements ContextChatDelegate {
           },
         );
         // Resume follow-ups restored after an engine restart once a client opens the idle thread.
-        if (msg.payload.afterSeq === null && !this.isTurnActive(msg.payload.threadId)) {
+        // A peek (reading another session's transcript to attach it) never resumes them.
+        if (
+          msg.payload.afterSeq === null &&
+          msg.payload.peek !== true &&
+          !this.isTurnActive(msg.payload.threadId)
+        ) {
           const threadId = msg.payload.threadId;
           setTimeout(() => {
             if (!this.isTurnActive(threadId)) this.dispatchNextQueuedTurn(threadId);
@@ -5063,6 +5124,51 @@ export class DurableChatService implements ContextChatDelegate {
         };
       }
 
+      case 'thread.delete': {
+        const threadId = msg.payload.threadId;
+        // A session that still owns work (a turn active or launching, a deferred Auto-Verify
+        // self-heal, a rewind (also an unfinished one), switch or rebind, or a `/spawn:` worker)
+        // is stopped by the person first; deleting it then is refused. While the delete runs,
+        // nothing new may start on the thread.
+        if (
+          this.isThreadOccupied(threadId) ||
+          this.hasPendingSelfHeal(threadId) ||
+          this.switchingThreads.has(threadId) ||
+          this.rebindingThreads.has(threadId) ||
+          (this.standaloneDispatches.get(threadId) ?? 0) > 0 ||
+          this.deletingThreads.has(threadId)
+        ) {
+          throw new DurableChatError('thread_busy');
+        }
+        this.deletingThreads.add(threadId);
+        let res: { firstSeq: string; lastSeq: string };
+        try {
+          // A partial rewind leaves a durable attempt after its live reservation ends. Deleting
+          // the session would hide it while the attempt kept blocking its worktree for every
+          // other session, so the delete waits until the rewind is finished or reset. A session
+          // that is already deleted skips this, so a resent delete still gets its stored receipt.
+          if (
+            (await this.hasThread(threadId)) &&
+            (await this.hasOpenRewindAttemptForThread(threadId))
+          ) {
+            throw new DurableChatError('thread_busy');
+          }
+          res = await this.worker.threadOp<{ firstSeq: string; lastSeq: string }>('deleteThread', {
+            principalId: this.principalId,
+            threadId,
+            commandId: msg.id,
+          });
+        } finally {
+          this.deletingThreads.delete(threadId);
+        }
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'thread.accepted',
+          payload: { threadId, turnId: null, firstSeq: res.firstSeq, lastSeq: res.lastSeq },
+        };
+      }
+
       case 'thread.pin': {
         const res = await this.worker.threadOp<{ firstSeq: string; lastSeq: string }>('pinThread', {
           principalId: this.principalId,
@@ -5317,10 +5423,15 @@ export class DurableChatService implements ContextChatDelegate {
 
       case 'thread.worktree.set': {
         const { threadId, rootPath } = msg.payload;
-        // Serialize rebinding with live rewinds (and other rebinds) on this thread so a rebind
-        // cannot race with a rewind's bound-folder authorization. Pre-existing durable attempts do
-        // not block rebinding, so an operator can always rebind back to finish/reset a stuck attempt.
-        if (this.rewindingThreads.has(threadId) || this.rebindingThreads.has(threadId)) {
+        // Serialize rebinding with live rewinds, deletes and other rebinds on this thread so a
+        // rebind cannot race with a rewind's bound-folder authorization or a thread deletion.
+        // Pre-existing durable attempts do not block rebinding, so an operator can always rebind
+        // back to finish/reset a stuck attempt.
+        if (
+          this.rewindingThreads.has(threadId) ||
+          this.rebindingThreads.has(threadId) ||
+          this.deletingThreads.has(threadId)
+        ) {
           throw new DurableChatError('thread_busy');
         }
         let spec: ReturnType<typeof buildWorktreeSpawnSpec>;
@@ -5332,6 +5443,13 @@ export class DurableChatService implements ContextChatDelegate {
         this.rebindingThreads.add(threadId);
         let saved: WorktreeBinding;
         try {
+          // Verify the thread still exists and is not soft-deleted before writing its binding.
+          await this.worker.threadOp('openThreadFull', {
+            principalId: this.principalId,
+            threadId,
+            afterSeq: null,
+            limit: 1,
+          });
           saved = await this.worker.acpOp<WorktreeBinding>('setThreadWorktree', {
             threadId,
             rootPath,
@@ -6379,12 +6497,70 @@ export class DurableChatService implements ContextChatDelegate {
   }> {
     const refused = (errorCode: string, summary: string) =>
       ({ ok: false, status: 'refused', errorCode, summary }) as const;
+    if (this.deletingThreads.has(input.threadId)) {
+      return refused('thread_busy', 'This session is being deleted.');
+    }
+    // Counted from here, so a delete can't slip in while the dispatch is still starting.
+    this.standaloneDispatches.set(
+      input.threadId,
+      (this.standaloneDispatches.get(input.threadId) ?? 0) + 1,
+    );
+    let handedOff = false;
+    try {
+      const result = await this.startSubagentDispatch(input, refused, () => {
+        handedOff = true;
+      });
+      return result;
+    } finally {
+      if (!handedOff) this.releaseStandaloneDispatch(input.threadId);
+    }
+  }
+
+  private releaseStandaloneDispatch(threadId: string): void {
+    const left = (this.standaloneDispatches.get(threadId) ?? 1) - 1;
+    if (left > 0) this.standaloneDispatches.set(threadId, left);
+    else this.standaloneDispatches.delete(threadId);
+  }
+
+  private async startSubagentDispatch(
+    input: { readonly threadId: string; readonly profileId: string; readonly task: string },
+    refused: (
+      errorCode: string,
+      summary: string,
+    ) => { ok: false; status: 'refused'; errorCode: string; summary: string },
+    handOff: () => void,
+  ): Promise<{
+    readonly ok: boolean;
+    readonly status: 'started' | 'refused';
+    readonly runId?: string;
+    readonly errorCode?: string;
+    readonly summary?: string;
+  }> {
     const gate = await this.resolveSubagentGate('request');
     if (!gate.enabled) return refused('subagents_disabled', 'Subagents are disabled in Settings.');
     const profile = await this.resolveSubagentProfile(input.profileId);
     if (!profile) return refused('unknown_profile', `Unknown subagent profile: ${input.profileId}`);
     if (!isSubagentProfileEnabled(profile)) {
       return refused('profile_disabled', await this.disabledProfileSummary(profile));
+    }
+    try {
+      await this.worker.threadOp('openThreadFull', {
+        principalId: this.principalId,
+        threadId: input.threadId,
+        afterSeq: null,
+        limit: 1,
+      });
+    } catch (error) {
+      const code =
+        error instanceof DurableChatError
+          ? error.code
+          : error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+            ? error.code
+            : null;
+      if (code === 'not_found') {
+        return refused('not_found', 'This session has been deleted.');
+      }
+      throw error;
     }
     const binding = await this.worker
       .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId: input.threadId })
@@ -6432,6 +6608,8 @@ export class DurableChatService implements ContextChatDelegate {
       approvals,
       isActive: () => true,
     };
+    // The run now owns the count until it settles.
+    handOff();
     void this.runSubagentForParent(parent, {
       profileId: profile.id,
       task: input.task,
@@ -6457,7 +6635,10 @@ export class DurableChatService implements ContextChatDelegate {
           `[durable-chat] subagent dispatch failed (runId=${runId}): ${error instanceof Error ? error.name : 'error'}`,
         );
       })
-      .finally(() => this.releaseDispatchApprovals(input.threadId, approvals));
+      .finally(() => {
+        this.releaseDispatchApprovals(input.threadId, approvals);
+        this.releaseStandaloneDispatch(input.threadId);
+      });
     return { ok: true, status: 'started', runId };
   }
 

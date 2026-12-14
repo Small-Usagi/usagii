@@ -4,13 +4,18 @@ import { MarkdownReplyBody } from '../../../components/chat/timeline/MarkdownRep
 import {
   ApprovalGateBlock,
   AutoVerifyReceiptBlock,
-  ChecklistBlock,
   GitGraphBlock,
   InlineDiffBlock,
   ReasoningPillBlock,
   SubagentCard,
 } from '../../../features/chat/ChatInlineBlocks';
+import { SubagentInspectorCard } from '../../../features/subagents/SubagentInspectorCard';
 import { Button, SegmentedControl, Switch, toast } from '../../../primitives';
+import {
+  createKitRunSimulation,
+  type KitRunProgress,
+  kitFinishedSteps,
+} from '../subagent-simulation';
 import type { ComponentDocEntry } from '../types';
 
 export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
@@ -21,6 +26,16 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Full-width collapsible reasoning disclosure with BrainIcon + OrbitalIconSpinner, transparent resting state when collapsed, vertical chapter trail, and 240px smart-scroll container.',
+    guidelines: {
+      doUse: [
+        'Let the timeline render it for reasoning; it collapses when the turn ends.',
+        'Keep the spinner only while thinking is live.',
+      ],
+      avoid: [
+        'Using it for tool output; use the Tool Calls block.',
+        'Opening it by default for finished turns.',
+      ],
+    },
     importStatement: "import { ReasoningPillBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/components/chat/thinking/ThinkingBlock.tsx',
     keywords: ['thought', 'thinking', 'reasoning', 'trail', 'brain'],
@@ -60,7 +75,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
               duration: 3200,
               thoughtText:
                 'Structured the live component library with one dedicated page per component, interactive playgrounds, API tables, and URL hash navigation.\n\n' +
-                'Verified borderless tonal surface hierarchy across Button, Badge, InlineAlert, SectionCard, ActionCardGrid, and ChecklistBlock so every primitive shares one calm grammar.\n\n' +
+                'Verified borderless tonal surface hierarchy across Button, Badge, InlineAlert, SectionCard, and ActionCardGrid so every primitive shares one calm grammar.\n\n' +
                 'Made Thought disclosures span full width with a full-bleed edge-to-edge toggle button, an invisible resting background when collapsed and unhovered, and a 240px max-height smart-scroll trail so long reasoning chains never clip silently.\n\n' +
                 'Double-checked keyboard accessibility and reduced-motion parity across all WAAPI and CSS spring animations.',
             }}
@@ -77,6 +92,16 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Harmonized Tool Calls disclosure card (via ThinkingBlock) grouping read, search, edit, and execute steps with stacked kind icons, duration, exit chips, and expandable output.',
+    guidelines: {
+      doUse: [
+        "Let the timeline group a turn's tool steps into it.",
+        'Show exit codes and durations so people can spot failures.',
+      ],
+      avoid: [
+        'One block per tool call; group them.',
+        'Showing full output by default; keep it behind expand.',
+      ],
+    },
     importStatement: "import { ReasoningPillBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/components/chat/thinking/ThinkingBlock.tsx',
     keywords: ['tool', 'tools', 'exec', 'command', 'output', 'read', 'edit'],
@@ -143,95 +168,22 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     ),
   },
   {
-    id: 'checklist-block',
-    name: 'ChecklistBlock',
-    section: 'motion-blocks',
-    status: 'canonical',
-    summary:
-      'Borderless tonal checklist card with inline mini progress bar, done/total pill, FLIP row glides, and interactive toggleable task rows. The inspector uses it; in chat the live plan docks on the composer as ComposerPlanDock.',
-    importStatement: "import { ChecklistBlock } from '../features/chat/ChatInlineBlocks';",
-    sourcePath: 'packages/ui/src/features/chat/ChatInlineBlocks.tsx',
-    keywords: ['checklist', 'todo', 'tasks', 'plan', 'progress'],
-    props: [
-      {
-        name: 'title',
-        type: 'string',
-        description: 'Card heading (defaults to localized Task List heading).',
-      },
-      {
-        name: 'plan',
-        type: 'readonly HydratedPlanEntry[]',
-        description: 'Read-only agent plan entries (completed / in_progress / pending).',
-      },
-      {
-        name: 'items',
-        type: 'readonly ChecklistItemPayload[]',
-        description: 'Interactive checkable items with revision tracking.',
-      },
-      {
-        name: 'onToggle',
-        type: '(itemId, revision, nextChecked) => void',
-        description: 'Called when a user toggles a checklist item.',
-      },
-      {
-        name: 'embedded',
-        type: 'boolean',
-        defaultValue: 'false',
-        description: 'Renders the task list without the outer CollapsibleCard frame.',
-      },
-    ],
-    playground: () => {
-      const [items, setItems] = createSignal([
-        {
-          itemId: '1',
-          label: 'Mount real Solid 2.0 primitives at ?dev=kit',
-          checked: true,
-          revision: 1,
-        },
-        {
-          itemId: '2',
-          label: 'One dedicated doc page per component with playground & API table',
-          checked: true,
-          revision: 1,
-        },
-        {
-          itemId: '3',
-          label: 'Resolve selected drift items & overhaul docs',
-          checked: false,
-          revision: 1,
-        },
-      ]);
-      return (
-        <ChecklistBlock
-          id="kit-checklist-demo"
-          kind="checklist"
-          payload={{
-            title: 'Component Library Rollout',
-            plan: [
-              { content: 'Polish inline chat blocks', status: 'in_progress', priority: 'medium' },
-            ],
-            items: items(),
-            onToggle: (itemId, _rev, nextChecked) => {
-              setItems((prev) =>
-                prev.map((item) =>
-                  item.itemId === itemId
-                    ? { ...item, checked: nextChecked, revision: item.revision + 1 }
-                    : item,
-                ),
-              );
-            },
-          }}
-        />
-      );
-    },
-  },
-  {
     id: 'approval-gate-block',
     name: 'ApprovalGateBlock',
     section: 'motion-blocks',
     status: 'canonical',
     summary:
       'Inline permission gate for sensitive tool executions with Allow Once, Allow in Thread, and Reject actions plus recorded decision state.',
+    guidelines: {
+      doUse: [
+        'Let the engine raise it before a sensitive tool runs.',
+        'Keep Reject as easy to reach as Allow.',
+      ],
+      avoid: [
+        "Approving on people's behalf or hiding the gate.",
+        'Using it for questions; use GenUiChoice.',
+      ],
+    },
     importStatement: "import { ApprovalGateBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/features/chat/ChatInlineBlocks.tsx',
     keywords: ['approval', 'gate', 'permission', 'security', 'confirm'],
@@ -302,6 +254,16 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Collapsible unified diff preview for edited files with per-hunk Revert and Ask actions.',
+    guidelines: {
+      doUse: [
+        'Let the timeline show it after a file edit, collapsed by default for large diffs.',
+        'Keep the per-hunk Revert and Ask actions.',
+      ],
+      avoid: [
+        'Showing whole files; show the changed hunks.',
+        'Using it for code that was not changed.',
+      ],
+    },
     importStatement: "import { InlineDiffBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/features/chat/ChatInlineBlocks.tsx',
     keywords: ['diff', 'patch', 'hunk', 'file', 'edit', 'code'],
@@ -354,6 +316,16 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Inline subagent worker card displaying role, Now + Next summary pill, step roadmap, and bounded return envelope.',
+    guidelines: {
+      doUse: [
+        'Let the timeline show it for each subagent the turn starts.',
+        'Keep the Now and Next summary short.',
+      ],
+      avoid: [
+        "Streaming the subagent's full transcript into the card.",
+        'Showing it for work that runs in the main turn.',
+      ],
+    },
     importStatement: "import { SubagentCard } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/features/chat/blocks/SubagentCard.tsx',
     keywords: ['subagent', 'worker', 'delegation', 'steps', 'roadmap'],
@@ -432,12 +404,188 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     },
   },
   {
+    id: 'subagent-inspector-card',
+    name: 'SubagentInspectorCard',
+    section: 'motion-blocks',
+    status: 'canonical',
+    summary:
+      "The side box's subagent card: role, model, status pill, a segmented step bar with hover tooltips, and buttons to open the side chat or collapse it to a compact tile of tool chips.",
+    guidelines: {
+      doUse: [
+        "Use it in the side box's Subagents list, one card per subagent run.",
+        'Collapse finished runs to the compact tile so running ones stay in view.',
+      ],
+      avoid: [
+        'Using it in the chat timeline; SubagentCard is the inline card there.',
+        'Showing internal ids such as in-process or the run id; it shows the model name.',
+      ],
+    },
+    importStatement:
+      "import { SubagentInspectorCard } from '../features/subagents/SubagentInspectorCard';",
+    sourcePath: 'packages/ui/src/features/subagents/SubagentInspectorCard.tsx',
+    keywords: ['subagent', 'inspector', 'side box', 'worker', 'steps', 'side chat'],
+    props: [
+      {
+        name: 'run',
+        type: 'SubagentRunState',
+        description: 'Live subagent state: status, steps, timing and return envelope.',
+      },
+      {
+        name: 'profile',
+        type: 'SubagentProfile',
+        description: 'The run’s profile, used for the role icon and the model subtitle.',
+      },
+      {
+        name: 'pendingApproval',
+        type: 'PendingApprovalItem',
+        description: 'A tool approval waiting on the person; the card shows Allow and Reject.',
+      },
+      {
+        name: 'sideChatActive',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Marks the card whose run is open in the side chat.',
+      },
+      {
+        name: 'defaultCollapsed',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Starts as the compact tile of tool chips.',
+      },
+      {
+        name: 'onOpenSideChat',
+        type: '(runId: string) => void',
+        description: 'Opens the run in the side chat.',
+      },
+      {
+        name: 'onAbort',
+        type: '(run: SubagentRunState) => void',
+        description: 'Stops a running run.',
+      },
+      {
+        name: 'onRetry',
+        type: '(run: SubagentRunState) => void',
+        description: 'Retries a failed run.',
+      },
+    ],
+    playground: () => {
+      const [status, setStatus] = createSignal<'running' | 'completed' | 'failed'>('running');
+      // Running plays the steps live with their own lengths; the other states are fixed snapshots.
+      const stepSec = [1.6, 3.4, 2.2, 1.2] as const;
+      const live = createKitRunSimulation(stepSec);
+      const baseMs = Date.now();
+      const labels = [
+        'Scan inspector files',
+        'Read the revert flow',
+        'Trace the protocol',
+        'Return the call map',
+      ];
+      const progress = (): KitRunProgress => {
+        if (status() === 'running') return live();
+        if (status() === 'completed') {
+          return {
+            status: 'completed',
+            currentStep: 4,
+            startedAt: baseMs - 8_400,
+            finishedAt: baseMs,
+            steps: kitFinishedSteps(stepSec, baseMs),
+          };
+        }
+        const [first] = kitFinishedSteps([stepSec[0]], baseMs - 2_000);
+        return {
+          status: 'running',
+          currentStep: 2,
+          startedAt: first?.startedAt ?? baseMs,
+          steps: [
+            first ?? { status: 'completed' },
+            { status: 'failed', startedAt: baseMs - 2_000, finishedAt: baseMs },
+            { status: 'skipped' },
+            { status: 'skipped' },
+          ],
+        };
+      };
+      const run = () => {
+        const p = progress();
+        return {
+          runId: 'run-kit-side-1',
+          profileId: 'explore',
+          profileName: 'Explore',
+          roleKind: 'explore' as const,
+          executionMode: 'in_process' as const,
+          status: status() === 'failed' ? ('failed' as const) : p.status,
+          currentStep: p.currentStep,
+          totalSteps: 4,
+          startedAt: p.startedAt,
+          finishedAt: status() === 'failed' ? baseMs : p.finishedAt,
+          returnEnvelope: p.status === 'completed' ? 'Mapped 2 call sites cleanly.' : undefined,
+          steps: p.steps.map((step, i) => ({
+            index: i + 1,
+            label: labels[i] ?? '',
+            ...step,
+            ...(i === 0 && step.status === 'completed' ? { summary: 'Found 3 files' } : {}),
+          })),
+        };
+      };
+      const profile = {
+        id: 'explore',
+        name: 'Explore',
+        role: 'Read-only codebase exploration',
+        roleKind: 'explore' as const,
+        modelTier: 'lightweight' as const,
+        harnessId: 'gemini-cli',
+        providerId: 'google',
+        modelId: 'google/gemini-2.5-flash',
+        reasoningEffort: 'low' as const,
+        workspaceMode: 'read_only' as const,
+        toolPolicies: { read_file: 'allow' as const, grep_search: 'allow' as const },
+        maxTurns: 8,
+      };
+      return (
+        <div class="flex flex-col gap-3">
+          <div class="ura-ctx-cards w-inspector">
+            <SubagentInspectorCard
+              run={run()}
+              profile={profile}
+              onOpenSideChat={(runId) => toast.info(`Opened ${runId} in the side chat`)}
+              onAbort={() => toast.warning('Stop clicked')}
+              onRetry={() => toast.info('Retry clicked')}
+            />
+            <SubagentInspectorCard
+              run={{ ...run(), runId: 'run-kit-side-2' }}
+              profile={profile}
+              defaultCollapsed
+              onOpenSideChat={(runId) => toast.info(`Opened ${runId} in the side chat`)}
+            />
+          </div>
+          <SegmentedControl
+            ariaLabel="Subagent status"
+            compact
+            value={status()}
+            onChange={setStatus}
+            options={[
+              { value: 'running', label: 'running' },
+              { value: 'completed', label: 'completed' },
+              { value: 'failed', label: 'failed' },
+            ]}
+          />
+        </div>
+      );
+    },
+  },
+  {
     id: 'auto-verify-receipt',
     name: 'AutoVerifyReceiptBlock',
     section: 'motion-blocks',
     status: 'canonical',
     summary:
       'Compact 9999px status pill showing automated verification results (running with OrbitalIconSpinner, passed, failed, or cancelled).',
+    guidelines: {
+      doUse: [
+        "Show it after automated checks run on a turn's changes.",
+        'Keep the summary short: it shows on hover over the pill, and the block has no link to full results.',
+      ],
+      avoid: ['Showing it when no checks ran.', 'Using it for general status; use a Badge.'],
+    },
     importStatement: "import { AutoVerifyReceiptBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/features/chat/blocks/AutoVerifyReceipt.tsx',
     keywords: ['verify', 'receipt', 'tests', 'status', 'pill'],
@@ -500,6 +648,13 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Inline commit graph block wrapping <CommitGraph variant="inline" /> with branch refs and Open Git action.',
+    guidelines: {
+      doUse: [
+        'Use it in chat to show the branch history a turn touched.',
+        'Offer Open Git for the full view.',
+      ],
+      avoid: ['Long histories inside chat.', 'Using it outside the timeline; use CommitGraph.'],
+    },
     importStatement: "import { GitGraphBlock } from '../features/chat/ChatInlineBlocks';",
     sourcePath: 'packages/ui/src/features/chat/ChatInlineBlocks.tsx',
     keywords: ['git', 'commits', 'graph', 'history', 'branch'],
@@ -565,6 +720,16 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'The .ura-code-block every fenced block in an assistant reply renders as: language header, line numbers, syntax colors, and Wrap and Copy buttons. Not a GenUI component: it comes from markdown, so agents get it by writing a ``` fence.',
+    guidelines: {
+      doUse: [
+        'Write a fenced code block with its language in assistant replies; it renders as this block.',
+        'Keep Wrap and Copy so long lines stay readable and code is easy to take.',
+      ],
+      avoid: [
+        'Building a GenUI block for plain code; use the fence.',
+        'Styling code with inline formatting instead of a fence.',
+      ],
+    },
     importStatement:
       "import { MarkdownReplyBody } from '../components/chat/timeline/MarkdownReplyBody';",
     sourcePath: 'packages/ui/src/lib/markdown.ts',

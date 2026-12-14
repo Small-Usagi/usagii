@@ -287,6 +287,28 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const chatSession = createChatSession(chatIpc, {
     ...(ahpClient ? { ahp: ahpClient } : {}),
     renderMode: () => (appearanceSession.state().settings.visualResponses ? 'auto' : 'text-only'),
+    // A project's new-session draft runs its first turn in that project's folder.
+    // Throwing stops the send: the first turn never runs outside the draft's project.
+    onNewSessionThreadCreated: async (threadId, projectId) => {
+      if (!projectId) return;
+      const project = workspaceSession.projects().find((p) => p.projectId === projectId);
+      if (!project) throw new Error('project_removed');
+      await chatIpc.setThreadWorktree(threadId, project.rootPath);
+      // Git, explorer and terminal follow the new session's checkout, unless another session
+      // took over the selection meanwhile.
+      const owner = chatSession.activeThreadId();
+      const stillOwns = owner === null || owner === threadId;
+      const sameCheckout =
+        workspaceSession.activeProjectId() === projectId &&
+        workspaceSession.activeWorktreePath() === project.rootPath;
+      if (stillOwns && !sameCheckout) {
+        try {
+          await workspaceSession.selectProject(projectId, project.rootPath);
+        } catch {
+          // The thread is bound; only the side panels failed to follow.
+        }
+      }
+    },
   });
   createEffect(
     () => undefined,
@@ -757,6 +779,31 @@ export function AppShell(props: AppShellProps): JSX.Element {
     setPendingRewind(null);
     req?.resolve(confirmed);
   };
+  const PROJECT_REMOVED_KEY = 'usagii.projectRemoved';
+  let projectRemovedInMemory = false;
+  const removedFlagStore = (): Storage | undefined =>
+    typeof window === 'undefined' ? undefined : window.localStorage;
+  const projectRemovedFlag = (): boolean => {
+    if (projectRemovedInMemory) return true;
+    try {
+      const store = removedFlagStore();
+      return !store || store.getItem(PROJECT_REMOVED_KEY) === '1';
+    } catch {
+      return true;
+    }
+  };
+  const markProjectRemoved = (): boolean => {
+    projectRemovedInMemory = true;
+    try {
+      const store = removedFlagStore();
+      if (!store) return false;
+      store.setItem(PROJECT_REMOVED_KEY, '1');
+      return true;
+    } catch {
+      // Storage failed; the in-memory flag keeps this session conservative.
+      return false;
+    }
+  };
   /**
    * Resolves the checkout root and distro that rewinding `threadId` will target, or `null` when
    * the UI cannot prove which checkout the engine has bound to `threadId`. Never reads sidebar
@@ -775,6 +822,10 @@ export function AppShell(props: AppShellProps): JSX.Element {
     // git status cannot prove the checkout is the only one, so it also keeps the modal.
     const projects = workspaceSession.projects();
     if (projects.length !== 1) return null;
+    // Once a project has been removed, an older session can still be bound to its checkout while
+    // one other project remains, so one project no longer proves the target. This flag only ever
+    // adds the confirmation, so a stale value is safe.
+    if (projectRemovedFlag()) return null;
     const status = workspaceSession.gitStatus();
     if (!status || status.worktrees.length > 1) return null;
     const activeRoot = workspaceSession.activeWorktreePath();
@@ -1045,6 +1096,24 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
+  const handleDeleteThread = async (threadId: string, projectId: string | null): Promise<void> => {
+    if (!(await chatSession.deleteThread?.(threadId, projectId))) {
+      spawnToast('error', i18n.t('chat.threads.deleteFailed'));
+    }
+  };
+  const handleRemoveProject = async (projectId: string): Promise<void> => {
+    markProjectRemoved();
+    if (!(await workspaceSession.removeProject?.(projectId))) {
+      spawnToast('error', i18n.t('chat.threads.removeProjectFailed'));
+      return;
+    }
+    // The project's new-session draft can't start a turn there any more: the Workspace draft opens
+    // instead, and the person is told where their unsent message went (it stays with the project).
+    if (chatSession.releaseProjectDraft?.(projectId) === 'kept') {
+      spawnToast('info', i18n.t('chat.threads.projectDraftKept'));
+    }
+  };
+
   const shellDrawerRegistry = createDrawerRegistry([
     {
       id: 'threads',
@@ -1059,6 +1128,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           parallelSession={parallelSession}
           onCreateProjectThread={handleCreateProjectThread}
           creatingProjectThread={creatingProjectThread()}
+          onDeleteThread={(threadId, projectId) => void handleDeleteThread(threadId, projectId)}
+          onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
           pickDirectory={props.pickDirectory}
           onOpenGit={() => layout.openSplit('git')}
           envKind={envKind()}
@@ -1079,6 +1150,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         <ThreadSidebar
           mode="archive"
           session={chatSession}
+          onDeleteThread={(threadId, projectId) => void handleDeleteThread(threadId, projectId)}
           workspaceSession={workspaceSession}
           parallelSession={parallelSession}
           pickDirectory={props.pickDirectory}

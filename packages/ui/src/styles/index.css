@@ -794,6 +794,13 @@ body,
   padding: var(--ura-space-3) var(--ura-space-3_5);
 }
 
+/* GlassPopover padding="compact": small hover cards (the Inspector's step and commit popovers). */
+[data-popover-surface="true"][data-padding="compact"].rounded-floating:not([role="menu"]):not(
+  [role="listbox"]
+) {
+  padding: 6px 8px;
+}
+
 /* Surfaces that opted into the JS origin bloom (data-motion-bloom) are animated by motionAnimate only. */
 [role="menu"].rounded-floating:not([data-motion-bloom="true"]),
 [role="listbox"].rounded-floating:not([data-motion-bloom="true"]),
@@ -2428,12 +2435,37 @@ body,
   color: color-mix(in srgb, var(--ura-fg-muted) 80%, var(--ura-bg-elevated));
 }
 
-.ura-chat-draft-parts {
-  padding: var(--ura-space-2) var(--ura-space-4) 0;
+.ura-chat-inline-editor {
+  position: relative;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
 }
 
-.ura-chat-draft-parts .ura-chat-textarea {
-  padding-inline: 0 var(--ura-space-3);
+/* The placeholder: shown while the box holds nothing, text or chips. */
+.ura-chat-inline-editor[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  pointer-events: none;
+  color: var(--ura-fg-muted);
+}
+
+[data-mode="dark"] .ura-chat-inline-editor[data-empty="true"]::before {
+  color: color-mix(in srgb, var(--ura-fg-muted) 80%, var(--ura-bg-elevated));
+}
+
+/* A chip in line with the text: one line tall, never split across lines, never selected as text. */
+.ura-chat-inline-chip {
+  margin-inline: calc(var(--ura-space-1) / 2);
+  vertical-align: middle;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.ura-chat-inline-chip[data-part-status="error"] {
+  border-color: color-mix(in srgb, var(--ura-safety-error-fg) 45%, var(--ura-border-subtle));
 }
 
 /* <InlineAlert variant="docked" />: a quiet tab attached to the top edge of the next surface. */
@@ -6417,66 +6449,141 @@ aside[data-dragging] * {
   background: var(--ura-safety-error-fg);
 }
 
-.ura-ctx-graph-block {
-  margin-block-start: var(--ura-space-2);
-  padding-block-start: var(--ura-space-2);
-  border-block-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+/* Project card: status strip, next step and timeline */
+.ura-git-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
 }
 
-.ura-ctx-pr-row {
+.ura-git-strip {
   display: flex;
   align-items: center;
-  gap: var(--ura-space-1_5);
-  margin-block-start: var(--ura-space-2);
-  padding-block-start: var(--ura-space-2);
-  border-block-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-height: 24px;
 }
 
-.ura-ctx-pr-row > * {
-  flex: 1 1 0%;
-  min-width: 0;
+.ura-git-strip-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--ura-fg-muted);
 }
 
-.ura-ctx-merge-btn {
-  border-color: color-mix(in srgb, var(--ura-status-info-fg) 38%, transparent);
-  background: color-mix(in srgb, var(--ura-status-info-fg) 10%, transparent);
-  color: var(--ura-status-info-fg);
-}
-
-.ura-ctx-merge-btn:hover {
-  border-color: color-mix(in srgb, var(--ura-status-info-fg) 58%, transparent);
-  background: color-mix(in srgb, var(--ura-status-info-fg) 18%, transparent);
-  color: var(--ura-status-info-fg);
-}
-
-.ura-ctx-pr-btn {
-  width: 100%;
+/* The ahead/behind counts sit in a column as wide as the header's Git actions button (sm, 28px) and are
+   centred in it, so the arrow and number line up under that icon by their visual middle, not their left edge. */
+.ura-git-sync {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 28px;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ura-git-sync-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+/* Centre the arrow and the number by what you see, not their boxes: the number's line box carries room for
+   descenders, which pushes the digit above the arrow's middle. Trimming it to the cap height lets
+   align-items: center line the digit's middle up with the arrow's; the nudge is the fallback where
+   text-box isn't supported. */
+.ura-git-sync-count > svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.ura-git-sync-count > span {
+  display: block;
+  line-height: 1;
+  transform: translateY(0.5px);
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .ura-git-sync-count > span {
+    text-box: trim-both cap alphabetic;
+    transform: none;
+  }
+}
+
+.ura-git-sync-count[data-dir="ahead"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-git-sync-count[data-dir="behind"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-git-timeline {
+  display: flex;
+  flex-direction: column;
   gap: var(--ura-space-1);
-  block-size: 30px;
-  padding-inline: var(--ura-space-3);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-elevated);
-  color: var(--ura-fg-primary);
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
+  padding-block-start: var(--ura-space-2);
+  border-block-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-git-tl-commit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  padding: 4px 6px;
+  margin-inline-start: -6px;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  text-align: start;
   cursor: pointer;
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-ctx-pr-btn:hover {
+.ura-git-tl-commit:disabled {
+  cursor: default;
+}
+
+.ura-git-tl-commit:hover:not(:disabled) {
   background: var(--ura-element-fill-hover);
-  border-color: var(--ura-border-strong);
 }
 
-.ura-ctx-pr-btn:focus-visible {
+.ura-git-tl-commit:focus-visible {
   outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
   outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-git-tl-more {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-git-tl-more:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-git-tl-more:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* The git card's graph sits flat inside the Project card: no card chrome of its own. */
+.ura-git-timeline > .ura-cg-card[data-variant="inline"] {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
 }
 
 /* Warm Usagi CommitGraph Primitive */
@@ -6573,6 +6680,17 @@ aside[data-dragging] * {
 
 .ura-cg-card[data-variant="inline"] .ura-cg-node[data-lane-color="1"] {
   fill: var(--ura-status-success-fg);
+}
+
+/* Inline rows: each branch tag takes its line's colour, and shows whole up to 8 characters. */
+.ura-cg-card[data-variant="inline"] .ura-cg-inline-refs .ura-cg-ref {
+  max-inline-size: none;
+  overflow: visible;
+}
+
+.ura-cg-card[data-variant="inline"] .ura-cg-ref[data-lane-color="1"] {
+  background: color-mix(in srgb, var(--ura-status-success-fg) 15%, transparent);
+  color: var(--ura-status-success-fg);
 }
 
 .ura-cg-node-halo {
@@ -6958,6 +7076,121 @@ button.ura-cg-row:hover {
 .ura-cg-ref[data-lane-color="2"] {
   background: color-mix(in srgb, var(--ura-status-success-fg) 15%, transparent);
   color: var(--ura-status-success-fg);
+}
+
+/* Commit hover card: subject first, then the id as a lane-tinted chip and the time, refs, and a footer with the author and stats.
+   Spacing matches the subagent step popover so the Inspector's two hover cards read as one family. */
+.ura-cg-hover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: max-content;
+  min-width: 220px;
+  max-width: 272px;
+  padding: 4px 4px 2px;
+  white-space: normal;
+}
+
+.ura-cg-hover-title {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: var(--ura-heading-weight);
+  color: var(--ura-fg-primary);
+  overflow-wrap: anywhere;
+}
+
+.ura-cg-hover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+}
+
+.ura-cg-hover-sha {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ura-cg-hover-lane, var(--ura-fg-muted)) 12%, transparent);
+  font-family: var(--ura-font-code);
+  font-size: 10.5px;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-cg-hover-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-cg-hover-lane, var(--ura-accent-solid));
+}
+
+.ura-cg-hover-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ura-cg-hover-ref {
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-cg-hover-lane, var(--ura-fg-secondary));
+  background: color-mix(in srgb, var(--ura-cg-hover-lane, var(--ura-fg-muted)) 12%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.ura-cg-hover-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-cg-hover-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ura-cg-hover-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  font-size: 9px;
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-cg-hover-author-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-cg-hover-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-cg-badge {
@@ -7367,8 +7600,8 @@ span.ura-thinking-detail {
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  border: var(--ura-hairline) solid color-mix(in srgb, var(--ura-accent-solid) 30%, transparent);
-  background: color-mix(in srgb, var(--ura-accent-solid) 13%, transparent);
+  /* Borderless: a tint of the card's own background, a step lighter (darker in light mode). */
+  background: var(--ura-element-fill-rest);
   color: var(--ura-accent-fg);
   display: inline-flex;
   align-items: center;
@@ -7442,27 +7675,6 @@ span.ura-thinking-detail {
 .ura-ctx-action-icon {
   width: 14px;
   height: 14px;
-}
-
-/* Key-Value Inspector Rows */
-.ura-ctx-kv-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.ura-ctx-kv-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 20px;
-}
-
-.ura-ctx-kv-label {
-  font-size: 12px;
-  color: var(--ura-fg-muted);
-  flex-shrink: 0;
 }
 
 .ura-ctx-branch-btn {
@@ -7550,21 +7762,6 @@ span.ura-thinking-detail {
 .ura-ctx-branch-link:hover {
   color: var(--ura-fg-primary);
   background: var(--ura-element-fill-hover);
-}
-
-.ura-ctx-checks-value {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ura-status-success-fg);
-}
-
-.ura-ctx-check-icon {
-  width: 13px;
-  height: 13px;
-  color: var(--ura-status-success-fg);
 }
 
 /* Changes Accordion */
@@ -8517,64 +8714,6 @@ span.ura-thinking-detail {
   align-items: center;
   gap: 6px;
   font-size: 10.5px;
-}
-
-/* Task List Rows & Inline Checklist Progress */
-.ura-checklist-progress-track {
-  display: inline-block;
-  width: 44px;
-  height: 4px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-element-fill-rest);
-  overflow: hidden;
-}
-
-.ura-checklist-progress-fill {
-  display: block;
-  height: 100%;
-  border-radius: var(--ura-radius-pill);
-  width: var(--ura-checklist-progress, 0%);
-  background: var(--ura-status-success-fg);
-  transition: width 260ms var(--ura-ease-expo-out);
-}
-
-.ura-ctx-task-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ura-ctx-task-row {
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--ura-radius-row);
-  background: transparent;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    color var(--ura-motion-fast) var(--ura-ease-expo-out);
-}
-
-.ura-ctx-task-row.is-readonly {
-  cursor: default;
-}
-
-.ura-ctx-task-row[data-active="true"] {
-  background: var(--ura-accent-subtle);
-}
-
-.ura-ctx-task-row:not(.is-readonly):hover {
-  background: var(--ura-element-fill-hover);
-}
-
-.ura-ctx-task-row:focus-visible {
-  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
-  outline-offset: var(--ura-focus-ring-offset);
 }
 
 .ura-ctx-task-check-wrap {
@@ -15270,7 +15409,7 @@ span.ura-thinking-detail {
 
 .ura-sa-worker-shell {
   position: relative;
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--ura-bg-elevated);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   overflow: hidden;
@@ -15368,7 +15507,7 @@ span.ura-thinking-detail {
   height: 20px;
   padding: 0 7px;
   border-radius: var(--ura-radius-pill);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: var(--ura-label-weight);
   line-height: 1;
   white-space: nowrap;
@@ -15397,6 +15536,17 @@ span.ura-thinking-detail {
 .ura-sa-badge[data-status="needs_you"] {
   background: var(--ura-safety-warning-bg);
   color: var(--ura-safety-warning-fg);
+}
+
+.ura-sa-badge[data-dot-only="true"] {
+  width: 20px;
+  padding: 0;
+  justify-content: center;
+}
+
+.ura-sa-badge[data-dot-only="true"] .ura-sa-badge-dot {
+  width: 7px;
+  height: 7px;
 }
 
 .ura-sa-badge[data-status="needs_you"] .ura-sa-badge-dot {
@@ -15432,11 +15582,11 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   gap: var(--ura-space-2);
-  padding: 6px 8px;
-  border-radius: 8px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 9px;
   background: var(--ura-bg-subtle);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
-  min-height: 34px;
+  height: 36px;
   transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
 }
 
@@ -15449,20 +15599,39 @@ span.ura-thinking-detail {
   border-color: color-mix(in srgb, var(--ura-safety-error-border) 48%, transparent);
 }
 
-.ura-sa-well-left {
+.ura-sa-well-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  overflow: hidden;
+}
+
+/* One line of the well; a new line reels in from below while the old one leaves upward. */
+.ura-sa-well-slot {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   gap: var(--ura-space-2);
   min-width: 0;
-  flex: 1;
+}
+
+.ura-sa-well-code {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .ura-sa-tool-sq {
   width: 22px;
   height: 22px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--ura-bg-elevated);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-secondary);
   display: grid;
   place-items: center;
@@ -15511,10 +15680,19 @@ span.ura-thinking-detail {
 .ura-sa-seg-hit {
   position: relative;
   flex: 1 1 0;
-  min-width: 12px;
+  min-width: 14px;
   height: 14px;
   display: flex;
   align-items: center;
+  flex-grow: var(--ura-sa-seg-weight, 1);
+  will-change: flex-grow;
+  transition: flex-grow 420ms var(--ura-ease-expo-out);
+}
+
+/* The active step's width is set every frame, so a transition would only make it lag behind. */
+.ura-sa-seg-hit[data-state="running"],
+.ura-sa-seg-hit[data-state="needs_you"] {
+  transition: none;
 }
 
 .ura-sa-seg-hit > .ura-action-row {
@@ -15548,22 +15726,33 @@ span.ura-thinking-detail {
 
 .ura-sa-seg-track:has(.ura-sa-seg-hit[data-interactive="true"]:hover)
   .ura-sa-seg-hit:not(:hover)
+  .ura-sa-seg-bar,
+.ura-sa-seg-track:has(.ura-sa-seg-hit[data-inspected="true"])
+  .ura-sa-seg-hit:not([data-inspected="true"])
   .ura-sa-seg-bar {
-  opacity: 0.42;
+  opacity: 0.45;
 }
 
 .ura-sa-seg-hit[data-state="completed"] .ura-sa-seg-bar {
-  background: color-mix(in srgb, var(--ura-fg-primary) 26%, transparent);
+  background: color-mix(in srgb, var(--ura-fg-primary) 25%, transparent);
 }
 
-.ura-sa-seg-hit[data-interactive="true"][data-state="completed"]:hover .ura-sa-seg-bar {
-  background: color-mix(in srgb, var(--ura-fg-primary) 54%, transparent);
+.ura-sa-seg-hit[data-interactive="true"][data-state="completed"]:hover .ura-sa-seg-bar,
+.ura-sa-seg-hit[data-inspected="true"][data-state="completed"] .ura-sa-seg-bar {
+  background: color-mix(in srgb, var(--ura-fg-primary) 50%, transparent);
+}
+
+/* When the run finishes, the segments turn green one after another, left to right. */
+.ura-sa-seg-hit[data-finished="true"] .ura-sa-seg-bar {
+  transition:
+    background-color 360ms var(--ura-ease-expo-out) calc(var(--ura-sa-seg-i, 0) * 45ms),
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-sa-seg-hit[data-state="completed"][data-finished="true"] .ura-sa-seg-bar {
   background: color-mix(
     in srgb,
-    var(--ura-status-success-border) 66%,
+    var(--ura-status-success-border) 62%,
     var(--ura-element-fill-hover)
   );
 }
@@ -15577,36 +15766,104 @@ span.ura-thinking-detail {
   background: var(--ura-safety-error-border);
 }
 
+/* A finished step's segment falling into its new list row (positioned at the row's icon, moved by transform). */
+/* Stop: a quiet ghost button with a filled square, its text lined up with the card's left edge;
+   it only turns red on hover, so a running card doesn't shout. */
+.ura-sa-foot-left > [data-variant="ghost"] {
+  margin-inline-start: -6px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-stop-glyph {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.ura-sa-foot-left > [data-variant="ghost"]:hover,
+.ura-sa-foot-left > [data-variant="ghost"]:focus-visible {
+  color: var(--ura-safety-error-fg);
+  background: color-mix(in srgb, var(--ura-safety-error-fg) 10%, transparent);
+}
+
+/* The tool word in the current-step box, bold like the chat's tool call rows (.ura-tool-row-verb). */
+.ura-sa-well-verb {
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
+.ura-sa-drop-ghost {
+  position: absolute;
+  left: var(--ura-sa-drop-left);
+  top: var(--ura-sa-drop-top);
+  width: var(--ura-sa-drop-w);
+  height: var(--ura-sa-drop-h);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ura-fg-primary) 25%, transparent);
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ura-sa-drop-ghost[data-state="failed"] {
+  background: var(--ura-safety-error-border);
+}
+
 .ura-sa-seg-fill {
   position: absolute;
   inset: 0;
   border-radius: var(--ura-radius-pill);
   background: var(--ura-status-info-border);
+  /* Only the active segment shows its fill; its width, not its fill, shows how long it has run.
+     When the step finishes the fill fades out, so the colour eases into the finished grey. */
+  opacity: 0;
+  transition:
+    opacity 420ms var(--ura-ease-expo-out),
+    background-color 220ms var(--ura-ease-expo-out);
 }
 
+.ura-sa-seg-hit[data-state="running"] .ura-sa-seg-fill,
+.ura-sa-seg-hit[data-state="needs_you"] .ura-sa-seg-fill {
+  opacity: 1;
+}
+
+/* Waiting on the user: the segment breathes instead of sweeping. */
 .ura-sa-seg-hit[data-state="needs_you"] .ura-sa-seg-fill {
   background: var(--ura-safety-warning-border);
+  animation: ura-sa-seg-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes ura-sa-seg-breathe {
+  50% {
+    opacity: 0.55;
+  }
 }
 
 .ura-sa-seg-hit[data-state="running"] .ura-sa-seg-fill::after {
   content: "";
   position: absolute;
   inset: 0;
+  /* A narrow glint that moves at the same pace whatever the segment's width, with a pause between passes. */
   background: linear-gradient(
-    90deg,
-    transparent 10%,
-    color-mix(in srgb, var(--ura-bg-elevated) 55%, transparent) 50%,
-    transparent 90%
-  );
-  animation: ura-sa-bar-gleam 1.4s ease-in-out infinite;
+      90deg,
+      transparent 0,
+      color-mix(in srgb, var(--ura-bg-elevated) 60%, transparent) 24px,
+      transparent 48px
+    )
+    no-repeat;
+  background-size: 48px 100%;
+  animation: ura-sa-bar-gleam 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
 }
 
 @keyframes ura-sa-bar-gleam {
   0% {
-    transform: translateX(-110%);
+    background-position: -48px 0;
   }
+  70%,
   100% {
-    transform: translateX(120%);
+    background-position: calc(100% + 48px) 0;
   }
 }
 
@@ -15624,6 +15881,11 @@ span.ura-thinking-detail {
   transition: opacity var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
+/* Room between the icon, the duration and the edge of the hover highlight. */
+.ura-sa-step-item > .ura-action-row-compact {
+  padding: 3px 8px 3px 6px;
+}
+
 .ura-sa-step-item[data-age="1"] {
   opacity: 0.78;
 }
@@ -15632,8 +15894,14 @@ span.ura-thinking-detail {
   opacity: 0.56;
 }
 
-.ura-sa-step-item:hover {
+.ura-sa-step-item:hover,
+.ura-sa-step-item[data-inspected="true"] {
   opacity: 1;
+}
+
+/* The step the popover shows, whether opened from its row or its bar, reads as hovered. */
+.ura-sa-step-item[data-inspected="true"] .ura-action-row {
+  background: var(--ura-element-fill-hover);
 }
 
 .ura-sa-step-row-inner {
@@ -15656,9 +15924,8 @@ span.ura-thinking-detail {
 .ura-sa-step-ic {
   width: 18px;
   height: 18px;
-  border-radius: 8px;
+  border-radius: 5px;
   background: var(--ura-bg-subtle);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-muted);
   display: grid;
   place-items: center;
@@ -15726,6 +15993,27 @@ span.ura-thinking-detail {
   width: 100%;
 }
 
+/* Key hint inside the Decline / Allow buttons (Esc, Return). */
+.ura-sa-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: var(--ura-font-code);
+  font-size: 10px;
+  font-weight: var(--ura-label-weight);
+  line-height: 1;
+  background: color-mix(in srgb, var(--ura-fg-primary) 8%, transparent);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-gate-split > :last-child .ura-sa-kbd {
+  background: rgb(25 20 8 / 16%);
+  color: inherit;
+}
+
 /* Compact collapsed worker tile (<=4 chip slots + right-aligned +N pill) */
 .ura-sa-compact-body {
   display: flex;
@@ -15735,14 +16023,39 @@ span.ura-thinking-detail {
   padding: 5px 8px;
 }
 
-.ura-sa-compact-expand-wrap {
-  flex: 1;
-  min-width: 0;
+/* Card header and collapsed row: one full-size toggle button sits under the content, so a
+   click anywhere on the row opens or closes the card. Words and marks let clicks through;
+   the side chat button and the step chips stay above it. */
+[data-row-toggle="true"] {
+  position: relative;
 }
 
-.ura-sa-compact-expand-wrap > .ura-action-row {
-  padding: 2px 4px;
-  min-height: 24px;
+.ura-sa-row-toggle {
+  position: absolute;
+  inset: -3px -4px;
+  z-index: 0;
+}
+
+.ura-sa-row-toggle > .ura-action-row {
+  padding: 0;
+  min-height: 0;
+}
+
+[data-row-toggle="true"] > :not(.ura-sa-row-toggle) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+[data-row-toggle="true"] .ura-sa-chip-strip,
+[data-row-toggle="true"] .ura-sa-top-right button,
+[data-row-toggle="true"] .ura-sa-badge[data-dot-only="true"] {
+  pointer-events: auto;
+}
+
+.ura-sa-compact-body > .ura-sa-compact-left {
+  flex: 1;
+  min-width: 0;
 }
 
 .ura-sa-compact-left {
@@ -15756,7 +16069,7 @@ span.ura-thinking-detail {
 .ura-sa-compact-vendor {
   width: 22px;
   height: 22px;
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--ura-bg-subtle);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-secondary);
@@ -15774,16 +16087,41 @@ span.ura-thinking-detail {
   text-overflow: ellipsis;
 }
 
+/* Collapsed tile chips sit in an overlapping stack and fan out while the pointer or focus is on them.
+   Each chip has an opaque backing and a ring in the card colour so the overlap reads cleanly. */
 .ura-sa-chip-strip {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   flex-shrink: 0;
+  padding: 2px;
 }
 
 .ura-sa-chip-wrap {
+  position: relative;
   display: inline-flex;
   align-items: center;
+  border-radius: 6px;
+  background: var(--ura-bg-elevated);
+  box-shadow: 0 0 0 1.5px var(--ura-bg-elevated);
+  transition:
+    margin-left 260ms var(--ura-ease-expo-out),
+    transform 200ms var(--ura-ease-expo-out);
+}
+
+.ura-sa-chip-wrap + .ura-sa-chip-wrap {
+  margin-left: -5px;
+}
+
+.ura-sa-chip-strip:hover > .ura-sa-chip-wrap + .ura-sa-chip-wrap,
+.ura-sa-chip-strip:focus-within > .ura-sa-chip-wrap + .ura-sa-chip-wrap {
+  margin-left: 3px;
+}
+
+.ura-sa-chip-strip:hover > .ura-sa-chip-wrap:hover,
+.ura-sa-chip-strip > .ura-sa-chip-wrap:focus-within {
+  z-index: 1;
+  transform: translateY(-1px);
 }
 
 .ura-sa-chip-wrap > .ura-action-row {
@@ -15796,7 +16134,7 @@ span.ura-thinking-detail {
 .ura-sa-mini-chip-inner {
   width: 19px;
   height: 19px;
-  border-radius: var(--ura-radius-pill);
+  border-radius: 5px;
   border: var(--ura-hairline) solid transparent;
   background: var(--ura-bg-subtle);
   color: var(--ura-fg-muted);
@@ -15814,19 +16152,16 @@ span.ura-thinking-detail {
 }
 
 .ura-sa-mini-chip-inner[data-state="running"] {
-  border-color: color-mix(in srgb, var(--ura-status-info-border) 55%, transparent);
   color: var(--ura-status-info-fg);
   background: var(--ura-status-info-bg);
 }
 
 .ura-sa-mini-chip-inner[data-state="needs_you"] {
-  border-color: color-mix(in srgb, var(--ura-safety-warning-border) 60%, transparent);
   color: var(--ura-safety-warning-fg);
   background: var(--ura-safety-warning-bg);
 }
 
 .ura-sa-mini-chip-inner[data-state="failed"] {
-  border-color: color-mix(in srgb, var(--ura-safety-error-border) 55%, transparent);
   color: var(--ura-safety-error-fg);
   background: var(--ura-safety-error-bg);
 }
@@ -15838,7 +16173,7 @@ span.ura-thinking-detail {
   height: 19px;
   min-width: 22px;
   padding: 0 4px;
-  border-radius: var(--ura-radius-pill);
+  border-radius: 5px;
   background: var(--ura-bg-subtle);
   color: var(--ura-fg-muted);
   font-size: 10px;
@@ -15880,11 +16215,11 @@ span.ura-thinking-detail {
   background: var(--ura-safety-error-border);
 }
 
-/* Left-anchored step & overflow inspection GlassPopover */
+/* Left-anchored step & overflow inspection GlassPopover: tight padding, one head row, plain list rows */
 .ura-sa-step-popover-body {
-  width: 248px;
-  max-width: 260px;
-  padding: 6px 8px;
+  width: max-content;
+  min-width: 180px;
+  max-width: 280px;
   white-space: normal;
 }
 
@@ -15892,18 +16227,23 @@ span.ura-thinking-detail {
 .ura-sa-pop-overflow {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .ura-sa-pop-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--ura-space-2);
+  gap: 10px;
+  min-width: 0;
 }
 
 .ura-sa-pop-title {
-  font-size: var(--ura-type-caption);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
   font-weight: var(--ura-heading-weight);
   color: var(--ura-fg-primary);
 }
@@ -15912,48 +16252,190 @@ span.ura-thinking-detail {
   font-size: 10.5px;
   color: var(--ura-fg-muted);
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-sa-pop-summary {
   margin: 0;
   font-size: 11.5px;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--ura-fg-secondary);
 }
 
 .ura-sa-pop-code {
-  font-size: 11px;
-  color: var(--ura-fg-secondary);
+  margin-top: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
   background: var(--ura-bg-subtle);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Step detail card: header with the state on the right, this step's slice of the run, a facts line,
+   then the summary and target. Its own padding sits inside the compact popover padding. */
+.ura-sa-pop-step {
+  width: 272px;
+  max-width: 100%;
+  gap: 10px;
+  padding: 4px 4px 2px;
+}
+
+.ura-sa-pop-ident {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ura-sa-pop-icon {
+  width: 28px;
+  height: 28px;
   border-radius: 8px;
-  padding: 4px 7px;
-  word-break: break-word;
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ura-sa-pop-ident-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ura-sa-pop-source {
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-sa-pop-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-pop-state-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.ura-sa-pop-state[data-tone="completed"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-sa-pop-state[data-tone="running"] {
+  color: var(--ura-status-info-fg);
+}
+
+.ura-sa-pop-state[data-tone="failed"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-sa-pop-track {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+
+.ura-sa-pop-track-seg {
+  flex: var(--ura-sa-pop-grow, 1) 1 0;
+  min-width: 3px;
+  border-radius: 999px;
+  background: var(--ura-border-subtle);
+}
+
+.ura-sa-pop-track-seg[data-current="true"] {
+  background: var(--ura-fg-secondary);
+}
+
+.ura-sa-pop-track-seg[data-current="true"][data-state="running"] {
+  background: var(--ura-status-info-fg);
+}
+
+.ura-sa-pop-track-seg[data-current="true"][data-state="failed"] {
+  background: var(--ura-safety-error-fg);
+}
+
+/* One line of figures: label muted, value in full colour. */
+.ura-sa-pop-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.ura-sa-pop-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.ura-sa-pop-facts dt {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-pop-facts dd {
+  margin: 0;
+  font-size: 12px;
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-primary);
+  white-space: nowrap;
+}
+
+.ura-sa-pop-step > .ura-sa-pop-summary {
+  padding-top: 8px;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ura-sa-pop-step > .ura-sa-pop-code {
+  margin-top: 0;
+  padding: 6px 9px;
 }
 
 .ura-sa-pop-overflow-list {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-1);
-  max-height: 180px;
+  max-height: 168px;
   overflow-y: auto;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  padding-top: 2px;
 }
 
 .ura-sa-pop-overflow-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ura-space-2);
-  padding: 5px 7px;
-  border-radius: 8px;
-  background: var(--ura-bg-subtle);
+  gap: 10px;
+  min-height: 22px;
   font-size: 11.5px;
 }
 
 .ura-sa-pop-overflow-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   color: var(--ura-fg-secondary);
 }
@@ -16177,10 +16659,13 @@ span.ura-thinking-detail {
   .ura-sa-badge,
   .ura-sa-badge-dot,
   .ura-sa-well,
+  .ura-sa-seg-hit,
   .ura-sa-seg-bar,
+  .ura-sa-seg-fill,
   .ura-sa-seg-fill::after,
   .ura-sa-step-item,
   .ura-sa-mini-chip-inner,
+  .ura-sa-chip-wrap,
   .ura-sa-dot-only {
     animation: none;
     transition: none;
@@ -16196,10 +16681,13 @@ span.ura-thinking-detail {
 [data-reduced-motion="true"] .ura-sa-badge,
 [data-reduced-motion="true"] .ura-sa-badge-dot,
 [data-reduced-motion="true"] .ura-sa-well,
+[data-reduced-motion="true"] .ura-sa-seg-hit,
 [data-reduced-motion="true"] .ura-sa-seg-bar,
+[data-reduced-motion="true"] .ura-sa-seg-fill,
 [data-reduced-motion="true"] .ura-sa-seg-fill::after,
 [data-reduced-motion="true"] .ura-sa-step-item,
 [data-reduced-motion="true"] .ura-sa-mini-chip-inner,
+[data-reduced-motion="true"] .ura-sa-chip-wrap,
 [data-reduced-motion="true"] .ura-sa-dot-only {
   animation: none;
   transition: none;
@@ -16264,6 +16752,14 @@ span.ura-thinking-detail {
 }
 .ura-kit-frame-h-560 {
   height: 560px;
+}
+
+/* Component kit's app frame (Inspector pages): stand-in chat lines of a few lengths. */
+.ura-kit-stub-long {
+  width: 84%;
+}
+.ura-kit-stub-short {
+  width: 66%;
 }
 
 .ura-kit-usage-meters {
@@ -19512,8 +20008,7 @@ span.ura-thinking-detail {
   gap: var(--ura-space-1);
 }
 
-.ura-chat-ref-chips + .ura-chat-textarea,
-.ura-chat-ref-chips + .ura-chat-draft-parts {
+.ura-chat-ref-chips + .ura-scrollbar-frame .ura-chat-textarea {
   padding-top: var(--ura-space-1_5);
 }
 

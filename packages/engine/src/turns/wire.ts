@@ -42,6 +42,7 @@ const DURABLE_TYPES = new Set([
   'checklist.stale',
   'turn.display',
   'thread.archive',
+  'thread.delete',
   'thread.pin',
   'thread.list',
   'thread.filter.set',

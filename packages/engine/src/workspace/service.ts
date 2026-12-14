@@ -28,6 +28,7 @@ export type WorkspaceInboundMessage = Extract<
       | 'project.import'
       | 'project.create'
       | 'project.worktree.create'
+      | 'project.remove'
       | 'project.list'
       | 'explorer.list'
       | 'explorer.read'
@@ -55,6 +56,7 @@ export const WORKSPACE_INBOUND_TYPES = new Set<string>([
   'project.import',
   'project.create',
   'project.worktree.create',
+  'project.remove',
   'project.list',
   'explorer.list',
   'explorer.read',
@@ -366,6 +368,20 @@ export class WorkspaceService {
           id: msg.id,
           type: 'project.worktree.created',
           payload: { worktreePath, branch },
+        };
+      }
+
+      case 'project.remove': {
+        // Only the app's record goes: the folder, its files and its sessions stay as they are.
+        await this.worker.projectOp<boolean>('removeProject', {
+          projectId: msg.payload.projectId,
+        });
+        const projects = await this.worker.projectOp<ProjectRecord[]>('listProjects', undefined);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'project.list.result',
+          payload: { projects, activeProjectId: projects[0]?.projectId ?? null },
         };
       }
 

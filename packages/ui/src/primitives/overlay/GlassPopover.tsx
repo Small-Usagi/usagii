@@ -22,9 +22,16 @@ export interface GlassPopoverProps {
   readonly ariaLabel?: string;
   /** Forwarded to `<PopoverPortal placement />`; `'left'` / `'right'` sit beside the anchor and flip to the other side when cramped. */
   readonly placement?: 'down' | 'up' | 'left' | 'right';
+  /** Forwarded to `<PopoverPortal sideBoundaryEl />`: a side panel opens outside this container, else above or below the anchor. */
+  readonly sideBoundaryEl?: () => HTMLElement | undefined;
   readonly align?: 'start' | 'end';
   readonly originBloom?: boolean;
   readonly shadow?: boolean;
+  /**
+   * Inset of a content popover (not a menu or listbox). `default` keeps the roomy 12px/14px
+   * dialog inset; `compact` uses a 6px/8px inset for small hover cards such as the Inspector's.
+   */
+  readonly padding?: 'default' | 'compact';
   readonly anchorEl?: () => HTMLElement | undefined;
   /** Pointer entered the surface; hover-intent consumers cancel their pending close here. */
   readonly onPointerEnter?: () => void;
@@ -138,6 +145,7 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
       anchorEl={props.anchorEl}
       panelEl={panelEl}
       placement={props.placement}
+      sideBoundaryEl={props.sideBoundaryEl}
       align={props.align}
       bloom={jsBloom() ? bloom : undefined}
     >
@@ -152,6 +160,7 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
         aria-label={props.ariaLabel}
         data-popover-surface="true"
         data-shadow={props.shadow ? 'true' : undefined}
+        data-padding={props.padding === 'compact' ? 'compact' : undefined}
         data-placement={props.placement ?? 'down'}
         data-align={props.align === 'end' ? 'end' : 'start'}
         onPointerEnter={() => props.onPointerEnter?.()}

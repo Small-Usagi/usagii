@@ -22,6 +22,8 @@ export interface TextareaProps {
   readonly required?: boolean;
   /** Hard cap; shows a `used / max` counter under the field. */
   readonly maxLength?: number;
+  /** With `maxLength`, show the counter only once the text is at least this long (default `0`: always). */
+  readonly showCountFrom?: number;
   readonly helperText?: string;
   readonly error?: string;
   readonly locale?: SupportedLocale;
@@ -37,7 +39,8 @@ export interface TextareaProps {
  *   (`rounded-control`), subtle border, focus ring, helper text and error alert.
  * - Auto-grows with its content (`field-sizing: content`) between a 120px floor and a 360px ceiling,
  *   then scrolls; the user can still drag it taller (`resize: vertical`).
- * - `maxLength` is enforced by the element and mirrored by a live `used / max` counter.
+ * - `maxLength` is enforced by the element and mirrored by a live `used / max` counter; `showCountFrom`
+ *   hides that counter until the text reaches the given length.
  * @consumers Settings › Subagents (role instructions); future provider headers and saved prompts
  */
 export function Textarea(props: TextareaProps): JSX.Element {
@@ -49,10 +52,12 @@ export function Textarea(props: TextareaProps): JSX.Element {
 
   const hasHelper = (): boolean => props.helperText !== undefined && props.helperText.length > 0;
   const hasError = (): boolean => props.error !== undefined && props.error.length > 0;
+  const showCounter = (): boolean =>
+    props.maxLength !== undefined && props.value.length >= (props.showCountFrom ?? 0);
   const describedBy = (): string | undefined => {
     const ids: string[] = [];
     if (hasHelper()) ids.push(helperId);
-    if (props.maxLength !== undefined) ids.push(counterId);
+    if (showCounter()) ids.push(counterId);
     if (hasError()) ids.push(errorId);
     return ids.length > 0 ? ids.join(' ') : undefined;
   };
@@ -90,12 +95,12 @@ export function Textarea(props: TextareaProps): JSX.Element {
         onPaste={(event) => props.onPaste?.(event)}
         onKeyDown={(event) => props.onKeyDown?.(event)}
       />
-      <Show when={hasHelper() || props.maxLength !== undefined}>
+      <Show when={hasHelper() || showCounter()}>
         <div class="flex items-start justify-between gap-2">
           <span id={helperId} class="text-caption font-ui text-fg-secondary">
             {props.helperText}
           </span>
-          <Show when={props.maxLength}>
+          <Show when={showCounter() ? props.maxLength : undefined}>
             {(max) => (
               <span id={counterId} class="text-caption font-ui text-fg-muted tabular-nums">
                 {`${String(props.value.length)} / ${String(max())}`}

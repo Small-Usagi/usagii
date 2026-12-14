@@ -113,6 +113,9 @@ export function createNoopChatIpc(): ChatSessionIpc {
     async archiveThread(threadId) {
       return { threadId, turnId: null, firstSeq: '1', lastSeq: '1' };
     },
+    async deleteThread(threadId) {
+      return { threadId, turnId: null, firstSeq: '1', lastSeq: '1' };
+    },
     async pinThread(threadId) {
       return { threadId, turnId: null, firstSeq: '1', lastSeq: '1' };
     },

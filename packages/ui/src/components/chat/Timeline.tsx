@@ -791,29 +791,39 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   return (
                                     <Show when={genUiBlocks().length > 0}>
                                       <div class="flex flex-col gap-3">
-                                        <For each={genUiBlocks()}>
+                                        {/* Keyed by blockId: a saved local patch replaces the block object, and remounting
+                                            would reset the block's controls and focus. */}
+                                        <For each={genUiBlocks()} keyed={(b) => b.blockId}>
                                           {(block) => (
                                             <InlineBlockHost<GenUiBlockPayload>
-                                              id={`genui-${currentTurn.turnId}-${block.blockId}`}
+                                              id={`genui-${currentTurn.turnId}-${block().blockId}`}
                                               kind="genui-block"
                                               registry={activeRegistry()}
                                               payload={{
-                                                block,
+                                                get block() {
+                                                  return block();
+                                                },
                                                 turnActive: currentTurn.status === 'open',
                                                 onSubmit: async (value) => {
                                                   await props.session.submitUiInteraction?.({
                                                     turnId: currentTurn.turnId,
-                                                    blockId: block.blockId,
+                                                    blockId: block().blockId,
                                                     value,
                                                   });
                                                 },
-                                                onLocalPatch: (patches) => {
+                                                onLocalPatch: (patches) =>
                                                   props.session.dispatchUiLocalPatch?.({
+                                                    threadId: block().threadId,
                                                     turnId: currentTurn.turnId,
-                                                    blockId: block.blockId,
+                                                    blockId: block().blockId,
                                                     patches,
-                                                  });
-                                                },
+                                                  }),
+                                                onRetryLocalSave: () =>
+                                                  props.session.retryUiLocalSave?.({
+                                                    threadId: block().threadId,
+                                                    turnId: currentTurn.turnId,
+                                                    blockId: block().blockId,
+                                                  }),
                                                 onQuote: props.onQuoteGenUiBlock
                                                   ? (req) => setActiveQuoteRequest(req)
                                                   : undefined,
@@ -822,7 +832,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                                   context,
                                                 ) => {
                                                   await enqueueContinuation(
-                                                    block.threadId,
+                                                    block().threadId,
                                                     message,
                                                     context,
                                                   );

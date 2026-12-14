@@ -315,10 +315,13 @@ function createKitSessions(options: { readonly empty: () => boolean }): {
     archiveThread: async (threadId, archived) => update(threadId, { archived }),
     createAndOpenThread: async (title) => addThread(title),
     // The thread only exists once a message is sent, so the kit just leaves the open session.
-    startNewSession: () => {
+    startNewSession: (projectId?: string | null) => {
       setActiveId(null);
+      const project = projects().find((item) => item.projectId === projectId);
       toast.info(
-        'New session: a blank chat opens, and the session is created on the first message',
+        project
+          ? `New session in ${project.name}: its own draft opens, and the session is created on the first message`
+          : 'New session: a blank chat opens, and the session is created on the first message',
       );
     },
     // There is no composer on this page, so attaching a session says what it attached.
@@ -464,7 +467,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The sessions pane on the left of the chat. Under the search box, New project and New group sit side by side above a full-width New session button. An Active and Done switch heads the list: Active shows pinned sessions first, then Workspace (sessions with no project), then your groups and projects, and Done shows the sessions you marked as done, filed the same way. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree. Drag a session onto another project, a project into or out of a group, or a group to a new place; everything springs into place, and the order is saved between visits. Click a project or group line to open or close it; its folder icon turns into the open arrow on hover. The ••• menus, which right-clicking also opens, are context menus: Attach session as context (when another session is open), Move to with a nested menu, and Archive and Delete last. The bottom row has an archive button, which opens the archived sessions pane in the sidebar's place, and an environment button whose icon shows Local or WSL and whose menu switches between them. The button at the top right collapses the pane. The sample sessions live in memory, so pinning, archiving, deleting, new sessions, groups, dragging and search all work here.",
+      "The sessions pane on the left of the chat. Under the search box, New project and New group sit side by side above a full-width New session button. An Active and Done switch heads the list: Active shows pinned sessions first, then Workspace (sessions with no project), then your groups and projects, and Done shows the sessions you marked as done, filed the same way. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree. Drag a session into or out of a folder in its own project, a project into or out of a group, or a group to a new place; a session never leaves its project, because its worktree and history belong there; everything springs into place, and the order is saved between visits. Click a project or group line to open or close it; its folder icon turns into the open arrow on hover. The ••• menus, which right-clicking also opens, are context menus: Attach session as context (when another session is open), Move to with a nested menu of the folders in the session's own project, and Archive and Delete last. Delete session and Remove project ask first in a dialog. New session opens the project's own blank draft, so each project keeps the half-written message you left there. The bottom row has an archive button, which opens the archived sessions pane in the sidebar's place, and an environment button whose icon shows Local or WSL and whose menu switches between them. The button at the top right collapses the pane. The sample sessions live in memory, so pinning, archiving, deleting, new sessions, groups, dragging and search all work here.",
     importStatement: "import { ThreadSidebar } from '../components/chat/ThreadSidebar';",
     sourcePath: 'packages/ui/src/components/chat/ThreadSidebar.tsx',
     props: [
@@ -515,12 +518,14 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
       {
         name: 'onDeleteThread',
         type: '(threadId: string) => void',
-        description: 'Optional. Adds Delete session, in red and last, to each session menu.',
+        description:
+          "Optional. Adds Delete session, in red and last, to each session menu. It runs only after the person confirms in a dialog. A running session can't be deleted until it is stopped.",
       },
       {
         name: 'onRemoveProject',
         type: '(projectId: string) => void',
-        description: 'Optional. Adds Remove project, in red and last, to each project menu.',
+        description:
+          'Optional. Adds Remove project, in red and last, to each project menu. It runs only after the person confirms in a dialog; the folder on disk stays.',
       },
       {
         name: 'mode',
@@ -540,8 +545,12 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
         'Give it a parent with a fixed height: the list scrolls inside and the bottom row stays at the bottom.',
         'Share one chat session with the timeline, so selecting a row opens that chat.',
         'Use groups for projects you work on together; groups hold projects, and projects hold sessions.',
+        'Use folders to sort sessions inside a project; Move to and drag only offer folders of the same project.',
+        "Call session.startNewSession(projectId) for a project's New session, so each project keeps its own blank draft.",
       ],
       avoid: [
+        'Moving a session to another project: it keeps running in the worktree it started in, so the pane refuses that move.',
+        'Deleting or removing without the confirm dialog; both are permanent from the pane.',
         'Do not set its width: it uses the sidebar width token so it lines up with the drawer.',
         'Do not filter the chat list before passing it in: the pane splits pinned, project and archived chats itself.',
       ],

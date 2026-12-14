@@ -15,7 +15,9 @@ export type UiRenderMode = z.infer<typeof UiRenderModeSchema>;
 const UNSAFE_NAMES =
   /secret|password|passwd|apikey|api_key|authorization|credential|cookie|bearer|accesstoken|refreshtoken|sessiontoken|privatekey/i;
 const PROTOTYPE_NAMES = new Set(['__proto__', 'prototype', 'constructor']);
-const MAX_JSON_BYTES = 65_536;
+/** Upper bound, in UTF-8 bytes, on any serialized GenUI JSON value, patch list or interaction. */
+export const GENUI_MAX_JSON_BYTES = 65_536;
+const MAX_JSON_BYTES = GENUI_MAX_JSON_BYTES;
 const encoder = new TextEncoder();
 
 function unsafeName(name: string): boolean {

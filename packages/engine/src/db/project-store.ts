@@ -36,10 +36,18 @@ export interface ProjectStore {
   }): ProjectRecord;
   listProjects(): ProjectRecord[];
   getProject(input: { readonly projectId: string }): ProjectRecord | null;
+  /** Forgets a project (the folder on disk is untouched). True when a row was removed. */
+  removeProject(input: { readonly projectId: string }): boolean;
 }
 
 /**
+ * @primitive createProjectStore
  * Serialized SQLite store for M4 imported workspace projects.
+ * @invariants
+ * - One row per root path: importing a folder again updates its row and keeps its project id.
+ * - `removeProject` only forgets the catalogue row. The folder on disk, the sessions that ran there
+ *   and their worktree bindings are left as they are.
+ * @consumers `sqlite-worker` (project ops for `WorkspaceService`), `project-importer`
  */
 export function createProjectStore(db: Database, now: () => number): ProjectStore {
   return {
@@ -95,6 +103,10 @@ export function createProjectStore(db: Database, now: () => number): ProjectStor
         )
         .all();
       return rows.map(toRecord);
+    },
+
+    removeProject(input) {
+      return db.query('DELETE FROM project WHERE project_id = ?1').run(input.projectId).changes > 0;
     },
 
     getProject(input) {

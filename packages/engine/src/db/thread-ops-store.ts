@@ -147,6 +147,15 @@ export interface ThreadOpsStore {
     archived: boolean;
     commandId: string;
   }): { readonly firstSeq: string; readonly lastSeq: string };
+  /**
+   * Deletes a session for its owner: sets `thread.deleted_at` and logs `thread.deleted`. A deleted
+   * thread is hidden from every list and search and reads as `not_found` afterwards. Idempotent
+   * per command id.
+   */
+  deleteThread(input: { principalId: string; threadId: string; commandId: string }): {
+    readonly firstSeq: string;
+    readonly lastSeq: string;
+  };
   pinThread(input: { principalId: string; threadId: string; pinned: boolean; commandId: string }): {
     readonly firstSeq: string;
     readonly lastSeq: string;
@@ -308,11 +317,11 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
 
   function assertOwnedThread(principalId: string, threadId: string): { title: string } {
     const row = db
-      .query<{ owner_id: string; title: string }, [string]>(
-        'SELECT owner_id, title FROM thread WHERE thread_id = ?1',
+      .query<{ owner_id: string; title: string; deleted_at: number | null }, [string]>(
+        'SELECT owner_id, title, deleted_at FROM thread WHERE thread_id = ?1',
       )
       .get(threadId);
-    if (!row || row.owner_id !== principalId) {
+    if (!row || row.owner_id !== principalId || row.deleted_at !== null) {
       throw new DbError('not_found', 'thread not found');
     }
     return { title: row.title };
@@ -434,7 +443,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
                   (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id
            FROM thread t
            LEFT JOIN thread_filter tf ON tf.thread_id = t.thread_id
-           WHERE t.owner_id = ?1 AND ${filterClause}
+           WHERE t.owner_id = ?1 AND t.deleted_at IS NULL AND ${filterClause}
            ORDER BY (tf.pinned_rank IS NULL) ASC, tf.pinned_rank ASC, t.updated_at DESC, t.thread_id ASC
            LIMIT ?2 OFFSET ?3`,
         )
@@ -500,6 +509,57 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             'UPDATE thread SET revision = revision + 1, updated_at = ?2 WHERE thread_id = ?1',
             [threadId, ts],
           );
+          return { firstSeq: inserted.seq, lastSeq: inserted.seq };
+        })
+        .immediate();
+    },
+
+    deleteThread({ principalId, threadId, commandId }) {
+      const existing = storedReceipt(principalId, commandId);
+      if (existing) {
+        // A retry of this same delete gets its receipt; the id reused for anything else does not.
+        const recorded = db
+          .query<{ kind: string; thread_id: string }, [string]>(
+            'SELECT kind, thread_id FROM event_log WHERE seq = CAST(?1 AS INTEGER)',
+          )
+          .get(existing.firstSeq);
+        if (recorded?.kind === 'thread.deleted' && recorded.thread_id === threadId) return existing;
+        throw new DbError('journal_conflict', 'command id already used for another operation');
+      }
+      assertOwnedThread(principalId, threadId);
+
+      const ts = now();
+      const eventId = uuidFromSeed(`evt:${principalId}:${commandId}:delete`);
+      const idempotencyKey = `idem:${principalId}:${commandId}`;
+
+      return db
+        .transaction(() => {
+          const inserted = db
+            .query<{ seq: string }, [string, string, string, string, string, number]>(
+              `INSERT INTO event_log (
+                 event_id, thread_id, turn_id, thread_rev, kind, payload_v, payload_json,
+                 actor_id, preset_id, preset_version, idempotency_key, created_at
+               )
+               SELECT ?1, ?2, NULL, (SELECT COALESCE(MAX(thread_rev), 0) + 1 FROM event_log WHERE thread_id = ?2),
+                 'thread.deleted', 1, ?3, ?4, 'builder', 1, ?5, ?6
+               RETURNING CAST(seq AS TEXT) AS seq`,
+            )
+            .get(eventId, threadId, '{}', principalId, idempotencyKey, ts);
+          if (!inserted) throw new DbError('worker_failed', 'delete insert failed');
+
+          db.run(
+            `INSERT INTO command_receipt (principal_id, cmd_id, request_digest, first_seq, last_seq)
+             VALUES (?1, ?2, ?3, CAST(?4 AS INTEGER), CAST(?5 AS INTEGER))`,
+            [principalId, commandId, digestValue(commandId), inserted.seq, inserted.seq],
+          );
+          db.run(
+            'UPDATE thread SET deleted_at = ?2, revision = revision + 1, updated_at = ?2 WHERE thread_id = ?1',
+            [threadId, ts],
+          );
+          // Subagent runs and file claims have no FK to `thread`; clear them in the same
+          // transaction so deletion never acknowledges with orphaned subagent state behind.
+          db.run('DELETE FROM subagent_file_claims WHERE parent_thread_id = ?1', [threadId]);
+          db.run('DELETE FROM subagent_runs WHERE parent_thread_id = ?1', [threadId]);
           return { firstSeq: inserted.seq, lastSeq: inserted.seq };
         })
         .immediate();
@@ -687,14 +747,16 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             digest: string | null;
             blob_ref: string | null;
           },
-          [string, number]
+          [string, number, string]
         >(
           `SELECT ordinal, kind, text, digest, blob_ref
            FROM message_part
            WHERE message_id = ?1 AND ordinal >= ?2
+             AND (EXISTS (SELECT 1 FROM turn WHERE turn_id = ?1 AND thread_id = ?3)
+               OR EXISTS (SELECT 1 FROM event_log WHERE turn_id = ?1 AND thread_id = ?3))
            ORDER BY ordinal ASC`,
         )
-        .all(turnId, afterOrdinal);
+        .all(turnId, afterOrdinal, threadId);
 
       return rows.map((r) => {
         if (r.kind === 'text') {
@@ -773,7 +835,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
            FROM search_fts f
            JOIN search_doc sd ON sd.source_id = f.source_id
            JOIN thread t ON t.thread_id = sd.thread_id
-           WHERE search_fts MATCH ?1 AND t.owner_id = ?2
+           WHERE search_fts MATCH ?1 AND t.owner_id = ?2 AND t.deleted_at IS NULL
            ORDER BY bm25(search_fts) ASC
            LIMIT ?3`,
         )
