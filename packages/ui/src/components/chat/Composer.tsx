@@ -1,11 +1,30 @@
 import type { JSX } from '@solidjs/web';
-import type {
-  ModelRouteRecord,
-  PermissionLevel,
-  ProviderRecord,
-  SendQueueMode,
+import {
+  composerMentionKindSchema,
+  type ModelRouteRecord,
+  type PermissionLevel,
+  type ProviderRecord,
+  type SendQueueMode,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
+import { AttachPicker } from '../../features/composer/AttachPicker';
+import {
+  applyArgumentDefaults,
+  ComposerArgumentsBar,
+  initialArgumentValues,
+  missingArgumentNames,
+} from '../../features/composer/ComposerArgumentsBar';
+import {
+  ComposerTriggerPopover,
+  TRIGGER_MENU_ID,
+  triggerOptionId,
+} from '../../features/composer/ComposerTriggerPopover';
+import {
+  applyScopeCandidate,
+  createComposerTriggerController,
+  expandSnippetAt,
+  nextTabStop,
+} from '../../features/composer/trigger-controller';
 import {
   formatQuotedReferencesForPrompt,
   type GenUiQuotedReference,
@@ -29,10 +48,17 @@ import {
   createOrderedDraft,
   type DraftPosition,
   hasPendingOrFailedImages,
+  insertMentionAt,
   insertTextAt,
+  midStreamDraftIdentity,
   type OrderedDraftState,
   redo,
+  replaceDraftText,
+  setMentionResolution,
+  setTextPart,
+  toMidStreamPrompt,
   undo,
+  unwrapMentionPart,
 } from '../../lib/ordered-draft';
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import type { WorkspaceSession } from '../../lib/workspace-session';
@@ -40,12 +66,17 @@ import { InlineAlert } from '../../primitives/controls';
 import { Ellipsis, ShieldCheck } from '../../primitives/icon';
 import { ShimmerText } from '../../primitives/motion';
 import {
+  type MentionCandidate,
+  type MentionProviderRegistry,
+  mentionProviderRegistry,
+} from '../../registries/mentionRegistry';
+import {
+  type SlashCommandRegistration,
   type SlashCommandRegistry,
   slashCommandRegistry,
 } from '../../registries/slashCommandRegistry';
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
-import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerInlineEditor } from './composer/ComposerInlineEditor';
 import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/ComposerPlanDock';
@@ -102,6 +133,8 @@ export interface ComposerProps {
    * runs or any step is left; pass it to drive the dock yourself (approval, decline, adjust).
    */
   readonly plan?: ComposerPlanDockProps;
+  /** `@` `$` `#` `!` trigger providers (default: the shared `mentionProviderRegistry`). */
+  readonly mentionProviders?: MentionProviderRegistry;
 }
 
 /** Picker row for "let the harness use its own default"; sent as no modelId. */
@@ -160,7 +193,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     else setLocalPos(pos);
   };
   const [ctrlHeld, setCtrlHeld] = createSignal(false);
-  const defaultMidStreamMode = (): SendQueueMode => props.activeTurnSendMode ?? 'steer';
+  // While a turn runs: Enter queues (after the active turn), Ctrl+Enter steers (next tool boundary).
+  const defaultMidStreamMode = (): SendQueueMode => props.activeTurnSendMode ?? 'queue';
   const alternateMidStreamMode = (): SendQueueMode =>
     defaultMidStreamMode() === 'steer' ? 'queue' : 'steer';
   const effectiveMidStreamMode = (): SendQueueMode =>
@@ -298,6 +332,13 @@ export function Composer(props: ComposerProps): JSX.Element {
       .join('')
       .trim();
   const isRewindCommand = (): boolean => draftPlainText() === '/rewind';
+  /**
+   * The draft the composer shows: its thread, or its project's blank draft. Two blank drafts have
+   * no thread id, so anything that belongs to one draft (the arguments bar, a pending snippet)
+   * is keyed by this instead.
+   */
+  const composerDraftKey = (): string =>
+    props.session.activeThreadId() ?? `blank:${props.session.newSessionProjectId?.() ?? ''}`;
 
   // ---- `/` command menu (registry-driven; `/rewind` is the built-in entry) ----
   const slashRegistry = (): SlashCommandRegistry => props.slashCommands ?? slashCommandRegistry;
@@ -329,8 +370,240 @@ export function Composer(props: ComposerProps): JSX.Element {
   });
   let composerShell: HTMLDivElement | undefined;
 
+  // ---- 5-trigger grammar: `@` `$` `#` `!` popovers (the `/` menu above owns `/`) ----
+  const mentionRegistry = (): MentionProviderRegistry =>
+    props.mentionProviders ?? mentionProviderRegistry;
+  /** The text segment the caret is in, with a clamped caret offset. */
+  const activeSegment = () => {
+    const parts = draft().parts;
+    const index = activePos()?.partIndex ?? 0;
+    const part = parts[index];
+    if (!part || part.kind !== 'text') return null;
+    const offset = activePos()?.offset ?? part.text.length;
+    return { part, index, caret: Math.max(0, Math.min(offset, part.text.length)) };
+  };
+  const triggers = createComposerTriggerController({
+    registry: mentionRegistry,
+    text: () => activeSegment()?.part.text ?? '',
+    caret: () => activeSegment()?.caret ?? 0,
+    // Text of the draft before the caret's segment: an opening fence there (with a pill in
+    // between) still makes the trigger code.
+    precedingText: () => {
+      const seg = activeSegment();
+      if (!seg) return '';
+      return draft()
+        .parts.slice(0, seg.index)
+        .map((p) => (p.kind === 'text' ? p.text : p.kind === 'mention' ? p.ref : ' '))
+        .join('');
+    },
+    excludePrefixes: ['/'],
+  });
+  /** Puts the caret into a text segment once the DOM has caught up with the draft. */
+  const focusSegment = (partId: string, offset: number, end = offset): void => {
+    requestAnimationFrame(() => {
+      const el = composerShell?.querySelector<HTMLTextAreaElement>(
+        `[data-draft-text-part="${CSS.escape(partId)}"]`,
+      );
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(offset, end);
+    });
+  };
+  /** Resolves a pill through its provider (token badge, masked-secret warning, content). */
+  const resolveMention = (partId: string, ref: string): void => {
+    const threadId = props.session.activeThreadId();
+    void mentionRegistry()
+      .resolve(ref)
+      .then((resolved) => {
+        if (!resolved) return;
+        const apply = (prev: OrderedDraftState): OrderedDraftState =>
+          setMentionResolution(prev, partId, {
+            tokenCount: resolved.tokenCount,
+            secretWarnings: resolved.secretWarnings ?? 0,
+            ...(resolved.content !== undefined ? { content: resolved.content } : {}),
+          });
+        if (props.session.updateDraftForThread) props.session.updateDraftForThread(threadId, apply);
+        else props.session.updateCurrentDraft(apply);
+      })
+      .catch(() => undefined);
+  };
+  /** Inserts a pill for `candidate` over `[start, end)` of segment `index` (or at the caret). */
+  const insertMentionPill = (
+    candidate: MentionCandidate,
+    range: { readonly partIndex: number; readonly start: number; readonly end: number },
+  ): void => {
+    const kind = composerMentionKindSchema.safeParse(candidate.kind);
+    if (!kind.success) return;
+    const before = draft();
+    const next = insertMentionAt(before, range, {
+      prefix: candidate.prefix,
+      mentionKind: kind.data,
+      ref: candidate.ref,
+      label: candidate.label,
+      ...(candidate.estimatedTokens ? { tokenCount: candidate.estimatedTokens } : {}),
+    });
+    props.session.updateCurrentDraft(() => next);
+    const pillIndex = next.parts.findIndex(
+      (p) => p.kind === 'mention' && !before.parts.some((b) => b.id === p.id),
+    );
+    const pillId = next.parts[pillIndex]?.id;
+    if (!pillId) return;
+    const after = next.parts[pillIndex + 1];
+    if (after?.kind === 'text') {
+      setActivePos({ partIndex: pillIndex + 1, offset: 1 });
+      focusSegment(after.id, 1);
+    }
+    resolveMention(pillId, candidate.ref);
+  };
+  /** Applies a popover pick: scope rows drill in, snippets expand inline, the rest become pills. */
+  const pickTrigger = (candidate: MentionCandidate): void => {
+    const seg = activeSegment();
+    const trigger = triggers.active();
+    if (!seg || !trigger || candidate.disabled || triggers.stale()) return;
+    if (candidate.scope) {
+      const next = applyScopeCandidate(seg.part.text, trigger, seg.caret, candidate);
+      props.session.updateCurrentDraft((prev) => setTextPart(prev, seg.part.id, next.text));
+      setActivePos({ partIndex: seg.index, offset: next.caret });
+      focusSegment(seg.part.id, next.caret);
+      return;
+    }
+    if (candidate.kind === 'snippet') {
+      // Owner + revision captured now: the expansion applies only if the same draft still holds
+      // exactly the text the trigger range was measured against (edits made meanwhile survive).
+      const ownerKey = composerDraftKey();
+      const textAtPick = seg.part.text;
+      void mentionRegistry()
+        .resolve(candidate.ref)
+        .then((resolved) => {
+          if (!resolved?.content) return;
+          if (composerDraftKey() !== ownerKey) return;
+          const current = draft().parts.find((p) => p.id === seg.part.id);
+          if (current?.kind !== 'text' || current.text !== textAtPick) return;
+          const next = expandSnippetAt(textAtPick, trigger, seg.caret, resolved.content);
+          props.session.updateCurrentDraft((prev) => setTextPart(prev, seg.part.id, next.text));
+          setActivePos({ partIndex: seg.index, offset: next.selection[0] });
+          focusSegment(seg.part.id, next.selection[0], next.selection[1]);
+        })
+        .catch(() => undefined);
+      return;
+    }
+    insertMentionPill(candidate, { partIndex: seg.index, start: trigger.start, end: seg.caret });
+  };
+  /** `⊕` pick: inserts the pill at the caret (no typed trigger to replace). */
+  const pickFromAttach = (candidate: MentionCandidate): void => {
+    const seg = activeSegment();
+    if (seg) {
+      insertMentionPill(candidate, { partIndex: seg.index, start: seg.caret, end: seg.caret });
+      return;
+    }
+    insertMentionPill(candidate, { partIndex: draft().parts.length, start: 0, end: 0 });
+  };
+  const unwrapMention = (partId: string): void => {
+    let caret: DraftPosition | null = null;
+    props.session.updateCurrentDraft((prev) => {
+      const result = unwrapMentionPart(prev, partId);
+      caret = result.caret;
+      return result.state;
+    });
+    const pos = caret as DraftPosition | null;
+    if (!pos) return;
+    setActivePos(pos);
+    const part = draft().parts[pos.partIndex];
+    if (part?.kind === 'text') focusSegment(part.id, pos.offset ?? 0);
+  };
+
+  // ---- Inline `$ARGUMENTS` parameter bar (commands that declare `argumentsSchema`) ----
+  const [argsCommand, setArgsCommand] = createSignal<SlashCommandRegistration | null>(null);
+  const [argValues, setArgValues] = createSignal<Record<string, string>>({});
+  /** What opening the bar replaced, so Cancel can put it back. */
+  let argsOpened: {
+    readonly key: string;
+    readonly parts: OrderedDraftState['parts'];
+    readonly priorText: string;
+    readonly token: string;
+  } | null = null;
+  const draftTextOf = (state: OrderedDraftState): string =>
+    state.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('');
+  const openArgumentsBar = (entry: SlashCommandRegistration, positional = ''): void => {
+    const specs = entry.argumentsSchema ?? [];
+    const values = initialArgumentValues(specs);
+    positional
+      .split(/\s+/)
+      .filter(Boolean)
+      .forEach((value, i) => {
+        const spec = specs[i];
+        if (spec) values[spec.name] = value;
+      });
+    setArgValues(values);
+    setArgsCommand(entry);
+    // Attachments already in the draft stay; only the text becomes the command token.
+    const token = `/${entry.command} `;
+    const priorText = draftTextOf(draft());
+    props.session.updateCurrentDraft((prev) => replaceDraftText(prev, token));
+    argsOpened = { key: composerDraftKey(), parts: draft().parts, priorText, token };
+  };
+  const closeArgumentsBar = (): void => {
+    argsOpened = null;
+    setArgsCommand(null);
+    setArgValues({});
+  };
+  /**
+   * Cancel puts back the text the command token replaced, so the cancelled command is not left
+   * ready to run on the next Send. Text typed since, and attachments, are kept.
+   */
+  const cancelArgumentsBar = (): void => {
+    const opened = argsOpened;
+    closeArgumentsBar();
+    if (!opened || opened.key !== composerDraftKey()) return;
+    const now = draft();
+    if (now.parts === opened.parts) {
+      props.session.updateCurrentDraft((prev) => undo(prev));
+    } else if (draftTextOf(now) === opened.token) {
+      props.session.updateCurrentDraft((prev) => replaceDraftText(prev, opened.priorText));
+    }
+  };
+  // The bar and its command belong to the draft that opened them (a thread, or one project's
+  // blank draft).
+  let lastArgsDraftKey: string | undefined;
+  createEffect(
+    () => composerDraftKey(),
+    (key) => {
+      if (lastArgsDraftKey !== undefined && lastArgsDraftKey !== key) {
+        closeArgumentsBar();
+      }
+      lastArgsDraftKey = key;
+    },
+  );
+  const submitArgumentsBar = (): void => {
+    const entry = argsCommand();
+    if (!entry) return;
+    const specs = entry.argumentsSchema ?? [];
+    const values = applyArgumentDefaults(specs, argValues());
+    if (missingArgumentNames(specs, values).length > 0) return;
+    const args = specs
+      .map((spec) => values[spec.name]?.trim() ?? '')
+      .filter(Boolean)
+      .join(' ');
+    const result = entry.run?.({ args, text: `/${entry.command} ${args}`.trim(), values });
+    closeArgumentsBar();
+    if (result !== false) clearCommandText();
+  };
+
   const clearDraftText = (): void => {
     props.session.updateCurrentDraft(() => createOrderedDraft(''));
+  };
+  /** Clears a run command's text; attachments stay (a command never sends them as a prompt). */
+  const clearCommandText = (): void => {
+    if (!draft().parts.some((part) => part.kind !== 'text')) {
+      clearDraftText();
+      return;
+    }
+    props.session.updateCurrentDraft((prev) => {
+      const kept = prev.parts.filter((p) => p.kind !== 'text');
+      return kept.length === 0
+        ? createOrderedDraft('')
+        : { ...prev, parts: kept, undoStack: [...prev.undoStack, prev.parts], redoStack: [] };
+    });
   };
   /** Completes the draft to `/<command> ` (keeps the caret ready for arguments). */
   const completeSlashCommand = (index: number): void => {
@@ -343,28 +616,53 @@ export function Composer(props: ComposerProps): JSX.Element {
    * own guarded path). Returns true when handled; the draft is then cleared.
    */
   const runRegisteredCommand = (): boolean => {
+    // An open `$ARGUMENTS` bar owns Send / Queue / Steer / Enter: run it with the values typed
+    // there instead of re-parsing the draft text (which would reopen the bar and drop them).
+    if (argsCommand()) {
+      submitArgumentsBar();
+      return true;
+    }
     const text = draftPlainText();
     const resolved = slashRegistry().resolve(text);
     if (!resolved || resolved.entry.id === 'rewind' || !resolved.entry.run) return false;
+    const specs = resolved.entry.argumentsSchema ?? [];
+    if (specs.length > 0) {
+      const values = initialArgumentValues(specs);
+      resolved.args
+        .split(/\s+/)
+        .filter(Boolean)
+        .forEach((value, i) => {
+          const spec = specs[i];
+          if (spec) values[spec.name] = value;
+        });
+      if (missingArgumentNames(specs, values).length > 0) {
+        // Declared variables still empty: open the inline `$ARGUMENTS` bar instead of running.
+        openArgumentsBar(resolved.entry, resolved.args);
+        return true;
+      }
+      const result = resolved.entry.run({
+        args: resolved.args,
+        text,
+        values: applyArgumentDefaults(specs, values),
+      });
+      if (result === false) return false;
+      clearCommandText();
+      return true;
+    }
     const result = resolved.entry.run({ args: resolved.args, text });
     if (result === false) return false;
     // A command never goes out as a prompt, even with attachments; those stay in the draft.
-    if (draft().parts.some((part) => part.kind !== 'text')) {
-      props.session.updateCurrentDraft((prev) => {
-        const kept = prev.parts.filter((p) => p.kind !== 'text');
-        return kept.length === 0
-          ? createOrderedDraft('')
-          : { ...prev, parts: kept, undoStack: [...prev.undoStack, prev.parts], redoStack: [] };
-      });
-    } else {
-      clearDraftText();
-    }
+    clearCommandText();
     return true;
   };
   /** Picks a menu row: commands that take arguments complete; the rest run at once. */
   const pickSlashCommand = (index: number): void => {
     const match = slashMatches()[index];
     if (!match || match.entry.disabled) return;
+    if (match.entry.argumentsSchema?.length) {
+      openArgumentsBar(match.entry);
+      return;
+    }
     if (match.entry.acceptsArgs) {
       completeSlashCommand(index);
       return;
@@ -419,8 +717,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Registered `/` commands (e.g. `/spawn:<role>`) never go out as steer/queue prompts.
     if (runRegisteredCommand()) return;
     if (midStreamSending()) return;
-    const text = draftPlainText();
+    // Text plus mention pills (serialized into the user turn envelope); attachments stay.
+    const text = toMidStreamPrompt(draft());
     if (!text) return;
+    const sentIdentity = midStreamDraftIdentity(draft());
     // Resolve the draft's thread before awaiting: a thread switch mid-flight must not edit
     // another thread's draft.
     const threadId = props.session.activeThreadId();
@@ -432,12 +732,10 @@ export function Composer(props: ComposerProps): JSX.Element {
         // draft so they are not silently dropped and can go with the next regular send. Text
         // is cleared only if it is still exactly what was sent (edits made meanwhile survive).
         const clearSent = (prev: OrderedDraftState): OrderedDraftState => {
-          const current = prev.parts
-            .map((p) => (p.kind === 'text' ? p.text : ''))
-            .join('')
-            .trim();
-          if (current !== text) return prev;
-          const kept = prev.parts.filter((p) => p.kind !== 'text');
+          // Compared without resolution metadata: a pill resolving while the send was in flight
+          // must not keep the sent text in the draft (a resend would duplicate it).
+          if (midStreamDraftIdentity(prev) !== sentIdentity) return prev;
+          const kept = prev.parts.filter((p) => p.kind !== 'text' && p.kind !== 'mention');
           if (kept.length === 0) return createOrderedDraft('');
           return {
             ...prev,
@@ -456,8 +754,13 @@ export function Composer(props: ComposerProps): JSX.Element {
       setMidStreamSending(false);
     }
   };
-  /** `/rewind` targets the latest settled (completed or stopped) turn, never an open one. */
-  const runRewindCommand = (): boolean => {
+  /**
+   * `/rewind` targets the latest settled (completed or stopped) turn, never an open one. A typed
+   * `/rewind` clears its command text (attachments stay); from the attach picker there is no
+   * command text, so the draft is left as it is.
+   */
+  const runRewindCommand = (opts: { readonly clearText?: boolean } = {}): boolean => {
+    const clearText = opts.clearText ?? true;
     if (!props.onRewindTurn) return false;
     if (activeOpenTurn()) {
       // The engine refuses rewind while a turn runs; say so instead of opening a doomed confirm.
@@ -475,11 +778,11 @@ export function Composer(props: ComposerProps): JSX.Element {
       // Handled either way: `/rewind` must never fall through and reach the agent as a prompt
       // (the Enter path never sent it; the Send button used to).
       spawnToast('info', t('chat.rewind.nothingCaptured'));
-      props.session.updateCurrentDraft(() => createOrderedDraft(''));
+      if (clearText) clearCommandText();
       return true;
     }
     void props.onRewindTurn(target.turnId);
-    props.session.updateCurrentDraft(() => createOrderedDraft(''));
+    if (clearText) clearCommandText();
     return true;
   };
   const sendDraft = async () => {
@@ -784,7 +1087,25 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (isIMECompositionEvent(event)) {
       return;
     }
+    const triggerKey = triggers.handleKey(event);
+    if (triggerKey.type === 'pick') {
+      pickTrigger(triggerKey.candidate);
+      return;
+    }
+    if (triggerKey.type === 'handled') return;
     if (handleSlashMenuKey(event)) return;
+    // Expanded snippet: Tab jumps to the next `{{variable}}` tab-stop.
+    if (event.key === 'Tab' && !event.shiftKey && event.target instanceof HTMLTextAreaElement) {
+      const el = event.target;
+      if (el.value.includes('{{')) {
+        const stop = nextTabStop(el.value, el.selectionEnd ?? 0);
+        if (stop) {
+          event.preventDefault();
+          el.setSelectionRange(stop[0], stop[1]);
+          return;
+        }
+      }
+    }
     const mod = event.ctrlKey || event.metaKey;
     if (mod && !event.shiftKey && event.key.toLowerCase() === 'z') {
       event.preventDefault();
@@ -814,9 +1135,9 @@ export function Composer(props: ComposerProps): JSX.Element {
       }
       if (activeOpenTurn() && canSendDraft(draft())) {
         event.preventDefault();
-        // Mid-stream sends carry text only: an image-only draft waits for the turn to end
-        // (the send button is disabled in that state too).
-        if (!draftPlainText()) return;
+        // Mid-stream sends carry text and mention pills only: an image-only draft waits for the
+        // turn to end (the send button is disabled in that state too).
+        if (!toMidStreamPrompt(draft())) return;
         const mode =
           event.ctrlKey || event.metaKey ? alternateMidStreamMode() : defaultMidStreamMode();
         void sendMidStreamDraft(mode);
@@ -859,10 +1180,6 @@ export function Composer(props: ComposerProps): JSX.Element {
   const hasGitRepo = (): boolean =>
     Boolean(props.workspaceSession?.activeWorktreePath() || props.workspaceSession?.gitStatus());
   const activeRepoBranch = (): string => props.workspaceSession?.gitStatus()?.branch ?? 'HEAD';
-  const otherSessions = () => {
-    const currentId = props.session.activeThreadId();
-    return props.session.threads().filter((item) => item.threadId !== currentId);
-  };
 
   const attachLocalFile = (file: globalThis.File): void => {
     const MAX_LOCAL_IMAGE_BYTES = 16 * 1024 * 1024;
@@ -1019,6 +1336,28 @@ export function Composer(props: ComposerProps): JSX.Element {
 
       {/* Floating composer (design guide 4.3): textarea on top, icon-pill toolbar below. */}
       <div class="ura-chat-column ura-chat-composer-shell" ref={(el) => (composerShell = el)}>
+        <ComposerTriggerPopover
+          open={triggers.open()}
+          prefix={triggers.active()?.prefix ?? null}
+          candidates={triggers.candidates()}
+          activeIndex={triggers.activeIndex()}
+          anchorEl={() => composerShell}
+          onHover={triggers.setActiveIndex}
+          onPick={pickTrigger}
+          onClose={() => triggers.dismiss()}
+        />
+        <Show when={argsCommand()}>
+          {(entry) => (
+            <ComposerArgumentsBar
+              command={entry().command}
+              specs={entry().argumentsSchema ?? []}
+              values={argValues()}
+              onChange={(name, value) => setArgValues((prev) => ({ ...prev, [name]: value }))}
+              onSubmit={submitArgumentsBar}
+              onCancel={cancelArgumentsBar}
+            />
+          )}
+        </Show>
         <SlashCommandMenu
           open={slashMenuOpen()}
           matches={slashMatches()}
@@ -1036,18 +1375,26 @@ export function Composer(props: ComposerProps): JSX.Element {
         {/* One message box: text and attachment chips share one flow, chips at the caret. */}
         <ComposerInlineEditor
           draft={draft()}
-          draftKey={
-            props.session.activeThreadId() ?? `blank:${props.session.newSessionProjectId?.() ?? ''}`
-          }
+          draftKey={composerDraftKey()}
           onUpdateDraft={(updater) => props.session.updateCurrentDraft(updater)}
           onActivePosChange={setActivePos}
           onPaste={handlePaste}
           onKeyDown={handleGlobalKeyDown}
-          commandMenu={{
-            open: slashMenuOpen(),
-            listboxId: SLASH_MENU_ID,
-            activeOptionId: slashMatches().length > 0 ? slashOptionId(slashIndex()) : undefined,
-          }}
+          onUnwrapMention={unwrapMention}
+          commandMenu={
+            triggers.open()
+              ? {
+                  open: true,
+                  listboxId: TRIGGER_MENU_ID,
+                  activeOptionId: triggerOptionId(triggers.activeIndex()),
+                }
+              : {
+                  open: slashMenuOpen(),
+                  listboxId: SLASH_MENU_ID,
+                  activeOptionId:
+                    slashMatches().length > 0 ? slashOptionId(slashIndex()) : undefined,
+                }
+          }
         />
 
         <Show when={hasPendingOrFailedImages(draft())}>
@@ -1099,20 +1446,28 @@ export function Composer(props: ComposerProps): JSX.Element {
                 ev.currentTarget.value = '';
               }}
             />
-            <ComposerAttachMenu
-              otherSessions={otherSessions()}
+            <AttachPicker
+              registry={mentionRegistry()}
+              slashCommands={slashRegistry()}
               hasGitRepo={hasGitRepo()}
-              activeRepoBranch={activeRepoBranch()}
-              onAttachFileClick={handleAttachFileClick}
-              onAttachSession={(item) => {
-                props.session.updateCurrentDraft((prev) =>
-                  attachForgeRef(
-                    prev,
-                    { refId: `session:${item.threadId}`, label: item.title, kindTag: 'session' },
-                    activePos(),
-                  ),
-                );
+              onPickMention={pickFromAttach}
+              onPickCommand={(entry) => {
+                if (entry.argumentsSchema?.length) {
+                  openArgumentsBar(entry);
+                } else if (entry.acceptsArgs) {
+                  // Attachments and undo history stay; only the text becomes the command.
+                  props.session.updateCurrentDraft((prev) =>
+                    replaceDraftText(prev, `/${entry.command} `),
+                  );
+                } else if (entry.id === 'rewind') {
+                  runRewindCommand({ clearText: false });
+                } else {
+                  const result = entry.run?.({ args: '', text: `/${entry.command}` });
+                  if (result !== false) clearCommandText();
+                }
               }}
+              onAttachImage={() => fileInputRef?.click()}
+              onAttachFile={handleAttachFileClick}
               onAttachPr={() => {
                 const branch = activeRepoBranch();
                 props.session.updateCurrentDraft((prev) =>
@@ -1218,7 +1573,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               activeOpenTurnId={activeOpenTurn()?.turnId ?? null}
               isAcpUnavailable={isAcpUnavailable()}
               canSendCurrent={canSendCurrent()}
-              canSendMidStream={Boolean(draftPlainText()) && canSendDraft(draft())}
+              canSendMidStream={Boolean(toMidStreamPrompt(draft())) && canSendDraft(draft())}
               effectiveMidStreamMode={effectiveMidStreamMode()}
               midStreamSending={midStreamSending()}
               onSendDraft={() => {

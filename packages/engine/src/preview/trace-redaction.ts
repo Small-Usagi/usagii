@@ -350,3 +350,156 @@ export function exportRedactedTrace(
   }
   return redactSensitiveText(entry.serializedJson, extraCanaries);
 }
+
+/** One secret span replaced by {@link maskSecretsWithPlaceholders}. */
+export interface SecretMaskFinding {
+  readonly ruleId: string;
+  readonly placeholder: string;
+  readonly line: number;
+}
+
+interface PlaceholderRule {
+  readonly id: string;
+  readonly pattern: RegExp;
+  /** Capture group holding the secret value (0 = whole match). */
+  readonly group: number;
+}
+
+/**
+ * Same credential shapes as `CREDENTIAL_PATTERNS`, plus well-known token formats, expressed with the
+ * secret value in its own capture group so it can be hashed. Multi-line private keys run last so
+ * line numbers of earlier findings stay exact.
+ */
+const PLACEHOLDER_RULES: readonly PlaceholderRule[] = [
+  // Assignment, query and bearer values carry no minimum length: short credentials
+  // (`password=abcde`, `Bearer abcdefg`, `?auth=abcde`) are masked like the `[REDACTED]` rules do.
+  { id: 'bearer-token', pattern: /(Bearer\s+)([A-Za-z0-9._~+/-]+=*)/gi, group: 2 },
+  { id: 'sk-api-key', pattern: /\b(sk-[A-Za-z0-9_-]{8,})\b/g, group: 1 },
+  { id: 'github-token', pattern: /\b(gh[pousr]_[A-Za-z0-9]{30,})\b/g, group: 1 },
+  { id: 'aws-access-key', pattern: /\b((?:AKIA|ASIA)[0-9A-Z]{16})\b/g, group: 1 },
+  { id: 'slack-token', pattern: /\b(xox[abprs]-[A-Za-z0-9-]{10,})\b/g, group: 1 },
+  { id: 'google-api-key', pattern: /\b(AIza[0-9A-Za-z_-]{35})\b/g, group: 1 },
+  // A quoted value is masked through its closing quote (escapes included), so a passphrase with
+  // spaces never leaves its later words behind; an unclosed quote masks to the end of the line.
+  {
+    id: 'credential-assignment',
+    pattern:
+      /((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token|session|cookie)["']?\s*[=:]\s*")((?:[^"\\\n]|\\.)+)/gi,
+    group: 2,
+  },
+  {
+    id: 'credential-assignment',
+    pattern:
+      /((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token|session|cookie)["']?\s*[=:]\s*')((?:[^'\\\n]|\\.)+)/gi,
+    group: 2,
+  },
+  // A complete `{{API_KEY_<hash>}}` placeholder is matched whole (and kept); any other value,
+  // one that starts with a brace included, is masked.
+  {
+    id: 'credential-assignment',
+    pattern:
+      /((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token|session|cookie)["']?\s*[=:]\s*["']?)(\{\{API_KEY_[0-9a-f]{8}\}\}|[^\s&;,"']+)/gi,
+    group: 2,
+  },
+  {
+    id: 'credential-query-param',
+    // A complete `{{API_KEY_<hash>}}` placeholder is matched as one value (and then kept), so a
+    // second pass never captures a `}`-less prefix of it and re-masks it into `{{…}}}}`.
+    pattern:
+      /([?&](?:token|key|secret|auth|session|cookie)=)(\{\{API_KEY_[0-9a-f]{8}\}\}|[^&\s"',}\\]+)/gi,
+    group: 2,
+  },
+  // Any scheme (`postgres://`, `redis://`…). The user name may hold an `@` (an email login) and
+  // the password runs to the authority's last `@`, so one with a literal `@` is masked whole. Only
+  // the scheme is length-bounded (that keeps a long run of ordinary text linear); the user name and
+  // password stop at the authority's `/`, `?` or `#`, so a password of any length is masked.
+  {
+    id: 'basic-auth-url',
+    pattern: /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^:/?#\s]+:)([^/?#\s]+)(@)/gi,
+    group: 2,
+  },
+  // A block cut off by a bounded read (no END line) is masked through the end of the excerpt.
+  {
+    id: 'private-key',
+    pattern:
+      /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*$)/g,
+    group: 0,
+  },
+];
+
+const PLACEHOLDER_RE = /^\{\{API_KEY_[0-9a-f]{8}\}\}$/;
+
+/** Offsets where each line of `text` starts (index once per rule pass, not per finding). */
+function indexLineStarts(text: string): number[] {
+  const starts = [0];
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  return starts;
+}
+
+/** 1-based line containing `offset` (binary search over {@link indexLineStarts}). */
+function lineAt(starts: readonly number[], offset: number): number {
+  let lo = 0;
+  let hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if ((starts[mid] ?? 0) <= offset) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo + 1;
+}
+
+function secretPlaceholder(value: string): string {
+  const hash = new Bun.CryptoHasher('sha256').update(value).digest('hex').slice(0, 8);
+  return `{{API_KEY_${hash}}}`;
+}
+
+/**
+ * @primitive maskSecretsWithPlaceholders (deterministic outbound secret masker)
+ * @invariants
+ * - Zero dependencies (no secretlint): reuses the `redactSensitiveText` credential shapes plus
+ *   well-known token formats, so `bun build --compile` stays lean.
+ * - Deterministic: the same secret always masks to the same `{{API_KEY_<sha256[0..8]>}}`
+ *   placeholder, so diffs and repeated attachments stay stable and the model can still tell two
+ *   different secrets apart without ever seeing either.
+ * - Idempotent: already-masked placeholders are never re-masked.
+ * - Findings carry rule id, placeholder and 1-based line only, never the secret value.
+ * @consumers `ComposerMentionResolver` (`!file`, `!terminal` attachment scanning),
+ *   `packages/engine/test/composer-grammar-queue.test.ts`
+ */
+export function maskSecretsWithPlaceholders(text: string): {
+  readonly text: string;
+  readonly findings: readonly SecretMaskFinding[];
+} {
+  let out = text;
+  const findings: SecretMaskFinding[] = [];
+  for (const rule of PLACEHOLDER_RULES) {
+    const lineStarts = indexLineStarts(out);
+    out = out.replace(rule.pattern, (...args: unknown[]) => {
+      const match = args[0] as string;
+      const offset = args.find((a, i) => i > 0 && typeof a === 'number') as number;
+      const secret = rule.group === 0 ? match : ((args[rule.group] as string | undefined) ?? '');
+      if (!secret || PLACEHOLDER_RE.test(secret)) return match;
+      const placeholder = secretPlaceholder(secret);
+      const groups = args.slice(
+        1,
+        args.findIndex((a, i) => i > 0 && typeof a === 'number'),
+      );
+      // Every rule's groups run back to back from the match start, so the secret starts after the
+      // groups before it: a bearer value on the line after `Bearer` is reported on its own line.
+      const secretOffset =
+        rule.group === 0
+          ? offset
+          : offset +
+            groups
+              .slice(0, rule.group - 1)
+              .reduce<number>((n, g) => n + ((g as string | undefined) ?? '').length, 0);
+      const line = lineAt(lineStarts, secretOffset);
+      findings.push({ ruleId: rule.id, placeholder, line });
+      if (rule.group === 0) return placeholder;
+      return groups
+        .map((g, i) => (i + 1 === rule.group ? placeholder : ((g as string | undefined) ?? '')))
+        .join('');
+    });
+  }
+  return { text: out, findings };
+}

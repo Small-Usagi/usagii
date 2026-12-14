@@ -11,7 +11,7 @@ import { Composer, type ComposerModelSource } from '../components/chat/Composer'
 import { SideChatDrawer } from '../components/chat/SideChatDrawer';
 import { Timeline } from '../components/chat/Timeline';
 import { spawnToast, usePrimitiveTranslate } from '../components/primitives/shared';
-import { QueuedFollowUpStrip } from '../features/chat/QueuedFollowUpStrip';
+import { QueuedFollowUpStrip } from '../features/composer/QueuedFollowUpStrip';
 import type { GenUiQuotedReference } from '../features/genui';
 import { Inspector, type InspectorSubagentItem } from '../features/inspector';
 import type { ChatSession } from '../lib/chat-session';
@@ -231,6 +231,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         return t('chat.error.promptBlocked');
       case 'thread_busy':
         return t('chat.error.threadBusy');
+      case 'send_stopped':
+        return t('chat.error.sendStopped');
       default:
         return t('chat.error.generic', { code });
     }

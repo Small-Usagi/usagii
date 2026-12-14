@@ -17,6 +17,7 @@ import { Button, PrimitiveI18nProvider } from './components/primitives';
 import { GlobalGlassTooltip, spawnToast } from './components/primitives/shared';
 import { BrowserTabStrip } from './features/browser/BrowserTabStrip';
 import { registerDefaultChatInlineBlocks } from './features/chat/ChatInlineBlocks';
+import { bindComposerMentionProviders } from './features/composer/bind-mention-providers';
 import { formatDiffCommentBatch } from './features/diff/DiffCommentBar';
 import { DiffWalkthroughPane } from './features/diff/DiffWalkthroughPane';
 import { registerGenUiInlineBlocks } from './features/genui';
@@ -61,6 +62,7 @@ import {
 } from './lib/engine-ipc';
 import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
+import { isIMECompositionEvent } from './lib/ime';
 import {
   resolveAutomationIpc,
   resolveBrowserStorage,
@@ -131,6 +133,9 @@ const LazyBrowserPreviewPanel = lazy(() =>
   loadBrowserPreviewPanel().then((m) => ({ default: m.BrowserPreviewPanel })),
 );
 const LazyGitWorkspace = lazy(() => loadGitWorkspace().then((m) => ({ default: m.GitWorkspace })));
+const LazyCommandPalette = lazy(() =>
+  import('./features/command-palette/CommandPalette').then((m) => ({ default: m.CommandPalette })),
+);
 
 function preloadHeavyPaneModules(): void {
   void loadFileExplorerPane();
@@ -192,6 +197,7 @@ import {
   createRightPaneRegistry,
   createSettingsRegistry,
   inlineBlockRegistry,
+  mentionProviderRegistry,
   type RightPaneKind,
   slashCommandRegistry,
   usageMeterRegistry,
@@ -455,6 +461,22 @@ export function AppShell(props: AppShellProps): JSX.Element {
       onStarted: (threadId, runId) => watchDispatchApprovals(threadId, runId),
     });
   }
+  // Built-in composer trigger providers (`@` agents/targets, `$` skills, `#` threads/projects, `!`
+  // workspace context) over live session data; pills carry refs the engine expands and masks on send.
+  onCleanup(
+    bindComposerMentionProviders(mentionProviderRegistry, {
+      agents: () => subagentSettings.settings().profiles,
+      threads: () => chatSession.threads().filter((t) => !t.archived),
+      projects: () => workspaceSession.projects(),
+      explorerEntries: () => workspaceSession.explorerEntries(),
+      commits: () => workspaceSession.commits(),
+      hasGitRepo: () => workspaceSession.gitStatus() !== null,
+      // Active terminal's scrollback; the engine masks `!terminal` content before dispatch.
+      terminalOutput: () => terminalSessions.activeScrollback(),
+      // `$skill` names resolve engine-side against the installed skill catalogue.
+      skills: () => [],
+    }),
+  );
   /**
    * A `/spawn:` run's approvals (the write-role spawn gate and its child's edits) open without a
    * running turn, so no AHP gate event announces them: poll `approval.list` while the run is
@@ -719,6 +741,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
   };
   // Stable entries: ModalHost keys its stack by reference, so a fresh object would remount Settings (and drop the
   // very draft the confirm protects) whenever the confirm opens or closes.
+  const [commandPaletteOpen, setCommandPaletteOpen] = createSignal(false);
+  const COMMAND_PALETTE_ENTRY = {
+    instanceId: 'command-palette',
+    modalId: 'command-palette',
+  } as const;
   const SETTINGS_MODAL_ENTRY = { instanceId: 'settings', modalId: 'settings-hub' } as const;
   const CONFIRM_LEAVE_ENTRY = { instanceId: 'confirm-leave', modalId: 'confirm-gate' } as const;
   // Rewind overwrites files, so every entry point (Timeline pill, Composer `/rewind`) confirms
@@ -741,6 +768,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     modalId: 'engine-reconnecting',
   } as const;
   const [engineReconnecting, setEngineReconnecting] = createSignal(false);
+  // The reconnect dialog blocks the UI: an open command palette closes when it appears.
+  createEffect(
+    () => engineReconnecting(),
+    (reconnecting) => {
+      if (reconnecting) setCommandPaletteOpen(false);
+    },
+  );
   {
     const engineIpc = props.ipc as Partial<EngineIpc>;
     let receivedLiveStatus = false;
@@ -2068,6 +2102,99 @@ export function AppShell(props: AppShellProps): JSX.Element {
 
   const shellModalRegistry = createModalRegistry([
     {
+      id: 'command-palette',
+      title: 'Command Palette',
+      size: 'palette',
+      dismissible: true,
+      component: (modalProps) => (
+        <Loading fallback={null}>
+          <LazyCommandPalette
+            modalId={modalProps.modalId}
+            onClose={modalProps.onClose}
+            payload={{
+              rightPaneCount: rightPanes().length,
+              maxRightPanes: MAX_RIGHT_PANES,
+              splitPanes: shellRightPaneRegistry
+                .list()
+                .filter((entry) => entry.kind !== 'new-tab')
+                .map((entry) => ({
+                  id: entry.kind,
+                  label: entry.label,
+                })),
+              onSplitRight: (paneId) => {
+                if (rightPanes().length >= MAX_RIGHT_PANES) return;
+                setRightPanesCollapsed(false);
+                if (rightPanes().length === 0) {
+                  layout.openSplit(paneId as SplitPanelId);
+                  setPrimaryExtraTabs([]);
+                  setPrimaryActiveTabId('primary-root');
+                  return;
+                }
+                // Split Right always adds a column, even after a vertical split was closed.
+                setRightSplitDirection('horizontal');
+                nextPaneTabSeq += 1;
+                const tabId = `split-tab-${nextPaneTabSeq}`;
+                setExtraRightPane({
+                  id: secondaryPaneKey(),
+                  activeTabId: tabId,
+                  tabs: [{ id: tabId, kind: paneId as RightPaneKind }],
+                  flexGrow: 1,
+                });
+              },
+              onToggleBottomTerminal: () => layout.toggleTerminal(),
+              onOpenSettings: () => setSettingsOpen(true),
+              onToggleTheme: () => {
+                const current = appearanceSession.state().settings;
+                void appearanceSession.setSettings({
+                  mode: current.mode === 'dark' ? 'light' : 'dark',
+                });
+              },
+              onNewThread: () => {
+                void chatSession.createAndOpenThread('New session');
+              },
+              onNewWorktreeThread: workspaceSession.activeProjectId()
+                ? () => {
+                    const projectId = workspaceSession.activeProjectId();
+                    // Creates the checkout, then a session bound to it, and reports a failure.
+                    if (projectId) void handleCreateProjectThread(projectId, true);
+                  }
+                : undefined,
+              onSwitchHarnessModel: () => {
+                setSettingsTab('providers');
+                setSettingsOpen(true);
+              },
+              // Compaction runs as the context action, never as chat text. Verify has no action
+              // of its own yet, so it is not offered.
+              onCompactContext: chatSession.activeThreadId()
+                ? () => {
+                    const threadId = chatSession.activeThreadId();
+                    if (threadId) void contextSession.compactThread(threadId);
+                  }
+                : undefined,
+              threads: chatSession
+                .threads()
+                .slice(0, 12)
+                .map((thread) => ({
+                  threadId: thread.threadId,
+                  title: thread.title,
+                })),
+              onSelectThread: (threadId) => {
+                void chatSession.selectThread(threadId);
+              },
+              projects: workspaceSession.projects().map((project) => ({
+                projectId: project.projectId,
+                name: project.name,
+                rootPath: project.rootPath,
+              })),
+              onSelectProject: (projectId) => {
+                void workspaceSession.selectProject(projectId);
+              },
+            }}
+          />
+        </Loading>
+      ),
+    },
+    {
       id: 'settings-hub',
       get title() {
         return i18n.t('shell.view.settings');
@@ -2572,6 +2699,24 @@ export function AppShell(props: AppShellProps): JSX.Element {
       void previewTabSession.loadTabs().then(() => setBrowserTabsLoaded(true));
 
       const onShellKeyDown = (event: KeyboardEvent): void => {
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          !event.altKey &&
+          event.key.toLowerCase() === 'k' &&
+          !isIMECompositionEvent(event)
+        ) {
+          const target = event.target as HTMLElement | null;
+          if (engineReconnecting()) {
+            // The palette stays closed while the engine reconnects.
+            event.preventDefault();
+            return;
+          }
+          if (!target?.closest('.xterm')) {
+            event.preventDefault();
+            setCommandPaletteOpen((open) => !open);
+            return;
+          }
+        }
         if (browserShortcuts.handleKeyDown(event)) event.preventDefault();
       };
       document.addEventListener('keydown', onShellKeyDown);
@@ -3029,6 +3174,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           <>
             <ModalHost
               stack={[
+                ...(commandPaletteOpen() ? [COMMAND_PALETTE_ENTRY] : []),
                 ...(settingsOpen() ? [SETTINGS_MODAL_ENTRY] : []),
                 ...(settingsOpen() && pendingLeave() !== null ? [CONFIRM_LEAVE_ENTRY] : []),
                 ...(pendingRewind() !== null ? [CONFIRM_REWIND_ENTRY] : []),
@@ -3041,7 +3187,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
               registry={shellModalRegistry}
               closeLabel={i18n.t('primitive.close')}
               onClose={(instanceId) => {
-                if (instanceId === 'confirm-rewind') settleRewindConfirm(false);
+                if (instanceId === 'command-palette') setCommandPaletteOpen(false);
+                else if (instanceId === 'confirm-rewind') settleRewindConfirm(false);
                 else if (instanceId === 'subagents-import') setRepoImport(null);
                 else if (instanceId === 'confirm-leave') setPendingLeave(null);
                 else leaveSettings(() => setSettingsOpen(false));
