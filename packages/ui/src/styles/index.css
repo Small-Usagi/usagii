@@ -6491,6 +6491,28 @@ aside[data-dragging] * {
   gap: 1px;
 }
 
+/* Centre the arrow and the number by what you see, not their boxes: the number's line box carries room for
+   descenders, which pushes the digit above the arrow's middle. Trimming it to the cap height lets
+   align-items: center line the digit's middle up with the arrow's; the nudge is the fallback where
+   text-box isn't supported. */
+.ura-git-sync-count > svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.ura-git-sync-count > span {
+  display: block;
+  line-height: 1;
+  transform: translateY(0.5px);
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .ura-git-sync-count > span {
+    text-box: trim-both cap alphabetic;
+    transform: none;
+  }
+}
+
 .ura-git-sync-count[data-dir="ahead"] {
   color: var(--ura-status-success-fg);
 }
