@@ -6465,23 +6465,27 @@ aside[data-dragging] * {
 
 .ura-git-sync {
   flex-shrink: 0;
-  padding: 2px 7px;
-  border-radius: var(--ura-radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 11px;
-  line-height: 1.4;
-  color: var(--ura-fg-secondary);
-  background: var(--ura-element-fill-rest);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.ura-git-sync[data-sync="synced"] {
-  color: var(--ura-status-success-fg);
-  background: color-mix(in srgb, var(--ura-status-success-fg) 10%, transparent);
+.ura-git-sync-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
 }
 
-.ura-git-sync[data-sync="unpushed"] {
-  color: var(--ura-safety-warning-fg);
-  background: color-mix(in srgb, var(--ura-safety-warning-fg) 10%, transparent);
+.ura-git-sync-count[data-dir="ahead"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-git-sync-count[data-dir="behind"] {
+  color: var(--ura-safety-error-fg);
 }
 
 .ura-git-timeline {
@@ -7041,6 +7045,98 @@ button.ura-cg-row:hover {
   color: var(--ura-status-success-fg);
 }
 
+/* Commit hover card: one shared card, a lane-coloured accent bar, id and time on top, subject, refs, author and stats. */
+.ura-cg-hover {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: max-content;
+  min-width: 200px;
+  max-width: 280px;
+  padding: 5px 8px 6px 13px;
+  white-space: normal;
+}
+
+.ura-cg-hover::before {
+  content: "";
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 3px;
+  width: 3px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-cg-hover-lane, var(--ura-accent-solid));
+}
+
+.ura-cg-hover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--ura-font-code);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+}
+
+.ura-cg-hover-sha {
+  color: var(--ura-cg-hover-lane, var(--ura-fg-secondary));
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-cg-hover-title {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: var(--ura-heading-weight);
+  color: var(--ura-fg-primary);
+  overflow-wrap: anywhere;
+}
+
+.ura-cg-hover-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ura-cg-hover-ref {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: var(--ura-font-code);
+  font-size: 10px;
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-cg-hover-lane, var(--ura-fg-secondary));
+  background: color-mix(in srgb, var(--ura-cg-hover-lane, var(--ura-fg-muted)) 14%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.ura-cg-hover-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 5px;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  font-size: 10.5px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-cg-hover-author {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-cg-hover-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-family: var(--ura-font-code);
+  font-variant-numeric: tabular-nums;
+}
+
 .ura-cg-badge {
   padding: 0 5px;
   border-radius: var(--ura-radius-pill);
@@ -7448,8 +7544,8 @@ span.ura-thinking-detail {
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  border: var(--ura-hairline) solid color-mix(in srgb, var(--ura-accent-solid) 30%, transparent);
-  background: color-mix(in srgb, var(--ura-accent-solid) 13%, transparent);
+  /* Borderless: a tint of the card's own background, a step lighter (darker in light mode). */
+  background: var(--ura-element-fill-rest);
   color: var(--ura-accent-fg);
   display: inline-flex;
   align-items: center;
@@ -15786,14 +15882,40 @@ span.ura-thinking-detail {
   padding: 5px 8px;
 }
 
-.ura-sa-compact-expand-wrap {
-  flex: 1;
-  min-width: 0;
+/* Card header and collapsed row: one full-size toggle button sits under the content, so a
+   click anywhere on the row opens or closes the card. Words and marks let clicks through;
+   the side chat button and the step chips stay above it. */
+[data-row-toggle="true"] {
+  position: relative;
 }
 
-.ura-sa-compact-expand-wrap > .ura-action-row {
-  padding: 2px 4px;
-  min-height: 24px;
+.ura-sa-row-toggle {
+  position: absolute;
+  inset: -3px -4px;
+  z-index: 0;
+}
+
+.ura-sa-row-toggle > .ura-action-row {
+  padding: 0;
+  min-height: 0;
+}
+
+[data-row-toggle="true"] > :not(.ura-sa-row-toggle) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+[data-row-toggle="true"] .ura-sa-chip-strip,
+[data-row-toggle="true"] .ura-sa-top-right button,
+[data-row-toggle="true"] .ura-sa-badge[data-dot-only="true"] {
+  pointer-events: auto;
+}
+
+.ura-sa-compact-body > .ura-sa-compact-left {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 4px;
 }
 
 .ura-sa-compact-left {
@@ -15889,7 +16011,7 @@ span.ura-thinking-detail {
   height: 19px;
   min-width: 22px;
   padding: 0 4px;
-  border-radius: var(--ura-radius-pill);
+  border-radius: 5px;
   background: var(--ura-bg-subtle);
   color: var(--ura-fg-muted);
   font-size: 10px;
@@ -15931,11 +16053,12 @@ span.ura-thinking-detail {
   background: var(--ura-safety-error-border);
 }
 
-/* Left-anchored step & overflow inspection GlassPopover */
+/* Left-anchored step & overflow inspection GlassPopover: tight padding, one head row, plain list rows */
 .ura-sa-step-popover-body {
-  width: 248px;
-  max-width: 260px;
-  padding: 6px 8px;
+  width: max-content;
+  min-width: 180px;
+  max-width: 240px;
+  padding: 3px 5px 4px;
   white-space: normal;
 }
 
@@ -15943,18 +16066,23 @@ span.ura-thinking-detail {
 .ura-sa-pop-overflow {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .ura-sa-pop-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--ura-space-2);
+  gap: 10px;
+  min-width: 0;
 }
 
 .ura-sa-pop-title {
-  font-size: var(--ura-type-caption);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
   font-weight: var(--ura-heading-weight);
   color: var(--ura-fg-primary);
 }
@@ -15963,48 +16091,48 @@ span.ura-thinking-detail {
   font-size: 10.5px;
   color: var(--ura-fg-muted);
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .ura-sa-pop-summary {
   margin: 0;
   font-size: 11.5px;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--ura-fg-secondary);
 }
 
 .ura-sa-pop-code {
-  font-size: 11px;
+  font-size: 10.5px;
+  line-height: 1.35;
   color: var(--ura-fg-secondary);
   background: var(--ura-bg-subtle);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-radius: 8px;
-  padding: 4px 7px;
+  border-radius: 5px;
+  padding: 2px 6px;
   word-break: break-word;
 }
 
 .ura-sa-pop-overflow-list {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-1);
-  max-height: 180px;
+  max-height: 168px;
   overflow-y: auto;
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  padding-top: 2px;
 }
 
 .ura-sa-pop-overflow-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ura-space-2);
-  padding: 5px 7px;
-  border-radius: 8px;
-  background: var(--ura-bg-subtle);
+  gap: 10px;
+  min-height: 22px;
   font-size: 11.5px;
 }
 
 .ura-sa-pop-overflow-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   color: var(--ura-fg-secondary);
 }

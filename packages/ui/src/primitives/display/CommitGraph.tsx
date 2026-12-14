@@ -1,8 +1,17 @@
 import type { JSX } from '@solidjs/web';
 import { Dynamic } from '@solidjs/web';
-import { createMemo, For, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import { cn } from '../../lib/cn';
 import { GitBranch } from '../icon';
+import { GlassPopover } from '../overlay/GlassPopover';
 
 export interface CommitGraphItem {
   readonly id: string;
@@ -55,6 +64,16 @@ interface GraphEdge {
   readonly toRow: number;
   readonly colorIndex: number;
 }
+
+interface HoveredCommit {
+  readonly item: CommitGraphItem;
+  readonly colorIndex: number;
+  readonly anchor: HTMLElement;
+}
+
+/** Hover-intent delays for the commit hover card. */
+const HOVER_OPEN_MS = 320;
+const HOVER_CLOSE_MS = 110;
 
 const ROW_HEIGHT = 30;
 const INLINE_ROW_HEIGHT = 48;
@@ -242,7 +261,10 @@ function edgePath(edge: GraphEdge, rowHeight: number): string {
  * - Caps visible parallel lanes at 5 (`MAX_LANES = 5`) so wide branch topologies never crush
  *   commit subject readability; collapses remote-tracking refs (`origin/*`, `upstream/*`) when the
  *   matching local branch ref is already on the same commit, and caps visible ref pills to `1` in
- *   compact mode (`2` in full mode) while preserving the full ref list in the row `title`.
+ *   compact mode (`2` in full mode) while the hover card lists every ref in full.
+ * - Hovering or focusing a row opens one shared commit hover card (`<GlassPopover role="tooltip" placement="left" />`,
+ *   linked through the row's `aria-describedby`) after a short delay. It sits left of the row, takes the right
+ *   side when the left is cramped, and drops below the row when neither side fits. Rows carry no native `title`.
  * - Rows are focusable buttons only when `onSelectCommit` is provided.
  * - Optional per-item `laneHint` (clamped to `0..MAX_LANES - 1`) claims that lane when it is free
  *   (`1` = the blue `--ura-status-info-fg` worktree lane); when a hinted commit's first parent is
@@ -257,6 +279,47 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
   const svgHeight = () => Math.max(rowHeight(), layout().nodes.length * rowHeight());
   const inlineSubtitle = () =>
     props.subtitle ?? `${props.items.length} ${props.items.length === 1 ? 'commit' : 'commits'}`;
+
+  /** The row the hover card describes; one card is shared by every row. */
+  const [hovered, setHovered] = createSignal<HoveredCommit | null>(null);
+  const [shownCommit, setShownCommit] = createSignal<HoveredCommit | null>(null);
+  const hoverCardId = `ura-cg-hover-${createUniqueId()}`;
+  let openTimer: ReturnType<typeof setTimeout> | undefined;
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearTimers = (): void => {
+    if (openTimer !== undefined) clearTimeout(openTimer);
+    if (closeTimer !== undefined) clearTimeout(closeTimer);
+    openTimer = undefined;
+    closeTimer = undefined;
+  };
+  onCleanup(clearTimers);
+  createEffect(hovered, (target) => {
+    if (target) setShownCommit(target);
+  });
+  /** Opens after a short pause, or at once when the card is already showing another row. */
+  const hoverRow = (node: PositionedNode, anchor: HTMLElement): void => {
+    clearTimers();
+    const target = { item: node.item, colorIndex: node.colorIndex, anchor };
+    if (hovered()) {
+      setHovered(target);
+      return;
+    }
+    openTimer = setTimeout(() => {
+      openTimer = undefined;
+      setHovered(target);
+    }, HOVER_OPEN_MS);
+  };
+  const leaveRow = (): void => {
+    clearTimers();
+    closeTimer = setTimeout(() => {
+      closeTimer = undefined;
+      setHovered(null);
+    }, HOVER_CLOSE_MS);
+  };
+  const closeCard = (): void => {
+    clearTimers();
+    setHovered(null);
+  };
 
   return (
     <div
@@ -359,12 +422,19 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
                     component={props.onSelectCommit ? 'button' : 'div'}
                     type={props.onSelectCommit ? 'button' : undefined}
                     class="ura-cg-row"
-                    title={
-                      node.item.refs?.length
-                        ? `${node.item.title} (${node.item.refs.join(', ')})`
-                        : node.item.title
+                    aria-describedby={hovered()?.item.id === node.item.id ? hoverCardId : undefined}
+                    onPointerEnter={(event: PointerEvent) =>
+                      hoverRow(node, event.currentTarget as HTMLElement)
                     }
-                    onClick={props.onSelectCommit && (() => props.onSelectCommit?.(node.item.id))}
+                    onPointerLeave={leaveRow}
+                    onFocus={(event: FocusEvent) =>
+                      hoverRow(node, event.currentTarget as HTMLElement)
+                    }
+                    onBlur={leaveRow}
+                    onClick={() => {
+                      closeCard();
+                      props.onSelectCommit?.(node.item.id);
+                    }}
                   >
                     <Show
                       when={isInline()}
@@ -419,11 +489,7 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
                           <span class="ura-cg-inline-refs">
                             <For each={refs()}>
                               {(refName) => (
-                                <span
-                                  class="ura-cg-ref"
-                                  data-lane-color={node.colorIndex}
-                                  title={refName}
-                                >
+                                <span class="ura-cg-ref" data-lane-color={node.colorIndex}>
                                   {inlineRefLabel(refName)}
                                 </span>
                               )}
@@ -476,6 +542,79 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
       <Show when={props.footer}>
         <div class="ura-cg-footer">{props.footer}</div>
       </Show>
+
+      <GlassPopover
+        open={hovered() !== null}
+        onClose={closeCard}
+        id={hoverCardId}
+        role="tooltip"
+        ariaLabel="Commit details"
+        placement="left"
+        align="start"
+        anchorEl={() => shownCommit()?.anchor}
+        onPointerEnter={clearTimers}
+        onPointerLeave={leaveRow}
+      >
+        <Show when={shownCommit()}>
+          {(shown) => (
+            <div
+              class="ura-cg-hover"
+              style={{ '--ura-cg-hover-lane': laneColorVar(shown().colorIndex, isInline()) }}
+            >
+              <div class="ura-cg-hover-head">
+                <span class="ura-cg-hover-sha">{shown().item.shortId}</span>
+                <Show when={shown().item.timeLabel}>
+                  {(time) => <span class="ura-cg-hover-time">{time()}</span>}
+                </Show>
+              </div>
+              <p class="ura-cg-hover-title">{shown().item.title}</p>
+              <Show when={(shown().item.refs ?? []).length > 0}>
+                <div class="ura-cg-hover-refs">
+                  <For each={shown().item.refs ?? []}>
+                    {(refName) => <span class="ura-cg-hover-ref">{refName}</span>}
+                  </For>
+                </div>
+              </Show>
+              <Show
+                when={
+                  shown().item.author ||
+                  shown().item.filesChanged !== undefined ||
+                  shown().item.additions !== undefined ||
+                  shown().item.deletions !== undefined
+                }
+              >
+                <div class="ura-cg-hover-foot">
+                  <Show when={shown().item.author}>
+                    {(author) => <span class="ura-cg-hover-author">{author()}</span>}
+                  </Show>
+                  <span class="ura-cg-hover-stats">
+                    <Show when={shown().item.filesChanged !== undefined}>
+                      <span>
+                        {`${shown().item.filesChanged} ${shown().item.filesChanged === 1 ? 'file' : 'files'}`}
+                      </span>
+                    </Show>
+                    <Show when={shown().item.additions !== undefined}>
+                      <span class="ura-cg-stat-add">{`+${shown().item.additions}`}</span>
+                    </Show>
+                    <Show when={shown().item.deletions !== undefined}>
+                      <span class="ura-cg-stat-del">{`−${shown().item.deletions}`}</span>
+                    </Show>
+                  </span>
+                </div>
+              </Show>
+            </div>
+          )}
+        </Show>
+      </GlassPopover>
     </div>
   );
+}
+
+/** The colour of a lane, as the graph draws it, for the hover card's accent bar and ref pills. */
+function laneColorVar(colorIndex: number, inline: boolean): string {
+  if (colorIndex === 0) return 'var(--ura-accent-solid)';
+  if (colorIndex === 1)
+    return inline ? 'var(--ura-status-success-fg)' : 'var(--ura-status-info-fg)';
+  if (colorIndex === 2) return 'var(--ura-status-success-fg)';
+  return 'var(--ura-fg-muted)';
 }

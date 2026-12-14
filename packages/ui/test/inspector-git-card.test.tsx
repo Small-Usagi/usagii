@@ -143,9 +143,6 @@ describe('Inspector git card', () => {
     expect(top?.lastElementChild?.textContent).toMatch(/^\d+[mhd]$|^now$/);
     const refs = row?.querySelector('.ura-cg-inline-refs');
     expect(refs?.textContent).toBe('composer…');
-    expect(refs?.querySelector('.ura-cg-ref')?.getAttribute('title')).toBe(
-      'feat/composer-redesign',
-    );
     expect(row?.querySelector('.ura-cg-inline-stats')?.textContent).toBe('f100000');
   });
 

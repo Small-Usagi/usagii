@@ -82,6 +82,7 @@ export interface PopoverPortalProps {
    * `'down'` / `'up'` flip vertically to the roomier side. `'left'` places the panel beside the
    * anchor's left edge, vertically centred on it, and flips to the anchor's right edge
    * (`data-flipped="true"`) only when the left side cannot fit the panel and the right side is roomier.
+   * When neither side fits, a side panel drops below the anchor (or above, when below is cramped).
    * `'right'` mirrors it: beside the anchor's right edge, flipping left when cramped.
    */
   readonly placement?: 'down' | 'up' | 'left' | 'right';
@@ -187,9 +188,14 @@ function syncAnchoredPopoverPosition(
   const panelW = Math.max(panelRect.width, panel.offsetWidth);
   const panelH = Math.max(panelRect.height, panel.offsetHeight);
 
-  if (opts.placement === 'left' || opts.placement === 'right') {
-    const spaceLeft = anchorRect.left - opts.offsetPx - VIEWPORT_MARGIN_PX;
-    const spaceRight = window.innerWidth - VIEWPORT_MARGIN_PX - (anchorRect.right + opts.offsetPx);
+  const sideSpaceLeft = anchorRect.left - opts.offsetPx - VIEWPORT_MARGIN_PX;
+  const sideSpaceRight =
+    window.innerWidth - VIEWPORT_MARGIN_PX - (anchorRect.right + opts.offsetPx);
+  // A side panel that fits on neither side drops below the anchor (or above, when below is cramped).
+  const sideFits = panelW <= sideSpaceLeft || panelW <= sideSpaceRight;
+  if ((opts.placement === 'left' || opts.placement === 'right') && sideFits) {
+    const spaceLeft = sideSpaceLeft;
+    const spaceRight = sideSpaceRight;
     const placeOnLeft =
       opts.placement === 'left'
         ? panelW <= spaceLeft || spaceLeft >= spaceRight
@@ -235,8 +241,8 @@ function syncAnchoredPopoverPosition(
   const spaceBelow = window.innerHeight - VIEWPORT_MARGIN_PX - (anchorRect.bottom + opts.offsetPx);
   const spaceAbove = anchorRect.top - opts.offsetPx - VIEWPORT_MARGIN_PX;
 
-  let effectivePlacement: 'down' | 'up' = opts.placement;
-  if (opts.placement === 'down' && panelH > spaceBelow && spaceAbove > spaceBelow) {
+  let effectivePlacement: 'down' | 'up' = opts.placement === 'up' ? 'up' : 'down';
+  if (effectivePlacement === 'down' && panelH > spaceBelow && spaceAbove > spaceBelow) {
     effectivePlacement = 'up';
   } else if (opts.placement === 'up' && panelH > spaceAbove && spaceBelow > spaceAbove) {
     effectivePlacement = 'down';
@@ -292,6 +298,7 @@ function syncAnchoredPopoverPosition(
  *   transform origin on the edge facing the anchor; it flips to the anchor's right (`data-flipped="true"`,
  *   origin on the panel's left edge) only when the left side is too narrow and the right side is roomier.
  *   `data-placement` stays `"left"` either way. `placement="right"` mirrors it (flips to the anchor's left).
+ *   When neither side fits, a side panel takes the `'down'` path (flipping up when below is cramped).
  * - Opt-in `bloom` ({@link createPopoverBloom}): positions the panel, then runs `animateOriginBloom` from the
  *   inline resting-box origin; on close keeps the portal and panel mounted (inert, `pointer-events: none`,
  *   `data-exiting="true"`) until the latest exit finishes, restoring authored inline `pointer-events` on reopen.

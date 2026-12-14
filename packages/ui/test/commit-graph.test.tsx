@@ -116,7 +116,7 @@ test('deduplicates redundant remote-tracking refs and caps compact refs to one p
   const rows = view.container.querySelectorAll('.ura-cg-row');
   expect(rows[0]?.querySelectorAll('.ura-cg-ref').length).toBe(1);
   expect(rows[0]?.querySelector('.ura-cg-ref')?.textContent).toBe('main');
-  expect(rows[0]?.getAttribute('title')).toBe('Merge branch fix (main, origin/main)');
+  expect(rows[0]?.getAttribute('title')).toBeNull();
 
   expect(rows[1]?.querySelectorAll('.ura-cg-ref').length).toBe(1);
   expect(rows[1]?.querySelector('.ura-cg-ref')?.textContent).toBe('origin/release');
@@ -131,4 +131,40 @@ test('inline branch tags keep the last part of the name, up to 8 characters', ()
   expect(inlineRefLabel('fix/menus')).toBe('menus');
   expect(inlineRefLabel('origin/release')).toBe('release');
   expect(inlineRefLabel('abcdefgh')).toBe('abcdefgh');
+});
+
+test('hovering a row opens a commit card with the subject, every ref and the stats', async () => {
+  const view = render(() => (
+    <CommitGraph
+      variant="inline"
+      compact
+      items={[
+        {
+          id: 'c1',
+          shortId: 'abc1234',
+          title: 'feat(ui): plan dock above the composer',
+          author: 'Sam',
+          timeLabel: '2h',
+          refs: ['feat/composer-redesign', 'origin/feat/composer-redesign'],
+          additions: 12,
+          deletions: 3,
+          filesChanged: 2,
+        },
+      ]}
+    />
+  ));
+  const row = view.container.querySelector('.ura-cg-row') as HTMLElement;
+  expect(row.getAttribute('title')).toBeNull();
+  fireEvent.pointerEnter(row);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const card = document.querySelector('.ura-cg-hover') as HTMLElement;
+  expect(card).toBeTruthy();
+  expect(card.textContent).toContain('feat(ui): plan dock above the composer');
+  expect(card.textContent).toContain('feat/composer-redesign');
+  expect(card.textContent).toContain('+12');
+  expect(card.textContent).toContain('2 files');
+  expect(row.getAttribute('aria-describedby')).toBe(card.closest('[role="tooltip"]')?.id ?? null);
+  fireEvent.pointerLeave(row);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(row.getAttribute('aria-describedby')).toBeNull();
 });

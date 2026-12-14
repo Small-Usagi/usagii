@@ -31,7 +31,6 @@ import {
   FileText,
   FlaskConical,
   GitBranch,
-  Minimize,
   PanelRight,
   RotateCcw,
   Search,
@@ -254,7 +253,7 @@ type PopoverTarget =
  * @primitive SubagentInspectorCard
  * @invariants
  * - Renders inside the 300px Inspector `.ura-ctx-card` `Subagents` container (expanded worker card + collapsible compact tile) matching the local-only (untracked) `docs/design/mocks/subagent-card-mockup.html`.
- * - Header displays role icon, profile name, clean model subtitle only (never `in-process` / `sub-01`), status pill, `PanelRight` side-chat button, and `Minimize` collapse button.
+ * - Header displays role icon, profile name, clean model subtitle only (never `in-process` / `sub-01`), status pill and `PanelRight` side-chat button. There is no separate collapse button: the whole header closes the card, and the whole collapsed row opens it.
  * - Proportional `5px` segmented progress bar has zero layout/height shift on hover; hovering a segment, step row, or compact `+N` overflow chip blooms a left-anchored `<GlassPopover role="tooltip" placement="left" />` linked through the anchor's `aria-describedby`.
  * - The tooltip stores the step's `index` (never the object) and re-reads it from `props.run`; steps render through `<For keyed={false}>` so live `subagent.update` frames patch the DOM in place. Every collapse/expand closes the tooltip and cancels its close timer.
  * - Pending segments (`data-interactive="false"`) are native-disabled: unfocusable, unclickable, no tooltip, no side chat.
@@ -444,9 +443,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     }
     if (props.run.status === 'completed') {
       const doneSummary = activeStep()?.summary?.trim() || props.run.returnEnvelope?.trim();
-      return doneSummary
-        ? `${t('subagents.inspector.doneIn', { duration: elapsedLabel() })} · ${doneSummary}`
-        : t('subagents.inspector.doneIn', { duration: elapsedLabel() });
+      return doneSummary || t('subagents.status.done');
     }
     if (props.run.status === 'failed' || props.run.status === 'cancelled') {
       return (
@@ -843,20 +840,21 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
       <Show
         when={!collapsed()}
         fallback={
-          <div class="ura-sa-compact-body" ref={compactBodyRef}>
-            <div class="ura-sa-compact-expand-wrap">
+          <div class="ura-sa-compact-body" data-row-toggle="true" ref={compactBodyRef}>
+            {/* The whole row opens the card: one button under the content; only the step chips
+                sit above it, since they have their own hover details. */}
+            <div class="ura-sa-row-toggle">
               <ActionRow
                 variant="compact"
-                class="w-full"
+                class="w-full h-full"
                 ariaLabel={t('subagents.inspector.expandCard', { name: roleName() })}
                 onClick={() => setCollapsed(false)}
-              >
-                <span class="ura-sa-compact-left">
-                  <span class="ura-sa-compact-vendor">{renderIdentityMark(true)}</span>
-                  <span class="ura-sa-compact-name">{roleName()}</span>
-                </span>
-              </ActionRow>
+              />
             </div>
+            <span class="ura-sa-compact-left">
+              <span class="ura-sa-compact-vendor">{renderIdentityMark(true)}</span>
+              <span class="ura-sa-compact-name">{roleName()}</span>
+            </span>
 
             <div class="ura-sa-chip-strip" data-subagent-compact-chips={props.run.runId}>
               <For keyed={false} each={compactChips().visible}>
@@ -943,7 +941,17 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
       >
         <div class="ura-sa-tile-body" ref={tileBodyRef}>
           {/* Header: role icon, name + clean model subtitle, status pill, side chat + collapse buttons */}
-          <header class="ura-sa-top">
+          <header class="ura-sa-top" data-row-toggle="true">
+            {/* The whole header closes the card: one button under the content; the side chat
+                button sits above it. */}
+            <div class="ura-sa-row-toggle">
+              <ActionRow
+                variant="compact"
+                class="w-full h-full"
+                ariaLabel={t('subagents.inspector.collapseCard', { name: roleName() })}
+                onClick={() => setCollapsed(true)}
+              />
+            </div>
             <div class="ura-sa-ident">
               <span class="ura-sa-vendor-box">{renderIdentityMark(false)}</span>
               <div class="ura-sa-name-col">
@@ -978,13 +986,6 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
                 ariaLabel={t('subagents.inspector.openSideChat', { name: roleName() })}
                 icon={<PanelRight class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
                 onClick={() => props.onOpenSideChat(props.run.runId)}
-              />
-              <IconButton
-                size="xs"
-                variant="ghost"
-                ariaLabel={t('subagents.inspector.collapseCard', { name: roleName() })}
-                icon={<Minimize class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
-                onClick={() => setCollapsed(true)}
               />
             </div>
           </header>

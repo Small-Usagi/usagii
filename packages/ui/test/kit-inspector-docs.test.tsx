@@ -52,7 +52,10 @@ describe('kit Inspector pages', () => {
     // The uncommitted row opens the changes pane; it doesn't list the files itself.
     expect(text()).not.toContain('Composer.tsx');
     expect(view.getByRole('button', { name: /^Branch: feat\/composer-redesign/ })).toBeTruthy();
-    expect(text()).toContain('↑2 ↓0');
+    const sync = view.container.querySelector('.ura-git-sync');
+    expect(sync?.querySelector('[data-dir="ahead"]')?.textContent).toBe('2');
+    expect(sync?.querySelector('[data-dir="behind"]')).toBeNull();
+    expect(sync?.getAttribute('aria-label')).toContain('2 ahead');
     expect(view.queryByRole('button', { name: 'Commit changes' })).toBeNull();
     expect(view.getByRole('button', { name: 'Git actions' })).toBeTruthy();
     const timeline = view.container.querySelector('[data-project-timeline]');
@@ -63,7 +66,12 @@ describe('kit Inspector pages', () => {
     expect(lanes.slice(0, 4)).toEqual(['1', '1', '1', '0']);
 
     fireEvent.click(view.getByText('Branch not pushed'));
-    await waitFor(() => expect(text()).toContain('Not pushed'));
+    await waitFor(() =>
+      expect(view.container.querySelector('.ura-git-sync')?.getAttribute('aria-label')).toBe(
+        'Not pushed',
+      ),
+    );
+    expect(text()).not.toContain('Not pushed');
     expect(text()).not.toContain('uncommitted');
     fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
     await waitFor(() => expect(view.getByRole('menuitem', { name: /Create PR/ })).toBeTruthy());

@@ -15,6 +15,7 @@ import {
   Folder,
   GitBranch,
   GitCommitHorizontal,
+  GitMerge,
   GitPullRequest,
   History,
   PanelRight,
@@ -102,27 +103,35 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     return Boolean(current && defaultBranch && current !== defaultBranch);
   };
 
-  /** Where the branch stands against its upstream; null while git hasn't reported it. */
+  /**
+   * Where the branch stands against its upstream, as arrow counts only; null while git hasn't
+   * reported it or when there is nothing to show (up to date). A branch with no upstream shows a
+   * bare up arrow, with its title saying it isn't pushed.
+   */
   const syncState = (): {
-    readonly kind: 'unpushed' | 'synced' | 'diverged';
-    readonly text: string;
+    readonly ahead: number | null;
+    readonly behind: number;
     readonly title: string;
   } | null => {
     const aheadBehind = props.workspaceSession?.gitStatus()?.aheadBehind;
     if (!aheadBehind) return null;
     if (aheadBehind.upstream === null) {
-      const text = t('chat.inspector.notPushed');
-      return { kind: 'unpushed', text, title: text };
+      return {
+        ahead: aheadBehind.ahead > 0 ? aheadBehind.ahead : null,
+        behind: 0,
+        title: t('chat.inspector.notPushed'),
+      };
     }
-    const title = t('chat.inspector.syncLabel', {
-      ahead: String(aheadBehind.ahead),
-      behind: String(aheadBehind.behind),
-      upstream: aheadBehind.upstream,
-    });
-    if (aheadBehind.ahead === 0 && aheadBehind.behind === 0) {
-      return { kind: 'synced', text: t('chat.inspector.upToDate'), title };
-    }
-    return { kind: 'diverged', text: `↑${aheadBehind.ahead} ↓${aheadBehind.behind}`, title };
+    if (aheadBehind.ahead === 0 && aheadBehind.behind === 0) return null;
+    return {
+      ahead: aheadBehind.ahead > 0 ? aheadBehind.ahead : null,
+      behind: aheadBehind.behind,
+      title: t('chat.inspector.syncLabel', {
+        ahead: String(aheadBehind.ahead),
+        behind: String(aheadBehind.behind),
+        upstream: aheadBehind.upstream,
+      }),
+    };
   };
 
   /** Changes come from the full status (staged and unstaged), since the diff list holds only the selected scope. */
@@ -170,9 +179,7 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
               ariaHasPopup="menu"
               ariaExpanded={gitMenuOpen()}
               onClick={() => setGitMenuOpen((prev) => !prev)}
-              icon={
-                <GitCommitHorizontal class="ura-ctx-action-icon stroke-icon" aria-hidden="true" />
-              }
+              icon={<GitMerge class="ura-ctx-action-icon stroke-icon" aria-hidden="true" />}
             />
             <ContextMenu
               open={gitMenuOpen()}
@@ -333,8 +340,24 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
           </div>
           <Show when={syncState()}>
             {(sync) => (
-              <span class="ura-git-sync font-code" data-sync={sync().kind} title={sync().title}>
-                {sync().text}
+              <span
+                class="ura-git-sync font-code"
+                role="img"
+                aria-label={sync().title}
+                title={sync().title}
+              >
+                <Show when={sync().ahead !== null || sync().behind === 0}>
+                  <span class="ura-git-sync-count" data-dir="ahead">
+                    <ArrowUp class="w-3 h-3" />
+                    <Show when={sync().ahead}>{(ahead) => <span>{ahead()}</span>}</Show>
+                  </span>
+                </Show>
+                <Show when={sync().behind > 0}>
+                  <span class="ura-git-sync-count" data-dir="behind">
+                    <ArrowDown class="w-3 h-3" />
+                    <span>{sync().behind}</span>
+                  </span>
+                </Show>
               </span>
             )}
           </Show>

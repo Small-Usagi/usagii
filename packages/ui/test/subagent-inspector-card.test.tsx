@@ -382,6 +382,31 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(ratio).toBeCloseTo(7.5 / 15, 1);
   });
 
+  test('the whole header closes the card and the whole collapsed row opens it', () => {
+    const sideChats: string[] = [];
+    const { container, getByRole } = render(() => (
+      <SubagentInspectorCard
+        run={makeFiveStepRun({ runId: 'run-toggle', profileName: 'Explore' })}
+        onOpenSideChat={(runId) => sideChats.push(runId)}
+      />
+    ));
+    const header = container.querySelector('header.ura-sa-top');
+    expect(header?.getAttribute('data-row-toggle')).toBe('true');
+    expect(header?.querySelector('.ura-sa-row-toggle button')).toBe(
+      getByRole('button', { name: 'Collapse Explore' }),
+    );
+    // The side chat button stays its own button above the toggle.
+    fireEvent.click(getByRole('button', { name: /side chat/i }));
+    expect(sideChats).toEqual(['run-toggle']);
+    expect(container.querySelector('header.ura-sa-top')).not.toBeNull();
+
+    fireEvent.click(getByRole('button', { name: 'Collapse Explore' }));
+    const row = container.querySelector('.ura-sa-compact-body');
+    expect(row?.getAttribute('data-row-toggle')).toBe('true');
+    fireEvent.click(getByRole('button', { name: 'Expand Explore' }));
+    expect(container.querySelector('header.ura-sa-top')).not.toBeNull();
+  });
+
   test('SubagentSideChatPane keeps its input node and typed text across live updates', () => {
     const [runs, setRuns] = createSignal<readonly SubagentRunState[]>([makeLiveRun()]);
     const { getByLabelText } = render(() => (
