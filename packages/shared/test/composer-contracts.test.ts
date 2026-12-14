@@ -59,16 +59,16 @@ describe('composer ref and envelope round trips', () => {
 describe('composer turn events', () => {
   const steered = {
     v: AGENT_EVENT_VERSION,
-    kind: 'turn_steered',
+    kind: 'turn_steered' as const,
     threadId: 'thread',
     turnId: 'turn',
     itemIds: ['second', 'first'],
   };
   const updated = {
     v: AGENT_EVENT_VERSION,
-    kind: 'turn_queued_updated',
+    kind: 'turn_queued_updated' as const,
     threadId: 'thread',
-    reason: 'cleared',
+    reason: 'cleared' as const,
     items: [],
   };
   const queuedItem = {
