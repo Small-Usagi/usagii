@@ -2560,8 +2560,10 @@ export function createChatSession(
   // or below that path is not recorded, since that save already carried the newer value.
   const savedLocalSeq = new Map<string, number>();
 
+  // An `add` at an array index or `-` inserts (and shifts items) rather than setting one value,
+  // so it gets a slot of its own; a numeric object key is treated the same, which only sends more.
   const setsOneValue = (op: JsonPatchOp): boolean =>
-    (op.op === 'add' || op.op === 'replace') && !op.path.endsWith('/-');
+    op.op === 'replace' || (op.op === 'add' && !/\/(-|\d+)$/.test(op.path));
   const slotsFor = (
     ops: readonly JsonPatchOp[],
   ): { readonly op: JsonPatchOp; readonly slot: string }[] =>
@@ -2591,6 +2593,21 @@ export function createChatSession(
   const isCurrentLocalOp = (key: string, reservation: LocalReservation | undefined): boolean =>
     reservation !== undefined &&
     localOpSeq.get(`${key} ${reservation.slot}`)?.seq === reservation.seq;
+  // A later edit of the block set the whole value at or above `path`, so an older op there no
+  // longer shows.
+  const supersededLocal = (key: string, path: string, seq: number): boolean => {
+    for (const [slotKey, entry] of localOpSeq) {
+      if (
+        entry.seq > seq &&
+        slotKey.startsWith(`${key} `) &&
+        setsWholeValue(entry.op) &&
+        isSameOrBelow(path, entry.op.path)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   // The path whose whole value Retry sends for a path an op changed: cut at the first array index
   // or append (`-`), so a list is always sent whole and an insert or append is never repeated. A
@@ -2678,6 +2695,22 @@ export function createChatSession(
   // `failedLocalGuards`. `refresh` (Retry) reads each op's value again just before its batch is
   // sent, so an edit accepted while it waited is carried, not overwritten. `onNotSaved` gets a batch
   // the engine refused or that was never sent, so it is known not to be in history.
+  // A value Retry read from the block (read again just before its save) that the list's own last
+  // write there already sets, so sending it again would only add bytes and ops.
+  const repeatsOwnWrite = (op: JsonPatchOp, before: readonly JsonPatchOp[]): boolean => {
+    if (!retryValueOps.has(op)) return false;
+    const last = before.findLast(
+      (prev) =>
+        prev.op !== 'test' &&
+        opPaths([prev]).some((p) => isSameOrBelow(p, op.path) || isSameOrBelow(op.path, p)),
+    );
+    if (!last || last.path !== op.path || !setsWholeValue(last)) return false;
+    if (op.op === 'remove' || last.op === 'remove') return op.op === last.op;
+    return (
+      'value' in last && 'value' in op && JSON.stringify(last.value) === JSON.stringify(op.value)
+    );
+  };
+
   const sendLocalOps = async (
     threadId: string,
     turnId: string,
@@ -2702,9 +2735,19 @@ export function createChatSession(
       ) {
         await Promise.all(busy);
       }
-      const current = packed.filter((op) => isCurrentLocalOp(key, reserved.get(op)));
-      if (current.length === 0) continue;
-      const batch = refresh ? current.map(refresh) : current;
+      const pairs = packed
+        .filter((op) => isCurrentLocalOp(key, reserved.get(op)))
+        .map((op) => [op, refresh ? refresh(op) : op] as const)
+        .filter(
+          ([, op], i, all) =>
+            !repeatsOwnWrite(
+              op,
+              all.slice(0, i).map(([, prev]) => prev),
+            ),
+        );
+      if (pairs.length === 0) continue;
+      const current = pairs.map(([op]) => op);
+      const batch = pairs.map(([, op]) => op);
       let saved: boolean;
       let refused = false;
       if (
@@ -2758,7 +2801,16 @@ export function createChatSession(
         }
         // A newer failure takes its paths over from older guarded lists.
         pruneLocalGuards(key);
-        if (refused) onNotSaved?.(batch);
+        // Shown without what a later edit of the block has since replaced.
+        if (refused) {
+          onNotSaved?.(
+            batch.filter(
+              (op, i) =>
+                op.op === 'test' ||
+                !supersededLocal(key, op.path, reserved.get(current[i] ?? op)?.seq ?? 0),
+            ),
+          );
+        }
       }
     }
     return allSaved;
@@ -2805,8 +2857,9 @@ export function createChatSession(
     deferredLiveOps.set(threadId, pending);
     return true;
   };
-  // Every path of `ops` lies at or below a whole value already kept for the block's next
-  // hydration, so replaying them after it gives the same result whether or not history has them.
+  // Every path of `ops` lies at or below a whole value already kept (outside a guarded list) for
+  // the block's next hydration, so replaying them after it gives the same result whether or not
+  // history has them.
   const coveredByDeferred = (
     threadId: string,
     turnId: string,
@@ -2814,7 +2867,10 @@ export function createChatSession(
     ops: readonly JsonPatchOp[],
   ): boolean => {
     const kept = (deferredLiveOps.get(threadId) ?? [])
-      .filter((e) => e.turnId === turnId && e.blockId === blockId)
+      .filter(
+        (e) =>
+          e.turnId === turnId && e.blockId === blockId && !e.ops.some((op) => op.op === 'test'),
+      )
       .flatMap((e) => e.ops)
       .filter((op) => op.op !== 'remove' && setsWholeValue(op))
       .map((op) => op.path);
@@ -2912,8 +2968,8 @@ export function createChatSession(
         if (own.length === 0) continue;
         for (const path of own) guardedPaths.add(path);
         const replay = guard.ops.filter((op) => !retryValueOps.has(op));
-        // Kept even where the list's last write set the same value, so it is read again just
-        // before the save and carries any edit saved while this list waited.
+        // Read again just before the save, so it carries any edit saved while this list waited;
+        // dropped there if the list's own last write sets that same value.
         const tail = outermost(replay.flatMap(changedPaths)).map(valueAt);
         lists.push([...replay, ...tail]);
       }

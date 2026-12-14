@@ -66,6 +66,8 @@ const op = (name: string, value: unknown): JsonPatchOp => ({
   path: `/state/openuiVars/${name}`,
   value,
 });
+const lastOf = (submit: Submit): JsonPatchOp | undefined =>
+  submit.interaction.kind === 'local' ? submit.interaction.patches.at(-1) : undefined;
 const paths = (submit: Submit | undefined): string[] =>
   submit?.interaction.kind === 'local' ? submit.interaction.patches.map((p) => p.path) : [];
 
@@ -868,7 +870,7 @@ describe('chat-session local GenUI saves', () => {
       ).toBe(false);
       failing = false;
       expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
-      expect(lastPatches(submits)).toEqual([doneIs(true), op('note', 'B'), op('note', 'B')]);
+      expect(lastPatches(submits)).toEqual([doneIs(true), op('note', 'B')]);
     } finally {
       session.dispose();
     }
@@ -886,7 +888,7 @@ describe('chat-session local GenUI saves', () => {
       expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: list })).toBe(false);
       failing = false;
       expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
-      expect(lastPatches(submits)).toEqual([...list, op('rev', 1), op('x', 'new')]);
+      expect(lastPatches(submits)).toEqual(list);
     } finally {
       session.dispose();
     }
@@ -909,8 +911,8 @@ describe('chat-session local GenUI saves', () => {
       failing = false;
       expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
       const sent = lastPatches(submits);
-      // The list as it was, then each value it changed as it shows now.
-      expect(sent).toEqual([...list, op('rev', 2), op('tags', ['t'])]);
+      // The list as it was, then the list it appended to, whole; `rev` already ends on its value.
+      expect(sent).toEqual([...list, op('tags', ['t'])]);
       // Applied to the state before the edit (as history does), the test passes and the list lands.
       expect(applyLocalPatchesToBlock(before, sent).state.openuiVars).toEqual(
         block()?.state.openuiVars,
@@ -960,6 +962,61 @@ describe('chat-session local GenUI saves', () => {
       // The second list still goes whole, and its last write of `b` is the value shown now.
       expect(lastPatches(submits).at(-1)).toEqual(op('b', 'C'));
       expect(block()?.state.openuiVars).toMatchObject({ a: 'A1', b: 'C' });
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry of a guarded list that fits once sends it without repeating its values', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      const list: JsonPatchOp[] = [
+        { op: 'test', path: '/state/openuiVars/done', value: false },
+        op('note', 'x'.repeat(40_000)),
+      ];
+      expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: list })).toBe(false);
+      failing = false;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      expect(lastPatches(submits)).toEqual(list);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('two inserts at the same index waiting behind a save are both sent', async () => {
+    let release: ((ok: boolean) => void) | undefined;
+    let hold = false;
+    const { session, submits } = await sessionWithBlock(() => {
+      if (!hold) return true;
+      hold = false;
+      return new Promise<boolean>((resolve) => {
+        release = resolve;
+      });
+    });
+    try {
+      expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [op('list', [])] })).toBe(
+        true,
+      );
+      hold = true;
+      const first = session.dispatchUiLocalPatch?.({
+        ...blockRef,
+        patches: [op('list', ['a'])],
+      });
+      const insert = (value: string) =>
+        session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [{ op: 'add', path: '/state/openuiVars/list/0', value }],
+        });
+      const x = insert('x');
+      const y = insert('y');
+      await Bun.sleep(5);
+      release?.(true);
+      expect(await Promise.all([first, x, y])).toEqual([true, true, true]);
+      expect(submits.slice(-2).map(lastOf)).toEqual([
+        { op: 'add', path: '/state/openuiVars/list/0', value: 'x' },
+        { op: 'add', path: '/state/openuiVars/list/0', value: 'y' },
+      ]);
     } finally {
       session.dispose();
     }
@@ -1076,6 +1133,79 @@ describe('chat-session local GenUI saves', () => {
       } finally {
         session.dispose();
       }
+    }
+  });
+
+  test('a refused append does not show over a newer replace of its list', async () => {
+    let release: ((ok: boolean) => void) | undefined;
+    const log: (readonly JsonPatchOp[])[] = [];
+    const { session, items } = await closedThreadSession(
+      () => log,
+      (input) => {
+        if (release === undefined) {
+          return new Promise<boolean>((resolve) => {
+            release = resolve;
+          });
+        }
+        if (input.interaction.kind === 'local') log.push(input.interaction.patches);
+        return true;
+      },
+    );
+    const ref = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+    try {
+      const append = session.dispatchUiLocalPatch?.({
+        ...ref,
+        patches: [{ op: 'add', path: '/state/items/-', value: 'x' }],
+      });
+      await Bun.sleep(5);
+      const replace = session.dispatchUiLocalPatch?.({
+        ...ref,
+        patches: [{ op: 'replace', path: '/state/items', value: ['y'] }],
+      });
+      await Bun.sleep(5);
+      release?.(false);
+      expect(await append).toBe(false);
+      expect(await replace).toBe(true);
+      await session.selectThread(THREAD_A);
+      expect(items()).toEqual(['y']);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('an append saved after a refused guarded replace shows once on return', async () => {
+    let refuse = true;
+    const log: (readonly JsonPatchOp[])[] = [];
+    const { session, items } = await closedThreadSession(
+      () => log,
+      (input) => {
+        if (refuse) return false;
+        if (input.interaction.kind === 'local') log.push(input.interaction.patches);
+        return true;
+      },
+    );
+    const ref = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+    try {
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...ref,
+          patches: [
+            { op: 'test', path: '/state/items', value: [] },
+            { op: 'add', path: '/state/items', value: ['a'] },
+          ],
+        }),
+      ).toBe(false);
+      refuse = false;
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...ref,
+          patches: [{ op: 'add', path: '/state/items/-', value: 'x' }],
+        }),
+      ).toBe(true);
+      await session.selectThread(THREAD_A);
+      expect(items()).toEqual(['x']);
+    } finally {
+      session.dispose();
     }
   });
 
