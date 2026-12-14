@@ -22,6 +22,7 @@ import {
   ComposerMentionResolver,
   createDiffSources,
   createFileSource,
+  createFolderSource,
   createListSource,
   createSymbolSource,
   createTerminalSource,
@@ -421,6 +422,8 @@ describe('review regressions (PR 9)', () => {
     const refs = parseUserTurnEnvelope(expanded.text).refs;
     expect(refs.find((r) => r.ref === '#thread:t')?.content).toBeUndefined();
     const other = refs.find((r) => r.ref === '#other')?.content ?? '';
+    // The capped excerpt is still there; an empty or bare ref can't pass the size check.
+    expect(other.length).toBeGreaterThan(0);
     expect(counter.countTokens(other)).toBeLessThanOrEqual(399);
     expect(expanded.text).not.toContain(secret);
   });
@@ -665,6 +668,24 @@ describe('TurnQueueController: Steer at next tool boundary vs. Queue after turn'
     // The queued follow-up is untouched until the turn settles.
     expect(controller.items('t').map((i) => i.id)).toEqual(['q1']);
     expect(dispatched).toEqual([]);
+  });
+
+  test('a settling turn leaves follow-ups buffered while the owner holds the thread', () => {
+    const dispatched: string[] = [];
+    let held = true;
+    const controller = new TurnQueueController({
+      isTurnActive: () => true,
+      dispatch: (item) => dispatched.push(item.prompt),
+      canDispatch: () => !held,
+      now: () => 1,
+    });
+    controller.enqueue({ id: 'q1', threadId: 't', prompt: 'after the repair', mode: 'queue' });
+    expect(controller.onTurnSettled('t', { turnId: 'turn-1', stopped: false })).toBeUndefined();
+    expect(dispatched).toEqual([]);
+    expect(controller.items('t').map((i) => i.id)).toEqual(['q1']);
+    held = false;
+    controller.dispatchNext('t');
+    expect(dispatched).toEqual(['after the repair']);
   });
 
   test('queued follow-ups dispatch FIFO, one per settled turn', () => {
@@ -956,6 +977,44 @@ describe('review regressions (PR 9, round 4)', () => {
     );
   });
 
+  test('a URL password longer than 512 characters is masked whole', () => {
+    const password = 'p'.repeat(2_000);
+    const masked = maskSecretsWithPlaceholders(`postgres://app:${password}@db.example/main`);
+    expect(masked.text).not.toContain('pppp');
+    expect(masked.text).toMatch(/^postgres:\/\/app:\{\{API_KEY_[0-9a-f]{8}\}\}@db\.example\/main$/);
+  });
+
+  test('an unquoted value that starts with a brace is masked; a placeholder is kept', () => {
+    const masked = maskSecretsWithPlaceholders('password={brace-start-secret}');
+    expect(masked.text).not.toContain('brace-start-secret');
+    expect(masked.findings).toHaveLength(1);
+    // A second pass leaves the placeholder exactly as it was.
+    expect(maskSecretsWithPlaceholders(masked.text).text).toBe(masked.text);
+  });
+
+  test('a bearer value on the next line is reported on its own line', () => {
+    const masked = maskSecretsWithPlaceholders('header\nAuthorization: Bearer\nabcdefghijk');
+    expect(masked.text).not.toContain('abcdefghijk');
+    expect(masked.findings.find((f) => f.ruleId === 'bearer-token')?.line).toBe(3);
+  });
+
+  test('!folder lists the same entries for `src` and `src/.`, and refuses a file', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'composer-folder-'));
+    try {
+      mkdirSync(join(root, 'src'));
+      writeFileSync(join(root, 'src', 'a.ts'), 'a');
+      writeFileSync(join(root, 'top.ts'), 't');
+      const listFiles = async () => ['src/a.ts', 'top.ts'];
+      const resolver = new ComposerMentionResolver({ tokenCounter: counter });
+      resolver.register(createFolderSource({ root, listFiles }));
+      expect((await resolver.resolve('!folder:src'))?.content).toBe('src/a.ts');
+      expect((await resolver.resolve('!folder:src/.'))?.content).toBe('src/a.ts');
+      expect(await resolver.resolve('!folder:top.ts')).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test('a long run of scheme-like text is masked in bounded time', () => {
     const text = `${'a://b'.repeat(20_000)}${'x'.repeat(100_000)}`;
     const started = performance.now();
@@ -977,12 +1036,12 @@ describe('review regressions (PR 9, round 4)', () => {
       const root = mkdtempSync(join(tmpdir(), 'composer-fifo-'));
       try {
         const made = Bun.spawnSync(['mkfifo', join(root, 'pipe')]);
-        if (made.exitCode !== 0) return;
+        expect(made.exitCode).toBe(0);
         const resolver = new ComposerMentionResolver({ tokenCounter: counter });
         resolver.register(createFileSource({ root, listFiles: async () => ['pipe'] }));
         const started = performance.now();
         const pill = await resolver.resolve('!file:pipe');
-        expect(pill?.content ?? '').not.toContain('pipe body');
+        expect(pill).toBeNull();
         expect(performance.now() - started).toBeLessThan(2_000);
       } finally {
         rmSync(root, { recursive: true, force: true });

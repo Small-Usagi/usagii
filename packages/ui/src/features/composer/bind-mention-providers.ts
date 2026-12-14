@@ -144,7 +144,8 @@ function scoped(input: {
           id: `!${input.kind}:${literal}`,
           prefix: '!',
           kind: input.kind,
-          ref: `!${input.kind}:${literal}`,
+          // Encoded like the listed rows, so a typed `notes.` is not read back as `notes`.
+          ref: `!${input.kind}:${encodeComposerRefArg(literal)}`,
           label: literal,
           ...(disabled ? { disabled: true } : {}),
         });

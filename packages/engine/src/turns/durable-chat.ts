@@ -1686,6 +1686,9 @@ export class DurableChatService implements ContextChatDelegate {
         }
       },
       dispatch: (item) => this.dispatchQueuedItem(item),
+      // Every dispatch, the one a settling turn makes included, keeps the rewind and
+      // Auto-Verify holds: a follow-up never starts ahead of a pending self-heal.
+      canDispatch: (threadId) => this.queuedTurnMayDispatch(threadId),
     });
   }
 
@@ -2249,12 +2252,16 @@ export class DurableChatService implements ContextChatDelegate {
     return false;
   }
 
-  private dispatchNextQueuedTurn(threadId: string): void {
+  /** False while a rewind (the drain resumes after it) or a pending self-heal holds `threadId`. */
+  private queuedTurnMayDispatch(threadId: string): boolean {
     if (this.rewindingThreads.has(threadId)) {
       this.deferredQueueThreads.add(threadId);
-      return;
+      return false;
     }
-    if (this.hasPendingSelfHeal(threadId)) return;
+    return !this.hasPendingSelfHeal(threadId);
+  }
+
+  private dispatchNextQueuedTurn(threadId: string): void {
     this.turnQueueController.dispatchNext(threadId);
   }
 
@@ -4768,9 +4775,10 @@ export class DurableChatService implements ContextChatDelegate {
             threadId,
             commandId: msg.id,
             prompt,
-            // The pre-hook input: a retransmission of this command replays its receipt even when
-            // `input.receive` rewrites it differently this time (or after a restart).
-            rawPrompt: msg.payload.prompt,
+            // The submitted input (sanitized, before attachment expansion and hooks): a
+            // retransmission of this command replays its receipt even when an attached file
+            // changed or `input.receive` rewrites it differently this time (or after a restart).
+            rawPrompt: submittedPayload.prompt,
             presetId,
             route,
             harnessId,

@@ -746,9 +746,19 @@ export function createFolderSource(input: {
         label: `${f}/`,
       })),
     resolve: async (rel) => {
-      if (!containedPath(input.root, rel)) return null;
+      const real = containedPath(input.root, rel);
+      if (!real) return null;
+      // A regular file is not a folder; `src/.` and `src` list the same entries, and the
+      // worktree root lists everything.
+      let relDir: string;
+      try {
+        if (!statSync(real).isDirectory()) return null;
+        relDir = relative(realpathSync(input.root), real).split(sep).join('/');
+      } catch {
+        return null;
+      }
       const list = await (input.listFiles ?? listWorkspaceFiles)(input.root);
-      const prefix = `${rel.replace(/\/+$/, '')}/`;
+      const prefix = relDir ? `${relDir}/` : '';
       const inside = list.filter((f) => f.startsWith(prefix)).slice(0, 400);
       return { label: `${rel}/`, content: inside.join('\n') };
     },

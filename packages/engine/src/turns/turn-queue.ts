@@ -54,6 +54,11 @@ export interface TurnQueueControllerOptions {
   readonly emit?: (event: AgentEvent) => void;
   /** Starts the next queued follow-up as a fresh turn (called by `onTurnSettled` / `dispatchNext`). */
   readonly dispatch?: (item: QueuedTurnInput) => void;
+  /**
+   * Asked before a follow-up is taken off the queue. `false` leaves it buffered (a rewind or an
+   * Auto-Verify self-heal holds the thread); the owner dispatches again once the hold ends.
+   */
+  readonly canDispatch?: (threadId: string) => boolean;
   readonly now?: () => number;
 }
 
@@ -175,6 +180,7 @@ export class TurnQueueController {
 
   /** Pops and dispatches the next queued follow-up (FIFO), if any. */
   dispatchNext(threadId: string): QueuedTurnInput | undefined {
+    if (this.options.canDispatch && !this.options.canDispatch(threadId)) return undefined;
     const next = this.queue.shiftQueuedTurn(threadId);
     if (!next) return undefined;
     this.emitUpdate(threadId, 'dispatched');

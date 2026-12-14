@@ -62,6 +62,7 @@ import {
 } from './lib/engine-ipc';
 import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
+import { isIMECompositionEvent } from './lib/ime';
 import {
   resolveAutomationIpc,
   resolveBrowserStorage,
@@ -767,6 +768,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     modalId: 'engine-reconnecting',
   } as const;
   const [engineReconnecting, setEngineReconnecting] = createSignal(false);
+  // The reconnect dialog blocks the UI: an open command palette closes when it appears.
+  createEffect(
+    () => engineReconnecting(),
+    (reconnecting) => {
+      if (reconnecting) setCommandPaletteOpen(false);
+    },
+  );
   {
     const engineIpc = props.ipc as Partial<EngineIpc>;
     let receivedLiveStatus = false;
@@ -2122,6 +2130,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
                   setPrimaryActiveTabId('primary-root');
                   return;
                 }
+                // Split Right always adds a column, even after a vertical split was closed.
+                setRightSplitDirection('horizontal');
                 nextPaneTabSeq += 1;
                 const tabId = `split-tab-${nextPaneTabSeq}`;
                 setExtraRightPane({
@@ -2145,19 +2155,22 @@ export function AppShell(props: AppShellProps): JSX.Element {
               onNewWorktreeThread: workspaceSession.activeProjectId()
                 ? () => {
                     const projectId = workspaceSession.activeProjectId();
-                    if (projectId) void workspaceSession.createProjectWorktree(projectId);
+                    // Creates the checkout, then a session bound to it, and reports a failure.
+                    if (projectId) void handleCreateProjectThread(projectId, true);
                   }
                 : undefined,
               onSwitchHarnessModel: () => {
                 setSettingsTab('providers');
                 setSettingsOpen(true);
               },
-              onCompactContext: () => {
-                void chatSession.sendMidStream?.('queue', '/compact');
-              },
-              onVerify: () => {
-                void chatSession.sendMidStream?.('queue', '/verify');
-              },
+              // Compaction runs as the context action, never as chat text. Verify has no action
+              // of its own yet, so it is not offered.
+              onCompactContext: chatSession.activeThreadId()
+                ? () => {
+                    const threadId = chatSession.activeThreadId();
+                    if (threadId) void contextSession.compactThread(threadId);
+                  }
+                : undefined,
               threads: chatSession
                 .threads()
                 .slice(0, 12)
@@ -2686,8 +2699,18 @@ export function AppShell(props: AppShellProps): JSX.Element {
       void previewTabSession.loadTabs().then(() => setBrowserTabsLoaded(true));
 
       const onShellKeyDown = (event: KeyboardEvent): void => {
-        if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          !event.altKey &&
+          event.key.toLowerCase() === 'k' &&
+          !isIMECompositionEvent(event)
+        ) {
           const target = event.target as HTMLElement | null;
+          if (engineReconnecting()) {
+            // The palette stays closed while the engine reconnects.
+            event.preventDefault();
+            return;
+          }
           if (!target?.closest('.xterm')) {
             event.preventDefault();
             setCommandPaletteOpen((open) => !open);

@@ -393,10 +393,12 @@ const PLACEHOLDER_RULES: readonly PlaceholderRule[] = [
       /((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token|session|cookie)["']?\s*[=:]\s*')((?:[^'\\\n]|\\.)+)/gi,
     group: 2,
   },
+  // A complete `{{API_KEY_<hash>}}` placeholder is matched whole (and kept); any other value,
+  // one that starts with a brace included, is masked.
   {
     id: 'credential-assignment',
     pattern:
-      /((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token|session|cookie)["']?\s*[=:]\s*["']?)([^\s&;,"'{}]+)/gi,
+      /((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token|session|cookie)["']?\s*[=:]\s*["']?)(\{\{API_KEY_[0-9a-f]{8}\}\}|[^\s&;,"']+)/gi,
     group: 2,
   },
   {
@@ -408,11 +410,12 @@ const PLACEHOLDER_RULES: readonly PlaceholderRule[] = [
     group: 2,
   },
   // Any scheme (`postgres://`, `redis://`…). The user name may hold an `@` (an email login) and
-  // the password runs to the authority's last `@`, so one with a literal `@` is masked whole. Both
-  // are length-bounded so a long run of ordinary text can't make the scan quadratic.
+  // the password runs to the authority's last `@`, so one with a literal `@` is masked whole. Only
+  // the scheme is length-bounded (that keeps a long run of ordinary text linear); the user name and
+  // password stop at the authority's `/`, `?` or `#`, so a password of any length is masked.
   {
     id: 'basic-auth-url',
-    pattern: /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^:/\s]{1,256}:)([^/?#\s]{1,512})(@)/gi,
+    pattern: /(\b[a-z][a-z0-9+.-]{0,31}:\/\/[^:/?#\s]+:)([^/?#\s]+)(@)/gi,
     group: 2,
   },
   // A block cut off by a bounded read (no END line) is masked through the end of the excerpt.
@@ -477,13 +480,22 @@ export function maskSecretsWithPlaceholders(text: string): {
       const secret = rule.group === 0 ? match : ((args[rule.group] as string | undefined) ?? '');
       if (!secret || PLACEHOLDER_RE.test(secret)) return match;
       const placeholder = secretPlaceholder(secret);
-      const line = lineAt(lineStarts, offset);
-      findings.push({ ruleId: rule.id, placeholder, line });
-      if (rule.group === 0) return placeholder;
       const groups = args.slice(
         1,
         args.findIndex((a, i) => i > 0 && typeof a === 'number'),
       );
+      // Every rule's groups run back to back from the match start, so the secret starts after the
+      // groups before it: a bearer value on the line after `Bearer` is reported on its own line.
+      const secretOffset =
+        rule.group === 0
+          ? offset
+          : offset +
+            groups
+              .slice(0, rule.group - 1)
+              .reduce<number>((n, g) => n + ((g as string | undefined) ?? '').length, 0);
+      const line = lineAt(lineStarts, secretOffset);
+      findings.push({ ruleId: rule.id, placeholder, line });
+      if (rule.group === 0) return placeholder;
       return groups
         .map((g, i) => (i + 1 === rule.group ? placeholder : ((g as string | undefined) ?? '')))
         .join('');
