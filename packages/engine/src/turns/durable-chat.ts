@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath } from 'node:path';
 import {
   AGENT_EVENT_VERSION,
+  type AgentEvent,
   type ApprovalDecision,
   AUTO_VERIFY_ROW_KIND,
   type AutoVerifyResultPayload,
@@ -90,6 +91,11 @@ import {
   type TurnCheckpointManifest,
   TurnCheckpointStore,
 } from '../checkpoints/turn-checkpoint-store';
+import { createDefaultComposerResolver } from '../composer/default-sources';
+import {
+  type ComposerMentionResolver,
+  sanitizeUserTurnEnvelope,
+} from '../composer/mention-resolver';
 import { AstWorkingSetLedger } from '../context/ast-ledger';
 import { BackgroundCompactor, type CompactionOutcome } from '../context/background-compactor';
 import {
@@ -213,6 +219,10 @@ import { classifyPath, toWslUnc } from '../wsl/paths';
 import { DisplayController } from './display';
 import { modelForRoute, type PresetId, presetSnapshot, type Route } from './presets';
 import { ThinkTagSplitter } from './think-splitter';
+import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
+
+/** `thread.send` / `startTurn` prompt limit (UTF-8 bytes); composer expansion must fit it. */
+const THREAD_SEND_PROMPT_MAX_BYTES = 16_384;
 
 /** Outcome of one bounded read: the text, a regular file over the cap, or no usable file. */
 type BoundedTextResult =
@@ -349,6 +359,11 @@ export interface DurableChatLifecycle {
 
 export interface DurableChatOptions {
   readonly worker: SqliteWorkerClient;
+  /**
+   * Composer mention resolver: when set, bare `<context ref=…/>` entries of a `thread.send` user
+   * turn envelope are expanded (masked, token-counted) before hooks run. Never the system prefix.
+   */
+  readonly composerMentionResolver?: ComposerMentionResolver;
   readonly lifecycle?: DurableChatLifecycle;
   readonly blobStore: DiskBlobStore;
   readonly principalId: string;
@@ -1418,6 +1433,9 @@ export class DurableChatService implements ContextChatDelegate {
       if (oldest !== undefined) this.launchedTurnIds.delete(oldest);
     }
   }
+  private readonly turnQueueController: TurnQueueController;
+  private readonly queueEventListeners = new Set<(event: AgentEvent) => void>();
+  private readonly composerMentionResolver: ComposerMentionResolver | undefined;
   private readonly turnQueue = new TurnQueue({
     // Durable mirror of 'queue' follow-ups (migration v22). Fire-and-forget: a failed write never
     // blocks buffering, and the worker may not exist yet in unit fakes.
@@ -1653,6 +1671,21 @@ export class DurableChatService implements ContextChatDelegate {
     });
     this.turnQueue.setOnChange((threadId) => {
       this.emitQueueUpdated(threadId);
+    });
+    this.composerMentionResolver = options.composerMentionResolver;
+    this.turnQueueController = new TurnQueueController({
+      queue: this.turnQueue,
+      isTurnActive: (threadId) => this.isTurnActive(threadId),
+      emit: (event) => {
+        for (const listener of this.queueEventListeners) {
+          try {
+            listener(event);
+          } catch {
+            // Observers never break turn execution.
+          }
+        }
+      },
+      dispatch: (item) => this.dispatchQueuedItem(item),
     });
   }
 
@@ -2222,12 +2255,45 @@ export class DurableChatService implements ContextChatDelegate {
       return;
     }
     if (this.hasPendingSelfHeal(threadId)) return;
-    const queued = this.turnQueue.shiftQueuedTurn(threadId);
+    this.turnQueueController.dispatchNext(threadId);
+  }
+
+  /**
+   * Built-in composer sources for `threadId`'s worktree (files, folders, symbols, git diff, skills,
+   * `#thread` handoff slices, `@` targets). Built per expanding send; read-only.
+   */
+  private async defaultComposerResolver(threadId: string): Promise<ComposerMentionResolver> {
+    const binding = await this.worker
+      .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
+      .catch(() => null);
+    const listed = await this.worker
+      .threadOp<ReturnType<ThreadOpsStore['listThreads']>>('listThreads', {
+        principalId: this.principalId,
+        cursor: null,
+        limit: 200,
+      })
+      .catch(() => null);
+    const threads = (listed?.items ?? []).map((t) => ({ threadId: t.threadId, title: t.title }));
+    return createDefaultComposerResolver({
+      threadId,
+      root: binding?.rootPath ?? this.defaultWorktreeRoot ?? null,
+      // Linux-form WSL roots need the distro for the Windows Git route (`!diff` would be empty).
+      ...(binding?.distro ? { distro: binding.distro } : {}),
+      tokenCounter: this.tokenCounter,
+      handoffCompiler: this.handoffCompiler,
+      astLedger: this.astLedger,
+      listThreads: () => threads,
+      readThreadRows: (tid) => this.readAllThreadRows(tid),
+    });
+  }
+
+  /** Re-sends a buffered follow-up's original `thread.send` payload with a fresh command id. */
+  private dispatchQueuedItem(queued: QueuedTurnInput): void {
+    const threadId = queued.threadId;
     const queuedPayload = queued?.metadata?.payload as
       | Extract<Message, { readonly type: 'thread.send' }>['payload']
       | null
       | undefined;
-    if (!queued) return;
     if (!queuedPayload || typeof queuedPayload !== 'object') {
       this.turnQueue.settleQueuedTurn(threadId, queued);
       return;
@@ -2390,6 +2456,19 @@ export class DurableChatService implements ContextChatDelegate {
   /** Exposes the per-thread mid-stream `'steer'` / `'queue'` buffer. */
   getTurnQueue(): TurnQueue {
     return this.turnQueue;
+  }
+
+  /** Steer/queue policy over {@link getTurnQueue} (tool-boundary injection, FIFO dispatch). */
+  getTurnQueueController(): TurnQueueController {
+    return this.turnQueueController;
+  }
+
+  /** Observes typed `turn_steered` / `turn_queued_updated` events. Returns an unsubscribe. */
+  subscribeQueueEvents(listener: (event: AgentEvent) => void): () => void {
+    this.queueEventListeners.add(listener);
+    return () => {
+      this.queueEventListeners.delete(listener);
+    };
   }
 
   /** Exposes the extension lifecycle intercept host (`input.receive` & `tool.call`). */
@@ -4082,13 +4161,12 @@ export class DurableChatService implements ContextChatDelegate {
     readonly mode: SendQueueMode;
     readonly metadata?: Readonly<Record<string, unknown>>;
   }): { readonly accepted: boolean; readonly position: number; readonly mode: SendQueueMode } {
-    return this.turnQueue.enqueue({
+    return this.turnQueueController.enqueue({
       id: input.id,
       threadId: input.threadId,
       prompt: input.prompt,
       mode: input.mode,
-      createdAt: Date.now(),
-      metadata: input.metadata,
+      ...(input.metadata ? { metadata: input.metadata } : {}),
     });
   }
 
@@ -4098,13 +4176,12 @@ export class DurableChatService implements ContextChatDelegate {
    * auto-dispatch, so promoting there would strand the item or leak it into an unrelated turn.
    */
   promoteQueuedTurnToSteer(threadId: string, itemId: string): boolean {
-    if (!this.isTurnActive(threadId)) return false;
-    return this.turnQueue.promoteToSteer(threadId, itemId);
+    return this.turnQueueController.promoteToSteer(threadId, itemId);
   }
 
   /** Cancels a buffered `'steer'` or `'queue'` follow-up for `threadId`. */
   cancelQueuedTurn(threadId: string, itemId: string): boolean {
-    const cancelled = this.turnQueue.cancel(threadId, itemId);
+    const cancelled = this.turnQueueController.cancel(threadId, itemId);
     if (cancelled) {
       this.retireRetainedQueuedTurn(DurableChatService.queuedSendCommandId(itemId), threadId);
     }
@@ -4170,29 +4247,7 @@ export class DurableChatService implements ContextChatDelegate {
    * hook-expanded steer text: extension context must not reach the UI or be re-drafted by Edit.
    */
   private serializeQueueItems(threadId: string): QueuedFollowUpItem[] {
-    const { steer, queue } = this.turnQueue.list(threadId);
-    const userPrompt = (item: QueuedTurnInput): string => {
-      const original = (item.metadata?.payload as { prompt?: unknown } | null | undefined)?.prompt;
-      return typeof original === 'string' && original.trim() ? original : item.prompt;
-    };
-    return [
-      ...steer.map((item) => ({
-        id: item.id,
-        threadId: item.threadId,
-        prompt: userPrompt(item),
-        mode: 'steer' as const,
-        status: 'steer_queued' as const,
-        createdAt: item.createdAt,
-      })),
-      ...queue.map((item) => ({
-        id: item.id,
-        threadId: item.threadId,
-        prompt: userPrompt(item),
-        mode: 'queue' as const,
-        status: 'queued' as const,
-        createdAt: item.createdAt,
-      })),
-    ];
+    return serializeQueuedFollowUps(this.turnQueue, threadId);
   }
 
   /** Pushes `queue.updated` to subscribed IPC pipe clients whenever a thread's queue changes. */
@@ -4504,6 +4559,37 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'thread.send': {
+        // The turn a mid-stream send was admitted against, recorded before any await: a Stop that
+        // settles it while context resolves or hooks run cancels this send with the rest of the
+        // buffer instead of letting it start a fresh turn on the now-idle thread.
+        const admittedTurn = msg.payload.queueMode
+          ? this.activeTurns.get(msg.payload.threadId)
+          : undefined;
+        // What the user submitted, kept for queue replay and `queue.*` responses. Client-supplied
+        // `!file` / `!terminal` content is masked here, so it never persists or replays raw.
+        let submittedPayload = msg.payload;
+        if (msg.payload.prompt.includes('<context ')) {
+          const sanitized = sanitizeUserTurnEnvelope(msg.payload.prompt, {
+            maxBytes: THREAD_SEND_PROMPT_MAX_BYTES,
+          });
+          if (sanitized !== msg.payload.prompt) {
+            submittedPayload = { ...msg.payload, prompt: sanitized };
+          }
+          // Composer pills: expand bare envelope refs into the *user turn* (never the prefix),
+          // within the turn store's prompt limit. Any failure falls back to the sanitized text.
+          const resolver =
+            this.composerMentionResolver ??
+            (await this.defaultComposerResolver(msg.payload.threadId).catch(() => null));
+          const expanded = resolver
+            ? await resolver
+                .expandUserTurnEnvelope(sanitized, { maxBytes: THREAD_SEND_PROMPT_MAX_BYTES })
+                .catch(() => null)
+            : null;
+          const prompt = expanded?.text ?? sanitized;
+          if (prompt !== msg.payload.prompt) {
+            msg = { ...msg, payload: { ...msg.payload, prompt } };
+          }
+        }
         const { threadId, presetId, route, parts, queueMode } = msg.payload;
         // Hook result computed for a steer note; reused if the turn ended while hooks ran.
         let preHooked: { readonly persisted: string; readonly effective: string } | undefined;
@@ -4511,6 +4597,15 @@ export class DurableChatService implements ContextChatDelegate {
           // Steer notes are injected straight into the running turn, so hooks run now. Queued
           // follow-ups run hooks when they are dispatched as a fresh `thread.send`.
           if (queueMode === 'steer') preHooked = await this.applyPromptHooks(msg.payload.prompt);
+        }
+        if (admittedTurn?.stopRequested) {
+          // Stopped while this send was resolving: a stop clears everything buffered behind it.
+          return {
+            v: PROTOCOL_VERSION,
+            id: msg.id,
+            type: 'thread.accepted',
+            payload: { threadId, turnId: admittedTurn.turnId, firstSeq: '0', lastSeq: '0' },
+          };
         }
         // Re-checked after the (possibly async) hooks: if the turn ended meanwhile, the prompt
         // starts a fresh turn below instead of being buffered on an idle thread, where a steer
@@ -4526,7 +4621,7 @@ export class DurableChatService implements ContextChatDelegate {
             threadId,
             prompt: bufferedPrompt,
             mode: queueMode,
-            metadata: { payload: msg.payload },
+            metadata: { payload: submittedPayload },
           });
           if (!buffered.accepted) {
             throw new DurableChatError('thread_busy');
@@ -5709,12 +5804,13 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'approval.list': {
-        const active = this.activeTurns.get(msg.payload.threadId);
-        const dispatchPending = [
-          ...(this.dispatchApprovals.get(msg.payload.threadId)?.values() ?? []),
-        ].flatMap((entry) => entry.engine.listPending(msg.payload.threadId));
+        const threadId = msg.payload.threadId;
+        const active = this.activeTurns.get(threadId);
+        const dispatchPending = [...(this.dispatchApprovals.get(threadId)?.values() ?? [])].flatMap(
+          (entry) => entry.engine.listPending(threadId),
+        );
         const pending: PendingApprovalItem[] = [
-          ...(active?.approvals?.listPending(msg.payload.threadId) ?? []),
+          ...(active?.approvals?.listPending(threadId) ?? []),
           // User `/spawn:` dispatches have no parent turn; their prompts live in per-mode thread engines.
           ...dispatchPending,
         ].map((item) => ({
@@ -6119,13 +6215,14 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'subagents.repoAgents.import': {
+        const profiles = msg.payload.profiles;
         // Merge into the settings as they are at write time, queued with every other settings
         // write: an Off saved while the import is in flight is kept, never overwritten by the
         // import's older snapshot.
         let settings: SubagentOrchestrationSettings;
         try {
           settings = await this.subagentOrchestrator.updateSettings((current) =>
-            importRepoAgents(msg.payload.profiles, current),
+            importRepoAgents(profiles, current),
           );
         } catch (error) {
           if (error instanceof RepoAgentImportError) {
@@ -8946,11 +9043,8 @@ export class DurableChatService implements ContextChatDelegate {
                 }
               : {}),
             isCrossProviderSwitch: Boolean(input.pendingHandoff),
-            drainSteerNotes: () => {
-              if (!this.turnQueue.hasSteerNotes(input.threadId)) return null;
-              const notes = this.turnQueue.drainSteerNotes(input.threadId);
-              return this.turnQueue.formatSteerBoundaryInjection(notes) || null;
-            },
+            drainSteerNotes: () =>
+              this.turnQueueController.atToolBoundary(input.threadId, { turnId: input.turnId }),
           },
         )) {
           if (ev.kind === 'text' && ev.text.length > 0) {
@@ -9026,8 +9120,10 @@ export class DurableChatService implements ContextChatDelegate {
               },
             });
             if (ev.status === 'completed' && this.turnQueue.hasSteerNotes(input.threadId)) {
-              const steerNotes = this.turnQueue.drainSteerNotes(input.threadId);
-              const steerText = this.turnQueue.formatSteerBoundaryInjection(steerNotes);
+              const steerText = this.turnQueueController.atToolBoundary(input.threadId, {
+                turnId: input.turnId,
+                toolCallId: ev.toolCallId,
+              });
               if (steerText) {
                 const steerKey = `steer:${input.turnId.slice(0, 16)}:${ev.toolCallId.slice(0, 24)}:${ev.ordinal}`;
                 await this.worker.acpOp('appendAcpEvent', {
@@ -9378,50 +9474,56 @@ export class DurableChatService implements ContextChatDelegate {
         );
         if (active.stopRequested) {
           // An explicit stop cancels everything the user buffered behind this turn.
-          this.turnQueue.clear(input.threadId);
-        } else {
+          this.turnQueueController.onTurnSettled(input.threadId, {
+            turnId: input.turnId,
+            stopped: true,
+          });
+        } else if (selfHealPrompt && input.autoVerify) {
           // Steer notes that never reached a tool boundary belong to *this* turn: turn them into
           // front-of-queue follow-ups instead of letting them leak into a later, unrelated turn.
           this.turnQueue.requeueSteerNotes(input.threadId);
-          if (selfHealPrompt && input.autoVerify) {
-            // Auto-Verify self-heal goes ahead of the user's queued follow-ups (it finishes the
-            // same task); those dispatch when the self-heal turn ends. Wait for verifier exit
-            // confirmation before dispatching so a surviving background writer cannot race with
-            // the self-heal turn on the same worktree files.
-            const autoVerifyCtx = input.autoVerify;
-            const healPrompt = selfHealPrompt;
-            const dispatchHeal = (): void => {
-              this.dispatchSelfHealTurn(
-                input.threadId,
-                {
-                  turnId: input.turnId,
-                  presetId: input.presetId,
-                  worktreeRootKey: worktreeRootKey ?? null,
-                },
-                autoVerifyCtx,
-                healPrompt,
-              );
-            };
-            const healOrigin = { turnId: input.turnId, presetId: input.presetId };
-            if (this.abortingAllCount > 0) {
-              // `abortAll()` is in progress: never register or launch a new self-heal turn. The
-              // turn was recorded completed on the promise of that retry, so settle it instead.
-              void this.suppressSelfHeal(input.threadId, healOrigin, autoVerifyCtx.attempt);
-            } else if (verifierTeardown) {
-              this.scheduleSelfHealAfterTeardown(
-                input.threadId,
-                healOrigin,
-                autoVerifyCtx.attempt,
-                verifierTeardown,
-                dispatchHeal,
-              );
-            } else {
-              dispatchHeal();
-            }
+          // Auto-Verify self-heal goes ahead of the user's queued follow-ups (it finishes the
+          // same task); those dispatch when the self-heal turn ends. Wait for verifier exit
+          // confirmation before dispatching so a surviving background writer cannot race with
+          // the self-heal turn on the same worktree files.
+          const autoVerifyCtx = input.autoVerify;
+          const healPrompt = selfHealPrompt;
+          const dispatchHeal = (): void => {
+            this.dispatchSelfHealTurn(
+              input.threadId,
+              {
+                turnId: input.turnId,
+                presetId: input.presetId,
+                worktreeRootKey: worktreeRootKey ?? null,
+              },
+              autoVerifyCtx,
+              healPrompt,
+            );
+          };
+          const healOrigin = { turnId: input.turnId, presetId: input.presetId };
+          if (this.abortingAllCount > 0) {
+            // `abortAll()` is in progress: never register or launch a new self-heal turn. The
+            // turn was recorded completed on the promise of that retry, so settle it instead.
+            void this.suppressSelfHeal(input.threadId, healOrigin, autoVerifyCtx.attempt);
+          } else if (verifierTeardown) {
+            this.scheduleSelfHealAfterTeardown(
+              input.threadId,
+              healOrigin,
+              autoVerifyCtx.attempt,
+              verifierTeardown,
+              dispatchHeal,
+            );
           } else {
-            // Queued means "send when idle": a failed turn does not cancel the user's follow-ups.
-            this.dispatchNextQueuedTurn(input.threadId);
+            dispatchHeal();
           }
+        } else {
+          // Steer notes that never reached a tool boundary belong to *this* turn and become
+          // front-of-queue follow-ups, and queued follow-ups dispatch (a failed turn does not
+          // cancel them).
+          this.turnQueueController.onTurnSettled(input.threadId, {
+            turnId: input.turnId,
+            stopped: false,
+          });
         }
       }
     })();

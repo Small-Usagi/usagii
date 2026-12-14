@@ -1,0 +1,155 @@
+import type { JSX } from '@solidjs/web';
+import { For, Show } from 'solid-js';
+import { usePrimitiveTranslate } from '../../components/primitives/shared';
+import type { CatalogKey } from '../../i18n/types';
+import {
+  CommandEmpty,
+  CommandGroup,
+  CommandItem,
+  CommandList,
+  CommandRoot,
+} from '../../primitives/command';
+import { GlassPopover } from '../../primitives/overlay/GlassPopover';
+import type { MentionCandidate, MentionPrefix } from '../../registries/mentionRegistry';
+import { formatTokenBadge } from './trigger-controller';
+
+export interface ComposerTriggerPopoverProps {
+  readonly open: boolean;
+  readonly prefix: MentionPrefix | null;
+  readonly candidates: readonly MentionCandidate[];
+  readonly activeIndex: number;
+  readonly anchorEl: () => HTMLElement | undefined;
+  readonly onHover: (index: number) => void;
+  readonly onPick: (candidate: MentionCandidate) => void;
+  readonly onClose: () => void;
+}
+
+/** `id` of the trigger listbox (for the composer's `aria-controls`). */
+export const TRIGGER_MENU_ID = 'ura-cmp-trigger-menu';
+
+/** `id` of the option row at `index` (for `aria-activedescendant`). */
+export function triggerOptionId(index: number): string {
+  return `${TRIGGER_MENU_ID}-opt-${String(index)}`;
+}
+
+/** i18n heading for each trigger prefix. */
+export const PREFIX_GROUP_KEY: Readonly<Record<MentionPrefix, CatalogKey>> = {
+  '@': 'composer.trigger.group.agents',
+  '/': 'composer.trigger.group.commands',
+  $: 'composer.trigger.group.skills',
+  '#': 'composer.trigger.group.knowledge',
+  '!': 'composer.trigger.group.workspace',
+};
+
+/**
+ * @primitive ComposerTriggerPopover (feature view)
+ * @invariants
+ * - Pure view over `createComposerTriggerController`: mounts `<CommandRoot />` + `<CommandList />`
+ *   inside an origin-blooming `<GlassPopover placement="up" />` anchored to the composer shell,
+ *   using `8px` `<CommandItem />` rows (`.ura-slash-row`), prefix glyph tile, right-aligned detail
+ *   and `[· 1.2k tok]` cost badge.
+ * - Focus never leaves the composer input: rows are `role="option"` and pick on pointer-down
+ *   (`preventDefault`); the composer delegates `ArrowUp`/`ArrowDown`/`Enter`/`Tab`/`Esc`.
+ * - Zero layout chrome of its own (glass, portal, backdrop and scroll live in primitives).
+ * @consumers `<Composer />`, `packages/ui/test/composer-triggers.test.tsx`, `packages/ui/test/command-palette.test.tsx`
+ */
+export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const activeId = (): string | null => props.candidates[props.activeIndex]?.id ?? null;
+
+  return (
+    <GlassPopover
+      open={props.open}
+      onClose={props.onClose}
+      role="dialog"
+      ariaLabel={t('composer.trigger.label')}
+      placement="up"
+      align="start"
+      originBloom
+      shadow
+      anchorEl={props.anchorEl}
+    >
+      <div class="ura-cmp-trigger-menu" data-trigger-menu={props.prefix ?? ''}>
+        <CommandRoot
+          id={TRIGGER_MENU_ID}
+          label={t('composer.trigger.label')}
+          filter={false}
+          value={activeId()}
+          onValueChange={(id) => {
+            if (!id) return;
+            const idx = props.candidates.findIndex((candidate) => candidate.id === id);
+            if (idx >= 0) props.onHover(idx);
+          }}
+          onEscape={props.onClose}
+        >
+          <CommandList ariaLabel={t('composer.trigger.label')}>
+            <CommandEmpty>{t('composer.trigger.empty')}</CommandEmpty>
+            <CommandGroup
+              heading={
+                props.prefix ? (
+                  <span class="ura-slash-group">{t(PREFIX_GROUP_KEY[props.prefix])}</span>
+                ) : undefined
+              }
+            >
+              <For each={props.candidates}>
+                {(candidate, index) => (
+                  <CommandItem
+                    id={candidate.id}
+                    optionId={triggerOptionId(index())}
+                    value={candidate.ref}
+                    disabled={candidate.disabled === true}
+                    onHover={() => props.onHover(index())}
+                    onSelect={() => {
+                      if (!candidate.disabled) props.onPick(candidate);
+                    }}
+                  >
+                    <span
+                      class="ura-slash-glyph"
+                      data-tone={candidate.scope ? 'accent' : 'neutral'}
+                      data-trigger-ref={candidate.ref}
+                      aria-hidden="true"
+                    >
+                      {candidate.prefix}
+                    </span>
+                    <span class="ura-slash-command">{candidate.ref}</span>
+                    <Show
+                      when={candidate.disabled}
+                      fallback={
+                        <Show when={candidate.detail}>
+                          {(detail) => <span class="ura-slash-description">{detail()}</span>}
+                        </Show>
+                      }
+                    >
+                      <span class="ura-slash-description">{t('composer.trigger.unavailable')}</span>
+                    </Show>
+                    <Show when={candidate.estimatedTokens}>
+                      {(tokens) => (
+                        <span class="ura-cmp-token-badge">
+                          {t('composer.trigger.tokens', { count: formatTokenBadge(tokens()) })}
+                        </span>
+                      )}
+                    </Show>
+                  </CommandItem>
+                )}
+              </For>
+            </CommandGroup>
+          </CommandList>
+        </CommandRoot>
+        <div class="ura-slash-keys" aria-hidden="true">
+          <span>
+            <kbd>↑↓</kbd>
+            {t('slash.kb.select')}
+          </span>
+          <span>
+            <kbd>↵</kbd>
+            {t('composer.trigger.kb.insert')}
+          </span>
+          <span>
+            <kbd>Esc</kbd>
+            {t('slash.kb.close')}
+          </span>
+        </div>
+      </div>
+    </GlassPopover>
+  );
+}
