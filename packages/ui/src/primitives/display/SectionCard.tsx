@@ -35,7 +35,7 @@ export interface SectionCardProps {
  * - Collapsible mode (`.ura-ctx-card-collapsible`) drops outer flex-gap and moves inner spacing onto `.ura-section-card-body` inside `<Collapse />` so height collapses cleanly to `0` with zero end-of-animation gap snap, paired with a `-4px → 0` glide and synced `90deg` chevron rotation (`cubic-bezier(0.16, 1, 0.3, 1)`).
  * - Collapsible headers expose `aria-expanded` / `aria-controls` on a full-width `8px` (`--ura-radius-row`) hoverable trigger.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports; owns no feature state.
- * @consumers `<ProjectDetailsCard />`, `<TaskListCard />`, `<SubagentsListCard />`, future Inspector / Drawer summary cards
+ * @consumers `<ProjectDetailsCard />`, `<SubagentsListCard />`, future Inspector / Drawer summary cards
  */
 export function SectionCard(props: SectionCardProps): JSX.Element {
   const bodyId = createUniqueId();

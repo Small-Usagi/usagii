@@ -4,12 +4,12 @@ import { MarkdownReplyBody } from '../../../components/chat/timeline/MarkdownRep
 import {
   ApprovalGateBlock,
   AutoVerifyReceiptBlock,
-  ChecklistBlock,
   GitGraphBlock,
   InlineDiffBlock,
   ReasoningPillBlock,
   SubagentCard,
 } from '../../../features/chat/ChatInlineBlocks';
+import { SubagentInspectorCard } from '../../../features/subagents/SubagentInspectorCard';
 import { Button, SegmentedControl, Switch, toast } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
@@ -70,7 +70,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
               duration: 3200,
               thoughtText:
                 'Structured the live component library with one dedicated page per component, interactive playgrounds, API tables, and URL hash navigation.\n\n' +
-                'Verified borderless tonal surface hierarchy across Button, Badge, InlineAlert, SectionCard, ActionCardGrid, and ChecklistBlock so every primitive shares one calm grammar.\n\n' +
+                'Verified borderless tonal surface hierarchy across Button, Badge, InlineAlert, SectionCard, and ActionCardGrid so every primitive shares one calm grammar.\n\n' +
                 'Made Thought disclosures span full width with a full-bleed edge-to-edge toggle button, an invisible resting background when collapsed and unhovered, and a 240px max-height smart-scroll trail so long reasoning chains never clip silently.\n\n' +
                 'Double-checked keyboard accessibility and reduced-motion parity across all WAAPI and CSS spring animations.',
             }}
@@ -161,99 +161,6 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
         }}
       />
     ),
-  },
-  {
-    id: 'checklist-block',
-    name: 'ChecklistBlock',
-    section: 'motion-blocks',
-    status: 'canonical',
-    summary:
-      'Borderless tonal checklist card with inline mini progress bar, done/total pill, FLIP row glides, and interactive toggleable task rows. The inspector uses it; in chat the live plan docks on the composer as ComposerPlanDock.',
-    guidelines: {
-      doUse: [
-        'Use it in the inspector and other panels for a task list with progress.',
-        'Let people tick rows when the list is theirs to work through.',
-      ],
-      avoid: [
-        "Showing the live plan of the running turn in the timeline; the composer's plan dock shows it.",
-        'Very long lists without grouping.',
-      ],
-    },
-    importStatement: "import { ChecklistBlock } from '../features/chat/ChatInlineBlocks';",
-    sourcePath: 'packages/ui/src/features/chat/ChatInlineBlocks.tsx',
-    keywords: ['checklist', 'todo', 'tasks', 'plan', 'progress'],
-    props: [
-      {
-        name: 'title',
-        type: 'string',
-        description: 'Card heading (defaults to localized Task List heading).',
-      },
-      {
-        name: 'plan',
-        type: 'readonly HydratedPlanEntry[]',
-        description: 'Read-only agent plan entries (completed / in_progress / pending).',
-      },
-      {
-        name: 'items',
-        type: 'readonly ChecklistItemPayload[]',
-        description: 'Interactive checkable items with revision tracking.',
-      },
-      {
-        name: 'onToggle',
-        type: '(itemId, revision, nextChecked) => void',
-        description: 'Called when a user toggles a checklist item.',
-      },
-      {
-        name: 'embedded',
-        type: 'boolean',
-        defaultValue: 'false',
-        description: 'Renders the task list without the outer CollapsibleCard frame.',
-      },
-    ],
-    playground: () => {
-      const [items, setItems] = createSignal([
-        {
-          itemId: '1',
-          label: 'Mount real Solid 2.0 primitives at ?dev=kit',
-          checked: true,
-          revision: 1,
-        },
-        {
-          itemId: '2',
-          label: 'One dedicated doc page per component with playground & API table',
-          checked: true,
-          revision: 1,
-        },
-        {
-          itemId: '3',
-          label: 'Resolve selected drift items & overhaul docs',
-          checked: false,
-          revision: 1,
-        },
-      ]);
-      return (
-        <ChecklistBlock
-          id="kit-checklist-demo"
-          kind="checklist"
-          payload={{
-            title: 'Component Library Rollout',
-            plan: [
-              { content: 'Polish inline chat blocks', status: 'in_progress', priority: 'medium' },
-            ],
-            items: items(),
-            onToggle: (itemId, _rev, nextChecked) => {
-              setItems((prev) =>
-                prev.map((item) =>
-                  item.itemId === itemId
-                    ? { ...item, checked: nextChecked, revision: item.revision + 1 }
-                    : item,
-                ),
-              );
-            },
-          }}
-        />
-      );
-    },
   },
   {
     id: 'approval-gate-block',
@@ -485,6 +392,140 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
             options={[
               { value: 'running', label: 'running (live timer)' },
               { value: 'completed', label: 'completed (18s)' },
+            ]}
+          />
+        </div>
+      );
+    },
+  },
+  {
+    id: 'subagent-inspector-card',
+    name: 'SubagentInspectorCard',
+    section: 'motion-blocks',
+    status: 'canonical',
+    summary:
+      "The side box's subagent card: role, model, status pill, a segmented step bar with hover tooltips, and buttons to open the side chat or collapse it to a compact tile of tool chips.",
+    guidelines: {
+      doUse: [
+        "Use it in the side box's Subagents list, one card per subagent run.",
+        'Collapse finished runs to the compact tile so running ones stay in view.',
+      ],
+      avoid: [
+        'Using it in the chat timeline; SubagentCard is the inline card there.',
+        'Showing internal ids such as in-process or the run id; it shows the model name.',
+      ],
+    },
+    importStatement:
+      "import { SubagentInspectorCard } from '../features/subagents/SubagentInspectorCard';",
+    sourcePath: 'packages/ui/src/features/subagents/SubagentInspectorCard.tsx',
+    keywords: ['subagent', 'inspector', 'side box', 'worker', 'steps', 'side chat'],
+    props: [
+      {
+        name: 'run',
+        type: 'SubagentRunState',
+        description: 'Live subagent state: status, steps, timing and return envelope.',
+      },
+      {
+        name: 'profile',
+        type: 'SubagentProfile',
+        description: 'The run’s profile, used for the role icon and the model subtitle.',
+      },
+      {
+        name: 'pendingApproval',
+        type: 'PendingApprovalItem',
+        description: 'A tool approval waiting on the person; the card shows Allow and Reject.',
+      },
+      {
+        name: 'sideChatActive',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Marks the card whose run is open in the side chat.',
+      },
+      {
+        name: 'defaultCollapsed',
+        type: 'boolean',
+        defaultValue: 'false',
+        description: 'Starts as the compact tile of tool chips.',
+      },
+      {
+        name: 'onOpenSideChat / onAbort / onRetry',
+        type: '(run) => void',
+        description: 'Open the run in the side chat, stop a running run, or retry a failed one.',
+      },
+    ],
+    playground: () => {
+      const [status, setStatus] = createSignal<'running' | 'completed' | 'failed'>('running');
+      const startedAt = Date.now() - 12_000;
+      const stepStatus = (index: number) => {
+        if (status() === 'completed') return 'completed' as const;
+        if (index === 1) return 'completed' as const;
+        if (index === 2) return status() === 'failed' ? ('failed' as const) : ('running' as const);
+        return 'pending' as const;
+      };
+      const run = () => ({
+        runId: 'run-kit-side-1',
+        profileId: 'explore',
+        profileName: 'Explore',
+        roleKind: 'explore' as const,
+        executionMode: 'in_process' as const,
+        status: status(),
+        currentStep: status() === 'completed' ? 4 : 2,
+        totalSteps: 4,
+        startedAt,
+        finishedAt: status() === 'running' ? undefined : startedAt + 18_000,
+        returnEnvelope: status() === 'completed' ? 'Mapped 2 call sites cleanly.' : undefined,
+        steps: [
+          {
+            index: 1,
+            label: 'Scan inspector files',
+            status: stepStatus(1),
+            summary: 'Found 3 files',
+          },
+          { index: 2, label: 'Read the revert flow', status: stepStatus(2) },
+          { index: 3, label: 'Trace the protocol', status: stepStatus(3) },
+          { index: 4, label: 'Return the call map', status: stepStatus(4) },
+        ],
+      });
+      const profile = {
+        id: 'explore',
+        name: 'Explore',
+        role: 'Read-only codebase exploration',
+        roleKind: 'explore' as const,
+        modelTier: 'lightweight' as const,
+        harnessId: 'gemini-cli',
+        providerId: 'google',
+        modelId: 'google/gemini-2.5-flash',
+        reasoningEffort: 'low' as const,
+        workspaceMode: 'read_only' as const,
+        toolPolicies: { read_file: 'allow' as const, grep_search: 'allow' as const },
+        maxTurns: 8,
+      };
+      return (
+        <div class="flex flex-col gap-3">
+          <div class="ura-ctx-cards w-inspector">
+            <SubagentInspectorCard
+              run={run()}
+              profile={profile}
+              onOpenSideChat={(runId) => toast.info(`Opened ${runId} in the side chat`)}
+              onAbort={() => toast.warning('Stop clicked')}
+              onRetry={() => toast.info('Retry clicked')}
+            />
+            <SubagentInspectorCard
+              run={{ ...run(), runId: 'run-kit-side-2' }}
+              profile={profile}
+              defaultCollapsed
+              onOpenSideChat={(runId) => toast.info(`Opened ${runId} in the side chat`)}
+            />
+          </div>
+          <SegmentedControl
+            ariaLabel="Subagent status"
+            compact
+            value={status()}
+            onChange={setStatus}
+            options={[
+              { value: 'running', label: 'running' },
+              { value: 'completed', label: 'completed' },
+              { value: 'failed', label: 'failed' },
             ]}
           />
         </div>

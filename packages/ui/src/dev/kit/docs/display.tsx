@@ -345,7 +345,7 @@ export const displayDocs: readonly ComponentDocEntry[] = [
             defaultOpen
           >
             <p class="m-0 text-caption text-fg-secondary leading-relaxed">
-              Shared disclosure primitive powering ChecklistBlock, SubagentCard, and inline
+              Shared disclosure primitive powering SubagentCard, approval gates and other inline
               collapsible blocks across the workspace.
             </p>
           </CollapsibleCard>
