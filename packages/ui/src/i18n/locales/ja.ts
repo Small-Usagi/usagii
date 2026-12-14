@@ -349,6 +349,8 @@ export const JA_CATALOG = {
   'chat.threads.deleteFailed':
     'セッションを削除できませんでした。実行中の場合は先に停止してください。',
   'chat.threads.removeProjectFailed': 'プロジェクトを削除できませんでした。',
+  'chat.threads.projectDraftMoved':
+    'そのプロジェクトの未送信メッセージをワークスペースに移しました。送信するとワークスペースで実行されます。',
   'chat.threads.viewLabel': '表示するセッション',
   'chat.threads.viewActive': 'アクティブ',
   'chat.threads.archiveEmpty': 'アーカイブされたセッションはありません',

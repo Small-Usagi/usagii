@@ -334,6 +334,8 @@ export const EN_CATALOG = {
   'chat.threads.removalCancel': 'Cancel',
   'chat.threads.deleteFailed': "The session couldn't be deleted. Stop it first if it's running.",
   'chat.threads.removeProjectFailed': "The project couldn't be removed.",
+  'chat.threads.projectDraftMoved':
+    'Your unsent message from that project moved to the Workspace. If you send it, it runs there.',
   'chat.threads.viewLabel': 'Show sessions',
   'chat.threads.viewActive': 'Active',
   'chat.threads.archiveEmpty': 'No archived sessions',

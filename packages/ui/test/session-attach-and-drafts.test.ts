@@ -119,6 +119,53 @@ describe('each project keeps its own new-session draft', () => {
   });
 });
 
+describe("a removed project's draft moves to the Workspace", () => {
+  test('the open draft keeps its text and now targets the Workspace', () => {
+    const session = createChatSession(createNoopChatIpc());
+    try {
+      session.startNewSession('project-a');
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'draft for A'));
+      expect(session.releaseProjectDraft?.('project-a')).toBe('moved');
+      expect(session.newSessionProjectId?.()).toBeNull();
+      expect(textOf(session.currentDraft())).toBe('draft for A');
+      // Nothing is left behind under the removed project.
+      session.startNewSession('project-a');
+      expect(textOf(session.currentDraft())).toBe('');
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('text already in the Workspace draft stays, with the moved text after it', () => {
+    const session = createChatSession(createNoopChatIpc());
+    try {
+      session.startNewSession(null);
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'workspace words'));
+      session.startNewSession('project-a');
+      session.updateCurrentDraft((prev) => setTextPart(prev, '', 'draft for A'));
+      session.startNewSession('project-b');
+      expect(session.releaseProjectDraft?.('project-a')).toBe('moved');
+      // The open draft (project B's) is left alone.
+      expect(session.newSessionProjectId?.()).toBe('project-b');
+      session.startNewSession(null);
+      expect(textOf(session.currentDraft())).toBe('workspace words\n\ndraft for A');
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('an empty project draft moves nothing', () => {
+    const session = createChatSession(createNoopChatIpc());
+    try {
+      session.startNewSession('project-a');
+      expect(session.releaseProjectDraft?.('project-a')).toBe('empty');
+      expect(session.newSessionProjectId?.()).toBeNull();
+    } finally {
+      session.dispose();
+    }
+  });
+});
+
 describe('a project draft sends only once its session is bound to the project', () => {
   test('a failed binding stops the send, drops the empty thread and keeps the draft', async () => {
     const noop = createNoopChatIpc();

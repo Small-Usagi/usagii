@@ -279,6 +279,46 @@ const secondProject: ProjectRecord = {
   rootPath: 'C:\\projects\\second',
 };
 
+test('a blame reply from a checkout that was let go of is dropped', async () => {
+  let catalog: ProjectRecord[] = [plainProject, secondProject];
+  let release = () => {};
+  let gate = true;
+  const workspace = createWorkspaceSession({
+    ...createNoopWorkspaceIpc(),
+    async listProjects() {
+      return { projects: catalog, activeProjectId: 'plain' };
+    },
+    async getGitBlame({ repoPath, filePath }) {
+      if (gate) {
+        gate = false;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return {
+        repoPath,
+        filePath,
+        lines: [{ lineNumber: 1, oid: 'a'.repeat(40), author: 'dev', summary: '', text: repoPath }],
+      };
+    },
+    async removeProject(projectId) {
+      catalog = catalog.filter((p) => p.projectId !== projectId);
+      return { projects: catalog, activeProjectId: catalog[0]?.projectId ?? null };
+    },
+  });
+  await workspace.load();
+  const staleBlame = workspace.loadBlame('a.ts');
+  expect(await workspace.removeProject?.('plain')).toBe(true);
+  release();
+  await staleBlame;
+  expect(workspace.blameFile()).toBeNull();
+  expect(workspace.blameLines()).toEqual([]);
+  // A blame asked for in the checkout that is open now still shows.
+  await workspace.loadBlame('b.ts');
+  expect(workspace.blameFile()).toBe('b.ts');
+  workspace.dispose();
+});
+
 test('removing the active project lets go of its checkout, even when the next one cannot open', async () => {
   let catalog: ProjectRecord[] = [plainProject, secondProject];
   const workspace = createWorkspaceSession({

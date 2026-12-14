@@ -162,6 +162,7 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     if (!workspaceSession) return;
     const branch = activeBranch();
     const expectedRepoPath = activeWorktreePath() ?? undefined;
+    const expectedProjectId = workspaceSession.activeProjectId() ?? undefined;
     const expectedBranch = confirmedBranch();
     // Push and Pull act on a branch: without a confirmed checkout the card could name a fallback
     // branch while Git acts on another, so they are refused (the menu also disables them).
@@ -177,11 +178,23 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
       .syncGit(action, undefined, expectedRepoPath, expectedBranch)
       .then((ok) => {
         if (!ok) {
-          // Open Git returns to the worktree the action ran in, even if another is selected by now.
+          // Open Git returns to the project and worktree the action ran in, even if another is
+          // selected by now: the worktree alone would pair the action's folder with the current
+          // project.
           const openFailedWorktree = props.onOpenGit
             ? () => {
                 const open = props.onOpenGit;
-                if (expectedRepoPath && workspaceSession.activeWorktreePath() !== expectedRepoPath)
+                const projectMoved =
+                  expectedProjectId !== undefined &&
+                  workspaceSession.activeProjectId() !== expectedProjectId;
+                if (projectMoved)
+                  void workspaceSession
+                    .selectProject(expectedProjectId, expectedRepoPath)
+                    .then(() => open?.());
+                else if (
+                  expectedRepoPath &&
+                  workspaceSession.activeWorktreePath() !== expectedRepoPath
+                )
                   void workspaceSession.selectWorktree(expectedRepoPath).then(() => open?.());
                 else open?.();
               }

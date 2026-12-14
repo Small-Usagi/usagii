@@ -1105,6 +1105,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
     markProjectRemoved();
     if (!(await workspaceSession.removeProject?.(projectId))) {
       spawnToast('error', i18n.t('chat.threads.removeProjectFailed'));
+      return;
+    }
+    // The project's new-session draft can't start a turn there any more: its text moves to the
+    // Workspace draft, and the person is told, since sending it now runs it in the Workspace.
+    if (chatSession.releaseProjectDraft?.(projectId) === 'moved') {
+      spawnToast('info', i18n.t('chat.threads.projectDraftMoved'));
     }
   };
 

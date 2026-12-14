@@ -65,6 +65,7 @@ import {
   type DraftPosition,
   failImageSlot,
   type OrderedDraftState,
+  replaceDraftParts,
   reserveImageSlotAt,
   resolveImageSlot,
   toPlainPrompt,
@@ -900,6 +901,14 @@ export interface ChatSession {
   readonly startNewSession: (projectId?: string | null) => void;
   /** The project whose new-session draft is open while no thread is (null: the Workspace). */
   readonly newSessionProjectId?: () => string | null;
+  /**
+   * Called after a project is removed: its new-session draft can no longer start a turn there, so
+   * the text moves to the Workspace draft (appended after anything already typed there) and the
+   * draft opens in the Workspace if it was open. Returns `moved` when there was text to move, or
+   * `empty`. The caller says so, since a sent turn will now run in the Workspace. Optional for
+   * test doubles.
+   */
+  readonly releaseProjectDraft?: (projectId: string) => 'moved' | 'empty';
   /** The last thread a new-session draft created, with the draft's project; null until one is. */
   readonly lastNewSessionThread?: () => {
     readonly threadId: string;
@@ -1786,6 +1795,41 @@ export function createChatSession(
     setChecklistItems([]);
     setChecklistStale(false);
     setPendingApprovals([]);
+  };
+
+  const releaseProjectDraft = (projectId: string): 'moved' | 'empty' => {
+    const key = blankDraftKey(projectId);
+    const projectDraft = drafts.get(key);
+    const wasOpen = activeThreadId() === null && newSessionProjectId() === projectId;
+    drafts.delete(key);
+    const caret = caretByKey.get(key);
+    caretByKey.delete(key);
+    let outcome: 'moved' | 'empty' = 'empty';
+    if (projectDraft && projectDraft.parts.length > 0) {
+      const workspace = drafts.get(EMPTY_DRAFT_KEY);
+      if (!workspace || workspace.parts.length === 0) {
+        drafts.set(EMPTY_DRAFT_KEY, projectDraft);
+        if (caret) caretByKey.set(EMPTY_DRAFT_KEY, caret);
+        else caretByKey.delete(EMPTY_DRAFT_KEY);
+      } else {
+        // Appended after a blank line, as one undo step, so nothing already typed is lost.
+        let seq = 0;
+        const moved = projectDraft.parts.map((part) => ({ ...part, id: `moved-${++seq}` }));
+        drafts.set(
+          EMPTY_DRAFT_KEY,
+          replaceDraftParts(workspace, [
+            ...workspace.parts,
+            { id: 'moved-sep', kind: 'text', text: '\n\n' },
+            ...moved,
+          ]),
+        );
+      }
+      outcome = 'moved';
+      setDraftVersion((v) => v + 1);
+      setCaretVersion((v) => v + 1);
+    }
+    if (wasOpen) startNewSession(null);
+    return outcome;
   };
 
   const createAndOpenThread = async (title: string): Promise<string | null> => {
@@ -3442,6 +3486,7 @@ export function createChatSession(
     createAndOpenThread,
     startNewSession,
     newSessionProjectId,
+    releaseProjectDraft,
     lastNewSessionThread,
     selectThread,
     archiveThread,

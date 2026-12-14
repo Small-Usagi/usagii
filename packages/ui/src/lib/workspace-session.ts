@@ -789,9 +789,13 @@ export function createWorkspaceSession(
     }
   };
 
+  // A blame reply is applied only during the checkout visit it was requested in: one that lands
+  // after the project was removed or another checkout opened would show the old file's lines.
   const loadBlame = async (filePath: string): Promise<void> => {
     const repoPath = activeWorktreePath();
     if (!repoPath) return;
+    const visit = worktreeVisit;
+    const isCurrentVisit = (): boolean => !disposed && visit === worktreeVisit;
     try {
       setErrorCode(null);
       const res = await ipc.getGitBlame({
@@ -799,12 +803,12 @@ export function createWorkspaceSession(
         filePath,
         ...(activeDistro() ? { distro: activeDistro() } : {}),
       });
-      if (!disposed) {
+      if (isCurrentVisit()) {
         setBlameFile(res.filePath);
         setBlameLines(res.lines);
       }
     } catch (err) {
-      captureError(err);
+      if (isCurrentVisit()) captureError(err);
     }
   };
 
