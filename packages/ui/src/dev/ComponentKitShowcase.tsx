@@ -18,6 +18,7 @@ import { animationDocs } from './kit/docs/animations';
 import { auditDocs } from './kit/docs/audit';
 import { buttonDocs } from './kit/docs/buttons';
 import { chatDocs } from './kit/docs/chat';
+import { composerTriggerDocs } from './kit/docs/composerTriggers';
 import { displayDocs } from './kit/docs/display';
 import { explorerDocs } from './kit/docs/explorer';
 import { formDocs } from './kit/docs/forms';
@@ -46,6 +47,7 @@ const ALL_DOCS: readonly ComponentDocEntry[] = [
   ...usageDocs,
   ...animationDocs,
   ...chatDocs,
+  ...composerTriggerDocs,
   ...sessionsDocs,
   ...motionAndBlockDocs,
   ...genuiDocs,

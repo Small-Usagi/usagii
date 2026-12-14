@@ -146,13 +146,15 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 |---|---|---|---|
 | `ModalHost` | `primitives/modal/ModalHost.tsx` | `activeModal: ActiveModalEntry`, `registry` | Signals `setModalOverlayActive(true)` so native WebView2 panes park/screencast under the backdrop. |
 | `ModalShell` | `primitives/modal/ModalShell.tsx` | `open`, `title`, `description?`, `size?: 'sm'\|'md'\|'lg'\|'xl'\|'palette'`, `layout?: 'default'\|'split'`, `dismissible?`, `modal?`, `origin?`, `footer?` | Canonical modal frame. Split layout: `min(1300px, …) × min(860px, …)` with `--ura-modal-gutter`. |
-| `GlassPopover` | `primitives/overlay/GlassPopover.tsx` | Anchor, placement, open state, bloom origin | Frosted glass (`blur(24px)`, `14px` radius, `6px` pad, `max-h: 360px`), origin bloom `0.78 → 1`, registers `SetWindowRgn` cutout. |
+| `GlassPopover` | `primitives/overlay/GlassPopover.tsx` | Anchor, placement (`'down'\|'up'\|'left'\|'right'`), open state, bloom origin, `padding?: 'default'\|'compact'` (compact for small cards such as the Inspector's) | Frosted glass (`blur(24px)`, `14px` radius, `6px` pad, `max-h: 360px`), origin bloom `0.78 → 1`, registers `SetWindowRgn` cutout. |
 | `GlassMenu` | `primitives/overlay/GlassMenu.tsx` | `items: GlassMenuItem[]`, `variant: GlassMenuVariant`, `align: GlassMenuAlign` | Canonical dropdown action menu; wraps `components/primitives/Menu`. |
-| `PopoverPortal` | `primitives/overlay/PopoverPortal.tsx` | `placement ('down'\|'up')`, `align ('start'\|'end')`, `createPopoverBloom` | Low-level portal + positioning + bloom engine shared by `Select`, `Menu`, `GlassPopover`. |
+| `PopoverPortal` | `primitives/overlay/PopoverPortal.tsx` | `placement ('down'\|'up'\|'left'\|'right')`, `align ('start'\|'end')`, optional container for side placements (a `'left'` panel sits outside the container, falling back below or above when cramped), `createPopoverBloom` | Low-level portal + positioning + bloom engine shared by `Select`, `Menu`, `GlassPopover`. |
 | `GlassToastHost` | `primitives/overlay/GlassToastHost.tsx` | `toast`, `spawnToast`, `dismissToast`, `ToastTone` | Floating toast stack (`16px` radius, frosted glass). |
 | `Dialog` ⚠️ | `components/primitives/Dialog.tsx` | `open`, `title`, `description?`, `actions?`, `closeOnEscape? (true)` | Non-modal (`aria-modal="false"`). **Prefer `ModalHost` + `ModalShell`** for app modals. |
 | `Sheet` ⚠️ | `components/primitives/Sheet.tsx` | Same props as `Dialog`; scrollable body | Uncoordinated slide-over. **Prefer `SecondaryDrawerHost` or `PaneAside`.** |
 | `Menu` ⚠️ | `components/primitives/Menu.tsx` | `items: MenuItem[]`, `variant?: 'default'\|'ghost'`, `placement`, `align` | Internal base wrapped by `GlassMenu`. **Prefer `GlassMenu`.** |
+| `Command` | `primitives/command/` | `CommandRoot` (`filter?: fn \| false`, `value`/`onValueChange`, `loop?`, `selectOnTab?`, `onEscape?`, `controllerRef?`), `CommandInput`, `CommandList`, `CommandGroup`, `CommandItem` (`shortcut?`), `CommandEmpty`, `fuzzyScore` | Keyboard-first listbox behind the command palette and the composer trigger menus. A controller lets an outside input (the composer) drive it without losing focus. |
+| `CommandPalette` | `features/command-palette/CommandPalette.tsx` | `ModalComponentProps<CommandPalettePayload>` | Ctrl+K / Cmd+K, registered as `command-palette`. Rows call real actions (Split Right, terminal, settings, theme, new thread, new worktree thread, harness/model, compact context, recent threads and projects); a row whose handler is not set is left out. Shut while the engine reconnects and during IME composition. |
 | `Tooltip` | `primitives/overlay/Tooltip.tsx` | `content`, `placement?`, `align?`, `maxWidth?`, `open?`, `defaultOpen?`, `children: (triggerProps) => JSX` | Portaled `8px` frosted tooltip via `PopoverPortal` + `createPopoverBloom` (`snappy` spring), viewport-clamped `280px` max-width wrapping (`components/primitives/Tooltip.tsx` re-exports). |
 
 ### 5.2 Feedback & Native WebView2 Bridges
@@ -269,8 +271,8 @@ All registries live in `packages/ui/src/registries/` and decouple generic primit
 | `drawerRegistry` | `drawerRegistry.ts` | ✅ Yes | `DrawerComponentProps { drawerId, onClose }` — `agents`, `workflows`, `checklist`, `usage`, `archive`, `skills` |
 | `modalRegistry` | `modalRegistry.ts` | ✅ Yes | `ModalComponentProps { modalId, payload, onClose }` — `command-palette`, `settings-hub`, `confirm-gate`, `custom-provider-wizard`, `onboarding` |
 | `settingsRegistry` | `settingsRegistry.ts` | ✅ Yes *(omits `SettingsGroup` type)* | Sections `{ id, label, description?, icon?, group?, tint?, component, entries? }` + `groups()`, `search()` |
-| `slashCommandRegistry` | `slashCommandRegistry.ts` | ✅ Yes | `{ id, command, group, description?, detail?, glyph?, tone?, acceptsArgs?, run? }` |
-| `mentionProviderRegistry` | `mentionRegistry.ts` | ✅ Yes | Triggers `@file`, `@symbol`, `@diff`, `@terminal`, `@errors` |
+| `slashCommandRegistry` | `slashCommandRegistry.ts` | ✅ Yes | `{ id, command, group, description?, detail?, glyph?, tone?, acceptsArgs?, argumentsSchema?, disabled?, hidden?, matchPrefix?, run? }`; a command with `argumentsSchema` opens `ComposerArgumentsBar` |
+| `mentionProviderRegistry` | `mentionRegistry.ts` | ✅ Yes | `{ prefix, kind, mode: 'named'\|'scoped'\|'single', label, search, resolve? }` across the five triggers: `@` agents and harnesses, `/` commands, `$` skills and snippets, `#` threads and projects, `!` workspace context (`!file:`, `!folder:`, `!symbol`, `!diff`, `!staged`, `!commit`, `!branch`, `!terminal`, `!errors`). Git and file sources are secret-masked on resolve. |
 | `usageMeterRegistry` | `usageMeterRegistry.ts` | ✅ Yes | `{ id, providerId, label, sourceKind: 'quota'\|'credit', meter }` |
 | `terminalProfileRegistry` | `terminalProfileRegistry.ts` | ❌ **No** *(direct path import)* | `{ id, label, icon? }` |
 
@@ -282,7 +284,8 @@ All registries live in `packages/ui/src/registries/` and decouple generic primit
 
 - **Timeline & Messages:** `Timeline.tsx`, `timeline/UserPromptBubble.tsx`, `timeline/MarkdownReplyBody.tsx`, `timeline/PendingSteersList.tsx`, `timeline/PromptNavigator.tsx`, `PassageToolbar.tsx`.
 - **Thinking & Tool Trail:** `thinking/ThinkingBlock.tsx` (`OrbitalIconSpinner` + semantic chapter grouping + live open / auto-collapse on completion; internal tool rows & `FullOutputBlock` — no standalone exported tool-call block).
-- **Composer (`composer/`):** `Composer.tsx`, `ModelPicker`, `ModelPickerGroup`, `ModelHarnessStrip`, `ModelEffortCapsule`, `EffortSlider`, `EffortPopover`, `IconPillMenu`, `ComposerPopover`, `ComposerSendButton`, `ComposerDraftParts`, `ComposerInlineEditor` (the one message box: text and chips for attached sessions, files, pull requests and pasted images share one flow, like OpenChamber; a chip goes in at the caret and Backspace or its X removes it), `ComposerContextRing`, `ComposerAttachMenu`, `MicButton`, `SlashCommandMenu`.
+- **Composer (`composer/`):** `Composer.tsx`, `ModelPicker`, `ModelPickerGroup`, `ModelHarnessStrip`, `ModelEffortCapsule`, `EffortSlider`, `EffortPopover`, `IconPillMenu`, `ComposerPopover`, `ComposerSendButton`, `ComposerDraftParts`, `ComposerInlineEditor` (the one message box: text and chips for attached sessions, files, pull requests and pasted images share one flow, like OpenChamber; a chip goes in at the caret and Backspace or its X removes it), `ComposerContextRing`, `MicButton`, `SlashCommandMenu`.
+- **Composer triggers (`features/composer/`):** `ComposerTriggerPopover` (the menu above the composer for `@ / $ # !`), `trigger-controller.ts` (shared grammar; keeps inline code and fenced blocks literal), `AttachPicker` (the + button: one tab per trigger plus media), `ComposerArgumentsBar` (fields for a `/` command's `argumentsSchema`), `QueuedFollowUpStrip` (follow-ups queued while a turn runs, with Steer, Edit and Delete), `bind-mention-providers.ts`, `custom-commands.ts`.
 - **Navigation:** `sidebar/ThreadSidebar.tsx`, `ThreadRow` (two lines: name, then branch with the worktree icon), `ProjectThreadGroup`, `SidebarGroupBlock` (user-made project groups), `sidebar-layout.ts` (group and project order, kept in `usagii.sidebarLayout`), `sidebar-drag.ts` (pointer dragging of sessions, projects and groups; a session only moves between folders of its own project, never to another project), `sidebar-folders.ts` (folders inside a project, kept in `usagii.projectFolders`), the shared Delete session and Remove project confirm dialog, `SidebarEnvSwitcher`, `AddProjectPopover`, `SideChatDrawer`.
 
 ### 10.2 Chat Inline Blocks (`features/chat/` & `InlineBlockHost`)
@@ -298,7 +301,7 @@ Rendered via `<InlineBlockHost id kind resourceUri payload registry={inlineBlock
 | `SubagentCard` | `features/chat/blocks/SubagentCard.tsx` | `subagent-card` | Live subagent status card with `Now / Next` pill & side-chat launch. |
 | `InlineQuestionCard` | `features/chat/blocks/InlineQuestionCard.tsx` | `inline_question` | Structured agent question prompt inside timeline. |
 | `AutoVerifyReceiptBlock` | `features/chat/blocks/AutoVerifyReceipt.tsx` | `auto-verify-receipt` *(untyped in union)* | Verification command receipt & pass/fail summary. |
-| `QueuedFollowUpStrip` | `features/chat/QueuedFollowUpStrip.tsx` | *(standalone strip)* | Queued follow-up prompt chips above composer. |
+| `QueuedFollowUpStrip` | `features/composer/QueuedFollowUpStrip.tsx` *(`features/chat/QueuedFollowUpStrip.tsx` re-exports it)* | *(standalone strip)* | Follow-ups queued while a turn runs, above the composer; each can become a steer, go back to the composer or be deleted. |
 
 ### 10.3 GenUI / OpenUI Macro Library (`features/genui/openui-library.tsx`, `id: 'usagii-genui'`)
 
@@ -315,7 +318,7 @@ Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-
 ### 10.4 Other Domain Feature Blocks
 
 - **Diff:** `features/diff/{DiffWalkthroughPane, DiffHunkActions, DiffCommentBar}.tsx`
-- **Inspector:** `ProjectDetailsCard`, `TaskListCard`, `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
+- **Inspector:** `InspectorContent`, `ProjectDetailsCard`, `ProjectTimeline` (git card: commit graph with coloured lanes), `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
 - **Terminal / Browser / Explorer:** `TerminalView`, `TerminalChrome`, `BrowserToolbar`, `BrowserTabStrip`, `BrowserOverflowMenu`, `FindBar`, `LoadingBar`, `DeviceEmulationBar`, `FileExplorerPane`
 - **Other:** `UsageLimitRings`, `JitInstallCard`, `SubagentSideChatPane`, `SubagentInspectorCard`, `AnnotationOverlay`, `AnnotationSendPreviewDialog`, `AutoVerifySettings`
 

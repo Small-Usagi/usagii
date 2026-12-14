@@ -1,0 +1,683 @@
+import type { JSX } from '@solidjs/web';
+import type { QueuedFollowUpItem } from '@usagii/shared';
+import { createSignal, For } from 'solid-js';
+import { PendingSteersList } from '../../../components/chat/timeline/PendingSteersList';
+import { CommandPalette } from '../../../features/command-palette/CommandPalette';
+import { AttachPicker } from '../../../features/composer/AttachPicker';
+import {
+  ComposerArgumentsBar,
+  initialArgumentValues,
+} from '../../../features/composer/ComposerArgumentsBar';
+import { ComposerTriggerPopover } from '../../../features/composer/ComposerTriggerPopover';
+import { QueuedFollowUpStrip } from '../../../features/composer/QueuedFollowUpStrip';
+import { Button } from '../../../primitives';
+import {
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandRoot,
+} from '../../../primitives/command';
+import {
+  createMentionProviderRegistry,
+  type MentionCandidate,
+  type MentionPrefix,
+  type MentionProviderRegistration,
+} from '../../../registries/mentionRegistry';
+import {
+  createSlashCommandRegistry,
+  type SlashCommandArgumentSpec,
+} from '../../../registries/slashCommandRegistry';
+import type { ComponentDocEntry } from '../types';
+
+/* Sample rows for each of the five composer triggers. */
+const SAMPLE_CANDIDATES: Readonly<Record<MentionPrefix, readonly MentionCandidate[]>> = {
+  '@': [
+    {
+      id: 'a-explore',
+      prefix: '@',
+      kind: 'agent',
+      ref: '@explore',
+      label: 'explore',
+      detail: 'Read-only search',
+    },
+    {
+      id: 'a-review',
+      prefix: '@',
+      kind: 'agent',
+      ref: '@review',
+      label: 'review',
+      detail: 'Code review',
+    },
+    {
+      id: 'h-codex',
+      prefix: '@',
+      kind: 'harness',
+      ref: '@codex',
+      label: 'codex',
+      detail: 'Codex CLI',
+    },
+  ],
+  '/': [
+    {
+      id: 'c-rewind',
+      prefix: '/',
+      kind: 'command',
+      ref: '/rewind',
+      label: 'rewind',
+      detail: 'Undo the last turn',
+    },
+    {
+      id: 'c-review',
+      prefix: '/',
+      kind: 'command',
+      ref: '/review:pr',
+      label: 'review:pr',
+      detail: 'Custom command',
+    },
+  ],
+  $: [
+    {
+      id: 's-tests',
+      prefix: '$',
+      kind: 'skill',
+      ref: '$write-tests',
+      label: 'write-tests',
+      detail: 'Skill',
+    },
+    {
+      id: 's-sig',
+      prefix: '$',
+      kind: 'snippet',
+      ref: '$signature',
+      label: 'signature',
+      detail: 'Snippet',
+    },
+  ],
+  '#': [
+    {
+      id: 't-login',
+      prefix: '#',
+      kind: 'thread',
+      ref: '#thread:t1',
+      label: 'fix-login-redirect',
+      detail: '2h ago',
+    },
+    {
+      id: 'p-web',
+      prefix: '#',
+      kind: 'project',
+      ref: '#project',
+      label: 'web',
+      detail: 'Not available yet',
+      disabled: true,
+    },
+  ],
+  '!': [
+    { id: 'w-file', prefix: '!', kind: 'file', ref: '!file:', label: 'Files', scope: true },
+    { id: 'w-folder', prefix: '!', kind: 'folder', ref: '!folder:', label: 'Folders', scope: true },
+    {
+      id: 'w-diff',
+      prefix: '!',
+      kind: 'diff',
+      ref: '!diff',
+      label: 'Working tree diff',
+      estimatedTokens: 1240,
+    },
+    {
+      id: 'w-terminal',
+      prefix: '!',
+      kind: 'terminal',
+      ref: '!terminal',
+      label: 'Terminal output',
+      estimatedTokens: 860,
+    },
+  ],
+};
+
+function TriggerPopoverDemo(): JSX.Element {
+  let anchor: HTMLDivElement | undefined;
+  const [prefix, setPrefix] = createSignal<MentionPrefix | null>(null);
+  const [active, setActive] = createSignal(0);
+  const [picked, setPicked] = createSignal<string>('');
+  const candidates = (): readonly MentionCandidate[] => {
+    const p = prefix();
+    return p ? SAMPLE_CANDIDATES[p] : [];
+  };
+  return (
+    <div class="flex flex-col justify-end gap-3 ura-kit-frame-h-320">
+      <div class="flex gap-2">
+        <For each={['@', '/', '$', '#', '!'] as const}>
+          {(p) => (
+            <Button
+              size="xs"
+              variant={prefix() === p ? 'primary' : 'secondary'}
+              onClick={() => {
+                setActive(0);
+                setPrefix((prev) => (prev === p ? null : p));
+              }}
+            >
+              {`Type ${p}`}
+            </Button>
+          )}
+        </For>
+      </div>
+      <div
+        ref={(el) => (anchor = el)}
+        class="ura-chat-composer-shell px-3 py-2 text-body text-fg-muted"
+      >
+        {picked() ? `Picked ${picked()}` : 'Pick a trigger above to open its menu.'}
+      </div>
+      <ComposerTriggerPopover
+        open={prefix() !== null}
+        prefix={prefix()}
+        candidates={candidates()}
+        activeIndex={active()}
+        anchorEl={() => anchor}
+        onHover={setActive}
+        onPick={(candidate) => {
+          setPicked(candidate.ref);
+          setPrefix(null);
+        }}
+        onClose={() => setPrefix(null)}
+      />
+    </div>
+  );
+}
+
+function demoMentionRegistry() {
+  const named = (
+    prefix: MentionPrefix,
+    kind: string,
+    label: string,
+  ): MentionProviderRegistration => ({
+    prefix,
+    kind,
+    mode: 'named',
+    label,
+    search: () => SAMPLE_CANDIDATES[prefix].filter((c) => c.kind === kind),
+  });
+  return createMentionProviderRegistry([
+    named('@', 'agent', 'Agents'),
+    named('@', 'harness', 'Harnesses'),
+    named('$', 'skill', 'Skills'),
+    named('#', 'thread', 'Threads'),
+    {
+      prefix: '!',
+      kind: 'diff',
+      mode: 'single',
+      label: 'Working tree diff',
+      search: () => SAMPLE_CANDIDATES['!'].filter((c) => c.kind === 'diff'),
+    },
+    {
+      prefix: '!',
+      kind: 'terminal',
+      mode: 'single',
+      label: 'Terminal output',
+      search: () => SAMPLE_CANDIDATES['!'].filter((c) => c.kind === 'terminal'),
+    },
+  ]);
+}
+
+function demoSlashRegistry() {
+  const group = { id: 'builtin', label: () => 'Built-in' };
+  return createSlashCommandRegistry([
+    { id: 'rewind', command: 'rewind', group, glyph: '↺', description: () => 'Undo the last turn' },
+    {
+      id: 'review-pr',
+      command: 'review:pr',
+      group: { id: 'custom', label: () => 'Custom', order: 2 },
+      tone: 'accent',
+      glyph: 'R',
+      description: () => 'Review a pull request',
+      argumentsSchema: [{ name: 'number', required: true }],
+    },
+  ]);
+}
+
+function AttachPickerDemo(): JSX.Element {
+  const registry = demoMentionRegistry();
+  const slash = demoSlashRegistry();
+  const [last, setLast] = createSignal('Nothing picked yet.');
+  return (
+    <div class="flex items-end gap-3 ura-kit-frame-h-440">
+      <AttachPicker
+        registry={registry}
+        slashCommands={slash}
+        hasGitRepo
+        onPickMention={(c) => {
+          setLast(`Mention ${c.ref}`);
+        }}
+        onPickCommand={(entry) => {
+          setLast(`Command /${entry.command}`);
+        }}
+        onAttachImage={() => {
+          setLast('Image');
+        }}
+        onAttachFile={() => {
+          setLast('File');
+        }}
+        onAttachPr={() => {
+          setLast('Pull request');
+        }}
+      />
+      <span class="text-caption text-fg-muted">{last()}</span>
+    </div>
+  );
+}
+
+const ARG_SPECS: readonly SlashCommandArgumentSpec[] = [
+  { name: 'number', description: 'Pull request number', required: true },
+  { name: 'focus', description: 'What to look at first', default: 'tests' },
+];
+
+function ArgumentsBarDemo(): JSX.Element {
+  const [values, setValues] = createSignal<Readonly<Record<string, string>>>(
+    initialArgumentValues(ARG_SPECS),
+  );
+  const [result, setResult] = createSignal('');
+  return (
+    <div class="flex flex-col gap-2">
+      <ComposerArgumentsBar
+        command="review:pr"
+        specs={ARG_SPECS}
+        values={values()}
+        onChange={(name, value) => setValues((prev) => ({ ...prev, [name]: value }))}
+        onSubmit={() => setResult(`Runs /review:pr with ${JSON.stringify(values())}`)}
+        onCancel={() => setResult('Cancelled')}
+      />
+      <span class="text-caption text-fg-muted">{result()}</span>
+    </div>
+  );
+}
+
+const now = Date.now();
+const queueItem = (id: string, prompt: string, mode: 'queue' | 'steer'): QueuedFollowUpItem => ({
+  id,
+  threadId: 'demo',
+  prompt,
+  mode,
+  status: mode === 'queue' ? 'queued' : 'steer_queued',
+  createdAt: now,
+});
+
+function QueuedStripDemo(): JSX.Element {
+  const [items, setItems] = createSignal<readonly QueuedFollowUpItem[]>([
+    queueItem('q1', 'Then add a test for the redirect', 'queue'),
+    queueItem('q2', 'And update the changelog', 'queue'),
+  ]);
+  const drop = (id: string): void => {
+    setItems((prev) => prev.filter((i) => i.id !== id));
+  };
+  return (
+    <div class="flex flex-col gap-2">
+      <QueuedFollowUpStrip
+        items={items()}
+        running
+        onPromoteToSteer={drop}
+        onEdit={(item) => drop(item.id)}
+        onCancel={drop}
+      />
+      <div class="ura-chat-composer-shell px-3 py-2 text-body text-fg-muted">Composer</div>
+    </div>
+  );
+}
+
+function PendingSteersDemo(): JSX.Element {
+  const [steers, setSteers] = createSignal<readonly QueuedFollowUpItem[]>([
+    queueItem('s1', 'Use the existing session helper instead', 'steer'),
+  ]);
+  return (
+    <PendingSteersList
+      steers={steers()}
+      onEditSteer={(item) => {
+        setSteers((prev) => prev.filter((i) => i.id !== item.id));
+      }}
+      onCancelSteer={(id) => {
+        setSteers((prev) => prev.filter((i) => i.id !== id));
+      }}
+    />
+  );
+}
+
+function CommandDemo(): JSX.Element {
+  const [picked, setPicked] = createSignal('');
+  const rows = ['Open Settings', 'Toggle Theme', 'New Thread', 'Split Right: Browser'];
+  return (
+    <div class="flex flex-col gap-2">
+      <div class="rounded-panel border border-border-subtle bg-bg-elevated ura-kit-max-w-420">
+        <CommandRoot label="Demo commands">
+          <CommandInput placeholder="Type a command…" />
+          <CommandList>
+            <CommandEmpty>No matches</CommandEmpty>
+            <CommandGroup heading="Actions">
+              <For each={rows}>
+                {(row, i) => (
+                  <CommandItem
+                    id={`row-${i()}`}
+                    value={row}
+                    shortcut={i() === 0 ? 'Ctrl+,' : undefined}
+                    onSelect={() => setPicked(row)}
+                  >
+                    <span class="truncate">{row}</span>
+                  </CommandItem>
+                )}
+              </For>
+            </CommandGroup>
+          </CommandList>
+        </CommandRoot>
+      </div>
+      <span class="text-caption text-fg-muted">{picked() ? `Picked ${picked()}` : ''}</span>
+    </div>
+  );
+}
+
+function CommandPaletteDemo(): JSX.Element {
+  const [last, setLast] = createSignal('');
+  const say = (what: string) => (): void => {
+    setLast(what);
+  };
+  return (
+    <div class="flex flex-col gap-2">
+      <div class="rounded-panel border border-border-subtle bg-bg-elevated ura-kit-max-w-560">
+        <CommandPalette
+          modalId="command-palette"
+          onClose={say('Closed')}
+          payload={{
+            rightPaneCount: 1,
+            splitPanes: [
+              { id: 'browser', label: 'Browser' },
+              { id: 'terminal', label: 'Terminal' },
+            ],
+            onSplitRight: (id) => {
+              setLast(`Split Right: ${id}`);
+            },
+            onToggleBottomTerminal: say('Toggle Bottom Terminal'),
+            onOpenSettings: say('Open Settings Hub'),
+            onToggleTheme: say('Toggle Theme'),
+            onNewThread: say('New Thread'),
+            onNewWorktreeThread: say('New Worktree Thread'),
+            onCompactContext: say('Compact Context'),
+            threads: [
+              { threadId: 't1', title: 'Fix the login redirect', updatedLabel: '2h ago' },
+              { threadId: 't2', title: 'Composer trigger grammar', updatedLabel: 'Yesterday' },
+            ],
+            onSelectThread: (id) => {
+              setLast(`Thread ${id}`);
+            },
+            projects: [{ projectId: 'p1', name: 'usagii', rootPath: '~/code/usagii' }],
+            onSelectProject: (id) => {
+              setLast(`Project ${id}`);
+            },
+          }}
+        />
+      </div>
+      <span class="text-caption text-fg-muted">{last()}</span>
+    </div>
+  );
+}
+
+export const composerTriggerDocs: readonly ComponentDocEntry[] = [
+  {
+    id: 'composer-trigger-popover',
+    name: 'ComposerTriggerPopover',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'The menu that opens above the composer when you type one of the five triggers at the start of a word: @ for agents and harnesses, / for commands, $ for skills and snippets, # for threads and projects, and ! for workspace context such as files, folders, diffs and terminal output.',
+    importStatement:
+      "import { ComposerTriggerPopover } from '../features/composer/ComposerTriggerPopover';",
+    sourcePath: 'packages/ui/src/features/composer/ComposerTriggerPopover.tsx',
+    guidelines: {
+      doUse: [
+        'Drive it from createComposerTriggerController, so the composer keeps focus and owns the arrow keys.',
+        'Put workspace context under ! only. @ is for agents and execution targets.',
+        'Show a scope row (Files, Folders) for kinds that need a second step, and a disabled row for a kind that is not available here.',
+      ],
+      avoid: [
+        'Opening it inside inline code or a fenced block: the shared grammar keeps those literal.',
+        'Filtering rows yourself: the registry ranks them, and the list runs with filter off.',
+      ],
+    },
+    props: [
+      { name: 'open', type: 'boolean', description: 'Shows the menu.' },
+      {
+        name: 'prefix',
+        type: "'@' | '/' | '$' | '#' | '!' | null",
+        description: 'The trigger being typed; it picks the group heading.',
+      },
+      {
+        name: 'candidates',
+        type: 'readonly MentionCandidate[]',
+        description: 'Rows from the mention registry, already ranked.',
+      },
+      { name: 'activeIndex', type: 'number', description: 'The highlighted row.' },
+      {
+        name: 'anchorEl',
+        type: '() => HTMLElement | undefined',
+        description: 'The composer shell; the menu opens above it.',
+      },
+      {
+        name: 'onHover / onPick / onClose',
+        type: 'handlers',
+        description: 'Hover moves the highlight; pick inserts the mention chip at the caret.',
+      },
+    ],
+    playground: () => <TriggerPopoverDemo />,
+    keywords: ['mention', 'trigger', 'at', 'slash', 'hash', 'bang', 'skill', 'composer'],
+  },
+  {
+    id: 'attach-picker',
+    name: 'AttachPicker',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      "The composer's + button. It opens a tabbed picker with one tab per trigger plus a media tab, so everything you can type with a trigger can also be picked with the mouse: a context item becomes a chip at the caret, and a command runs or opens its arguments bar.",
+    importStatement: "import { AttachPicker } from '../features/composer/AttachPicker';",
+    sourcePath: 'packages/ui/src/features/composer/AttachPicker.tsx',
+    guidelines: {
+      doUse: [
+        'Pass the same mention and slash registries the composer uses, so both ways list the same items.',
+        'Set hasGitRepo from the live git state, so the diff rows are disabled outside a repository.',
+      ],
+      avoid: [
+        'Adding a separate attach menu: images, files and pull requests live in the media tab.',
+      ],
+    },
+    props: [
+      { name: 'registry', type: 'MentionProviderRegistry', description: 'The trigger providers.' },
+      { name: 'slashCommands', type: 'SlashCommandRegistry', description: 'The / commands.' },
+      { name: 'hasGitRepo', type: 'boolean', description: 'Enables the git rows.' },
+      {
+        name: 'onPickMention / onPickCommand',
+        type: 'handlers',
+        description: 'A picked mention goes in at the caret; a command runs or opens its bar.',
+      },
+      {
+        name: 'onAttachImage / onAttachFile / onAttachPr',
+        type: '() => void',
+        description: 'The media tab actions.',
+      },
+      {
+        name: 'initialTab',
+        type: "MentionPrefix | 'media'",
+        description: 'The tab to open on.',
+      },
+    ],
+    playground: () => <AttachPickerDemo />,
+    keywords: ['attach', 'plus', 'picker', 'context', 'image', 'file', 'composer'],
+  },
+  {
+    id: 'composer-arguments-bar',
+    name: 'ComposerArgumentsBar',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'A slim bar over the composer for a / command that declares arguments. Each argument gets its own field, required ones are marked, and Enter runs the command once the required fields are filled. Blank fields fall back to their defaults.',
+    importStatement:
+      "import { ComposerArgumentsBar } from '../features/composer/ComposerArgumentsBar';",
+    sourcePath: 'packages/ui/src/features/composer/ComposerArgumentsBar.tsx',
+    guidelines: {
+      doUse: [
+        'Open it from a command with argumentsSchema, and pass the filled values to its run.',
+        'Seed the fields with initialArgumentValues so defaults show as you type.',
+      ],
+      avoid: ['Sending the command as a prompt while required fields are empty.'],
+    },
+    props: [
+      { name: 'command', type: 'string', description: 'The command, without its slash.' },
+      {
+        name: 'specs',
+        type: 'readonly SlashCommandArgumentSpec[]',
+        description: 'One field per argument: name, description, required, default.',
+      },
+      { name: 'values', type: 'Record<string, string>', description: 'Current field values.' },
+      {
+        name: 'onChange / onSubmit / onCancel',
+        type: 'handlers',
+        description: 'Enter submits; Escape cancels and goes back to the draft.',
+      },
+    ],
+    playground: () => <ArgumentsBarDemo />,
+    keywords: ['arguments', 'slash', 'command', 'template', 'composer'],
+  },
+  {
+    id: 'queued-follow-up-strip',
+    name: 'QueuedFollowUpStrip',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'Messages you send while a turn is running wait here, just above the composer, and go out in order when the turn ends. Each can be turned into a steer (sent into the running turn), edited back into the composer, or cancelled. The strip folds to a one-line count.',
+    importStatement:
+      "import { QueuedFollowUpStrip } from '../features/composer/QueuedFollowUpStrip';",
+    sourcePath: 'packages/ui/src/features/composer/QueuedFollowUpStrip.tsx',
+    guidelines: {
+      doUse: [
+        'Show only what the person typed: attached-context blocks are stripped from the text.',
+        'Offer Steer only while a turn is running.',
+      ],
+      avoid: ['Importing it from features/chat: that path is only a re-export now.'],
+    },
+    props: [
+      {
+        name: 'items',
+        type: 'readonly QueuedFollowUpItem[]',
+        description: 'Queued items; only queue-mode items still waiting are shown.',
+      },
+      { name: 'running', type: 'boolean', description: 'A turn is running, so Steer is offered.' },
+      {
+        name: 'onPromoteToSteer / onEdit / onCancel',
+        type: 'handlers',
+        description: 'The three row actions.',
+      },
+    ],
+    playground: () => <QueuedStripDemo />,
+    keywords: ['queue', 'follow-up', 'steer', 'pending', 'composer'],
+  },
+  {
+    id: 'pending-steers-list',
+    name: 'PendingSteersList',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'Steers waiting to reach the running turn, shown at the end of the timeline. Each one can be edited back into the composer or cancelled until the harness accepts it.',
+    importStatement:
+      "import { PendingSteersList } from '../components/chat/timeline/PendingSteersList';",
+    sourcePath: 'packages/ui/src/components/chat/timeline/PendingSteersList.tsx',
+    props: [
+      {
+        name: 'steers',
+        type: 'readonly QueuedFollowUpItem[]',
+        description: 'Steer-mode items not yet accepted.',
+      },
+      {
+        name: 'onEditSteer / onCancelSteer',
+        type: 'handlers',
+        description: 'Each action shows only when its handler is set.',
+      },
+    ],
+    playground: () => <PendingSteersDemo />,
+    keywords: ['steer', 'queue', 'timeline', 'pending'],
+  },
+  {
+    id: 'command',
+    name: 'Command',
+    section: 'overlays',
+    status: 'canonical',
+    summary:
+      'The keyboard-first list behind the command palette and the composer menus: a search field, grouped rows with optional shortcut badges, and an empty state. Arrow keys, Home, End, Enter, Tab and Escape all work, and clicking a row never takes focus from an outside input.',
+    importStatement:
+      "import { CommandRoot, CommandInput, CommandList, CommandGroup, CommandItem, CommandEmpty } from '../primitives/command';",
+    sourcePath: 'packages/ui/src/primitives/command/Command.tsx',
+    guidelines: {
+      doUse: [
+        'Use filter={false} when the rows come already ranked, as in the composer menus.',
+        'Use controllerRef and handleKeyDown to drive it from an input that lives elsewhere.',
+      ],
+      avoid: ['Building another listbox with its own arrow-key handling.'],
+    },
+    props: [
+      {
+        name: 'filter',
+        type: 'CommandFilterFn | false',
+        defaultValue: 'fuzzy',
+        description: 'How rows are matched to the search; false keeps every row.',
+      },
+      { name: 'value / onValueChange', type: 'string | null', description: 'The highlighted row.' },
+      { name: 'loop', type: 'boolean', description: 'Arrow keys wrap around.' },
+      { name: 'onEscape', type: '() => void', description: 'Escape in the list.' },
+      {
+        name: 'CommandItem.shortcut',
+        type: 'string | string[]',
+        description: 'Keyboard badge shown at the end of the row.',
+      },
+    ],
+    playground: () => <CommandDemo />,
+    keywords: ['command', 'list', 'combobox', 'listbox', 'fuzzy', 'search'],
+  },
+  {
+    id: 'command-palette',
+    name: 'CommandPalette',
+    section: 'overlays',
+    status: 'canonical',
+    summary:
+      'Ctrl+K (Cmd+K) opens the command palette: panes, the bottom terminal, settings and theme, new threads (including a new worktree thread), switching harness or model, compacting the context, and recent threads and projects. It stays shut while the engine is reconnecting and while you are composing text with an input method.',
+    importStatement: "import { CommandPalette } from '../features/command-palette/CommandPalette';",
+    sourcePath: 'packages/ui/src/features/command-palette/CommandPalette.tsx',
+    guidelines: {
+      doUse: [
+        'Open it through the modal registry as command-palette, so native panes park under it.',
+        'Leave an action out when its handler is not set: Compact shows only with an active thread.',
+      ],
+      avoid: [
+        'Sending /compact or similar as chat text. Each row calls the real action.',
+        'Listing Verify until there is a verify action to call.',
+      ],
+    },
+    props: [
+      {
+        name: 'payload.splitPanes / onSplitRight',
+        type: 'options, (id) => void',
+        description: 'Split Right opens a pane beside the chat; it is disabled at the pane limit.',
+      },
+      {
+        name: 'payload.onNewWorktreeThread',
+        type: '() => void',
+        description: 'Creates a worktree and opens a thread bound to it.',
+      },
+      {
+        name: 'payload.onCompactContext',
+        type: '() => void',
+        description: "Compacts the active thread's context.",
+      },
+      {
+        name: 'payload.threads / projects',
+        type: 'items + select handlers',
+        description: 'Recent threads and projects to jump to.',
+      },
+    ],
+    playground: () => <CommandPaletteDemo />,
+    keywords: ['palette', 'ctrl+k', 'cmd+k', 'command', 'search', 'actions'],
+  },
+];

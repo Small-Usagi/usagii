@@ -16763,6 +16763,21 @@ span.ura-thinking-detail {
   height: 560px;
 }
 
+/* Component kit's composer trigger pages: room above the anchor for menus that open upward,
+   and the width of the inline command list and palette demos. */
+.ura-kit-frame-h-320 {
+  height: 320px;
+}
+.ura-kit-frame-h-440 {
+  height: 440px;
+}
+.ura-kit-max-w-420 {
+  max-width: 420px;
+}
+.ura-kit-max-w-560 {
+  max-width: 560px;
+}
+
 /* Component kit's app frame (Inspector pages): stand-in chat lines of a few lengths. */
 .ura-kit-stub-long {
   width: 84%;
