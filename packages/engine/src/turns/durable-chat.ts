@@ -4600,27 +4600,28 @@ export class DurableChatService implements ContextChatDelegate {
         }
         if (admittedTurn?.stopRequested) {
           // Stopped while this send was resolving: a stop clears everything buffered behind it.
-          return {
-            v: PROTOCOL_VERSION,
-            id: msg.id,
-            type: 'thread.accepted',
-            payload: { threadId, turnId: admittedTurn.turnId, firstSeq: '0', lastSeq: '0' },
-          };
+          // Refused (never a buffered-looking receipt), so the sender keeps the draft to resend.
+          throw new DurableChatError('send_stopped');
         }
         // Re-checked after the (possibly async) hooks: if the turn ended meanwhile, the prompt
         // starts a fresh turn below instead of being buffered on an idle thread, where a steer
         // note would never be persisted or dispatched and would leak into an unrelated turn.
         if (queueMode && this.isTurnActive(threadId)) {
           const active = this.activeTurns.get(threadId);
+          // A steer was written for the turn it was sent during. When that turn ended and another
+          // started while the steer resolved, it waits as a follow-up instead of redirecting the
+          // successor turn.
+          const bufferedMode =
+            queueMode === 'steer' && admittedTurn && active !== admittedTurn ? 'queue' : queueMode;
           const bufferedPrompt =
-            queueMode === 'steer'
+            bufferedMode === 'steer'
               ? (preHooked ?? (await this.applyPromptHooks(msg.payload.prompt))).effective
               : msg.payload.prompt;
           const buffered = this.enqueueMidStreamTurn({
             id: msg.id,
             threadId,
             prompt: bufferedPrompt,
-            mode: queueMode,
+            mode: bufferedMode,
             metadata: { payload: submittedPayload },
           });
           if (!buffered.accepted) {

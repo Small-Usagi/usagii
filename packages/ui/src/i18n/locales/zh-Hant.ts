@@ -1495,6 +1495,7 @@ export const ZH_HANT_CATALOG = {
   'appearance.activeTurnSendMode.info':
     '預設按 Enter 排隊後續訊息，按 Ctrl+Enter 在下一個工具邊界引導目前回合。切換後 Enter 改為引導。',
   'chat.error.promptBlocked': '目前啟用的擴充掛鉤已攔截此訊息。',
+  'chat.error.sendStopped': '此訊息加入前輪次已停止。訊息仍在輸入框中，可以再次傳送。',
   'chat.error.threadBusy': '此對話正忙。請等待目前輪次結束後再試。',
   'chat.composer.steerTooltip': '引導目前輪次',
   'chat.composer.queueTooltip': '加入後續佇列',

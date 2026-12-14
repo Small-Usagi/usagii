@@ -1495,6 +1495,7 @@ export const ZH_HANS_CATALOG = {
   'appearance.activeTurnSendMode.info':
     '默认按 Enter 排队后续消息，按 Ctrl+Enter 在下一个工具边界引导当前轮次。切换后 Enter 改为引导。',
   'chat.error.promptBlocked': '当前启用的扩展钩子已拦截此消息。',
+  'chat.error.sendStopped': '此消息加入前轮次已停止。消息仍在输入框中，可以再次发送。',
   'chat.error.threadBusy': '此对话正忙。请等待当前轮次结束后再试。',
   'chat.composer.steerTooltip': '引导当前轮次',
   'chat.composer.queueTooltip': '加入后续队列',

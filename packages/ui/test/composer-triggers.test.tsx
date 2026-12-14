@@ -640,4 +640,3 @@ describe('review regressions (PR 9, round 4)', () => {
     expect(parsed.refs[0]?.content?.length ?? 0).toBeGreaterThan(1000);
   });
 });
-

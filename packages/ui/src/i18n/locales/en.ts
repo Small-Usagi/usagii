@@ -1534,6 +1534,8 @@ export const EN_CATALOG = {
   'appearance.activeTurnSendMode.info':
     'Enter queues a follow-up by default; Ctrl+Enter steers the active turn at its next tool boundary. Switch to make Enter steer instead.',
   'chat.error.promptBlocked': 'Your message was blocked by an active extension hook.',
+  'chat.error.sendStopped':
+    'The turn was stopped before this message was added. It is still in the composer, so you can send it again.',
   'chat.error.threadBusy':
     'This chat is busy. Wait for the current turn to finish, then try again.',
   'chat.composer.steerTooltip': 'Steer active turn',

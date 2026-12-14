@@ -231,6 +231,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         return t('chat.error.promptBlocked');
       case 'thread_busy':
         return t('chat.error.threadBusy');
+      case 'send_stopped':
+        return t('chat.error.sendStopped');
       default:
         return t('chat.error.generic', { code });
     }
