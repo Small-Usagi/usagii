@@ -446,6 +446,16 @@ export const usageDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'One provider’s usage breakdown: brand row with its billing kind, a threshold bar per window with its reset time, the overflow banner, or spend and a 7-day sparkbar for unbounded APIs.',
+    guidelines: {
+      doUse: [
+        "Use it for one provider's usage breakdown in Settings › Usage.",
+        'Show reset times so people know when limits clear.',
+      ],
+      avoid: [
+        'Inventing windows the provider does not report.',
+        'Putting several providers in one card.',
+      ],
+    },
     importStatement: "import { UsageProviderCard } from '../features/usage';",
     sourcePath: 'packages/ui/src/features/usage/UsageProviderCard.tsx',
     keywords: ['usage', 'card', 'popover', 'quota', 'credit', 'overflow', 'spend'],
@@ -527,6 +537,13 @@ export const usageDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Quota/credit ring meters, linear threshold bars, and sparkbars (≥50% success, 21–49% warning, ≤20% error).',
+    guidelines: {
+      doUse: [
+        'Pick the ring, bar or sparkbar by the kind of figure: quota, threshold or spend over time.',
+        'Colour by remaining share only.',
+      ],
+      avoid: ['Mixing meter kinds for the same figure.', 'Custom colours for meters.'],
+    },
     importStatement:
       "import { UsageMeter, UsageMeterBar, UsageMeterSparkbar } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/display/UsageMeter.tsx',

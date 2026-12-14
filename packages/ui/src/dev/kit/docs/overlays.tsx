@@ -187,6 +187,16 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Frosted 14px glass popover (blur 24px) with origin bloom (0.78 → 1) and WebView2 SetWindowRgn cutout registration.',
+    guidelines: {
+      doUse: [
+        'Use it for small panels with inputs or pickers that open from a control.',
+        'Anchor it to the control that opens it.',
+      ],
+      avoid: [
+        'Using it for action lists; use GlassMenu or ContextMenu.',
+        'Large forms; use a modal.',
+      ],
+    },
     importStatement: "import { GlassPopover } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/overlay/GlassPopover.tsx',
     props: [
@@ -320,6 +330,16 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Canonical dropdown action menu wrapping components/primitives/Menu with frosted glass styling and danger rows.',
+    guidelines: {
+      doUse: [
+        'Use it for dropdowns of actions opened from a button.',
+        'Put destructive actions last, in the danger style.',
+      ],
+      avoid: [
+        'Inputs or toggles inside the menu; use GlassPopover.',
+        'Right-click menus on rows; use ContextMenu.',
+      ],
+    },
     importStatement: "import { GlassMenu } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/overlay/GlassMenu.tsx',
     props: [
@@ -428,6 +448,16 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Floating 16px frosted notification stack triggered via toast.info / success / warning / error.',
+    guidelines: {
+      doUse: [
+        'Use toasts for short news that needs no action, such as Saved or a failure to retry.',
+        'Pick the tone that matches what happened.',
+      ],
+      avoid: [
+        'Toasts for questions or decisions; use an InlineAlert or modal.',
+        'Several toasts for the same event.',
+      ],
+    },
     importStatement: "import { GlassToastHost, toast } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/overlay/GlassToastHost.tsx',
     props: [
@@ -470,6 +500,16 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Portaled 8px frosted hover/focus tooltip with snappy-spring origin bloom, viewport-clamped 280px max-width wrapping, and aria-describedby linkage.',
+    guidelines: {
+      doUse: [
+        'Use tooltips for extra detail on hover or focus, such as an exact count or a full path.',
+        'Give icon-only buttons a tooltip with their name.',
+      ],
+      avoid: [
+        'Putting information people need only in a tooltip.',
+        'Interactive content inside a tooltip; use GlassPopover.',
+      ],
+    },
     importStatement: "import { Tooltip } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/overlay/Tooltip.tsx',
     props: [
@@ -569,6 +609,16 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Borderless WCAG-AA tonal safety alert banner (boxed & docked) with tone-matched trailing action button slot.',
+    guidelines: {
+      doUse: [
+        'Use it for a warning or error tied to the content around it, with one action when there is a fix.',
+        'Dock it above the composer or form it belongs to.',
+      ],
+      avoid: [
+        'Using it for short news that needs no action; use a toast.',
+        'Nesting it inside an input.',
+      ],
+    },
     importStatement: "import { InlineAlert } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/InlineAlert.tsx',
     props: [
@@ -646,6 +696,16 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Solid 2.0 <Errored> fallback card isolating pane/plugin render crashes with a destructive Retry action.',
+    guidelines: {
+      doUse: [
+        'Wrap each pane and plugin so a crash stays contained.',
+        'Offer Retry so people can recover without reloading.',
+      ],
+      avoid: [
+        'Showing stack traces to people.',
+        'Using it for expected errors; handle those with InlineAlert.',
+      ],
+    },
     importStatement: "import { ErrorBoundaryCard } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/ErrorBoundaryCard.tsx',
     props: [

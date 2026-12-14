@@ -16,6 +16,17 @@ Usagii enforces a calm, predictable layout cap:
 
 ---
 
+## Sessions, Projects & Drafts
+
+The sessions pane on the left files every session under its project, with groups for projects you work on together and folders inside a project.
+
+- **A session stays in its project.** A session runs in its project's folder or worktree, so it never moves to another project. Move to and dragging only offer the folders of the session's own project, plus Move out of folder. A session in the Workspace (no project) has no Move to.
+- **Each project keeps its own draft.** New session opens a blank chat for that project, and the half-written message you left there comes back the next time you press it. The Workspace has its own draft too. The session itself is only created when you send the first message, and it is bound to the project before its first turn runs.
+- **Attaching a session.** Attach session as context, from another session's ••• menu, adds it to the draft as a chip above the text, beside any attached files and pull requests. Remove a chip with its X. When you send, the attached session's transcript goes in front of your prompt. Reading it never starts that session's queued follow-ups.
+- **Deleting and removing.** Delete session and Remove project sit last in their menus, in red, and both ask you to confirm in a dialog. A running session can't be deleted until you stop it. A deleted session leaves every list and search (it is kept in the event log as a `thread.deleted` event). Removing a project only forgets it in Usagii: its folder and files stay on disk, and its sessions move to the Workspace.
+
+---
+
 ## Durable Threads & Lean Switch
 
 Every turn, thought segment, tool call, full tool output (inline up to 16 KiB, or stored as a content-addressed blob ref on disk), file diff, and approval is persisted in Usagii's local SQLite event journal.

@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For } from 'solid-js';
 import { Composer } from '../../../components/chat/Composer';
+import { ComposerAttachmentChips } from '../../../components/chat/composer/ComposerAttachmentChips';
 import { ComposerContextRing } from '../../../components/chat/composer/ComposerContextRing';
 import { ComposerPlanDock } from '../../../components/chat/composer/ComposerPlanDock';
 import { ComposerSendButton } from '../../../components/chat/composer/ComposerSendButton';
@@ -11,6 +12,12 @@ import type { GenUiQuotedReference } from '../../../features/genui/GenUiQuotePop
 import { createChatSession, type HydratedPlanEntry } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
+import {
+  attachForgeRef,
+  createOrderedDraft,
+  draftAttachments,
+  removePart,
+} from '../../../lib/ordered-draft';
 import { Button, RangeSlider, SegmentedControl } from '../../../primitives';
 import type { ComponentDocEntry } from '../types';
 
@@ -356,6 +363,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'One composer per chat surface, docked under the timeline.',
         'Pass quotedReferences to show GenUI block quotes as inline chips in the draft.',
+        'Attach sessions, files and pull requests with attachForgeRef; they show as chips above the text, not inside it.',
         'Let the session own the draft, model, effort and send queue.',
       ],
       avoid: [
@@ -439,6 +447,16 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       "The composer's one action button. Idle it is a dark Send pill that turns accent on hover, disabled while the draft is empty. While a turn runs it becomes a red Stop, or, once the draft has text, an accent Steer or Queue button.",
+    guidelines: {
+      doUse: [
+        'Let the composer drive it: it switches between Send, Stop, Steer and Queue from the session state.',
+        'Keep it the only send path, so Enter and the button always do the same thing.',
+      ],
+      avoid: [
+        'Adding a second send or stop button next to it.',
+        'Restyling Stop; the red tone is how people find it mid-turn.',
+      ],
+    },
     importStatement:
       "import { ComposerSendButton } from '../components/chat/composer/ComposerSendButton';",
     sourcePath: 'packages/ui/src/components/chat/composer/ComposerSendButton.tsx',
@@ -567,6 +585,16 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       "The model button's popover. Harness tabs run along the top, then a filter field, then each provider's models in a collapsible group, with starred models gathered under Favorites. Use the sliders to add harnesses and providers.",
+    guidelines: {
+      doUse: [
+        "Open it from the composer's model button so the harness and model stay tied to the session.",
+        'Let people star models; starred ones collect under Favorites at the top.',
+      ],
+      avoid: [
+        'Listing models outside the picker in a separate menu.',
+        'Hiding a harness tab instead of turning it off in Settings.',
+      ],
+    },
     importStatement:
       "import { ModelEffortCapsule } from '../components/chat/composer/ModelEffortCapsule';",
     sourcePath: 'packages/ui/src/components/chat/composer/ModelPicker.tsx',
@@ -610,6 +638,16 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       "A small ring on the left of the composer toolbar, beside the Permissions pill, that fills as the conversation uses up the model's context window. Its tooltip gives the exact count.",
+    guidelines: {
+      doUse: [
+        'Keep it on the left of the composer toolbar, beside the Permissions pill.',
+        'Let the tooltip carry the exact token count.',
+      ],
+      avoid: [
+        'Turning it into a progress bar or text readout in the toolbar.',
+        'Showing it for models that report no context window.',
+      ],
+    },
     importStatement:
       "import { ComposerContextRing } from '../components/chat/composer/ComposerContextRing';",
     sourcePath: 'packages/ui/src/components/chat/composer/ComposerContextRing.tsx',
@@ -649,5 +687,66 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       );
     },
     keywords: ['context', 'tokens', 'window'],
+  },
+  {
+    id: 'composer-attachment-chips',
+    name: 'ComposerAttachmentChips',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'Sessions, files and pull requests attached to a draft, shown as a row of chips at the top of the composer. Each chip has a kind icon, its label and an X to remove it. The text you type stays one field beside them.',
+    importStatement:
+      "import { ComposerAttachmentChips } from '../components/chat/composer/ComposerAttachmentChips';",
+    sourcePath: 'packages/ui/src/components/chat/composer/ComposerAttachmentChips.tsx',
+    guidelines: {
+      doUse: [
+        'Attach sessions, files and pull requests with attachForgeRef, so each one shows as a chip in the row above the text.',
+        'Let people remove a chip with its X; the draft drops the attachment with it.',
+      ],
+      avoid: [
+        'Inserting an attachment in the middle of the text; chips sit beside the text, never inside it.',
+        "Reading an attached session's queue: the session is read as a peek when the draft is sent, so its queued turns never start.",
+      ],
+    },
+    props: [
+      {
+        name: 'attachments',
+        type: 'readonly ForgeRefPart[]',
+        description: "The draft's attachments, from draftAttachments(draft).",
+      },
+      {
+        name: 'onRemove',
+        type: '(partId: string) => void',
+        description: 'Removes one attachment; the composer passes removePart.',
+      },
+    ],
+    playground: () => {
+      const seeded = [
+        { refId: 'session:demo', label: 'Fix the login redirect', kindTag: 'session' as const },
+        { refId: 'file:src/auth.ts', label: 'src/auth.ts', kindTag: 'file' as const },
+        { refId: 'pr:75', label: 'Composer redesign', kindTag: 'pr' as const },
+      ];
+      const [draft, setDraft] = createSignal(
+        seeded.reduce((state, ref) => attachForgeRef(state, ref), createOrderedDraft('')),
+      );
+      return (
+        <div class="flex flex-col gap-3">
+          <ComposerAttachmentChips
+            attachments={draftAttachments(draft())}
+            onRemove={(partId) => setDraft((prev) => removePart(prev, partId))}
+          />
+          <Button
+            size="xs"
+            variant="secondary"
+            onClick={() =>
+              setDraft(seeded.reduce((state, ref) => attachForgeRef(state, ref), draft()))
+            }
+          >
+            Attach them again
+          </Button>
+        </div>
+      );
+    },
+    keywords: ['attach', 'attachment', 'session', 'chip', 'composer'],
   },
 ];

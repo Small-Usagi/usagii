@@ -150,6 +150,16 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Unified hairline-underlined inline tab switcher in two sizes (regular 36px, compact 28px) with VerticalTabList-matched hover tint, active fill, and soft-spring sliding accent line.',
+    guidelines: {
+      doUse: [
+        'Use Tabs to switch between views inside a card or panel.',
+        'Use the compact size in dense panes.',
+      ],
+      avoid: [
+        'Using it for workspace panes; use PaneTabBar.',
+        'More tabs than fit; use VerticalTabList.',
+      ],
+    },
     importStatement: "import { Tabs } from '../components/primitives/Tabs';",
     sourcePath: 'packages/ui/src/components/primitives/Tabs.tsx',
     props: [
@@ -219,6 +229,13 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
     status: 'canonical',
     summary:
       'Grouped vertical navigation rail with optional spring-animated accent line, used inside IndexTabsHost and ListDetailHost.',
+    guidelines: {
+      doUse: [
+        'Use it for settings and other pages with many sections, inside IndexTabsHost or ListDetailHost.',
+        'Group related sections under a heading.',
+      ],
+      avoid: ['Using it for two or three views; use Tabs.', 'Deep nesting inside the list.'],
+    },
     importStatement: "import { VerticalTabList } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/tabs/VerticalTabList.tsx',
     props: [
@@ -289,6 +306,16 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary: 'Compact page stepper shared by paginated DataTable and GenUI Table blocks.',
+    guidelines: {
+      doUse: [
+        'Use it under tables that page their rows.',
+        'Show where people are, such as page 2 of 5.',
+      ],
+      avoid: [
+        'Paging short lists that fit on screen.',
+        'Building a stepper of your own for tables.',
+      ],
+    },
     importStatement: "import { Pagination } from '../primitives';",
     sourcePath: 'packages/ui/src/primitives/controls/Pagination.tsx',
     props: [
