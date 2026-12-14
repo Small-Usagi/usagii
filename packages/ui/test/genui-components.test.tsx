@@ -304,7 +304,9 @@ describe('GenUI frontend macro components', () => {
         },
       }),
       {
-        onLocalPatch: (ops) => patches.push([...ops]),
+        onLocalPatch: (ops) => {
+          patches.push([...ops]);
+        },
       },
     );
 
@@ -540,6 +542,18 @@ describe('GenUI frontend macro components', () => {
     await waitFor(() => {
       expect(view.getByText('Which mode?')).toBeTruthy();
     });
+
+    // A saved local patch replaces the block object; the block must stay mounted.
+    const host = view.container.querySelector('[data-inline-block-kind="genui-block"]');
+    expect(host).not.toBeNull();
+    await session.dispatchUiLocalPatch?.({
+      threadId: THREAD_ID,
+      turnId: TURN_ID,
+      blockId: 'tool-live-1',
+      patches: [{ op: 'add', path: '/state/scratch', value: 1 }],
+    });
+    expect(view.container.querySelector('[data-inline-block-kind="genui-block"]')).toBe(host);
+    submittedFrames.length = 0;
 
     fireEvent.click(view.getByText('Safe Mode'));
     fireEvent.click(view.getByRole('button', { name: 'Submit' }));
