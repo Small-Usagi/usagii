@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { GENUI_MAX_JSON_BYTES, type JsonPatchOp } from '@usagii/shared';
 import { createChatSession } from '../src/lib/chat-session';
 import type { ChatSessionIpc, PayloadOf } from '../src/lib/engine-ipc';
+import { applyLocalPatchesToBlock } from '../src/lib/genui-store';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
 
 const THREAD_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -800,12 +801,14 @@ describe('chat-session local GenUI saves', () => {
       ).toBe(false);
       expect(await session.retryUiLocalSave?.(blockRef)).toBe(false);
       expect(submits.length).toBe(before);
-      // A later save of "b" leaves only "a" failed; Retry sends it with the guard, in one save.
+      // A later save of "b" leaves "a" failed. Retry replays the list as it was, so it still does
+      // not fit, and nothing is sent.
       expect(
         await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [op('b', 'short')] }),
       ).toBe(true);
-      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
-      expect(lastPatches(submits)).toEqual([guard, op('a', half)]);
+      const afterB = submits.length;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(false);
+      expect(submits.length).toBe(afterB);
     } finally {
       session.dispose();
     }
@@ -884,6 +887,38 @@ describe('chat-session local GenUI saves', () => {
       failing = false;
       expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
       expect(lastPatches(submits)).toEqual(list);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry of a guarded list that writes one value twice passes its test when history loads', async () => {
+    let failing = true;
+    const { session, submits, block } = await sessionWithBlock(() => !failing);
+    try {
+      const before = block();
+      if (!before) throw new Error('no block');
+      const list: JsonPatchOp[] = [
+        op('rev', 1),
+        { op: 'test', path: '/state/openuiVars/rev', value: 1 },
+        op('rev', 2),
+        { op: 'add', path: '/state/openuiVars/tags', value: [] },
+        { op: 'add', path: '/state/openuiVars/tags/-', value: 't' },
+      ];
+      expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: list })).toBe(false);
+      failing = false;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      const sent = lastPatches(submits);
+      // The list as it was, then the list it appended to, whole.
+      expect(sent).toEqual([...list, op('tags', ['t'])]);
+      // Applied to the state before the edit (as history does), the test passes and the list lands.
+      expect(applyLocalPatchesToBlock(before, sent).state.openuiVars).toEqual(
+        block()?.state.openuiVars,
+      );
+      // Applied again (a save that did land the first time), it still ends on the same state.
+      expect(
+        applyLocalPatchesToBlock(applyLocalPatchesToBlock(before, list), sent).state.openuiVars,
+      ).toEqual(block()?.state.openuiVars);
     } finally {
       session.dispose();
     }

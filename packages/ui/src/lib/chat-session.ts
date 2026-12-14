@@ -979,8 +979,8 @@ export interface ChatSession {
   }) => Promise<boolean>;
   /**
    * Saves the block's current value at every `/state` path whose save failed (a list whole); a
-   * failed list with a `test` op is sent again in its own order, as one save. Resolves `false` if
-   * any still fail.
+   * failed list with a `test` op is sent again as it was, followed by the current values it
+   * changed, as one save. Resolves `false` if any still fail.
    */
   readonly retryUiLocalSave?: (input: {
     readonly threadId?: string;
@@ -2386,9 +2386,9 @@ export function createChatSession(
   const failedLocalOps = new Map<string, Map<string, number>>();
   // Failed lists that held a `test` op, per block: the list as sent, and each failed path it owns
   // with the sequence number it failed at. A path belongs to the newest edit that failed there, so a
-  // newer failure (guarded or not) takes it over. Retry sends each list as a single save in its own
-  // order, each write replaced by the current value at its owned path, so every test stays where it
-  // was and the list is never split.
+  // newer failure (guarded or not) takes it over. Retry sends each list that still owns a path as a
+  // single save: its own ops as they were, so every test sees what it saw the first time, then the
+  // current value of each value it changed, so the save ends on what the block shows.
   const failedLocalGuards = new Map<
     string,
     { readonly ops: readonly JsonPatchOp[]; readonly owned: ReadonlyMap<string, number> }[]
@@ -2535,6 +2535,9 @@ export function createChatSession(
   const localOpSeq = new Map<string, { readonly seq: number; readonly op: JsonPatchOp }>();
   let localOpCounter = 0;
   const retryingLocal = new Set<string>();
+  // Ops Retry made from a block's current value (and not from an edit), so a guarded list that
+  // fails again is replayed from its own ops, without them.
+  const retryValueOps = new WeakSet<JsonPatchOp>();
   // Saves in flight, per block, with the paths their ops touch. A save waits for every one in flight
   // that touches the same value, at, above or below it, so saves of one value (an edit, a Retry)
   // reach the engine in the order they were made and the newest is recorded last.
@@ -2868,39 +2871,57 @@ export function createChatSession(
       const valueAt = (path: string): JsonPatchOp => {
         const latest = currentLocalBlock(threadId, input.turnId, input.blockId) ?? block;
         const found = readBlockStateAt(latest, path);
-        return found.found ? { op: 'add', path, value: found.value } : { op: 'remove', path };
+        const op: JsonPatchOp = found.found
+          ? { op: 'add', path, value: found.value }
+          : { op: 'remove', path };
+        retryValueOps.add(op);
+        return op;
       };
-      const refresh = (op: JsonPatchOp): JsonPatchOp => (op.op === 'test' ? op : valueAt(op.path));
-      // Each guarded list goes as one save in its own order: its tests where they were, and each
-      // write as the current value at the failed path it owns. A write at a path a newer edit owns
-      // (or saved) is left out.
+      // Only the current values are read again before each batch; a guarded list's own ops go as
+      // they were.
+      const refresh = (op: JsonPatchOp): JsonPatchOp =>
+        retryValueOps.has(op) ? valueAt(op.path) : op;
+      const outermost = (all: readonly string[]): string[] => {
+        const unique = [...new Set(all)];
+        return unique.filter(
+          (path) => !unique.some((other) => other !== path && isSameOrBelow(path, other)),
+        );
+      };
+      // Each guarded list that still owns a failed path goes as one save: its own ops in their
+      // order, then the current value of each value they changed, except where the list's last
+      // write there already set that same value.
       const guards = failedLocalGuards.get(key) ?? [];
       failedLocalGuards.delete(key);
       const lists: JsonPatchOp[][] = [];
       const guardedPaths = new Set<string>();
       for (const guard of guards) {
-        const own = new Set(
-          [...guard.owned.keys()].filter(
-            (path) => guardOwns(key, guard, path) && !guardedPaths.has(path),
-          ),
+        const own = [...guard.owned.keys()].filter(
+          (path) => guardOwns(key, guard, path) && !guardedPaths.has(path),
         );
-        if (own.size === 0) continue;
+        if (own.length === 0) continue;
         for (const path of own) guardedPaths.add(path);
-        lists.push(
-          guard.ops.flatMap((op) =>
-            op.op === 'test'
-              ? [op]
-              : changedPaths(op)
-                  .filter((path) => own.has(path))
-                  .map(valueAt),
-          ),
-        );
+        const replay = guard.ops.filter((op) => !retryValueOps.has(op));
+        const tail = outermost(replay.flatMap(changedPaths)).flatMap((path) => {
+          const current = valueAt(path);
+          // The list's last write at, above or below this value (tests change nothing).
+          const last = replay.findLast(
+            (op) =>
+              op.op !== 'test' &&
+              opPaths([op]).some((p) => isSameOrBelow(p, path) || isSameOrBelow(path, p)),
+          );
+          const same =
+            last !== undefined &&
+            setsWholeValue(last) &&
+            last.path === path &&
+            JSON.stringify(last) === JSON.stringify(current);
+          return same ? [] : [current];
+        });
+        lists.push([...replay, ...tail]);
       }
       // The other failed paths, outermost only: each carries the current value of everything below.
-      const left = [...failed.keys()].filter((path) => !guardedPaths.has(path));
-      const rest = left
-        .filter((path) => !left.some((other) => other !== path && isSameOrBelow(path, other)))
-        .map(valueAt);
+      const rest = outermost([...failed.keys()].filter((path) => !guardedPaths.has(path))).map(
+        valueAt,
+      );
       if (rest.length > 0) lists.push(rest);
       let allSaved = true;
       for (const ops of lists) {
