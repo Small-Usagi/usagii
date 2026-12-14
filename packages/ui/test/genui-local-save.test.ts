@@ -1,6 +1,6 @@
 import './setup-dom';
 import { describe, expect, test } from 'bun:test';
-import type { JsonPatchOp } from '@usagii/shared';
+import { GENUI_MAX_JSON_BYTES, type JsonPatchOp } from '@usagii/shared';
 import { createChatSession } from '../src/lib/chat-session';
 import type { ChatSessionIpc, PayloadOf } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
@@ -327,6 +327,10 @@ describe('chat-session local GenUI saves', () => {
         | { note?: string }
         | undefined;
       expect(published?.note).toBe('new');
+      // A second return while the save is still pending shows it too.
+      await session.selectThread(THREAD_B);
+      await session.selectThread(THREAD_A);
+      expect(note()).toBe('new');
       held.resolve(true);
       expect(await pending).toBe(true);
     } finally {
@@ -334,7 +338,7 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
-  test('Retry leaves a field alone whose newer value is too large to save', async () => {
+  test('a value too large to save replaces the older failed one and is never sent', async () => {
     let failing = true;
     const { session, submits, block } = await sessionWithBlock(() => !failing);
     try {
@@ -347,17 +351,72 @@ describe('chat-session local GenUI saves', () => {
       ).toBe(false);
       failing = false;
       const before = submits.length;
-      // "note" now holds a value too large to save, so its older failed value must not go out.
-      expect(
-        await session.retryUiLocalSave?.({ ...patch, skipPaths: ['/state/openuiVars/note'] }),
-      ).toBe(false);
+      const huge = 'x'.repeat(GENUI_MAX_JSON_BYTES);
+      // Fails without a send, and takes the place of the older failed "note".
+      expect(await session.dispatchUiLocalPatch?.({ ...patch, patches: [op('note', huge)] })).toBe(
+        false,
+      );
+      expect(submits.length).toBe(before);
+      expect(await session.retryUiLocalSave?.(patch)).toBe(false);
       expect(submits.slice(before).flatMap(paths)).toEqual(['/state/openuiVars/done']);
       expect(block()?.localSaveError).toBe(true);
-      // With only the skipped field left, Retry sends nothing.
+      // Shortening the field saves it and clears the warning.
       expect(
-        await session.retryUiLocalSave?.({ ...patch, skipPaths: ['/state/openuiVars/note'] }),
-      ).toBe(false);
-      expect(submits.length).toBe(before + 1);
+        await session.dispatchUiLocalPatch?.({ ...patch, patches: [op('note', 'short')] }),
+      ).toBe(true);
+      expect(block()?.localSaveError).toBeFalsy();
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a failed parent save keeps a child edit that was accepted after it', async () => {
+    const parent = Promise.withResolvers<boolean>();
+    let first = true;
+    const { session, submits } = await sessionWithBlock(() => {
+      if (first) {
+        first = false;
+        return parent.promise;
+      }
+      return true;
+    });
+    try {
+      const patch = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+      const parentSave = session.dispatchUiLocalPatch?.({
+        ...patch,
+        patches: [{ op: 'add', path: '/state/openuiVars', value: { a: 1 } }],
+      });
+      expect(await session.dispatchUiLocalPatch?.({ ...patch, patches: [op('b', 2)] })).toBe(true);
+      parent.resolve(false);
+      expect(await parentSave).toBe(false);
+      const before = submits.length;
+      expect(await session.retryUiLocalSave?.(patch)).toBe(true);
+      const resent = submits.slice(before)[0];
+      expect(resent?.interaction.kind === 'local' ? resent.interaction.patches : []).toEqual([
+        { op: 'add', path: '/state/openuiVars', value: { a: 1, b: 2 } },
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('two appends to the same array in one save are both sent', async () => {
+    const { session, submits } = await sessionWithBlock(() => true);
+    try {
+      const appends: JsonPatchOp[] = [
+        { op: 'add', path: '/state/items/-', value: 'x' },
+        { op: 'add', path: '/state/items/-', value: 'y' },
+      ];
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          threadId: THREAD_A,
+          turnId: TURN,
+          blockId: BLOCK,
+          patches: appends,
+        }),
+      ).toBe(true);
+      const sent = submits.at(-1);
+      expect(sent?.interaction.kind === 'local' ? sent.interaction.patches : []).toEqual(appends);
     } finally {
       session.dispose();
     }

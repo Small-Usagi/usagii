@@ -30,6 +30,28 @@ export function escapePointerSegment(segment: string): string {
   return segment.replace(/~/g, '~0').replace(/\//g, '~1');
 }
 
+/** The `$variables` among `vars` whose save op alone would be over `budgetBytes`, sorted. */
+export function oversizeVarNames(
+  vars: Readonly<Record<string, unknown>> | undefined,
+  budgetBytes: number = OPENUI_VAR_SAVE_BUDGET_BYTES,
+): string[] {
+  if (!vars) return [];
+  return Object.keys(vars)
+    .filter((name) => varOpBytes(name, vars[name]) + 2 > budgetBytes)
+    .sort();
+}
+
+/** UTF-8 bytes of one variable's save op, plus the comma that joins it to a patch list. */
+function varOpBytes(name: string, value: unknown): number {
+  return (
+    jsonByteLength({
+      op: 'add',
+      path: `${OPENUI_VARS_PATH}/${escapePointerSegment(name)}`,
+      value,
+    }) + 1
+  );
+}
+
 function sameJson(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
@@ -75,7 +97,10 @@ export interface OpenUiVarSaverOptions {
    * session does, so they outlive this saver); the result is ignored.
    */
   readonly send: (patches: readonly JsonPatchOp[]) => unknown;
-  /** Called whenever the set of variables too large to save changes. */
+  /**
+   * Called whenever the set of variables too large to save changes. It starts as the initial
+   * variables that are too large ({@link oversizeVarNames}), without a call.
+   */
   readonly onOversizeChange?: (names: readonly string[]) => void;
   /** Byte budget for one batch; defaults to {@link OPENUI_VAR_SAVE_BUDGET_BYTES}. */
   readonly budgetBytes?: number;
@@ -103,7 +128,8 @@ export interface OpenUiVarSaver {
  * push the others over the GenUI interaction limit.
  *
  * - Each changed variable becomes its own `add` op at `/state/openuiVars/<name>`; ops are
- *   packed into batches under the byte budget. A variable whose op alone is over budget is not sent
+ *   packed into batches under the byte budget. A variable whose op alone is over budget is sent in
+ *   a batch of its own (so the sender records that save as failed and never resends an older value)
  *   and is reported through `onOversizeChange` until it shrinks.
  * - Text edits wait {@link OPENUI_TEXT_SAVE_DEBOUNCE_MS} for the next keystroke; any other change
  *   saves at once (and takes waiting text with it).
@@ -120,7 +146,7 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
   let latest: Record<string, unknown> = { ...(options.initial ?? {}) };
   let timer: unknown;
   const waiting = new Set<string>();
-  let oversize: readonly string[] = [];
+  let oversize: readonly string[] = oversizeVarNames(options.initial, budget);
   let disposed = false;
 
   const setOversize = (names: readonly string[]): void => {
@@ -160,26 +186,17 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
     waiting.clear();
 
     const tooLarge = new Set(oversize);
-    type Entry = { readonly name: string; readonly op: JsonPatchOp };
-    const entries: Entry[] = [];
+    const ops: JsonPatchOp[] = [];
     for (const name of names) {
       const op = opFor(name);
-      // Each op is joined to the array with one comma.
-      const bytes = jsonByteLength(op) + 1;
-      if (bytes + 2 > budget) {
-        tooLarge.add(name);
-        continue;
-      }
-      tooLarge.delete(name);
-      entries.push({ name, op });
+      if (varOpBytes(name, latest[name]) + 2 > budget) tooLarge.add(name);
+      else tooLarge.delete(name);
+      // A value too large to save still goes out, in a batch of its own: the sender keeps it as
+      // the field's failed save (replacing any older one), and the other fields are not held up.
+      ops.push(op);
     }
     setOversize([...tooLarge]);
-    if (entries.length === 0) return;
-
-    for (const batch of packPatchBatches(
-      entries.map((entry) => entry.op),
-      budget,
-    )) {
+    for (const batch of packPatchBatches(ops, budget)) {
       void run(batch).catch(() => undefined);
     }
   };

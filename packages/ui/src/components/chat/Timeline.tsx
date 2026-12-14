@@ -818,12 +818,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                                     blockId: block().blockId,
                                                     patches,
                                                   }),
-                                                onRetryLocalSave: (skipPaths) =>
+                                                onRetryLocalSave: () =>
                                                   props.session.retryUiLocalSave?.({
                                                     threadId: block().threadId,
                                                     turnId: currentTurn.turnId,
                                                     blockId: block().blockId,
-                                                    skipPaths,
                                                   }),
                                                 onQuote: props.onQuoteGenUiBlock
                                                   ? (req) => setActiveQuoteRequest(req)

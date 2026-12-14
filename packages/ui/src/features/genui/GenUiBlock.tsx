@@ -3,11 +3,7 @@ import type { JsonPatchOp } from '@usagii/shared';
 import { createMemo, createSignal, Match, onCleanup, Show, Switch, untrack } from 'solid-js';
 import { Badge, Button } from '../../components/primitives';
 import { type GenUiBlockState, resolveRootMacro } from '../../lib/genui-store';
-import {
-  createOpenUiVarSaver,
-  escapePointerSegment,
-  OPENUI_VARS_PATH,
-} from '../../lib/openui-var-saver';
+import { createOpenUiVarSaver, oversizeVarNames } from '../../lib/openui-var-saver';
 import { type OpenUiActionPayload, OpenUiRenderer } from '../../primitives/genui/openui-solid';
 import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import type {
@@ -64,11 +60,8 @@ export interface GenUiBlockPayload {
   readonly onSubmit: (value: unknown) => Promise<void>;
   /** Applies and saves `/state` patches; may return or resolve `false` when the save failed. */
   readonly onLocalPatch: (patches: readonly JsonPatchOp[]) => unknown;
-  /**
-   * Sends again the block's `/state` saves that failed (the Retry save button), except those at
-   * `skipPaths`: fields whose current value is too large to save.
-   */
-  readonly onRetryLocalSave?: (skipPaths: readonly string[]) => unknown;
+  /** Sends again the block's `/state` saves that failed (the Retry save button). */
+  readonly onRetryLocalSave?: () => unknown;
   readonly onQuote?: (request: GenUiQuoteRequest) => void;
   readonly onContinueConversation?: (
     message: string,
@@ -163,16 +156,15 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
 
   // Each `$variable` saves on its own so one long value cannot push the others over the
   // GenUI interaction limit (see `createOpenUiVarSaver`).
-  const [oversizeVars, setOversizeVars] = createSignal<readonly string[]>([]);
-  // Same list, readable right after a flush (a signal read there may not see the write yet).
-  let oversizeNow: readonly string[] = [];
+  const initialVars = untrack(persistedOpenUiVars);
+  // A field already too large (kept unsaved by the session) shows the warning from the start.
+  const [oversizeVars, setOversizeVars] = createSignal<readonly string[]>(
+    oversizeVarNames(initialVars),
+  );
   const varSaver = createOpenUiVarSaver({
-    initial: untrack(persistedOpenUiVars),
+    initial: initialVars,
     send: (patches) => props.payload.onLocalPatch(patches),
-    onOversizeChange: (names) => {
-      oversizeNow = names;
-      setOversizeVars(names);
-    },
+    onOversizeChange: setOversizeVars,
   });
   onCleanup(() => varSaver.dispose());
 
@@ -195,14 +187,9 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
                   size="xs"
                   variant="ghost"
                   onClick={() => {
-                    // Save waiting edits first, so Retry never resends a value they replace, and
-                    // skip fields held back as too large, whose older failed value is stale too.
+                    // Save waiting edits first, so Retry never resends a value they replace.
                     varSaver.flush();
-                    void props.payload.onRetryLocalSave?.(
-                      oversizeNow.map(
-                        (name) => `${OPENUI_VARS_PATH}/${escapePointerSegment(name)}`,
-                      ),
-                    );
+                    void props.payload.onRetryLocalSave?.();
                   }}
                 >
                   Retry save

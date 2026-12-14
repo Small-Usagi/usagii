@@ -16,6 +16,7 @@ import {
   createOpenUiVarSaver,
   OPENUI_VAR_SAVE_BUDGET_BYTES,
   type OpenUiVarSaverOptions,
+  oversizeVarNames,
 } from '../src/lib/openui-var-saver';
 import { InlineBlockHost } from '../src/primitives';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
@@ -101,17 +102,18 @@ describe('createOpenUiVarSaver', () => {
     ]);
   });
 
-  test('a value too large to save is held back and reported, while other fields still save', () => {
+  test('a value too large to save goes in a batch of its own and is reported, while other fields still save', () => {
     const { saver, sent, timers, oversize } = saverWith();
     const huge = 'x'.repeat(GENUI_MAX_JSON_BYTES);
     saver.update({ note: huge, done: false });
     timers.fire();
-    expect(sent).toEqual([]);
+    // Sent alone, so the session records it as the field's failed save; it never shares a batch.
+    expect(sent).toEqual([[{ op: 'add', path: '/state/openuiVars/note', value: huge }]]);
     expect(oversize.at(-1)).toEqual(['note']);
 
     saver.update({ note: huge, done: true });
-    expect(sent).toEqual([[{ op: 'add', path: '/state/openuiVars/done', value: true }]]);
-    expect(fitsInteraction(sent[0] ?? [])).toBe(true);
+    expect(sent.at(-1)).toEqual([{ op: 'add', path: '/state/openuiVars/done', value: true }]);
+    expect(fitsInteraction(sent.at(-1) ?? [])).toBe(true);
 
     saver.update({ note: 'short again', done: true });
     timers.fire();
@@ -119,6 +121,15 @@ describe('createOpenUiVarSaver', () => {
     expect(sent.at(-1)).toEqual([
       { op: 'add', path: '/state/openuiVars/note', value: 'short again' },
     ]);
+  });
+
+  test('a value already too large when the saver starts counts as too large until it shrinks', () => {
+    const huge = 'x'.repeat(GENUI_MAX_JSON_BYTES);
+    expect(oversizeVarNames({ note: huge, done: true })).toEqual(['note']);
+    const { saver, timers, oversize } = saverWith({ initial: { note: huge, done: true } });
+    saver.update({ note: 'short', done: true });
+    timers.fire();
+    expect(oversize.at(-1)).toEqual([]);
   });
 
   test('a field at the 16,000 character cap saves within the interaction limit, even in 3-byte text', () => {
@@ -247,7 +258,7 @@ describe('GenUiBlock live OpenUI saves', () => {
     expect(view.container.querySelector('[data-openui-oversize]')).toBeNull();
   });
 
-  test('Retry save skips a field whose current value is too large to save', async () => {
+  test('a field already too large when the block mounts shows the warning, and Retry still works', async () => {
     const i18n = createI18n('en');
     const registry = createInlineBlockRegistry();
     registerGenUiInlineBlocks(registry);
@@ -265,12 +276,16 @@ describe('GenUiBlock live OpenUI saves', () => {
       sourceTier: 'frontier-spec' as UiCapabilityTier,
       root: null,
       elements: {},
-      state: { openuiSource, openuiVars: { $notes: '', $tests: false } },
+      // Control characters escape to six bytes each in JSON, so this value cannot fit one save.
+      state: {
+        openuiSource,
+        openuiVars: { $notes: '\u0001'.repeat(OPENUI_TEXT_MAX_CHARS), $tests: false },
+      },
       isComplete: true,
       status: 'ready',
       localSaveError: true,
     };
-    const retries: (readonly string[])[] = [];
+    let retries = 0;
     const view = render(() => (
       <PrimitiveI18nProvider i18n={i18n}>
         <InlineBlockHost<GenUiBlockPayload>
@@ -282,22 +297,18 @@ describe('GenUiBlock live OpenUI saves', () => {
             turnActive: true,
             onSubmit: async () => undefined,
             onLocalPatch: () => Promise.resolve(true),
-            onRetryLocalSave: (skipPaths) => {
-              retries.push(skipPaths);
+            onRetryLocalSave: () => {
+              retries += 1;
             },
           }}
         />
       </PrimitiveI18nProvider>
     ));
 
-    // Control characters escape to six bytes each in JSON, so this value cannot fit one save.
-    fireEvent.input(view.getByLabelText('Notes'), {
-      target: { value: '\u0001'.repeat(OPENUI_TEXT_MAX_CHARS) },
-    });
+    expect(view.container.querySelector('[data-openui-oversize]')).not.toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Retry save' }));
     await waitFor(() => {
-      expect(retries).toEqual([['/state/openuiVars/$notes']]);
+      expect(retries).toBe(1);
     });
-    expect(view.container.querySelector('[data-openui-oversize]')).not.toBeNull();
   });
 });
