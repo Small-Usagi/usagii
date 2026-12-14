@@ -491,7 +491,7 @@ export const EN_CATALOG = {
   'chat.passage.addToNotes': 'Add to notes',
   'chat.passage.thumbsUp': 'Helpful',
   'chat.composer.label': 'Message composer',
-  'chat.composer.placeholder': 'Ask anything, @ to mention bots or files, / for commands',
+  'chat.composer.placeholder': 'Ask anything, @ for agents, ! for files, / for commands',
   'chat.composer.presetLabel': 'Agent preset',
   'chat.composer.preset.builder': 'Builder',
   'chat.composer.mode.label': 'Agent mode',

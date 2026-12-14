@@ -481,7 +481,7 @@ export const ZH_HANS_CATALOG = {
   'chat.passage.addToNotes': '添加到笔记',
   'chat.passage.thumbsUp': '有帮助',
   'chat.composer.label': '消息输入框',
-  'chat.composer.placeholder': '输入任何问题，@ 提及智能体或文件，/ 使用命令',
+  'chat.composer.placeholder': '输入任何问题，@ 提及智能体，! 引用文件，/ 使用命令',
   'chat.composer.presetLabel': '智能体预设',
   'chat.composer.preset.builder': 'Builder',
   'chat.composer.mode.label': '代理模式',

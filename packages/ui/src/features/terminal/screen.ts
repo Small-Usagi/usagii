@@ -38,6 +38,36 @@ export interface ScreenOptions {
 
 export type ScreenFactory = (options: ScreenOptions) => Promise<TerminalScreen>;
 
+/** The slice of xterm's buffer that {@link readBufferTail} reads. */
+export interface BufferRows {
+  readonly length: number;
+  getLine(
+    y: number,
+  ): { readonly isWrapped: boolean; translateToString(trimRight: boolean): string } | undefined;
+}
+
+/** Plain text of the last `maxLines` rows of `buffer`, soft-wrapped rows joined into lines. */
+export function readBufferTail(buffer: BufferRows, maxLines: number): string {
+  const lines: string[] = [];
+  for (let y = Math.max(0, buffer.length - maxLines); y < buffer.length; y += 1) {
+    const line = buffer.getLine(y);
+    if (!line) continue;
+    // A row whose next row soft-wraps from it keeps its trailing spaces: they may separate
+    // tokens across the wrap. Only the last row of a logical line is right-trimmed.
+    const continues = buffer.getLine(y + 1)?.isWrapped === true;
+    const text = line.translateToString(!continues);
+    // Soft-wrapped rows continue the previous line. Rows that continue a line which starts
+    // above the window are left out: without its start (a credential's label, say) the
+    // engine could not tell what the rest of that line is.
+    if (line.isWrapped) {
+      if (lines.length > 0) lines[lines.length - 1] += text;
+      continue;
+    }
+    lines.push(text);
+  }
+  return lines.join('\n').replace(/\s+$/, '');
+}
+
 /** xterm.js-backed screen. Loaded lazily so xterm (and its CSS) only ship when a terminal opens. */
 export const createXtermScreen: ScreenFactory = async (options) => {
   const [{ Terminal }, { FitAddon }, { WebLinksAddon }, { Unicode11Addon }] = await Promise.all([
@@ -100,22 +130,7 @@ export const createXtermScreen: ScreenFactory = async (options) => {
     clear: () => term.clear(),
     focus: () => term.focus(),
     hasSelection: () => term.hasSelection(),
-    readScrollback(maxLines) {
-      const buffer = term.buffer.active;
-      const lines: string[] = [];
-      for (let y = Math.max(0, buffer.length - maxLines); y < buffer.length; y += 1) {
-        const line = buffer.getLine(y);
-        if (!line) continue;
-        // A row whose next row soft-wraps from it keeps its trailing spaces: they may separate
-        // tokens across the wrap. Only the last row of a logical line is right-trimmed.
-        const continues = buffer.getLine(y + 1)?.isWrapped === true;
-        const text = line.translateToString(!continues);
-        // Soft-wrapped rows continue the previous line.
-        if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
-        else lines.push(text);
-      }
-      return lines.join('\n').replace(/\s+$/, '');
-    },
+    readScrollback: (maxLines) => readBufferTail(term.buffer.active, maxLines),
     onData(listener) {
       term.onData(listener);
     },

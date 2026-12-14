@@ -503,7 +503,7 @@ export const JA_CATALOG = {
   'chat.passage.addToNotes': 'ノートに追加',
   'chat.passage.thumbsUp': '高評価',
   'chat.composer.label': 'メッセージ入力',
-  'chat.composer.placeholder': '質問を入力、@ でボットやファイル参照、/ でコマンド',
+  'chat.composer.placeholder': '質問を入力、@ でエージェント、! でファイル参照、/ でコマンド',
   'chat.composer.presetLabel': 'エージェントプリセット',
   'chat.composer.preset.builder': 'Builder',
   'chat.composer.mode.label': 'エージェントモード',

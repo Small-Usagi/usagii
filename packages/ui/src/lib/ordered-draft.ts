@@ -489,7 +489,7 @@ export function setMentionResolution(
   },
 ): OrderedDraftState {
   let changed = false;
-  const parts = state.parts.map((part) => {
+  const updater = (part: DraftPart): DraftPart => {
     if (part.id !== partId || part.kind !== 'mention') return part;
     changed = true;
     return {
@@ -498,9 +498,14 @@ export function setMentionResolution(
       secretWarnings: resolution.secretWarnings,
       ...(resolution.content !== undefined ? { content: resolution.content } : {}),
     };
-  });
-  // Resolution is metadata, not an edit: no undo snapshot.
-  return changed ? { ...state, parts } : state;
+  };
+  const parts = state.parts.map(updater);
+  // Resolution is metadata, not an edit: no undo snapshot. Copies of the same pill in the undo
+  // and redo history get it too, so undo or redo never brings the pill back without its content
+  // (a terminal capture can't be taken again later).
+  const undoStack = mapPartsStack(state.undoStack, updater);
+  const redoStack = mapPartsStack(state.redoStack, updater);
+  return changed ? { ...state, parts, undoStack, redoStack } : state;
 }
 
 /**

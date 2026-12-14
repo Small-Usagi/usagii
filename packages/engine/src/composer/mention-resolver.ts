@@ -1,12 +1,13 @@
 import {
   closeSync,
+  constants as fsConstants,
   fstatSync,
   lstatSync,
   openSync,
   readdirSync,
-  readFileSync,
   readSync,
   realpathSync,
+  statSync,
 } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import {
@@ -709,12 +710,24 @@ export async function listWorkspaceFiles(root: string, limit = 5_000): Promise<s
   return out;
 }
 
+/** Largest file a `!symbol` excerpt is read from (the AST ledger indexes up to the same size). */
+const SYMBOL_FILE_MAX_BYTES = 512 * 1024;
+
+/**
+ * Opens without waiting for a writer where the platform allows it: a named pipe in the worktree
+ * would otherwise block the engine on `open` before `fstat` could turn it away.
+ */
+const OPEN_READ_NO_WAIT = fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0);
+
 /** Reads at most `max` bytes of a regular file (never the whole file); `null` if not a file. */
 function readFileHead(
   path: string,
   max: number,
 ): { readonly text: string; readonly size: number } | null {
-  const fd = openSync(path, 'r');
+  // Turn special files away before opening; the descriptor is checked again below in case the
+  // path was swapped in between.
+  if (!statSync(path).isFile()) return null;
+  const fd = openSync(path, OPEN_READ_NO_WAIT);
   try {
     const st = fstatSync(fd);
     if (!st.isFile()) return null;
@@ -853,7 +866,13 @@ export function createSymbolSource(input: {
       const real = containedPath(input.root, relative(input.root, abs));
       if (!real) return sym.signature ? { label: name, content: sym.signature } : null;
       try {
-        const lines = readFileSync(real, 'utf8').split('\n');
+        // Bounded like the ledger's own index limit: a file that grew past it (or stopped being a
+        // regular file) falls back to the signature instead of loading all of it.
+        const head = readFileHead(real, SYMBOL_FILE_MAX_BYTES);
+        if (!head || head.size > SYMBOL_FILE_MAX_BYTES) {
+          return sym.signature ? { label: name, content: sym.signature } : null;
+        }
+        const lines = head.text.split('\n');
         const body = lines.slice(Math.max(0, sym.lineStart - 1), sym.lineEnd).join('\n');
         return { label: name, content: `// ${sym.filePath}:${sym.lineStart}\n${body}` };
       } catch {

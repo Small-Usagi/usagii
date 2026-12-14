@@ -481,7 +481,7 @@ export const ZH_HANT_CATALOG = {
   'chat.passage.addToNotes': '加入筆記',
   'chat.passage.thumbsUp': '有幫助',
   'chat.composer.label': '訊息編輯器',
-  'chat.composer.placeholder': '輸入任何問題，@ 提及代理人或檔案，/ 使用指令',
+  'chat.composer.placeholder': '輸入任何問題，@ 提及代理人，! 參照檔案，/ 使用指令',
   'chat.composer.presetLabel': '代理人預設',
   'chat.composer.preset.builder': 'Builder',
   'chat.composer.mode.label': '代理人模式',

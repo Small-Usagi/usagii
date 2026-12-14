@@ -888,3 +888,87 @@ describe('turn queue event snapshots', () => {
     ]);
   });
 });
+
+describe('review regressions (PR 9, round 4)', () => {
+  const counter = new TokenCounter();
+  test('a quoted passphrase with spaces is masked through its closing quote', () => {
+    const masked = maskSecretsWithPlaceholders(
+      'password = "correct horse \\"battery\\" staple"\nsecret: \'two words\'\nok=1',
+    );
+    for (const word of ['correct', 'horse', 'battery', 'staple', 'two', 'words']) {
+      expect(masked.text).not.toContain(word);
+    }
+    expect(masked.text).toContain('ok=1');
+    expect(maskSecretsWithPlaceholders(masked.text).findings).toEqual([]);
+  });
+
+  test('an unclosed quoted value is masked to the end of its line only', () => {
+    const masked = maskSecretsWithPlaceholders('token="first part second\nnext line');
+    expect(masked.text).not.toContain('second');
+    expect(masked.text).toContain('\nnext line');
+  });
+
+  test('a basic-auth password containing @ is masked whole', () => {
+    const masked = maskSecretsWithPlaceholders('db=postgres://u:p@ss@word@db.local:5432/app');
+    expect(masked.text).not.toContain('ss@word');
+    expect(masked.text).not.toContain('word@');
+    expect(masked.text).toMatch(/:\/\/u:\{\{API_KEY_[0-9a-f]{8}\}\}@db\.local:5432\/app$/);
+    expect(maskSecretsWithPlaceholders('see https://example.com:8080/a@b').text).toBe(
+      'see https://example.com:8080/a@b',
+    );
+  });
+
+  test('a private key cut off before its END line is masked to the end of the excerpt', () => {
+    const cut = 'head\n-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA\nabcdef';
+    const masked = maskSecretsWithPlaceholders(cut);
+    expect(masked.text).toMatch(/^head\n\{\{API_KEY_[0-9a-f]{8}\}\}$/);
+    const whole = '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\nafter';
+    expect(maskSecretsWithPlaceholders(whole).text).toMatch(/\}\}\nafter$/);
+  });
+
+  test.skipIf(process.platform === 'win32')(
+    'a named pipe in the worktree is refused without blocking',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'composer-fifo-'));
+      try {
+        const made = Bun.spawnSync(['mkfifo', join(root, 'pipe')]);
+        if (made.exitCode !== 0) return;
+        const resolver = new ComposerMentionResolver({ tokenCounter: counter });
+        resolver.register(createFileSource({ root, listFiles: async () => ['pipe'] }));
+        const started = performance.now();
+        const pill = await resolver.resolve('!file:pipe');
+        expect(pill?.content ?? '').not.toContain('pipe body');
+        expect(performance.now() - started).toBeLessThan(2_000);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test('!symbol falls back to the signature when the file grew past the read limit', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'composer-sym-big-'));
+    try {
+      writeFileSync(
+        join(root, 'big.ts'),
+        `function parse() {\n  return 1;\n}\n${'// pad\n'.repeat(80_000)}`,
+      );
+      const ledger = {
+        listEntries: () => [
+          {
+            symbolName: 'parse',
+            filePath: 'big.ts',
+            lineStart: 1,
+            lineEnd: 3,
+            signature: 'function parse()',
+          },
+        ],
+      } as unknown as Pick<AstWorkingSetLedger, 'listEntries'>;
+      const resolver = new ComposerMentionResolver({ tokenCounter: counter });
+      resolver.register(createSymbolSource({ ledger, threadId: () => 't', root }));
+      const pill = await resolver.resolve('!symbol:big.ts#parse');
+      expect(pill?.content).toBe('function parse()');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

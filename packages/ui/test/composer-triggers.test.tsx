@@ -28,11 +28,14 @@ import {
   createOrderedDraft,
   draftMentions,
   insertMentionAt,
+  insertTextAt,
   midStreamDraftIdentity,
+  redo,
   replaceDraftText,
   setMentionResolution,
   toMidStreamPrompt,
   toPlainPrompt,
+  undo,
   unwrapMentionPart,
 } from '../src/lib/ordered-draft';
 import { createMentionProviderRegistry } from '../src/registries/mentionRegistry';
@@ -570,5 +573,40 @@ describe('review regressions (PR 9, round 3)', () => {
     await tick();
     expect(controller.active()?.prefix).toBe('@');
     dispose();
+  });
+});
+
+describe('review regressions (PR 9, round 4)', () => {
+  const terminal = {
+    prefix: '!' as const,
+    mentionKind: 'terminal' as const,
+    ref: '!terminal',
+    label: 'Terminal',
+  };
+  const resolution = { tokenCount: 4, secretWarnings: 0, content: 'captured output' };
+
+  test('a pill resolved after a text edit keeps its content when the edit is undone', () => {
+    const pill = insertMentionAt(
+      createOrderedDraft('!te'),
+      { partIndex: 0, start: 0, end: 3 },
+      terminal,
+    );
+    const id = draftMentions(pill)[0]?.id ?? '';
+    const edited = insertTextAt(pill, 'more');
+    const resolved = setMentionResolution(edited, id, resolution);
+    expect(draftMentions(undo(resolved))[0]?.content).toBe('captured output');
+  });
+
+  test('a pill undone before it resolved comes back with its content on redo', () => {
+    const pill = insertMentionAt(
+      createOrderedDraft('!te'),
+      { partIndex: 0, start: 0, end: 3 },
+      terminal,
+    );
+    const id = draftMentions(pill)[0]?.id ?? '';
+    const undone = undo(pill);
+    expect(draftMentions(undone)).toEqual([]);
+    const resolved = setMentionResolution(undone, id, resolution);
+    expect(draftMentions(redo(resolved))[0]?.content).toBe('captured output');
   });
 });

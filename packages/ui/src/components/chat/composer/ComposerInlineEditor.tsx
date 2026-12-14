@@ -223,6 +223,15 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     return { node, offset: selection.anchorOffset };
   };
 
+  /** The mention chip just before a collapsed caret, if there is one. */
+  const mentionBeforeCaret = (): string | null => {
+    if (!box || box.ownerDocument.getSelection?.()?.isCollapsed !== true) return null;
+    const read = readEditor(box, props.draft.parts, selectionInBox());
+    if (!read.caret || (read.caret.offset ?? 0) !== 0) return null;
+    const before = read.parts[read.caret.partIndex - 1];
+    return before?.kind === 'mention' ? before.id : null;
+  };
+
   /** Reports the caret to the composer (attachments and images go there). */
   const reportCaret = (): void => {
     if (!box) return;
@@ -484,6 +493,16 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         onKeyDown={(ev) => {
           props.onKeyDown(ev);
           if (ev.defaultPrevented) return;
+          if (ev.key === 'Backspace' && !ev.isComposing && ev.keyCode !== 229) {
+            // Backspace right after a mention turns it back into its raw reference text, so the
+            // user can edit it, instead of letting the browser delete the chip.
+            const id = mentionBeforeCaret();
+            if (id && props.onUnwrapMention) {
+              ev.preventDefault();
+              props.onUnwrapMention(id);
+              return;
+            }
+          }
           if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
             // Enter that did not send (Shift+Enter, or nothing to send) is a line break.
             ev.preventDefault();

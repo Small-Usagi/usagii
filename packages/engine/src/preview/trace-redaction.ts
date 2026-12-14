@@ -379,6 +379,20 @@ const PLACEHOLDER_RULES: readonly PlaceholderRule[] = [
   { id: 'aws-access-key', pattern: /\b((?:AKIA|ASIA)[0-9A-Z]{16})\b/g, group: 1 },
   { id: 'slack-token', pattern: /\b(xox[abprs]-[A-Za-z0-9-]{10,})\b/g, group: 1 },
   { id: 'google-api-key', pattern: /\b(AIza[0-9A-Za-z_-]{35})\b/g, group: 1 },
+  // A quoted value is masked through its closing quote (escapes included), so a passphrase with
+  // spaces never leaves its later words behind; an unclosed quote masks to the end of the line.
+  {
+    id: 'credential-assignment',
+    pattern:
+      /((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token|session|cookie)["']?\s*[=:]\s*")((?:[^"\\\n]|\\.)+)/gi,
+    group: 2,
+  },
+  {
+    id: 'credential-assignment',
+    pattern:
+      /((?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|token|session|cookie)["']?\s*[=:]\s*')((?:[^'\\\n]|\\.)+)/gi,
+    group: 2,
+  },
   {
     id: 'credential-assignment',
     pattern:
@@ -393,10 +407,18 @@ const PLACEHOLDER_RULES: readonly PlaceholderRule[] = [
       /([?&](?:token|key|secret|auth|session|cookie)=)(\{\{API_KEY_[0-9a-f]{8}\}\}|[^&\s"',}\\]+)/gi,
     group: 2,
   },
-  { id: 'basic-auth-url', pattern: /(https?:\/\/[^:/\s]+:)([^@/\s]+)(@)/gi, group: 2 },
+  // Any scheme (`postgres://`, `redis://`…); the password runs to the authority's last `@`, so
+  // one with a literal `@` is masked whole.
+  {
+    id: 'basic-auth-url',
+    pattern: /(\b[a-z][a-z0-9+.-]*:\/\/[^:/@\s]+:)([^/?#\s]+)(@)/gi,
+    group: 2,
+  },
+  // A block cut off by a bounded read (no END line) is masked through the end of the excerpt.
   {
     id: 'private-key',
-    pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+    pattern:
+      /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*$)/g,
     group: 0,
   },
 ];
