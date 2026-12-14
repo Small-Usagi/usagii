@@ -52,6 +52,7 @@ import {
   extractSubmittedComponentKey,
   type GenUiBlockState,
   mergeGenUiBlocks,
+  rebaseStatePatch,
 } from './genui-store';
 import { packPatchBatches } from './openui-var-saver';
 import {
@@ -2325,6 +2326,16 @@ export function createChatSession(
     },
   });
 
+  // Local `/state` ops whose save failed, per block (`threadId turnId blockId`) and JSON Pointer path.
+  // Session-owned so a remounted, scrolled-away or other-thread block can still retry them; each
+  // block's `localSaveError` is derived from it in `genUiBlocksForTurn`.
+  const failedLocalOps = new Map<string, Map<string, JsonPatchOp>>();
+  const [failedLocalVersion, setFailedLocalVersion] = createSyncedSignal(0);
+  const bumpFailedLocal = (): void => {
+    if (!disposed) setFailedLocalVersion((v) => v + 1);
+  };
+  const localBlockKey = (threadId: string, turnId: string, blockId: string): string =>
+    `${threadId} ${turnId} ${blockId}`;
   const genUiBlocksForTurn = (turnId: string): readonly GenUiBlockState[] => {
     const thread = activeThread();
     const currentThreadId = activeThreadId();
@@ -2332,7 +2343,17 @@ export function createChatSession(
     const live = (liveGenUiByTurn()[turnId] ?? []).filter(
       (b) => !currentThreadId || b.threadId === currentThreadId,
     );
-    return mergeGenUiBlocks(hydrated, live);
+    const merged = mergeGenUiBlocks(hydrated, live);
+    failedLocalVersion();
+    if (failedLocalOps.size === 0 && !merged.some((b) => b.localSaveError)) return merged;
+    return merged.map((b) => {
+      const failing =
+        (failedLocalOps.get(localBlockKey(b.threadId || currentThreadId || '', turnId, b.blockId))
+          ?.size ?? 0) > 0;
+      return Boolean(b.localSaveError) === failing
+        ? b
+        : { ...b, localSaveError: failing || undefined };
+    });
   };
 
   const updateLiveGenUiBlock = (
@@ -2440,44 +2461,62 @@ export function createChatSession(
     return result;
   };
 
-  // Local `/state` ops whose save failed, per block (`threadId turnId blockId`) and JSON Pointer path.
-  // Session-owned so a remounted or scrolled-away block can still retry them.
-  const failedLocalOps = new Map<string, Map<string, JsonPatchOp>>();
-  const localBlockKey = (threadId: string, turnId: string, blockId: string): string =>
-    `${threadId} ${turnId} ${blockId}`;
   const isSameOrBelow = (path: string, ancestor: string): boolean =>
     path === ancestor || path.startsWith(`${ancestor}/`);
   const pathDepth = (path: string): number => path.split('/').length;
+  // Newest accepted op for each block path. Reserved when a dispatch or retry accepts its ops, so an
+  // op that waits behind an earlier batch is dropped (not sent, not kept as failed) once a later
+  // edit of the same path has been accepted.
+  const localOpSeq = new Map<string, number>();
+  let localOpCounter = 0;
 
-  // Newest send of each block path, so a slow failure never re-queues a value a later save replaced.
-  const localSendSeq = new Map<string, number>();
-  let localSendCounter = 0;
+  const reserveLocalOps = (key: string, ops: readonly JsonPatchOp[]): Map<JsonPatchOp, number> => {
+    const reserved = new Map<JsonPatchOp, number>();
+    for (const op of ops) {
+      const seq = ++localOpCounter;
+      localOpSeq.set(`${key} ${op.path}`, seq);
+      reserved.set(op, seq);
+    }
+    return reserved;
+  };
+  const isCurrentLocalOp = (key: string, op: JsonPatchOp, seq: number | undefined): boolean =>
+    seq !== undefined && localOpSeq.get(`${key} ${op.path}`) === seq;
 
-  const syncLocalSaveError = (threadId: string, turnId: string, blockId: string): void => {
-    if (disposed || activeThreadId() !== threadId) return;
-    const failing = (failedLocalOps.get(localBlockKey(threadId, turnId, blockId))?.size ?? 0) > 0;
-    const block = genUiBlocksForTurn(turnId).find((b) => b.blockId === blockId);
-    if (!block || Boolean(block.localSaveError) === failing) return;
-    updateLiveGenUiBlock(turnId, blockId, (existing) => ({
-      ...existing,
-      localSaveError: failing || undefined,
-    }));
+  // Takes out of the block's failed ops every op that `ops` supersede (same path or below), and folds
+  // `ops` into failed ops above them, so a later Retry never undoes an edit that saved.
+  const supersedeFailedLocalOps = (key: string, ops: readonly JsonPatchOp[]): void => {
+    const failed = failedLocalOps.get(key);
+    if (!failed) return;
+    for (const [path, failedOp] of [...failed]) {
+      if (ops.some((next) => isSameOrBelow(path, next.path))) {
+        failed.delete(path);
+        continue;
+      }
+      let rebased = failedOp;
+      for (const next of ops) {
+        if (isSameOrBelow(next.path, path)) rebased = rebaseStatePatch(rebased, next);
+      }
+      if (rebased !== failedOp) failed.set(path, rebased);
+    }
+    if (failed.size === 0) failedLocalOps.delete(key);
+    bumpFailedLocal();
   };
 
-  // Sends ops in batches that fit one interaction, in order. Ops in a batch that fails are kept in
-  // `failed` (a later op for the same path replaces an earlier one).
+  // Sends ops in batches that fit one interaction, in order. Before each batch, ops a later edit has
+  // replaced are dropped; ops of a batch that fails are kept in `failedLocalOps` if still current.
   const sendLocalOps = async (
     threadId: string,
     turnId: string,
     blockId: string,
     ops: readonly JsonPatchOp[],
+    reserved: Map<JsonPatchOp, number>,
   ): Promise<boolean> => {
     if (ops.length === 0 || !ipc.submitUiInteraction) return true;
     const key = localBlockKey(threadId, turnId, blockId);
     let allSaved = true;
-    for (const batch of packPatchBatches(ops)) {
-      const seq = ++localSendCounter;
-      for (const op of batch) localSendSeq.set(`${key} ${op.path}`, seq);
+    for (const packed of packPatchBatches(ops)) {
+      const batch = packed.filter((op) => isCurrentLocalOp(key, op, reserved.get(op)));
+      if (batch.length === 0) continue;
       const actionId = `loc-${Date.now().toString(36)}-${++genUiActionSeq}`;
       let saved: boolean;
       try {
@@ -2494,38 +2533,20 @@ export function createChatSession(
       }
       if (saved) continue;
       allSaved = false;
-      const stillNewest = batch.filter((op) => localSendSeq.get(`${key} ${op.path}`) === seq);
-      if (stillNewest.length === 0) continue;
+      const stillCurrent = batch.filter((op) => isCurrentLocalOp(key, op, reserved.get(op)));
+      if (stillCurrent.length === 0) continue;
       let failed = failedLocalOps.get(key);
       if (!failed) {
         failed = new Map();
         failedLocalOps.set(key, failed);
       }
-      for (const op of stillNewest) {
+      for (const op of stillCurrent) {
         failed.delete(op.path);
         failed.set(op.path, op);
       }
+      bumpFailedLocal();
     }
     return allSaved;
-  };
-
-  // Takes out of the block's failed ops every op that `ops` supersede (same path or below one of
-  // them), and returns the failed ops at a path above one of `ops`: those must land first, or the
-  // new ops would write under a parent the engine never saved.
-  const takeFailedForSend = (key: string, ops: readonly JsonPatchOp[]): JsonPatchOp[] => {
-    const failed = failedLocalOps.get(key);
-    if (!failed) return [];
-    const ancestors: JsonPatchOp[] = [];
-    for (const [path, op] of [...failed]) {
-      if (ops.some((next) => isSameOrBelow(path, next.path))) {
-        failed.delete(path);
-      } else if (ops.some((next) => isSameOrBelow(next.path, path))) {
-        failed.delete(path);
-        ancestors.push(op);
-      }
-    }
-    if (failed.size === 0) failedLocalOps.delete(key);
-    return ancestors.sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
   };
 
   const dispatchUiLocalPatch = async (input: {
@@ -2550,13 +2571,9 @@ export function createChatSession(
     }
     if (!threadId || !ipc.submitUiInteraction) return true;
     const key = localBlockKey(threadId, input.turnId, input.blockId);
-    const ancestors = takeFailedForSend(key, safePatches);
-    const saved = await sendLocalOps(threadId, input.turnId, input.blockId, [
-      ...ancestors,
-      ...safePatches,
-    ]);
-    syncLocalSaveError(threadId, input.turnId, input.blockId);
-    return saved;
+    const reserved = reserveLocalOps(key, safePatches);
+    supersedeFailedLocalOps(key, safePatches);
+    return sendLocalOps(threadId, input.turnId, input.blockId, safePatches, reserved);
   };
 
   const retryUiLocalSave = async (input: {
@@ -2568,15 +2585,12 @@ export function createChatSession(
     if (!threadId) return true;
     const key = localBlockKey(threadId, input.turnId, input.blockId);
     const failed = failedLocalOps.get(key);
-    if (!failed || failed.size === 0) {
-      syncLocalSaveError(threadId, input.turnId, input.blockId);
-      return true;
-    }
+    if (!failed || failed.size === 0) return true;
     failedLocalOps.delete(key);
+    bumpFailedLocal();
     const ops = [...failed.values()].sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
-    const saved = await sendLocalOps(threadId, input.turnId, input.blockId, ops);
-    syncLocalSaveError(threadId, input.turnId, input.blockId);
-    return saved;
+    const reserved = reserveLocalOps(key, ops);
+    return sendLocalOps(threadId, input.turnId, input.blockId, ops, reserved);
   };
 
   const unsubscribeGenUi = ipc.subscribeGenUi?.((payload, frameId) => {

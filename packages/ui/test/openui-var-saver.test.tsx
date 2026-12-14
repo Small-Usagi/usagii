@@ -146,43 +146,19 @@ describe('createOpenUiVarSaver', () => {
     expect(OPENUI_VAR_SAVE_BUDGET_BYTES).toBeLessThan(GENUI_MAX_JSON_BYTES);
   });
 
-  test('creates the openuiVars object first when the block has none, then saves per field', async () => {
-    let release: ((ok: boolean) => void) | undefined;
+  test('saves per field even when the block has no openuiVars object yet', () => {
     const sent: JsonPatchOp[][] = [];
     const saver = createOpenUiVarSaver({
       initial: undefined,
       send: (patches) => {
         sent.push([...patches]);
-        if (sent.length === 1) return new Promise<boolean>((resolve) => (release = resolve));
-        return true;
       },
     });
     saver.update({ done: true });
-    expect(sent).toEqual([[{ op: 'add', path: '/state/openuiVars', value: { done: true } }]]);
     saver.update({ done: false });
-    // Nothing else goes out until the parent object is saved.
-    expect(sent).toHaveLength(1);
-    release?.(true);
-    await waitFor(() => {
-      expect(sent[1]).toEqual([{ op: 'add', path: '/state/openuiVars/done', value: false }]);
-    });
-  });
-
-  test('when creating the openuiVars object fails, the next change sends it again', async () => {
-    const sent: JsonPatchOp[][] = [];
-    const saver = createOpenUiVarSaver({
-      initial: undefined,
-      send: (patches) => {
-        sent.push([...patches]);
-        return sent.length > 1;
-      },
-    });
-    saver.update({ done: true });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    saver.update({ done: true, other: 1 });
     expect(sent).toEqual([
-      [{ op: 'add', path: '/state/openuiVars', value: { done: true } }],
-      [{ op: 'add', path: '/state/openuiVars', value: { done: true, other: 1 } }],
+      [{ op: 'add', path: '/state/openuiVars/done', value: true }],
+      [{ op: 'add', path: '/state/openuiVars/done', value: false }],
     ]);
   });
 

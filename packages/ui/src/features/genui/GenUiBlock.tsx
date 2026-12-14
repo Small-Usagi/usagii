@@ -182,7 +182,11 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
                 <Button
                   size="xs"
                   variant="ghost"
-                  onClick={() => void props.payload.onRetryLocalSave?.()}
+                  onClick={() => {
+                    // Save waiting edits first, so Retry never resends a value they replace.
+                    varSaver.flush();
+                    void props.payload.onRetryLocalSave?.();
+                  }}
                 >
                   Retry save
                 </Button>

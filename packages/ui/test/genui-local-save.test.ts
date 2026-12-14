@@ -134,7 +134,7 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
-  test('a field saved under a parent whose save failed sends the parent first', async () => {
+  test('Retry of a failed parent keeps a child edit that saved after it', async () => {
     const { session, submits } = await sessionWithBlock(
       (input) => !(submits.length === 1 && paths(input)[0] === '/state/openuiVars'),
     );
@@ -145,7 +145,60 @@ describe('chat-session local GenUI saves', () => {
         patches: [{ op: 'add', path: '/state/openuiVars', value: { note: 'a', done: false } }],
       });
       await session.dispatchUiLocalPatch?.({ ...patch, patches: [op('done', true)] });
-      expect(paths(submits[1])).toEqual(['/state/openuiVars', '/state/openuiVars/done']);
+      expect(await session.retryUiLocalSave?.(patch)).toBe(true);
+      const retried = submits[2]?.interaction;
+      expect(retried?.kind === 'local' ? retried.patches : []).toEqual([
+        { op: 'add', path: '/state/openuiVars', value: { note: 'a', done: true } },
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a batch waiting behind an earlier one is dropped once a later edit of its field saves', async () => {
+    const first = Promise.withResolvers<boolean>();
+    const { session, submits } = await sessionWithBlock(() =>
+      submits.length === 1 ? first.promise : true,
+    );
+    try {
+      const patch = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+      const big = 'x'.repeat(40_000);
+      // Too large for one batch together, so `risks` waits behind `notes`.
+      const slow = session.dispatchUiLocalPatch?.({
+        ...patch,
+        patches: [op('notes', big), op('risks', `${big}-old`)],
+      });
+      expect(
+        await session.dispatchUiLocalPatch?.({ ...patch, patches: [op('risks', 'new')] }),
+      ).toBe(true);
+      first.resolve(true);
+      expect(await slow).toBe(true);
+      const sentRisks = submits.flatMap((s) =>
+        s.interaction.kind === 'local'
+          ? s.interaction.patches.filter((p) => p.path === '/state/openuiVars/risks')
+          : [],
+      );
+      expect(sentRisks).toEqual([op('risks', 'new')]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a save that fails after the user leaves the thread still shows its warning on return', async () => {
+    const held = Promise.withResolvers<boolean>();
+    const { session, block } = await sessionWithBlock(() => held.promise);
+    try {
+      const pending = session.dispatchUiLocalPatch?.({
+        threadId: THREAD_A,
+        turnId: TURN,
+        blockId: BLOCK,
+        patches: [op('note', 'x')],
+      });
+      await session.selectThread(THREAD_B);
+      held.resolve(false);
+      expect(await pending).toBe(false);
+      await session.selectThread(THREAD_A);
+      expect(block()?.localSaveError).toBe(true);
     } finally {
       session.dispose();
     }

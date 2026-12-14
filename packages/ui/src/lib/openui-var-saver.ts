@@ -71,10 +71,8 @@ export interface OpenUiVarSaverOptions {
   /** `$variables` already saved for the block, or `undefined` when the block has none yet. */
   readonly initial: Readonly<Record<string, unknown>> | undefined;
   /**
-   * Sends one batch of `/state` patches. Return (or resolve) `false` when it was not saved; any
-   * other result, including none, counts as saved. Failed per-field saves are the sender's to keep
-   * and retry (the chat session does, so they outlive this saver); the saver itself only resends
-   * the batch that creates the `openuiVars` object.
+   * Sends one batch of `/state` patches. Failed saves are the sender's to keep and retry (the chat
+   * session does, so they outlive this saver); the result is ignored.
    */
   readonly send: (patches: readonly JsonPatchOp[]) => unknown;
   /** Called whenever the set of variables too large to save changes. */
@@ -109,8 +107,8 @@ export interface OpenUiVarSaver {
  *   and is reported through `onOversizeChange` until it shrinks.
  * - Text edits wait {@link OPENUI_TEXT_SAVE_DEBOUNCE_MS} for the next keystroke; any other change
  *   saves at once (and takes waiting text with it).
- * - While the block has no saved `openuiVars` object, the first batch creates it with one `add` of
- *   the parent object, and nothing else is sent until that batch settles.
+ * - A field `add` creates a missing `openuiVars` object (JSON Patch `add` here creates parents), so
+ *   no op ever carries the whole snapshot.
  */
 export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarSaver {
   const budget = options.budgetBytes ?? OPENUI_VAR_SAVE_BUDGET_BYTES;
@@ -120,8 +118,6 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
     options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
 
   let latest: Record<string, unknown> = { ...(options.initial ?? {}) };
-  let parentSaved = options.initial !== undefined;
-  let parentInFlight = false;
   let timer: unknown;
   const waiting = new Set<string>();
   let oversize: readonly string[] = [];
@@ -159,7 +155,7 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
 
   const flushNow = (): void => {
     cancelTimer();
-    if (parentInFlight || waiting.size === 0) return;
+    if (waiting.size === 0) return;
     const names = [...waiting];
     waiting.clear();
 
@@ -179,37 +175,6 @@ export function createOpenUiVarSaver(options: OpenUiVarSaverOptions): OpenUiVarS
     }
     setOversize([...tooLarge]);
     if (entries.length === 0) return;
-
-    if (!parentSaved) {
-      // Create the parent object with as many present variables as fit in one op.
-      const value: Record<string, unknown> = {};
-      const sent: string[] = [];
-      let bytes = jsonByteLength({ op: 'add', path: OPENUI_VARS_PATH, value: {} }) + 2;
-      for (const entry of entries) {
-        if (entry.op.op !== 'add') continue;
-        const extra = jsonByteLength(entry.name) + jsonByteLength(entry.op.value) + 2;
-        if (bytes + extra > budget) {
-          waiting.add(entry.name);
-          continue;
-        }
-        bytes += extra;
-        value[entry.name] = entry.op.value;
-        sent.push(entry.name);
-      }
-      parentInFlight = true;
-      const result = run([{ op: 'add', path: OPENUI_VARS_PATH, value }]);
-      const done = (ok: unknown): void => {
-        parentInFlight = false;
-        if (ok === false || ok === 'error') {
-          for (const name of sent) waiting.add(name);
-          return;
-        }
-        parentSaved = true;
-        if (waiting.size > 0) flushNow();
-      };
-      void result.then(done, () => done('error'));
-      return;
-    }
 
     for (const batch of packPatchBatches(
       entries.map((entry) => entry.op),

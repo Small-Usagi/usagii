@@ -310,6 +310,21 @@ function sanitizeOpValueForPath(
 }
 
 /** Pure immutable RFC 6902 patch applicator for GenUI block documents. */
+/**
+ * Folds a newer op at or below `base.path` into `base`, so a saved-later child edit is not undone
+ * when `base` is sent again. Returns `base` unchanged when the newer op is not a plain
+ * `add` / `replace` / `remove` below it.
+ */
+export function rebaseStatePatch(base: JsonPatchOp, newer: JsonPatchOp): JsonPatchOp {
+  const baseSegments = decodePointer(base.path);
+  if (!baseSegments) return base;
+  if (newer.op !== 'add' && newer.op !== 'replace' && newer.op !== 'remove') return base;
+  if (newer.path !== base.path && !newer.path.startsWith(`${base.path}/`)) return base;
+  const merged = applyJsonPatchOps({ root: null, elements: {}, state: {} }, [base, newer]);
+  const found = getAtPath(merged, baseSegments);
+  return found.found ? { op: 'add', path: base.path, value: found.value } : base;
+}
+
 export function applyJsonPatchOps(doc: GenUiDocument, ops: readonly JsonPatchOp[]): GenUiDocument {
   let current: GenUiDocument = {
     root: doc.root,
