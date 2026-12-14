@@ -6591,7 +6591,7 @@ aside[data-dragging] * {
   color: var(--ura-fg-secondary);
 }
 
-/* A timeline row's first line: the subject, then the short id and age pinned to the right. */
+/* A commit row: subject with its branch tag at the top right, then the short id at the left and the age at the right. */
 .ura-git-tl-line {
   display: flex;
   align-items: baseline;
@@ -6606,22 +6606,13 @@ aside[data-dragging] * {
 
 .ura-git-tl-meta {
   display: flex;
-  flex-shrink: 0;
   align-items: baseline;
-  gap: 6px;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
   font-size: 10.5px;
   line-height: 1.4;
   color: var(--ura-fg-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.ura-git-tl-refs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  font-size: 10.5px;
-  line-height: 1.4;
 }
 
 .ura-git-tl-node[data-tl-kind="uncommitted"] .ura-git-tl-subject {
@@ -6629,12 +6620,21 @@ aside[data-dragging] * {
 }
 
 .ura-git-tl-ref {
-  min-width: 0;
-  max-width: 120px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
   padding: 0 5px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  white-space: nowrap;
   border-radius: var(--ura-radius-pill);
   border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
   color: var(--ura-fg-secondary);
+}
+
+.ura-git-tl-ref-more {
+  color: var(--ura-fg-muted);
 }
 
 .ura-git-tl-node[data-tl-kind="branch"] .ura-git-tl-ref {

@@ -43,9 +43,21 @@ function visibleRefs(refs: readonly string[] | undefined): readonly string[] {
     .slice(0, 2);
 }
 
+const REF_CHIP_MAX = 8;
+
+/**
+ * A branch tag short enough for the top-right corner of a row: the last part of the name (`composer-redesign` for
+ * `feat/composer-redesign`), cut to {@link REF_CHIP_MAX} characters. The full name stays in the chip's title.
+ */
+export function shortRefLabel(ref: string): string {
+  const tail = ref.slice(ref.lastIndexOf('/') + 1) || ref;
+  const chars = Array.from(tail);
+  return chars.length > REF_CHIP_MAX ? `${chars.slice(0, REF_CHIP_MAX - 1).join('')}…` : tail;
+}
+
 /**
  * The Project card's timeline: uncommitted changes as the top dot, which opens the changes pane, then the
- * latest commits on one rail, each with its short id and age on the right. Commits on the current branch take
+ * latest commits on one rail: subject and branch tag on top, short id and age underneath. Commits on the current branch take
  * the accent; the base branch's commits are muted, and the first of them is marked where the branch left it.
  */
 export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
@@ -115,18 +127,26 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
               >
                 <span class="ura-git-tl-line">
                   <span class="ura-git-tl-subject truncate">{commit.subject}</span>
-                  <span class="ura-git-tl-meta">
-                    <span class="font-code">{commit.shortOid}</span>
-                    <span>{formatShortTime(commit.dateIso)}</span>
-                  </span>
+                  <Show when={visibleRefs(commit.refs)[0]}>
+                    {(ref) => (
+                      <span
+                        class="ura-git-tl-ref font-code"
+                        title={visibleRefs(commit.refs).join(', ')}
+                      >
+                        {shortRefLabel(ref())}
+                        <Show when={visibleRefs(commit.refs).length > 1}>
+                          <span class="ura-git-tl-ref-more">
+                            +{visibleRefs(commit.refs).length - 1}
+                          </span>
+                        </Show>
+                      </span>
+                    )}
+                  </Show>
                 </span>
-                <Show when={visibleRefs(commit.refs).length > 0}>
-                  <span class="ura-git-tl-refs">
-                    <For each={visibleRefs(commit.refs)}>
-                      {(ref) => <span class="ura-git-tl-ref font-code truncate">{ref}</span>}
-                    </For>
-                  </span>
-                </Show>
+                <span class="ura-git-tl-meta">
+                  <span class="font-code">{commit.shortOid}</span>
+                  <span>{formatShortTime(commit.dateIso)}</span>
+                </span>
               </UnstyledButton>
             </li>
           )}

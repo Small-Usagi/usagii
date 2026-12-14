@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { GitCommitEntry, GitStatusEntry, ProjectRecord } from '@usagii/shared';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { ProjectDetailsCard } from '../src/features/inspector/ProjectDetailsCard';
+import { shortRefLabel } from '../src/features/inspector/ProjectTimeline';
 import { createI18n } from '../src/i18n/catalog';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
@@ -123,14 +124,30 @@ describe('Inspector git card', () => {
     expect(synced).toEqual(['push']);
   });
 
-  test('a commit row keeps its short id and age on its first line', () => {
+  test('a commit row has its branch tag top right, then its short id and age underneath', () => {
     const { view } = renderCard({
-      branch: 'dev',
-      commits: [commit('b2', 'tip', ['HEAD', 'dev'])],
+      branch: 'feat/composer-redesign',
+      commits: [
+        commit('f1', 'tip', ['HEAD', 'feat/composer-redesign']),
+        commit('b1', 'base', ['dev']),
+      ],
     });
-    const row = view.container.querySelector('[data-commit] .ura-git-tl-line');
-    expect(row?.textContent).toContain('tip');
-    expect(row?.querySelector('.ura-git-tl-meta')?.textContent).toContain('b2');
+    const row = view.container.querySelector('[data-commit="f100000"]');
+    const line = row?.querySelector('.ura-git-tl-line');
+    expect(line?.querySelector('.ura-git-tl-subject')?.textContent).toBe('tip');
+    const ref = line?.querySelector('.ura-git-tl-ref');
+    expect(ref?.textContent).toBe('compose…');
+    expect(ref?.getAttribute('title')).toBe('feat/composer-redesign');
+    const meta = row?.querySelector('.ura-git-tl-meta');
+    expect(meta?.firstElementChild?.textContent).toBe('f100000');
+    expect(meta?.lastElementChild?.textContent).toMatch(/^\d+[mhd]$|^now$/);
+  });
+
+  test('short branch tags keep the last part of the name, up to 8 characters', () => {
+    expect(shortRefLabel('dev')).toBe('dev');
+    expect(shortRefLabel('origin/main')).toBe('main');
+    expect(shortRefLabel('feat/composer-redesign')).toBe('compose…');
+    expect(shortRefLabel('fix/abcdefgh')).toBe('abcdefgh');
   });
 
   test('a clean default branch marks no fork and no branch commits', () => {
