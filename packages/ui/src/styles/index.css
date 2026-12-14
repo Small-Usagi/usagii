@@ -6501,33 +6501,91 @@ aside[data-dragging] * {
   flex-direction: column;
 }
 
-/* The rail runs through the dots' centres, from the first dot to the last. */
-.ura-git-tl-list::before {
-  content: "";
-  position: absolute;
-  inset-block: 12px 12px;
-  inset-inline-start: 4px;
-  width: 1.5px;
-  background: var(--ura-border-subtle);
+/*
+ * Each row draws its own piece of the rail in its gutter. Lane 0 is the base line; on a branch, the branch's own commits
+ * run on lane 1 and the fork row curves that lane back into the base line's dot. --tl-dot-y is a dot's centre.
+ */
+.ura-git-tl-list {
+  --tl-dot-y: 12.75px;
+  --tl-lane-gap: 12px;
 }
 
 .ura-git-tl-node {
   position: relative;
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--ura-space-2);
   min-width: 0;
 }
 
-.ura-git-tl-dot {
+.ura-git-tl-gutter {
   position: relative;
   flex-shrink: 0;
   width: 9.5px;
+}
+
+.ura-git-tl-list[data-split] .ura-git-tl-gutter {
+  width: calc(9.5px + var(--tl-lane-gap));
+}
+
+.ura-git-tl-gutter::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 4px;
+  width: 1.5px;
+  background: var(--ura-border-subtle);
+}
+
+.ura-git-tl-node:first-child .ura-git-tl-gutter::before {
+  inset-block-start: var(--tl-dot-y);
+}
+
+.ura-git-tl-node:last-child .ura-git-tl-gutter::before {
+  inset-block-end: auto;
+  height: var(--tl-dot-y);
+}
+
+.ura-git-tl-node:first-child:last-child .ura-git-tl-gutter::before {
+  display: none;
+}
+
+.ura-git-tl-node[data-lane="1"] .ura-git-tl-gutter::before {
+  inset-inline-start: calc(4px + var(--tl-lane-gap));
+  background: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+}
+
+/* The fork row: the base line starts at its dot, and the branch lane comes down and curves into that dot. */
+.ura-git-tl-node[data-join] .ura-git-tl-gutter::before {
+  inset-block-start: var(--tl-dot-y);
+}
+
+.ura-git-tl-node[data-join] .ura-git-tl-gutter::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 4.75px;
+  width: var(--tl-lane-gap);
+  height: var(--tl-dot-y);
+  border-inline-end: 1.5px solid color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  border-block-end: 1.5px solid color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  border-end-end-radius: 8px;
+}
+
+.ura-git-tl-dot {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 8px;
+  inset-inline-start: 0;
+  width: 9.5px;
   height: 9.5px;
-  margin-block-start: 8px;
   border-radius: 50%;
   border: 1.5px solid var(--ura-fg-muted);
   background: var(--ura-bg-surface);
+}
+
+.ura-git-tl-node[data-lane="1"] .ura-git-tl-dot {
+  inset-inline-start: var(--tl-lane-gap);
 }
 
 .ura-git-tl-node[data-tl-kind="uncommitted"] .ura-git-tl-dot {
@@ -6591,7 +6649,7 @@ aside[data-dragging] * {
   color: var(--ura-fg-secondary);
 }
 
-/* A commit row: subject with its branch tag at the top right, then the short id at the left and the age at the right. */
+/* A commit row: subject with its age at the top right, then the branch tag at the left and the short id at the right. */
 .ura-git-tl-line {
   display: flex;
   align-items: baseline;
@@ -6604,11 +6662,19 @@ aside[data-dragging] * {
   min-width: 0;
 }
 
+.ura-git-tl-time {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--ura-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .ura-git-tl-meta {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: var(--ura-space-2);
+  min-width: 0;
   font-size: 10.5px;
   line-height: 1.4;
   color: var(--ura-fg-muted);
@@ -6619,8 +6685,13 @@ aside[data-dragging] * {
   color: var(--ura-fg-secondary);
 }
 
-.ura-git-tl-ref {
+.ura-git-tl-oid {
   flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+.ura-git-tl-ref {
+  min-width: 0;
   display: inline-flex;
   align-items: baseline;
   gap: 3px;

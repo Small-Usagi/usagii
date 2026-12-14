@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { GitCommitEntry, GitStatusEntry, ProjectRecord } from '@usagii/shared';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { ProjectDetailsCard } from '../src/features/inspector/ProjectDetailsCard';
-import { shortRefLabel } from '../src/features/inspector/ProjectTimeline';
 import { createI18n } from '../src/i18n/catalog';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
@@ -124,7 +123,7 @@ describe('Inspector git card', () => {
     expect(synced).toEqual(['push']);
   });
 
-  test('a commit row has its branch tag top right, then its short id and age underneath', () => {
+  test('a commit row has its age top right, then its branch tag and short id underneath', () => {
     const { view } = renderCard({
       branch: 'feat/composer-redesign',
       commits: [
@@ -135,19 +134,43 @@ describe('Inspector git card', () => {
     const row = view.container.querySelector('[data-commit="f100000"]');
     const line = row?.querySelector('.ura-git-tl-line');
     expect(line?.querySelector('.ura-git-tl-subject')?.textContent).toBe('tip');
-    const ref = line?.querySelector('.ura-git-tl-ref');
-    expect(ref?.textContent).toBe('compose…');
-    expect(ref?.getAttribute('title')).toBe('feat/composer-redesign');
+    expect(line?.lastElementChild?.textContent).toMatch(/^\d+[mhd]$|^now$/);
     const meta = row?.querySelector('.ura-git-tl-meta');
-    expect(meta?.firstElementChild?.textContent).toBe('f100000');
-    expect(meta?.lastElementChild?.textContent).toMatch(/^\d+[mhd]$|^now$/);
+    const ref = meta?.firstElementChild;
+    expect(ref?.textContent).toBe('feat/composer-redesign');
+    expect(ref?.getAttribute('title')).toBe('feat/composer-redesign');
+    expect(meta?.lastElementChild?.textContent).toBe('f100000');
   });
 
-  test('short branch tags keep the last part of the name, up to 8 characters', () => {
-    expect(shortRefLabel('dev')).toBe('dev');
-    expect(shortRefLabel('origin/main')).toBe('main');
-    expect(shortRefLabel('feat/composer-redesign')).toBe('compose…');
-    expect(shortRefLabel('fix/abcdefgh')).toBe('abcdefgh');
+  test('a branch runs on its own lane and joins the base line at the fork', () => {
+    const { view } = renderCard({
+      branch: 'feat/x',
+      entries: [{ path: 'a.ts', indexStatus: 'M', worktreeStatus: ' ' }],
+      commits: [commit('f2', 'two'), commit('f1', 'one'), commit('b1', 'base', ['origin/dev'])],
+    });
+    const nodes = [...view.container.querySelectorAll('[data-tl-kind]')];
+    expect(nodes.map((node) => node.getAttribute('data-lane'))).toEqual(['1', '1', '1', '0']);
+    expect(nodes.map((node) => node.hasAttribute('data-join'))).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(view.container.querySelector('.ura-git-tl-list')?.hasAttribute('data-split')).toBe(true);
+  });
+
+  test('a clean default branch stays on one lane', () => {
+    const { view } = renderCard({
+      branch: 'dev',
+      commits: [commit('b2', 'tip', ['HEAD', 'dev']), commit('b1', 'older')],
+    });
+    const lanes = [...view.container.querySelectorAll('[data-tl-kind]')].map((node) =>
+      node.getAttribute('data-lane'),
+    );
+    expect(lanes).toEqual(['0', '0']);
+    expect(view.container.querySelector('.ura-git-tl-list')?.hasAttribute('data-split')).toBe(
+      false,
+    );
   });
 
   test('a clean default branch marks no fork and no branch commits', () => {

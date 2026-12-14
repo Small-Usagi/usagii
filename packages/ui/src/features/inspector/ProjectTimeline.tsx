@@ -43,22 +43,10 @@ function visibleRefs(refs: readonly string[] | undefined): readonly string[] {
     .slice(0, 2);
 }
 
-const REF_CHIP_MAX = 8;
-
-/**
- * A branch tag short enough for the top-right corner of a row: the last part of the name (`composer-redesign` for
- * `feat/composer-redesign`), cut to {@link REF_CHIP_MAX} characters. The full name stays in the chip's title.
- */
-export function shortRefLabel(ref: string): string {
-  const tail = ref.slice(ref.lastIndexOf('/') + 1) || ref;
-  const chars = Array.from(tail);
-  return chars.length > REF_CHIP_MAX ? `${chars.slice(0, REF_CHIP_MAX - 1).join('')}…` : tail;
-}
-
 /**
  * The Project card's timeline: uncommitted changes as the top dot, which opens the changes pane, then the
- * latest commits on one rail: subject and branch tag on top, short id and age underneath. Commits on the current branch take
- * the accent; the base branch's commits are muted, and the first of them is marked where the branch left it.
+ * latest commits: subject and age on top, branch tag and short id underneath. On a branch, its own commits run on a
+ * second lane in the accent and curve back into the base branch's lane at the commit where the branch left it.
  */
 export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -89,15 +77,24 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
   const isBranchCommit = (index: number): boolean =>
     props.onBranch && baseIndex() !== -1 && index < baseIndex();
   const isForkCommit = (index: number): boolean => props.onBranch && index === baseIndex();
+  /** True when the branch's own commits are listed above the fork, so they get a lane of their own. */
+  const split = (): boolean => props.onBranch && baseIndex() > 0;
+  const commitLane = (index: number): string => (split() && isBranchCommit(index) ? '1' : '0');
 
   const openCommit = () => (props.onOpenHistory ?? props.onOpenGit)?.();
 
   return (
     <div class="ura-git-timeline" data-project-timeline>
-      <ol class="ura-git-tl-list" aria-label={t('chat.inspector.recentCommits')}>
+      <ol
+        class="ura-git-tl-list"
+        data-split={split() ? '' : undefined}
+        aria-label={t('chat.inspector.recentCommits')}
+      >
         <Show when={changedCount() > 0}>
-          <li class="ura-git-tl-node" data-tl-kind="uncommitted">
-            <span class="ura-git-tl-dot" aria-hidden="true" />
+          <li class="ura-git-tl-node" data-tl-kind="uncommitted" data-lane={split() ? '1' : '0'}>
+            <span class="ura-git-tl-gutter" aria-hidden="true">
+              <span class="ura-git-tl-dot" />
+            </span>
             <UnstyledButton
               variant="timeline-row"
               title={t('chat.inspector.openChanges')}
@@ -117,9 +114,13 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
               data-tl-kind={
                 isBranchCommit(index()) ? 'branch' : isForkCommit(index()) ? 'fork' : 'base'
               }
+              data-lane={commitLane(index())}
+              data-join={split() && isForkCommit(index()) ? '' : undefined}
               data-commit={commit.shortOid}
             >
-              <span class="ura-git-tl-dot" aria-hidden="true" />
+              <span class="ura-git-tl-gutter" aria-hidden="true">
+                <span class="ura-git-tl-dot" />
+              </span>
               <UnstyledButton
                 variant="timeline-row"
                 title={`${commit.shortOid} · ${commit.author}\n${commit.subject}`}
@@ -127,13 +128,16 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
               >
                 <span class="ura-git-tl-line">
                   <span class="ura-git-tl-subject truncate">{commit.subject}</span>
+                  <span class="ura-git-tl-time">{formatShortTime(commit.dateIso)}</span>
+                </span>
+                <span class="ura-git-tl-meta">
                   <Show when={visibleRefs(commit.refs)[0]}>
                     {(ref) => (
                       <span
                         class="ura-git-tl-ref font-code"
                         title={visibleRefs(commit.refs).join(', ')}
                       >
-                        {shortRefLabel(ref())}
+                        <span class="truncate">{ref()}</span>
                         <Show when={visibleRefs(commit.refs).length > 1}>
                           <span class="ura-git-tl-ref-more">
                             +{visibleRefs(commit.refs).length - 1}
@@ -142,10 +146,7 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
                       </span>
                     )}
                   </Show>
-                </span>
-                <span class="ura-git-tl-meta">
-                  <span class="font-code">{commit.shortOid}</span>
-                  <span>{formatShortTime(commit.dateIso)}</span>
+                  <span class="ura-git-tl-oid font-code">{commit.shortOid}</span>
                 </span>
               </UnstyledButton>
             </li>
