@@ -62,6 +62,7 @@ import {
 } from './openui-var-saver';
 import {
   createOrderedDraft,
+  type DraftPart,
   type DraftPosition,
   failImageSlot,
   type OrderedDraftState,
@@ -1221,6 +1222,13 @@ export function createChatSession(
 
   let disposed = false;
   let sendingDraft = false;
+  /** The draft key a send in flight took its draft from. */
+  let sendingKey: string | null = null;
+  /**
+   * Projects removed while their draft was being sent, by draft key. The send decides what moves:
+   * nothing if it went (the draft was used), the draft if it didn't, so it is never sent twice.
+   */
+  const releaseAfterSend = new Map<string, string>();
   let pollHandle: ReturnType<typeof setInterval> | undefined;
   let pollingBusy = false;
   let lastCompletionCheckAt = 0;
@@ -1797,10 +1805,30 @@ export function createChatSession(
     setPendingApprovals([]);
   };
 
+  /**
+   * Where an image upload lands once its draft was moved to Workspace by a project's removal, so a
+   * pending upload still fills its own picture (keyed `<draft key>\u0000<slot id>`).
+   */
+  const movedSlots = new Map<string, { readonly key: string; readonly slotId: string }>();
+  const followSlot = (key: string, slotId: string): { key: string; slotId: string } => {
+    let at = { key, slotId };
+    for (let hops = 0; hops < 8; hops++) {
+      const next = movedSlots.get(`${at.key}\u0000${at.slotId}`);
+      if (!next) break;
+      at = { key: next.key, slotId: next.slotId };
+    }
+    return at;
+  };
+
   const releaseProjectDraft = (projectId: string): 'moved' | 'empty' => {
     const key = blankDraftKey(projectId);
-    const projectDraft = drafts.get(key);
     const wasOpen = activeThreadId() === null && newSessionProjectId() === projectId;
+    if (sendingDraft && sendingKey === key) {
+      releaseAfterSend.set(key, projectId);
+      if (wasOpen) startNewSession(null);
+      return 'empty';
+    }
+    const projectDraft = drafts.get(key);
     drafts.delete(key);
     const caret = caretByKey.get(key);
     caretByKey.delete(key);
@@ -1809,19 +1837,34 @@ export function createChatSession(
       const workspace = drafts.get(EMPTY_DRAFT_KEY);
       if (!workspace || workspace.parts.length === 0) {
         drafts.set(EMPTY_DRAFT_KEY, projectDraft);
+        for (const part of projectDraft.parts) {
+          if (part.kind === 'image' && part.status === 'pending') {
+            movedSlots.set(`${key}\u0000${part.slotId}`, {
+              key: EMPTY_DRAFT_KEY,
+              slotId: part.slotId,
+            });
+          }
+        }
         if (caret) caretByKey.set(EMPTY_DRAFT_KEY, caret);
         else caretByKey.delete(EMPTY_DRAFT_KEY);
       } else {
         // Appended after a blank line, as one undo step, so nothing already typed is lost.
-        let seq = 0;
-        const moved = projectDraft.parts.map((part) => ({ ...part, id: `moved-${++seq}` }));
+        // Ids and image slots come from Workspace's own sequence, so nothing moved here (from this
+        // project or an earlier one) shares an id or an upload slot with a part already there.
+        let seq = workspace.nextSeq;
+        const sep: DraftPart = { id: `moved-${seq++}`, kind: 'text', text: '\n\n' };
+        const moved = projectDraft.parts.map((part): DraftPart => {
+          const id = `moved-${seq++}`;
+          if (part.kind !== 'image') return { ...part, id };
+          const slotId = `slot-${id}`;
+          if (part.status === 'pending') {
+            movedSlots.set(`${key}\u0000${part.slotId}`, { key: EMPTY_DRAFT_KEY, slotId });
+          }
+          return { ...part, id, slotId };
+        });
         drafts.set(
           EMPTY_DRAFT_KEY,
-          replaceDraftParts(workspace, [
-            ...workspace.parts,
-            { id: 'moved-sep', kind: 'text', text: '\n\n' },
-            ...moved,
-          ]),
+          replaceDraftParts({ ...workspace, nextSeq: seq }, [...workspace.parts, sep, ...moved]),
         );
       }
       outcome = 'moved';
@@ -1955,8 +1998,9 @@ export function createChatSession(
         contentBase64: base64,
       });
       if (disposed) return;
-      updateDraftForKey(key, (prev) =>
-        resolveImageSlot(prev, slotId, {
+      const target = followSlot(key, slotId);
+      updateDraftForKey(target.key, (prev) =>
+        resolveImageSlot(prev, target.slotId, {
           digest: stored.digest,
           mediaType: stored.mediaType,
           width: stored.width,
@@ -1966,7 +2010,8 @@ export function createChatSession(
     } catch (err) {
       if (disposed) return;
       const code = err instanceof AppearanceIpcError ? err.code : 'upload_failed';
-      updateDraftForKey(key, (prev) => failImageSlot(prev, slotId, code));
+      const target = followSlot(key, slotId);
+      updateDraftForKey(target.key, (prev) => failImageSlot(prev, target.slotId, code));
     }
   };
 
@@ -2033,6 +2078,7 @@ export function createChatSession(
     }
 
     sendingDraft = true;
+    sendingKey = keyBefore;
     let settledOutcome: 'accepted' | 'unknown' | null = null;
     try {
       setErrorCode(null);
@@ -2131,6 +2177,14 @@ export function createChatSession(
       return settledOutcome ?? 'rejected';
     } finally {
       sendingDraft = false;
+      sendingKey = null;
+      const removedProject = releaseAfterSend.get(keyBefore);
+      if (removedProject !== undefined) {
+        releaseAfterSend.delete(keyBefore);
+        // What was sent is gone from the draft; whatever is left (an unsent draft, or newer edits)
+        // moves to the Workspace like any removed project's draft.
+        releaseProjectDraft(removedProject);
+      }
     }
   };
 

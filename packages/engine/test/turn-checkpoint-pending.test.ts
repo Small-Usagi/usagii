@@ -415,3 +415,15 @@ test.skipIf(process.platform === 'win32')(
     expect(readFileSync(file, 'utf8')).toBe('v1\n');
   },
 );
+
+describe('an open rewind attempt that cannot be checked', () => {
+  test('counts as open, so a delete waits instead of hiding it', () => {
+    const store = new TurnCheckpointStore();
+    const root = makeRoot();
+    expect(store.hasOpenRewindAttempt(root, THREAD)).toBe(false);
+    // A name too long to stat fails with ENAMETOOLONG, which existsSync reports as "absent".
+    (store as unknown as { rewindAttemptPath: () => string }).rewindAttemptPath = () =>
+      join(root, 'x'.repeat(300));
+    expect(store.hasOpenRewindAttempt(root, THREAD)).toBe(true);
+  });
+});

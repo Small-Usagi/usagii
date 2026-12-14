@@ -190,7 +190,11 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
                 if (projectMoved)
                   void workspaceSession
                     .selectProject(expectedProjectId, expectedRepoPath)
-                    .then(() => open?.());
+                    .then(() => {
+                      // A removed project can't be selected again; never open another one's Git.
+                      if (workspaceSession.activeProjectId() === expectedProjectId) open?.();
+                      else toast.error(t('chat.inspector.openGitGone'));
+                    });
                 else if (
                   expectedRepoPath &&
                   workspaceSession.activeWorktreePath() !== expectedRepoPath

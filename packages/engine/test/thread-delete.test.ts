@@ -331,6 +331,18 @@ describe('project.remove', () => {
     });
     expect(symbol).toMatchObject({ type: 'error', payload: { code: 'not_found' } });
     expect(checkpointsRead).toBe(0);
+
+    // A resent delete still gets its stored receipt, even when the attempt list can't be read.
+    manager.listOpenRewindAttempts = async () => {
+      throw new Error('inventory unreadable');
+    };
+    const resent = await chat.handleCommand({
+      v: 1,
+      id: 'del-ok',
+      type: 'thread.delete',
+      payload: { threadId: created.threadId },
+    });
+    expect(resent).toMatchObject({ type: 'thread.accepted', payload: deleted.payload });
     db.close();
   });
 });

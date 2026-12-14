@@ -610,6 +610,7 @@ export const EN_CATALOG = {
   'chat.inspector.gitActions': 'Git actions',
   'chat.inspector.gitActionFailed': "{action} didn't finish on {branch}",
   'chat.inspector.openGit': 'Open Git',
+  'chat.inspector.openGitGone': "That project isn't open any more, so its Git pane can't be shown.",
   'chat.inspector.openGitPane': 'Open Git pane',
   'chat.inspector.openChanges': 'Open staged and unstaged changes',
   'chat.inspector.uncommittedOne': '1 uncommitted file',

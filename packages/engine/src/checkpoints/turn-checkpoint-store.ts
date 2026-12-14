@@ -9,6 +9,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
@@ -686,10 +687,10 @@ export class TurnCheckpointStore {
   hasOpenRewindAttempt(worktreeRoot: string, threadId?: string): boolean {
     try {
       if (threadId !== undefined) {
-        return existsSync(this.rewindAttemptPath(worktreeRoot, threadId));
+        return pathPresentOrUnknown(this.rewindAttemptPath(worktreeRoot, threadId));
       }
       const dir = join(this.resolveBaseDir(worktreeRoot), 'rewinds');
-      if (!existsSync(dir)) return false;
+      if (!pathPresentOrUnknown(dir)) return false;
       return readdirSync(dir).some((entry) => entry.endsWith('.json'));
     } catch {
       return true;
@@ -857,5 +858,19 @@ export class TurnCheckpointStore {
       }
     }
     return out.sort((a, b) => a.createdAt - b.createdAt);
+  }
+}
+
+/**
+ * True when `path` exists or cannot be checked. `existsSync` reports false for a path it may not
+ * read, so an unreadable attempt would look absent; only a missing path (ENOENT/ENOTDIR) is false.
+ */
+function pathPresentOrUnknown(path: string): boolean {
+  try {
+    statSync(path);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    return code !== 'ENOENT' && code !== 'ENOTDIR';
   }
 }

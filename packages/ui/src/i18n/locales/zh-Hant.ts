@@ -598,6 +598,7 @@ export const ZH_HANT_CATALOG = {
   'chat.inspector.gitActions': 'Git 操作',
   'chat.inspector.gitActionFailed': '{action}未能在 {branch} 上完成',
   'chat.inspector.openGit': '開啟 Git',
+  'chat.inspector.openGitGone': '該專案已不再開啟，無法顯示其 Git 面板。',
   'chat.inspector.openGitPane': '開啟 Git 面板',
   'chat.inspector.openChanges': '開啟已暫存和未暫存的變更',
   'chat.inspector.uncommittedOne': '1 個未提交的檔案',

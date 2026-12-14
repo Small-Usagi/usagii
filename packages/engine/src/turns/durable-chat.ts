@@ -5145,8 +5145,12 @@ export class DurableChatService implements ContextChatDelegate {
         try {
           // A partial rewind leaves a durable attempt after its live reservation ends. Deleting
           // the session would hide it while the attempt kept blocking its worktree for every
-          // other session, so the delete waits until the rewind is finished or reset.
-          if (await this.hasOpenRewindAttemptForThread(threadId)) {
+          // other session, so the delete waits until the rewind is finished or reset. A session
+          // that is already deleted skips this, so a resent delete still gets its stored receipt.
+          if (
+            (await this.hasThread(threadId)) &&
+            (await this.hasOpenRewindAttemptForThread(threadId))
+          ) {
             throw new DurableChatError('thread_busy');
           }
           res = await this.worker.threadOp<{ firstSeq: string; lastSeq: string }>('deleteThread', {

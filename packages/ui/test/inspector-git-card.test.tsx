@@ -189,6 +189,43 @@ describe('Inspector git card', () => {
     }
   });
 
+  test("Open Git never opens another project's pane when the failed one was removed", async () => {
+    let projectId = PROJECT.projectId;
+    const opened: string[] = [];
+    const messages: string[] = [];
+    let onAction: (() => void) | undefined;
+    const spy = spyOn(toast, 'error').mockImplementation((message, _label, action) => {
+      messages.push(String(message));
+      if (action) onAction = action;
+      return 0;
+    });
+    try {
+      const { view } = renderCard({
+        branch: 'feat/x',
+        commits: [commit('f1', 'feature work')],
+        syncGit: async () => false,
+        onOpenGit: () => opened.push(projectId),
+        workspace: {
+          activeProjectId: () => projectId,
+          activeWorktreePath: () => 'C:/b',
+          // The project was removed, so selecting it changes nothing.
+          selectProject: async () => {},
+          selectWorktree: async () => {},
+        },
+      });
+      fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+      fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: /^Fetch/ })));
+      await waitFor(() => expect(onAction).toBeDefined());
+      projectId = 'p2';
+      onAction?.();
+      await waitFor(() => expect(messages).toHaveLength(2));
+      expect(messages[1]).toContain("isn't open any more");
+      expect(opened).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test('Push and Pull wait for a confirmed branch from Git status', async () => {
     const calls: unknown[][] = [];
     const { view } = renderCard({
