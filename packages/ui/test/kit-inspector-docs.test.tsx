@@ -1,6 +1,6 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, render, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { inspectorDocs } from '../src/dev/kit/docs/inspector';
 
 afterEach(() => cleanup());
@@ -43,5 +43,32 @@ describe('kit Inspector pages', () => {
     await waitFor(() =>
       expect(subagents.container.textContent).toContain('Scan the composer files'),
     );
+  });
+
+  test('the Project card leads with the status strip, one next step and the timeline', async () => {
+    const view = render(() => page('project-details-card').playground());
+    const text = () => view.container.textContent ?? '';
+    await waitFor(() => expect(text()).toContain('Uncommitted changes · 2 files'));
+    // The top dot starts open, so the changed files show without a click.
+    expect(text()).toContain('Composer.tsx');
+    expect(view.getByRole('button', { name: /^Branch: feat\/composer-redesign/ })).toBeTruthy();
+    expect(text()).toContain('↑2 ↓0');
+    expect(view.getByRole('button', { name: 'Commit changes' })).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Create PR' })).toBeNull();
+    const timeline = view.container.querySelector('[data-project-timeline]');
+    const kinds = [...(timeline?.querySelectorAll('[data-tl-kind]') ?? [])].map((node) =>
+      node.getAttribute('data-tl-kind'),
+    );
+    expect(kinds.slice(0, 4)).toEqual(['uncommitted', 'branch', 'branch', 'fork']);
+
+    fireEvent.click(view.getByText('Branch not pushed'));
+    await waitFor(() => expect(view.queryByRole('button', { name: 'Create PR' })).not.toBeNull());
+    expect(text()).toContain('Not pushed');
+    expect(text()).not.toContain('Uncommitted changes');
+
+    fireEvent.click(view.getByText('On dev, up to date'));
+    await waitFor(() => expect(text()).toContain('Up to date'));
+    expect(view.queryByRole('button', { name: 'Create PR' })).toBeNull();
+    expect(view.queryByRole('button', { name: 'Commit changes' })).toBeNull();
   });
 });

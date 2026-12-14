@@ -79,7 +79,7 @@ test('CollapsibleCard hides its initially closed content without remounting it',
   expect(view.getByText('Read more')).toBe(content);
 });
 
-test('Inspector Changes hides diff actions until expanded and keeps them mounted when closed', () => {
+test('Inspector uncommitted changes hide diff actions until expanded and keep them mounted when closed', () => {
   const files: GitDiffFile[] = [
     {
       oldPath: 'src/app.ts',
@@ -100,7 +100,7 @@ test('Inspector Changes hides diff actions until expanded and keeps them mounted
     return <Inspector session={session} workspaceSession={workspaceSession} open />;
   });
 
-  const trigger = view.getByRole('button', { name: /^Changes/ });
+  const trigger = view.getByRole('button', { name: /^Uncommitted changes/ });
   const filePath = view.getByText('src/app.ts');
   const file = () => view.queryByRole('button', { name: /^src\/app\.ts/ });
   expect(file() === null).toBe(true);

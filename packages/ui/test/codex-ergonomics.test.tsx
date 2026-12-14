@@ -566,7 +566,7 @@ describe('Codex-inspired ergonomics & execution UI', () => {
         <InspectorContent session={session} workspaceSession={workspaceSession} />
       </PrimitiveI18nProvider>
     ));
-    fireEvent.click(insp.getByRole('button', { name: /Changes/ }));
+    fireEvent.click(insp.getByRole('button', { name: /^Uncommitted changes/ }));
     fireEvent.click(insp.getByRole('button', { name: 'Ask & Fix' }));
     expect(getDraftText()).toContain('packages/ui/src/App.tsx:L20-L23');
     expect(typeof DiffHunkActions).toBe('function');

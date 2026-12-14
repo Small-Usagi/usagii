@@ -1,12 +1,12 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
+import { createEffect, createSignal, For, Show, untrack } from 'solid-js';
 import { Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
-import { CommitGraph, type CommitGraphItem, SectionCard } from '../../primitives/display';
+import { SectionCard } from '../../primitives/display';
 import {
   Check,
   Folder,
@@ -15,7 +15,7 @@ import {
   GitPullRequest,
 } from '../../primitives/icon';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
-import { ProjectChangesAccordion } from './ProjectChangesAccordion';
+import { ProjectTimeline } from './ProjectTimeline';
 
 export interface ProjectDetailsCardProps {
   readonly session: ChatSession;
@@ -24,21 +24,10 @@ export interface ProjectDetailsCardProps {
   readonly onOpenHistory?: () => void;
 }
 
-function formatShortTime(dateIso: string): string {
-  const ms = Date.parse(dateIso);
-  if (!Number.isFinite(ms)) return '';
-  const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (s < 60) return 'now';
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  return `${Math.floor(h / 24)}d`;
-}
-
 /**
- * Top Inspector card displaying active project identity, branch/worktree selector,
- * checks status, expandable diff summary, compact commit graph, and Git actions.
+ * Top Inspector card: the project and Commit & push, a status strip (branch picker over the worktrees and
+ * where the branch stands against its upstream), one next-step button, and a timeline whose top dot is the
+ * uncommitted changes, followed by the latest commits.
  */
 export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -78,7 +67,6 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     t('chat.inspector.branchFallback');
 
   const diffFiles = () => props.workspaceSession?.diffFiles() ?? [];
-  const recentCommits = () => props.workspaceSession?.commits().slice(0, 6) ?? [];
 
   createEffect(
     () =>
@@ -97,50 +85,35 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
     return Boolean(current && defaultBranch && current !== defaultBranch);
   };
 
-  const totalAdded = (): number => diffFiles().reduce((sum, file) => sum + file.addedCount, 0);
-  const totalRemoved = (): number => diffFiles().reduce((sum, file) => sum + file.removedCount, 0);
-
-  const commitGraphItems = createMemo((): readonly CommitGraphItem[] => {
-    const commits = recentCommits();
-    const baseBranch = activeProject()?.defaultBranch ?? 'main';
-    const onWorktree = isWorktreeBranch();
-    const baseCommitIdx = onWorktree ? commits.findIndex((c) => c.refs?.includes(baseBranch)) : -1;
-    const mapped: CommitGraphItem[] = commits.map((c, idx) => ({
-      id: c.oid,
-      shortId: c.shortOid,
-      title: c.subject,
-      author: c.author,
-      timeLabel: formatShortTime(c.dateIso),
-      parents: c.parents,
-      refs: c.refs,
-      laneHint: baseCommitIdx > 0 && idx < baseCommitIdx ? 1 : undefined,
-    }));
-    const headOid = props.workspaceSession?.gitStatus()?.headOid ?? commits[0]?.oid;
-    if (onWorktree && headOid && mapped.length > 0) {
-      if (diffFiles().length > 0 || baseCommitIdx <= 0) {
-        const wtBranch = activeBranch();
-        const dirtySummary =
-          diffFiles().length > 0
-            ? t('git.history.worktreeModified', {
-                count: diffFiles().length,
-                added: totalAdded(),
-                removed: totalRemoved(),
-              })
-            : wtBranch;
-        mapped.unshift({
-          id: `wt:${wtBranch}`,
-          shortId: 'wt',
-          title: dirtySummary,
-          author: '',
-          timeLabel: t('git.history.live'),
-          parents: [headOid],
-          refs: [wtBranch],
-          laneHint: 1,
-        });
-      }
+  /** Where the branch stands against its upstream; null while git hasn't reported it. */
+  const syncState = (): {
+    readonly kind: 'unpushed' | 'synced' | 'diverged';
+    readonly text: string;
+    readonly title: string;
+  } | null => {
+    const aheadBehind = props.workspaceSession?.gitStatus()?.aheadBehind;
+    if (!aheadBehind) return null;
+    if (aheadBehind.upstream === null) {
+      const text = t('chat.inspector.notPushed');
+      return { kind: 'unpushed', text, title: text };
     }
-    return mapped;
-  });
+    const title = t('chat.inspector.syncLabel', {
+      ahead: String(aheadBehind.ahead),
+      behind: String(aheadBehind.behind),
+      upstream: aheadBehind.upstream,
+    });
+    if (aheadBehind.ahead === 0 && aheadBehind.behind === 0) {
+      return { kind: 'synced', text: t('chat.inspector.upToDate'), title };
+    }
+    return { kind: 'diverged', text: `↑${aheadBehind.ahead} ↓${aheadBehind.behind}`, title };
+  };
+
+  /** The one next step: commit while there are changes, then open a PR from a branch. */
+  const nextStep = (): 'commit' | 'pr' | null => {
+    if (!props.onOpenGit) return null;
+    if (diffFiles().length > 0) return 'commit';
+    return isWorktreeBranch() ? 'pr' : null;
+  };
 
   return (
     <SectionCard
@@ -181,16 +154,16 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
         </header>
       }
     >
-      <div class="ura-ctx-kv-list">
-        {/* Branch */}
-        <div class="ura-ctx-kv-row">
-          <span class="ura-ctx-kv-label">{t('chat.inspector.branchLabel')}</span>
+      <div class="ura-git-card-body">
+        <div class="ura-git-strip">
           <div class="relative min-w-0" ref={branchAnchorRef}>
             <UnstyledButton
               variant="inline-picker-trigger"
+              aria-label={`${t('chat.inspector.branchLabel')}: ${activeBranch()}`}
               aria-expanded={branchMenuOpen() ? 'true' : 'false'}
               onClick={() => setBranchMenuOpen((prev) => !prev)}
             >
+              <GitBranch class="ura-git-strip-icon stroke-icon shrink-0" aria-hidden="true" />
               <span class="font-code truncate">{activeBranch()}</span>
               <span class="ura-ctx-caret" aria-hidden="true">
                 ▾
@@ -251,63 +224,46 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
               </div>
             </GlassPopover>
           </div>
+          <Show when={syncState()}>
+            {(sync) => (
+              <span class="ura-git-sync font-code" data-sync={sync().kind} title={sync().title}>
+                {sync().text}
+              </span>
+            )}
+          </Show>
         </div>
 
-        {/* Checks */}
-        <div class="ura-ctx-kv-row">
-          <span class="ura-ctx-kv-label">{t('chat.inspector.checksLabel')}</span>
-          <span class="ura-ctx-checks-value">
-            <Check class="ura-ctx-check-icon stroke-icon shrink-0" aria-hidden="true" />
-            <span>{t('chat.inspector.checksPassingShort')}</span>
-          </span>
-        </div>
-
-        {/* Changes */}
-        <ProjectChangesAccordion
-          session={props.session}
-          workspaceSession={props.workspaceSession}
-          totalAdded={totalAdded()}
-          totalRemoved={totalRemoved()}
-          onOpenGit={props.onOpenGit}
-        />
-
-        <Show when={commitGraphItems().length > 0}>
-          <div class="ura-ctx-graph-block">
-            <CommitGraph
-              compact
-              items={commitGraphItems()}
-              onSelectCommit={props.onOpenHistory ?? props.onOpenGit}
-            />
-          </div>
-        </Show>
-
-        <Show when={props.onOpenGit}>
-          <div class="ura-ctx-pr-row">
-            <Show when={isWorktreeBranch()}>
-              <Button
-                variant="secondary"
-                tone="info"
-                size="sm"
-                fullWidth
-                leadingIcon={<GitBranch class="size-4 stroke-icon shrink-0" aria-hidden="true" />}
-                onClick={() => props.onOpenGit?.()}
-              >
-                {`Merge ${activeProject()?.defaultBranch ?? 'main'}`}
-              </Button>
-            </Show>
+        <Show when={nextStep()}>
+          {(step) => (
             <Button
               variant="secondary"
+              tone="info"
               size="sm"
               fullWidth
               leadingIcon={
-                <GitPullRequest class="size-4 stroke-icon shrink-0" aria-hidden="true" />
+                step() === 'commit' ? (
+                  <GitCommitHorizontal class="size-4 stroke-icon shrink-0" aria-hidden="true" />
+                ) : (
+                  <GitPullRequest class="size-4 stroke-icon shrink-0" aria-hidden="true" />
+                )
               }
               onClick={() => props.onOpenGit?.()}
             >
-              {t('chat.inspector.createPr')}
+              {step() === 'commit'
+                ? t('chat.inspector.commitChanges')
+                : t('chat.inspector.createPr')}
             </Button>
-          </div>
+          )}
         </Show>
+
+        <ProjectTimeline
+          session={props.session}
+          workspaceSession={props.workspaceSession}
+          baseBranch={activeProject()?.defaultBranch ?? 'main'}
+          onBranch={isWorktreeBranch()}
+          onOpenGit={props.onOpenGit}
+          onOpenHistory={props.onOpenHistory}
+        />
       </div>
     </SectionCard>
   );

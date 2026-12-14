@@ -6442,64 +6442,191 @@ aside[data-dragging] * {
   background: var(--ura-safety-error-fg);
 }
 
-.ura-ctx-graph-block {
-  margin-block-start: var(--ura-space-2);
-  padding-block-start: var(--ura-space-2);
-  border-block-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+/* Project card: status strip, next step and timeline */
+.ura-git-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
 }
 
-.ura-ctx-pr-row {
+.ura-git-strip {
   display: flex;
   align-items: center;
-  gap: var(--ura-space-1_5);
-  margin-block-start: var(--ura-space-2);
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-height: 24px;
+}
+
+.ura-git-strip-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-sync {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: var(--ura-radius-pill);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ura-fg-secondary);
+  background: var(--ura-element-fill-rest);
+  white-space: nowrap;
+}
+
+.ura-git-sync[data-sync="synced"] {
+  color: var(--ura-status-success-fg);
+  background: color-mix(in srgb, var(--ura-status-success-fg) 10%, transparent);
+}
+
+.ura-git-sync[data-sync="unpushed"] {
+  color: var(--ura-safety-warning-fg);
+  background: color-mix(in srgb, var(--ura-safety-warning-fg) 10%, transparent);
+}
+
+.ura-git-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
   padding-block-start: var(--ura-space-2);
   border-block-start: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
 }
 
-.ura-ctx-pr-row > * {
-  flex: 1 1 0%;
+.ura-git-tl-list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The rail runs through the dots' centres, from the first dot to the last. */
+.ura-git-tl-list::before {
+  content: "";
+  position: absolute;
+  inset-block: 12px 12px;
+  inset-inline-start: 4px;
+  width: 1.5px;
+  background: var(--ura-border-subtle);
+}
+
+.ura-git-tl-node {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ura-space-2);
   min-width: 0;
 }
 
-.ura-ctx-merge-btn {
-  border-color: color-mix(in srgb, var(--ura-status-info-fg) 38%, transparent);
-  background: color-mix(in srgb, var(--ura-status-info-fg) 10%, transparent);
-  color: var(--ura-status-info-fg);
+.ura-git-tl-dot {
+  position: relative;
+  flex-shrink: 0;
+  width: 9.5px;
+  height: 9.5px;
+  margin-block-start: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ura-fg-muted);
+  background: var(--ura-bg-surface);
 }
 
-.ura-ctx-merge-btn:hover {
-  border-color: color-mix(in srgb, var(--ura-status-info-fg) 58%, transparent);
-  background: color-mix(in srgb, var(--ura-status-info-fg) 18%, transparent);
-  color: var(--ura-status-info-fg);
+.ura-git-tl-node[data-tl-kind="uncommitted"] .ura-git-tl-dot {
+  border-style: dashed;
+  border-color: var(--ura-safety-warning-fg);
 }
 
-.ura-ctx-pr-btn {
-  width: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ura-space-1);
-  block-size: 30px;
-  padding-inline: var(--ura-space-3);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-elevated);
-  color: var(--ura-fg-primary);
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
+.ura-git-tl-node[data-tl-kind="branch"] .ura-git-tl-dot {
+  border-color: var(--ura-accent-solid);
+  background: var(--ura-accent-solid);
+}
+
+.ura-git-tl-node[data-tl-kind="fork"] .ura-git-tl-dot {
+  border-color: var(--ura-fg-secondary);
+  background: var(--ura-fg-secondary);
+}
+
+.ura-git-tl-body {
+  flex: 1;
+  min-width: 0;
+  padding-block: 4px;
+}
+
+.ura-git-tl-commit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  padding: 4px 6px;
+  margin-inline-start: -6px;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  text-align: start;
   cursor: pointer;
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
-    border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+  transition: background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-ctx-pr-btn:hover {
+.ura-git-tl-commit:hover {
   background: var(--ura-element-fill-hover);
-  border-color: var(--ura-border-strong);
 }
 
-.ura-ctx-pr-btn:focus-visible {
+.ura-git-tl-commit:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-git-tl-subject {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ura-fg-primary);
+}
+
+.ura-git-tl-node[data-tl-kind="base"] .ura-git-tl-subject {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-tl-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-tl-ref {
+  min-width: 0;
+  max-width: 120px;
+  padding: 0 5px;
+  border-radius: var(--ura-radius-pill);
+  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-tl-node[data-tl-kind="branch"] .ura-git-tl-ref {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 40%, transparent);
+  color: var(--ura-accent-fg);
+}
+
+.ura-git-tl-more {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-git-tl-more:hover {
+  color: var(--ura-fg-primary);
+}
+
+.ura-git-tl-more:focus-visible {
   outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
   outline-offset: var(--ura-focus-ring-offset);
 }
@@ -7469,27 +7596,6 @@ span.ura-thinking-detail {
   height: 14px;
 }
 
-/* Key-Value Inspector Rows */
-.ura-ctx-kv-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.ura-ctx-kv-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 20px;
-}
-
-.ura-ctx-kv-label {
-  font-size: 12px;
-  color: var(--ura-fg-muted);
-  flex-shrink: 0;
-}
-
 .ura-ctx-branch-btn {
   display: inline-flex;
   align-items: center;
@@ -7575,21 +7681,6 @@ span.ura-thinking-detail {
 .ura-ctx-branch-link:hover {
   color: var(--ura-fg-primary);
   background: var(--ura-element-fill-hover);
-}
-
-.ura-ctx-checks-value {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ura-status-success-fg);
-}
-
-.ura-ctx-check-icon {
-  width: 13px;
-  height: 13px;
-  color: var(--ura-status-success-fg);
 }
 
 /* Changes Accordion */

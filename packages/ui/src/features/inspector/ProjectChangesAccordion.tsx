@@ -18,6 +18,8 @@ export interface ProjectChangesAccordionProps {
   readonly totalAdded: number;
   readonly totalRemoved: number;
   readonly onOpenGit?: () => void;
+  /** The toggle's label; defaults to Changes. */
+  readonly label?: string;
 }
 
 function splitDiffPath(filePath: string): { readonly base: string; readonly dir: string } {
@@ -98,7 +100,7 @@ export function ProjectChangesAccordion(props: ProjectChangesAccordionProps): JS
         onClick={() => setChangesExpanded((prev) => !prev)}
       >
         <span class="ura-ctx-changes-left">
-          <span>{t('chat.inspector.changesLabel')}</span>
+          <span>{props.label ?? t('chat.inspector.changesLabel')}</span>
           <ChevronRight
             class="ura-ctx-chevron ura-chevron stroke-icon"
             data-open={changesExpanded() ? 'true' : 'false'}
