@@ -11,6 +11,11 @@ import {
 } from '../../../features/chat/ChatInlineBlocks';
 import { SubagentInspectorCard } from '../../../features/subagents/SubagentInspectorCard';
 import { Button, SegmentedControl, Switch, toast } from '../../../primitives';
+import {
+  createKitRunSimulation,
+  type KitRunProgress,
+  kitFinishedSteps,
+} from '../subagent-simulation';
 import type { ComponentDocEntry } from '../types';
 
 export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
@@ -465,37 +470,62 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     ],
     playground: () => {
       const [status, setStatus] = createSignal<'running' | 'completed' | 'failed'>('running');
-      const startedAt = Date.now() - 12_000;
-      const stepStatus = (index: number) => {
-        if (status() === 'completed') return 'completed' as const;
-        if (index === 1) return 'completed' as const;
-        if (index === 2) return status() === 'failed' ? ('failed' as const) : ('running' as const);
-        return 'pending' as const;
+      // Running plays the steps live with their own lengths; the other states are fixed snapshots.
+      const stepSec = [1.6, 3.4, 2.2, 1.2] as const;
+      const live = createKitRunSimulation(stepSec);
+      const baseMs = Date.now();
+      const labels = [
+        'Scan inspector files',
+        'Read the revert flow',
+        'Trace the protocol',
+        'Return the call map',
+      ];
+      const progress = (): KitRunProgress => {
+        if (status() === 'running') return live();
+        if (status() === 'completed') {
+          return {
+            status: 'completed',
+            currentStep: 4,
+            startedAt: baseMs - 8_400,
+            finishedAt: baseMs,
+            steps: kitFinishedSteps(stepSec, baseMs),
+          };
+        }
+        const [first] = kitFinishedSteps([stepSec[0]], baseMs - 2_000);
+        return {
+          status: 'running',
+          currentStep: 2,
+          startedAt: first?.startedAt ?? baseMs,
+          steps: [
+            first ?? { status: 'completed' },
+            { status: 'failed', startedAt: baseMs - 2_000, finishedAt: baseMs },
+            { status: 'skipped' },
+            { status: 'skipped' },
+          ],
+        };
       };
-      const run = () => ({
-        runId: 'run-kit-side-1',
-        profileId: 'explore',
-        profileName: 'Explore',
-        roleKind: 'explore' as const,
-        executionMode: 'in_process' as const,
-        status: status(),
-        currentStep: status() === 'completed' ? 4 : 2,
-        totalSteps: 4,
-        startedAt,
-        finishedAt: status() === 'running' ? undefined : startedAt + 18_000,
-        returnEnvelope: status() === 'completed' ? 'Mapped 2 call sites cleanly.' : undefined,
-        steps: [
-          {
-            index: 1,
-            label: 'Scan inspector files',
-            status: stepStatus(1),
-            summary: 'Found 3 files',
-          },
-          { index: 2, label: 'Read the revert flow', status: stepStatus(2) },
-          { index: 3, label: 'Trace the protocol', status: stepStatus(3) },
-          { index: 4, label: 'Return the call map', status: stepStatus(4) },
-        ],
-      });
+      const run = () => {
+        const p = progress();
+        return {
+          runId: 'run-kit-side-1',
+          profileId: 'explore',
+          profileName: 'Explore',
+          roleKind: 'explore' as const,
+          executionMode: 'in_process' as const,
+          status: status() === 'failed' ? ('failed' as const) : p.status,
+          currentStep: p.currentStep,
+          totalSteps: 4,
+          startedAt: p.startedAt,
+          finishedAt: status() === 'failed' ? baseMs : p.finishedAt,
+          returnEnvelope: p.status === 'completed' ? 'Mapped 2 call sites cleanly.' : undefined,
+          steps: p.steps.map((step, i) => ({
+            index: i + 1,
+            label: labels[i] ?? '',
+            ...step,
+            ...(i === 0 && step.status === 'completed' ? { summary: 'Found 3 files' } : {}),
+          })),
+        };
+      };
       const profile = {
         id: 'explore',
         name: 'Explore',

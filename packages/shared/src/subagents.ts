@@ -407,6 +407,10 @@ export const subagentStepSchema = z.strictObject({
   label: z.string().min(1).max(160),
   status: subagentStepStatusSchema,
   summary: z.string().max(400).optional(),
+  /** When the step started running (epoch ms). Lets the progress bar size steps by time spent. */
+  startedAt: z.number().int().nonnegative().optional(),
+  /** When the step stopped running: completed, failed or skipped (epoch ms). */
+  finishedAt: z.number().int().nonnegative().optional(),
 });
 
 export type SubagentStep = z.infer<typeof subagentStepSchema>;

@@ -63,6 +63,19 @@ const LEFT_PAD = 10;
 const MAX_LANES = 5;
 const REMOTE_REF_PREFIXES = ['origin/', 'upstream/'] as const;
 
+/** Longest branch tag the inline rows show before cutting it with "…". */
+const INLINE_REF_MAX_CHARS = 8;
+
+/**
+ * Inline rows show the last part of a branch name (`feat/composer-redesign` → `composer…`),
+ * up to {@link INLINE_REF_MAX_CHARS} characters. The full name stays in the tag's title.
+ */
+export function inlineRefLabel(refName: string): string {
+  const parts = refName.split('/').filter(Boolean);
+  const last = parts[parts.length - 1] ?? refName;
+  return last.length > INLINE_REF_MAX_CHARS ? `${last.slice(0, INLINE_REF_MAX_CHARS)}…` : last;
+}
+
 function visibleCommitRefs(
   refs: readonly string[] | undefined,
   compact: boolean | undefined,
@@ -408,13 +421,10 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
                               {(refName) => (
                                 <span
                                   class="ura-cg-ref"
-                                  data-lane-color={
-                                    refName === 'main' || refName === 'master'
-                                      ? 'main'
-                                      : node.colorIndex
-                                  }
+                                  data-lane-color={node.colorIndex}
+                                  title={refName}
                                 >
-                                  {refName}
+                                  {inlineRefLabel(refName)}
                                 </span>
                               )}
                             </For>

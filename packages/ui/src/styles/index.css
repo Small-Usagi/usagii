@@ -6645,6 +6645,17 @@ aside[data-dragging] * {
   fill: var(--ura-status-success-fg);
 }
 
+/* Inline rows: each branch tag takes its line's colour, and shows whole up to 8 characters. */
+.ura-cg-card[data-variant="inline"] .ura-cg-inline-refs .ura-cg-ref {
+  max-inline-size: none;
+  overflow: visible;
+}
+
+.ura-cg-card[data-variant="inline"] .ura-cg-ref[data-lane-color="1"] {
+  background: color-mix(in srgb, var(--ura-status-success-fg) 15%, transparent);
+  color: var(--ura-status-success-fg);
+}
+
 .ura-cg-node-halo {
   fill: var(--ura-accent-solid);
   opacity: 0.2;
@@ -15511,7 +15522,14 @@ span.ura-thinking-detail {
   display: flex;
   align-items: center;
   flex-grow: var(--ura-sa-seg-weight, 1);
+  will-change: flex-grow;
   transition: flex-grow 380ms var(--ura-ease-expo-out);
+}
+
+/* The active step's width is set every frame, so a transition would only make it lag behind. */
+.ura-sa-seg-hit[data-state="running"],
+.ura-sa-seg-hit[data-state="needs_you"] {
+  transition: none;
 }
 
 .ura-sa-seg-hit > .ura-action-row {
@@ -15581,9 +15599,8 @@ span.ura-thinking-detail {
   background: var(--ura-status-info-border);
   transform-origin: left center;
   transform: scaleX(var(--ura-sa-seg-ratio, 0));
-  transition:
-    transform 1s linear,
-    background-color 220ms var(--ura-ease-expo-out);
+  /* Set every frame while the step runs; only the colour change between states is eased. */
+  transition: background-color 220ms var(--ura-ease-expo-out);
 }
 
 .ura-sa-seg-hit[data-state="needs_you"] .ura-sa-seg-fill {

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
-import { CommitGraph } from '../src/primitives/display/CommitGraph';
+import { CommitGraph, inlineRefLabel } from '../src/primitives/display/CommitGraph';
 
 afterEach(cleanup);
 
@@ -123,4 +123,12 @@ test('deduplicates redundant remote-tracking refs and caps compact refs to one p
 
   expect(rows[2]?.querySelectorAll('.ura-cg-ref').length).toBe(1);
   expect(rows[2]?.querySelector('.ura-cg-ref')?.textContent).toBe('feat/one');
+});
+
+test('inline branch tags keep the last part of the name, up to 8 characters', () => {
+  expect(inlineRefLabel('feat/composer-redesign')).toBe('composer…');
+  expect(inlineRefLabel('dev')).toBe('dev');
+  expect(inlineRefLabel('fix/menus')).toBe('menus');
+  expect(inlineRefLabel('origin/release')).toBe('release');
+  expect(inlineRefLabel('abcdefgh')).toBe('abcdefgh');
 });

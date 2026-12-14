@@ -49,7 +49,11 @@ const EASE_POP = [0.34, 1.24, 0.64, 1] as const;
 /** Assumed step length before the card has timed any step of its own. */
 const DEFAULT_STEP_SEC = 12;
 /** Caps one long step so it can't squeeze the rest of the bar to slivers. */
-const MAX_SEGMENT_WEIGHT = 40;
+const MAX_SEGMENT_WEIGHT = 4;
+/** Share of the bar a step that hasn't started keeps, in usual step lengths (as in the mockup). */
+const PENDING_SEGMENT_WEIGHT = 1.1;
+/** Smallest share a started step gets, so a quick step stays visible. */
+const MIN_SEGMENT_WEIGHT = 0.75;
 
 /** Compact collapsed tile shows up to 4 tool-chip slots (3 icons + `+N` overflow pill when >4). */
 export const MAX_COMPACT_CHIPS = 4;
@@ -724,52 +728,107 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
     },
   );
 
-  // Step timing is not in the protocol yet, so the card times steps itself from when it first sees
-  // them run. Segment widths follow those durations; the running fill grows toward the usual length.
-  const stepStartedAt = new Map<number, number>();
-  const [stepDurations, setStepDurations] = createSignal<Readonly<Record<number, number>>>({});
+  // Step timing. The engine stamps `startedAt`/`finishedAt` on each step; for older runs the card
+  // falls back to when it first saw a step run. Like the mockup, the running step's width and fill
+  // are driven every animation frame (no CSS transition on them), and the clock pauses while the
+  // run waits on the user, so the bar resumes where it stopped instead of jumping ahead.
+  const seenStartedAt = new Map<number, number>();
+  const seenFinishedAt = new Map<number, number>();
+  const pausedMs = new Map<number, number>();
+  let pauseStartedAt: number | undefined;
+  const [frameNow, setFrameNow] = createSignal(Date.now());
+
   createEffect(
     () => props.run.steps.map((step) => ({ index: step.index, status: step.status })),
     (steps) => {
       const now = Date.now();
-      let next: Record<number, number> | undefined;
       for (const step of steps) {
         if (step.status === 'running') {
-          if (!stepStartedAt.has(step.index)) stepStartedAt.set(step.index, now);
-          continue;
-        }
-        const started = stepStartedAt.get(step.index);
-        if (step.status === 'completed' && started !== undefined) {
-          next ??= { ...stepDurations() };
-          if (next[step.index] === undefined) next[step.index] = (now - started) / 1000;
+          if (!seenStartedAt.has(step.index)) seenStartedAt.set(step.index, now);
+        } else if (seenStartedAt.has(step.index) && !seenFinishedAt.has(step.index)) {
+          seenFinishedAt.set(step.index, now);
         }
       }
-      if (next) setStepDurations(next);
     },
   );
 
-  const runningElapsedSec = (step: SubagentStep): number => {
-    const started = stepStartedAt.get(step.index);
-    return started === undefined ? 0 : Math.max(0, (nowMs() - started) / 1000);
+  const runningStepIndex = (): number | undefined =>
+    props.run.steps.find((step) => step.status === 'running')?.index;
+
+  // Ticking: every frame while a step runs and nobody is needed; paused during a gate.
+  const ticking = (): boolean =>
+    isRunning() && displayStatus() === 'running' && runningStepIndex() !== undefined;
+
+  createEffect(
+    () => ({ tick: ticking(), gate: displayStatus() === 'needs_you', index: runningStepIndex() }),
+    ({ tick, gate, index }) => {
+      const now = Date.now();
+      if (gate && pauseStartedAt === undefined) pauseStartedAt = now;
+      if (!gate && pauseStartedAt !== undefined) {
+        if (index !== undefined)
+          pausedMs.set(index, (pausedMs.get(index) ?? 0) + now - pauseStartedAt);
+        pauseStartedAt = undefined;
+      }
+      setFrameNow(now);
+      if (!tick) return;
+      const reduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced || typeof requestAnimationFrame !== 'function') {
+        const id = setInterval(() => setFrameNow(Date.now()), 1000);
+        return () => clearInterval(id);
+      }
+      let handle = requestAnimationFrame(function frame() {
+        setFrameNow(Date.now());
+        handle = requestAnimationFrame(frame);
+      });
+      return () => cancelAnimationFrame(handle);
+    },
+  );
+
+  const stepStartMs = (step: SubagentStep): number | undefined =>
+    step.startedAt ?? seenStartedAt.get(step.index);
+
+  /** Seconds a finished step ran, when known. */
+  const finishedStepSec = (step: SubagentStep): number | undefined => {
+    const started = stepStartMs(step);
+    const finished = step.finishedAt ?? seenFinishedAt.get(step.index);
+    if (started === undefined || finished === undefined || finished < started) return undefined;
+    return Math.max(0, (finished - started - (pausedMs.get(step.index) ?? 0)) / 1000);
   };
 
+  /** Seconds the active step has run so far, not counting time spent waiting on the user. */
+  const activeStepSec = (step: SubagentStep): number => {
+    const started = stepStartMs(step);
+    if (started === undefined) return 0;
+    const end = pauseStartedAt ?? frameNow();
+    return Math.max(0, (end - started - (pausedMs.get(step.index) ?? 0)) / 1000);
+  };
+
+  /** The usual length of a step in this run: the average of finished steps, or a default. */
   const usualStepSec = createMemo((): number => {
-    const known = Object.values(stepDurations());
+    const known = props.run.steps
+      .filter((step) => step.status === 'completed')
+      .map(finishedStepSec)
+      .filter((sec): sec is number => sec !== undefined && sec > 0);
     if (known.length === 0) return DEFAULT_STEP_SEC;
     return known.reduce((sum, sec) => sum + sec, 0) / known.length;
   });
 
+  // Widths are in "usual steps": a pending step takes 1.1, a finished one its own length, and the
+  // running one grows from 0.75 as it runs, so long steps visibly take more of the bar.
   const segmentWeight = (step: SubagentStep): number => {
     const state = segmentVisualState(step);
-    if (state === 'pending') return 1.1;
-    const known = stepDurations()[step.index];
+    if (state === 'pending') return PENDING_SEGMENT_WEIGHT;
     const sec =
-      known ?? (state === 'running' || state === 'needs_you' ? runningElapsedSec(step) : 1);
-    return Math.max(0.75, Math.min(MAX_SEGMENT_WEIGHT, sec || 1));
+      state === 'running' || state === 'needs_you' ? activeStepSec(step) : finishedStepSec(step);
+    if (sec === undefined) return 1;
+    return Math.max(MIN_SEGMENT_WEIGHT, Math.min(MAX_SEGMENT_WEIGHT, sec / usualStepSec()));
   };
 
   const segmentFillRatio = (step: SubagentStep): number =>
-    Math.min(1, Math.max(0.06, runningElapsedSec(step) / Math.max(0.4, usualStepSec())));
+    Math.min(1, Math.max(0.06, activeStepSec(step) / Math.max(0.4, usualStepSec())));
 
   return (
     <article

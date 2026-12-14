@@ -331,6 +331,52 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(Number(fill?.style.getPropertyValue('--ura-sa-seg-ratio'))).toBeGreaterThan(0);
   });
 
+  test('segments take widths from how long each step ran, and the running fill reads the same clock', () => {
+    const now = Date.now();
+    const run = makeFiveStepRun({
+      status: 'running',
+      currentStep: 3,
+      steps: [
+        {
+          index: 1,
+          label: 'a',
+          status: 'completed',
+          startedAt: now - 40_000,
+          finishedAt: now - 30_000,
+        },
+        {
+          index: 2,
+          label: 'b',
+          status: 'completed',
+          startedAt: now - 30_000,
+          finishedAt: now - 10_000,
+        },
+        { index: 3, label: 'c', status: 'running', startedAt: now - 7_500 },
+        { index: 4, label: 'd', status: 'pending' },
+        { index: 5, label: 'e', status: 'pending' },
+      ],
+    });
+    const { container } = render(() => (
+      <SubagentInspectorCard run={run} onOpenSideChat={() => undefined} />
+    ));
+    const weights = [...container.querySelectorAll<HTMLElement>('.ura-sa-seg-hit')].map((seg) =>
+      Number(seg.style.getPropertyValue('--ura-sa-seg-weight')),
+    );
+    // Usual step = (10 s + 20 s) / 2 = 15 s.
+    // A 10 s step is shorter than usual, so it keeps the smallest share.
+    expect(weights[0]).toBeCloseTo(0.75);
+    expect(weights[1]).toBeCloseTo(20 / 15, 1);
+    expect(weights[2]).toBeGreaterThanOrEqual(0.75);
+    expect(weights[3]).toBeCloseTo(1.1);
+    expect(weights[1]).toBeGreaterThan(weights[0] ?? 0);
+    const ratio = Number(
+      container
+        .querySelector<HTMLElement>('.ura-sa-seg-fill')
+        ?.style.getPropertyValue('--ura-sa-seg-ratio'),
+    );
+    expect(ratio).toBeCloseTo(7.5 / 15, 1);
+  });
+
   test('SubagentSideChatPane keeps its input node and typed text across live updates', () => {
     const [runs, setRuns] = createSignal<readonly SubagentRunState[]>([makeLiveRun()]);
     const { getByLabelText } = render(() => (

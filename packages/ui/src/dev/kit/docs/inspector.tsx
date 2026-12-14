@@ -17,6 +17,11 @@ import { createEngineIpc } from '../../../lib/engine-ipc';
 import { createSyncedSignal } from '../../../lib/sync-signal';
 import type { WorkspaceSession } from '../../../lib/workspace-session';
 import { SegmentedControl, toast } from '../../../primitives';
+import {
+  createKitRunSimulation,
+  type KitRunProgress,
+  kitFinishedSteps,
+} from '../subagent-simulation';
 import type { ComponentDocEntry } from '../types';
 
 /**
@@ -338,10 +343,34 @@ function kitApprovals(state: KitSubagentState): readonly PendingApprovalItem[] {
   ] as unknown as readonly PendingApprovalItem[];
 }
 
-function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
+/** How long each Explore step takes in the kit, in seconds, so the bar's segments differ. */
+const KIT_EXPLORE_STEP_SEC = [2.4, 4.6, 1.8] as const;
+
+/**
+ * The sample runs. `baseMs` is when the page opened, so times stay put between updates; `explore`
+ * is the live Explore run while runs are busy, which keeps stepping through its plan.
+ */
+function kitRuns(
+  state: KitSubagentState,
+  baseMs: number,
+  explore?: KitRunProgress,
+): readonly SubagentRunState[] {
   if (state === 'none') return [];
-  const startedAt = Date.now() - 40_000;
+  const startedAt = baseMs - 40_000;
   const busy = state === 'busy';
+  const exploreProgress: KitRunProgress =
+    busy && explore
+      ? explore
+      : {
+          status: 'completed',
+          currentStep: 3,
+          startedAt,
+          finishedAt: startedAt + 22_000,
+          steps: kitFinishedSteps(KIT_EXPLORE_STEP_SEC, startedAt + 22_000),
+        };
+  const exploreLabels = ['Scan the composer files', 'Read the plan state', 'Return the call map'];
+  const implementSteps = kitFinishedSteps([3.1, 6.4], baseMs - 4_000);
+  const reviewSteps = kitFinishedSteps([9, 21], startedAt - 90_000);
   return [
     {
       runId: 'run-kit-inspector-1',
@@ -349,22 +378,21 @@ function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
       profileName: 'Explore',
       roleKind: 'explore',
       executionMode: 'in_process',
-      status: busy ? 'running' : 'completed',
-      currentStep: busy ? 2 : 3,
+      status: exploreProgress.status,
+      currentStep: exploreProgress.currentStep,
       totalSteps: 3,
-      startedAt,
-      finishedAt: busy ? undefined : startedAt + 22_000,
-      returnEnvelope: busy ? undefined : 'Found the plan entries in chat-session.ts.',
-      steps: [
-        {
-          index: 1,
-          label: 'Scan the composer files',
-          status: 'completed',
-          summary: 'Found 6 files',
-        },
-        { index: 2, label: 'Read the plan state', status: busy ? 'running' : 'completed' },
-        { index: 3, label: 'Return the call map', status: busy ? 'pending' : 'completed' },
-      ],
+      startedAt: exploreProgress.startedAt,
+      finishedAt: exploreProgress.finishedAt,
+      returnEnvelope:
+        exploreProgress.status === 'completed'
+          ? 'Found the plan entries in chat-session.ts.'
+          : undefined,
+      steps: exploreProgress.steps.map((step, i) => ({
+        index: i + 1,
+        label: exploreLabels[i] ?? '',
+        ...step,
+        ...(i === 0 && step.status === 'completed' ? { summary: 'Found 6 files' } : {}),
+      })),
     },
     ...(busy
       ? [
@@ -377,12 +405,17 @@ function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
             status: 'running',
             currentStep: 3,
             totalSteps: 5,
-            startedAt: Date.now() - 5_000,
+            startedAt: implementSteps[0]?.startedAt ?? baseMs,
             activeToolActivity: 'edit durable-chat.ts',
             steps: [
-              { index: 1, label: 'Claimed 3 files in worktree', status: 'completed' },
-              { index: 2, label: 'Drafted delta hydration', status: 'completed' },
-              { index: 3, label: 'Edit durable-chat.ts', status: 'running' },
+              { index: 1, label: 'Claimed 3 files in worktree', ...implementSteps[0] },
+              { index: 2, label: 'Drafted delta hydration', ...implementSteps[1] },
+              {
+                index: 3,
+                label: 'Edit durable-chat.ts',
+                status: 'running',
+                startedAt: baseMs - 4_000,
+              },
               { index: 4, label: 'Run the chat tests', status: 'pending' },
               { index: 5, label: 'Hand back the diff', status: 'pending' },
             ],
@@ -402,8 +435,8 @@ function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
       finishedAt: startedAt - 90_000,
       returnEnvelope: 'No blocking issues in the diff.',
       steps: [
-        { index: 1, label: 'Read the diff', status: 'completed' },
-        { index: 2, label: 'Report findings', status: 'completed' },
+        { index: 1, label: 'Read the diff', ...reviewSteps[0] },
+        { index: 2, label: 'Report findings', ...reviewSteps[1] },
       ],
     },
   ] as unknown as readonly SubagentRunState[];
@@ -549,6 +582,8 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       const [git, setGit] = createSignal<KitGitState>('feature');
       const [agents, setAgents] = createSignal<KitSubagentState>('busy');
       const session = kitChatSession(() => kitApprovals(agents()));
+      const baseMs = Date.now();
+      const explore = createKitRunSimulation(KIT_EXPLORE_STEP_SEC);
       const workspace = createKitInspectorWorkspace(git);
       return (
         <div class="flex flex-col gap-3">
@@ -558,7 +593,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
               workspaceSession={workspace}
               onOpenGit={() => toast.info('Git pane opened')}
               onOpenHistory={() => toast.info('History clicked')}
-              subagentRuns={kitRuns(agents())}
+              subagentRuns={kitRuns(agents(), baseMs, explore())}
               subagentProfiles={KIT_PROFILES}
               {...subagentCallbacks}
             />
@@ -715,13 +750,15 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
     playground: () => {
       const [agents, setAgents] = createSignal<KitSubagentState>('busy');
       const session = kitChatSession(() => kitApprovals(agents()));
+      const baseMs = Date.now();
+      const explore = createKitRunSimulation(KIT_EXPLORE_STEP_SEC);
       return (
         <div class="flex flex-col gap-3">
           <KitAppFrame>
             <div class="ura-ctx-cards">
               <SubagentsListCard
                 session={session}
-                subagentRuns={kitRuns(agents())}
+                subagentRuns={kitRuns(agents(), baseMs, explore())}
                 subagentProfiles={KIT_PROFILES}
                 {...subagentCallbacks}
               />

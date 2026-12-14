@@ -29,7 +29,7 @@ describe('kit Inspector pages', () => {
     const view = render(() => page('inspector-content').playground());
     await waitFor(() => expect(view.container.textContent).toContain('usagii'));
     expect(view.container.textContent).toContain('feat/composer-redesign');
-    expect(view.container.textContent).toContain('Read the plan state');
+    expect(view.container.textContent).toContain('Scan the composer files');
     expect(view.container.textContent).toContain('Report findings');
   });
 
