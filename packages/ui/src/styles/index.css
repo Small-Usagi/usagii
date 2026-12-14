@@ -16324,6 +16324,14 @@ span.ura-thinking-detail {
   height: 560px;
 }
 
+/* Component kit's app frame (Inspector pages): stand-in chat lines of a few lengths. */
+.ura-kit-stub-long {
+  width: 84%;
+}
+.ura-kit-stub-short {
+  width: 66%;
+}
+
 .ura-kit-usage-meters {
   min-width: 240px;
 }

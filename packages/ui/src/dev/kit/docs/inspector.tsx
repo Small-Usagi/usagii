@@ -344,6 +344,31 @@ function kitRuns(state: KitSubagentState): readonly SubagentRunState[] {
   ] as unknown as readonly SubagentRunState[];
 }
 
+/**
+ * The side box as the app lays it out: a 300px column with the pane's own top and edge insets on the app's
+ * canvas, beside a stand-in chat, so the cards read at the size they have in a real window.
+ */
+function KitAppFrame(props: { readonly children: JSX.Element }): JSX.Element {
+  return (
+    <div class="ura-kit-frame-h-560 flex w-full min-w-0 overflow-hidden rounded-panel border border-solid border-border-subtle bg-bg-canvas">
+      <div aria-hidden="true" class="flex-1 min-w-0 flex flex-col justify-end gap-3 p-4">
+        <div class="self-end ura-kit-stub-short h-10 rounded-panel bg-bg-elevated" />
+        <div class="flex flex-col gap-2">
+          <div class="w-full h-2.5 rounded-control bg-bg-subtle" />
+          <div class="ura-kit-stub-long h-2.5 rounded-control bg-bg-subtle" />
+          <div class="ura-kit-stub-short h-2.5 rounded-control bg-bg-subtle" />
+        </div>
+        <div class="w-full h-composer-min rounded-panel border border-solid border-border-subtle bg-bg-elevated" />
+      </div>
+      <div class="ura-inspector-pane w-inspector min-w-inspector shrink-0 pr-3 pb-3 flex flex-col min-h-0 h-full overflow-hidden">
+        <div class="h-fit max-h-full w-full min-w-0 flex flex-col overflow-y-auto overflow-x-hidden scrollbar-ura">
+          {props.children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const subagentCallbacks = {
   onOpenSubagentSideChat: (runId: string) => toast.info(`Opened ${runId} in the side chat`),
   onAbortSubagent: () => toast.warning('Stop clicked'),
@@ -462,7 +487,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       const workspace = createKitInspectorWorkspace(git);
       return (
         <div class="flex flex-col gap-3">
-          <div class="w-inspector">
+          <KitAppFrame>
             <InspectorContent
               session={session}
               workspaceSession={workspace}
@@ -472,7 +497,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
               subagentProfiles={KIT_PROFILES}
               {...subagentCallbacks}
             />
-          </div>
+          </KitAppFrame>
           {gitControl(git, setGit)}
           {subagentControl(agents, setAgents)}
         </div>
@@ -533,14 +558,16 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       const workspace = createKitInspectorWorkspace(git);
       return (
         <div class="flex flex-col gap-3">
-          <div class="ura-ctx-cards w-inspector">
-            <ProjectDetailsCard
-              session={session}
-              workspaceSession={workspace}
-              onOpenGit={() => toast.info('Commit & push clicked')}
-              onOpenHistory={() => toast.info('History clicked')}
-            />
-          </div>
+          <KitAppFrame>
+            <div class="ura-ctx-cards">
+              <ProjectDetailsCard
+                session={session}
+                workspaceSession={workspace}
+                onOpenGit={() => toast.info('Commit & push clicked')}
+                onOpenHistory={() => toast.info('History clicked')}
+              />
+            </div>
+          </KitAppFrame>
           {gitControl(git, setGit)}
         </div>
       );
@@ -621,14 +648,16 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
       const session = kitChatSession();
       return (
         <div class="flex flex-col gap-3">
-          <div class="ura-ctx-cards w-inspector">
-            <SubagentsListCard
-              session={session}
-              subagentRuns={kitRuns(agents())}
-              subagentProfiles={KIT_PROFILES}
-              {...subagentCallbacks}
-            />
-          </div>
+          <KitAppFrame>
+            <div class="ura-ctx-cards">
+              <SubagentsListCard
+                session={session}
+                subagentRuns={kitRuns(agents())}
+                subagentProfiles={KIT_PROFILES}
+                {...subagentCallbacks}
+              />
+            </div>
+          </KitAppFrame>
           {subagentControl(agents, setAgents)}
         </div>
       );
