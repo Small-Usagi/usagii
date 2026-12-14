@@ -422,6 +422,175 @@ describe('chat-session local GenUI saves', () => {
     }
   });
 
+  const lastPatches = (submits: Submit[]): JsonPatchOp[] => {
+    const sent = submits.at(-1)?.interaction;
+    return sent?.kind === 'local' ? [...sent.patches] : [];
+  };
+  const blockRef = { threadId: THREAD_A, turnId: TURN, blockId: BLOCK };
+
+  test('Retry of a failed whole-object replace keeps its fields and a child edit saved after it', async () => {
+    const parent = Promise.withResolvers<boolean>();
+    let first = true;
+    const { session, submits } = await sessionWithBlock(() => {
+      if (!first) return true;
+      first = false;
+      return parent.promise;
+    });
+    try {
+      const parentSave = session.dispatchUiLocalPatch?.({
+        ...blockRef,
+        patches: [{ op: 'replace', path: '/state/openuiVars', value: { a: 1, c: 3 } }],
+      });
+      expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: [op('b', 2)] })).toBe(
+        true,
+      );
+      parent.resolve(false);
+      expect(await parentSave).toBe(false);
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      expect(lastPatches(submits)).toEqual([
+        { op: 'add', path: '/state/openuiVars', value: { a: 1, c: 3, b: 2 } },
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry of a failed list keeps an item appended and saved after it', async () => {
+    const { session, submits, block } = await sessionWithBlock(() => submits.length !== 1);
+    try {
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [{ op: 'add', path: '/state/items', value: [] }],
+        }),
+      ).toBe(false);
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [{ op: 'add', path: '/state/items/-', value: 'x' }],
+        }),
+      ).toBe(true);
+      expect(block()?.localSaveError).toBe(true);
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      expect(lastPatches(submits)).toEqual([{ op: 'add', path: '/state/items', value: ['x'] }]);
+      expect(block()?.localSaveError).toBeFalsy();
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('Retry of a failed list with appends sends the list as it shows, once and in order', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [
+            { op: 'add', path: '/state/items', value: [] },
+            { op: 'add', path: '/state/items/-', value: 'x' },
+          ],
+        }),
+      ).toBe(false);
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [
+            { op: 'add', path: '/state/list', value: [] },
+            { op: 'add', path: '/state/list/-', value: 'y' },
+            { op: 'add', path: '/state/list', value: [] },
+          ],
+        }),
+      ).toBe(false);
+      failing = false;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      const resent = lastPatches(submits).sort((a, b) => a.path.localeCompare(b.path));
+      expect(resent).toEqual([
+        { op: 'add', path: '/state/items', value: ['x'] },
+        { op: 'add', path: '/state/list', value: [] },
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a failed append is retried as the whole list, so it is never added twice', async () => {
+    let failing = true;
+    const { session, submits } = await sessionWithBlock(() => !failing);
+    try {
+      await session.dispatchUiLocalPatch?.({
+        ...blockRef,
+        patches: [{ op: 'add', path: '/state/items', value: ['a'] }],
+      });
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [{ op: 'add', path: '/state/items/-', value: 'b' }],
+        }),
+      ).toBe(false);
+      failing = false;
+      expect(await session.retryUiLocalSave?.(blockRef)).toBe(true);
+      expect(lastPatches(submits)).toEqual([
+        { op: 'add', path: '/state/items', value: ['a', 'b'] },
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a child save that fails after a newer parent save leaves no warning', async () => {
+    const child = Promise.withResolvers<boolean>();
+    let first = true;
+    const { session, block } = await sessionWithBlock(() => {
+      if (!first) return true;
+      first = false;
+      return child.promise;
+    });
+    try {
+      const childSave = session.dispatchUiLocalPatch?.({ ...blockRef, patches: [op('note', 'a')] });
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [{ op: 'add', path: '/state/openuiVars', value: { note: 'b', done: true } }],
+        }),
+      ).toBe(true);
+      child.resolve(false);
+      expect(await childSave).toBe(false);
+      expect(block()?.localSaveError).toBeFalsy();
+      expect(block()?.state.openuiVars).toEqual({ note: 'b', done: true });
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a list with a test op is never split across saves', async () => {
+    const { session, submits } = await sessionWithBlock(() => true);
+    try {
+      const half = 'x'.repeat(Math.ceil(GENUI_MAX_JSON_BYTES / 2));
+      const before = submits.length;
+      expect(
+        await session.dispatchUiLocalPatch?.({
+          ...blockRef,
+          patches: [
+            { op: 'test', path: '/state/openuiVars/done', value: false },
+            op('a', half),
+            op('b', half),
+          ],
+        }),
+      ).toBe(false);
+      expect(submits.length).toBe(before);
+      const small: JsonPatchOp[] = [
+        { op: 'test', path: '/state/openuiVars/done', value: false },
+        op('a', 'one'),
+        op('b', 'two'),
+      ];
+      expect(await session.dispatchUiLocalPatch?.({ ...blockRef, patches: small })).toBe(true);
+      expect(lastPatches(submits)).toEqual(small);
+    } finally {
+      session.dispose();
+    }
+  });
+
   test("saves go to the block's own thread after the user switches threads", async () => {
     const { session, submits } = await sessionWithBlock(() => true);
     try {

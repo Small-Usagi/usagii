@@ -13,7 +13,7 @@ const INTERACTION_ENVELOPE_BYTES = 1024;
 export const OPENUI_VAR_SAVE_BUDGET_BYTES = GENUI_MAX_JSON_BYTES - INTERACTION_ENVELOPE_BYTES;
 
 /** Most ops one GenUI patch list may hold (`UiInteractionSubmitSchema`). */
-const MAX_OPS_PER_BATCH = 128;
+export const MAX_OPS_PER_BATCH = 128;
 
 /** How long a text edit waits for the next keystroke before it is saved. */
 export const OPENUI_TEXT_SAVE_DEBOUNCE_MS = 400;

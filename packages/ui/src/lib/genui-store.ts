@@ -311,18 +311,16 @@ function sanitizeOpValueForPath(
 
 /** Pure immutable RFC 6902 patch applicator for GenUI block documents. */
 /**
- * Folds a newer op at or below `base.path` into `base`, so a saved-later child edit is not undone
- * when `base` is sent again. Returns `base` unchanged when the newer op is not a plain
- * `add` / `replace` / `remove` below it.
+ * Reads the value at a `/state` JSON Pointer in a block. `found` is false when nothing is there (or
+ * the pointer is not valid).
  */
-export function rebaseStatePatch(base: JsonPatchOp, newer: JsonPatchOp): JsonPatchOp {
-  const baseSegments = decodePointer(base.path);
-  if (!baseSegments) return base;
-  if (newer.op !== 'add' && newer.op !== 'replace' && newer.op !== 'remove') return base;
-  if (newer.path !== base.path && !newer.path.startsWith(`${base.path}/`)) return base;
-  const merged = applyJsonPatchOps({ root: null, elements: {}, state: {} }, [base, newer]);
-  const found = getAtPath(merged, baseSegments);
-  return found.found ? { op: 'add', path: base.path, value: found.value } : base;
+export function readBlockStateAt(
+  block: GenUiBlockState,
+  path: string,
+): { readonly found: boolean; readonly value: unknown } {
+  const segments = decodePointer(path);
+  if (!segments) return { found: false, value: undefined };
+  return getAtPath({ root: block.root, elements: block.elements, state: block.state }, segments);
 }
 
 export function applyJsonPatchOps(doc: GenUiDocument, ops: readonly JsonPatchOp[]): GenUiDocument {
