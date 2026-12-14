@@ -212,4 +212,125 @@ describe('project.remove', () => {
     });
     db.close();
   });
+  test('message parts are read only through the session that holds the turn', async () => {
+    const { db, turns, ops } = setup();
+    const a = await turns.createThread({ principalId: OWNER, title: 'A', commandId: 'c-1' });
+    const b = await turns.createThread({ principalId: OWNER, title: 'B', commandId: 'c-2' });
+    const started = await turns.startTurn({
+      principalId: OWNER,
+      threadId: a.threadId,
+      commandId: 'c-3',
+      prompt: 'private words',
+      presetId: 'builder',
+      route: 'fake',
+    });
+    ops.saveMessageParts({
+      principalId: OWNER,
+      threadId: a.threadId,
+      turnId: started.turnId,
+      parts: [{ kind: 'text', text: 'private words' }],
+      profile: 'default',
+    });
+    const read = (threadId: string) =>
+      ops.getMessageParts({
+        principalId: OWNER,
+        threadId,
+        turnId: started.turnId,
+        afterOrdinal: 0,
+        profile: 'default',
+      });
+    expect(read(a.threadId)).toEqual([{ ordinal: 0, kind: 'text', text: 'private words' }]);
+    // Another live session can't reach A's parts by naming A's turn, before or after A is deleted.
+    expect(read(b.threadId)).toEqual([]);
+    ops.deleteThread({ principalId: OWNER, threadId: a.threadId, commandId: 'c-4' });
+    expect(read(b.threadId)).toEqual([]);
+    expect(() => read(a.threadId)).toThrow(/not_found|not found/i);
+    db.close();
+  });
+  test('DurableChatService waits for an unfinished rewind before a delete, and refuses rewinds of a deleted session', async () => {
+    const { createAcpStore } = await import('../src/db/acp-store');
+    const { DurableChatService } = await import('../src/turns/durable-chat');
+    const { db, turns, ops, now } = setup();
+    const acp = createAcpStore(db, now);
+    const worker = {
+      turn: async (method: string, input: unknown) =>
+        (turns as unknown as Record<string, (arg: unknown) => unknown>)[method]?.(input),
+      threadOp: async (method: string, input: unknown) =>
+        (ops as unknown as Record<string, (arg: unknown) => unknown>)[method]?.(input),
+      acpOp: async (method: string, input: unknown) =>
+        (acp as unknown as Record<string, (arg: unknown) => unknown>)[method]?.(input),
+    };
+    const chat = new DurableChatService({
+      worker: worker as never,
+      blobStore: {} as never,
+      profileId: 'default',
+      principalId: OWNER,
+      defaultWorktreeRoot: 'C:\\repo',
+    });
+    const created = await turns.createThread({ principalId: OWNER, title: 'R', commandId: 'c-1' });
+    const started = await turns.startTurn({
+      principalId: OWNER,
+      threadId: created.threadId,
+      commandId: 'c-2',
+      prompt: 'hi',
+      presetId: 'builder',
+      route: 'fake',
+    });
+    const manager = (chat as unknown as { checkpointManager: Record<string, unknown> })
+      .checkpointManager;
+    let open: { threadId: string; worktreeRoot: string }[] = [
+      { threadId: created.threadId, worktreeRoot: 'C:\\repo' },
+    ];
+    manager.listOpenRewindAttempts = async () => open;
+
+    // A partial rewind's durable attempt keeps the session from being deleted.
+    const busy = await chat.handleCommand({
+      v: 1,
+      id: 'del-busy',
+      type: 'thread.delete',
+      payload: { threadId: created.threadId },
+    });
+    expect(busy).toMatchObject({ type: 'error', payload: { code: 'thread_busy' } });
+
+    open = [];
+    const deleted = await chat.handleCommand({
+      v: 1,
+      id: 'del-ok',
+      type: 'thread.delete',
+      payload: { threadId: created.threadId },
+    });
+    expect(deleted.type).toBe('thread.accepted');
+
+    // Once deleted, neither rewind reads its checkpoints or writes files.
+    let checkpointsRead = 0;
+    manager.listCheckpoints = async () => {
+      checkpointsRead += 1;
+      return [];
+    };
+    manager.getCheckpoint = async () => {
+      checkpointsRead += 1;
+      return null;
+    };
+    const full = await chat.handleCommand({
+      v: 1,
+      id: 'rewind-deleted',
+      type: 'turn.rewind',
+      payload: { threadId: created.threadId, turnId: started.turnId, scope: 'code' },
+    });
+    expect(full).toMatchObject({ type: 'error', payload: { code: 'not_found' } });
+    const symbol = await chat.handleCommand({
+      v: 1,
+      id: 'rewind-symbol-deleted',
+      type: 'turn.rewind.symbol',
+      payload: {
+        threadId: created.threadId,
+        turnId: started.turnId,
+        filePath: 'a.ts',
+        symbolName: 'f',
+      },
+    });
+    expect(symbol).toMatchObject({ type: 'error', payload: { code: 'not_found' } });
+    expect(checkpointsRead).toBe(0);
+    db.close();
+  });
 });
