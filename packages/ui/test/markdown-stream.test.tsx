@@ -240,4 +240,28 @@ describe('<MarkdownStream />', () => {
     expect(blocks[0]?.raw).toBe('Plain paragraph.');
     expect(blocks[1]?.raw).toContain('[1]: <https://example.com/a>');
   });
+  test.each([
+    [
+      'an escaped bracket in the label',
+      'See [a\\]b].\n\n[a\\]b]: https://x.com/1\n',
+      ['https://x.com/1'],
+    ],
+    ['case-folded labels (ẞ → ss)', 'See [ẞ].\n\n[ẞ]: https://x.com/s\n', ['https://x.com/s']],
+    [
+      'an escaped backslash in the destination',
+      'See [x].\n\n[x]: https://x.com/a\\\\\\(b\n',
+      ['https://x.com/a\\(b'],
+    ],
+    [
+      'first-definition-wins over a later duplicate in another block',
+      'See [x].\n\n[x]: https://x.com/first\n\n> [x]: https://x.com/second\n>\n> quoted [x]\n',
+      ['https://x.com/first', 'https://x.com/first'],
+    ],
+  ])('cross-block references resolve like a whole-document parse: %s', (_name, source, hrefs) => {
+    const view = render(() => <MarkdownStream content={source} isStreaming={false} />);
+    const actual = Array.from(view.container.querySelectorAll('a')).map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(actual).toEqual(hrefs);
+  });
 });

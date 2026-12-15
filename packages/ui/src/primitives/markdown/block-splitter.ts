@@ -24,23 +24,42 @@ export function healStreamingMarkdown(raw: string, isStreaming: boolean): string
   return remend(raw);
 }
 
-type LinkDefinition = readonly [label: string, link: { href: string; title?: string | null }];
+type LinkDefinition = { readonly href: string; readonly title?: string | null };
 
-function escapeDefinitionLabel(label: string): string {
-  return label.replace(/[\\[\]]/g, (ch) => `\\${ch}`);
+/** Same label normalisation marked uses for its `tokens.links` keys (escapes are kept as written). */
+function normalizeReferenceLabel(label: string): string {
+  return label.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase().toLowerCase();
 }
 
-function formatDefinition([label, link]: LinkDefinition): string {
+/** Bracketed spans that can name a reference label: no unescaped `[` or `]` inside. */
+const REFERENCE_LABEL_RE = /\[((?:[^[\]\\]|\\.)+)\]/g;
+
+function formatDefinition(label: string, link: LinkDefinition): string {
+  // marked stores the destination unescaped, so re-escape backslashes before reparsing it.
+  const href = link.href.replace(/\\/g, '\\\\').replace(/[<>]/g, encodeURIComponent);
   const title = link.title ? ` "${link.title.replace(/["\\]/g, (ch) => `\\${ch}`)}"` : '';
-  return `[${escapeDefinitionLabel(label)}]: <${link.href.replace(/[<>]/g, encodeURIComponent)}>${title}`;
+  return `[${label}]: <${href}>${title}`;
 }
 
-function withReferencedDefinitions(raw: string, definitions: readonly LinkDefinition[]): string {
-  if (definitions.length === 0 || !raw.includes('[')) return raw;
-  const normalized = raw.toLowerCase().replace(/\s+/g, ' ');
-  const used = definitions.filter(([label]) => normalized.includes(`[${label}]`));
-  if (used.length === 0) return raw;
-  return `${raw.trimEnd()}\n\n${used.map(formatDefinition).join('\n')}\n`;
+/**
+ * Prepends the document's winning definitions for the labels this block references. Prepending
+ * keeps first-definition-wins: a duplicate definition later in the block cannot override them.
+ * Cost is one map lookup per bracketed span in the block, independent of the definition count.
+ */
+function withReferencedDefinitions(
+  raw: string,
+  definitions: ReadonlyMap<string, LinkDefinition>,
+): string {
+  if (definitions.size === 0 || !raw.includes('[')) return raw;
+  const used = new Map<string, LinkDefinition>();
+  for (const match of raw.matchAll(REFERENCE_LABEL_RE)) {
+    const key = normalizeReferenceLabel(match[1] ?? '');
+    const link = definitions.get(key);
+    if (link && !used.has(key)) used.set(key, link);
+  }
+  if (used.size === 0) return raw;
+  const prefix = [...used].map(([label, link]) => formatDefinition(label, link)).join('\n');
+  return `${prefix}\n\n${raw}`;
 }
 
 /**
@@ -57,9 +76,9 @@ export function splitMarkdownBlocks(
 
   // Every block is rendered in isolation, so a `[text][1]` reference cannot see a `[1]: …`
   // definition elsewhere in the reply. `tokens.links` is marked's document-wide, first-wins
-  // map (nested definitions included); re-append only the definitions a block references so
+  // map (nested definitions included); prepend only the definitions a block references so
   // a newly streamed definition does not invalidate settled blocks that never use it.
-  const definitions = Object.entries(tokens.links ?? {});
+  const definitions = new Map<string, LinkDefinition>(Object.entries(tokens.links ?? {}));
   const nonSpaceTokens = tokens.filter((t) => t.type !== 'space' && t.type !== 'def');
   const lastIdx = nonSpaceTokens.length - 1;
   const blocks: MarkdownStreamBlock[] = [];
