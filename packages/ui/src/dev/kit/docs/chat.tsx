@@ -589,6 +589,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       doUse: [
         "Open it from the composer's model button so the harness and model stay tied to the session.",
         'Let people star models; starred ones collect under Favorites at the top.',
+        'Let the picker grow and shrink with its list: switching harness, folding a provider, filtering or searching eases its height, and new rows in view fade in.',
       ],
       avoid: [
         'Listing models outside the picker in a separate menu.',

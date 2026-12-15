@@ -385,20 +385,47 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     );
   }
 
-  /** The list's height before a provider filter changed it, so the picker can grow or shrink smoothly. */
-  let resizeFrom: number | undefined;
+  /**
+   * The list's height as last drawn, so any change to it (a harness switch, a provider folded or
+   * opened, a filter, a search, a star) grows or shrinks the picker smoothly instead of all at once.
+   */
+  let drawnHeight: number | undefined;
+  let resizing: Animation | undefined;
+  // Other changes to the list's height (the picker clamped to the room above the composer, a window resize)
+  // are drawn at once, and the next animated change starts from there.
+  const heightWatch =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => {
+          if (!resizing && drawnHeight !== undefined)
+            drawnHeight = list.getBoundingClientRect().height;
+        })
+      : undefined;
+  onCleanup(() => heightWatch?.disconnect());
   function playResize() {
-    const from = resizeFrom;
-    resizeFrom = undefined;
+    // A resize still running holds the list at the height on screen, which is where the next one starts.
+    const from = resizing ? list.getBoundingClientRect().height : drawnHeight;
+    resizing?.cancel();
+    resizing = undefined;
+    delete list.dataset.resizing;
+    const to = list.getBoundingClientRect().height;
+    drawnHeight = to;
     if (from === undefined || typeof list.animate !== 'function') return;
     const ease = motionEase();
-    if (!ease) return;
-    const to = list.getBoundingClientRect().height;
-    if (Math.abs(to - from) < 1) return;
-    list.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+    if (!ease || Math.abs(to - from) < 1) return;
+    const animation = list.animate([{ height: `${from}px` }, { height: `${to}px` }], {
       duration: RESIZE_MS,
       easing: ease,
     });
+    resizing = animation;
+    // The scrollbar stays hidden while the list is still catching up with its rows.
+    list.dataset.resizing = 'true';
+    const done = () => {
+      if (resizing !== animation) return;
+      resizing = undefined;
+      delete list.dataset.resizing;
+    };
+    animation.addEventListener('finish', done);
+    animation.addEventListener('cancel', done);
   }
 
   function playFlip() {
@@ -408,10 +435,14 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     if (flipTimer !== undefined) clearTimeout(flipTimer);
     const ease = motionEase();
     if (!ease) return;
+    const view = list.getBoundingClientRect();
     for (const element of flipKeys()) {
       if (typeof element.animate !== 'function') continue;
       const before = from.get(element.dataset.flipKey ?? '');
       if (before === undefined) {
+        // Only rows that come into view fade in: a long list (OpenRouter) would run hundreds at once.
+        const rect = element.getBoundingClientRect();
+        if (rect.bottom < view.top || rect.top > view.bottom) continue;
         element.animate([{ opacity: 0, transform: 'scale(0.97)' }, { opacity: 1 }], {
           duration: FLIP_MS,
           easing: ease,
@@ -479,7 +510,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   );
 
   function pickProvider(key: string | undefined) {
-    if (key !== providerFilter()) resizeFrom = list.getBoundingClientRect().height;
+    if (key !== providerFilter()) captureFlip();
     setProviderFilter(key);
     setProvidersOpen(false);
     providerButton.focus();
@@ -563,6 +594,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   }
 
   function toggle(key: string | symbol) {
+    // Names below a folded or opened provider slide to their new places, and opened rows fade in.
+    captureFlip();
     setCollapsed((previous) => {
       const next = new Set(previous);
       if (next.has(key)) next.delete(key);
@@ -600,7 +633,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   }
 
   createEffect(
-    () => [groups(), collapsed()],
+    () => [groups(), collapsed(), activeUnavailable(), noAvailableHarnesses()],
     () => {
       // A collapsed group's chevron turns, so drop old copies before drawing again.
       copies.clear();
@@ -631,7 +664,11 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
           <ModelHarnessStrip
             harnesses={props.harnesses}
             activeHarnessId={props.activeHarnessId}
-            onSelectTab={props.onSelectTab}
+            onSelectTab={(harnessId) => {
+              // The new harness's rows fade in where the old ones were.
+              if (harnessId !== props.activeHarnessId) captureFlip();
+              props.onSelectTab(harnessId);
+            }}
             panelId={panelId}
           />
         </Show>
@@ -722,7 +759,10 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
         {/* Visual copies only: a click goes to the real provider name, which screen readers reach. */}
         <div ref={pin} class="ura-cmp-pin" aria-hidden="true" />
         <div
-          ref={list}
+          ref={(element: HTMLDivElement) => {
+            list = element;
+            heightWatch?.observe(element);
+          }}
           id={panelId}
           {...panelAria()}
           class="ura-cmp-list"
