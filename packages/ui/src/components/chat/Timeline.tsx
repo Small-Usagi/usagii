@@ -781,6 +781,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   }}
                                   turnId={currentTurn.turnId}
                                   text={replyText()}
+                                  isStreaming={currentTurn.status === 'open'}
                                 />
 
                                 {(() => {

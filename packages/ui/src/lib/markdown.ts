@@ -680,7 +680,7 @@ function tokenizeCode(text: string, lang: string): HighlightToken[] {
  * still-open trailing block while streaming, so nothing jumps when the block
  * later closes and is highlighted).
  */
-function highlightCodeLines(text: string, lang: string, highlight = true): string {
+export function highlightCodeLines(text: string, lang: string, highlight = true): string {
   let body = text.replace(/\r\n/g, '\n');
   if (body.endsWith('\n')) body = body.slice(0, -1);
   if (!highlight) return renderPlainCodeLines(body);
@@ -734,7 +734,7 @@ function highlightCacheSet(key: string, value: string): void {
   }
 }
 
-function getCachedHighlight(text: string, lang: string): string {
+export function getCachedHighlight(text: string, lang: string): string {
   const key = `lines:${lang}:${hashCodeBlockText(text)}`;
   const cached = highlightCacheGet(key);
   if (cached !== undefined) return cached;
