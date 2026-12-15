@@ -20699,3 +20699,76 @@ span.ura-thinking-detail {
 [data-reduced-motion="true"] .ura-command-item {
   transition: none;
 }
+
+/* ===================================================================== */
+/* <ComposerEditor /> & ContextChipNode (primitives/editor)              */
+/* ===================================================================== */
+.ura-composer-editor-shell {
+  position: relative;
+  width: 100%;
+  min-height: 24px;
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-chat-body-size);
+  line-height: 1.55;
+  color: var(--ura-fg-primary);
+}
+
+.ura-composer-editor-placeholder {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ura-composer-editor-input {
+  width: 100%;
+  min-height: 24px;
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--ura-fg-primary);
+}
+
+.ura-composer-editor-input p {
+  margin: 0;
+}
+
+.ura-editor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: baseline;
+  padding: 1px 8px;
+  margin: 0 2px;
+  border-radius: var(--ura-radius-pill);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  line-height: 1.35;
+  user-select: none;
+}
+
+.ura-editor-chip-prefix {
+  color: var(--ura-accent-fg);
+  font-family: var(--ura-font-code);
+}
+
+.ura-editor-chip-label {
+  color: var(--ura-fg-primary);
+}
+
+.ura-editor-chip-sep {
+  color: var(--ura-fg-muted);
+}
+
+.ura-editor-chip-tokens {
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-code);
+  font-variant-numeric: tabular-nums;
+}
