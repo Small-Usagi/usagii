@@ -10,12 +10,21 @@ import {
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import {
+  createLatestSender,
+  noteNativeSurfaceShown,
+  trackNativeSurfaceHide,
+  trackNativeSurfaceMove,
+} from '../primitives/overlay/OverlayBoundsRegistry';
+import {
   type PreviewBrokerStatusSnapshot,
   PreviewIpcError,
   type PreviewIpcPort,
   type PreviewViewportBounds,
 } from './preview-ipc';
 import { createSyncedSignal } from './sync-signal';
+
+/** The overlay registry's key for the isolated preview window's native view. */
+const PREVIEW_WINDOW_VIEW_KEY = 'preview-window';
 
 export type PreviewAnnotationTool = 'box' | 'freehand' | 'arrow' | 'text';
 
@@ -427,6 +436,9 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
   // Recreated sessions start unopened; loadStatus adopts a backend-reported webview.
   let windowOpened = false;
   let latestBounds: PreviewViewportBounds | null = null;
+  const sendLatestBounds = createLatestSender(async (bounds: PreviewViewportBounds) =>
+    options.ipc.setBounds?.(bounds),
+  );
 
   const mixedDpi = (): MixedDpiSummary => computeMixedDpiNotice(device(), hostDpi);
 
@@ -437,11 +449,13 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
     setNativeVisible(shouldShow);
     options.onNativeVisibilityChange?.(shouldShow);
     if (shouldShow && windowOpened && latestBounds !== null) {
-      void options.ipc.setBounds?.(latestBounds).catch(() => {
-        // Bounds sync is best-effort.
-      });
+      sendBounds(latestBounds);
     }
-    void options.ipc.setVisibility(shouldShow).catch(() => {
+    const change = (async () => options.ipc.setVisibility(shouldShow))();
+    // The preview stays drawn where it was until the host confirms the hide, and a failed hide leaves it there.
+    if (shouldShow) noteNativeSurfaceShown(PREVIEW_WINDOW_VIEW_KEY);
+    else trackNativeSurfaceHide(change, PREVIEW_WINDOW_VIEW_KEY);
+    void change.catch(() => {
       // Native visibility best-effort sync; UI continues masking surface via aria-hidden.
     });
     if (!shouldShow) {
@@ -817,12 +831,20 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
     refreshVisibility();
   }
 
+  /**
+   * Sends the preview's native bounds. Bounds sync is best-effort: the tracker swallows errors, and popover glides
+   * stay off until the host confirms the move, since the native view is still drawn at its old spot until then.
+   * Updates go one at a time, newest first, so an older rectangle cannot land after a newer one.
+   */
+  function sendBounds(bounds: PreviewViewportBounds): void {
+    if (!options.ipc.setBounds) return;
+    trackNativeSurfaceMove(sendLatestBounds(bounds), PREVIEW_WINDOW_VIEW_KEY, nativeVisible);
+  }
+
   function setBounds(bounds: PreviewViewportBounds): void {
     latestBounds = bounds;
     if (windowOpened && nativeVisible()) {
-      void options.ipc.setBounds?.(bounds).catch(() => {
-        // Bounds sync is best-effort.
-      });
+      sendBounds(bounds);
     }
   }
 

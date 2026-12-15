@@ -23,7 +23,7 @@ export interface EmptyStateProps {
  * - Centered, calm Apple-style empty state replacing ad-hoc top-pinned empty boxes.
  * - Uses semantic `--ura-*` tokens only (`.ura-empty-state*` classes in `index.css`); zero raw hex/px literals or domain imports.
  * - Renders an optional `40×40px` rounded icon well, concise title, constrained description, and optional action slot.
- * @consumers `GitWorkspace`, `FileExplorerPane`, `DiffWalkthroughPane`, future workspace panels
+ * @consumers `GitWorkspace`, `FileExplorerPane`, future workspace panels
  */
 export function EmptyState(props: EmptyStateProps): JSX.Element {
   return (
