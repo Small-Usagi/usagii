@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
 import type { ChatSession } from '../../lib/chat-session';
+import { MarkdownStream } from '../../primitives/markdown';
 import { Button, Input, Sheet } from '../primitives';
 import { usePrimitiveTranslate } from '../primitives/shared';
 
@@ -55,7 +56,7 @@ export function SideChatDrawer(props: SideChatDrawerProps): JSX.Element {
         <For each={props.session.sideChat().entries}>
           {(entry) => (
             <div class="rounded-panel border border-solid border-border-subtle bg-bg-elevated p-2 text-body text-fg-primary">
-              {entry.text}
+              <MarkdownStream content={entry.text} isStreaming={false} />
             </div>
           )}
         </For>

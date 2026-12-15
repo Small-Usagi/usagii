@@ -1339,6 +1339,17 @@ body,
   margin-bottom: 0;
 }
 
+/* <MarkdownStream /> wraps each top-level block in .ura-markdown-block, so a paragraph is
+   both first and last child of its wrapper. Restore the gap between neighbouring blocks while
+   keeping the reply's outer edges flush (margins collapse through the wrapper). */
+.ura-markdown-block:not(:first-child) > p:first-child {
+  margin-top: var(--ura-space-2);
+}
+
+.ura-markdown-block:not(:last-child) > p:last-child {
+  margin-bottom: var(--ura-space-2);
+}
+
 .ura-markdown pre {
   font-family: var(--ura-font-code);
   font-size: var(--ura-type-code);
