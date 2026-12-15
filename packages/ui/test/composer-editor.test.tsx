@@ -5,16 +5,18 @@ import {
   $isElementNode,
   $isTextNode,
   KEY_BACKSPACE_COMMAND,
+  KEY_ENTER_COMMAND,
   PASTE_COMMAND,
 } from 'lexical';
 import { flush } from 'solid-js';
-import { buildComposerTurnEnvelopes } from '../src/features/composer/ComposerBar';
+import { buildComposerTurnEnvelopes, ComposerBar } from '../src/features/composer/ComposerBar';
 import {
   ComposerEditor,
   type ComposerEditorHandle,
   detectEditorTrigger,
   type SerializedComposerTurn,
 } from '../src/primitives/editor';
+import type { MentionCandidate, MentionProviderRegistry } from '../src/registries/mentionRegistry';
 
 describe('detectEditorTrigger (5-trigger grammar & suppression)', () => {
   test('enforces all 5 positive trigger rules including colon scoping on !', () => {
@@ -254,5 +256,68 @@ describe('<ComposerEditor /> (vanilla Lexical plain-text + ContextChipNode)', ()
     expect(editorHandle.getText()).toBe('plain pasted code');
     expect(view.container.querySelector('b')).toBeNull();
     expect(view.container.querySelector('script')).toBeNull();
+  });
+});
+
+describe('<ComposerBar /> candidate picks', () => {
+  const searches: string[] = [];
+  const rows: Record<string, readonly MentionCandidate[]> = {
+    di: [{ id: '!diff', prefix: '!', kind: 'diff', ref: '!diff', label: 'diff' }],
+    gi: [{ id: '!git', prefix: '!', kind: 'git', ref: '!git', label: 'git', disabled: true }],
+    fi: [{ id: '!file:', prefix: '!', kind: 'file', ref: '!file:', label: 'file', scope: true }],
+  };
+  const registry = {
+    search: async (_prefix: string, query: string) => {
+      searches.push(query);
+      return rows[query] ?? [];
+    },
+  } as unknown as MentionProviderRegistry;
+
+  async function typeAndPick(text: string): Promise<ComposerEditorHandle> {
+    let handle: ComposerEditorHandle | null = null;
+    render(() => (
+      <ComposerBar
+        registry={registry}
+        onSubmitTurn={() => undefined}
+        onReady={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    flush();
+    const editorHandle = handle as unknown as ComposerEditorHandle;
+    editorHandle.setText(text);
+    flush();
+    await Promise.resolve();
+    await Promise.resolve();
+    flush();
+    editorHandle
+      .getEditor()
+      ?.dispatchCommand(KEY_ENTER_COMMAND, new KeyboardEvent('keydown', { key: 'Enter' }));
+    flush();
+    return editorHandle;
+  }
+
+  test('inserts the candidate ref verbatim, without doubling its trigger prefix', async () => {
+    const handle = await typeAndPick('!di');
+    const turn = handle.getSerializedTurn();
+    expect(turn.chips).toHaveLength(1);
+    expect(turn.chips[0]?.rawText).toBe('!diff');
+  });
+
+  test('never inserts a chip for a disabled candidate picked by keyboard', async () => {
+    const handle = await typeAndPick('!gi');
+    expect(handle.getSerializedTurn().chips).toHaveLength(0);
+  });
+
+  test('drills a scope row into editable text so the scoped search continues', async () => {
+    searches.length = 0;
+    const handle = await typeAndPick('!fi');
+    await Promise.resolve();
+    flush();
+    const turn = handle.getSerializedTurn();
+    expect(turn.chips).toHaveLength(0);
+    expect(turn.text).toBe('!file:');
+    expect(searches).toContain('file:');
   });
 });

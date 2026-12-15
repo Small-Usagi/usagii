@@ -118,11 +118,16 @@ export function ComposerBar(props: ComposerBarProps): JSX.Element {
 
   const pickCandidate = (candidate: MentionCandidate): void => {
     const trigger = activeTrigger();
-    if (!editorHandle || !trigger) return;
-    const rawText = `${trigger.prefix}${candidate.ref}`;
+    if (!editorHandle || !trigger || candidate.disabled) return;
+    if (candidate.scope) {
+      // Scope rows (`!file:`) drill in: keep the token editable so the scoped search continues.
+      editorHandle.replaceTriggerText(candidate.ref, trigger);
+      return;
+    }
     const chipInput: InsertChipInput = {
       prefix: trigger.prefix,
-      rawText,
+      // `ref` already carries its trigger prefix (e.g. `!diff`).
+      rawText: candidate.ref,
       label: candidate.label,
       kind: candidate.kind,
       ...(candidate.estimatedTokens !== undefined ? { tokenCount: candidate.estimatedTokens } : {}),

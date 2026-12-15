@@ -46,6 +46,12 @@ export interface ComposerEditorHandle {
   getText(): string;
   setText(text: string): void;
   insertChip(chip: InsertChipInput, replaceTrigger?: EditorTriggerMatch | null): void;
+  /**
+   * Replaces the active trigger token (prefix + query before the caret) with editable plain text
+   * and leaves the caret after it, so trigger detection re-runs on the new text (e.g. drilling a
+   * `!file:` scope row into a scoped search). No-op when the caret is not in a text node.
+   */
+  replaceTriggerText(text: string, trigger: EditorTriggerMatch): void;
   getSerializedTurn(): SerializedComposerTurn;
   getEditor(): LexicalEditor | null;
 }
@@ -286,6 +292,16 @@ function insertChipIntoEditor(
   trailingSpace.selectEnd();
 }
 
+function replaceTriggerTextInEditor(text: string, trigger: EditorTriggerMatch): void {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
+  const node = selection.anchor.getNode();
+  if (!$isTextNode(node) || $isContextChipNode(node)) return;
+  const caret = Math.min(selection.anchor.offset, node.getTextContentSize());
+  const start = Math.max(0, caret - (trigger.end - trigger.start));
+  node.spliceText(start, caret - start, text, true);
+}
+
 /**
  * @primitive ComposerEditor
  * @invariants
@@ -298,6 +314,8 @@ function insertChipIntoEditor(
  * - Enforces all 5 trigger boundaries (`@`, `/`, `$`, `#`, `!`) + code-fence/backtick suppression,
  *   delegates `ArrowUp`/`ArrowDown`/`Enter`/`Tab`/`Esc` while a `<GlassPopover />` is open,
  *   and exposes dual `{ text, chips }` serialization via `getSerializedTurn()`.
+ * - `replaceTriggerText(text, trigger)` swaps the active trigger token for editable text with the
+ *   caret after it, so callers can drill scope rows (`!file:`) without inserting a chip.
  * - Zero `features/*` imports, zero `classList`, zero hardcoded hex colors or raw pixel radii.
  * @consumers `Composer`, `SideChatDrawer`, inline steer/edit prompts, `composer-editor.test.tsx`
  */
@@ -342,6 +360,14 @@ export function ComposerEditor(props: ComposerEditorProps): JSX.Element {
       editorInstance?.update(
         () => {
           insertChipIntoEditor(chip, replaceTrigger);
+        },
+        { discrete: true },
+      );
+    },
+    replaceTriggerText(text, trigger) {
+      editorInstance?.update(
+        () => {
+          replaceTriggerTextInEditor(text, trigger);
         },
         { discrete: true },
       );
