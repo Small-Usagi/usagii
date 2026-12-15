@@ -17,11 +17,8 @@ const DOCS = 'docs/PRIMITIVES.md';
 const CARD = 'packages/ui/src/features/inspector/ProjectDetailsCard.tsx';
 
 describe('kit git changes pages', () => {
-  test('documents the Changes pane and the Diff Walkthrough', () => {
-    expect(gitChangesDocs.map((doc) => doc.id)).toEqual([
-      'git-changes-pane',
-      'diff-walkthrough-pane',
-    ]);
+  test('documents the Changes pane only', () => {
+    expect(gitChangesDocs.map((doc) => doc.id)).toEqual(['git-changes-pane']);
     for (const doc of gitChangesDocs) {
       expect(doc.guidelines?.doUse.length ?? 0).toBeGreaterThan(0);
       expect(doc.props?.length ?? 0).toBeGreaterThan(0);
@@ -44,25 +41,11 @@ describe('kit git changes pages', () => {
     );
   });
 
-  test('the Diff Walkthrough shows the unstaged files and reverts a hunk', async () => {
-    const view = render(() => byId('diff-walkthrough-pane').playground());
-    await waitFor(() => expect(view.getByText('3 files')).toBeTruthy());
-    const reverts = await waitFor(() => {
-      const buttons = view.getAllByRole('button', { name: /Revert/ });
-      if (buttons.length < 3) throw new Error('hunks not loaded yet');
-      return buttons;
-    });
-    const last = reverts.at(-1);
-    if (!last) throw new Error('missing revert button');
-    fireEvent.click(last);
-    await waitFor(() => expect(view.getByText(`Reverted a hunk in ${DOCS}`)).toBeTruthy());
-    await waitFor(() => expect(view.getByText('2 files')).toBeTruthy());
-  });
-
-  test('the empty example shows the no-changes state', () => {
-    const example = byId('diff-walkthrough-pane').examples?.[0];
+  test('the clean example shows the review empty state', async () => {
+    const example = byId('git-changes-pane').examples?.[0];
     if (!example) throw new Error('missing example');
     const view = render(() => example.render());
-    expect(view.getByText('No changes to review')).toBeTruthy();
+    await waitFor(() => expect(view.getByText('No changes to review')).toBeTruthy());
+    expect(view.getByText('No uncommitted diff changes in the active worktree.')).toBeTruthy();
   });
 });

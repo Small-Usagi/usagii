@@ -8,16 +8,14 @@ import type {
   ProjectRecord,
 } from '@usagii/shared';
 import { createSignal, onCleanup, Show } from 'solid-js';
-import { DiffWalkthroughPane } from '../../../features/diff/DiffWalkthroughPane';
 import type { WorkspaceSessionIpc } from '../../../lib/engine-ipc';
 import { createNoopWorkspaceIpc } from '../../../lib/noop-ipc';
 import { createWorkspaceSession, type WorkspaceSession } from '../../../lib/workspace-session';
 import { GitWorkspace } from '../../../pages/GitWorkspace';
-import { Button } from '../../../primitives';
 import { type ComponentDocEntry, type KitFrameHeight, kitFrameHeightClass } from '../types';
 
 /* A small in-memory repository: four changed files whose hunks can be staged, reverted and
-   committed, so the Changes pane and the Diff Walkthrough behave as they do on a real worktree. */
+   committed, so the Changes pane behaves as it does on a real worktree. */
 
 const KIT_REPO = 'C:/kit/usagii';
 
@@ -150,8 +148,8 @@ function kitFiles(): KitFile[] {
   ];
 }
 
-function createKitGitIpc(): WorkspaceSessionIpc {
-  let files = kitFiles();
+function createKitGitIpc(options: { readonly clean?: boolean } = {}): WorkspaceSessionIpc {
+  let files = options.clean ? [] : kitFiles();
   /* The binary file has no hunks, so it carries its own staged flag. */
   let logoStaged = false;
   let version = 1;
@@ -320,8 +318,8 @@ function createKitGitIpc(): WorkspaceSessionIpc {
 }
 
 /** A workspace session on the kit repository, opened once the demo mounts and closed with it. */
-function useKitGitSession(): WorkspaceSession {
-  const session = createWorkspaceSession(createKitGitIpc());
+function useKitGitSession(options: { readonly clean?: boolean } = {}): WorkspaceSession {
+  const session = createWorkspaceSession(createKitGitIpc(options));
   queueMicrotask(() => {
     void session.importProject(KIT_REPO);
   });
@@ -329,7 +327,7 @@ function useKitGitSession(): WorkspaceSession {
   return session;
 }
 
-/** A bordered box of fixed height, since both panes fill their parent the way they do in a dock. */
+/** A bordered box of fixed height, since the pane fills its parent the way it does in a dock. */
 const frame = (body: JSX.Element, height: KitFrameHeight = 560): JSX.Element => (
   <div
     class={`${kitFrameHeightClass(height)} flex rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden`}
@@ -338,8 +336,11 @@ const frame = (body: JSX.Element, height: KitFrameHeight = 560): JSX.Element => 
   </div>
 );
 
-function ChangesPaneDemo(props: { readonly height?: KitFrameHeight }): JSX.Element {
-  const session = useKitGitSession();
+function ChangesPaneDemo(props: {
+  readonly height?: KitFrameHeight;
+  readonly clean?: boolean;
+}): JSX.Element {
+  const session = useKitGitSession({ clean: props.clean });
   const [note, setNote] = createSignal('');
   return (
     <div class="flex flex-col gap-2">
@@ -363,58 +364,6 @@ function ChangesPaneDemo(props: { readonly height?: KitFrameHeight }): JSX.Eleme
   );
 }
 
-function WalkthroughDemo(): JSX.Element {
-  const session = useKitGitSession();
-  const [note, setNote] = createSignal('');
-  const files = (): readonly GitDiffFile[] => {
-    const details = session.diffFileDetails();
-    return session
-      .diffFiles()
-      .map((f) => (Object.hasOwn(details, f.newPath) ? (details[f.newPath] ?? f) : f));
-  };
-  return (
-    <div class="flex flex-col gap-2">
-      {frame(
-        <div class="flex-1 min-w-0 flex flex-col">
-          <DiffWalkthroughPane
-            title="Turn 4 Changes"
-            checkpointTurnId="turn-4"
-            files={files()}
-            loadedFiles={session.diffFileDetails()}
-            failedFiles={session.failedDiffFiles?.()}
-            onVisibleFile={(file) => {
-              if (!Object.hasOwn(session.diffFileDetails(), file.newPath)) {
-                void session.loadFileDiff(file.newPath, file.oldPath);
-              }
-            }}
-            onRevertHunk={async (filePath, patch) => {
-              await session.applyHunk('revert_hunk', filePath, patch);
-              setNote(`Reverted a hunk in ${filePath}`);
-            }}
-            onAskFix={(ref) => setNote(`Adds ${ref} to the composer`)}
-            onRevertSymbol={({ symbolName }) => {
-              setNote(`Reverts ${symbolName} to its pre-turn state`);
-            }}
-            onSendReviewComments={(comments) =>
-              setNote(
-                `Sends ${comments.length} review comment${comments.length === 1 ? '' : 's'} to the agent`,
-              )
-            }
-          />
-        </div>,
-      )}
-      <Show when={note()}>
-        <div class="flex items-center gap-2">
-          <span class="text-caption text-fg-muted">{note()}</span>
-          <Button size="xs" variant="ghost" onClick={() => setNote('')}>
-            Clear
-          </Button>
-        </div>
-      </Show>
-    </div>
-  );
-}
-
 export const gitChangesDocs: readonly ComponentDocEntry[] = [
   {
     id: 'git-changes-pane',
@@ -422,7 +371,7 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      "The Git changes pane: the worktree's unstaged and staged files, each opening to its hunks, with stage, revert, ask-to-fix and preview actions, a commit box with commit, commit and push, and commit and sync, and the branch and sync menus in its header. The sample repository has a modified file with two hunks, a new staged file, a docs change and a binary picture; staging, reverting and committing all work.",
+      "The Git changes pane: the worktree's unstaged and staged files, each opening to its hunks, with stage, revert, ask-to-fix and preview actions, a commit box with commit, commit and push, and commit and sync, and the branch and sync menus in its header. With nothing to review it shows a No changes to review state. The sample repository has a modified file with two hunks, a new staged file, a docs change and a binary picture; staging, reverting and committing all work.",
     importStatement: "import { GitWorkspace } from '../pages/GitWorkspace';",
     sourcePath: 'packages/ui/src/pages/GitWorkspace.tsx',
     props: [
@@ -458,82 +407,33 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Give it a parent with a fixed height: the file list scrolls inside and the commit box stays at the bottom.',
         'Pass confirmRevertFile, so a whole-file revert asks first: it cannot be undone.',
+        'Use it to review what changed in the worktree: it took over the old Diff Walkthrough pane, so there is no second diff view to keep in step.',
       ],
       avoid: [
         'Do not load every file diff up front: the pane asks for summaries first and loads hunks as files open.',
       ],
     },
     playground: () => <ChangesPaneDemo />,
-    keywords: ['git', 'changes', 'stage', 'unstage', 'commit', 'diff', 'hunk', 'revert', 'sync'],
-  },
-  {
-    id: 'diff-walkthrough-pane',
-    name: 'DiffWalkthroughPane',
-    section: 'layout',
-    status: 'canonical',
-    summary:
-      'The Diff Walkthrough: every changed file in one scrolling column as a card that folds from its header (all open at first), rendered unified or split. Each hunk has its own bar (the full @@ header with quiet Revert and Ask & Fix) right above its lines, code uses the app code colors so it follows light and dark, changed words are marked inside changed lines, and a + in the gutter opens a review note that sits under its line. Notes can be sent to the agent together as review comments. Files load their hunks as they scroll into view. The sample shows the unstaged changes of the same repository as the Changes pane.',
-    importStatement: "import { DiffWalkthroughPane } from '../features/diff/DiffWalkthroughPane';",
-    sourcePath: 'packages/ui/src/features/diff/DiffWalkthroughPane.tsx',
-    props: [
-      {
-        name: 'files',
-        type: 'readonly GitDiffFile[]',
-        description: 'The files to walk through, in order.',
-      },
-      {
-        name: 'title',
-        type: 'string',
-        description:
-          'Header title, such as the turn the changes came from. Defaults to Diff Walkthrough.',
-      },
-      {
-        name: 'loadedFiles / failedFiles',
-        type: 'Record<string, GitDiffFile> / Record<string, boolean>',
-        description: 'Hunks loaded so far by path, and files whose diff failed to load.',
-      },
-      {
-        name: 'onVisibleFile',
-        type: '(file: GitDiffFile) => void',
-        description: 'Called as a file scrolls into view, so the caller can load its hunks.',
-      },
-      {
-        name: 'onRevertHunk',
-        type: '(filePath: string, patch: string) => void | Promise<void>',
-        description: 'Reverts one hunk in the worktree.',
-      },
-      {
-        name: 'onAskFix',
-        type: '(reference: string) => void',
-        description: 'Hands a diff reference for the hunk to the composer.',
-      },
-      {
-        name: 'onSendReviewComments',
-        type: '(comments: readonly DiffLineComment[]) => void',
-        description: 'Sends the line comments written on the diff to the agent in one batch.',
-      },
-      {
-        name: 'activeThreadId / checkpointTurnId / onRevertSymbol',
-        type: 'string | null / handler',
-        description:
-          "With a thread checkpoint, a symbol can be reverted to the agent's checkpoint.",
-      },
-    ],
-    guidelines: {
-      doUse: [
-        'Load hunks from onVisibleFile, as the shell does, so a large change set opens quickly.',
-        'Collect line comments and send them together, so the agent gets one review instead of many turns.',
-      ],
-      avoid: ['Do not use it for staging: staging lives in the Changes pane.'],
-    },
-    playground: () => <WalkthroughDemo />,
     examples: [
       {
-        title: 'No changes',
-        description: 'A clean worktree shows the empty state.',
-        render: () => frame(<DiffWalkthroughPane files={[]} />, 240),
+        title: 'Nothing to review',
+        description: 'A clean working tree shows the review empty state.',
+        render: () => <ChangesPaneDemo clean height={320} />,
       },
     ],
-    keywords: ['diff', 'walkthrough', 'review', 'comments', 'hunk', 'revert', 'split', 'unified'],
+    keywords: [
+      'git',
+      'changes',
+      'stage',
+      'unstage',
+      'commit',
+      'diff',
+      'hunk',
+      'revert',
+      'sync',
+      'review',
+      'walkthrough',
+      'empty',
+    ],
   },
 ];

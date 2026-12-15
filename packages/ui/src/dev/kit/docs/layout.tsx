@@ -70,9 +70,9 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
           closable: true,
         },
         {
-          id: 'diff',
-          kind: 'diff',
-          label: 'Git Diff — tokens.css',
+          id: 'git',
+          kind: 'git',
+          label: 'Git changes',
           icon: () => <GitBranch class="w-3.5 h-3.5" />,
           closable: true,
         },
@@ -88,7 +88,7 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
 
       const spawnEntries: readonly PaneSpawnEntry[] = [
         { kind: 'browser', label: 'New Browser Tab', icon: () => <Globe class="w-3.5 h-3.5" /> },
-        { kind: 'diff', label: 'Git Diff', icon: () => <GitBranch class="w-3.5 h-3.5" /> },
+        { kind: 'git', label: 'Git changes', icon: () => <GitBranch class="w-3.5 h-3.5" /> },
         { kind: 'terminal', label: 'Terminal', icon: () => <Terminal class="w-3.5 h-3.5" /> },
       ];
 
@@ -132,7 +132,7 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
             onSelectTab={setActiveId}
             onCloseTab={handleClose}
             onSpawn={handleSpawn}
-            onSplitRight={() => handleSpawn('diff')}
+            onSplitRight={() => handleSpawn('git')}
           />
           <div class="bg-bg-canvas p-4 text-caption text-fg-muted">
             Active tab: <span class="font-code text-fg-primary">{activeId()}</span> — hover any tab
