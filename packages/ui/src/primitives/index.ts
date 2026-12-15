@@ -18,6 +18,7 @@ export * from './command';
 export * from './controls';
 // 3. Stream & Content Containers
 export * from './display';
+export * from './editor';
 export * from './form';
 export {
   DataTable,
