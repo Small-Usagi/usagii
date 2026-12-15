@@ -318,7 +318,7 @@ Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-
 ### 10.4 Other Domain Feature Blocks
 
 - **Diff:** `features/diff/{DiffWalkthroughPane, DiffHunkActions, DiffCommentBar}.tsx`
-- **Inspector:** `InspectorContent`, `ProjectDetailsCard`, `ProjectTimeline` (git card: commit graph with coloured lanes), `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
+- **Inspector:** `InspectorContent`, `ProjectDetailsCard`, `ProjectTimeline` (git card: commit graph with coloured lanes; the header's Git tree button picks Detailed, Compact or Hide, kept in `usagii.inspectorGitTree`), `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
 - **Terminal / Browser / Explorer:** `TerminalView`, `TerminalChrome`, `BrowserToolbar`, `BrowserTabStrip`, `BrowserOverflowMenu`, `FindBar`, `LoadingBar`, `DeviceEmulationBar`, `FileExplorerPane`
 - **Other:** `UsageLimitRings`, `JitInstallCard`, `SubagentSideChatPane`, `SubagentInspectorCard`, `AnnotationOverlay`, `AnnotationSendPreviewDialog`, `AutoVerifySettings`
 

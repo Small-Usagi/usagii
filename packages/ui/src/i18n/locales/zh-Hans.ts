@@ -597,6 +597,10 @@ export const ZH_HANS_CATALOG = {
   'chat.inspector.commitChanges': '提交变更',
   'chat.inspector.viewHistory': '查看历史',
   'chat.inspector.gitActions': 'Git 操作',
+  'chat.inspector.gitTreeView': 'Git 树',
+  'chat.inspector.gitTreeView.hidden': '隐藏',
+  'chat.inspector.gitTreeView.compact': '紧凑',
+  'chat.inspector.gitTreeView.detailed': '详细',
   'chat.inspector.gitActionFailed': '{action}未能在 {branch} 上完成',
   'chat.inspector.openGit': '打开 Git',
   'chat.inspector.openGitFailed':

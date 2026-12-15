@@ -6717,6 +6717,11 @@ aside[data-dragging] * {
   border-radius: var(--ura-radius-control);
 }
 
+/* One-line inline rows (the Inspector git card's Compact view): matches INLINE_ONE_LINE_ROW_HEIGHT. */
+.ura-cg-card[data-variant="inline"][data-one-line="true"] .ura-cg-row {
+  block-size: 32px;
+}
+
 .ura-cg-inline-content {
   display: flex;
   flex-direction: column;

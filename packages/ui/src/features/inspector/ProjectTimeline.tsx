@@ -6,6 +6,7 @@ import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { CommitGraph, type CommitGraphItem } from '../../primitives/display/CommitGraph';
+import type { GitTreeView } from './git-tree-view';
 
 export interface ProjectTimelineProps {
   readonly session: ChatSession;
@@ -18,6 +19,8 @@ export interface ProjectTimelineProps {
   readonly limit?: number;
   readonly onOpenGit?: () => void;
   readonly onOpenHistory?: () => void;
+  /** `detailed` (default) two-line rows, `compact` one-line rows, `hidden` no timeline at all. */
+  readonly view?: GitTreeView;
 }
 
 function formatShortTime(dateIso: string): string {
@@ -103,21 +106,33 @@ export function ProjectTimeline(props: ProjectTimelineProps): JSX.Element {
     else (props.onOpenHistory ?? props.onOpenGit)?.();
   };
 
+  const view = (): GitTreeView => props.view ?? 'detailed';
+
   return (
-    <section
-      class="ura-git-timeline"
-      data-project-timeline
-      data-split={split() ? '' : undefined}
-      aria-label={t('chat.inspector.recentCommits')}
-    >
-      <Show when={items().length > 0}>
-        <CommitGraph variant="inline" compact shaAtEnd items={items()} onSelectCommit={onSelect} />
-      </Show>
-      <Show when={props.onOpenHistory && commits().length > 0}>
-        <UnstyledButton variant="timeline-link" onClick={() => props.onOpenHistory?.()}>
-          {t('chat.inspector.viewHistory')}
-        </UnstyledButton>
-      </Show>
-    </section>
+    <Show when={view() !== 'hidden'}>
+      <section
+        class="ura-git-timeline"
+        data-project-timeline
+        data-split={split() ? '' : undefined}
+        data-view={view()}
+        aria-label={t('chat.inspector.recentCommits')}
+      >
+        <Show when={items().length > 0}>
+          <CommitGraph
+            variant="inline"
+            compact
+            shaAtEnd
+            oneLineRows={view() === 'compact'}
+            items={items()}
+            onSelectCommit={onSelect}
+          />
+        </Show>
+        <Show when={props.onOpenHistory && commits().length > 0}>
+          <UnstyledButton variant="timeline-link" onClick={() => props.onOpenHistory?.()}>
+            {t('chat.inspector.viewHistory')}
+          </UnstyledButton>
+        </Show>
+      </section>
+    </Show>
   );
 }

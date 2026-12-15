@@ -608,6 +608,10 @@ export const EN_CATALOG = {
   'chat.inspector.commitChanges': 'Commit changes',
   'chat.inspector.viewHistory': 'View history',
   'chat.inspector.gitActions': 'Git actions',
+  'chat.inspector.gitTreeView': 'Git tree',
+  'chat.inspector.gitTreeView.hidden': 'Hide',
+  'chat.inspector.gitTreeView.compact': 'Compact',
+  'chat.inspector.gitTreeView.detailed': 'Detailed',
   'chat.inspector.gitActionFailed': "{action} didn't finish on {branch}",
   'chat.inspector.openGit': 'Open Git',
   'chat.inspector.openGitFailed':

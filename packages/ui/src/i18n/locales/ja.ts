@@ -620,6 +620,10 @@ export const JA_CATALOG = {
   'chat.inspector.commitChanges': '変更をコミット',
   'chat.inspector.viewHistory': '履歴を表示',
   'chat.inspector.gitActions': 'Git の操作',
+  'chat.inspector.gitTreeView': 'Git ツリー',
+  'chat.inspector.gitTreeView.hidden': '非表示',
+  'chat.inspector.gitTreeView.compact': 'コンパクト',
+  'chat.inspector.gitTreeView.detailed': '詳細',
   'chat.inspector.gitActionFailed': '{branch} で{action}を完了できませんでした',
   'chat.inspector.openGit': 'Git を開く',
   'chat.inspector.openGitFailed':

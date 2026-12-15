@@ -597,6 +597,10 @@ export const ZH_HANT_CATALOG = {
   'chat.inspector.commitChanges': '提交變更',
   'chat.inspector.viewHistory': '檢視歷史',
   'chat.inspector.gitActions': 'Git 操作',
+  'chat.inspector.gitTreeView': 'Git 樹',
+  'chat.inspector.gitTreeView.hidden': '隱藏',
+  'chat.inspector.gitTreeView.compact': '緊湊',
+  'chat.inspector.gitTreeView.detailed': '詳細',
   'chat.inspector.gitActionFailed': '{action}未能在 {branch} 上完成',
   'chat.inspector.openGit': '開啟 Git',
   'chat.inspector.openGitFailed':

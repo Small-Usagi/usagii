@@ -46,6 +46,11 @@ export interface CommitGraphProps {
   readonly onSelectCommit?: (id: string) => void;
   /** Inline rows only: put the short id at the end of the second line instead of after the refs. */
   readonly shaAtEnd?: boolean;
+  /**
+   * Inline rows only: one line per commit (subject and age) with no branch tag, short id or author
+   * line, on shorter rows. The hover card still lists them.
+   */
+  readonly oneLineRows?: boolean;
   readonly footer?: JSX.Element;
   readonly class?: string;
 }
@@ -77,6 +82,8 @@ const HOVER_CLOSE_MS = 110;
 
 const ROW_HEIGHT = 30;
 const INLINE_ROW_HEIGHT = 48;
+/** Inline rows with `oneLineRows`: subject and age only. */
+const INLINE_ONE_LINE_ROW_HEIGHT = 32;
 const LANE_SPACING = 14;
 const LEFT_PAD = 10;
 const MAX_LANES = 5;
@@ -274,7 +281,9 @@ function edgePath(edge: GraphEdge, rowHeight: number): string {
  */
 export function CommitGraph(props: CommitGraphProps): JSX.Element {
   const isInline = () => props.variant === 'inline';
-  const rowHeight = () => (isInline() ? INLINE_ROW_HEIGHT : ROW_HEIGHT);
+  const oneLine = () => isInline() && props.oneLineRows === true;
+  const rowHeight = () =>
+    oneLine() ? INLINE_ONE_LINE_ROW_HEIGHT : isInline() ? INLINE_ROW_HEIGHT : ROW_HEIGHT;
   const layout = createMemo(() => layoutCommitGraph(props.items));
   const svgWidth = () => LEFT_PAD * 2 + Math.max(0, layout().laneCount - 1) * LANE_SPACING;
   const svgHeight = () => Math.max(rowHeight(), layout().nodes.length * rowHeight());
@@ -365,6 +374,7 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
       class={cn('ura-cg-card', props.class)}
       data-compact={props.compact ? 'true' : 'false'}
       data-variant={props.variant ?? 'default'}
+      data-one-line={oneLine() ? 'true' : undefined}
     >
       <Show when={props.title || props.statusLabel || props.headerAction}>
         <div class="ura-cg-header">
@@ -453,11 +463,12 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
                 node.item.deletions !== undefined;
               /** False for a one-line row (uncommitted changes), so its label centres on the dot. */
               const hasBottomLine = () =>
-                refs().length > 0 ||
-                Boolean(node.item.badge) ||
-                Boolean(node.item.shortId) ||
-                Boolean(node.item.author) ||
-                hasDiffStats();
+                !oneLine() &&
+                (refs().length > 0 ||
+                  Boolean(node.item.badge) ||
+                  Boolean(node.item.shortId) ||
+                  Boolean(node.item.author) ||
+                  hasDiffStats());
               return (
                 <li
                   class="ura-cg-row-wrap"
