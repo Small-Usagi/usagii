@@ -3676,6 +3676,12 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   padding-block: var(--ura-space-1);
 }
 
+/* While the list grows or shrinks to fit its rows, the scrollbar would flash in and out; its gutter
+   is kept, so rows don't move. */
+.ura-cmp-list[data-resizing="true"] {
+  overflow-y: hidden;
+}
+
 .ura-cmp-list > * + * {
   margin-top: var(--ura-space-3);
 }
