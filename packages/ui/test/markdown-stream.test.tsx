@@ -165,4 +165,29 @@ describe('<MarkdownStream />', () => {
     const safeLink = anchors.find((a) => a.getAttribute('href') === 'https://example.com/docs');
     expect(safeLink?.textContent).toBe('safe link');
   });
+  test('resolves reference-style links whose definition lives in a different block', () => {
+    const view = render(() => (
+      <MarkdownStream
+        content={'See [the docs][1].\n\nMore text.\n\n[1]: https://example.com/docs\n'}
+        isStreaming={false}
+      />
+    ));
+    const link = view.container.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('https://example.com/docs');
+    expect(link?.textContent).toBe('the docs');
+    expect(view.container.textContent).not.toContain('[1]');
+    expect(view.container.querySelectorAll('.ura-markdown-block')).toHaveLength(2);
+  });
+
+  test('wrap toggles a code fence nested inside a list item', () => {
+    const view = render(() => (
+      <MarkdownStream content={'- step\n\n  ```sh\n  echo hi\n  ```\n'} isStreaming={false} />
+    ));
+    const block = view.container.querySelector<HTMLElement>('.ura-markdown-block .ura-code-block');
+    const wrapBtn = block?.querySelector<HTMLButtonElement>('button[data-code-action="wrap"]');
+    expect(wrapBtn).not.toBeNull();
+    fireEvent.click(wrapBtn as HTMLButtonElement);
+    expect(block?.getAttribute('data-wrapped')).toBe('true');
+    expect(wrapBtn?.getAttribute('aria-pressed')).toBe('true');
+  });
 });

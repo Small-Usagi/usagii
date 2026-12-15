@@ -34,9 +34,16 @@ export function splitMarkdownBlocks(
 ): readonly MarkdownStreamBlock[] {
   if (rawSource.length === 0) return [];
   const healed = healStreamingMarkdown(rawSource, isStreaming);
-  const tokens = marked.lexer(healed, { gfm: true, breaks: true });
+  const tokens = marked.lexer(healed, { gfm: true, breaks: false });
 
-  const nonSpaceTokens = tokens.filter((t) => t.type !== 'space');
+  // Reference definitions (`[1]: https://…`) render nothing on their own, but every
+  // block is rendered in isolation, so append them to prose blocks or `[text][1]`
+  // references in other blocks would render as literal brackets.
+  const defsSuffix = tokens
+    .filter((t) => t.type === 'def')
+    .map((t) => t.raw.trim())
+    .join('\n');
+  const nonSpaceTokens = tokens.filter((t) => t.type !== 'space' && t.type !== 'def');
   const lastIdx = nonSpaceTokens.length - 1;
   const blocks: MarkdownStreamBlock[] = [];
 
@@ -65,7 +72,7 @@ export function splitMarkdownBlocks(
 
     blocks.push({
       kind: 'prose',
-      raw: token.raw,
+      raw: defsSuffix ? `${token.raw.trimEnd()}\n\n${defsSuffix}\n` : token.raw,
       lang: '',
       codeText: '',
       settled,

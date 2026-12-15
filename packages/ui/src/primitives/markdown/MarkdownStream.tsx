@@ -110,6 +110,34 @@ function copyTextToClipboard(text: string, onCopied: () => void): void {
   }
 }
 
+/**
+ * Code fences nested inside prose (list items, blockquotes) are rendered to static HTML by
+ * `renderSafeMarkdown`, so their wrap/copy buttons are handled here by delegation. Top-level
+ * fences are Solid components with their own handlers and live outside `.ura-markdown-block`.
+ */
+function handleNestedCodeAction(target: Element): void {
+  const btn = target.closest<HTMLButtonElement>('button[data-code-action]');
+  if (!btn?.closest('.ura-markdown-block')) return;
+  const block = btn.closest<HTMLElement>('.ura-code-block');
+  if (!block) return;
+  const action = btn.getAttribute('data-code-action');
+  if (action === 'wrap') {
+    const next = block.getAttribute('data-wrapped') !== 'true';
+    block.setAttribute('data-wrapped', next ? 'true' : 'false');
+    btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+  } else if (action === 'copy') {
+    const lines = Array.from(block.querySelectorAll<HTMLElement>('.ura-code-lc')).map(
+      (el) => el.textContent ?? '',
+    );
+    const codeText =
+      lines.length > 0 ? lines.join('\n') : (block.querySelector('code')?.textContent ?? '');
+    copyTextToClipboard(codeText, () => {
+      btn.setAttribute('data-copied', 'true');
+      globalThis.setTimeout(() => btn.removeAttribute('data-copied'), 1400);
+    });
+  }
+}
+
 interface MarkdownCodeBlockProps {
   readonly code: () => string;
   readonly lang: () => string;
@@ -362,19 +390,22 @@ export function MarkdownStream(props: MarkdownStreamProps): JSX.Element {
     const target = event.target;
     if (!(target instanceof Element)) return;
     const anchor = target.closest<HTMLAnchorElement>('a[href^="#"]');
-    if (!anchor) return;
-    event.preventDefault();
-    const href = anchor.getAttribute('href') ?? '';
-    if (/^#[A-Za-z0-9\-_.:]+$/.test(href)) {
-      const id = href.slice(1);
-      const scope = anchor.closest('[data-passage-turn]');
-      const destination =
-        scope?.querySelector(`[id="${id}"]`) ?? anchor.ownerDocument?.getElementById(id);
-      destination?.scrollIntoView({
-        behavior: isInstantMotion() ? 'auto' : 'smooth',
-        block: 'start',
-      });
+    if (anchor) {
+      event.preventDefault();
+      const href = anchor.getAttribute('href') ?? '';
+      if (/^#[A-Za-z0-9\-_.:]+$/.test(href)) {
+        const id = href.slice(1);
+        const scope = anchor.closest('[data-passage-turn]');
+        const destination =
+          scope?.querySelector(`[id="${id}"]`) ?? anchor.ownerDocument?.getElementById(id);
+        destination?.scrollIntoView({
+          behavior: isInstantMotion() ? 'auto' : 'smooth',
+          block: 'start',
+        });
+      }
+      return;
     }
+    handleNestedCodeAction(target);
   };
 
   return (
