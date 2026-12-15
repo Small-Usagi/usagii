@@ -75,7 +75,7 @@ All UI components consume `--ura-*` CSS custom properties defined in `packages/u
   - Runtime springs (`packages/ui/src/primitives/motion/springs.ts`, published as `--ura-spring-<name>` + `-duration`):
     `snappy` (`220ms`, bounce `0.14`), `popover` (`300ms`, `0.18`), `soft` (`300ms`, `0.08`), `pane` (`380ms`, `0`), `expand` (`340ms`, `0`), `exit` (`240ms`, `0`).
   - CSS easings (`index.css`): `--ura-ease-expo-out` (`cubic-bezier(0.16, 1, 0.3, 1)`), `--ura-ease-spring-tactile`, `--ura-ease-spring-soft`, `--ura-ease-spring-expressive`, `--ura-ease-snap-in`, `--ura-ease-whip`.
-  - Origin Bloom (`bloom.ts`): `385ms` open `[0.34, 1.32, 0.64, 1]` from `scale(0.78)` / `225ms` close `[0.7, 0, 0.84, 0]`.
+  - Origin Bloom (`bloom.ts`): opacity + scale from `scale(0.9)` on the `popover` spring (`300ms`, bounce `0.18`) / `150ms` close `[0.7, 0, 0.84, 0]`; glass roots rest at `scale: var(--ura-glass-rest-scale)` so the backdrop-filter never snaps when the spring reaches identity.
   - Accordions (`Collapse.tsx`): `ACCORDION_OPEN_DURATION_MS = 480ms` / `CLOSE = 360ms`, `cubic-bezier(0.16, 1, 0.3, 1)`.
   - Press micro-interaction: `--ura-press-scale: 0.96` (`80ms`). Reduced motion (`[data-reduced-motion="true"]` / `prefers-reduced-motion: reduce`) collapses durations to `0ms` and press scale to `1`.
 
@@ -89,7 +89,7 @@ When multiple primitives look similar, follow this table so every new surface ma
 |---|---|---|---|
 | **Import base controls (`Button`, `Input`, `Select`, `Switch`, `SegmentedControl`)** | `packages/ui/src/primitives` barrel | `packages/ui/src/components/primitives/*` | `primitives/` is the public surface; `components/primitives/` is an internal/legacy layer being phased behind the barrel. |
 | **Modal dialog** | `ModalHost` + `modalRegistry` + `ModalShell` | `components/primitives/Dialog.tsx` | `ModalHost` coordinates `setModalOverlayActive(true)` for native `WebView2` panes and enforces split/palette sizing. `Dialog` is non-modal (`aria-modal="false"`). |
-| **Popover / Floating Panel** | `GlassPopover` (or `PopoverPortal` for custom content) | Custom `position: fixed` div or `Tooltip`'s `clampFloatingPopover` | `GlassPopover` applies `14px` frosted glass, `BLOOM_FROM_SCALE = 0.78` origin bloom, and registers WebView2 `SetWindowRgn` cutouts. |
+| **Popover / Floating Panel** | `GlassPopover` (or `PopoverPortal` for custom content) | Custom `position: fixed` div or `Tooltip`'s `clampFloatingPopover` | `GlassPopover` applies `14px` frosted glass, `BLOOM_FROM_SCALE = 0.9` origin bloom, and registers WebView2 `SetWindowRgn` cutouts. |
 | **Dropdown Action Menu** | `GlassMenu` | Raw `components/primitives/Menu.tsx` | `GlassMenu` wraps `Menu` with standardized glass surface, `GlassMenuAlign`, and `PopoverPortal` integration. |
 | **Side Drawer / Slide-over** | `SecondaryDrawerHost` (left rail) or `PaneAside` (in-pane aside) | `components/primitives/Sheet.tsx` | `SecondaryDrawerHost` respects `WorkspaceShell` push-slide motion and `220–420px` resize bounds; `Sheet` is an uncoordinated floating panel. |
 | **Workspace Pane Tabs** | `PaneTabBar` (inside `RightSplitHost` / `BottomDrawerHost`) | Custom tab strips or `components/primitives/Tabs.tsx` | `PaneTabBar` enforces corner-pinned `36px` height, `10×10` outward scoops, and the `+` registry bloom menu. |
@@ -146,7 +146,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 |---|---|---|---|
 | `ModalHost` | `primitives/modal/ModalHost.tsx` | `activeModal: ActiveModalEntry`, `registry` | Signals `setModalOverlayActive(true)` so native WebView2 panes park/screencast under the backdrop. |
 | `ModalShell` | `primitives/modal/ModalShell.tsx` | `open`, `title`, `description?`, `size?: 'sm'\|'md'\|'lg'\|'xl'\|'palette'`, `layout?: 'default'\|'split'`, `dismissible?`, `modal?`, `origin?`, `footer?` | Canonical modal frame. Split layout: `min(1300px, …) × min(860px, …)` with `--ura-modal-gutter`. |
-| `GlassPopover` | `primitives/overlay/GlassPopover.tsx` | Anchor, placement (`'down'\|'up'\|'left'\|'right'`), open state, bloom origin, `padding?: 'default'\|'compact'` (compact for small cards such as the Inspector's) | Frosted glass (`blur(24px)`, `14px` radius, `6px` pad, `max-h: 360px`), origin bloom `0.78 → 1`, registers `SetWindowRgn` cutout. |
+| `GlassPopover` | `primitives/overlay/GlassPopover.tsx` | Anchor, placement (`'down'\|'up'\|'left'\|'right'`), open state, bloom origin, `padding?: 'default'\|'compact'` (compact for small cards such as the Inspector's) | Frosted glass (`blur(24px)`, `14px` radius, `6px` pad, `max-h: 360px`), origin bloom `0.9 → 1`, registers `SetWindowRgn` cutout. |
 | `GlassMenu` | `primitives/overlay/GlassMenu.tsx` | `items: GlassMenuItem[]`, `variant: GlassMenuVariant`, `align: GlassMenuAlign` | Canonical dropdown action menu; wraps `components/primitives/Menu`. |
 | `PopoverPortal` | `primitives/overlay/PopoverPortal.tsx` | `placement ('down'\|'up'\|'left'\|'right')`, `align ('start'\|'end')`, optional container for side placements (a `'left'` panel sits outside the container, falling back below or above when cramped), `createPopoverBloom` | Low-level portal + positioning + bloom engine shared by `Select`, `Menu`, `GlassPopover`. |
 | `GlassToastHost` | `primitives/overlay/GlassToastHost.tsx` | `toast`, `spawnToast`, `dismissToast`, `ToastTone` | Floating toast stack (`16px` radius, frosted glass). |
@@ -254,7 +254,7 @@ All `motion/mini` imports are strictly confined to `packages/ui/src/primitives/m
 | `Presence` | `primitives/motion/RetainedPresence.tsx` | Retains unmounting DOM until exit animation finishes. |
 | `StreamingText` | `primitives/motion/StreamingText.tsx` | Token-by-token streaming text reveal (`--ura-stream-token-enter: 240ms`). |
 | `springs.ts` | `primitives/motion/springs.ts` | `SPRING_PRESETS` (`snappy`, `popover`, `soft`, `pane`, `expand`, `exit`), `installSpringTokens`. |
-| `bloom.ts` | `primitives/motion/bloom.ts` | `animateOriginBloom`, `BLOOM_FROM_SCALE = 0.78`, `BLOOM_OPEN_DURATION_MS = 385`, `BLOOM_CLOSE_DURATION_MS = 225`. |
+| `bloom.ts` | `primitives/motion/bloom.ts` | `animateOriginBloom`, `BLOOM_FROM_SCALE = 0.9`, `BLOOM_OPEN_DURATION_MS = 300` (`popover` spring), `BLOOM_CLOSE_DURATION_MS = 150`. |
 | `animate.ts` / `presence.ts` / `flip.ts` / `flat-pill.ts` | `primitives/motion/*.ts` | `motionAnimate`, `createPresence`, `sizePresence`, `flexPresence`, `createFlipList`, pill indicator transitions. |
 
 ---

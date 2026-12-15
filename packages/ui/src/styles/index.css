@@ -798,6 +798,24 @@ body,
   backface-visibility: hidden;
 }
 
+/* Glass surfaces whose transform animates (JS origin bloom, the modal frame, the curtain / tooltip CSS pops)
+   rest at --ura-glass-rest-scale, never at identity: Chromium renders a backdrop-filter one way under any
+   non-identity transform and another at exact identity, so an open that lands on scale(1) shows a discrete
+   blur step when it settles. The separate `scale` property composes with the animated `transform` (and is the
+   curtain keyframes' end value), so the surface stays on one rendering path before, during and after the
+   animation. Zero specificity: any real `scale` rule wins. */
+:where(
+  [data-motion-bloom="true"],
+  .ura-modal-shell:not([data-layout="split"]),
+  [role="menu"].rounded-floating,
+  [role="listbox"].rounded-floating,
+  [data-popover-surface="true"].rounded-floating,
+  [role="tooltip"].rounded-row,
+  [data-global-tooltip="true"].rounded-row
+) {
+  scale: var(--ura-glass-rest-scale);
+}
+
 /* Content/dialog popovers (non-menu/listbox) need roomy inset padding rather than tight 6px row gutters */
 [data-popover-surface="true"].rounded-floating:not([role="menu"]):not([role="listbox"]) {
   padding: var(--ura-space-3) var(--ura-space-3_5);
@@ -1039,7 +1057,8 @@ body,
   100% {
     opacity: 1;
     translate: 0 0;
-    scale: 1;
+    /* Ends on the glass rest scale, not identity, so the rest rule takes over without a blur step. */
+    scale: var(--ura-glass-rest-scale);
     clip-path: inset(0 0 0% 0 round 14px);
   }
 }
