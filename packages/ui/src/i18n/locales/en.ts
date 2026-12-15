@@ -1493,6 +1493,7 @@ export const EN_CATALOG = {
   'explorer.emptyTitle': 'No project open',
   'diff.walkthrough.reviewNote': 'Review note',
   'diff.walkthrough.removeComment': 'Remove',
+  'diff.walkthrough.noteLine': 'Line {line}',
   'diff.walkthrough.addNoteTitle': 'Add review note · L{line}',
   'diff.walkthrough.commentPlaceholder': 'Leave a review note for this line…',
   'diff.walkthrough.commentEmptyError': 'Enter a review comment before adding.',

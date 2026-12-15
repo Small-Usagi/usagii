@@ -377,6 +377,8 @@ function WalkthroughDemo(): JSX.Element {
       {frame(
         <div class="flex-1 min-w-0 flex flex-col">
           <DiffWalkthroughPane
+            title="Turn 4 Changes"
+            checkpointTurnId="turn-4"
             files={files()}
             loadedFiles={session.diffFileDetails()}
             failedFiles={session.failedDiffFiles?.()}
@@ -390,6 +392,9 @@ function WalkthroughDemo(): JSX.Element {
               setNote(`Reverted a hunk in ${filePath}`);
             }}
             onAskFix={(ref) => setNote(`Adds ${ref} to the composer`)}
+            onRevertSymbol={({ symbolName }) => {
+              setNote(`Reverts ${symbolName} to its pre-turn state`);
+            }}
             onSendReviewComments={(comments) =>
               setNote(
                 `Sends ${comments.length} review comment${comments.length === 1 ? '' : 's'} to the agent`,
@@ -467,7 +472,7 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'The Diff Walkthrough: every changed file in one scrolling column as a card that folds from its header (all open at first), rendered unified or split, with a file filter, per-hunk revert and ask-to-fix actions, and line comments that can be sent to the agent together as review comments. Files load their hunks as they scroll into view. The sample shows the unstaged changes of the same repository as the Changes pane.',
+      'The Diff Walkthrough: every changed file in one scrolling column as a card that folds from its header (all open at first), rendered unified or split. Each hunk has its own bar (the full @@ header with quiet Revert and Ask & Fix) right above its lines, code uses the app code colors so it follows light and dark, changed words are marked inside changed lines, and a + in the gutter opens a review note that sits under its line. Notes can be sent to the agent together as review comments. Files load their hunks as they scroll into view. The sample shows the unstaged changes of the same repository as the Changes pane.',
     importStatement: "import { DiffWalkthroughPane } from '../features/diff/DiffWalkthroughPane';",
     sourcePath: 'packages/ui/src/features/diff/DiffWalkthroughPane.tsx',
     props: [
@@ -475,6 +480,12 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
         name: 'files',
         type: 'readonly GitDiffFile[]',
         description: 'The files to walk through, in order.',
+      },
+      {
+        name: 'title',
+        type: 'string',
+        description:
+          'Header title, such as the turn the changes came from. Defaults to Diff Walkthrough.',
       },
       {
         name: 'loadedFiles / failedFiles',

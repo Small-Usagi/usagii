@@ -1,9 +1,3 @@
-import {
-  type DiffLineAnnotation,
-  FileDiff,
-  parsePatchFiles,
-  type SelectedLineRange,
-} from '@pierre/diffs';
 import type { JSX } from '@solidjs/web';
 import {
   DIFF_COMMENT_BATCH_CAP,
@@ -11,6 +5,8 @@ import {
   type DiffSide,
   diffLineCommentSchema,
   type GitDiffFile,
+  type GitDiffHunk,
+  type GitDiffLine,
 } from '@usagii/shared';
 import {
   createEffect,
@@ -23,17 +19,25 @@ import {
 } from 'solid-js';
 import { Input, SegmentedControl } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
+import { highlightCodeLineWithMarks } from '../../lib/markdown';
 import { ActionRow } from '../../primitives/controls/ActionRow';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { EmptyState } from '../../primitives/display';
-import { ChevronRight, FileText, RotateCcw } from '../../primitives/icon';
+import { ChevronRight, FileText, Plus, RotateCcw, Trash2 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { DiffCommentBar } from './DiffCommentBar';
 import { DiffHunkActions } from './DiffHunkActions';
+import {
+  buildSplitRowIndexes,
+  type CharRange,
+  hunkWordMarks,
+  languageFromPath,
+  splitNoteCode,
+} from './diffRows';
 
 export type DiffViewMode = 'unified' | 'split';
 
@@ -56,6 +60,8 @@ export interface DiffWalkthroughPaneProps {
   readonly failedFiles?: Readonly<Record<string, boolean>>;
   readonly loadedFiles?: Readonly<Record<string, GitDiffFile>>;
   readonly files: readonly GitDiffFile[];
+  /** Header title, such as the turn the changes came from; defaults to "Diff Walkthrough". */
+  readonly title?: string;
   /** Thread the pending review comments belong to; a change discards comments and the draft. */
   readonly activeThreadId?: string | null;
   /** Active turn id with a checkpoint, required for AST-scoped symbol revert. */
@@ -75,6 +81,37 @@ export interface DiffWalkthroughPaneProps {
 
 interface StoredLineComment extends DiffLineComment {
   readonly id: string;
+}
+
+type LineAnchor = DraftLineAnchor;
+
+/**
+ * Note anchors for a unified-view line, the one a new note uses first. A context line also matches
+ * notes left on its old side in the split view, so switching views never hides a note.
+ */
+function unifiedAnchors(filePath: string, line: GitDiffLine): readonly LineAnchor[] {
+  const out: LineAnchor[] = [];
+  if (line.kind === 'del') {
+    if (line.oldLine) out.push({ filePath, side: 'deletions', lineNumber: line.oldLine });
+    return out;
+  }
+  const newLine = line.newLine ?? line.oldLine;
+  if (newLine) out.push({ filePath, side: 'additions', lineNumber: newLine });
+  if (line.kind === 'context' && line.oldLine) {
+    out.push({ filePath, side: 'deletions', lineNumber: line.oldLine });
+  }
+  return out;
+}
+
+/** Note anchor for one side of a split-view row. */
+function splitAnchors(
+  filePath: string,
+  line: GitDiffLine,
+  column: 'old' | 'new',
+): readonly LineAnchor[] {
+  const lineNumber = column === 'old' ? line.oldLine : (line.newLine ?? line.oldLine);
+  if (!lineNumber) return [];
+  return [{ filePath, side: column === 'old' ? 'deletions' : 'additions', lineNumber }];
 }
 
 const SYMBOL_HEADER_PATTERNS: ReadonlyArray<{
@@ -144,168 +181,18 @@ export function extractDiffSymbols(files: readonly GitDiffFile[]): readonly Diff
   return out;
 }
 
-function buildUnifiedPatch(file: GitDiffFile): string {
-  const oldPath = file.oldPath || file.newPath;
-  const newPath = file.newPath || file.oldPath;
-  const lines: string[] = [
-    `diff --git a/${oldPath} b/${newPath}`,
-    `--- a/${oldPath}`,
-    `+++ b/${newPath}`,
-  ];
-  for (const hunk of file.hunks) {
-    lines.push(hunk.header);
-    for (const line of hunk.lines) {
-      const prefix = line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' ';
-      lines.push(`${prefix}${line.text}`);
-    }
-  }
-  return `${lines.join('\n')}\n`;
-}
-
 function splitFilePath(filePath: string): { readonly dir: string; readonly base: string } {
   const idx = filePath.lastIndexOf('/');
   if (idx === -1) return { dir: '', base: filePath };
   return { dir: filePath.slice(0, idx + 1), base: filePath.slice(idx + 1) };
 }
 
-function readThemeType(): 'light' | 'dark' {
-  if (typeof document === 'undefined') return 'dark';
-  const mode = document.documentElement.getAttribute('data-mode');
-  return mode === 'light' ? 'light' : 'dark';
-}
-
-interface PierreFileDiffHostProps {
-  readonly file: GitDiffFile;
-  readonly viewMode: DiffViewMode;
-  readonly comments: readonly StoredLineComment[];
-  readonly onGutterClick: (anchor: DraftLineAnchor) => void;
-  readonly onRemoveComment: (commentId: string) => void;
-  readonly reviewNoteLabel: string;
-  readonly removeLabel: string;
-}
-
-function PierreFileDiffHost(props: PierreFileDiffHostProps): JSX.Element {
-  let hostEl: HTMLDivElement | undefined;
-  const filePath = (): string => props.file.newPath || props.file.oldPath;
-
-  const parsedFileDiff = createMemo(() => {
-    const patch = buildUnifiedPatch(props.file);
-    const patches = parsePatchFiles(patch);
-    return patches[0]?.files[0] ?? null;
-  });
-
-  createEffect(
-    () => ({
-      fileDiff: parsedFileDiff(),
-      annotations: props.comments.map(
-        (comment): DiffLineAnnotation<StoredLineComment> => ({
-          side: comment.side,
-          lineNumber: comment.lineNumber,
-          metadata: comment,
-        }),
-      ),
-      viewMode: props.viewMode,
-      reviewNoteLabel: props.reviewNoteLabel,
-      removeLabel: props.removeLabel,
-    }),
-    ({ fileDiff, annotations, viewMode, reviewNoteLabel, removeLabel }) => {
-      const container = hostEl;
-      if (!container || !fileDiff) return;
-
-      const instance = new FileDiff<StoredLineComment>({
-        diffStyle: viewMode,
-        lineDiffType: 'word',
-        themeType: readThemeType(),
-        preferredHighlighter: 'shiki-js',
-        disableFileHeader: true,
-        enableGutterUtility: true,
-        onGutterUtilityClick: (range: SelectedLineRange) => {
-          const side: DiffSide = range.side === 'deletions' ? 'deletions' : 'additions';
-          const lineNumber = Math.max(1, Math.trunc(range.end || range.start || 1));
-          props.onGutterClick({
-            filePath: filePath(),
-            lineNumber,
-            side,
-          });
-        },
-        renderAnnotation: (annotation) => {
-          const meta = annotation.metadata;
-          if (!meta) return undefined;
-          const wrap = document.createElement('div');
-          wrap.className = 'ura-diff-note-surface';
-          wrap.dataset.commentId = meta.id;
-
-          const top = document.createElement('div');
-          top.className = 'ura-diff-note-top';
-
-          const metaEl = document.createElement('span');
-          metaEl.className = 'ura-diff-note-meta';
-          metaEl.textContent = `${reviewNoteLabel} · L${meta.lineNumber}`;
-          top.appendChild(metaEl);
-
-          const removeBtn = document.createElement('span');
-          removeBtn.className = 'ura-diff-note-remove';
-          removeBtn.setAttribute('role', 'button');
-          removeBtn.setAttribute('tabindex', '0');
-          removeBtn.setAttribute('aria-label', removeLabel);
-          removeBtn.textContent = removeLabel;
-          const triggerRemove = (): void => {
-            props.onRemoveComment(meta.id);
-          };
-          removeBtn.addEventListener('click', triggerRemove);
-          removeBtn.addEventListener('keydown', (event: KeyboardEvent) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              triggerRemove();
-            }
-          });
-          top.appendChild(removeBtn);
-
-          const bodyEl = document.createElement('div');
-          bodyEl.className = 'ura-diff-note-body';
-          bodyEl.textContent = meta.body;
-
-          wrap.appendChild(top);
-          wrap.appendChild(bodyEl);
-          return wrap;
-        },
-      });
-
-      container.textContent = '';
-      try {
-        instance.render({
-          fileDiff,
-          containerWrapper: container,
-          lineAnnotations: annotations,
-        });
-      } catch {
-        // Fallback for non-browser DOM test environments where Web Components / Shadow DOM are partial.
-      }
-
-      return () => {
-        try {
-          instance.cleanUp();
-        } catch {
-          // Ignore cleanup errors during teardown.
-        }
-      };
-    },
-  );
-
-  return (
-    <div
-      ref={hostEl}
-      class="ura-diff-pierre-host"
-      data-diff-file={filePath()}
-      data-diff-view={props.viewMode}
-    />
-  );
-}
-
 /**
  * Diff Walkthrough pane (`kind: 'diff'` in `RightPaneRegistry`, hosted by `<RightSplitHost />`).
  * Each file is a collapsible card (header toggle + `<Collapse />`, open by default).
- * Renders diffs via `@pierre/diffs` `FileDiff` (`lineDiffType: 'word'`), per-hunk `<DiffHunkActions />`,
+ * Each hunk has its own bar (full `@@` header + quiet `<DiffHunkActions />`) over its lines. Lines
+ * use the app's code highlighter (`ura-tok-*`, so they follow the theme) with word-level marks, and
+ * review notes open from a gutter `+` and sit inline under their line. Also offers
  * AST-scoped symbol revert via `<GlassPopover />`, and batched line comments via `<DiffCommentBar />`.
  */
 export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Element {
@@ -373,9 +260,6 @@ export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Elemen
   const canRevertSymbol = (): boolean =>
     Boolean(props.onRevertSymbol && props.checkpointTurnId && symbols().length > 0);
 
-  const commentsForFile = (filePath: string): readonly StoredLineComment[] =>
-    comments().filter((c) => c.filePath === filePath);
-
   const openDraftForLine = (anchor: DraftLineAnchor): void => {
     setDraftAnchor(anchor);
     setDraftBody('');
@@ -421,11 +305,275 @@ export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Elemen
     resetComments();
   };
 
+  const anchorsMatch = (
+    filePath: string,
+    side: DiffSide,
+    lineNumber: number,
+    anchors: readonly LineAnchor[],
+  ): boolean =>
+    anchors.some((a) => a.filePath === filePath && a.side === side && a.lineNumber === lineNumber);
+  const notesAt = (anchors: readonly LineAnchor[]): readonly StoredLineComment[] =>
+    comments().filter((c) => anchorsMatch(c.filePath, c.side, c.lineNumber, anchors));
+  const draftAt = (anchors: readonly LineAnchor[]): DraftLineAnchor | null => {
+    const current = draftAnchor();
+    if (!current) return null;
+    return anchorsMatch(current.filePath, current.side, current.lineNumber, anchors)
+      ? current
+      : null;
+  };
+
+  const cancelDraft = (): void => {
+    setDraftAnchor(null);
+    setDraftBody('');
+    setDraftError(null);
+  };
+
+  const renderGutterButton = (anchors: readonly LineAnchor[]): JSX.Element => {
+    const primary = anchors[0];
+    if (!primary) return <span class="ura-diff-gutter-slot" />;
+    const hasNote = (): boolean => notesAt(anchors).length > 0 || draftAt(anchors) !== null;
+    const label = (): string => t('git.comment.add', { line: String(primary.lineNumber) });
+    return (
+      <span class="ura-diff-gutter-slot">
+        <UnstyledButton
+          variant="diff-gutter-comment"
+          data-has-note={hasNote() ? 'true' : 'false'}
+          aria-label={label()}
+          title={label()}
+          onClick={() => openDraftForLine(primary)}
+        >
+          <Plus class="stroke-icon" aria-hidden="true" />
+        </UnstyledButton>
+      </span>
+    );
+  };
+
+  const renderNoteBody = (body: string): JSX.Element => (
+    <For each={splitNoteCode(body)}>
+      {(part) =>
+        part.code ? <code class="ura-diff-note-code">{part.text}</code> : <span>{part.text}</span>
+      }
+    </For>
+  );
+
+  const renderNotes = (anchors: readonly LineAnchor[]): JSX.Element => (
+    <>
+      <For each={notesAt(anchors)}>
+        {(note) => (
+          <div class="ura-diff-note-row" data-diff-note={note.id}>
+            <span class="ura-diff-note-rail" aria-hidden="true" />
+            <div class="ura-diff-note-surface" data-comment-id={note.id}>
+              <div class="ura-diff-note-top">
+                <span class="ura-diff-note-meta">
+                  <span class="ura-diff-note-title">{t('diff.walkthrough.reviewNote')}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{t('diff.walkthrough.noteLine', { line: String(note.lineNumber) })}</span>
+                </span>
+                <IconButton
+                  ariaLabel={t('diff.walkthrough.removeComment')}
+                  title={t('diff.walkthrough.removeComment')}
+                  variant="ghost"
+                  size="xs"
+                  icon={<Trash2 class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                  onClick={() => removeComment(note.id)}
+                />
+              </div>
+              <div class="ura-diff-note-body">{renderNoteBody(note.body)}</div>
+            </div>
+          </div>
+        )}
+      </For>
+      <Show when={draftAt(anchors)}>
+        {(anchor) => (
+          <div class="ura-diff-note-row" data-diff-draft-composer="true">
+            <span class="ura-diff-note-rail" aria-hidden="true" />
+            <div class="ura-diff-note-surface">
+              <div class="ura-diff-note-top">
+                <span class="ura-diff-note-meta">
+                  <span class="ura-diff-note-title">{t('diff.walkthrough.reviewNote')}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {t('diff.walkthrough.noteLine', { line: String(anchor().lineNumber) })}
+                  </span>
+                </span>
+              </div>
+              <Input
+                label={t('diff.walkthrough.reviewNote')}
+                placeholder={t('diff.walkthrough.commentPlaceholder')}
+                value={draftBody()}
+                error={draftError() ?? undefined}
+                onInput={(value) => {
+                  setDraftBody(value);
+                  if (draftError()) setDraftError(null);
+                }}
+              />
+              <div class="ura-diff-draft-actions">
+                <PillButton variant="ghost" size="xs" onClick={cancelDraft}>
+                  <span>{t('diff.walkthrough.cancelComment')}</span>
+                </PillButton>
+                <PillButton
+                  variant="primary"
+                  size="xs"
+                  disabled={!draftBody().trim()}
+                  onClick={commitDraftComment}
+                >
+                  <span>{t('diff.walkthrough.addComment')}</span>
+                </PillButton>
+              </div>
+            </div>
+          </div>
+        )}
+      </Show>
+    </>
+  );
+
+  const renderCode = (
+    line: GitDiffLine,
+    lang: string,
+    marks: readonly CharRange[],
+  ): JSX.Element => (
+    <code class="ura-diff-code" innerHTML={highlightCodeLineWithMarks(line.text, lang, marks)} />
+  );
+
+  const renderUnifiedLines = (
+    filePath: string,
+    hunk: GitDiffHunk,
+    lang: string,
+    marks: ReadonlyArray<readonly CharRange[]>,
+  ): JSX.Element => (
+    <For each={hunk.lines}>
+      {(line, index) => {
+        const anchors = unifiedAnchors(filePath, line);
+        const sign = line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' ';
+        return (
+          <>
+            <div
+              class="ura-diff-row"
+              data-kind={line.kind}
+              data-has-note={notesAt(anchors).length > 0 ? 'true' : 'false'}
+            >
+              {renderGutterButton(anchors)}
+              <span class="ura-diff-ln" data-col="old">
+                {line.oldLine ?? ''}
+              </span>
+              <span class="ura-diff-ln" data-col="new">
+                {line.newLine ?? ''}
+              </span>
+              <span class="ura-diff-sign" aria-hidden="true">
+                {sign}
+              </span>
+              {renderCode(line, lang, marks[index()] ?? [])}
+            </div>
+            {renderNotes(anchors)}
+          </>
+        );
+      }}
+    </For>
+  );
+
+  const renderSplitCell = (
+    filePath: string,
+    line: GitDiffLine | undefined,
+    column: 'old' | 'new',
+    lang: string,
+    marks: readonly CharRange[],
+  ): JSX.Element => {
+    if (!line) return <div class="ura-diff-split-cell" data-kind="empty" />;
+    const anchors = splitAnchors(filePath, line, column);
+    const sign = line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' ';
+    return (
+      <div class="ura-diff-split-cell" data-kind={line.kind}>
+        {renderGutterButton(anchors)}
+        <span class="ura-diff-ln">{(column === 'old' ? line.oldLine : line.newLine) ?? ''}</span>
+        <span class="ura-diff-sign" aria-hidden="true">
+          {sign}
+        </span>
+        {renderCode(line, lang, marks)}
+      </div>
+    );
+  };
+
+  const renderSplitLines = (
+    filePath: string,
+    hunk: GitDiffHunk,
+    lang: string,
+    marks: ReadonlyArray<readonly CharRange[]>,
+  ): JSX.Element => (
+    <For each={buildSplitRowIndexes(hunk.lines)}>
+      {(row) => {
+        const left = row.left === null ? undefined : hunk.lines[row.left];
+        const right = row.right === null ? undefined : hunk.lines[row.right];
+        const anchors: LineAnchor[] = [
+          ...(left ? splitAnchors(filePath, left, 'old') : []),
+          ...(right ? splitAnchors(filePath, right, 'new') : []),
+        ];
+        return (
+          <>
+            <div class="ura-diff-split-row">
+              {renderSplitCell(
+                filePath,
+                left,
+                'old',
+                lang,
+                row.left === null ? [] : (marks[row.left] ?? []),
+              )}
+              {renderSplitCell(
+                filePath,
+                right,
+                'new',
+                lang,
+                row.right === null ? [] : (marks[row.right] ?? []),
+              )}
+            </div>
+            {renderNotes(anchors)}
+          </>
+        );
+      }}
+    </For>
+  );
+
+  const renderHunk = (filePath: string, hunk: GitDiffHunk): JSX.Element => {
+    const lang = languageFromPath(filePath);
+    const marks = hunkWordMarks(hunk.lines);
+    const start = hunk.newStart || hunk.oldStart || 1;
+    const end = start + Math.max(0, (hunk.newLines || hunk.oldLines || 1) - 1);
+    return (
+      <section class="ura-diff-hunk" data-diff-hunk={hunk.hunkId}>
+        <div class="ura-diff-hunk-bar">
+          <span class="ura-diff-hunk-header">{hunk.header}</span>
+          <DiffHunkActions
+            quiet
+            filePath={filePath}
+            startLine={start}
+            endLine={end}
+            disabled={props.busy}
+            onRevert={
+              props.onRevertHunk
+                ? () => {
+                    void props.onRevertHunk?.(filePath, hunk.patch);
+                  }
+                : undefined
+            }
+            onAskFix={props.onAskFix}
+          />
+        </div>
+        <Show
+          when={viewMode() === 'split'}
+          fallback={renderUnifiedLines(filePath, hunk, lang, marks)}
+        >
+          {renderSplitLines(filePath, hunk, lang, marks)}
+        </Show>
+      </section>
+    );
+  };
+
   return (
     <div class="ura-diff-walkthrough" data-diff-walkthrough="true">
       <header class="ura-diff-walkthrough-header">
         <div class="ura-diff-walkthrough-summary">
-          <span class="ura-diff-walkthrough-title">{t('diff.walkthrough.title')}</span>
+          <span class="ura-diff-walkthrough-title">
+            {props.title ?? t('diff.walkthrough.title')}
+          </span>
           <span class="ura-diff-walkthrough-counts">
             <span>{t('diff.walkthrough.fileCount', { count: String(props.files.length) })}</span>
             <span class="ura-diff-stat-add">+{totalAdded()}</span>
@@ -594,95 +742,13 @@ export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Elemen
                             </span>
                           </Show>
                           <Show when={file.hunks.length > 0}>
-                            <div class="ura-diff-hunk-strip">
-                              <For each={file.hunks}>
-                                {(hunk) => {
-                                  const start = hunk.newStart || hunk.oldStart || 1;
-                                  const end =
-                                    start + Math.max(0, (hunk.newLines || hunk.oldLines || 1) - 1);
-                                  return (
-                                    <div class="ura-git-hunk-bar" data-diff-hunk={hunk.hunkId}>
-                                      <span class="ura-diff-hunk-header">{hunk.header}</span>
-                                      <DiffHunkActions
-                                        filePath={path()}
-                                        startLine={start}
-                                        endLine={end}
-                                        disabled={props.busy}
-                                        onRevert={
-                                          props.onRevertHunk
-                                            ? () => {
-                                                void props.onRevertHunk?.(path(), hunk.patch);
-                                              }
-                                            : undefined
-                                        }
-                                        onAskFix={props.onAskFix}
-                                      />
-                                    </div>
-                                  );
-                                }}
-                              </For>
+                            <div
+                              class="ura-diff-well"
+                              data-diff-file={path()}
+                              data-diff-view={viewMode()}
+                            >
+                              <For each={file.hunks}>{(hunk) => renderHunk(path(), hunk)}</For>
                             </div>
-                            <PierreFileDiffHost
-                              file={file}
-                              viewMode={viewMode()}
-                              comments={commentsForFile(path())}
-                              onGutterClick={openDraftForLine}
-                              onRemoveComment={removeComment}
-                              reviewNoteLabel={t('diff.walkthrough.reviewNote')}
-                              removeLabel={t('diff.walkthrough.removeComment')}
-                            />
-                          </Show>
-
-                          <Show
-                            when={(() => {
-                              const current = draftAnchor();
-                              return current?.filePath === path() ? current : null;
-                            })()}
-                          >
-                            {(anchor) => (
-                              <div class="ura-diff-draft-wrap" data-diff-draft-composer="true">
-                                <div class="ura-diff-note-surface">
-                                  <div class="ura-diff-note-top">
-                                    <span class="ura-diff-note-meta">
-                                      {t('diff.walkthrough.addNoteTitle', {
-                                        line: String(anchor().lineNumber),
-                                      })}
-                                    </span>
-                                  </div>
-                                  <Input
-                                    label={t('diff.walkthrough.reviewNote')}
-                                    placeholder={t('diff.walkthrough.commentPlaceholder')}
-                                    value={draftBody()}
-                                    error={draftError() ?? undefined}
-                                    onInput={(value) => {
-                                      setDraftBody(value);
-                                      if (draftError()) setDraftError(null);
-                                    }}
-                                  />
-                                  <div class="ura-diff-draft-actions">
-                                    <PillButton
-                                      variant="ghost"
-                                      size="xs"
-                                      onClick={() => {
-                                        setDraftAnchor(null);
-                                        setDraftBody('');
-                                        setDraftError(null);
-                                      }}
-                                    >
-                                      <span>{t('diff.walkthrough.cancelComment')}</span>
-                                    </PillButton>
-                                    <PillButton
-                                      variant="primary"
-                                      size="xs"
-                                      disabled={!draftBody().trim()}
-                                      onClick={commitDraftComment}
-                                    >
-                                      <span>{t('diff.walkthrough.addComment')}</span>
-                                    </PillButton>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
                           </Show>
                         </div>
                       </Collapse>

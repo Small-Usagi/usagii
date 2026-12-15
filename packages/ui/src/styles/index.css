@@ -17812,12 +17812,39 @@ span.ura-thinking-detail {
   flex: none;
 }
 
-.ura-diff-hunk-strip {
+/* Diff Walkthrough code well: per-hunk bar over its lines, app code colors (ura-tok-*), word marks,
+   inline review notes. Gutter = note slot | old line | new line, then sign and code. */
+.ura-diff-well {
+  --ura-diff-gutter-cols: 26px 44px 44px;
+  --ura-diff-gutter-width: 114px;
+  --ura-diff-add-tint: color-mix(in srgb, var(--ura-status-success-fg) 10%, transparent);
+  --ura-diff-del-tint: color-mix(in srgb, var(--ura-safety-error-fg) 10%, transparent);
+  --ura-diff-note-accent: var(--ura-role-amber-dot);
   display: flex;
   flex-direction: column;
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-code);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-diff-hunk + .ura-diff-hunk {
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-diff-hunk-bar {
+  min-height: 32px;
+  padding: 3px var(--ura-space-2) 3px var(--ura-space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  font-family: var(--ura-font-ui);
 }
 
 .ura-diff-hunk-header {
+  min-width: 0;
   font-family: var(--ura-font-code);
   font-size: var(--ura-chat-meta-size);
   color: var(--ura-fg-muted);
@@ -17826,36 +17853,220 @@ span.ura-thinking-detail {
   white-space: nowrap;
 }
 
-.ura-diff-pierre-host {
-  --diffs-font-family: var(--ura-font-code);
-  --diffs-header-font-family: var(--ura-font-ui);
-  --diffs-bg: var(--ura-bg-canvas);
-  --diffs-fg: var(--ura-fg-primary);
-  --diffs-fg-number: var(--ura-fg-muted);
-  --diffs-addition-color-override: var(--ura-diff-add-fg);
-  --diffs-deletion-color-override: var(--ura-safety-error-fg);
-  --diffs-bg-addition-override: var(--ura-diff-add-bg);
-  --diffs-bg-deletion-override: var(--ura-diff-remove-bg);
-  overflow-x: auto;
+.ura-diff-row {
+  display: grid;
+  grid-template-columns: var(--ura-diff-gutter-cols) 22px minmax(0, 1fr);
+  align-items: start;
+  padding-right: var(--ura-space-3);
 }
 
-.ura-diff-draft-wrap {
-  padding: var(--ura-space-2_5) var(--ura-space-3_5);
-  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
+.ura-diff-row[data-kind="add"],
+.ura-diff-split-cell[data-kind="add"] {
+  background: var(--ura-diff-add-tint);
+}
+
+.ura-diff-row[data-kind="del"],
+.ura-diff-split-cell[data-kind="del"] {
+  background: var(--ura-diff-del-tint);
+}
+
+.ura-diff-ln {
+  padding: 0 var(--ura-space-2);
+  text-align: right;
+  font-size: 11px;
+  line-height: inherit;
+  color: var(--ura-fg-disabled);
+  user-select: none;
+}
+
+/* The gutter ends at the new-line column; a hairline separates it from the code. */
+.ura-diff-row > .ura-diff-ln[data-col="new"],
+.ura-diff-split-cell > .ura-diff-ln {
+  align-self: stretch;
+  border-right: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-diff-row[data-kind="add"] > .ura-diff-ln[data-col="new"],
+.ura-diff-split-cell[data-kind="add"] > .ura-diff-ln,
+.ura-diff-row[data-kind="add"] > .ura-diff-sign,
+.ura-diff-split-cell[data-kind="add"] > .ura-diff-sign {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-diff-row[data-kind="del"] > .ura-diff-ln[data-col="old"],
+.ura-diff-split-cell[data-kind="del"] > .ura-diff-ln,
+.ura-diff-row[data-kind="del"] > .ura-diff-sign,
+.ura-diff-split-cell[data-kind="del"] > .ura-diff-sign {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-diff-row[data-kind="add"] > .ura-diff-ln,
+.ura-diff-row[data-kind="add"] > .ura-diff-gutter-slot,
+.ura-diff-split-cell[data-kind="add"] > .ura-diff-ln,
+.ura-diff-split-cell[data-kind="add"] > .ura-diff-gutter-slot {
+  background: var(--ura-diff-add-tint);
+}
+
+.ura-diff-row[data-kind="del"] > .ura-diff-ln,
+.ura-diff-row[data-kind="del"] > .ura-diff-gutter-slot,
+.ura-diff-split-cell[data-kind="del"] > .ura-diff-ln,
+.ura-diff-split-cell[data-kind="del"] > .ura-diff-gutter-slot {
+  background: var(--ura-diff-del-tint);
+}
+
+.ura-diff-sign {
+  text-align: center;
+  color: var(--ura-fg-disabled);
+  user-select: none;
+}
+
+.ura-diff-code {
+  min-width: 0;
+  padding-left: var(--ura-space-1);
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--ura-fg-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: none;
+}
+
+.ura-diff-word {
+  border-radius: 3px;
+  box-decoration-break: clone;
+}
+
+.ura-diff-row[data-kind="add"] .ura-diff-word,
+.ura-diff-split-cell[data-kind="add"] .ura-diff-word {
+  background: color-mix(in srgb, var(--ura-status-success-fg) 26%, transparent);
+}
+
+.ura-diff-row[data-kind="del"] .ura-diff-word,
+.ura-diff-split-cell[data-kind="del"] .ura-diff-word {
+  background: color-mix(in srgb, var(--ura-safety-error-fg) 26%, transparent);
+}
+
+.ura-diff-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.ura-diff-split-cell {
+  display: grid;
+  grid-template-columns: 26px 44px 22px minmax(0, 1fr);
+  align-items: start;
+  min-height: 1.6em;
+  padding-right: var(--ura-space-2);
+}
+
+.ura-diff-split-cell + .ura-diff-split-cell {
+  border-left: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-diff-split-cell[data-kind="empty"] {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 5px,
+    var(--ura-element-fill-rest) 5px,
+    var(--ura-element-fill-rest) 10px
+  );
+}
+
+/* Gutter "+" that opens a review note; stays lit on lines that have one. */
+.ura-diff-gutter-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  min-height: 1.6em;
+}
+
+.ura-diff-gutter-btn {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-diff-note-accent);
+  color: var(--ura-bg-canvas);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.84);
+  transition:
+    opacity var(--ura-motion-fast) ease,
+    transform var(--ura-motion-fast) var(--ura-ease-spring-soft);
+}
+
+.ura-diff-gutter-btn svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.4;
+}
+
+.ura-diff-row:hover .ura-diff-gutter-btn,
+.ura-diff-split-cell:hover .ura-diff-gutter-btn,
+.ura-diff-gutter-btn:focus-visible,
+.ura-diff-gutter-btn[data-has-note="true"] {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ura-diff-gutter-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: 1px;
+}
+
+/* Inline note under its line: the gutter carries on, with a dotted rail from the marker. */
+.ura-diff-note-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--ura-diff-gutter-width) minmax(0, 1fr);
+  font-family: var(--ura-font-ui);
+}
+
+.ura-diff-note-row::before {
+  content: "";
+  grid-column: 1;
+  grid-row: 1;
+  border-right: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-diff-note-rail {
+  position: absolute;
+  top: 0;
+  left: 12px;
+  width: 0;
+  height: var(--ura-space-6);
+  border-left: 2px dotted var(--ura-diff-note-accent);
+}
+
+.ura-diff-note-rail::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: -3px;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-diff-note-accent);
 }
 
 .ura-diff-note-surface {
-  max-width: 560px;
-  background: var(--ura-bg-elevated);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-control);
-  padding: var(--ura-space-2_5) var(--ura-space-3);
-  font-family: var(--ura-font-ui);
+  grid-column: 2;
+  grid-row: 1;
+  max-width: 620px;
+  margin: var(--ura-space-2) var(--ura-space-3) var(--ura-space-2_5);
+  padding: var(--ura-space-2_5) var(--ura-space-3_5);
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-2);
-  margin: var(--ura-space-1_5) var(--ura-space-3);
+  background: var(--ura-bg-elevated);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
 }
 
 .ura-diff-note-top {
@@ -17863,32 +18074,38 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   gap: var(--ura-space-2);
+  min-height: 24px;
 }
 
 .ura-diff-note-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
   font-size: var(--ura-chat-meta-size);
-  font-weight: 600;
-  color: var(--ura-fg-secondary);
+  color: var(--ura-fg-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.ura-diff-note-remove {
-  font-size: var(--ura-chat-meta-size);
-  color: var(--ura-fg-muted);
-  cursor: pointer;
-  padding: 2px var(--ura-space-2);
-  border-radius: var(--ura-radius-pill);
-}
-
-.ura-diff-note-remove:hover {
-  background: var(--ura-safety-error-bg);
-  color: var(--ura-safety-error-fg);
+.ura-diff-note-title {
+  font-weight: 600;
+  color: var(--ura-fg-secondary);
 }
 
 .ura-diff-note-body {
-  font-size: var(--ura-type-code);
-  line-height: 1.5;
+  font-size: var(--ura-chat-body-size);
+  line-height: 1.55;
   color: var(--ura-fg-primary);
+  overflow-wrap: anywhere;
+}
+
+.ura-diff-note-code {
+  font-family: var(--ura-font-code);
+  font-size: 0.86em;
+  padding: 1px 6px;
+  margin: 0 1px;
+  border-radius: 5px;
+  background: var(--ura-element-fill-rest);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
 }
 
 .ura-diff-draft-actions {

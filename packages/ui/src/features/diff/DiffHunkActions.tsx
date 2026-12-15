@@ -20,6 +20,8 @@ export interface DiffHunkActionsProps {
   readonly disabled?: boolean;
   /** Render quiet `24×24px` icon-only triggers (ideal for dense Inspector hunk rows). */
   readonly compact?: boolean;
+  /** Render both actions as ghost pills (icon + label) for quiet hunk bars such as the Diff Walkthrough. */
+  readonly quiet?: boolean;
   readonly onRevert?: () => void;
   readonly onAskFix?: (reference: string) => void;
 }
@@ -28,8 +30,8 @@ export interface DiffHunkActionsProps {
  * @primitive DiffHunkActions
  * @invariants
  * - Formats canonical `file:Lstart-Lend` hunk references via `formatHunkReference`.
- * - Renders `9999px` `<PillButton size="xs" />` actions by default, or compact `24×24px` `<IconButton size="xs" />` triggers when `compact` is set, with zero raw `<button>` or hex/px literals.
- * @consumers `InlineDiffBlock`, `GitWorkspace`, `InspectorContent`
+ * - Renders `9999px` `<PillButton size="xs" />` actions by default, ghost pills when `quiet` is set, or compact `24×24px` `<IconButton size="xs" />` triggers when `compact` is set, with zero raw `<button>` or hex/px literals.
+ * @consumers `InlineDiffBlock`, `GitWorkspace`, `InspectorContent`, `DiffWalkthroughPane` (quiet)
  */
 export function DiffHunkActions(props: DiffHunkActionsProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -44,7 +46,7 @@ export function DiffHunkActions(props: DiffHunkActionsProps): JSX.Element {
             when={props.compact}
             fallback={
               <PillButton
-                variant="destructive"
+                variant={props.quiet ? 'ghost' : 'destructive'}
                 size="xs"
                 disabled={props.disabled}
                 onClick={() => {
@@ -77,7 +79,7 @@ export function DiffHunkActions(props: DiffHunkActionsProps): JSX.Element {
             when={props.compact}
             fallback={
               <PillButton
-                variant="secondary"
+                variant={props.quiet ? 'ghost' : 'secondary'}
                 size="xs"
                 disabled={props.disabled}
                 onClick={() => {

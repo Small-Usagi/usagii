@@ -1454,6 +1454,7 @@ export const ZH_HANT_CATALOG = {
   'explorer.emptyTitle': '未開啟專案',
   'diff.walkthrough.reviewNote': '審閱備註',
   'diff.walkthrough.removeComment': '移除',
+  'diff.walkthrough.noteLine': '第 {line} 行',
   'diff.walkthrough.addNoteTitle': '新增審閱備註 · L{line}',
   'diff.walkthrough.commentPlaceholder': '為此行新增審閱備註…',
   'diff.walkthrough.commentEmptyError': '請先輸入審閱評論。',

@@ -1454,6 +1454,7 @@ export const ZH_HANS_CATALOG = {
   'explorer.emptyTitle': '未打开项目',
   'diff.walkthrough.reviewNote': '审阅备注',
   'diff.walkthrough.removeComment': '移除',
+  'diff.walkthrough.noteLine': '第 {line} 行',
   'diff.walkthrough.addNoteTitle': '添加审阅备注 · L{line}',
   'diff.walkthrough.commentPlaceholder': '为此行添加审阅备注…',
   'diff.walkthrough.commentEmptyError': '请先输入审阅评论。',

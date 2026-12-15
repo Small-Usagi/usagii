@@ -696,6 +696,48 @@ export function highlightCodeToLineHtml(text: string, lang: string): string[] {
   return highlightedLineContents(tokenizeCode(body, lang));
 }
 
+/**
+ * One line of code, highlighted like {@link highlightCodeToLineHtml}, with each `[start, end)`
+ * character range wrapped in `<span class="ura-diff-word">` (word-level diff marks). Ranges must be
+ * sorted and non-overlapping. Every piece of source text is HTML-escaped, so it is safe for
+ * `innerHTML`.
+ */
+export function highlightCodeLineWithMarks(
+  text: string,
+  lang: string,
+  ranges: ReadonlyArray<readonly [number, number]>,
+): string {
+  const tokens = tokenizeCode(text.replace(/\r?\n/g, ' '), lang);
+  if (ranges.length === 0) return highlightedLineContents(tokens)[0] ?? ' ';
+  const marked = (offset: number): boolean =>
+    ranges.some(([start, end]) => offset >= start && offset < end);
+  const cuts = new Set<number>();
+  for (const [start, end] of ranges) {
+    cuts.add(start);
+    cuts.add(end);
+  }
+  let out = '';
+  let inMark = false;
+  let offset = 0;
+  for (const token of tokens) {
+    let pieceStart = 0;
+    for (let i = 1; i <= token.text.length; i++) {
+      if (i < token.text.length && !cuts.has(offset + i)) continue;
+      const raw = token.text.slice(pieceStart, i);
+      const isMarked = marked(offset + pieceStart);
+      if (isMarked !== inMark) {
+        out += isMarked ? '<span class="ura-diff-word">' : '</span>';
+        inMark = isMarked;
+      }
+      out += token.cls ? tok(token.cls, raw) : escapeHtml(raw);
+      pieceStart = i;
+    }
+    offset += token.text.length;
+  }
+  if (inMark) out += '</span>';
+  return out || ' ';
+}
+
 // Bounded LRU of highlighted output for finished code blocks, keyed by
 // language + content hash so streaming re-renders reuse closed blocks.
 const highlightCache = new Map<string, string>();

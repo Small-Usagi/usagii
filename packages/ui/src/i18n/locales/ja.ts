@@ -1516,6 +1516,7 @@ export const JA_CATALOG = {
   'explorer.emptyTitle': 'プロジェクトが開かれていません',
   'diff.walkthrough.reviewNote': 'レビューメモ',
   'diff.walkthrough.removeComment': '削除',
+  'diff.walkthrough.noteLine': '{line} 行目',
   'diff.walkthrough.addNoteTitle': 'レビューメモを追加 · L{line}',
   'diff.walkthrough.commentPlaceholder': 'この行へのレビューメモを入力…',
   'diff.walkthrough.commentEmptyError': '追加する前にレビューコメントを入力してください。',
