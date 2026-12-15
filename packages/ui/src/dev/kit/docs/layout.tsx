@@ -96,12 +96,12 @@ export const layoutDocs: readonly ComponentDocEntry[] = [
         const nextId = `${kind}-${Date.now()}`;
         const labelMap: Record<string, string> = {
           browser: 'Browser Tab',
-          diff: 'Diff View',
+          git: 'Git changes',
           terminal: 'Terminal',
         };
         const iconMap: Record<string, () => ReturnType<typeof Globe>> = {
           browser: () => <Globe class="w-3.5 h-3.5" />,
-          diff: () => <GitBranch class="w-3.5 h-3.5" />,
+          git: () => <GitBranch class="w-3.5 h-3.5" />,
           terminal: () => <Terminal class="w-3.5 h-3.5" />,
         };
         setTabs((prev) => [

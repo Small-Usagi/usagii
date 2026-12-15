@@ -821,7 +821,7 @@ export const JA_CATALOG = {
   'git.changes.noStaged': 'ステージ済みの変更はありません',
   'git.changes.noTracked': '追跡中のファイルに差分はありません',
   'git.changes.reviewEmptyTitle': 'レビューする変更はありません',
-  'git.changes.reviewEmpty': '現在のワークツリーに未コミットの差分はありません。',
+  'git.changes.reviewEmpty': '現在のワークツリーに未ステージの変更はありません。',
   'git.changes.untrackedOne':
     '未追跡ファイルが {count} 件あります。メニューの「すべての変更をステージ」でステージできます。',
   'git.changes.untrackedOther':

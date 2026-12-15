@@ -791,7 +791,7 @@ export const ZH_HANT_CATALOG = {
   'git.changes.noStaged': '沒有已暫存的變更',
   'git.changes.noTracked': '沒有已追蹤檔案的差異',
   'git.changes.reviewEmptyTitle': '沒有待審閱的變更',
-  'git.changes.reviewEmpty': '目前工作樹沒有未提交的變更。',
+  'git.changes.reviewEmpty': '目前工作樹沒有未暫存的變更。',
   'git.changes.untrackedOne': '有 {count} 個未追蹤的檔案，可使用選單中的「暫存所有變更」進行暫存。',
   'git.changes.untrackedOther':
     '有 {count} 個未追蹤的檔案，可使用選單中的「暫存所有變更」進行暫存。',

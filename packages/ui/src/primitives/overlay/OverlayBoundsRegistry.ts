@@ -320,6 +320,23 @@ export function registerOverlayBounds(entry: OverlayRegistrationEntry): () => vo
   };
 }
 
+/** True when `rect` (viewport coordinates) overlaps any mounted `<WebView2Surface />` slot. */
+export function rectOverlapsNativeSurface(rect: {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}): boolean {
+  for (const getRect of surfaces.values()) {
+    const r = getRect();
+    if (!r || r.width <= 0 || r.height <= 0) continue;
+    if (rect.left < r.right && rect.right > r.left && rect.top < r.bottom && rect.bottom > r.top) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Registers a mounted `<WebView2Surface />` slot rectangle provider for attribute & intersection sync. */
 export function registerSurfaceBounds(
   surfaceId: string,

@@ -13,11 +13,16 @@ import {
 import {
   animateOriginBloom,
   canAnimate,
+  type MotionHandle,
   motionAnimate,
   type SpringPresetName,
   stopMotion,
 } from '../motion';
-import { MOTION_BLOOM_ATTR, notifyOverlayBoundsChanged } from './OverlayBoundsRegistry';
+import {
+  MOTION_BLOOM_ATTR,
+  notifyOverlayBoundsChanged,
+  rectOverlapsNativeSurface,
+} from './OverlayBoundsRegistry';
 
 /**
  * Retained open/exit state shared by a bloom consumer and its {@link PopoverPortal}.
@@ -138,15 +143,30 @@ function liveGlideOffset(panel: HTMLElement): { x: number; y: number } {
   return { x: x ?? 0, y: y ?? 0 };
 }
 
+/** The glide running on each shared surface, so an immediate placement can end it. */
+const runningGlides = new WeakMap<HTMLElement, MotionHandle>();
+
+/** Ends a running glide and drops its offset, leaving the bloom's own `transform` animation alone. */
+function stopGlide(panel: HTMLElement): void {
+  const running = runningGlides.get(panel);
+  if (!running) return;
+  runningGlides.delete(panel);
+  running.stop();
+  panel.style.removeProperty('translate');
+}
+
 /**
  * Repositions `panel` with `reposition`, then animates the CSS `translate` from the old drawn spot to the new
  * one. `translate` composes with the bloom's `transform`, so a glide never cancels an open or close bloom, and
- * an interrupted glide starts from where it was drawn. No-op motion under reduced or instant motion.
+ * an interrupted glide starts from where it was drawn. No motion under reduced or instant motion, or when the
+ * path crosses a native WebView2 surface: its cutout covers only the resting box, so the card would slide
+ * under the native view.
  */
 function glideReposition(panel: HTMLElement, reposition: () => void): void {
   const prevLeft = parsePx(panel.style.left);
   const prevTop = parsePx(panel.style.top);
   const live = liveGlideOffset(panel);
+  stopGlide(panel);
   reposition();
   const nextLeft = parsePx(panel.style.left);
   const nextTop = parsePx(panel.style.top);
@@ -156,11 +176,24 @@ function glideReposition(panel: HTMLElement, reposition: () => void): void {
   const dy = prevTop + live.y - nextTop;
   if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
   if (!canAnimate(panel)) return;
-  void motionAnimate(
+  const width = panel.offsetWidth;
+  const height = panel.offsetHeight;
+  const envelope = {
+    left: Math.min(nextLeft, nextLeft + dx),
+    top: Math.min(nextTop, nextTop + dy),
+    right: Math.max(nextLeft, nextLeft + dx) + width,
+    bottom: Math.max(nextTop, nextTop + dy) + height,
+  };
+  if (rectOverlapsNativeSurface(envelope)) return;
+  const handle = motionAnimate(
     panel,
     { translate: [`${Math.round(dx)}px ${Math.round(dy)}px`, '0px 0px'] },
     { spring: GLIDE_SPRING },
   );
+  runningGlides.set(panel, handle);
+  void handle.finished.then(() => {
+    if (runningGlides.get(panel) === handle) runningGlides.delete(panel);
+  });
 }
 
 const authoredPointerEvents = new WeakMap<HTMLElement, string>();
@@ -394,6 +427,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
 
   // Hoisted so the lazy memo behind an expression `open` prop is created here, not in an effect.
   const isOpen = createMemo(() => Boolean(props.open));
+  const glideEnabled = createMemo(() => Boolean(props.glide));
   const shown = (): boolean => isOpen() || (props.bloom?.present() ?? false);
 
   const markedPanel = createMemo(() => {
@@ -459,7 +493,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
       const { panel, anchor } = tracked;
       if (!panel || typeof window === 'undefined') return;
 
-      const glide = untrack(() => Boolean(props.glide));
+      const glide = untrack(glideEnabled);
       // Only a surface already drawn for another anchor glides; the first placement blooms in place.
       const moved =
         glide && placedPanel === panel && placedAnchor !== undefined && placedAnchor !== anchor;
@@ -468,8 +502,13 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
 
       let rafId: number | undefined;
       const place = (smooth: boolean): void => {
-        if (smooth) glideReposition(panel, () => syncPosition(panel));
-        else syncPosition(panel);
+        if (smooth) {
+          glideReposition(panel, () => syncPosition(panel));
+        } else {
+          // Scroll, resize or a first placement: end any glide so the card sits on its new box.
+          stopGlide(panel);
+          syncPosition(panel);
+        }
       };
       const scheduleNotify = (smooth: boolean): void => {
         if (typeof requestAnimationFrame !== 'function') {

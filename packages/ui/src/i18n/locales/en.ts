@@ -804,7 +804,7 @@ export const EN_CATALOG = {
   'git.changes.noStaged': 'No staged changes',
   'git.changes.noTracked': 'No tracked diffs',
   'git.changes.reviewEmptyTitle': 'No changes to review',
-  'git.changes.reviewEmpty': 'No uncommitted diff changes in the active worktree.',
+  'git.changes.reviewEmpty': 'No unstaged changes in the active worktree.',
   'git.changes.untrackedOne': '{count} untracked file — use Stage all in the menu to stage it.',
   'git.changes.untrackedOther':
     '{count} untracked files — use Stage all in the menu to stage them.',

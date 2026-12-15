@@ -390,7 +390,8 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
       {
         name: 'confirmRevertFile',
         type: '(path: string) => Promise<boolean>',
-        description: 'Asked before a whole file is reverted. Without it the revert runs at once.',
+        description:
+          'Asked before a whole file is reverted; the revert runs only when it resolves to true. Without it the revert button does nothing, so always pass it.',
       },
       {
         name: 'onAskDiffReference',

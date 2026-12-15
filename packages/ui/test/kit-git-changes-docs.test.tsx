@@ -46,6 +46,6 @@ describe('kit git changes pages', () => {
     if (!example) throw new Error('missing example');
     const view = render(() => example.render());
     await waitFor(() => expect(view.getByText('No changes to review')).toBeTruthy());
-    expect(view.getByText('No uncommitted diff changes in the active worktree.')).toBeTruthy();
+    expect(view.getByText('No unstaged changes in the active worktree.')).toBeTruthy();
   });
 });

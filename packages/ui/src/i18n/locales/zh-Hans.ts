@@ -791,7 +791,7 @@ export const ZH_HANS_CATALOG = {
   'git.changes.noStaged': '没有已暂存的更改',
   'git.changes.noTracked': '没有已跟踪文件的差异',
   'git.changes.reviewEmptyTitle': '没有待审阅的更改',
-  'git.changes.reviewEmpty': '当前工作树没有未提交的更改。',
+  'git.changes.reviewEmpty': '当前工作树没有未暂存的更改。',
   'git.changes.untrackedOne': '有 {count} 个未跟踪的文件，可使用菜单中的“暂存所有更改”进行暂存。',
   'git.changes.untrackedOther': '有 {count} 个未跟踪的文件，可使用菜单中的“暂存所有更改”进行暂存。',
   'git.history.noCommits': '暂无提交',
