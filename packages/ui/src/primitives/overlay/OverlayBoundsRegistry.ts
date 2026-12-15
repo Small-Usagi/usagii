@@ -366,11 +366,43 @@ export function notifyNativeSurfaceMoved(): void {
   for (const listener of [...surfaceMoveListeners]) listener();
 }
 
+/** Native moves sent to the host that it has not yet confirmed. */
+const pendingNativeMoves = new Set<object>();
+
+/** Set when a native move failed: the view may still sit at old bounds until a later move is confirmed. */
+let nativeGeometryUnknown = false;
+
 /**
- * True while a native view may still be moving to the bounds its slot last reported, so its drawn spot is unknown.
- * A popover skips its glide then and lands at once inside its cutout.
+ * Tracks a native bounds update sent to the host, such as a preview's `setBounds` call. Glides stay off from the
+ * moment it is sent until the host confirms it, then for the settle window after that. A failed move leaves the
+ * view's drawn spot unknown, so glides stay off until a later move is confirmed. Errors are swallowed here; bounds
+ * sync is best-effort for the caller.
+ */
+export function trackNativeSurfaceMove(move: Promise<unknown>): void {
+  const token = {};
+  pendingNativeMoves.add(token);
+  notifyNativeSurfaceMoved();
+  void move.then(
+    () => {
+      if (!pendingNativeMoves.delete(token)) return;
+      nativeGeometryUnknown = false;
+      lastNativeSurfaceMoveAt = nowMs();
+    },
+    () => {
+      if (!pendingNativeMoves.delete(token)) return;
+      nativeGeometryUnknown = true;
+      lastNativeSurfaceMoveAt = nowMs();
+    },
+  );
+}
+
+/**
+ * True while a native view may not yet be drawn at the bounds its slot last reported: a move the host has not
+ * confirmed, a move that failed, or the settle window after a move. A popover skips its glide then and lands at once
+ * inside its cutout.
  */
 export function isNativeSurfaceSettling(now: number = nowMs()): boolean {
+  if (pendingNativeMoves.size > 0 || nativeGeometryUnknown) return true;
   return (
     lastNativeSurfaceMoveAt !== undefined &&
     now - lastNativeSurfaceMoveAt < NATIVE_SURFACE_SETTLE_MS
@@ -467,6 +499,8 @@ export function resetOverlayBoundsRegistry(): void {
   surfaces.clear();
   pendingSurfaces.clear();
   lastNativeSurfaceMoveAt = undefined;
+  pendingNativeMoves.clear();
+  nativeGeometryUnknown = false;
   for (const el of taggedElements) {
     el.removeAttribute('data-webview-intersecting');
   }

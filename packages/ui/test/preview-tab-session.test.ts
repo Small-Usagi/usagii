@@ -458,6 +458,27 @@ describe('S11.18 preview tab session', () => {
 
     expect(fake.boundsCalls.at(-1)).toEqual(['preview-0', settled]);
   });
+  test('popover glides stay off until the host confirms the new tab bounds', async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    let confirm!: () => void;
+    const { session } = await makeSession([first], first.tabId, {
+      setTabBounds: () =>
+        new Promise<void>((resolve) => {
+          confirm = resolve;
+        }),
+    });
+    const later = () => performance.now() + 10_000;
+    session.setBounds({ x: 500, y: 90, width: 480, height: 620 });
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    confirm();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
 });
 
 describe('split browser panes sharing one native tab host', () => {

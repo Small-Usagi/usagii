@@ -8,6 +8,7 @@ import {
   registerSurfaceBounds,
   resetOverlayBoundsRegistry,
   setSurfacePending,
+  trackNativeSurfaceMove,
 } from '../src/primitives/overlay/OverlayBoundsRegistry';
 
 const rect = (left: number, top: number, width: number, height: number): DOMRectReadOnly =>
@@ -78,6 +79,63 @@ describe('isNativeSurfaceSettling', () => {
     expect(isNativeSurfaceSettling(before + NATIVE_SURFACE_SETTLE_MS - 1)).toBe(true);
     expect(isNativeSurfaceSettling(performance.now() + NATIVE_SURFACE_SETTLE_MS + 1)).toBe(false);
     resetOverlayBoundsRegistry();
+    expect(isNativeSurfaceSettling()).toBe(false);
+  });
+});
+
+describe('trackNativeSurfaceMove', () => {
+  const deferred = () => {
+    let resolve!: () => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const later = () => performance.now() + NATIVE_SURFACE_SETTLE_MS + 1_000;
+
+  test('holds glides back until the host confirms, then for the settle window', async () => {
+    resetOverlayBoundsRegistry();
+    const move = deferred();
+    let moved = 0;
+    const stop = onNativeSurfaceMoved(() => {
+      moved += 1;
+    });
+    trackNativeSurfaceMove(move.promise);
+    expect(moved).toBe(1);
+    // Unconfirmed: still settling long after the plain window would have passed.
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    move.resolve();
+    await tick();
+    expect(isNativeSurfaceSettling()).toBe(true);
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    stop();
+    resetOverlayBoundsRegistry();
+  });
+
+  test('a failed move keeps glides off until a later move is confirmed', async () => {
+    resetOverlayBoundsRegistry();
+    const failed = deferred();
+    trackNativeSurfaceMove(failed.promise);
+    failed.reject(new Error('host refused'));
+    await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    trackNativeSurfaceMove(Promise.resolve());
+    await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('a reset forgets moves still in flight', async () => {
+    resetOverlayBoundsRegistry();
+    const move = deferred();
+    trackNativeSurfaceMove(move.promise);
+    resetOverlayBoundsRegistry();
+    expect(isNativeSurfaceSettling()).toBe(false);
+    move.reject(new Error('late'));
+    await tick();
     expect(isNativeSurfaceSettling()).toBe(false);
   });
 });

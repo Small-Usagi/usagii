@@ -9,6 +9,7 @@ import {
   type NormalizedRect,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
+import { trackNativeSurfaceMove } from '../primitives/overlay/OverlayBoundsRegistry';
 import {
   type PreviewBrokerStatusSnapshot,
   PreviewIpcError,
@@ -437,9 +438,7 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
     setNativeVisible(shouldShow);
     options.onNativeVisibilityChange?.(shouldShow);
     if (shouldShow && windowOpened && latestBounds !== null) {
-      void options.ipc.setBounds?.(latestBounds).catch(() => {
-        // Bounds sync is best-effort.
-      });
+      sendBounds(latestBounds);
     }
     void options.ipc.setVisibility(shouldShow).catch(() => {
       // Native visibility best-effort sync; UI continues masking surface via aria-hidden.
@@ -817,12 +816,19 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
     refreshVisibility();
   }
 
+  /**
+   * Sends the preview's native bounds. Bounds sync is best-effort: the tracker swallows errors, and popover glides
+   * stay off until the host confirms the move, since the native view is still drawn at its old spot until then.
+   */
+  function sendBounds(bounds: PreviewViewportBounds): void {
+    if (!options.ipc.setBounds) return;
+    trackNativeSurfaceMove((async () => options.ipc.setBounds?.(bounds))());
+  }
+
   function setBounds(bounds: PreviewViewportBounds): void {
     latestBounds = bounds;
     if (windowOpened && nativeVisible()) {
-      void options.ipc.setBounds?.(bounds).catch(() => {
-        // Bounds sync is best-effort.
-      });
+      sendBounds(bounds);
     }
   }
 

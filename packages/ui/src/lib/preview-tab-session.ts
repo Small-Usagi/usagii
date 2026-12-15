@@ -3,6 +3,7 @@ import {
   type PreviewTabEvent,
   type PreviewTabSnapshot,
 } from '@usagii/shared';
+import { trackNativeSurfaceMove } from '../primitives/overlay/OverlayBoundsRegistry';
 import type { PreviewDeviceMetrics, PreviewIpcPort } from './preview-ipc';
 import { validateTargetUrl } from './preview-session';
 import { createSyncedSignal } from './sync-signal';
@@ -215,7 +216,7 @@ export function createPreviewTabSession({
       // arrive in between, and re-sending the queued (stale) rectangle after them leaves the native view displaced.
       const currentBounds = bounds;
       if (visibleId && currentBounds) {
-        await ipc.setTabBounds?.(visibleId, currentBounds).catch(() => undefined);
+        await sendTabBounds(visibleId, currentBounds).catch(() => undefined);
       }
       const changed = ids.filter((id) => force || sentVisibility.get(id) !== (id === visibleId));
       for (const id of changed) sentVisibility.set(id, id === visibleId);
@@ -260,6 +261,16 @@ export function createPreviewTabSession({
     void syncVisibility();
   }
 
+  /**
+   * Sends a tab's native bounds. Popover glides stay off until the host confirms the move, since the native view is
+   * still drawn at its old spot until then.
+   */
+  function sendTabBounds(tabId: string, next: NonNullable<typeof bounds>): Promise<void> {
+    const move = (async () => ipc.setTabBounds?.(tabId, next))();
+    trackNativeSurfaceMove(move);
+    return move;
+  }
+
   function setBounds(next: NonNullable<typeof bounds>): void {
     if (disposed) return;
     if (
@@ -279,7 +290,7 @@ export function createPreviewTabSession({
     }
     bounds = next;
     const pendingBounds = Promise.allSettled(
-      tabs().map(async (tab) => ipc.setTabBounds?.(tab.tabId, next)),
+      tabs().map((tab) => sendTabBounds(tab.tabId, next)),
     ).then(() => undefined);
     boundsSync = boundsSync.then(() => pendingBounds);
   }
@@ -547,7 +558,7 @@ export function createPreviewTabSession({
       if (isLifecycleEvent(event)) {
         const held = tabs().some((tab) => tab.tabId === event.tabId);
         if (event.kind === 'tab_opened' && bounds && held) {
-          void ipc.setTabBounds?.(event.tabId, bounds);
+          void sendTabBounds(event.tabId, bounds);
         }
         void syncVisibility();
       }
@@ -682,7 +693,7 @@ export function createPreviewTabSession({
         }
       }
 
-      if (bounds) void ipc.setTabBounds?.(tab.tabId, bounds);
+      if (bounds) void sendTabBounds(tab.tabId, bounds);
       await syncVisibility();
       // Native tab_open hid the previously selected tab; suspend it like switchTab does, unless
       // the caller is recreating a background tab and will immediately re-select it.

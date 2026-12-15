@@ -7,6 +7,7 @@ import {
   notifyNativeSurfaceMoved,
   registerSurfaceBounds,
   resetOverlayBoundsRegistry,
+  trackNativeSurfaceMove,
 } from '../src/primitives/overlay/OverlayBoundsRegistry';
 import { PopoverPortal } from '../src/primitives/overlay/PopoverPortal';
 
@@ -131,7 +132,10 @@ const glides = (): FakeAnimation[] =>
   animations.filter((a) => a.name === 'translate' && !a.cancelled);
 
 describe('PopoverPortal glide', () => {
-  beforeEach(installFakeWaapi);
+  beforeEach(() => {
+    resetOverlayBoundsRegistry();
+    installFakeWaapi();
+  });
   afterEach(() => {
     cleanup();
     restore?.();
@@ -240,5 +244,25 @@ describe('PopoverPortal glide', () => {
     } finally {
       dispose();
     }
+  });
+
+  test('no glide until the host confirms a native view has moved', async () => {
+    const { setAnchor } = renderShared(true);
+    let confirm!: () => void;
+    trackNativeSurfaceMove(
+      new Promise<void>((resolve) => {
+        confirm = resolve;
+      }),
+    );
+    await settle();
+    // Past the plain settle window, but the host has not confirmed the move yet.
+    setAnchor(makeAnchor(360));
+    flush();
+    expect(glides()).toHaveLength(0);
+    confirm();
+    await settle();
+    setAnchor(makeAnchor(420));
+    flush();
+    expect(glides()).toHaveLength(1);
   });
 });
