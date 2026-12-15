@@ -341,6 +341,7 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(tooltip).not.toBeNull();
     const tooltipId = tooltip?.getAttribute('id');
     expect(tooltipId).toBeTruthy();
+    expect(tooltip?.getAttribute('data-glide')).toBe('true');
     expect(row?.querySelector('button')?.getAttribute('aria-describedby')).toBe(tooltipId);
 
     fireEvent.click(getByRole('button', { name: 'Collapse Explore' }));

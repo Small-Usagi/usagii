@@ -271,7 +271,8 @@ function edgePath(edge: GraphEdge, rowHeight: number): string {
  *   compact mode (`2` in full mode) while the hover card lists every ref in full.
  * - Hovering or focusing a row opens one shared commit hover card (`<GlassPopover role="tooltip" placement="left" />`,
  *   linked through the row's `aria-describedby`) after a short delay. It sits left of the row, takes the right
- *   side when the left is cramped, and drops below the row when neither side fits. Rows carry no native `title`.
+ *   side when the left is cramped, and drops below the row when neither side fits. Moving to another row while it
+ *   is open glides the card there (`glide`) instead of jumping. Rows carry no native `title`.
  * - Rows are buttons only when `onSelectCommit` is provided. Without it, rows that have a commit still
  *   take keyboard focus (`tabindex="0"`), so the hover card can be reached without a pointer.
  * - Optional per-item `laneHint` (clamped to `0..MAX_LANES - 1`) claims that lane when it is free
@@ -612,6 +613,7 @@ export function CommitGraph(props: CommitGraphProps): JSX.Element {
         placement="left"
         align="start"
         padding="compact"
+        glide
         anchorEl={liveAnchor}
         sideBoundaryEl={() =>
           liveAnchor()?.closest<HTMLElement>('.ura-inspector-pane') ?? undefined
