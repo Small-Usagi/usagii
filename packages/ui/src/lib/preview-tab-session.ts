@@ -6,6 +6,7 @@ import {
 import {
   createLatestSender,
   forgetNativeSurface,
+  noteNativeSurfaceShown,
   trackNativeSurfaceHide,
   trackNativeSurfaceMove,
 } from '../primitives/overlay/OverlayBoundsRegistry';
@@ -182,6 +183,7 @@ export function createPreviewTabSession({
   const release = (tabId: string): void => {
     ownership?.release(owner, tabId);
     sentVisibility.delete(tabId);
+    unconfirmedHides.delete(tabId);
     boundsSenders.delete(tabId);
     // The tab leaves this pane, so a failed move of its native view no longer holds popover glides back.
     forgetNativeSurface(nativeViewKey(tabId));
@@ -200,6 +202,8 @@ export function createPreviewTabSession({
   let covered = true;
   let visibility = Promise.resolve();
   let boundsSync = Promise.resolve();
+  /** Tabs whose newest hide the host has not confirmed, so a retry of it stays tracked. */
+  const unconfirmedHides = new Set<string>();
   /** One latest-only sender per tab for its native bounds. */
   const boundsSenders = new Map<string, (value: NonNullable<typeof bounds>) => Promise<void>>();
   let bounds: Parameters<NonNullable<PreviewIpcPort['setTabBounds']>>[1] | undefined;
@@ -231,15 +235,29 @@ export function createPreviewTabSession({
         await sendTabBounds(visibleId, currentBounds).catch(() => undefined);
       }
       const changed = ids.filter((id) => force || sentVisibility.get(id) !== (id === visibleId));
-      const wasShown = new Set(changed.filter((id) => sentVisibility.get(id) === true));
+      // A tab may still be drawn if it was shown or its last hide is not confirmed; a retried hide stays tracked.
+      const mayBeDrawn = new Set(
+        changed.filter((id) => sentVisibility.get(id) === true || unconfirmedHides.has(id)),
+      );
       for (const id of changed) sentVisibility.set(id, id === visibleId);
       await Promise.allSettled(
         changed.map((id) => {
-          const change = (async () => ipc.setTabVisibility?.(id, id === visibleId))();
-          // A tab that was shown stays drawn where it was until the host confirms the hide, and a failed hide
-          // leaves it there.
-          if (id !== visibleId && wasShown.has(id))
+          const show = id === visibleId;
+          const change = (async () => ipc.setTabVisibility?.(id, show))();
+          if (show) {
+            unconfirmedHides.delete(id);
+            noteNativeSurfaceShown(nativeViewKey(id));
+          } else if (mayBeDrawn.has(id)) {
+            // The tab stays drawn where it was until the host confirms the hide, and a failed hide leaves it there.
+            unconfirmedHides.add(id);
             trackNativeSurfaceHide(change, nativeViewKey(id));
+            void change.then(
+              () => {
+                if (sentVisibility.get(id) === false) unconfirmedHides.delete(id);
+              },
+              () => undefined,
+            );
+          }
           return change;
         }),
       );

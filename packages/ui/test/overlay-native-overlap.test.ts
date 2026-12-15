@@ -4,6 +4,7 @@ import {
   forgetNativeSurface,
   isNativeSurfaceSettling,
   NATIVE_SURFACE_SETTLE_MS,
+  noteNativeSurfaceShown,
   notifyNativeSurfaceMoved,
   onNativeSurfaceMoved,
   rectOverlapsNativeSurface,
@@ -203,13 +204,21 @@ describe('trackNativeSurfaceHide', () => {
     resetOverlayBoundsRegistry();
   });
 
-  test('a failed hide keeps glides off until a later move is confirmed', async () => {
+  test('a confirmed move does not settle a failed hide; a confirmed retry or a show does', async () => {
     resetOverlayBoundsRegistry();
     trackNativeSurfaceHide(Promise.reject(new Error('hide refused')), 'tab-a');
     await tick();
     expect(isNativeSurfaceSettling(later())).toBe(true);
-    trackNativeSurfaceMove(Promise.resolve(), 'tab-a');
+    // A resize of the covered tab works, but the tab may still be drawn.
+    trackNativeSurfaceMove(Promise.resolve(), 'tab-a', () => false);
     await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    trackNativeSurfaceHide(Promise.resolve(), 'tab-a');
+    await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    trackNativeSurfaceHide(Promise.reject(new Error('hide refused')), 'tab-a');
+    await tick();
+    noteNativeSurfaceShown('tab-a');
     expect(isNativeSurfaceSettling(later())).toBe(false);
     resetOverlayBoundsRegistry();
   });

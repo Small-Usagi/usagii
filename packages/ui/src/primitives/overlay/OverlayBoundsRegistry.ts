@@ -408,14 +408,28 @@ export function trackNativeSurfaceMove(
   );
 }
 
+/** The registry key for a native view's visibility, kept apart from its bounds moves. */
+const visibilityKey = (viewKey: string): string => `${viewKey}#visibility`;
+
 /**
  * Tracks a request to hide one native view. Until the host confirms the hide, glides stay off, since the view is
  * still drawn where it was. A failed hide leaves the view drawn at its last spot, so glides stay off until a later
- * move or hide for the same `viewKey` is confirmed or the view is forgotten. Only send this for a view that was shown:
- * a failed hide of a view that was already hidden would hold glides back for nothing.
+ * hide for the same `viewKey` is confirmed, the view is shown again (`noteNativeSurfaceShown`) or it is forgotten.
+ * Hides are tracked apart from bounds moves: a confirmed move says nothing about whether the view is hidden. Only send
+ * this for a view that was shown or whose last hide is not confirmed: a failed hide of a view that was already hidden
+ * would hold glides back for nothing.
  */
 export function trackNativeSurfaceHide(hide: Promise<unknown>, viewKey: string): void {
-  trackNativeSurfaceMove(hide, viewKey, () => true);
+  trackNativeSurfaceMove(hide, visibilityKey(viewKey), () => true);
+}
+
+/**
+ * Notes that a native view is being shown again, which settles any failed hide of it: while shown, its bounds moves
+ * decide whether it holds glides back.
+ */
+export function noteNativeSurfaceShown(viewKey: string): void {
+  failedNativeViews.delete(visibilityKey(viewKey));
+  latestNativeMove.delete(visibilityKey(viewKey));
 }
 
 /**
@@ -464,12 +478,13 @@ export function createLatestSender<T>(
 }
 
 /**
- * Drops a native view's failed-move record once the view is hidden or closed: a view that is not drawn cannot cover
- * a popover, and the next move sent for it is tracked afresh.
+ * Drops a native view's failed-move and failed-hide records once the view is closed: a view that is not drawn cannot
+ * cover a popover, and the next move sent for it is tracked afresh.
  */
 export function forgetNativeSurface(viewKey: string): void {
   failedNativeViews.delete(viewKey);
   latestNativeMove.delete(viewKey);
+  noteNativeSurfaceShown(viewKey);
 }
 
 /**

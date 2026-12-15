@@ -11,6 +11,7 @@ import {
 import type { Accessor } from 'solid-js';
 import {
   createLatestSender,
+  noteNativeSurfaceShown,
   trackNativeSurfaceHide,
   trackNativeSurfaceMove,
 } from '../primitives/overlay/OverlayBoundsRegistry';
@@ -452,7 +453,8 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
     }
     const change = (async () => options.ipc.setVisibility(shouldShow))();
     // The preview stays drawn where it was until the host confirms the hide, and a failed hide leaves it there.
-    if (!shouldShow) trackNativeSurfaceHide(change, PREVIEW_WINDOW_VIEW_KEY);
+    if (shouldShow) noteNativeSurfaceShown(PREVIEW_WINDOW_VIEW_KEY);
+    else trackNativeSurfaceHide(change, PREVIEW_WINDOW_VIEW_KEY);
     void change.catch(() => {
       // Native visibility best-effort sync; UI continues masking surface via aria-hidden.
     });

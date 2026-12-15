@@ -538,6 +538,38 @@ describe('S11.18 preview tab session', () => {
     resetOverlayBoundsRegistry();
   });
 
+  test('a retried hide that works lets glides run again after an earlier hide failed', async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    let failHides = false;
+    const { createPreviewTabSession } = await import('../src/lib/preview-tab-session');
+    const fake = makeFakeIpc([first], first.tabId);
+    const session = createPreviewTabSession({
+      ipc: {
+        ...fake.port,
+        async setTabVisibility(_tabId, visible) {
+          if (!visible && failHides) throw new Error('hide refused');
+        },
+      },
+    });
+    await session.loadTabs();
+    session.setCovered(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const later = () => performance.now() + 10_000;
+    failHides = true;
+    session.setCovered(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    failHides = false;
+    await session.resyncVisibility();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
   test('bounds updates for one tab go to the host one at a time, newest last', async () => {
     const first = makeSnapshot('preview-0', FIRST_URL);
     const sent: number[] = [];
