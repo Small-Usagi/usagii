@@ -16770,9 +16770,6 @@ span.ura-thinking-detail {
 
 /* Component kit's composer trigger pages: room above the anchor for menus that open upward,
    and the width of the inline command list and palette demos. */
-.ura-kit-frame-h-320 {
-  height: 320px;
-}
 .ura-kit-frame-h-440 {
   height: 440px;
 }

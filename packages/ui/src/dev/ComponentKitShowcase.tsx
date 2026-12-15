@@ -24,6 +24,7 @@ import { explorerDocs } from './kit/docs/explorer';
 import { formDocs } from './kit/docs/forms';
 import { foundationDocs } from './kit/docs/foundations';
 import { genuiDocs } from './kit/docs/genui';
+import { gitChangesDocs } from './kit/docs/gitChanges';
 import { inspectorDocs } from './kit/docs/inspector';
 import { layoutDocs } from './kit/docs/layout';
 import { motionAndBlockDocs } from './kit/docs/motionAndBlocks';
@@ -39,6 +40,7 @@ const ALL_DOCS: readonly ComponentDocEntry[] = [
   ...foundationDocs,
   ...layoutDocs,
   ...explorerDocs,
+  ...gitChangesDocs,
   ...inspectorDocs,
   ...buttonDocs,
   ...formDocs,
