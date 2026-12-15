@@ -5,6 +5,7 @@ import { PendingSteersList } from '../../../components/chat/timeline/PendingStee
 import { CommandPalette } from '../../../features/command-palette/CommandPalette';
 import { AttachPicker } from '../../../features/composer/AttachPicker';
 import {
+  applyArgumentDefaults,
   ComposerArgumentsBar,
   initialArgumentValues,
 } from '../../../features/composer/ComposerArgumentsBar';
@@ -145,6 +146,25 @@ function TriggerPopoverDemo(): JSX.Element {
     const p = prefix();
     return p ? SAMPLE_CANDIDATES[p] : [];
   };
+  const pick = (candidate: MentionCandidate): void => {
+    setPicked(candidate.ref);
+    setPrefix(null);
+  };
+  /* The open trigger's button keeps focus, so it drives the menu like the composer's caret does. */
+  const handleMenuKey = (event: KeyboardEvent): void => {
+    const rows = candidates();
+    if (rows.length === 0) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive((i) => (i + step + rows.length) % rows.length);
+    } else if (event.key === 'Enter') {
+      const row = rows[active()];
+      if (!row || row.disabled) return;
+      event.preventDefault();
+      pick(row);
+    }
+  };
   return (
     <div class="flex flex-col justify-end gap-3 ura-kit-frame-h-320">
       <div class="flex gap-2">
@@ -153,9 +173,14 @@ function TriggerPopoverDemo(): JSX.Element {
             <Button
               size="xs"
               variant={prefix() === p ? 'primary' : 'secondary'}
+              ariaExpanded={prefix() === p}
               onClick={() => {
                 setActive(0);
                 setPrefix((prev) => (prev === p ? null : p));
+              }}
+              onKeyDown={(event) => {
+                if (prefix() !== p) return;
+                handleMenuKey(event);
               }}
             >
               {`Type ${p}`}
@@ -176,10 +201,7 @@ function TriggerPopoverDemo(): JSX.Element {
         activeIndex={active()}
         anchorEl={() => anchor}
         onHover={setActive}
-        onPick={(candidate) => {
-          setPicked(candidate.ref);
-          setPrefix(null);
-        }}
+        onPick={pick}
         onClose={() => setPrefix(null)}
       />
     </div>
@@ -284,7 +306,11 @@ function ArgumentsBarDemo(): JSX.Element {
         specs={ARG_SPECS}
         values={values()}
         onChange={(name, value) => setValues((prev) => ({ ...prev, [name]: value }))}
-        onSubmit={() => setResult(`Runs /review:pr with ${JSON.stringify(values())}`)}
+        onSubmit={() =>
+          setResult(
+            `Runs /review:pr with ${JSON.stringify(applyArgumentDefaults(ARG_SPECS, values()))}`,
+          )
+        }
         onCancel={() => setResult('Cancelled')}
       />
       <span class="text-caption text-fg-muted">{result()}</span>
@@ -479,7 +505,7 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     guidelines: {
       doUse: [
         'Pass the same mention and slash registries the composer uses, so both ways list the same items.',
-        'Set hasGitRepo from the live git state, so the diff rows are disabled outside a repository.',
+        'Set hasGitRepo from the live git state. It only shows or hides the pull request action in the media tab; to keep git rows out of reach outside a repository, leave them out in the registry providers, as bindComposerMentionProviders does.',
       ],
       avoid: [
         'Adding a separate attach menu: images, files and pull requests live in the media tab.',
@@ -488,7 +514,12 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     props: [
       { name: 'registry', type: 'MentionProviderRegistry', description: 'The trigger providers.' },
       { name: 'slashCommands', type: 'SlashCommandRegistry', description: 'The / commands.' },
-      { name: 'hasGitRepo', type: 'boolean', description: 'Enables the git rows.' },
+      {
+        name: 'hasGitRepo',
+        type: 'boolean',
+        description:
+          'Shows the pull request action in the media tab. Git candidates come from the registry.',
+      },
       {
         name: 'onPickMention / onPickCommand',
         type: 'handlers',

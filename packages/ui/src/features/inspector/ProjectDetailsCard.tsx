@@ -263,7 +263,10 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
                 dataTooltip={treeMenuOpen() ? undefined : t('chat.inspector.gitTreeView')}
                 ariaHasPopup="menu"
                 ariaExpanded={treeMenuOpen()}
-                onClick={() => setTreeMenuOpen((prev) => !prev)}
+                onClick={() => {
+                  setGitMenuOpen(false);
+                  setTreeMenuOpen((prev) => !prev);
+                }}
                 icon={<ListSetting class="ura-ctx-action-icon stroke-icon" aria-hidden="true" />}
               />
             </span>

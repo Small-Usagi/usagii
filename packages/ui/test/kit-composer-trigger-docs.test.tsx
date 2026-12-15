@@ -49,6 +49,43 @@ describe('kit composer trigger pages', () => {
     expect(document.body.querySelector('[data-command-item="a-explore"]')).toBeNull();
   });
 
+  test('the trigger demo menu works from the keyboard', async () => {
+    const view = render(() => byId('composer-trigger-popover').playground());
+    const button = view.getByRole('button', { name: 'Type !' });
+    fireEvent.click(button);
+    flush();
+    // A menu from an earlier test can still be closing, so read the newest row.
+    const row = (id: string) =>
+      [...document.body.querySelectorAll(`[data-command-item="${id}"]`)].at(-1);
+    await waitFor(() => expect(row('w-file')?.getAttribute('aria-selected')).toBe('true'));
+    fireEvent.keyDown(button, { key: 'ArrowDown' });
+    fireEvent.keyDown(button, { key: 'ArrowDown' });
+    flush();
+    await waitFor(() => expect(row('w-diff')?.getAttribute('aria-selected')).toBe('true'));
+    fireEvent.keyDown(button, { key: 'ArrowUp' });
+    fireEvent.keyDown(button, { key: 'ArrowUp' });
+    fireEvent.keyDown(button, { key: 'ArrowUp' });
+    flush();
+    // ArrowUp from the first row wraps to the last.
+    await waitFor(() => expect(row('w-terminal')?.getAttribute('aria-selected')).toBe('true'));
+    fireEvent.keyDown(button, { key: 'Enter' });
+    flush();
+    await waitFor(() => expect(view.getByText('Picked !terminal')).toBeTruthy());
+  });
+
+  test('the arguments demo runs with the default for a cleared field', async () => {
+    const view = render(() => byId('composer-arguments-bar').playground());
+    const inputs = view.container.querySelectorAll('input');
+    const [number, focus] = [inputs[0], inputs[1]];
+    if (!number || !focus) throw new Error('missing argument fields');
+    fireEvent.input(number, { target: { value: '91' } });
+    fireEvent.input(focus, { target: { value: '' } });
+    flush();
+    fireEvent.click(view.getByRole('button', { name: /Run/ }));
+    await waitFor(() => expect(view.getByText(/"focus":"tests"/)).toBeTruthy());
+    expect(view.getByText(/"number":"91"/)).toBeTruthy();
+  });
+
   test('the queued strip demo drops an item when it is cancelled', async () => {
     const view = render(() => byId('queued-follow-up-strip').playground());
     expect(view.getByText(/Then add a test for the redirect/)).toBeTruthy();
