@@ -41,14 +41,21 @@ export const contextSettingsSchema = z.strictObject({
   compactionThresholdTokens: z.int().min(10_000).max(250_000),
   autoCompactThreshold: z.number().gt(0).lte(1).optional(),
   compactionModel: compactionModelSchema.default('auto'),
+  backgroundCompactionEnabled: z.boolean().default(true),
+  autoSpillToolOutputs: z.boolean().default(true),
+  collapsePassingChecks: z.boolean().default(true),
 });
 export type ContextSettings = z.infer<typeof contextSettingsSchema>;
+export type ContextSettingsInput = z.input<typeof contextSettingsSchema>;
 
 export const DEFAULT_CONTEXT_SETTINGS: ContextSettings = {
   switchReplayMode: 'lean',
   switchBudgetTokens: 12_000,
   compactionThresholdTokens: 45_000,
   compactionModel: 'off',
+  backgroundCompactionEnabled: true,
+  autoSpillToolOutputs: true,
+  collapsePassingChecks: true,
 };
 
 export const contextCacheNamespaceStatsSchema = z.strictObject({

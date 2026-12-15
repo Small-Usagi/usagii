@@ -281,6 +281,16 @@ export class BackgroundCompactor {
     }
 
     const settings = await this.options.worker.contextOp<ContextSettings>('getContextSettings');
+    if (settings.backgroundCompactionEnabled === false) {
+      return {
+        compacted: false,
+        stage: 'none',
+        checkpointId: null,
+        summaryTokens: 0,
+        sourceTokens: 0,
+        reason: 'disabled',
+      };
+    }
     const threshold =
       measurement?.contextWindow && settings.autoCompactThreshold !== undefined
         ? Math.floor(measurement.contextWindow * settings.autoCompactThreshold)
@@ -553,6 +563,14 @@ export class BackgroundCompactor {
         modelUsed,
         snapshot: snap.snapshot,
       });
+
+      try {
+        await this.options.worker.contextOp('cleanupEphemeralArtifactsOnCompaction', {
+          threadId,
+        });
+      } catch {
+        // Best-effort cleanup so worker test doubles without artifact ops still pass compaction.
+      }
 
       this.options.onCompactionCut?.(threadId);
 

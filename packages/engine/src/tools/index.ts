@@ -1,4 +1,22 @@
 export {
+  ARTIFACT_PREVIEW_HEAD_LINES,
+  ARTIFACT_PREVIEW_TAIL_LINES,
+  ARTIFACT_SPILL_TOKEN_THRESHOLD,
+  EphemeralArtifactRegistry,
+  type MaybeSpillToolOutputInput,
+  type MaybeSpillToolOutputResult,
+  maybeSpillToolOutput,
+  SEARCH_ARTIFACT_MAX_TOKENS,
+  SEARCH_ARTIFACT_TOOL_NAME,
+  SEARCH_ARTIFACT_TOOL_SCHEMA,
+  type SearchArtifactInput,
+  type SearchArtifactMatch,
+  type SearchArtifactResult,
+  type SpillWebFetchOutputInput,
+  searchArtifact,
+  spillWebFetchOutput,
+} from './artifact-spiller';
+export {
   type CollapseCheckOutputInput,
   type CollapseCheckOutputResult,
   collapsePassingCheckOutput,

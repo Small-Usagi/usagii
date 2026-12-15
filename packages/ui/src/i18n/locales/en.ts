@@ -1409,6 +1409,13 @@ export const EN_CATALOG = {
   'context.compactor.off': 'Off (default — deterministic snapshot only)',
   'context.compactor.auto': 'Auto (local Ollama or configured direct API)',
   'context.compactor.thresholdLabel': 'Compaction threshold (tokens)',
+  'context.compactor.enabledLabel': 'Enable background compactor',
+  'context.outputFilters.heading': 'Tool output guards',
+  'context.outputFilters.hint':
+    'Prevent large command or web-fetch outputs from bloating the active context window.',
+  'context.outputFilters.autoSpillLabel': 'Auto-spill large tool outputs (>3,000 tokens to FTS5)',
+  'context.outputFilters.collapseChecksLabel':
+    'Collapse passing test & check outputs (1-line receipt)',
   'context.cache.heading': 'Local SQLite Cache & Savings',
   'context.cache.summary': '{entries} entries · {saved} tokens saved · {checkpoints} checkpoints',
   'context.cache.clearAction': 'Clear cache',

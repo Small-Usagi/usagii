@@ -14,8 +14,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve, win32 } from 'node:path';
+import type {
+  EphemeralArtifactRecord,
+  EphemeralArtifactStore,
+} from '../db/ephemeral-artifact-store';
 import { applyLineEnding, preferredLineEnding } from '../git/line-endings';
 import { buildWslAutoVerifyKillScript } from '../orchestrator/auto-verify';
+import { maybeSpillToolOutput } from '../tools/artifact-spiller';
 import { collapsePassingCheckOutput } from '../tools/output-collapser';
 import type { SessionReadHashTracker } from '../tools/read-hashes';
 import { classifyPath } from '../wsl/paths';
@@ -416,6 +421,9 @@ export interface WorktreeBrokerOptions {
   readonly readHashTracker?: SessionReadHashTracker;
   readonly sessionKey?: string;
   readonly collapsePassingChecks?: boolean;
+  /** Optional SQLite ephemeral artifact store for auto-spilling `>3,000`-token terminal outputs. */
+  readonly artifactStore?: EphemeralArtifactStore;
+  readonly onArtifactSpilled?: (record: EphemeralArtifactRecord) => void;
   /**
    * Runs `wsl.exe <args>` for the Linux-side teardown sweep of a terminal launched through WSL;
    * resolves `true` only when it exited 0 in time. Default: `execFile('wsl.exe', …)` (4 s).
@@ -515,6 +523,8 @@ export class WorktreeBroker {
   private readonly readHashTracker?: SessionReadHashTracker;
   private readonly sessionKey: string;
   private readonly collapsePassingChecks: boolean;
+  private readonly artifactStore?: EphemeralArtifactStore;
+  private readonly onArtifactSpilled?: (record: EphemeralArtifactRecord) => void;
   private readonly terminals = new Map<string, ManagedTerminal>();
   /** Reaps still running, including those of terminals already removed from `terminals`. */
   private readonly pendingReaps = new Set<Promise<void>>();
@@ -560,6 +570,8 @@ export class WorktreeBroker {
     this.readHashTracker = options.readHashTracker;
     this.sessionKey = options.sessionKey ?? options.worktreeRoot;
     this.collapsePassingChecks = options.collapsePassingChecks ?? false;
+    this.artifactStore = options.artifactStore;
+    this.onArtifactSpilled = options.onArtifactSpilled;
     this.runWsl = options.runWsl ?? defaultRunWsl;
     this.wslSweepRetryDelaysMs = options.wslSweepRetryDelaysMs ?? [250, 500, 1_000, 2_000, 4_000];
   }
@@ -999,7 +1011,7 @@ export class WorktreeBroker {
       buf = buf.subarray(start);
     }
     const rawOutput = buf.toString('utf8');
-    const output =
+    const postCollapse =
       this.collapsePassingChecks && term.exitCode === 0
         ? collapsePassingCheckOutput({
             command: term.command,
@@ -1008,6 +1020,16 @@ export class WorktreeBroker {
             output: rawOutput,
           }).output
         : rawOutput;
+    const output = this.artifactStore
+      ? maybeSpillToolOutput({
+          store: this.artifactStore,
+          threadId: this.sessionKey,
+          toolName: 'terminal_exec',
+          rawText: postCollapse,
+          exitCode: term.exitCode,
+          onSpilled: this.onArtifactSpilled,
+        }).output
+      : postCollapse;
     return {
       output,
       truncated: term.truncated,

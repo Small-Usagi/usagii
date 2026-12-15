@@ -8,6 +8,7 @@ import {
   SegmentedControl,
   Select,
   type SelectOption,
+  Switch,
   usePrimitiveTranslate,
 } from '../components/primitives';
 import type { ContextSession } from '../lib/context-session';
@@ -155,16 +156,29 @@ export function ContextCachePanel(props: ContextCachePanelProps): JSX.Element {
       </section>
 
       <section class="p-4 rounded-panel border border-solid border-border-subtle bg-bg-surface flex flex-col gap-3">
-        <div class="flex flex-col gap-1">
-          <span class="text-body font-heading text-fg-primary">{t('context.compactor.label')}</span>
-          <span class="text-caption text-fg-muted">{t('context.compactor.hint')}</span>
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex flex-col gap-1">
+            <span class="text-body font-heading text-fg-primary">
+              {t('context.compactor.label')}
+            </span>
+            <span class="text-caption text-fg-muted">{t('context.compactor.hint')}</span>
+          </div>
+          <Switch
+            id="context-compactor-enabled-switch"
+            ariaLabel={t('context.compactor.enabledLabel')}
+            checked={settings().backgroundCompactionEnabled !== false}
+            disabled={props.session.busy()}
+            onChange={(checked) => {
+              void props.session.updateSettings({ backgroundCompactionEnabled: checked });
+            }}
+          />
         </div>
         <Select
           id="context-compactor-select"
           label={t('context.compactor.modelLabel')}
           value={serializeCompactionOption(settings().compactionModel)}
           options={compactorOptions()}
-          disabled={props.session.busy()}
+          disabled={props.session.busy() || settings().backgroundCompactionEnabled === false}
           onChange={(value) => {
             void props.session.updateSettings({
               compactionModel: parseCompactionOption(value),
@@ -178,17 +192,48 @@ export function ContextCachePanel(props: ContextCachePanelProps): JSX.Element {
               label={t('context.compactor.thresholdLabel')}
               value={thresholdDraft() || String(settings().compactionThresholdTokens)}
               onInput={(value) => setThresholdDraft(value)}
-              disabled={props.session.busy()}
+              disabled={props.session.busy() || settings().backgroundCompactionEnabled === false}
             />
           </div>
           <Button
             variant="secondary"
-            disabled={props.session.busy() || thresholdDraft().trim().length === 0}
+            disabled={
+              props.session.busy() ||
+              settings().backgroundCompactionEnabled === false ||
+              thresholdDraft().trim().length === 0
+            }
             onClick={applyThreshold}
           >
             {t('context.applyAction')}
           </Button>
         </div>
+      </section>
+
+      <section class="p-4 rounded-panel border border-solid border-border-subtle bg-bg-surface flex flex-col gap-3">
+        <div class="flex flex-col gap-1">
+          <span class="text-body font-heading text-fg-primary">
+            {t('context.outputFilters.heading')}
+          </span>
+          <span class="text-caption text-fg-muted">{t('context.outputFilters.hint')}</span>
+        </div>
+        <Switch
+          id="context-auto-spill-switch"
+          label={t('context.outputFilters.autoSpillLabel')}
+          checked={settings().autoSpillToolOutputs !== false}
+          disabled={props.session.busy()}
+          onChange={(checked) => {
+            void props.session.updateSettings({ autoSpillToolOutputs: checked });
+          }}
+        />
+        <Switch
+          id="context-collapse-checks-switch"
+          label={t('context.outputFilters.collapseChecksLabel')}
+          checked={settings().collapsePassingChecks !== false}
+          disabled={props.session.busy()}
+          onChange={(checked) => {
+            void props.session.updateSettings({ collapsePassingChecks: checked });
+          }}
+        />
       </section>
 
       <section class="p-4 rounded-panel border border-solid border-border-subtle bg-bg-surface flex flex-col gap-3">
