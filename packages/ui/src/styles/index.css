@@ -6728,6 +6728,11 @@ aside[data-dragging] * {
   border-radius: var(--ura-radius-control);
 }
 
+/* One-line inline rows (the Inspector git card's Compact view): matches INLINE_ONE_LINE_ROW_HEIGHT. */
+.ura-cg-card[data-variant="inline"][data-one-line="true"] .ura-cg-row {
+  block-size: 32px;
+}
+
 .ura-cg-inline-content {
   display: flex;
   flex-direction: column;
@@ -8095,6 +8100,39 @@ span.ura-thinking-detail {
   font-variant-numeric: tabular-nums;
 }
 
+/* Git sync menu: verb, then the branch or remote it acts on, kept on one
+   line (long branch names truncate; the row's tooltip has the full name). */
+.ura-git-sync-popover {
+  width: 248px;
+  padding: 5px;
+}
+
+.ura-git-sync-row {
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.ura-git-sync-verb {
+  flex: none;
+  font-weight: 500;
+}
+
+.ura-git-sync-target {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ura-font-code);
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-sync-row .ura-git-menu-badge {
+  flex: none;
+  margin-left: auto;
+}
+
 /* Unified Commit Composer Popover */
 .ura-git-commit-popover {
   width: min(360px, calc(100vw - 24px));
@@ -8164,10 +8202,13 @@ span.ura-thinking-detail {
   justify-content: space-between;
   gap: 10px;
   background: color-mix(in srgb, var(--ura-bg-elevated) 55%, transparent);
+  /* Always there (transparent while closed) so opening a card does not grow its header by a
+     hairline and nudge the file name. */
+  border-bottom: var(--ura-hairline) solid transparent;
 }
 
 .ura-git-diff-card[data-open="true"] .ura-git-diff-head {
-  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-bottom-color: var(--ura-border-subtle);
 }
 
 /* Full-bleed edge-to-edge native trigger button (fixes misaligned inset hit box) */
@@ -8246,14 +8287,17 @@ span.ura-thinking-detail {
     transform var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
+/* Keyboard focus only (:has(:focus-visible), not :focus-within): a mouse click on the header
+   to open the card leaves focus on its toggle, and :focus-within kept the stats slid off the
+   right edge and the actions showing after the pointer had left. */
 .ura-git-diff-head:hover .ura-git-diff-head-stats,
-.ura-git-diff-head:focus-within .ura-git-diff-head-stats {
+.ura-git-diff-head:has(:focus-visible) .ura-git-diff-head-stats {
   opacity: 0;
   transform: translateX(-4px);
 }
 
 .ura-git-diff-head:hover .ura-git-diff-head-actions,
-.ura-git-diff-head:focus-within .ura-git-diff-head-actions {
+.ura-git-diff-head:has(:focus-visible) .ura-git-diff-head-actions {
   opacity: 1;
   transform: translateY(-50%) translateX(0);
   pointer-events: auto;
@@ -16774,6 +16818,18 @@ span.ura-thinking-detail {
   height: 560px;
 }
 
+/* Component kit's composer trigger pages: room above the anchor for menus that open upward,
+   and the width of the inline command list and palette demos. */
+.ura-kit-frame-h-440 {
+  height: 440px;
+}
+.ura-kit-max-w-420 {
+  max-width: 420px;
+}
+.ura-kit-max-w-560 {
+  max-width: 560px;
+}
+
 /* Component kit's app frame (Inspector pages): stand-in chat lines of a few lengths. */
 .ura-kit-stub-long {
   width: 84%;
@@ -17644,251 +17700,6 @@ span.ura-thinking-detail {
   border-radius: var(--ura-radius-pill);
   background: var(--ura-accent-solid);
   flex: none;
-}
-
-.ura-diff-walkthrough {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  background: var(--ura-bg-canvas);
-}
-
-.ura-diff-walkthrough-header {
-  padding: var(--ura-space-2_5) var(--ura-space-4);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ura-space-3);
-  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
-  flex: none;
-}
-
-.ura-diff-walkthrough-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2_5);
-  min-width: 0;
-}
-
-.ura-diff-walkthrough-title {
-  font-size: var(--ura-type-body);
-  font-weight: 600;
-  color: var(--ura-fg-primary);
-  white-space: nowrap;
-}
-
-.ura-diff-walkthrough-counts {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.ura-diff-stat-add {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
-  color: var(--ura-diff-add-fg);
-}
-
-.ura-diff-stat-del {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
-  color: var(--ura-safety-error-fg);
-}
-
-.ura-diff-walkthrough-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  flex: none;
-}
-
-.ura-diff-symbol-anchor {
-  position: relative;
-  display: inline-flex;
-}
-
-.ura-diff-symbol-popover {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 240px;
-}
-
-.ura-diff-symbol-popover-title {
-  padding: var(--ura-space-1_5) var(--ura-space-2);
-  font-size: var(--ura-type-caption);
-  font-weight: 600;
-  color: var(--ura-fg-muted);
-}
-
-.ura-diff-symbol-row {
-  width: 100%;
-  justify-content: space-between;
-  border-radius: 8px;
-}
-
-.ura-diff-symbol-name {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-primary);
-}
-
-.ura-diff-symbol-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-1_5);
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-chat-detail-size);
-  color: var(--ura-fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.ura-diff-symbol-kind {
-  font-family: var(--ura-font-ui);
-  padding: 1px 6px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-secondary);
-}
-
-.ura-diff-walkthrough-scroll {
-  flex: 1;
-  min-height: 0;
-  padding: var(--ura-space-3_5) var(--ura-space-4) var(--ura-space-5);
-}
-
-.ura-diff-walkthrough-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-3_5);
-}
-
-.ura-diff-walkthrough-empty {
-  padding: var(--ura-space-8) var(--ura-space-4);
-  text-align: center;
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-body);
-}
-
-.ura-diff-file-identity {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  min-width: 0;
-}
-
-.ura-diff-file-path {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  font-weight: 600;
-  color: var(--ura-fg-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ura-diff-file-dir {
-  color: var(--ura-fg-muted);
-  font-weight: 400;
-}
-
-.ura-diff-file-stats {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  flex: none;
-}
-
-.ura-diff-hunk-strip {
-  display: flex;
-  flex-direction: column;
-}
-
-.ura-diff-hunk-header {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-chat-meta-size);
-  color: var(--ura-fg-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ura-diff-pierre-host {
-  --diffs-font-family: var(--ura-font-code);
-  --diffs-header-font-family: var(--ura-font-ui);
-  --diffs-bg: var(--ura-bg-canvas);
-  --diffs-fg: var(--ura-fg-primary);
-  --diffs-fg-number: var(--ura-fg-muted);
-  --diffs-addition-color-override: var(--ura-diff-add-fg);
-  --diffs-deletion-color-override: var(--ura-safety-error-fg);
-  --diffs-bg-addition-override: var(--ura-diff-add-bg);
-  --diffs-bg-deletion-override: var(--ura-diff-remove-bg);
-  overflow-x: auto;
-}
-
-.ura-diff-draft-wrap {
-  padding: var(--ura-space-2_5) var(--ura-space-3_5);
-  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
-}
-
-.ura-diff-note-surface {
-  max-width: 560px;
-  background: var(--ura-bg-elevated);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-control);
-  padding: var(--ura-space-2_5) var(--ura-space-3);
-  font-family: var(--ura-font-ui);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-  margin: var(--ura-space-1_5) var(--ura-space-3);
-}
-
-.ura-diff-note-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ura-space-2);
-}
-
-.ura-diff-note-meta {
-  font-size: var(--ura-chat-meta-size);
-  font-weight: 600;
-  color: var(--ura-fg-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.ura-diff-note-remove {
-  font-size: var(--ura-chat-meta-size);
-  color: var(--ura-fg-muted);
-  cursor: pointer;
-  padding: 2px var(--ura-space-2);
-  border-radius: var(--ura-radius-pill);
-}
-
-.ura-diff-note-remove:hover {
-  background: var(--ura-safety-error-bg);
-  color: var(--ura-safety-error-fg);
-}
-
-.ura-diff-note-body {
-  font-size: var(--ura-type-code);
-  line-height: 1.5;
-  color: var(--ura-fg-primary);
-}
-
-.ura-diff-draft-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--ura-space-1_5);
 }
 
 /* ===================================================================== */

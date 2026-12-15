@@ -270,7 +270,7 @@ type PopoverTarget =
  * @invariants
  * - Renders inside the 320px Inspector `.ura-ctx-card` `Subagents` container (expanded worker card + collapsible compact tile) matching the local-only (untracked) `docs/design/mocks/subagent-card-mockup.html`.
  * - Header displays role icon, profile name, clean model subtitle only (never `in-process` / `sub-01`), status pill and `Menu01` side-chat button. There is no separate collapse button: the whole header closes the card, and the whole collapsed row opens it.
- * - Proportional `5px` segmented progress bar has zero layout/height shift on hover; hovering a segment, step row, or compact `+N` overflow chip blooms a left-anchored `<GlassPopover role="tooltip" placement="left" />` linked through the anchor's `aria-describedby`.
+ * - Proportional `5px` segmented progress bar has zero layout/height shift on hover; hovering a segment, step row, or compact `+N` overflow chip blooms a left-anchored `<GlassPopover role="tooltip" placement="left" />` linked through the anchor's `aria-describedby`; moving between anchors while it is open glides the tooltip there (`glide`).
  * - The tooltip stores the step's `index` (never the object) and re-reads it from `props.run`; steps render through `<For keyed={false}>` so live `subagent.update` frames patch the DOM in place. Every collapse/expand closes the tooltip and cancels its close timer.
  * - The bar shows only steps that have started: one segment per finished step, sized by how long it took, plus the active step, which grows with its own clock. Steps that haven't started get no segment, so a new run starts as one full-width bar that splits as steps finish.
  * - Collapsed compact tile caps tool-call chips at `MAX_COMPACT_CHIPS = 4` (`[ic][ic][ic][+N]` with right-aligned `+N` pill matching chip height).
@@ -1471,6 +1471,7 @@ export function SubagentInspectorCard(props: SubagentInspectorCardProps): JSX.El
         align="start"
         padding="compact"
         originBloom
+        glide
         anchorEl={() => displayedTarget()?.anchor}
         onPointerEnter={cancelPopoverClose}
         onPointerLeave={schedulePopoverClose}

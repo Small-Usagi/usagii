@@ -12,22 +12,28 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  EyeOff,
   Folder,
   GitBranch,
   GitCommitHorizontal,
   GitMerge,
   GitPullRequest,
   History,
+  ListCollapse,
+  ListSetting,
+  ListTree,
   PanelRight,
   RefreshCw,
 } from '../../primitives/icon';
 import {
   ContextMenu,
+  ContextMenuGroup,
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../primitives/overlay/ContextMenu';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { toast } from '../../primitives/overlay/GlassToastHost';
+import { createGitTreeView, type GitTreeView } from './git-tree-view';
 import { ProjectTimeline } from './ProjectTimeline';
 
 export interface ProjectDetailsCardProps {
@@ -48,6 +54,13 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
   const t = usePrimitiveTranslate();
   const [branchMenuOpen, setBranchMenuOpen] = createSignal(false);
   const [gitMenuOpen, setGitMenuOpen] = createSignal(false);
+  const [treeMenuOpen, setTreeMenuOpen] = createSignal(false);
+  const [treeView, setTreeView] = createGitTreeView();
+  let treeMenuAnchorRef: HTMLSpanElement | undefined;
+  const pickTreeView = (view: GitTreeView): void => {
+    setTreeView(view);
+    setTreeMenuOpen(false);
+  };
   let branchAnchorRef: HTMLDivElement | undefined;
   let gitMenuAnchorRef: HTMLDivElement | undefined;
 
@@ -241,6 +254,54 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
             <span class="ura-ctx-project-name truncate">{projectTitle()}</span>
           </div>
           <div class="ura-ctx-project-actions relative" ref={gitMenuAnchorRef}>
+            <span class="relative inline-flex" ref={treeMenuAnchorRef}>
+              <IconButton
+                variant="ghost"
+                size="sm"
+                radius="row"
+                ariaLabel={t('chat.inspector.gitTreeView')}
+                dataTooltip={treeMenuOpen() ? undefined : t('chat.inspector.gitTreeView')}
+                ariaHasPopup="menu"
+                ariaExpanded={treeMenuOpen()}
+                onClick={() => {
+                  setGitMenuOpen(false);
+                  setTreeMenuOpen((prev) => !prev);
+                }}
+                icon={<ListSetting class="ura-ctx-action-icon stroke-icon" aria-hidden="true" />}
+              />
+            </span>
+            <ContextMenu
+              open={treeMenuOpen()}
+              onClose={() => setTreeMenuOpen(false)}
+              ariaLabel={t('chat.inspector.gitTreeView')}
+              anchorEl={() => treeMenuAnchorRef}
+              placement="down"
+              align="end"
+            >
+              <ContextMenuGroup heading={t('chat.inspector.gitTreeView')}>
+                <ContextMenuItem
+                  checked={treeView() === 'hidden'}
+                  icon={<EyeOff class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  onSelect={() => pickTreeView('hidden')}
+                >
+                  {t('chat.inspector.gitTreeView.hidden')}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  checked={treeView() === 'compact'}
+                  icon={<ListCollapse class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  onSelect={() => pickTreeView('compact')}
+                >
+                  {t('chat.inspector.gitTreeView.compact')}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  checked={treeView() === 'detailed'}
+                  icon={<ListTree class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                  onSelect={() => pickTreeView('detailed')}
+                >
+                  {t('chat.inspector.gitTreeView.detailed')}
+                </ContextMenuItem>
+              </ContextMenuGroup>
+            </ContextMenu>
             <IconButton
               variant="ghost"
               size="sm"
@@ -249,7 +310,10 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
               dataTooltip={gitMenuOpen() ? undefined : t('chat.inspector.gitActions')}
               ariaHasPopup="menu"
               ariaExpanded={gitMenuOpen()}
-              onClick={() => setGitMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setTreeMenuOpen(false);
+                setGitMenuOpen((prev) => !prev);
+              }}
               icon={<GitMerge class="ura-ctx-action-icon stroke-icon" aria-hidden="true" />}
             />
             <ContextMenu
@@ -443,6 +507,7 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
           onBranch={isWorktreeBranch()}
           onOpenGit={props.onOpenGit}
           onOpenHistory={props.onOpenHistory}
+          view={treeView()}
         />
       </div>
     </SectionCard>
