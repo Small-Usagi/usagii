@@ -369,40 +369,64 @@ export function notifyNativeSurfaceMoved(): void {
 /** Native moves sent to the host that it has not yet confirmed. */
 const pendingNativeMoves = new Set<object>();
 
-/** Set when a native move failed: the view may still sit at old bounds until a later move is confirmed. */
-let nativeGeometryUnknown = false;
+/** The newest move sent for each native view, so a slower, older answer cannot overrule it. */
+const latestNativeMove = new Map<string, object>();
 
 /**
- * Tracks a native bounds update sent to the host, such as a preview's `setBounds` call. Glides stay off from the
- * moment it is sent until the host confirms it, then for the settle window after that. A failed move leaves the
- * view's drawn spot unknown, so glides stay off until a later move is confirmed. Errors are swallowed here; bounds
+ * Native views whose newest move failed, each with a check of whether it is drawn now. Each may still sit at old
+ * bounds until a later move for it is confirmed; only a view that is drawn can cover a popover.
+ */
+const failedNativeViews = new Map<string, () => boolean>();
+
+/**
+ * Tracks a native bounds update sent to the host for one native view, such as a preview window's `setBounds` or one
+ * tab's `setTabBounds`. Glides stay off from the moment it is sent until the host confirms it, then for the settle
+ * window after that. A failed move leaves that view's drawn spot unknown, so glides stay off while `isDrawn` says the
+ * view is drawn, until a later move for the same `viewKey` is confirmed or the view is forgotten with
+ * `forgetNativeSurface`. Only the newest move per view decides whether it failed. Errors are swallowed here; bounds
  * sync is best-effort for the caller.
  */
-export function trackNativeSurfaceMove(move: Promise<unknown>): void {
+export function trackNativeSurfaceMove(
+  move: Promise<unknown>,
+  viewKey = 'native',
+  isDrawn: () => boolean = () => true,
+): void {
   const token = {};
   pendingNativeMoves.add(token);
+  latestNativeMove.set(viewKey, token);
   notifyNativeSurfaceMoved();
+  const settle = (failed: boolean) => {
+    if (!pendingNativeMoves.delete(token)) return;
+    lastNativeSurfaceMoveAt = nowMs();
+    if (latestNativeMove.get(viewKey) !== token) return;
+    if (failed) failedNativeViews.set(viewKey, isDrawn);
+    else failedNativeViews.delete(viewKey);
+  };
   void move.then(
-    () => {
-      if (!pendingNativeMoves.delete(token)) return;
-      nativeGeometryUnknown = false;
-      lastNativeSurfaceMoveAt = nowMs();
-    },
-    () => {
-      if (!pendingNativeMoves.delete(token)) return;
-      nativeGeometryUnknown = true;
-      lastNativeSurfaceMoveAt = nowMs();
-    },
+    () => settle(false),
+    () => settle(true),
   );
 }
 
 /**
+ * Drops a native view's failed-move record once the view is hidden or closed: a view that is not drawn cannot cover
+ * a popover, and the next move sent for it is tracked afresh.
+ */
+export function forgetNativeSurface(viewKey: string): void {
+  failedNativeViews.delete(viewKey);
+  latestNativeMove.delete(viewKey);
+}
+
+/**
  * True while a native view may not yet be drawn at the bounds its slot last reported: a move the host has not
- * confirmed, a move that failed, or the settle window after a move. A popover skips its glide then and lands at once
+ * confirmed, a visible view whose newest move failed, or the settle window after a move. A popover skips its glide then and lands at once
  * inside its cutout.
  */
 export function isNativeSurfaceSettling(now: number = nowMs()): boolean {
-  if (pendingNativeMoves.size > 0 || nativeGeometryUnknown) return true;
+  if (pendingNativeMoves.size > 0) return true;
+  for (const isDrawn of failedNativeViews.values()) {
+    if (isDrawn()) return true;
+  }
   return (
     lastNativeSurfaceMoveAt !== undefined &&
     now - lastNativeSurfaceMoveAt < NATIVE_SURFACE_SETTLE_MS
@@ -500,7 +524,8 @@ export function resetOverlayBoundsRegistry(): void {
   pendingSurfaces.clear();
   lastNativeSurfaceMoveAt = undefined;
   pendingNativeMoves.clear();
-  nativeGeometryUnknown = false;
+  latestNativeMove.clear();
+  failedNativeViews.clear();
   for (const el of taggedElements) {
     el.removeAttribute('data-webview-intersecting');
   }

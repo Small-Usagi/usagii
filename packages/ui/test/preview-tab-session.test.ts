@@ -479,6 +479,25 @@ describe('S11.18 preview tab session', () => {
     expect(isNativeSurfaceSettling(later())).toBe(false);
     resetOverlayBoundsRegistry();
   });
+  test("a hidden tab's working move does not clear the shown tab's failed move", async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    const second = makeSnapshot('preview-1', SECOND_URL);
+    const { session } = await makeSession([first, second], first.tabId, {
+      setTabBounds: async (tabId: string) => {
+        if (tabId === 'preview-0') throw new Error('host refused');
+      },
+    });
+    session.setCovered(false);
+    const later = () => performance.now() + 10_000;
+    session.setBounds({ x: 500, y: 90, width: 480, height: 620 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    resetOverlayBoundsRegistry();
+  });
 });
 
 describe('split browser panes sharing one native tab host', () => {

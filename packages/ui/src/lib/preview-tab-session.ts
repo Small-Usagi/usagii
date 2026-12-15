@@ -3,7 +3,10 @@ import {
   type PreviewTabEvent,
   type PreviewTabSnapshot,
 } from '@usagii/shared';
-import { trackNativeSurfaceMove } from '../primitives/overlay/OverlayBoundsRegistry';
+import {
+  forgetNativeSurface,
+  trackNativeSurfaceMove,
+} from '../primitives/overlay/OverlayBoundsRegistry';
 import type { PreviewDeviceMetrics, PreviewIpcPort } from './preview-ipc';
 import { validateTargetUrl } from './preview-session';
 import { createSyncedSignal } from './sync-signal';
@@ -172,9 +175,13 @@ export function createPreviewTabSession({
   const claim = (tabId: string): void => {
     ownership?.claim(owner, tabId);
   };
+  /** The overlay registry's key for one tab's native view. */
+  const nativeViewKey = (tabId: string): string => `preview-tab:${tabId}`;
   const release = (tabId: string): void => {
     ownership?.release(owner, tabId);
     sentVisibility.delete(tabId);
+    // The tab leaves this pane, so a failed move of its native view no longer holds popover glides back.
+    forgetNativeSurface(nativeViewKey(tabId));
   };
   const unsubscribeOwnership = ownership?.subscribe(() => flushDeferred());
   const [tabs, setTabs] = createSyncedSignal<readonly PreviewTab[]>([]);
@@ -267,7 +274,8 @@ export function createPreviewTabSession({
    */
   function sendTabBounds(tabId: string, next: NonNullable<typeof bounds>): Promise<void> {
     const move = (async () => ipc.setTabBounds?.(tabId, next))();
-    trackNativeSurfaceMove(move);
+    // Only the selected, uncovered tab is drawn; the others cannot cover a popover.
+    trackNativeSurfaceMove(move, nativeViewKey(tabId), () => !covered && activeTabId() === tabId);
     return move;
   }
 

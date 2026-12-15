@@ -9,7 +9,10 @@ import {
   type NormalizedRect,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
-import { trackNativeSurfaceMove } from '../primitives/overlay/OverlayBoundsRegistry';
+import {
+  forgetNativeSurface,
+  trackNativeSurfaceMove,
+} from '../primitives/overlay/OverlayBoundsRegistry';
 import {
   type PreviewBrokerStatusSnapshot,
   PreviewIpcError,
@@ -17,6 +20,9 @@ import {
   type PreviewViewportBounds,
 } from './preview-ipc';
 import { createSyncedSignal } from './sync-signal';
+
+/** The overlay registry's key for the isolated preview window's native view. */
+const PREVIEW_WINDOW_VIEW_KEY = 'preview-window';
 
 export type PreviewAnnotationTool = 'box' | 'freehand' | 'arrow' | 'text';
 
@@ -440,6 +446,8 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
     if (shouldShow && windowOpened && latestBounds !== null) {
       sendBounds(latestBounds);
     }
+    // A hidden preview cannot cover a popover, so a failed move of it no longer holds glides back.
+    if (!shouldShow) forgetNativeSurface(PREVIEW_WINDOW_VIEW_KEY);
     void options.ipc.setVisibility(shouldShow).catch(() => {
       // Native visibility best-effort sync; UI continues masking surface via aria-hidden.
     });
@@ -822,7 +830,11 @@ export function createPreviewSession(options: PreviewSessionOptions): PreviewSes
    */
   function sendBounds(bounds: PreviewViewportBounds): void {
     if (!options.ipc.setBounds) return;
-    trackNativeSurfaceMove((async () => options.ipc.setBounds?.(bounds))());
+    trackNativeSurfaceMove(
+      (async () => options.ipc.setBounds?.(bounds))(),
+      PREVIEW_WINDOW_VIEW_KEY,
+      nativeVisible,
+    );
   }
 
   function setBounds(bounds: PreviewViewportBounds): void {

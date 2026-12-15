@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  forgetNativeSurface,
   isNativeSurfaceSettling,
   NATIVE_SURFACE_SETTLE_MS,
   notifyNativeSurfaceMoved,
@@ -123,6 +124,43 @@ describe('trackNativeSurfaceMove', () => {
     await tick();
     expect(isNativeSurfaceSettling(later())).toBe(true);
     trackNativeSurfaceMove(Promise.resolve());
+    await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test("a move that works for one view leaves another view's failure in place", async () => {
+    resetOverlayBoundsRegistry();
+    trackNativeSurfaceMove(Promise.reject(new Error('tab A refused')), 'tab-a');
+    trackNativeSurfaceMove(Promise.resolve(), 'tab-b');
+    await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    trackNativeSurfaceMove(Promise.resolve(), 'tab-a');
+    await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('a failed view holds glides back only while it is drawn, and closing it forgets it', async () => {
+    resetOverlayBoundsRegistry();
+    let drawn = false;
+    trackNativeSurfaceMove(Promise.reject(new Error('hidden tab refused')), 'tab-a', () => drawn);
+    await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    drawn = true;
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    forgetNativeSurface('tab-a');
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('an older move that fails after a newer one worked does not count', async () => {
+    resetOverlayBoundsRegistry();
+    const older = deferred();
+    trackNativeSurfaceMove(older.promise, 'tab-a');
+    trackNativeSurfaceMove(Promise.resolve(), 'tab-a');
+    await tick();
+    older.reject(new Error('stale'));
     await tick();
     expect(isNativeSurfaceSettling(later())).toBe(false);
     resetOverlayBoundsRegistry();
