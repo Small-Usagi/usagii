@@ -24,6 +24,25 @@ export function healStreamingMarkdown(raw: string, isStreaming: boolean): string
   return remend(raw);
 }
 
+type LinkDefinition = readonly [label: string, link: { href: string; title?: string | null }];
+
+function escapeDefinitionLabel(label: string): string {
+  return label.replace(/[\\[\]]/g, (ch) => `\\${ch}`);
+}
+
+function formatDefinition([label, link]: LinkDefinition): string {
+  const title = link.title ? ` "${link.title.replace(/["\\]/g, (ch) => `\\${ch}`)}"` : '';
+  return `[${escapeDefinitionLabel(label)}]: <${link.href.replace(/[<>]/g, encodeURIComponent)}>${title}`;
+}
+
+function withReferencedDefinitions(raw: string, definitions: readonly LinkDefinition[]): string {
+  if (definitions.length === 0 || !raw.includes('[')) return raw;
+  const normalized = raw.toLowerCase().replace(/\s+/g, ' ');
+  const used = definitions.filter(([label]) => normalized.includes(`[${label}]`));
+  if (used.length === 0) return raw;
+  return `${raw.trimEnd()}\n\n${used.map(formatDefinition).join('\n')}\n`;
+}
+
 /**
  * Splits a Markdown document into top-level blocks so completed earlier blocks stay
  * memoized while only the active trailing block re-renders on 16ms streaming ticks.
@@ -36,13 +55,11 @@ export function splitMarkdownBlocks(
   const healed = healStreamingMarkdown(rawSource, isStreaming);
   const tokens = marked.lexer(healed, { gfm: true, breaks: false });
 
-  // Reference definitions (`[1]: https://…`) render nothing on their own, but every
-  // block is rendered in isolation, so append them to prose blocks or `[text][1]`
-  // references in other blocks would render as literal brackets.
-  const defsSuffix = tokens
-    .filter((t) => t.type === 'def')
-    .map((t) => t.raw.trim())
-    .join('\n');
+  // Every block is rendered in isolation, so a `[text][1]` reference cannot see a `[1]: …`
+  // definition elsewhere in the reply. `tokens.links` is marked's document-wide, first-wins
+  // map (nested definitions included); re-append only the definitions a block references so
+  // a newly streamed definition does not invalidate settled blocks that never use it.
+  const definitions = Object.entries(tokens.links ?? {});
   const nonSpaceTokens = tokens.filter((t) => t.type !== 'space' && t.type !== 'def');
   const lastIdx = nonSpaceTokens.length - 1;
   const blocks: MarkdownStreamBlock[] = [];
@@ -72,7 +89,7 @@ export function splitMarkdownBlocks(
 
     blocks.push({
       kind: 'prose',
-      raw: defsSuffix ? `${token.raw.trimEnd()}\n\n${defsSuffix}\n` : token.raw,
+      raw: withReferencedDefinitions(token.raw, definitions),
       lang: '',
       codeText: '',
       settled,

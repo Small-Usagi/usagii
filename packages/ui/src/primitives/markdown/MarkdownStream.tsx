@@ -331,7 +331,9 @@ function MarkdownBlockItem(props: MarkdownBlockItemProps): JSX.Element {
         <MarkdownMermaidBlock code={codeText} settled={settled} />
       </Match>
       <Match when={kind() === 'spec' && props.renderSpecBlock()}>
-        {(renderSpec) => renderSpec()(codeText(), !settled())}
+        {/* Wrapped in an expression so the output re-runs as the fence grows and settles;
+            the Match child itself only runs once (untracked) per condition change. */}
+        {(renderSpec) => <>{renderSpec()(codeText(), !settled())}</>}
       </Match>
       <Match when={kind() === 'spec' && specHostTarget()}>
         {(target) => (
@@ -370,8 +372,8 @@ function MarkdownBlockItem(props: MarkdownBlockItemProps): JSX.Element {
  * - Routes ```` ```mermaid ```` blocks to `pele` (zero `mermaid.js` bundle) with source toggle and
  *   error fallback, fenced code blocks to the cached highlighter (or injectable worker highlighter),
  *   and optional ```` ```spec ```` blocks to `<InlineBlockHost />`.
- * - Escapes raw HTML by default (no `rehype-raw`) and restricts links/images to `http:`, `https:`,
- *   `mailto:`, and safe `#fragment` links.
+ * - Escapes raw HTML by default (no `rehype-raw`) and restricts links to `http:`, `https:`,
+ *   `mailto:`, and safe `#fragment` links; images are never loaded (`[image: …]` placeholder).
  * - Zero `features/*` imports, zero `classList`, zero hardcoded hex/px literals.
  * @consumers `MarkdownReplyBody`, `Timeline`, `SideChatDrawer`, `SubagentCard`, `InlineBlockHost`
  */

@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
-import { MarkdownStream, type MarkdownStreamSpecPayload } from '../src/primitives/markdown';
+import {
+  MarkdownStream,
+  type MarkdownStreamSpecPayload,
+  splitMarkdownBlocks,
+} from '../src/primitives/markdown';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 
 describe('<MarkdownStream />', () => {
@@ -189,5 +193,51 @@ describe('<MarkdownStream />', () => {
     fireEvent.click(wrapBtn as HTMLButtonElement);
     expect(block?.getAttribute('data-wrapped')).toBe('true');
     expect(wrapBtn?.getAttribute('aria-pressed')).toBe('true');
+  });
+  test('direct renderSpecBlock output tracks a growing spec fence and its settle', () => {
+    const [content, setContent] = createSignal('```spec\na');
+    const [streaming, setStreaming] = createSignal(true);
+    const view = render(() => (
+      <MarkdownStream
+        content={content()}
+        isStreaming={streaming()}
+        renderSpecBlock={(specText, isStreaming) => (
+          <div data-testid="spec-out" data-streaming={isStreaming ? 'true' : 'false'}>
+            {specText}
+          </div>
+        )}
+      />
+    ));
+    const out = () => view.container.querySelector('[data-testid="spec-out"]');
+    expect(out()?.textContent).toBe('a');
+    setContent('```spec\nab');
+    flush();
+    expect(out()?.textContent).toBe('ab');
+    setContent('```spec\nabc\n```');
+    setStreaming(false);
+    flush();
+    expect(out()?.textContent).toBe('abc');
+    expect(out()?.getAttribute('data-streaming')).toBe('false');
+  });
+
+  test('resolves a reference whose definition is nested in a blockquote', () => {
+    const view = render(() => (
+      <MarkdownStream
+        content={'> [ref]: https://example.com/nested\n\nSee [ref].\n'}
+        isStreaming={false}
+      />
+    ));
+    expect(view.container.querySelector('a')?.getAttribute('href')).toBe(
+      'https://example.com/nested',
+    );
+  });
+
+  test('only appends definitions to prose blocks that reference them', () => {
+    const blocks = splitMarkdownBlocks(
+      'Plain paragraph.\n\nUses [a][1].\n\n[1]: https://example.com/a\n',
+      false,
+    );
+    expect(blocks[0]?.raw).toBe('Plain paragraph.');
+    expect(blocks[1]?.raw).toContain('[1]: <https://example.com/a>');
   });
 });
