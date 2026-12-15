@@ -149,13 +149,15 @@ describe('<MarkdownStream />', () => {
     expect(view.container.querySelector('.ura-code-lang')?.textContent).toBe('js');
   });
 
-  test('escapes raw HTML scripts and neutralizes javascript: links while preserving https: links', () => {
+  test('escapes raw HTML scripts and neutralizes javascript:, data: and vbscript: links while preserving https: links', () => {
     const hostileMd = [
       '<script>window.__xss = 1</script>',
       '',
       '<img src="x" onerror="alert(1)" />',
       '',
       '[bad link](javascript:alert(1)) and [safe link](https://example.com/docs)',
+      '',
+      '[data link](data:text/html,<script>alert(1)</script>) and [vb link](vbscript:msgbox(1))',
     ].join('\n');
 
     const view = render(() => <MarkdownStream content={hostileMd} isStreaming={false} />);
@@ -163,9 +165,8 @@ describe('<MarkdownStream />', () => {
     expect(view.container.querySelector('script')).toBeNull();
     expect(view.container.querySelector('img')).toBeNull();
     const anchors = Array.from(view.container.querySelectorAll<HTMLAnchorElement>('a'));
-    expect(anchors.some((a) => (a.getAttribute('href') ?? '').startsWith('javascript:'))).toBe(
-      false,
-    );
+    // Only the allowlisted link survives as an anchor; every unsafe scheme renders as plain text.
+    expect(anchors.map((a) => a.getAttribute('href'))).toEqual(['https://example.com/docs']);
     const safeLink = anchors.find((a) => a.getAttribute('href') === 'https://example.com/docs');
     expect(safeLink?.textContent).toBe('safe link');
   });
