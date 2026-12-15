@@ -4,6 +4,7 @@ import { cn } from '../../lib/cn';
 import { LAYOUT_MOTION_END_EVENT, layoutMotionCount } from '../motion/animate';
 import {
   getSurfaceIntersection,
+  notifyNativeSurfaceMoved,
   notifyOverlayBoundsChanged,
   type OverlayCutoutRect,
   type OverlayKind,
@@ -631,6 +632,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
         return prev;
       }
       notifyOverlayBoundsChanged();
+      notifyNativeSurfaceMoved();
       return rect;
     });
     if (rectKey !== lastRectKey) {

@@ -2,6 +2,11 @@ import './setup-dom';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
+import {
+  notifyNativeSurfaceMoved,
+  registerSurfaceBounds,
+  resetOverlayBoundsRegistry,
+} from '../src/primitives/overlay/OverlayBoundsRegistry';
 import { PopoverPortal } from '../src/primitives/overlay/PopoverPortal';
 
 interface FakeAnimation {
@@ -133,6 +138,7 @@ describe('PopoverPortal glide', () => {
     });
     document.documentElement.removeAttribute('data-instant-motion');
     document.getElementById('root')?.remove();
+    resetOverlayBoundsRegistry();
   });
 
   test('the first placement does not glide', () => {
@@ -168,5 +174,29 @@ describe('PopoverPortal glide', () => {
     flush();
     expect(panel.style.top).toBe('330px');
     expect(glides()).toHaveLength(0);
+  });
+
+  test('no glide when its path crosses a native view', () => {
+    const { panel, setAnchor } = renderShared(true);
+    const dispose = registerSurfaceBounds('glide-native', () => fakeRect(0, 0, 1000, 1000));
+    try {
+      setAnchor(makeAnchor(360));
+      flush();
+      expect(panel.style.top).toBe('330px');
+      expect(glides()).toHaveLength(0);
+    } finally {
+      dispose();
+    }
+  });
+
+  test('a native view that moves during a glide ends it at once', () => {
+    const { panel, setAnchor } = renderShared(true);
+    setAnchor(makeAnchor(360));
+    flush();
+    expect(glides()).toHaveLength(1);
+    notifyNativeSurfaceMoved();
+    expect(glides()).toHaveLength(0);
+    expect(panel.style.getPropertyValue('translate')).toBe('');
+    expect(panel.style.top).toBe('330px');
   });
 });

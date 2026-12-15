@@ -337,6 +337,24 @@ export function rectOverlapsNativeSurface(rect: {
   return false;
 }
 
+const surfaceMoveListeners = new Set<() => void>();
+
+/**
+ * Runs `listener` whenever a native surface appears, moves or shows again. A gliding popover uses it to end its
+ * glide, since the path it checked before it started may now cross the native view.
+ */
+export function onNativeSurfaceMoved(listener: () => void): () => void {
+  surfaceMoveListeners.add(listener);
+  return () => {
+    surfaceMoveListeners.delete(listener);
+  };
+}
+
+/** Tells listeners that a native surface's slot appeared, moved or shows again. `<WebView2Surface />` calls it. */
+export function notifyNativeSurfaceMoved(): void {
+  for (const listener of [...surfaceMoveListeners]) listener();
+}
+
 /** Registers a mounted `<WebView2Surface />` slot rectangle provider for attribute & intersection sync. */
 export function registerSurfaceBounds(
   surfaceId: string,
@@ -345,6 +363,7 @@ export function registerSurfaceBounds(
   surfaces.set(surfaceId, getRect);
   syncIntersectingAttributes();
   bumpOverlayVersion();
+  notifyNativeSurfaceMoved();
   return () => {
     surfaces.delete(surfaceId);
     pendingSurfaces.delete(surfaceId);
@@ -363,6 +382,7 @@ export function setSurfacePending(surfaceId: string, pending: boolean): void {
     pendingSurfaces.delete(surfaceId);
   }
   syncIntersectingAttributes();
+  if (!pending) notifyNativeSurfaceMoved();
 }
 
 /** Triggers immediate re-evaluation of intersections and surface attributes after reflow/clamp. */

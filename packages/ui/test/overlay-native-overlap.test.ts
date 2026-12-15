@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  onNativeSurfaceMoved,
   rectOverlapsNativeSurface,
   registerSurfaceBounds,
+  setSurfacePending,
 } from '../src/primitives/overlay/OverlayBoundsRegistry';
 
 const rect = (left: number, top: number, width: number, height: number): DOMRectReadOnly =>
@@ -33,5 +35,27 @@ describe('rectOverlapsNativeSurface', () => {
     } finally {
       dispose();
     }
+  });
+});
+
+describe('onNativeSurfaceMoved', () => {
+  test('fires when a surface appears or shows again, not when it hides', () => {
+    let calls = 0;
+    const stop = onNativeSurfaceMoved(() => {
+      calls += 1;
+    });
+    const dispose = registerSurfaceBounds('moved-test', () => rect(0, 0, 10, 10));
+    try {
+      expect(calls).toBe(1);
+      setSurfacePending('moved-test', true);
+      expect(calls).toBe(1);
+      setSurfacePending('moved-test', false);
+      expect(calls).toBe(2);
+    } finally {
+      dispose();
+      stop();
+    }
+    registerSurfaceBounds('moved-test-2', () => null)();
+    expect(calls).toBe(2);
   });
 });

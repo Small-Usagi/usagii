@@ -21,6 +21,7 @@ import {
 import {
   MOTION_BLOOM_ATTR,
   notifyOverlayBoundsChanged,
+  onNativeSurfaceMoved,
   rectOverlapsNativeSurface,
 } from './OverlayBoundsRegistry';
 
@@ -143,8 +144,21 @@ function liveGlideOffset(panel: HTMLElement): { x: number; y: number } {
   return { x: x ?? 0, y: y ?? 0 };
 }
 
-/** The glide running on each shared surface, so an immediate placement can end it. */
-const runningGlides = new WeakMap<HTMLElement, MotionHandle>();
+/** The glide running on each shared surface, so an immediate placement or a moved native view can end it. */
+const runningGlides = new Map<HTMLElement, MotionHandle>();
+
+let stopGlidesOnSurfaceMove: (() => void) | undefined;
+
+/**
+ * A native view that appears, moves or shows again during a glide may now sit on the card's path, and its cutout
+ * covers only the resting box. So any such change ends every running glide and lands each card at once.
+ */
+function watchNativeSurfaces(): void {
+  if (stopGlidesOnSurfaceMove) return;
+  stopGlidesOnSurfaceMove = onNativeSurfaceMoved(() => {
+    for (const panel of [...runningGlides.keys()]) stopGlide(panel);
+  });
+}
 
 /** Ends a running glide and drops its offset, leaving the bloom's own `transform` animation alone. */
 function stopGlide(panel: HTMLElement): void {
@@ -191,6 +205,7 @@ function glideReposition(panel: HTMLElement, reposition: () => void): void {
     { spring: GLIDE_SPRING },
   );
   runningGlides.set(panel, handle);
+  watchNativeSurfaces();
   void handle.finished.then(() => {
     if (runningGlides.get(panel) === handle) runningGlides.delete(panel);
   });
