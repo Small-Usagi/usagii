@@ -498,6 +498,71 @@ describe('S11.18 preview tab session', () => {
     expect(isNativeSurfaceSettling(later())).toBe(true);
     resetOverlayBoundsRegistry();
   });
+
+  test('covering a tab whose move failed keeps glides off until the host confirms the hide', async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    let confirmHide!: () => void;
+    const hidden = new Promise<void>((resolve) => {
+      confirmHide = resolve;
+    });
+    let holdHides = false;
+    const { createPreviewTabSession } = await import('../src/lib/preview-tab-session');
+    const fake = makeFakeIpc([first], first.tabId);
+    const session = createPreviewTabSession({
+      ipc: {
+        ...fake.port,
+        async setTabBounds() {
+          throw new Error('host refused');
+        },
+        async setTabVisibility(_tabId, visible) {
+          if (!visible && holdHides) await hidden;
+        },
+      },
+    });
+    await session.loadTabs();
+    holdHides = true;
+    session.setCovered(false);
+    const later = () => performance.now() + 10_000;
+    session.setBounds({ x: 500, y: 90, width: 480, height: 620 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    session.setCovered(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    confirmHide();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('bounds updates for one tab go to the host one at a time, newest last', async () => {
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    const sent: number[] = [];
+    const replies: Array<() => void> = [];
+    const { session } = await makeSession([first], first.tabId, {
+      setTabBounds: (_tabId: string, bounds: { x: number }) =>
+        new Promise<void>((resolve) => {
+          sent.push(bounds.x);
+          replies.push(resolve);
+        }),
+    });
+    session.setCovered(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (const reply of replies.splice(0)) reply();
+    sent.length = 0;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    session.setBounds({ x: 10, y: 90, width: 480, height: 620 });
+    session.setBounds({ x: 20, y: 90, width: 480, height: 620 });
+    session.setBounds({ x: 30, y: 90, width: 480, height: 620 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toEqual([10]);
+    for (const reply of replies.splice(0)) reply();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toEqual([10, 30]);
+  });
 });
 
 describe('split browser panes sharing one native tab host', () => {

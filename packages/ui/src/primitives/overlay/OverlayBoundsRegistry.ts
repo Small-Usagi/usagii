@@ -409,6 +409,61 @@ export function trackNativeSurfaceMove(
 }
 
 /**
+ * Tracks a request to hide one native view. Until the host confirms the hide, glides stay off, since the view is
+ * still drawn where it was. A failed hide leaves the view drawn at its last spot, so glides stay off until a later
+ * move or hide for the same `viewKey` is confirmed or the view is forgotten. Only send this for a view that was shown:
+ * a failed hide of a view that was already hidden would hold glides back for nothing.
+ */
+export function trackNativeSurfaceHide(hide: Promise<unknown>, viewKey: string): void {
+  trackNativeSurfaceMove(hide, viewKey, () => true);
+}
+
+/**
+ * Wraps a native update so that only one is in flight at a time and only the newest waiting value is sent next.
+ * Overlapping updates can reach the host out of order and leave an older rectangle applied; sending them one after
+ * another keeps the host's final state equal to the newest value. Every caller's promise settles with the send that
+ * carried its value or a newer one.
+ */
+export function createLatestSender<T>(
+  send: (value: T) => Promise<unknown>,
+): (value: T) => Promise<void> {
+  let busy = false;
+  let waiting:
+    | { value: T; done: Promise<void>; resolve: () => void; reject: (error: unknown) => void }
+    | undefined;
+  const run = (value: T): Promise<void> => {
+    busy = true;
+    const sent = (async () => {
+      await send(value);
+    })();
+    void sent
+      .catch(() => undefined)
+      .then(() => {
+        busy = false;
+        const next = waiting;
+        waiting = undefined;
+        if (next) run(next.value).then(next.resolve, next.reject);
+      });
+    return sent;
+  };
+  return (value) => {
+    if (!busy) return run(value);
+    if (waiting) {
+      waiting.value = value;
+      return waiting.done;
+    }
+    let resolve!: () => void;
+    let reject!: (error: unknown) => void;
+    const done = new Promise<void>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    waiting = { value, done, resolve, reject };
+    return done;
+  };
+}
+
+/**
  * Drops a native view's failed-move record once the view is hidden or closed: a view that is not drawn cannot cover
  * a popover, and the next move sent for it is tracked afresh.
  */

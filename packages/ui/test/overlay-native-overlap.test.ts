@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  createLatestSender,
   forgetNativeSurface,
   isNativeSurfaceSettling,
   NATIVE_SURFACE_SETTLE_MS,
@@ -9,6 +10,7 @@ import {
   registerSurfaceBounds,
   resetOverlayBoundsRegistry,
   setSurfacePending,
+  trackNativeSurfaceHide,
   trackNativeSurfaceMove,
 } from '../src/primitives/overlay/OverlayBoundsRegistry';
 
@@ -175,5 +177,82 @@ describe('trackNativeSurfaceMove', () => {
     move.reject(new Error('late'));
     await tick();
     expect(isNativeSurfaceSettling()).toBe(false);
+  });
+});
+
+describe('trackNativeSurfaceHide', () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const later = () => performance.now() + NATIVE_SURFACE_SETTLE_MS + 1_000;
+
+  test('a failed move keeps glides off until the hide that follows it is confirmed', async () => {
+    resetOverlayBoundsRegistry();
+    let drawn = true;
+    trackNativeSurfaceMove(Promise.reject(new Error('host refused')), 'tab-a', () => drawn);
+    await tick();
+    let confirmHide!: () => void;
+    const hide = new Promise<void>((resolve) => {
+      confirmHide = resolve;
+    });
+    // The pane asks to hide the view: it is no longer meant to be drawn, but the host has not hidden it yet.
+    drawn = false;
+    trackNativeSurfaceHide(hide, 'tab-a');
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    confirmHide();
+    await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('a failed hide keeps glides off until a later move is confirmed', async () => {
+    resetOverlayBoundsRegistry();
+    trackNativeSurfaceHide(Promise.reject(new Error('hide refused')), 'tab-a');
+    await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    trackNativeSurfaceMove(Promise.resolve(), 'tab-a');
+    await tick();
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+});
+
+describe('createLatestSender', () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test('sends one value at a time and skips to the newest waiting value', async () => {
+    const sent: number[] = [];
+    const replies: Array<() => void> = [];
+    const send = createLatestSender(
+      (value: number) =>
+        new Promise<void>((resolve) => {
+          sent.push(value);
+          replies.push(resolve);
+        }),
+    );
+    const settled: number[] = [];
+    void send(1).then(() => settled.push(1));
+    void send(2).then(() => settled.push(2));
+    void send(3).then(() => settled.push(3));
+    await tick();
+    expect(sent).toEqual([1]);
+    replies[0]?.();
+    await tick();
+    expect(sent).toEqual([1, 3]);
+    expect(settled).toEqual([1]);
+    replies[1]?.();
+    await tick();
+    expect(settled).toEqual([1, 2, 3]);
+  });
+
+  test('a failed send rejects its own callers and still sends the next value', async () => {
+    const sent: number[] = [];
+    const send = createLatestSender(async (value: number) => {
+      sent.push(value);
+      if (value === 1) throw new Error('refused');
+    });
+    const first = send(1);
+    const second = send(2);
+    await expect(first).rejects.toThrow('refused');
+    await second;
+    expect(sent).toEqual([1, 2]);
   });
 });

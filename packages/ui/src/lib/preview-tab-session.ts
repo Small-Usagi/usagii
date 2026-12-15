@@ -4,7 +4,9 @@ import {
   type PreviewTabSnapshot,
 } from '@usagii/shared';
 import {
+  createLatestSender,
   forgetNativeSurface,
+  trackNativeSurfaceHide,
   trackNativeSurfaceMove,
 } from '../primitives/overlay/OverlayBoundsRegistry';
 import type { PreviewDeviceMetrics, PreviewIpcPort } from './preview-ipc';
@@ -180,6 +182,7 @@ export function createPreviewTabSession({
   const release = (tabId: string): void => {
     ownership?.release(owner, tabId);
     sentVisibility.delete(tabId);
+    boundsSenders.delete(tabId);
     // The tab leaves this pane, so a failed move of its native view no longer holds popover glides back.
     forgetNativeSurface(nativeViewKey(tabId));
   };
@@ -197,6 +200,8 @@ export function createPreviewTabSession({
   let covered = true;
   let visibility = Promise.resolve();
   let boundsSync = Promise.resolve();
+  /** One latest-only sender per tab for its native bounds. */
+  const boundsSenders = new Map<string, (value: NonNullable<typeof bounds>) => Promise<void>>();
   let bounds: Parameters<NonNullable<PreviewIpcPort['setTabBounds']>>[1] | undefined;
   const metricsByTab = new Map<string, PreviewDeviceMetrics | null>();
   const desiredMetricsByTab = new Map<string, PreviewDeviceMetrics | null>();
@@ -226,9 +231,17 @@ export function createPreviewTabSession({
         await sendTabBounds(visibleId, currentBounds).catch(() => undefined);
       }
       const changed = ids.filter((id) => force || sentVisibility.get(id) !== (id === visibleId));
+      const wasShown = new Set(changed.filter((id) => sentVisibility.get(id) === true));
       for (const id of changed) sentVisibility.set(id, id === visibleId);
       await Promise.allSettled(
-        changed.map(async (id) => ipc.setTabVisibility?.(id, id === visibleId)),
+        changed.map((id) => {
+          const change = (async () => ipc.setTabVisibility?.(id, id === visibleId))();
+          // A tab that was shown stays drawn where it was until the host confirms the hide, and a failed hide
+          // leaves it there.
+          if (id !== visibleId && wasShown.has(id))
+            trackNativeSurfaceHide(change, nativeViewKey(id));
+          return change;
+        }),
       );
       if (visibleId) {
         const desired = desiredMetricsByTab.get(visibleId);
@@ -270,10 +283,18 @@ export function createPreviewTabSession({
 
   /**
    * Sends a tab's native bounds. Popover glides stay off until the host confirms the move, since the native view is
-   * still drawn at its old spot until then.
+   * still drawn at its old spot until then. Each tab's updates go one at a time, newest first, so an older rectangle
+   * cannot land after a newer one.
    */
   function sendTabBounds(tabId: string, next: NonNullable<typeof bounds>): Promise<void> {
-    const move = (async () => ipc.setTabBounds?.(tabId, next))();
+    let send = boundsSenders.get(tabId);
+    if (!send) {
+      send = createLatestSender(async (value: NonNullable<typeof bounds>) =>
+        ipc.setTabBounds?.(tabId, value),
+      );
+      boundsSenders.set(tabId, send);
+    }
+    const move = send(next);
     // Only the selected, uncovered tab is drawn; the others cannot cover a popover.
     trackNativeSurfaceMove(move, nativeViewKey(tabId), () => !covered && activeTabId() === tabId);
     return move;

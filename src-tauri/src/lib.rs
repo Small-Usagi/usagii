@@ -1485,7 +1485,8 @@ async fn tab_set_visibility(
                     }
                 }
             } else {
-                let _ = preview_wv.hide();
+                // The shell holds popover glides back until this hide is confirmed, so report a failed hide.
+                preview_wv.hide().map_err(|err| format!("{err}"))?;
             }
         }
     }
