@@ -189,6 +189,22 @@ describe('PopoverPortal glide', () => {
     }
   });
 
+  test('no glide when only the overshoot past the path would touch a native view', () => {
+    const { panel, setAnchor } = renderShared(true);
+    const left = Number.parseFloat(panel.style.left);
+    // The move goes 270px -> 330px; a view starting 2px past the far end is clear of the plain path.
+    const dispose = registerSurfaceBounds('glide-overshoot', () =>
+      fakeRect(left - 50, 332, 300, 100),
+    );
+    try {
+      setAnchor(makeAnchor(360));
+      flush();
+      expect(glides()).toHaveLength(0);
+    } finally {
+      dispose();
+    }
+  });
+
   test('a native view that moves during a glide ends it at once', () => {
     const { panel, setAnchor } = renderShared(true);
     setAnchor(makeAnchor(360));

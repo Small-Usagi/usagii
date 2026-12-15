@@ -129,6 +129,14 @@ export interface PopoverPortalProps {
 /** Spring the shared hover card glides on between anchors. */
 const GLIDE_SPRING: SpringPresetName = 'soft';
 
+/**
+ * How far past its resting box a glide of `distance` px may be drawn. The soft spring's own overshoot is well under
+ * 1%; 5% plus 2px leaves room for rounding and a mid-glide retarget that starts from a moving spot.
+ */
+function glideOvershootPx(distance: number): number {
+  return Math.ceil(Math.abs(distance) * 0.05) + 2;
+}
+
 function parsePx(value: string): number | undefined {
   if (!value) return undefined;
   const n = Number.parseFloat(value);
@@ -192,11 +200,14 @@ function glideReposition(panel: HTMLElement, reposition: () => void): void {
   if (!canAnimate(panel)) return;
   const width = panel.offsetWidth;
   const height = panel.offsetHeight;
+  // The spring can overshoot the resting box a little, so the checked path reaches past both ends of the move.
+  const padX = glideOvershootPx(dx);
+  const padY = glideOvershootPx(dy);
   const envelope = {
-    left: Math.min(nextLeft, nextLeft + dx),
-    top: Math.min(nextTop, nextTop + dy),
-    right: Math.max(nextLeft, nextLeft + dx) + width,
-    bottom: Math.max(nextTop, nextTop + dy) + height,
+    left: Math.min(nextLeft, nextLeft + dx) - padX,
+    top: Math.min(nextTop, nextTop + dy) - padY,
+    right: Math.max(nextLeft, nextLeft + dx) + width + padX,
+    bottom: Math.max(nextTop, nextTop + dy) + height + padY,
   };
   if (rectOverlapsNativeSurface(envelope)) return;
   const handle = motionAnimate(
