@@ -433,6 +433,14 @@ export function noteNativeSurfaceShown(viewKey: string): void {
 }
 
 /**
+ * Notes that the host has confirmed a native view is hidden by some other route than a tracked hide, such as a
+ * native tab switch, which settles any failed hide of it.
+ */
+export function noteNativeSurfaceHidden(viewKey: string): void {
+  noteNativeSurfaceShown(viewKey);
+}
+
+/**
  * Wraps a native update so that only one is in flight at a time and only the newest waiting value is sent next.
  * Overlapping updates can reach the host out of order and leave an older rectangle applied; sending them one after
  * another keeps the host's final state equal to the newest value. Every caller's promise settles with the send that

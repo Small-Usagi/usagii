@@ -6,6 +6,7 @@ import {
 import {
   createLatestSender,
   forgetNativeSurface,
+  noteNativeSurfaceHidden,
   noteNativeSurfaceShown,
   trackNativeSurfaceHide,
   trackNativeSurfaceMove,
@@ -235,9 +236,10 @@ export function createPreviewTabSession({
         await sendTabBounds(visibleId, currentBounds).catch(() => undefined);
       }
       const changed = ids.filter((id) => force || sentVisibility.get(id) !== (id === visibleId));
-      // A tab may still be drawn if it was shown or its last hide is not confirmed; a retried hide stays tracked.
+      // A tab may still be drawn if it was shown, has no recorded visibility yet (a tab the host just opened is
+      // shown) or its last hide is not confirmed; a retried hide stays tracked.
       const mayBeDrawn = new Set(
-        changed.filter((id) => sentVisibility.get(id) === true || unconfirmedHides.has(id)),
+        changed.filter((id) => sentVisibility.get(id) !== false || unconfirmedHides.has(id)),
       );
       for (const id of changed) sentVisibility.set(id, id === visibleId);
       await Promise.allSettled(
@@ -786,7 +788,13 @@ export function createPreviewTabSession({
       }
       // Native tab_switch showed `tabId` and hid the rest; record that so the diff below only
       // corrects what native got wrong for this pane (e.g. hiding it again while covered).
-      for (const tab of tabs()) sentVisibility.set(tab.tabId, tab.tabId === tabId);
+      for (const tab of tabs()) {
+        sentVisibility.set(tab.tabId, tab.tabId === tabId);
+        // The confirmed switch settles each tab's visibility, including a hide of it that failed earlier.
+        unconfirmedHides.delete(tab.tabId);
+        if (tab.tabId === tabId) noteNativeSurfaceShown(nativeViewKey(tab.tabId));
+        else noteNativeSurfaceHidden(nativeViewKey(tab.tabId));
+      }
       setSnapshotUrl(null);
       setActiveTabId(tabId);
       await syncVisibility(false);
