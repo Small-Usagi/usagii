@@ -19,6 +19,7 @@ import {
   stopMotion,
 } from '../motion';
 import {
+  isNativeSurfaceSettling,
   MOTION_BLOOM_ATTR,
   notifyOverlayBoundsChanged,
   onNativeSurfaceMoved,
@@ -180,9 +181,9 @@ function stopGlide(panel: HTMLElement): void {
 /**
  * Repositions `panel` with `reposition`, then animates the CSS `translate` from the old drawn spot to the new
  * one. `translate` composes with the bloom's `transform`, so a glide never cancels an open or close bloom, and
- * an interrupted glide starts from where it was drawn. No motion under reduced or instant motion, or when the
- * path crosses a native WebView2 surface: its cutout covers only the resting box, so the card would slide
- * under the native view.
+ * an interrupted glide starts from where it was drawn. No motion under reduced or instant motion, when the
+ * path crosses a native WebView2 surface, or while a native view is still moving to new bounds: its cutout covers
+ * only the resting box, so the card would slide under the native view.
  */
 function glideReposition(panel: HTMLElement, reposition: () => void): void {
   const prevLeft = parsePx(panel.style.left);
@@ -198,6 +199,8 @@ function glideReposition(panel: HTMLElement, reposition: () => void): void {
   const dy = prevTop + live.y - nextTop;
   if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
   if (!canAnimate(panel)) return;
+  // A native view that just moved may still be drawn at its old bounds, which no slot check can see.
+  if (isNativeSurfaceSettling()) return;
   const width = panel.offsetWidth;
   const height = panel.offsetHeight;
   // The spring can overshoot the resting box a little, so the checked path reaches past both ends of the move.

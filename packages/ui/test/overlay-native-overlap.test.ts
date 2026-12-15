@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  isNativeSurfaceSettling,
+  NATIVE_SURFACE_SETTLE_MS,
+  notifyNativeSurfaceMoved,
   onNativeSurfaceMoved,
   rectOverlapsNativeSurface,
   registerSurfaceBounds,
+  resetOverlayBoundsRegistry,
   setSurfacePending,
 } from '../src/primitives/overlay/OverlayBoundsRegistry';
 
@@ -57,5 +61,23 @@ describe('onNativeSurfaceMoved', () => {
     }
     registerSurfaceBounds('moved-test-2', () => null)();
     expect(calls).toBe(2);
+  });
+});
+
+describe('isNativeSurfaceSettling', () => {
+  test('false before any native view has moved', () => {
+    resetOverlayBoundsRegistry();
+    expect(isNativeSurfaceSettling()).toBe(false);
+  });
+
+  test('true just after a move, false once the settle window has passed', () => {
+    resetOverlayBoundsRegistry();
+    const before = performance.now();
+    notifyNativeSurfaceMoved();
+    expect(isNativeSurfaceSettling()).toBe(true);
+    expect(isNativeSurfaceSettling(before + NATIVE_SURFACE_SETTLE_MS - 1)).toBe(true);
+    expect(isNativeSurfaceSettling(performance.now() + NATIVE_SURFACE_SETTLE_MS + 1)).toBe(false);
+    resetOverlayBoundsRegistry();
+    expect(isNativeSurfaceSettling()).toBe(false);
   });
 });

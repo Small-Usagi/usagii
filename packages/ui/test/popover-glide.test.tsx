@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createSignal, flush } from 'solid-js';
 import {
+  NATIVE_SURFACE_SETTLE_MS,
   notifyNativeSurfaceMoved,
   registerSurfaceBounds,
   resetOverlayBoundsRegistry,
@@ -122,6 +123,10 @@ function renderShared(glide: boolean): {
   return { panel: el, setAnchor: (next) => setAnchor(next), setOpen };
 }
 
+/** Waits until a native view that just appeared or moved counts as settled again. */
+const settle = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, NATIVE_SURFACE_SETTLE_MS + 20));
+
 const glides = (): FakeAnimation[] =>
   animations.filter((a) => a.name === 'translate' && !a.cancelled);
 
@@ -176,10 +181,11 @@ describe('PopoverPortal glide', () => {
     expect(glides()).toHaveLength(0);
   });
 
-  test('no glide when its path crosses a native view', () => {
+  test('no glide when its path crosses a native view', async () => {
     const { panel, setAnchor } = renderShared(true);
     const dispose = registerSurfaceBounds('glide-native', () => fakeRect(0, 0, 1000, 1000));
     try {
+      await settle();
       setAnchor(makeAnchor(360));
       flush();
       expect(panel.style.top).toBe('330px');
@@ -189,7 +195,7 @@ describe('PopoverPortal glide', () => {
     }
   });
 
-  test('no glide when only the overshoot past the path would touch a native view', () => {
+  test('no glide when only the overshoot past the path would touch a native view', async () => {
     const { panel, setAnchor } = renderShared(true);
     const left = Number.parseFloat(panel.style.left);
     // The move goes 270px -> 330px; a view starting 2px past the far end is clear of the plain path.
@@ -197,6 +203,7 @@ describe('PopoverPortal glide', () => {
       fakeRect(left - 50, 332, 300, 100),
     );
     try {
+      await settle();
       setAnchor(makeAnchor(360));
       flush();
       expect(glides()).toHaveLength(0);
@@ -214,5 +221,24 @@ describe('PopoverPortal glide', () => {
     expect(glides()).toHaveLength(0);
     expect(panel.style.getPropertyValue('translate')).toBe('');
     expect(panel.style.top).toBe('330px');
+  });
+
+  test('no glide while a native view that just moved may still sit at its old bounds', async () => {
+    const { panel, setAnchor } = renderShared(true);
+    // A view far from the path: only its recent move holds the glide back.
+    const dispose = registerSurfaceBounds('glide-settling', () => fakeRect(2000, 2000, 100, 100));
+    try {
+      notifyNativeSurfaceMoved();
+      setAnchor(makeAnchor(360));
+      flush();
+      expect(panel.style.top).toBe('330px');
+      expect(glides()).toHaveLength(0);
+      await settle();
+      setAnchor(makeAnchor(420));
+      flush();
+      expect(glides()).toHaveLength(1);
+    } finally {
+      dispose();
+    }
   });
 });

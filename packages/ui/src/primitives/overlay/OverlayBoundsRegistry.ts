@@ -350,9 +350,31 @@ export function onNativeSurfaceMoved(listener: () => void): () => void {
   };
 }
 
+/**
+ * How long after a native surface's slot moves its native view may still sit at the old bounds. The host applies new
+ * bounds a frame or more after the DOM slot moves, so a path checked against the slot alone can still cross the view.
+ */
+export const NATIVE_SURFACE_SETTLE_MS = 200;
+
+let lastNativeSurfaceMoveAt: number | undefined;
+
+const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
 /** Tells listeners that a native surface's slot appeared, moved or shows again. `<WebView2Surface />` calls it. */
 export function notifyNativeSurfaceMoved(): void {
+  lastNativeSurfaceMoveAt = nowMs();
   for (const listener of [...surfaceMoveListeners]) listener();
+}
+
+/**
+ * True while a native view may still be moving to the bounds its slot last reported, so its drawn spot is unknown.
+ * A popover skips its glide then and lands at once inside its cutout.
+ */
+export function isNativeSurfaceSettling(now: number = nowMs()): boolean {
+  return (
+    lastNativeSurfaceMoveAt !== undefined &&
+    now - lastNativeSurfaceMoveAt < NATIVE_SURFACE_SETTLE_MS
+  );
 }
 
 /** Registers a mounted `<WebView2Surface />` slot rectangle provider for attribute & intersection sync. */
@@ -444,6 +466,7 @@ export function resetOverlayBoundsRegistry(): void {
   overlays.clear();
   surfaces.clear();
   pendingSurfaces.clear();
+  lastNativeSurfaceMoveAt = undefined;
   for (const el of taggedElements) {
     el.removeAttribute('data-webview-intersecting');
   }
