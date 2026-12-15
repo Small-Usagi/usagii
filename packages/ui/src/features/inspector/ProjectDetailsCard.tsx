@@ -310,7 +310,10 @@ export function ProjectDetailsCard(props: ProjectDetailsCardProps): JSX.Element 
               dataTooltip={gitMenuOpen() ? undefined : t('chat.inspector.gitActions')}
               ariaHasPopup="menu"
               ariaExpanded={gitMenuOpen()}
-              onClick={() => setGitMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setTreeMenuOpen(false);
+                setGitMenuOpen((prev) => !prev);
+              }}
               icon={<GitMerge class="ura-ctx-action-icon stroke-icon" aria-hidden="true" />}
             />
             <ContextMenu

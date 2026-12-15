@@ -73,6 +73,25 @@ describe('kit composer trigger pages', () => {
     await waitFor(() => expect(view.getByText('Picked !terminal')).toBeTruthy());
   });
 
+  test('Enter on a disabled trigger row is cancelled and keeps the menu open', async () => {
+    const view = render(() => byId('composer-trigger-popover').playground());
+    const button = view.getByRole('button', { name: 'Type #' });
+    fireEvent.click(button);
+    flush();
+    const row = (id: string) =>
+      [...document.body.querySelectorAll(`[data-command-item="${id}"]`)].at(-1);
+    await waitFor(() => expect(row('t-login')?.getAttribute('aria-selected')).toBe('true'));
+    fireEvent.keyDown(button, { key: 'ArrowDown' });
+    flush();
+    await waitFor(() => expect(row('p-web')?.getAttribute('aria-selected')).toBe('true'));
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    button.dispatchEvent(enter);
+    flush();
+    expect(enter.defaultPrevented).toBe(true);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(view.queryByText(/^Picked/)).toBeNull();
+  });
+
   test('the arguments demo runs with the default for a cleared field', async () => {
     const view = render(() => byId('composer-arguments-bar').playground());
     const inputs = view.container.querySelectorAll('input');

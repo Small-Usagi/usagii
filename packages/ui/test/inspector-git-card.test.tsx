@@ -394,6 +394,18 @@ describe('Inspector git card', () => {
     );
   });
 
+  test('opening Git actions closes the git tree menu', async () => {
+    const { view } = renderCard({ branch: 'dev', commits: [commit('b1', 'base', ['dev'])] });
+    fireEvent.click(view.getByRole('button', { name: 'Git tree' }));
+    await waitFor(() => expect(view.getByRole('menuitemradio', { name: /Detailed/ })).toBeTruthy());
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    await waitFor(() => expect(view.getByRole('menuitem', { name: /^Fetch/ })).toBeTruthy());
+    await waitFor(() => expect(view.queryByRole('menuitemradio', { name: /Detailed/ })).toBeNull());
+    expect(view.getByRole('button', { name: 'Git tree' }).getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+
   test('an unknown stored git tree view falls back to Detailed', () => {
     window.localStorage.setItem(GIT_TREE_VIEW_STORAGE_KEY, 'tiny');
     const { view } = renderCard({

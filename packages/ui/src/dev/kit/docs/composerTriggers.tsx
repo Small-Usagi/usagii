@@ -159,9 +159,10 @@ function TriggerPopoverDemo(): JSX.Element {
       const step = event.key === 'ArrowDown' ? 1 : -1;
       setActive((i) => (i + step + rows.length) % rows.length);
     } else if (event.key === 'Enter') {
+      // Cancel Enter first: the trigger is a native button, so Enter would otherwise click it and close the menu.
+      event.preventDefault();
       const row = rows[active()];
       if (!row || row.disabled) return;
-      event.preventDefault();
       pick(row);
     }
   };
