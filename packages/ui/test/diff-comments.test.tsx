@@ -266,6 +266,38 @@ describe('DiffCommentBar', () => {
 });
 
 describe('DiffWalkthroughPane', () => {
+  test('each file card starts open and folds from its header', () => {
+    document.documentElement.setAttribute('data-instant-motion', 'true');
+    try {
+      const view = render(() => (
+        <PrimitiveI18nProvider i18n={i18n}>
+          <DiffWalkthroughPane files={[SAMPLE_FILE]} />
+        </PrimitiveI18nProvider>
+      ));
+      const card = view.container.querySelector('[data-diff-card]') as HTMLElement;
+      const toggle = card.querySelector('.ura-git-diff-toggle') as HTMLButtonElement;
+      const body = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+      expect(card.dataset.open).toBe('true');
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(body?.hidden).toBe(false);
+      expect(body?.querySelector('[data-diff-hunk="h1"]')).not.toBeNull();
+
+      fireEvent.click(toggle);
+      flush();
+      expect(card.dataset.open).toBe('false');
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(body?.hidden).toBe(true);
+
+      fireEvent.click(toggle);
+      flush();
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(body?.hidden).toBe(false);
+      view.unmount();
+    } finally {
+      document.documentElement.removeAttribute('data-instant-motion');
+    }
+  });
+
   test('requests details only for intersecting nonbinary summaries', () => {
     const original = globalThis.IntersectionObserver;
     const visible = new Map<Element, () => void>();

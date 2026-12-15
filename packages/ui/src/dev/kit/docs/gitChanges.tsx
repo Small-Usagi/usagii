@@ -467,7 +467,7 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
     section: 'layout',
     status: 'canonical',
     summary:
-      'The Diff Walkthrough: every changed file in one scrolling column, rendered unified or split, with a file filter, per-hunk revert and ask-to-fix actions, and line comments that can be sent to the agent together as review comments. Files load their hunks as they scroll into view. The sample shows the unstaged changes of the same repository as the Changes pane.',
+      'The Diff Walkthrough: every changed file in one scrolling column as a card that folds from its header (all open at first), rendered unified or split, with a file filter, per-hunk revert and ask-to-fix actions, and line comments that can be sent to the agent together as review comments. Files load their hunks as they scroll into view. The sample shows the unstaged changes of the same repository as the Changes pane.',
     importStatement: "import { DiffWalkthroughPane } from '../features/diff/DiffWalkthroughPane';",
     sourcePath: 'packages/ui/src/features/diff/DiffWalkthroughPane.tsx',
     props: [

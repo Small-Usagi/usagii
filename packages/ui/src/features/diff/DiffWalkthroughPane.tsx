@@ -12,15 +12,25 @@ import {
   diffLineCommentSchema,
   type GitDiffFile,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import { Input, SegmentedControl } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { ActionRow } from '../../primitives/controls/ActionRow';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
+import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
 import { EmptyState } from '../../primitives/display';
-import { FileText, RotateCcw } from '../../primitives/icon';
+import { ChevronRight, FileText, RotateCcw } from '../../primitives/icon';
+import { Collapse } from '../../primitives/motion';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import { DiffCommentBar } from './DiffCommentBar';
 import { DiffHunkActions } from './DiffHunkActions';
@@ -294,6 +304,7 @@ function PierreFileDiffHost(props: PierreFileDiffHostProps): JSX.Element {
 
 /**
  * Diff Walkthrough pane (`kind: 'diff'` in `RightPaneRegistry`, hosted by `<RightSplitHost />`).
+ * Each file is a collapsible card (header toggle + `<Collapse />`, open by default).
  * Renders diffs via `@pierre/diffs` `FileDiff` (`lineDiffType: 'word'`), per-hunk `<DiffHunkActions />`,
  * AST-scoped symbol revert via `<GlassPopover />`, and batched line comments via `<DiffCommentBar />`.
  */
@@ -306,6 +317,12 @@ export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Elemen
   const [draftAnchor, setDraftAnchor] = createSignal<DraftLineAnchor | null>(null);
   const [draftBody, setDraftBody] = createSignal('');
   const [draftError, setDraftError] = createSignal<string | null>(null);
+  // Files the reader folded away; every file starts open so the walkthrough reads top to bottom.
+  const [collapsedFiles, setCollapsedFiles] = createSignal<Readonly<Record<string, boolean>>>({});
+  const isFileOpen = (filePath: string): boolean => !collapsedFiles()[filePath];
+  const toggleFile = (filePath: string): void => {
+    setCollapsedFiles((prev) => ({ ...prev, [filePath]: isFileOpen(filePath) }));
+  };
   // Thread the pending comments were written for; a batch is only ever sent to that thread.
   let commentsThreadId: string | null = props.activeThreadId ?? null;
 
@@ -511,6 +528,8 @@ export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Elemen
                   const path = (): string => file.newPath || file.oldPath;
                   const parts = (): { readonly dir: string; readonly base: string } =>
                     splitFilePath(path());
+                  const bodyId = createUniqueId();
+                  const open = (): boolean => isFileOpen(path());
                   return (
                     <article
                       ref={(el) => {
@@ -519,135 +538,154 @@ export function DiffWalkthroughPane(props: DiffWalkthroughPaneProps): JSX.Elemen
                       }}
                       class="ura-git-diff-card"
                       data-diff-card={path()}
+                      data-open={open() ? 'true' : 'false'}
                     >
                       <div class="ura-git-diff-head">
-                        <div class="ura-diff-file-identity">
-                          <FileText
-                            class="stroke-icon w-3.5 h-3.5 shrink-0 text-fg-muted"
+                        <UnstyledButton
+                          variant="card-head-toggle"
+                          aria-expanded={open() ? 'true' : 'false'}
+                          aria-controls={bodyId}
+                          aria-label={t('git.file.toggleDiff', { file: path() })}
+                          onClick={() => toggleFile(path())}
+                        />
+                        <div class="ura-git-diff-head-left">
+                          <ChevronRight
+                            class="ura-chevron ura-ctx-diff-chev stroke-icon shrink-0"
+                            data-open={open() ? 'true' : 'false'}
                             aria-hidden="true"
                           />
-                          <span class="ura-diff-file-path">
-                            <Show when={parts().dir}>
-                              <span class="ura-diff-file-dir">{parts().dir}</span>
-                            </Show>
-                            <span>{parts().base}</span>
-                          </span>
+                          <div class="ura-diff-file-identity">
+                            <FileText
+                              class="stroke-icon w-3.5 h-3.5 shrink-0 text-fg-muted"
+                              aria-hidden="true"
+                            />
+                            <span class="ura-diff-file-path">
+                              <Show when={parts().dir}>
+                                <span class="ura-diff-file-dir">{parts().dir}</span>
+                              </Show>
+                              <span>{parts().base}</span>
+                            </span>
+                          </div>
                         </div>
-                        <div class="ura-diff-file-stats">
-                          <span class="ura-diff-stat-add">+{file.addedCount}</span>
-                          <span class="ura-diff-stat-del">-{file.removedCount}</span>
+                        <div class="ura-git-diff-head-right">
+                          <div class="ura-diff-file-stats">
+                            <span class="ura-diff-stat-add">+{file.addedCount}</span>
+                            <span class="ura-diff-stat-del">-{file.removedCount}</span>
+                          </div>
                         </div>
                       </div>
 
-                      <div class="ura-git-diff-body">
-                        <Show
-                          when={
-                            props.onVisibleFile &&
-                            !file.isBinary &&
-                            !file.hunks.length &&
-                            !Object.hasOwn(props.loadedFiles ?? {}, path())
-                          }
-                        >
-                          <span>
-                            {t(
-                              props.failedFiles?.[path()]
-                                ? 'git.file.loadFailed'
-                                : 'primitive.loading',
-                            )}
-                          </span>
-                        </Show>
-                        <Show when={file.hunks.length > 0}>
-                          <div class="ura-diff-hunk-strip">
-                            <For each={file.hunks}>
-                              {(hunk) => {
-                                const start = hunk.newStart || hunk.oldStart || 1;
-                                const end =
-                                  start + Math.max(0, (hunk.newLines || hunk.oldLines || 1) - 1);
-                                return (
-                                  <div class="ura-git-hunk-bar" data-diff-hunk={hunk.hunkId}>
-                                    <span class="ura-diff-hunk-header">{hunk.header}</span>
-                                    <DiffHunkActions
-                                      filePath={path()}
-                                      startLine={start}
-                                      endLine={end}
-                                      disabled={props.busy}
-                                      onRevert={
-                                        props.onRevertHunk
-                                          ? () => {
-                                              void props.onRevertHunk?.(path(), hunk.patch);
-                                            }
-                                          : undefined
-                                      }
-                                      onAskFix={props.onAskFix}
-                                    />
-                                  </div>
-                                );
-                              }}
-                            </For>
-                          </div>
-                          <PierreFileDiffHost
-                            file={file}
-                            viewMode={viewMode()}
-                            comments={commentsForFile(path())}
-                            onGutterClick={openDraftForLine}
-                            onRemoveComment={removeComment}
-                            reviewNoteLabel={t('diff.walkthrough.reviewNote')}
-                            removeLabel={t('diff.walkthrough.removeComment')}
-                          />
-                        </Show>
+                      <Collapse id={bodyId} open={open()}>
+                        <div class="ura-git-diff-body">
+                          <Show
+                            when={
+                              props.onVisibleFile &&
+                              !file.isBinary &&
+                              !file.hunks.length &&
+                              !Object.hasOwn(props.loadedFiles ?? {}, path())
+                            }
+                          >
+                            <span>
+                              {t(
+                                props.failedFiles?.[path()]
+                                  ? 'git.file.loadFailed'
+                                  : 'primitive.loading',
+                              )}
+                            </span>
+                          </Show>
+                          <Show when={file.hunks.length > 0}>
+                            <div class="ura-diff-hunk-strip">
+                              <For each={file.hunks}>
+                                {(hunk) => {
+                                  const start = hunk.newStart || hunk.oldStart || 1;
+                                  const end =
+                                    start + Math.max(0, (hunk.newLines || hunk.oldLines || 1) - 1);
+                                  return (
+                                    <div class="ura-git-hunk-bar" data-diff-hunk={hunk.hunkId}>
+                                      <span class="ura-diff-hunk-header">{hunk.header}</span>
+                                      <DiffHunkActions
+                                        filePath={path()}
+                                        startLine={start}
+                                        endLine={end}
+                                        disabled={props.busy}
+                                        onRevert={
+                                          props.onRevertHunk
+                                            ? () => {
+                                                void props.onRevertHunk?.(path(), hunk.patch);
+                                              }
+                                            : undefined
+                                        }
+                                        onAskFix={props.onAskFix}
+                                      />
+                                    </div>
+                                  );
+                                }}
+                              </For>
+                            </div>
+                            <PierreFileDiffHost
+                              file={file}
+                              viewMode={viewMode()}
+                              comments={commentsForFile(path())}
+                              onGutterClick={openDraftForLine}
+                              onRemoveComment={removeComment}
+                              reviewNoteLabel={t('diff.walkthrough.reviewNote')}
+                              removeLabel={t('diff.walkthrough.removeComment')}
+                            />
+                          </Show>
 
-                        <Show
-                          when={(() => {
-                            const current = draftAnchor();
-                            return current?.filePath === path() ? current : null;
-                          })()}
-                        >
-                          {(anchor) => (
-                            <div class="ura-diff-draft-wrap" data-diff-draft-composer="true">
-                              <div class="ura-diff-note-surface">
-                                <div class="ura-diff-note-top">
-                                  <span class="ura-diff-note-meta">
-                                    {t('diff.walkthrough.addNoteTitle', {
-                                      line: String(anchor().lineNumber),
-                                    })}
-                                  </span>
-                                </div>
-                                <Input
-                                  label={t('diff.walkthrough.reviewNote')}
-                                  placeholder={t('diff.walkthrough.commentPlaceholder')}
-                                  value={draftBody()}
-                                  error={draftError() ?? undefined}
-                                  onInput={(value) => {
-                                    setDraftBody(value);
-                                    if (draftError()) setDraftError(null);
-                                  }}
-                                />
-                                <div class="ura-diff-draft-actions">
-                                  <PillButton
-                                    variant="ghost"
-                                    size="xs"
-                                    onClick={() => {
-                                      setDraftAnchor(null);
-                                      setDraftBody('');
-                                      setDraftError(null);
+                          <Show
+                            when={(() => {
+                              const current = draftAnchor();
+                              return current?.filePath === path() ? current : null;
+                            })()}
+                          >
+                            {(anchor) => (
+                              <div class="ura-diff-draft-wrap" data-diff-draft-composer="true">
+                                <div class="ura-diff-note-surface">
+                                  <div class="ura-diff-note-top">
+                                    <span class="ura-diff-note-meta">
+                                      {t('diff.walkthrough.addNoteTitle', {
+                                        line: String(anchor().lineNumber),
+                                      })}
+                                    </span>
+                                  </div>
+                                  <Input
+                                    label={t('diff.walkthrough.reviewNote')}
+                                    placeholder={t('diff.walkthrough.commentPlaceholder')}
+                                    value={draftBody()}
+                                    error={draftError() ?? undefined}
+                                    onInput={(value) => {
+                                      setDraftBody(value);
+                                      if (draftError()) setDraftError(null);
                                     }}
-                                  >
-                                    <span>{t('diff.walkthrough.cancelComment')}</span>
-                                  </PillButton>
-                                  <PillButton
-                                    variant="primary"
-                                    size="xs"
-                                    disabled={!draftBody().trim()}
-                                    onClick={commitDraftComment}
-                                  >
-                                    <span>{t('diff.walkthrough.addComment')}</span>
-                                  </PillButton>
+                                  />
+                                  <div class="ura-diff-draft-actions">
+                                    <PillButton
+                                      variant="ghost"
+                                      size="xs"
+                                      onClick={() => {
+                                        setDraftAnchor(null);
+                                        setDraftBody('');
+                                        setDraftError(null);
+                                      }}
+                                    >
+                                      <span>{t('diff.walkthrough.cancelComment')}</span>
+                                    </PillButton>
+                                    <PillButton
+                                      variant="primary"
+                                      size="xs"
+                                      disabled={!draftBody().trim()}
+                                      onClick={commitDraftComment}
+                                    >
+                                      <span>{t('diff.walkthrough.addComment')}</span>
+                                    </PillButton>
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          )}
-                        </Show>
-                      </div>
+                            )}
+                          </Show>
+                        </div>
+                      </Collapse>
                     </article>
                   );
                 }}
