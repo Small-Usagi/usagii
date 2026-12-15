@@ -433,23 +433,19 @@ export function noteNativeSurfaceShown(viewKey: string): void {
 }
 
 /**
- * Notes that the host has confirmed a native view is hidden by some other route than a tracked hide, such as a
- * native tab switch, which settles any failed hide of it.
- */
-export function noteNativeSurfaceHidden(viewKey: string): void {
-  noteNativeSurfaceShown(viewKey);
-}
-
-/**
  * Wraps a native update so that only one is in flight at a time and only the newest waiting value is sent next.
  * Overlapping updates can reach the host out of order and leave an older rectangle applied; sending them one after
  * another keeps the host's final state equal to the newest value. Every caller's promise settles with the send that
  * carried its value or a newer one.
  */
-export function createLatestSender<T>(
-  send: (value: T) => Promise<unknown>,
-): (value: T) => Promise<void> {
+export type LatestSender<T> = ((value: T) => Promise<void>) & {
+  /** Drops the waiting value unsent (its callers resolve) and sends nothing more, for a view that has closed. */
+  cancel(): void;
+};
+
+export function createLatestSender<T>(send: (value: T) => Promise<unknown>): LatestSender<T> {
   let busy = false;
+  let cancelled = false;
   let waiting:
     | { value: T; done: Promise<void>; resolve: () => void; reject: (error: unknown) => void }
     | undefined;
@@ -468,7 +464,8 @@ export function createLatestSender<T>(
       });
     return sent;
   };
-  return (value) => {
+  const sender = (value: T): Promise<void> => {
+    if (cancelled) return Promise.resolve();
     if (!busy) return run(value);
     if (waiting) {
       waiting.value = value;
@@ -483,6 +480,14 @@ export function createLatestSender<T>(
     waiting = { value, done, resolve, reject };
     return done;
   };
+  return Object.assign(sender, {
+    cancel(): void {
+      cancelled = true;
+      const dropped = waiting;
+      waiting = undefined;
+      dropped?.resolve();
+    },
+  });
 }
 
 /**
