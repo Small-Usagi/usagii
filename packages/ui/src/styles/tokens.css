@@ -6,6 +6,11 @@
   --ura-thinking-step-enter: 220ms;
   --ura-shimmer-duration: 2200ms;
   --ura-stream-token-enter: 240ms;
+  /* Rest `scale` of glass surfaces whose transform animates (see index.css): Chromium renders a
+     backdrop-filter differently at exact identity than under any other transform, so a bloom that lands
+     on identity shows a discrete blur step. A hair above 1 keeps the animation's rendering path at rest:
+     invisible (0.006px on a 600px edge) and far above float32's 1 + 1.2e-7 limit, below which it snaps. */
+  --ura-glass-rest-scale: 1.00001;
 }
 
 :root,
