@@ -11,8 +11,11 @@ import {
 import {
   collectSecondaryOpenSessionIds,
   createBottomDrawerController,
+  planWorkspaceDrop,
+  reorderTabList,
   resolveReattachTargetPaneId,
   resolveSidebarSessionClick,
+  SPAWN_MENU_HIDDEN_KINDS,
 } from '../src/lib/workspace-panes';
 import {
   addColumnWeight,
@@ -335,7 +338,8 @@ describe('unified pane workspace', () => {
         timeoutMs: 2000,
       });
 
-      await Promise.resolve();
+      // The ack listener is registered before the request goes out, so give both awaits a few microtasks.
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
       expect(events).toEqual(['request']);
       expect(lastRequest).not.toBeNull();
 
@@ -453,6 +457,189 @@ describe('unified pane workspace', () => {
       expect(dropped).toBe(false);
       expect(cancelled).toBe(true);
       controller.dispose();
+    });
+  });
+
+  describe('planWorkspaceDrop: rejections happen before a tab leaves its pane', () => {
+    const tab = (sourcePaneId: string) => ({ type: 'tab', tabId: 't1', sourcePaneId }) as const;
+    const base = { rightPaneCount: 0, maxRightPanes: 2 } as const;
+
+    it('rejects edge splits past the right-pane cap instead of dropping the tab', () => {
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          rightPaneCount: 2,
+          payload: tab('main'),
+          target: { paneId: 'primary', zone: 'split-right' },
+          movedKind: 'terminal',
+        }),
+      ).toEqual({ kind: 'reject' });
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          rightPaneCount: 2,
+          payload: tab('main'),
+          target: { paneId: 'primary', zone: 'split-bottom-right' },
+          movedKind: 'terminal',
+        }),
+      ).toEqual({ kind: 'reject' });
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          rightPaneCount: 1,
+          payload: tab('main'),
+          target: { paneId: 'primary', zone: 'split-bottom-right' },
+          movedKind: 'git',
+        }),
+      ).toEqual({ kind: 'move', destination: 'split-bottom-right', paneId: 'primary' });
+    });
+
+    it('keeps chat tabs in Main and turns a session drop into a thread switch', () => {
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('main'),
+          target: { paneId: 'bottom', zone: 'center' },
+          movedKind: 'chat',
+        }),
+      ).toEqual({ kind: 'reject' });
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('main'),
+          target: { paneId: 'main', zone: 'split-right' },
+          movedKind: 'chat',
+        }),
+      ).toEqual({ kind: 'reject' });
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: { type: 'session', sessionId: 'thread-9' },
+          target: { paneId: 'primary', zone: 'center' },
+          movedKind: undefined,
+        }),
+      ).toEqual({ kind: 'select-thread', threadId: 'thread-9' });
+    });
+
+    it('reorders on a same-pane tab-bar drop, ignores same-pane center drops and vanished tabs', () => {
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('bottom'),
+          target: { paneId: 'bottom', zone: 'tab-bar', insertIndex: 0 },
+          movedKind: 'terminal',
+        }),
+      ).toEqual({ kind: 'reorder', paneId: 'bottom', insertIndex: 0 });
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('primary'),
+          target: { paneId: 'primary', zone: 'center' },
+          movedKind: 'git',
+        }),
+      ).toEqual({ kind: 'reject' });
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('main'),
+          target: { paneId: 'primary', zone: 'center' },
+          movedKind: undefined,
+        }),
+      ).toEqual({ kind: 'reject' });
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('bottom'),
+          target: { paneId: 'main', zone: 'split-bottom-main' },
+          movedKind: 'terminal',
+        }),
+      ).toEqual({ kind: 'reject' });
+    });
+
+    it('routes cross-pane drops to the target pane or the bottom drawer', () => {
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('primary'),
+          target: { paneId: 'main', zone: 'center' },
+          movedKind: 'git',
+        }),
+      ).toEqual({ kind: 'move', destination: 'pane', paneId: 'main' });
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('main'),
+          target: { paneId: 'main', zone: 'split-bottom-main' },
+          movedKind: 'git',
+        }),
+      ).toEqual({ kind: 'move', destination: 'bottom', paneId: 'bottom' });
+    });
+  });
+
+  describe('reorderTabList and spawn menu filtering', () => {
+    const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    it('moves by pre-move insert index and returns the same array for no-ops', () => {
+      expect(reorderTabList(list, 'a', 3).map((t) => t.id)).toEqual(['b', 'c', 'a']);
+      expect(reorderTabList(list, 'c', 0).map((t) => t.id)).toEqual(['c', 'a', 'b']);
+      expect(reorderTabList(list, 'b', 1)).toBe(list);
+      expect(reorderTabList(list, 'b', 2)).toBe(list);
+      expect(reorderTabList(list, 'missing', 0)).toBe(list);
+    });
+
+    it('hides the mirror-only chat tab and the duplicate browser entry from + menus', () => {
+      expect(SPAWN_MENU_HIDDEN_KINDS.has('chat')).toBe(true);
+      expect(SPAWN_MENU_HIDDEN_KINDS.has('browser')).toBe(true);
+      expect(SPAWN_MENU_HIDDEN_KINDS.has('preview')).toBe(false);
+      expect(SPAWN_MENU_HIDDEN_KINDS.has('terminal')).toBe(false);
+    });
+
+    it('bottom drawer controller reorders its tabs', () => {
+      const ctrl = createBottomDrawerController();
+      ctrl.spawnTab('git');
+      ctrl.reorderTab('terminal-main', 2);
+      expect(ctrl.tabs().map((t) => t.kind)).toEqual(['git', 'terminal']);
+    });
+  });
+
+  describe('ack-before-close never misses an immediate ack', () => {
+    it('subscribes before requesting, so a synchronous ack still closes the window', async () => {
+      const events: string[] = [];
+      let ackHandler: ((ack: ReattachAckPayload) => void) | null = null;
+      const ipc: DetachedPaneIpcPort = {
+        spawnDetachedWindow: async () => 'detached-pane-7',
+        getDetachedPayload: async () => null,
+        // Main answers inside the request call: before the fix the listener was not attached yet.
+        requestReattach: async (payload) => {
+          events.push('request');
+          ackHandler?.({
+            requestId: payload.requestId,
+            windowLabel: payload.windowLabel,
+            ok: true,
+          });
+        },
+        acknowledgeReattach: async () => {},
+        closeDetachedWindow: async () => {
+          events.push('close');
+        },
+        listenReattachRequest: async () => () => {},
+        listenReattachAck: async (handler) => {
+          await Promise.resolve();
+          ackHandler = handler;
+          return () => {
+            ackHandler = null;
+          };
+        },
+      };
+      const result = await performAckBeforeCloseReattach({
+        ipc,
+        windowLabel: 'detached-pane-7',
+        tabs: [{ id: 'x', kind: 'git' }],
+        activeTabId: 'x',
+        timeoutMs: 50,
+      });
+      expect(result.ok).toBe(true);
+      expect(events).toEqual(['request', 'close']);
+      expect(ackHandler).toBeNull();
     });
   });
 

@@ -481,4 +481,3 @@ export function WorkspaceDragOverlay(props: WorkspaceDragOverlayProps): JSX.Elem
     </Show>
   );
 }
-

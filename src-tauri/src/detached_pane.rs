@@ -119,14 +119,40 @@ pub fn is_detached_window_label(label: &str) -> bool {
     label.starts_with(DETACHED_WINDOW_PREFIX)
 }
 
+pub const MAIN_WINDOW_LABEL: &str = "main";
+
+/// Which webview may call a command. Checked against the label Tauri reports for the caller, never a
+/// label the caller passes in, so one detached window cannot act as `main` or as another detached window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallerRule<'a> {
+    Main,
+    Window(&'a str),
+    MainOrWindow(&'a str),
+}
+
+pub fn check_caller(caller_label: &str, rule: CallerRule<'_>) -> Result<(), String> {
+    let allowed = match rule {
+        CallerRule::Main => caller_label == MAIN_WINDOW_LABEL,
+        CallerRule::Window(label) => caller_label == label,
+        CallerRule::MainOrWindow(label) => caller_label == MAIN_WINDOW_LABEL || caller_label == label,
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(format!("webview '{caller_label}' may not call this pane command"))
+    }
+}
+
 #[tauri::command]
 pub fn pane_detach_spawn(
     app: AppHandle,
+    webview: tauri::Webview,
     state: State<'_, DetachedPaneState>,
     tabs: Vec<DetachedTabPayload>,
     active_tab_id: Option<String>,
     title: Option<String>,
 ) -> Result<String, String> {
+    check_caller(webview.label(), CallerRule::Main)?;
     DetachedPaneState::validate_tabs(&tabs)?;
     let window_label = state.allocate_label();
     let payload = DetachedWindowPayload {
@@ -160,10 +186,13 @@ pub fn pane_detach_spawn(
 
 #[tauri::command]
 pub fn pane_detach_get_payload(
+    webview: tauri::Webview,
     state: State<'_, DetachedPaneState>,
     window_label: String,
 ) -> Option<DetachedWindowPayload> {
-    if !is_detached_window_label(&window_label) {
+    if !is_detached_window_label(&window_label)
+        || check_caller(webview.label(), CallerRule::Window(&window_label)).is_err()
+    {
         return None;
     }
     state.get(&window_label)
@@ -172,6 +201,7 @@ pub fn pane_detach_get_payload(
 #[tauri::command]
 pub fn pane_reattach_request(
     app: AppHandle,
+    webview: tauri::Webview,
     request_id: String,
     window_label: String,
     tabs: Vec<DetachedTabPayload>,
@@ -180,6 +210,7 @@ pub fn pane_reattach_request(
     if !is_detached_window_label(&window_label) {
         return Err("reattach request must originate from a detached pane window".to_string());
     }
+    check_caller(webview.label(), CallerRule::Window(&window_label))?;
     if request_id.trim().is_empty() {
         return Err("reattach request requires non-empty requestId".to_string());
     }
@@ -197,12 +228,14 @@ pub fn pane_reattach_request(
 #[tauri::command]
 pub fn pane_reattach_ack(
     app: AppHandle,
+    webview: tauri::Webview,
     state: State<'_, DetachedPaneState>,
     request_id: String,
     window_label: String,
     ok: bool,
     target_pane_id: Option<String>,
 ) -> Result<(), String> {
+    check_caller(webview.label(), CallerRule::Main)?;
     if !is_detached_window_label(&window_label) {
         return Err("reattach ack targets invalid detached window label".to_string());
     }
@@ -222,12 +255,14 @@ pub fn pane_reattach_ack(
 #[tauri::command]
 pub fn pane_detach_close(
     app: AppHandle,
+    webview: tauri::Webview,
     state: State<'_, DetachedPaneState>,
     window_label: String,
 ) -> Result<(), String> {
     if !is_detached_window_label(&window_label) {
         return Err("cannot close non-detached window via pane_detach_close".to_string());
     }
+    check_caller(webview.label(), CallerRule::MainOrWindow(&window_label))?;
     state.remove(&window_label);
     if let Some(win) = app.get_webview_window(&window_label) {
         let _ = win.close();
@@ -267,6 +302,19 @@ mod tests {
         let removed = state.remove(&label);
         assert!(removed.is_some());
         assert!(state.get(&label).is_none());
+    }
+
+    #[test]
+    fn checks_the_real_caller_label() {
+        assert!(check_caller("main", CallerRule::Main).is_ok());
+        assert!(check_caller("detached-pane-1", CallerRule::Main).is_err());
+        assert!(check_caller("detached-pane-1", CallerRule::Window("detached-pane-1")).is_ok());
+        // One detached window cannot speak for another, nor can main for a window-only command.
+        assert!(check_caller("detached-pane-2", CallerRule::Window("detached-pane-1")).is_err());
+        assert!(check_caller("main", CallerRule::Window("detached-pane-1")).is_err());
+        assert!(check_caller("main", CallerRule::MainOrWindow("detached-pane-1")).is_ok());
+        assert!(check_caller("detached-pane-1", CallerRule::MainOrWindow("detached-pane-1")).is_ok());
+        assert!(check_caller("detached-pane-2", CallerRule::MainOrWindow("detached-pane-1")).is_err());
     }
 
     #[test]

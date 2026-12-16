@@ -88,8 +88,7 @@ export function createTauriDetachedPaneIpc(
         ok: ack.ok,
         targetPaneId: ack.targetPaneId ?? null,
       }),
-    closeDetachedWindow: (windowLabel) =>
-      invokeFn<void>('pane_detach_close', { windowLabel }),
+    closeDetachedWindow: (windowLabel) => invokeFn<void>('pane_detach_close', { windowLabel }),
     listenReattachRequest: async (handler) => {
       if (!listenFn) return () => {};
       return listenFn<ReattachRequestPayload>(REATTACH_REQUEST_EVENT, handler);
@@ -126,19 +125,19 @@ export async function performAckBeforeCloseReattach(input: {
   const requestId = `reattach-${windowLabel}-${Date.now()}-${reattachSeq}`;
 
   let unlisten: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    let resolveAck: (ack: ReattachAckPayload | null) => void = () => {};
     const ackPromise = new Promise<ReattachAckPayload | null>((resolve) => {
-      const timer = setTimeout(() => resolve(null), timeoutMs);
-      void ipc
-        .listenReattachAck((ack) => {
-          if (ack.requestId !== requestId || ack.windowLabel !== windowLabel) return;
-          clearTimeout(timer);
-          resolve(ack);
-        })
-        .then((off) => {
-          unlisten = off;
-        });
+      resolveAck = resolve;
     });
+    // Subscribe before sending: an ack that beats the listener would be lost, and `main` would already hold
+    // the tabs while this window stays open.
+    unlisten = await ipc.listenReattachAck((ack) => {
+      if (ack.requestId !== requestId || ack.windowLabel !== windowLabel) return;
+      resolveAck(ack);
+    });
+    timer = setTimeout(() => resolveAck(null), timeoutMs);
 
     await ipc.requestReattach({
       requestId,
@@ -154,7 +153,7 @@ export async function performAckBeforeCloseReattach(input: {
     }
     return { ok: false };
   } finally {
-    const cleanup = unlisten;
-    if (cleanup) cleanup();
+    if (timer !== undefined) clearTimeout(timer);
+    unlisten?.();
   }
 }

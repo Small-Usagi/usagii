@@ -5,6 +5,7 @@ import {
   type DetachedTabPayload,
   performAckBeforeCloseReattach,
 } from './lib/detached-pane';
+import { reorderTabList } from './lib/workspace-panes';
 import {
   createWorkspaceDragController,
   DETACHED_PANE_POLICY,
@@ -23,7 +24,29 @@ export interface DetachedPaneShellProps {
   readonly registry: PaneRegistry;
   readonly ipc: DetachedPaneIpcPort;
   readonly onCloseWindow?: () => void;
+  /** Localized chrome labels; English defaults keep tests and dev fixtures readable. */
+  readonly labels?: Partial<DetachedPaneShellLabels>;
 }
+
+export interface DetachedPaneShellLabels {
+  readonly pane: string;
+  readonly reattach: string;
+  readonly closeTab: string;
+  readonly minimize: string;
+  readonly maximize: string;
+  readonly restore: string;
+  readonly close: string;
+}
+
+const DEFAULT_DETACHED_LABELS: DetachedPaneShellLabels = {
+  pane: 'Detached pane',
+  reattach: 'Re-attach to main window',
+  closeTab: 'Close',
+  minimize: 'Minimize',
+  maximize: 'Maximize',
+  restore: 'Restore',
+  close: 'Close',
+};
 
 /**
  * Minimal secondary OS window shell hosting a single `<PaneContainer />` with `role: 'detached'`.
@@ -35,6 +58,8 @@ export interface DetachedPaneShellProps {
  * - Closing the last tab closes the detached OS window cleanly without re-attaching.
  */
 export function DetachedPaneShell(props: DetachedPaneShellProps): JSX.Element {
+  const label = (key: keyof DetachedPaneShellLabels): string =>
+    props.labels?.[key] ?? DEFAULT_DETACHED_LABELS[key];
   let tabSeq = 0;
   const [tabs, setTabs] = createSignal<readonly PaneTabState[]>(
     props.initialTabs.map((t) => ({
@@ -83,16 +108,7 @@ export function DetachedPaneShell(props: DetachedPaneShellProps): JSX.Element {
   };
 
   const handleReorderTab = (tabId: string, insertIndex: number): void => {
-    setTabs((prev) => {
-      const fromIdx = prev.findIndex((t) => t.id === tabId);
-      if (fromIdx === -1) return prev;
-      const next = [...prev];
-      const [moved] = next.splice(fromIdx, 1);
-      if (!moved) return prev;
-      const clamped = Math.max(0, Math.min(next.length, insertIndex > fromIdx ? insertIndex - 1 : insertIndex));
-      next.splice(clamped, 0, moved);
-      return next;
-    });
+    setTabs((prev) => reorderTabList(prev, tabId, insertIndex));
   };
 
   const handleReattach = (): void => {
@@ -137,14 +153,16 @@ export function DetachedPaneShell(props: DetachedPaneShellProps): JSX.Element {
           pane={paneState()}
           registry={props.registry}
           policy={DETACHED_PANE_POLICY}
-          ariaLabel="Detached pane"
+          ariaLabel={label('pane')}
+          reattachLabel={label('reattach')}
+          closeTabLabel={label('closeTab')}
           trailing={() => (
             <WindowControls
               labels={{
-                minimize: 'Minimize',
-                maximize: 'Maximize',
-                restore: 'Restore',
-                close: 'Close',
+                minimize: label('minimize'),
+                maximize: label('maximize'),
+                restore: label('restore'),
+                close: label('close'),
               }}
             />
           )}
@@ -161,4 +179,3 @@ export function DetachedPaneShell(props: DetachedPaneShellProps): JSX.Element {
     </div>
   );
 }
-

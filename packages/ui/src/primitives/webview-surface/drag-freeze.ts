@@ -55,4 +55,3 @@ export function resetWebViewDragFreeze(): void {
   generationSeq = 0;
   setActiveGeneration(null);
 }
-

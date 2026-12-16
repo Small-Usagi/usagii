@@ -1,5 +1,3 @@
-import type { JSX } from '@solidjs/web';
-import type { Component } from 'solid-js';
 import {
   createPaneRegistry,
   type PaneComponentProps,
@@ -43,5 +41,3 @@ export function createRightPaneRegistry(
  * @consumers `<RightSplitHost />`, workspace view adapters
  */
 export const rightPaneRegistry: RightPaneRegistry = paneRegistry;
-
-export type { Component, JSX };

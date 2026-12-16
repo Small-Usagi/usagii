@@ -59,6 +59,15 @@ const detachedWindowLabel =
     ? new URLSearchParams(window.location.search).get('detached')
     : null;
 
+/**
+ * Detaching panes to OS windows stays off until a detached window can host real views. Today it cannot:
+ * its webview has no Tauri capability (`capabilities/default.json` covers `main` only, so `listen` and the
+ * window controls are denied), it gets no engine IPC, and it would resolve tabs through the empty
+ * `paneRegistry` singleton instead of the shell's registrations. With no port, `AppShell` offers no detach
+ * action at all, so nothing can strand a tab in a blank window.
+ */
+const DETACHED_PANES_ENABLED = false;
+
 const detachedPaneIpc = inTauri
   ? createTauriDetachedPaneIpc(
       (cmd, args) => invoke(cmd, args),
@@ -115,7 +124,7 @@ async function bootstrap(): Promise<() => void> {
               : undefined
           }
           previewIpc={createTauriPreviewIpc((cmd, args) => invoke(cmd, args))}
-          detachedPaneIpc={detachedPaneIpc}
+          detachedPaneIpc={DETACHED_PANES_ENABLED ? detachedPaneIpc : undefined}
           pickFile={createFilePicker(
             undefined,
             inTauri ? (cmd, args) => invoke(cmd, args) : undefined,

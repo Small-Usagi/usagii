@@ -80,9 +80,7 @@ export interface PaneRegistry {
  * - Single-instance kinds (`allowMultiple: false`) are focused, not duplicated, by their openers.
  * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, `<PaneTabBar />`, detached pane windows, `AppShell.tsx`
  */
-export function createPaneRegistry(
-  initialEntries: readonly PaneRegistration[] = [],
-): PaneRegistry {
+export function createPaneRegistry(initialEntries: readonly PaneRegistration[] = []): PaneRegistry {
   const [entries, rawSetEntries] = createSignal<ReadonlyMap<PaneKind, PaneRegistration>>(
     new Map(initialEntries.map((entry) => [entry.kind, entry])),
     EXTERNAL_STORE_SIGNAL,
@@ -135,4 +133,3 @@ export function createPaneRegistry(
  * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, detached pane shells
  */
 export const paneRegistry: PaneRegistry = createPaneRegistry();
-

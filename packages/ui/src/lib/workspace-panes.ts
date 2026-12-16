@@ -24,7 +24,11 @@ export interface BottomDrawerController {
   readonly setOpen: (open: boolean) => void;
   readonly selectTab: (tabId: string) => void;
   readonly closeTab: (tabId: string) => void;
-  readonly spawnTab: (kind: PaneKind, title?: string, meta?: Readonly<Record<string, unknown>>) => string;
+  readonly spawnTab: (
+    kind: PaneKind,
+    title?: string,
+    meta?: Readonly<Record<string, unknown>>,
+  ) => string;
   /** Top app-shell Terminal button & `Ctrl+\`` state machine. */
   readonly toggleTerminalButton: (containerHeightPx?: number) => void;
   /** Drag-to-bottom-edge of Main Pane: opens at 50% (clamped to 65%) if closed, without clobbering `savedTerminalHeight`. */
@@ -33,6 +37,8 @@ export interface BottomDrawerController {
   readonly resizeHeight: (nextPx: number, commit: boolean, containerHeightPx?: number) => void;
   readonly resetHeight: () => void;
   readonly removeTabs: (tabIds: ReadonlySet<string>) => void;
+  /** Moves `tabId` to `insertIndex` (an index into the list before the move, as tab-bar hit-testing reports it). */
+  readonly reorderTab: (tabId: string, insertIndex: number) => void;
 }
 
 function clampHeight(px: number, containerHeightPx?: number): number {
@@ -108,9 +114,10 @@ export function createBottomDrawerController(
     meta?: Readonly<Record<string, unknown>>,
   ): string => {
     tabSeq += 1;
-    const id = kind === 'terminal' && !tabs().some((t) => t.id === 'terminal-main')
-      ? 'terminal-main'
-      : `bottom-tab-${tabSeq}`;
+    const id =
+      kind === 'terminal' && !tabs().some((t) => t.id === 'terminal-main')
+        ? 'terminal-main'
+        : `bottom-tab-${tabSeq}`;
     const nextTab: PaneTabState = {
       id,
       kind,
@@ -238,7 +245,118 @@ export function createBottomDrawerController(
     resizeHeight,
     resetHeight,
     removeTabs,
+    reorderTab: (tabId, insertIndex) => setTabs((prev) => reorderTabList(prev, tabId, insertIndex)),
   };
+}
+
+/**
+ * Moves the item `id` to `insertIndex`, an index into the list as it was before the move (what tab-bar
+ * hit-testing reports). Returns the same array when `id` is absent or the move is a no-op.
+ */
+export function reorderTabList<T extends { readonly id: string }>(
+  list: readonly T[],
+  id: string,
+  insertIndex: number,
+): readonly T[] {
+  const fromIdx = list.findIndex((item) => item.id === id);
+  if (fromIdx === -1) return list;
+  const next = [...list];
+  const [moved] = next.splice(fromIdx, 1);
+  if (!moved) return list;
+  const to = Math.max(
+    0,
+    Math.min(next.length, insertIndex > fromIdx ? insertIndex - 1 : insertIndex),
+  );
+  if (to === fromIdx) return list;
+  next.splice(to, 0, moved);
+  return next;
+}
+
+/**
+ * Pane kinds left out of every `+` spawn menu. `'chat'` has one live session, owned by the Main pane, so a second
+ * chat tab would only mirror it; `'browser'` duplicates `'preview'` (same view, same label) and stays registered
+ * for tabs that arrive by drop or re-attach; the rest are opened by their own entry points.
+ */
+export const SPAWN_MENU_HIDDEN_KINDS: ReadonlySet<PaneKind> = new Set<PaneKind>([
+  'chat',
+  'browser',
+  'new-tab',
+  'file-explorer',
+  'context-inspector',
+]);
+
+/** Decision for one finished workspace drag, made before any tab leaves its source pane. */
+export type WorkspaceDropPlan =
+  | { readonly kind: 'reject' }
+  | { readonly kind: 'select-thread'; readonly threadId: string }
+  | { readonly kind: 'reorder'; readonly paneId: string; readonly insertIndex: number }
+  | {
+      readonly kind: 'move';
+      readonly destination: 'bottom' | 'split-right' | 'split-bottom-right' | 'pane';
+      readonly paneId: string;
+    };
+
+/**
+ * Decides what a finished drag does. Pure, so every rejection happens before the source pane loses the tab:
+ * - A session drop selects that thread in Main (the only live chat).
+ * - Same pane: a tab-bar drop reorders, anything else is a no-op.
+ * - `'chat'` tabs never leave Main.
+ * - `split-right` needs fewer than `MAX_RIGHT_PANES` right panes; `split-bottom-right` needs exactly one.
+ */
+export function planWorkspaceDrop(input: {
+  readonly payload:
+    | { readonly type: 'tab'; readonly tabId: string; readonly sourcePaneId: string }
+    | { readonly type: 'session'; readonly sessionId: string };
+  readonly target: {
+    readonly paneId: string;
+    readonly zone:
+      | 'tab-bar'
+      | 'center'
+      | 'split-right'
+      | 'split-bottom-main'
+      | 'split-bottom-right';
+    readonly insertIndex?: number;
+  };
+  /** Kind of the dragged tab as it is now, or `undefined` when the tab no longer exists. */
+  readonly movedKind: PaneKind | undefined;
+  /** Right panes that exist (collapsed or not). */
+  readonly rightPaneCount: number;
+  readonly maxRightPanes: number;
+}): WorkspaceDropPlan {
+  const { payload, target, movedKind, rightPaneCount, maxRightPanes } = input;
+  if (payload.type === 'session') return { kind: 'select-thread', threadId: payload.sessionId };
+  if (movedKind === undefined) return { kind: 'reject' };
+
+  const source = payload.sourcePaneId;
+  if (target.zone === 'tab-bar' || target.zone === 'center') {
+    if (target.paneId === source) {
+      return target.zone === 'tab-bar' && target.insertIndex !== undefined
+        ? { kind: 'reorder', paneId: source, insertIndex: target.insertIndex }
+        : { kind: 'reject' };
+    }
+    if (movedKind === 'chat' && target.paneId !== 'main') return { kind: 'reject' };
+    return {
+      kind: 'move',
+      destination: target.paneId === 'bottom' ? 'bottom' : 'pane',
+      paneId: target.paneId,
+    };
+  }
+
+  // Every edge split creates or fills a non-Main pane.
+  if (movedKind === 'chat') return { kind: 'reject' };
+  if (target.zone === 'split-bottom-main') {
+    return source === 'bottom'
+      ? { kind: 'reject' }
+      : { kind: 'move', destination: 'bottom', paneId: 'bottom' };
+  }
+  if (target.zone === 'split-right') {
+    return rightPaneCount < maxRightPanes
+      ? { kind: 'move', destination: 'split-right', paneId: target.paneId }
+      : { kind: 'reject' };
+  }
+  return rightPaneCount === 1
+    ? { kind: 'move', destination: 'split-bottom-right', paneId: target.paneId }
+    : { kind: 'reject' };
 }
 
 /** Result of clicking a session in the left sidebar. */
@@ -315,4 +433,3 @@ export function resolveReattachTargetPaneId(
   }
   return dockedPaneIds.includes('main') ? 'main' : (dockedPaneIds[0] ?? 'main');
 }
-

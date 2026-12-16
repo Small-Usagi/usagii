@@ -20947,16 +20947,3 @@ span.ura-thinking-detail {
     width var(--ura-motion-fast) var(--ura-ease-expo-out),
     height var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
-
-/* Active pane focus pulse */
-@keyframes uraPaneFocusPulse {
-  0% {
-    box-shadow: inset 0 0 0 2px var(--ura-accent-solid);
-  }
-  100% {
-    box-shadow: inset 0 0 0 0 transparent;
-  }
-}
-
-.ura-pane-focused[data-pane-focus-pulse="true"] {
-... [truncated for diff preview]

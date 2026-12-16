@@ -4,10 +4,10 @@ export {
   MAIN_COLUMN_MIN_WIDTH_PX,
   MAX_DOCKED_COLUMNS,
   normalizeColumnWeights,
+  RIGHT_COLUMN_MIN_WIDTH_PX,
   removeColumnWeight,
   resizeAdjacentColumns,
   resolveColumnMinShares,
-  RIGHT_COLUMN_MIN_WIDTH_PX,
 } from './column-weights';
 export {
   AUXILIARY_PANE_POLICY,
@@ -36,9 +36,9 @@ export {
   type RightSplitHostProps,
 } from './RightSplitHost';
 export {
+  type CreateWorkspaceDragControllerOptions,
   collectDomDropPaneCandidates,
   createWorkspaceDragController,
-  type CreateWorkspaceDragControllerOptions,
   type DropPaneCandidate,
   type ResolveDropTargetInput,
   resolveWorkspaceDropTarget,

@@ -162,4 +162,3 @@ export function resizeAdjacentColumns(
   next[dividerIndex + 1] = clampedRight;
   return normalizeColumnWeights(next);
 }
-
