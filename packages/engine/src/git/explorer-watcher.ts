@@ -28,6 +28,17 @@ function normalizeRelDir(relPath: string): string {
   return cleaned;
 }
 
+/** Spawns `inotifywait` and swallows spawn errors (missing `wsl.exe`), which would otherwise throw. */
+function spawnInotify(
+  command: string,
+  args: readonly string[],
+  opts: { readonly windowsHide: boolean },
+): ChildProcessWithoutNullStreams {
+  const child = spawn(command, [...args], opts);
+  child.on('error', () => undefined);
+  return child;
+}
+
 function parentDirOf(relPath: string): string {
   const normalized = normalizeRelDir(relPath);
   const idx = normalized.lastIndexOf('/');
@@ -44,8 +55,10 @@ function parentDirOf(relPath: string): string {
  * - Emits only the affected relative directory path (`''` for root, `'src/components'` for nested)
  *   so consumers invalidate strictly the changed directory rather than clearing the entire tree cache.
  * - Debounces burst filesystem events per directory (`debounceMs`, default 75ms).
- * - Cleans up all timers, `FSWatcher`, and child `inotifywait` processes on `close()`.
- * @consumers `WorkspaceService`, `FileExplorerPane` cache invalidation
+ * - Cleans up all timers, `FSWatcher`, and child `inotifywait` processes on `close()`; watcher and
+ *   spawn `error` events are swallowed so a vanished root or missing `wsl.exe` never crashes the engine.
+ * @consumers `WorkspaceService` (`explorer.watch`, which pushes `explorer.dir.changed` that
+ * `FileExplorerPane` forwards to `DirectoryCacheStore.invalidateDir`)
  */
 export function createExplorerDirectoryWatcher(
   rootPath: string,
@@ -90,7 +103,7 @@ export function createExplorerDirectoryWatcher(
     try {
       wslProc = options.spawnWslInotify
         ? options.spawnWslInotify(classified.distro, linuxRoot)
-        : spawn(
+        : spawnInotify(
             'wsl.exe',
             [
               '-d',
@@ -147,6 +160,8 @@ export function createExplorerDirectoryWatcher(
         localHandle = options.watchLocal(absRoot, onLocalEvent);
       } else {
         const watcher: FSWatcher = watch(absRoot, { recursive: true }, onLocalEvent);
+        // A removed or unreadable root emits `error`; without a listener it would crash the engine.
+        watcher.on('error', () => undefined);
         localHandle = { close: () => watcher.close() };
       }
     } catch {

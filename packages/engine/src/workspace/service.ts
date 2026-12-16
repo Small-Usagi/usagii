@@ -9,6 +9,11 @@ import { DbError } from '../db/errors';
 import type { SqliteWorkerClient } from '../db/worker-client';
 import { GitBackgroundRefresher } from '../git/background-refresh';
 import { listWorktreeDirectoryWithLookahead, readWorktreeFilePreview } from '../git/explorer';
+import {
+  createExplorerDirectoryWatcher,
+  type ExplorerWatcherHandle,
+  type ExplorerWatcherOptions,
+} from '../git/explorer-watcher';
 import { defaultGitExec, GitService, GitServiceError } from '../git/service';
 import { resolveGit, toProcessArgv } from '../git/which-git';
 import { PtyTerminalManager } from '../pty/manager';
@@ -32,6 +37,7 @@ export type WorkspaceInboundMessage = Extract<
       | 'project.list'
       | 'explorer.list'
       | 'explorer.read'
+      | 'explorer.watch'
       | 'git.status'
       | 'git.diff'
       | 'git.hunk.apply'
@@ -60,6 +66,7 @@ export const WORKSPACE_INBOUND_TYPES = new Set<string>([
   'project.list',
   'explorer.list',
   'explorer.read',
+  'explorer.watch',
   'git.status',
   'git.diff',
   'git.hunk.apply',
@@ -163,6 +170,15 @@ async function runProjectGit(rootPath: string, args: readonly string[], timeoutM
   return defaultGitExec(toProcessArgv(route), { timeoutMs }).catch(() => null);
 }
 
+/** Most worktree roots watched at once; opening one more closes the least recently watched. */
+export const MAX_EXPLORER_WATCHERS = 8;
+
+/** Factory for explorer directory watchers (injectable for tests). */
+export type ExplorerWatcherFactory = (
+  rootPath: string,
+  options: Pick<ExplorerWatcherOptions, 'onDirChanged'>,
+) => ExplorerWatcherHandle;
+
 function extractHunkHeader(hunkPatch?: string): string | undefined {
   if (!hunkPatch) return undefined;
   for (const line of hunkPatch.split(/\r?\n/)) {
@@ -184,6 +200,11 @@ function extractHunkHeader(hunkPatch?: string): string | undefined {
  *   successful, non-stale `revert_hunk` carrying `threadId` invokes the best-effort `onHunkReverted`
  *   hook (with the patch's first `@@` header); hook errors are swallowed, so the
  *   `git.mutation.result` reply is never altered.
+ * - `explorer.watch { watch: true }` reference-counts one `createExplorerDirectoryWatcher` per
+ *   worktree root (at most `MAX_EXPLORER_WATCHERS`, least recently watched evicted first);
+ *   `watch: false` releases it and the last release closes it. Each debounced folder change is
+ *   pushed as `explorer.dir.changed { rootPath, relPath }` through `subscribePush`, which
+ *   `EnginePipeServer` broadcasts. `disposeAll` closes every watcher.
  * @consumers EnginePipeServer, workspace session, chat sidebar and composer (via IPC), `main.ts`
  * (`onHunkReverted` -> `DurableChatService.recordHunkReverted`),
  * `packages/engine/test/hunk-revert-journal.test.ts`, `packages/engine/test/worktree-manager.test.ts`
@@ -196,6 +217,14 @@ export class WorkspaceService {
   private readonly refresher: GitBackgroundRefresher;
   private readonly externalApps: ExternalAppCatalog;
   private readonly externalAppLauncher: ExternalAppLauncher;
+  private readonly createWatcher: ExplorerWatcherFactory;
+  /** Reference-counted explorer watchers by worktree root, in least-recently-watched order. */
+  private readonly watchers = new Map<
+    string,
+    { readonly handle: ExplorerWatcherHandle; refs: number }
+  >();
+  private readonly pushListeners = new Set<(msg: Message) => void>();
+  private pushSeq = 0;
   /**
    * Optional best-effort hook invoked after a thread-scoped `revert_hunk` succeeds (D8).
    * Errors thrown by the callback are swallowed so the Git mutation reply is never altered.
@@ -214,6 +243,7 @@ export class WorkspaceService {
     readonly refresher?: GitBackgroundRefresher;
     readonly externalAppProbe?: ExternalAppProbe;
     readonly externalAppLauncher?: ExternalAppLauncher;
+    readonly createExplorerWatcher?: ExplorerWatcherFactory;
     readonly onHunkReverted?: (input: {
       readonly threadId: string;
       readonly filePath: string;
@@ -228,11 +258,93 @@ export class WorkspaceService {
     this.externalApps = new ExternalAppCatalog(options.externalAppProbe);
     this.externalAppLauncher = options.externalAppLauncher ?? defaultExternalAppLauncher;
     this.onHunkReverted = options.onHunkReverted;
+    this.createWatcher =
+      options.createExplorerWatcher ??
+      ((rootPath, watcherOptions) => createExplorerDirectoryWatcher(rootPath, watcherOptions));
   }
 
   async disposeAll(): Promise<void> {
     this.refresher.dispose();
+    this.closeAllWatchers();
+    this.pushListeners.clear();
     await this.pty.disposeAll();
+  }
+
+  /**
+   * Subscribes to unsolicited workspace pushes (`explorer.dir.changed`); `EnginePipeServer`
+   * broadcasts them to every connected client. Returns the unsubscribe function.
+   */
+  subscribePush(listener: (msg: Message) => void): () => void {
+    this.pushListeners.add(listener);
+    return () => {
+      this.pushListeners.delete(listener);
+    };
+  }
+
+  private emitPush(msg: Message): void {
+    for (const listener of this.pushListeners) {
+      try {
+        listener(msg);
+      } catch {
+        // A failing subscriber never breaks the watcher.
+      }
+    }
+  }
+
+  private closeAllWatchers(): void {
+    for (const { handle } of this.watchers.values()) {
+      try {
+        handle.close();
+      } catch {
+        // Ignore watcher teardown failures.
+      }
+    }
+    this.watchers.clear();
+  }
+
+  private setExplorerWatch(rootPath: string, watch: boolean): boolean {
+    const existing = this.watchers.get(rootPath);
+    if (!watch) {
+      if (existing) {
+        existing.refs -= 1;
+        if (existing.refs <= 0) {
+          this.watchers.delete(rootPath);
+          existing.handle.close();
+        }
+      }
+      return this.watchers.has(rootPath);
+    }
+    if (existing) {
+      existing.refs += 1;
+      // Refresh recency so eviction drops the root watched least recently.
+      this.watchers.delete(rootPath);
+      this.watchers.set(rootPath, existing);
+      return true;
+    }
+    const spec = resolveProjectRoot(rootPath);
+    if (spec.kind === 'windows' && !this.isDir(rootPath)) {
+      throw new WorkspaceServiceError('invalid_worktree');
+    }
+    while (this.watchers.size >= MAX_EXPLORER_WATCHERS) {
+      const oldest = this.watchers.keys().next().value;
+      if (oldest === undefined) break;
+      this.watchers.get(oldest)?.handle.close();
+      this.watchers.delete(oldest);
+    }
+    const handle = this.createWatcher(rootPath, {
+      onDirChanged: (relPath) => {
+        if (Buffer.byteLength(relPath) > 1024 || !this.watchers.has(rootPath)) return;
+        this.pushSeq += 1;
+        this.emitPush({
+          v: PROTOCOL_VERSION,
+          id: `explorer-dir-${this.pushSeq}`,
+          type: 'explorer.dir.changed',
+          payload: { rootPath, relPath },
+        });
+      },
+    });
+    this.watchers.set(rootPath, { handle, refs: 1 });
+    return true;
   }
 
   async handleCommand(msg: WorkspaceInboundMessage): Promise<Message> {
@@ -417,6 +529,16 @@ export class WorkspaceService {
           if (err instanceof WorktreeBrokerError) throw err;
           throw new WorkspaceServiceError('not_found');
         }
+      }
+
+      case 'explorer.watch': {
+        const watching = this.setExplorerWatch(msg.payload.rootPath, msg.payload.watch);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'explorer.watch.result',
+          payload: { rootPath: msg.payload.rootPath, watching },
+        };
       }
 
       case 'explorer.read': {

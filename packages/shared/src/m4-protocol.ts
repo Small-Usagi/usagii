@@ -230,6 +230,39 @@ const explorerReadResult = m4Envelope(
   }),
 );
 
+/**
+ * @primitive `explorer.watch` / `explorer.watch.result` request and reply, `explorer.dir.changed` push.
+ * @invariants `watch: true` starts (or reference-counts) one engine directory watcher for
+ * `rootPath`; `watch: false` releases it, and the last release closes the watcher. The engine
+ * then pushes unsolicited `explorer.dir.changed { rootPath, relPath }` frames naming only the
+ * affected worktree-relative folder (`''` for the root), debounced per folder.
+ * @consumers Workspace session (watch lifecycle), `FileExplorerPane` (`DirectoryCacheStore.invalidateDir`),
+ * Rust pipe bridge and supervisor push relay, WorkspaceService.
+ */
+const explorerWatch = m4Envelope(
+  'explorer.watch',
+  z.strictObject({
+    rootPath: pathText,
+    watch: z.boolean(),
+  }),
+);
+
+const explorerWatchResult = m4Envelope(
+  'explorer.watch.result',
+  z.strictObject({
+    rootPath: utf8Bytes(1, 1024),
+    watching: z.boolean(),
+  }),
+);
+
+const explorerDirChanged = m4Envelope(
+  'explorer.dir.changed',
+  z.strictObject({
+    rootPath: utf8Bytes(1, 1024),
+    relPath: utf8Bytes(0, 1024),
+  }),
+);
+
 const gitStatus = m4Envelope(
   'git.status',
   z.strictObject({
@@ -616,6 +649,9 @@ export const m4MessageSchema = z.discriminatedUnion('type', [
   explorerListResult,
   explorerRead,
   explorerReadResult,
+  explorerWatch,
+  explorerWatchResult,
+  explorerDirChanged,
   gitStatus,
   gitStatusResult,
   gitDiff,
@@ -661,6 +697,9 @@ export const M4_MESSAGE_TYPES: readonly M4Message['type'][] = [
   'explorer.list.result',
   'explorer.read',
   'explorer.read.result',
+  'explorer.watch',
+  'explorer.watch.result',
+  'explorer.dir.changed',
   'git.status',
   'git.status.result',
   'git.diff',
