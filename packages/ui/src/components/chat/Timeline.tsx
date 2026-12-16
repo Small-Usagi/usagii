@@ -26,7 +26,7 @@ import {
   MockPreviewReceiptPill,
 } from '../../features/genui';
 import type { ChatSession, HydratedTurn } from '../../lib/chat-session';
-import type { MockPreviewReceipt } from '../../lib/mock-preview-controller';
+import { type MockPreviewReceipt, resolveMockPreviewUrl } from '../../lib/mock-preview-controller';
 import {
   createPassageAnchor,
   getPassageText,
@@ -890,7 +890,13 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                               filePath={receipt().filePath}
                                               url={receipt().url}
                                               onOpen={(url, title) =>
-                                                props.onOpenMockPreview?.(url, title)
+                                                props.onOpenMockPreview?.(
+                                                  resolveMockPreviewUrl(
+                                                    url,
+                                                    props.mockPreviewBaseUrl ?? null,
+                                                  ),
+                                                  title,
+                                                )
                                               }
                                             />
                                           )}

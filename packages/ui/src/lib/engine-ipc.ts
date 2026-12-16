@@ -35,6 +35,9 @@ export const ENGINE_RECONNECTED_EVENT = 'usagii:engine-reconnected';
 /** How many recent `subagent.update` envelope ids `subscribeSubagent` remembers for dedupe. */
 export const SUBAGENT_UPDATE_DEDUPE_WINDOW = 256;
 
+/** How many recent `open_mock_preview` envelope ids `subscribeMockPreview` remembers for dedupe. */
+export const MOCK_PREVIEW_DEDUPE_WINDOW = 256;
+
 /**
  * Bounded insertion-ordered id set: `add` returns `false` for an id already seen within the last
  * `capacity` distinct ids, and evicts the oldest id once full.
@@ -750,11 +753,15 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       if (!listen) return () => {};
       let disposed = false;
       let unlisten: (() => void) | undefined;
+      // The supervisor holds two engine sockets and both forward unsolicited pushes, so every
+      // `open_mock_preview` arrives twice with the same envelope id: deliver each id once.
+      const seen = createRecentIdSet(MOCK_PREVIEW_DEDUPE_WINDOW);
       void listen(GENUI_FRAME_EVENT, (raw) => {
         if (disposed || typeof raw !== 'string') return;
         try {
           const msg = decodeMessage(raw);
           if (msg.type === 'open_mock_preview') {
+            if (!seen.add(msg.id)) return;
             listener(msg.payload);
           }
         } catch {

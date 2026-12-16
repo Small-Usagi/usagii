@@ -112,6 +112,8 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
     expect(detectMockIntent('Create a mock server for our API tests')).toBe(false);
     expect(detectMockIntent('/mock settings page')).toBe(true);
     expect(detectMockIntent('Design an interactive wireframe for a pricing page')).toBe(true);
+    expect(detectMockIntent('Create a mockup of a component')).toBe(true);
+    expect(detectMockIntent('Create a mockup of a component for the unit test')).toBe(false);
     expect(
       detectMockIntent(
         'Change the accent color',

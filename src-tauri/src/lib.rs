@@ -208,7 +208,8 @@ fn shell_ready(app: tauri::AppHandle, webview: tauri::Webview, gate: State<'_, S
     if webview.label() != "main" {
         return;
     }
-    gate.ui_ready.store(true, std::sync::atomic::Ordering::SeqCst);
+    gate.ui_ready
+        .store(true, std::sync::atomic::Ordering::SeqCst);
     gate.reveal_if_ready(&app);
 }
 
@@ -252,7 +253,8 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
         match start_engine_with_retries(&sup).await {
             Ok(_) => {
                 if let Some(gate) = app.try_state::<ShellGate>() {
-                    gate.engine_ready.store(true, std::sync::atomic::Ordering::SeqCst);
+                    gate.engine_ready
+                        .store(true, std::sync::atomic::Ordering::SeqCst);
                     gate.reveal_if_ready(&app);
                 }
                 // Backstop: reveal even if the UI never signals readiness (e.g. a JS boot error).
@@ -373,7 +375,9 @@ fn uia_snapshot(window_id: Option<String>) -> Result<platform::UiaSnapshot, Stri
 }
 
 #[tauri::command]
-fn uia_invoke_element(request: platform::UiaActionRequest) -> Result<platform::UiaActionResult, String> {
+fn uia_invoke_element(
+    request: platform::UiaActionRequest,
+) -> Result<platform::UiaActionResult, String> {
     platform::default_platform().invoke(&request)
 }
 
@@ -839,10 +843,7 @@ impl TabRuntimeState {
     }
 
     fn suspend_lock_for(&self, tab_id: &str) -> std::sync::Arc<tokio::sync::Mutex<()>> {
-        let mut guard = self
-            .suspend_locks
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut guard = self.suspend_locks.lock().unwrap_or_else(|e| e.into_inner());
         guard
             .entry(tab_id.to_string())
             .or_insert_with(|| std::sync::Arc::new(tokio::sync::Mutex::new(())))
@@ -1019,9 +1020,11 @@ async fn preview_open(
             bounds.clone(),
         )?;
         if existed {
-            preview_wv
-                .navigate(parsed)
-                .map_err(|err| format!("preview navigate failed: {err}"))?;
+            preview::note_explicit_preview_navigation(preview::PREVIEW_WINDOW_LABEL, &url);
+            if let Err(err) = preview_wv.navigate(parsed) {
+                preview::clear_explicit_preview_navigation(preview::PREVIEW_WINDOW_LABEL);
+                return Err(format!("preview navigate failed: {err}"));
+            }
         }
         if let Some(ref next_bounds) = bounds {
             let _ = apply_preview_bounds(&preview_wv, next_bounds);
@@ -1098,9 +1101,11 @@ async fn preview_navigate(
     let Some(preview_wv) = app.get_webview(preview::PREVIEW_WINDOW_LABEL) else {
         return preview_open(app, webview, url, bounds).await;
     };
-    preview_wv
-        .navigate(parsed)
-        .map_err(|err| format!("preview navigate failed: {err}"))?;
+    preview::note_explicit_preview_navigation(preview::PREVIEW_WINDOW_LABEL, &url);
+    if let Err(err) = preview_wv.navigate(parsed) {
+        preview::clear_explicit_preview_navigation(preview::PREVIEW_WINDOW_LABEL);
+        return Err(format!("preview navigate failed: {err}"));
+    }
     if let Some(ref next_bounds) = bounds {
         let _ = apply_preview_bounds(&preview_wv, next_bounds);
     }
@@ -1613,7 +1618,12 @@ async fn tab_navigate(
     };
     #[cfg(not(windows))]
     let navigate = |_: &str, _: &str| Some(Err("operation_failed".to_string()));
-    preview_tabs::tab_navigate(&registry, &tab_id, &url, navigate)
+    preview::note_explicit_preview_navigation(&tab_id, &url);
+    let result = preview_tabs::tab_navigate(&registry, &tab_id, &url, navigate);
+    if result.is_err() {
+        preview::clear_explicit_preview_navigation(&tab_id);
+    }
+    result
 }
 
 fn active_tab_id(state: &TabRuntimeState) -> Result<String, String> {
@@ -1674,7 +1684,12 @@ fn tab_history_command(
             .registry
             .lock()
             .map_err(|_| "operation_failed".to_string())?;
-        preview_ipc::tab_history_move(&registry, &target, direction, &port)
+        preview::allow_next_preview_navigation(&target);
+        let result = preview_ipc::tab_history_move(&registry, &target, direction, &port);
+        if result.is_err() {
+            preview::clear_next_preview_navigation(&target);
+        }
+        result
     }
     #[cfg(not(windows))]
     {
@@ -2313,8 +2328,8 @@ pub fn run() {
                         || window.is_minimized().unwrap_or(false);
                     if let Some(lifecycle) = window
                         .app_handle()
-                        .try_state::<preview_com::PreviewWindowLifecycleState>()
-                    {
+                        .try_state::<preview_com::PreviewWindowLifecycleState>(
+                    ) {
                         if lifecycle.record_minimized(minimized) {
                             preview_com::nudge_rasterization_scale_and_resync(window.app_handle());
                         }

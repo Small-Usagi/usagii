@@ -6,8 +6,9 @@
  *   `SecretInput`, `PagedPrompt`, `StatRow`, `Chart`, `BarChart`, `LineChart`, `InfoCardGrid`,
  *   `MediaCards`, `CodeSnippet`), live `$variable` controls (`Slider`, `Segmented`, `Checkbox`,
  *   `Input`, `TextArea`, `Stepper`, `DatePicker`, `ColorPicker`, legacy `Toggle`), live read-outs
- *   (`Badge`, `Progress`), `Calculator`, layout wrappers (`Stack`, `Grid`, `Card`), and isolated
- *   Layer 3 `MockCanvas` + neutral `Mock*` app-preview primitives into `@openuidev/lang-core`.
+ *   (`Badge`, `Progress`), `Calculator`, layout wrappers (`Stack`, `Grid`, `Card`), Tier 1
+ *   `MockHtmlView`, and the retired `MockCanvas` + `Mock*` vocabulary (render-only replay of saved
+ *   programs) into `@openuidev/lang-core`.
  * - Layer 2 per-widget styling props (`accent`, `tone`, `variant`, `density`, `striped`, `bordered`)
  *   are scoped strictly inside `.genui-block-content` via `<GenUiStyleScope />` and sanitized with
  *   `sanitizeCssColor`, never leaking onto `<InlineBlockHost />` or Usagii app chrome.
@@ -54,6 +55,7 @@ import { GenUiSteps } from './GenUiSteps';
 import { GenUiTable } from './GenUiTable';
 import { GenUiTabs } from './GenUiTabs';
 import { MockCanvas } from './MockCanvas';
+import { LEGACY_MOCK_OPENUI_COMPONENTS } from './mock-primitives';
 import { GenUiOpenUiHostContext, type GenUiOpenUiHostContextValue } from './openui-host-context';
 import {
   OpenUiBadgeComponent,
@@ -1224,7 +1226,11 @@ export const OpenUiMockHtmlViewComponent = defineComponent({
   },
 });
 
-/** Canonical Usagii OpenUI Lang component library bound to embedded `--ura-*` SolidJS primitives + Tier 1 sandboxed `MockHtmlView`. */
+/**
+ * Canonical Usagii OpenUI Lang component library bound to embedded `--ura-*` SolidJS primitives +
+ * Tier 1 sandboxed `MockHtmlView`. Also registers the retired `MockCanvas(...)` + `Mock*` vocabulary
+ * for render-only replay of saved programs; the engine generation catalog advertises only `MockHtmlView`.
+ */
 export const usagiiOpenUiLibrary: SolidLibrary = defineLibrary({
   id: 'usagii-genui',
   components: [
@@ -1264,5 +1270,7 @@ export const usagiiOpenUiLibrary: SolidLibrary = defineLibrary({
     OpenUiCardComponent,
     OpenUiCalculatorComponent,
     OpenUiMockHtmlViewComponent,
+    // Render-only compatibility for saved programs; new generation stays on MockHtmlView.
+    ...LEGACY_MOCK_OPENUI_COMPONENTS,
   ],
 });

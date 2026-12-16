@@ -136,7 +136,7 @@ const SLASH_MOCK_RE = /(?:^|\s)\/mock(?:\s|$)/i;
 const TEST_MOCK_FALSE_POSITIVE_RE =
   /\b(?:mock\.module|vi\.mock|jest\.mock|bun:test|unit\s+test|mock\s+(?:server|api|data|function|fn|response|http|fetch|service|store|db|database|implementation|object|class|handler))\b/i;
 const UI_MOCK_INTENT_RE =
-  /\b(?:ui\s+mock(?:up)?|app\s+mock(?:up)?|mock(?:up)?\s+(?:of|for)\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|form|settings|modal|landing|sidebar|nav|checkout|profile|pricing|login|signup|onboarding|card|button|widget|navbar)|wireframe|interactive\s+(?:ui\s+)?(?:preview|prototype|mockup)|prototype\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|interface|widget|component)|mock\s+up\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|interface|widget|component))\b/i;
+  /\b(?:ui\s+mock(?:up)?|app\s+mock(?:up)?|mock(?:up)?\s+(?:of|for)\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|form|settings|modal|landing|sidebar|nav|checkout|profile|pricing|login|signup|onboarding|card|button|widget|navbar|component)|wireframe|interactive\s+(?:ui\s+)?(?:preview|prototype|mockup)|prototype\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|interface|widget|component)|mock\s+up\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|interface|widget|component))\b/i;
 const EXISTING_MOCK_SOURCE_RE = /\bMock(?:HtmlView|Canvas|Screen)\s*\(/;
 
 /**

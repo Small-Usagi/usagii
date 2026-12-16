@@ -11,6 +11,7 @@ import {
   type GenUiBlockPayload,
   MOCK_BODY_PADDING_PX,
   MOCK_ROOT_ID,
+  MockCanvas,
   MockPreviewReceiptPill,
   sanitizeCssColor,
   usagiiOpenUiLibrary,
@@ -25,6 +26,21 @@ import { createRightPaneRegistry } from '../src/registries/rightPaneRegistry';
 afterEach(() => {
   cleanup();
 });
+
+function dispatchFrameMessage(data: unknown, source?: unknown): void {
+  const event = new window.MessageEvent('message', { data });
+  if (source !== undefined) {
+    Object.defineProperty(event, 'source', { value: source, configurable: true });
+  }
+  window.dispatchEvent(event);
+}
+
+function extractBridgeIds(doc: string): { nonce: string; rev: string } {
+  return {
+    nonce: /var N="([^"]+)"/.exec(doc)?.[1] ?? '',
+    rev: /var REV="([^"]+)"/.exec(doc)?.[1] ?? '',
+  };
+}
 
 function makeOpenUiBlock(
   openuiSource: string,
@@ -155,7 +171,7 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     expect(sanitizeCssColor('red} .app { display: none')).toBeUndefined();
   });
 
-  test('MockCanvas renders sandbox="allow-scripts" (no allow-same-origin), prepends immutable CSP + base href, supports nonce-verified resize clamping, runtime error Fix Error pill, and CSS-only mergeStatements patching', () => {
+  test('MockCanvas loads the /__usagii/frame shell when a base URL is known, completes the ready→doc handshake, clamps nonce+revision verified resize/error messages, and updates revisions on CSS-only mergeStatements patching', () => {
     const i18n = createI18n('en');
     const submitted: unknown[] = [];
     const quoted: unknown[] = [];
@@ -203,17 +219,47 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     expect(sandbox).not.toContain('allow-top-navigation');
     expect(sandbox).not.toContain('allow-popups');
 
-    // Immutable CSP meta tag and <base href="about:blank"> are the very first tags in <head>.
-    const srcdoc = iframe.getAttribute('srcdoc') ?? '';
+    // With a loopback base URL the iframe loads the HTTP shell (packaged CSP-safe), not srcdoc.
+    const firstSrc = iframe.getAttribute('src') ?? '';
+    expect(firstSrc).toMatch(/^http:\/\/127\.0\.0\.1:43210\/__usagii\/frame\?r=\d+$/);
+    expect(iframe.hasAttribute('srcdoc')).toBe(false);
+
+    // Handshake: ready from another window is ignored; ready from the frame receives the doc.
+    const posted: Array<{ data: Record<string, unknown>; targetOrigin: string }> = [];
+    const fakeFrameWindow = {
+      postMessage: (data: Record<string, unknown>, targetOrigin: string) => {
+        posted.push({ data, targetOrigin });
+      },
+    };
+    Object.defineProperty(iframe, 'contentWindow', {
+      value: fakeFrameWindow,
+      configurable: true,
+    });
+    dispatchFrameMessage({ type: 'usagii:mock-frame-ready' }, {});
+    flush();
+    expect(posted).toHaveLength(0);
+    dispatchFrameMessage({ type: 'usagii:mock-frame-ready' }, fakeFrameWindow);
+    flush();
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.targetOrigin).toBe('*');
+    expect(posted[0]?.data).toMatchObject({ type: 'usagii:mock-doc' });
+    const srcdoc = typeof posted[0]?.data.html === 'string' ? posted[0].data.html : '';
+    expect(srcdoc).toContain('Pricing Card');
+
+    // Immutable CSP meta tag and <base href="about:blank"> are the very first tags in <head>,
+    // followed by the error bridge and the loopback Tailwind script.
     const headMatch = /<head>\s*([\s\S]*?)<\/head>/i.exec(srcdoc);
     expect(headMatch).toBeTruthy();
     const headBody = headMatch?.[1]?.trim() ?? '';
     expect(
       headBody.startsWith(
-        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' http://127.0.0.1:43210; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src \'none\';">\n<base href="about:blank">\n<script src="http://127.0.0.1:43210/__usagii/tw.js"></script>',
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' http://127.0.0.1:43210; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none';\">\n<base href=\"about:blank\">\n<script>",
       ),
     ).toBe(true);
-    expect(srcdoc).toContain('Pricing Card');
+    expect(srcdoc).toContain('<script src="http://127.0.0.1:43210/__usagii/tw.js"></script>');
+    expect(srcdoc.indexOf('window.onerror=')).toBeLessThan(
+      srcdoc.indexOf('<script src="http://127.0.0.1:43210/__usagii/tw.js"></script>'),
+    );
 
     // Non-loopback URLs are rejected from CSP and script injection.
     expect(buildMockCanvasCsp('https://evil.example')).toBe(
@@ -234,46 +280,43 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     flush();
     expect(viewport.getAttribute('data-viewport')).toBe('mobile');
 
-    // Extract mount nonce from compiled srcdoc bridge script to verify nonce-gated postMessage.
-    const nonceMatch = /var N="([^"]+)"/.exec(srcdoc);
-    expect(nonceMatch).toBeTruthy();
-    const mountNonce = nonceMatch?.[1] ?? '';
+    // Extract mount nonce and revision from the compiled bridge script.
+    const { nonce: mountNonce, rev: mountRev } = extractBridgeIds(srcdoc);
+    expect(mountNonce.length).toBeGreaterThan(0);
+    expect(mountRev.length).toBeGreaterThan(0);
 
     // Forged nonce is ignored.
-    window.dispatchEvent(
-      new window.MessageEvent('message', {
-        data: { type: 'usagii:mock-resize', nonce: 'forged-nonce', height: 500 },
-      }),
+    dispatchFrameMessage(
+      { type: 'usagii:mock-resize', nonce: 'forged-nonce', rev: mountRev, height: 500 },
+      fakeFrameWindow,
     );
     flush();
     expect(iframe.style.getPropertyValue('--ura-mock-frame-height')).toBe('260px');
 
-    // Valid nonce clamps below min (120px) and above max (720px).
-    window.dispatchEvent(
-      new window.MessageEvent('message', {
-        data: { type: 'usagii:mock-resize', nonce: mountNonce, height: 40 },
-      }),
+    // Valid nonce + revision clamps below min (120px) and above max (720px).
+    dispatchFrameMessage(
+      { type: 'usagii:mock-resize', nonce: mountNonce, rev: mountRev, height: 40 },
+      fakeFrameWindow,
     );
     flush();
     expect(iframe.style.getPropertyValue('--ura-mock-frame-height')).toBe('120px');
 
-    window.dispatchEvent(
-      new window.MessageEvent('message', {
-        data: { type: 'usagii:mock-resize', nonce: mountNonce, height: 2400 },
-      }),
+    dispatchFrameMessage(
+      { type: 'usagii:mock-resize', nonce: mountNonce, rev: mountRev, height: 2400 },
+      fakeFrameWindow,
     );
     flush();
     expect(iframe.style.getPropertyValue('--ura-mock-frame-height')).toBe('720px');
 
     // Runtime error message surfaces the error banner and 1-click "Fix Error" PillButton.
-    window.dispatchEvent(
-      new window.MessageEvent('message', {
-        data: {
-          type: 'usagii:mock-error',
-          nonce: mountNonce,
-          message: 'ReferenceError: foo is not defined',
-        },
-      }),
+    dispatchFrameMessage(
+      {
+        type: 'usagii:mock-error',
+        nonce: mountNonce,
+        rev: mountRev,
+        message: 'ReferenceError: foo is not defined',
+      },
+      fakeFrameWindow,
     );
     flush();
     expect(view.getByRole('alert')).toBeTruthy();
@@ -292,17 +335,185 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     );
     setSource(patchedMock);
     flush();
-    const updatedSrcdoc = iframe.getAttribute('srcdoc') ?? '';
-    expect(updatedSrcdoc).toContain('padding: 24px; border-radius: 20px;');
-    expect(updatedSrcdoc).toContain('<h2>Pricing Card</h2>');
+    const iframeAfter = view.container.querySelector('iframe.ura-mock-iframe') as HTMLIFrameElement;
+    const nextSrc = iframeAfter.getAttribute('src') ?? '';
+    expect(nextSrc).not.toBe(firstSrc);
+    expect(nextSrc).toMatch(/^http:\/\/127\.0\.0\.1:43210\/__usagii\/frame\?r=\d+$/);
     // Error banner clears automatically on fresh revision.
     expect(view.queryByRole('alert')).toBeNull();
+
+    // A fresh shell for the new revision receives the patched document.
+    posted.length = 0;
+    Object.defineProperty(iframeAfter, 'contentWindow', {
+      value: fakeFrameWindow,
+      configurable: true,
+    });
+    dispatchFrameMessage({ type: 'usagii:mock-frame-ready' }, fakeFrameWindow);
+    flush();
+    expect(posted).toHaveLength(1);
+    const updatedSrcdoc = typeof posted[0]?.data.html === 'string' ? posted[0].data.html : '';
+    expect(updatedSrcdoc).toContain('padding: 24px; border-radius: 20px;');
+    expect(updatedSrcdoc).toContain('<h2>Pricing Card</h2>');
 
     // The standard Quote button triggers host quoting with blockId.
     fireEvent.click(view.getByRole('button', { name: 'Quote' }));
     expect(quoted.length).toBe(1);
     expect(submitted).toEqual([]);
     expect(usagiiOpenUiLibrary.components.MockHtmlView).toBeDefined();
+  });
+
+  test('without a loopback base URL MockCanvas falls back to srcdoc and installs the error bridge before mock scripts', () => {
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <MockCanvas
+          title="Fallback preview"
+          html={'<script>throw new Error("boom")</script><p>Hello</p>'}
+          js="console.log('hi');"
+          tailwindBaseUrl={null}
+        />
+      </PrimitiveI18nProvider>
+    ));
+
+    const iframe = view.container.querySelector('iframe.ura-mock-iframe') as HTMLIFrameElement;
+    expect(iframe).toBeTruthy();
+    expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(iframe.hasAttribute('src')).toBe(false);
+    const doc = iframe.getAttribute('srcdoc') ?? '';
+    expect(doc).toContain('<p>Hello</p>');
+    expect(doc).toContain("console.log('hi');");
+
+    // Error listeners are installed before mock HTML/inline scripts run.
+    const errorIndex = doc.indexOf('window.onerror=');
+    const rejectionIndex = doc.indexOf('unhandledrejection');
+    const htmlScriptIndex = doc.indexOf('throw new Error("boom")');
+    const userJsIndex = doc.indexOf("console.log('hi');");
+    const rootIndex = doc.indexOf(`<div id="${MOCK_ROOT_ID}">`);
+    const measureIndex = doc.indexOf('new ResizeObserver(sendHeight)');
+    expect(errorIndex).toBeGreaterThan(-1);
+    expect(rejectionIndex).toBeGreaterThan(errorIndex);
+    expect(errorIndex).toBeLessThan(htmlScriptIndex);
+    expect(rejectionIndex).toBeLessThan(htmlScriptIndex);
+    expect(errorIndex).toBeLessThan(userJsIndex);
+    // Initial height measurement runs after the root exists.
+    expect(rootIndex).toBeGreaterThan(errorIndex);
+    expect(measureIndex).toBeGreaterThan(rootIndex);
+  });
+
+  test('arriving Tailwind base URL recompiles the document and clears a stale runtime error', () => {
+    const [baseUrl, setBaseUrl] = createSignal<string | null>(null);
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <MockCanvas title="Tailwind preview" html="<p>Hi</p>" tailwindBaseUrl={baseUrl()} />
+      </PrimitiveI18nProvider>
+    ));
+
+    const iframe = view.container.querySelector('iframe.ura-mock-iframe') as HTMLIFrameElement;
+    const { nonce, rev } = extractBridgeIds(iframe.getAttribute('srcdoc') ?? '');
+    dispatchFrameMessage({
+      type: 'usagii:mock-error',
+      nonce,
+      rev,
+      message: 'Something broke',
+    });
+    flush();
+    expect(view.getByRole('alert')).toBeTruthy();
+    expect(view.getByText('Something broke')).toBeTruthy();
+
+    setBaseUrl('http://127.0.0.1:43210');
+    flush();
+    expect(view.queryByRole('alert')).toBeNull();
+    const updatedIframe = view.container.querySelector(
+      'iframe.ura-mock-iframe',
+    ) as HTMLIFrameElement;
+    expect(updatedIframe.getAttribute('src')).toBe(
+      `http://127.0.0.1:43210/__usagii/frame?r=${Number(rev) + 1}`,
+    );
+    expect(updatedIframe.hasAttribute('srcdoc')).toBe(false);
+  });
+
+  test('rejects runtime-error and size messages from superseded or revisionless frames', () => {
+    const [html, setHtml] = createSignal('<p>One</p>');
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <MockCanvas title="Revision preview" html={html()} />
+      </PrimitiveI18nProvider>
+    ));
+
+    const iframe = view.container.querySelector('iframe.ura-mock-iframe') as HTMLIFrameElement;
+    const first = extractBridgeIds(iframe.getAttribute('srcdoc') ?? '');
+
+    // Missing or mismatched revision ids are ignored.
+    dispatchFrameMessage({ type: 'usagii:mock-resize', nonce: first.nonce, height: 500 });
+    dispatchFrameMessage({
+      type: 'usagii:mock-error',
+      nonce: first.nonce,
+      rev: 'not-the-current-revision',
+      message: 'old error',
+    });
+    dispatchFrameMessage({ type: 'usagii:mock-error', nonce: first.nonce, message: 'no rev' });
+    flush();
+    expect(iframe.style.getPropertyValue('--ura-mock-frame-height')).toBe('260px');
+    expect(view.queryByRole('alert')).toBeNull();
+
+    // The current revision is accepted.
+    dispatchFrameMessage({
+      type: 'usagii:mock-resize',
+      nonce: first.nonce,
+      rev: first.rev,
+      height: 400,
+    });
+    flush();
+    expect(iframe.style.getPropertyValue('--ura-mock-frame-height')).toBe('400px');
+
+    // A new compiled document advances the revision; late messages from the old one are rejected.
+    setHtml('<p>Two</p>');
+    flush();
+    const second = extractBridgeIds(iframe.getAttribute('srcdoc') ?? '');
+    expect(second.rev).not.toBe(first.rev);
+    dispatchFrameMessage({
+      type: 'usagii:mock-resize',
+      nonce: first.nonce,
+      rev: first.rev,
+      height: 600,
+    });
+    dispatchFrameMessage({
+      type: 'usagii:mock-error',
+      nonce: first.nonce,
+      rev: first.rev,
+      message: 'stale error',
+    });
+    flush();
+    expect(iframe.style.getPropertyValue('--ura-mock-frame-height')).toBe('400px');
+    expect(view.queryByRole('alert')).toBeNull();
+
+    dispatchFrameMessage({
+      type: 'usagii:mock-error',
+      nonce: first.nonce,
+      rev: second.rev,
+      message: 'current error',
+    });
+    flush();
+    expect(view.getByText('current error')).toBeTruthy();
+  });
+
+  test('shows the Fix Error button only when onFixError is provided while keeping the error message visible', () => {
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <MockCanvas title="No fix handler" html="<p>Hi</p>" />
+      </PrimitiveI18nProvider>
+    ));
+
+    const iframe = view.container.querySelector('iframe.ura-mock-iframe') as HTMLIFrameElement;
+    const { nonce, rev } = extractBridgeIds(iframe.getAttribute('srcdoc') ?? '');
+    dispatchFrameMessage({
+      type: 'usagii:mock-error',
+      nonce,
+      rev,
+      message: 'Something broke',
+    });
+    flush();
+    expect(view.getByText('Something broke')).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Fix Error' })).toBeNull();
   });
 
   test('the mock sits in a padded, flow-root wrapper and the frame is sized from that wrapper', () => {

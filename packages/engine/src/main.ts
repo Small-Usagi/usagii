@@ -93,6 +93,7 @@ async function main(): Promise<void> {
         await server?.close();
         await subagentOrchestrator?.abortAll();
         await chat?.abortAll();
+        await chat?.disposeMockPreviewServer();
         await extensibility?.abortAll('shutdown');
         await workspace?.disposeAll();
       } finally {

@@ -2506,13 +2506,17 @@ export function AppShell(props: AppShellProps): JSX.Element {
       setPrimaryActiveTabId('primary-root');
       layout.openSplit('preview');
     }
-    const paneSession = previewSessionForPane(targetPaneId);
-    if (paneSession.tabs().length === 0) {
-      void paneSession.openTab(url);
+    if (previewIpc.openTab) {
+      const paneSession = previewSessionForPane(targetPaneId);
+      if (paneSession.tabs().length === 0) {
+        void paneSession.openTab(url);
+      } else {
+        void paneSession.navigate(url);
+      }
     } else {
-      void paneSession.navigate(url);
+      // Standalone fallback for hosts without native tab previews (noop shell, older fakes).
+      void previewSession.navigateTo(url);
     }
-    void previewSession.navigateTo(url);
   };
 
   const mockPreviewController = createMockPreviewController({
@@ -2520,7 +2524,23 @@ export function AppShell(props: AppShellProps): JSX.Element {
     getActiveThreadId: () => chatSession.activeThreadId(),
     onOpenInRightSplit: openMockPreviewInRightSplit,
   });
-  onCleanup(() => mockPreviewController.dispose());
+  // On UI reload the controller starts with baseUrl=null and no server.ready replays, so ask once
+  // the engine connection is ready; the controller's subscription still handles later updates.
+  createEffect(
+    () => appearanceSession.ready(),
+    (ready) => {
+      if (ready) void mockPreviewController.requestServerBaseUrl();
+    },
+  );
+  const unsubscribeEngineReconnected = (props.ipc as Partial<EngineIpc>).onEngineReconnected?.(
+    () => {
+      void mockPreviewController.requestServerBaseUrl();
+    },
+  );
+  onCleanup(() => {
+    unsubscribeEngineReconnected?.();
+    mockPreviewController.dispose();
+  });
 
   const handleAbortSubagent = (run: SubagentRunState): void => {
     const tid = run.parentThreadId ?? chatSession.activeThreadId();

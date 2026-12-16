@@ -6,6 +6,8 @@
  * - Uses `EXTERNAL_STORE_SIGNAL` + `syncFlush` (Solid 2.0 imperative controller contract).
  * - Deduplicates Tier 2 preview receipts per `(threadId, turnId, filePath)` so iterative
  *   `apply_patch` edits update the receipt without cluttering the timeline.
+ * - Receipt URLs are re-homed onto the current server origin at open time via
+ *   `resolveMockPreviewUrl`, keeping the opaque path/query (worktree id survives port changes).
  * - Only auto-opens `<RightSplitHost />` when `open_mock_preview` arrives on the active thread.
  * @consumers `AppShell.tsx`, `ChatWorkspace.tsx`, `Timeline.tsx`, `packages/ui/test/mock-canvas.test.tsx`
  */
@@ -21,6 +23,21 @@ export interface MockPreviewReceipt {
   readonly url: string;
   readonly title: string;
   readonly filePath: string;
+}
+
+/**
+ * Re-homes a mock preview URL onto the current server origin while preserving its opaque path,
+ * query and hash (e.g. `/w/<worktree-id>/...` survives a server restart on a new port).
+ */
+export function resolveMockPreviewUrl(url: string, baseUrl: string | null): string {
+  if (!baseUrl) return url;
+  try {
+    const target = new URL(url);
+    const base = new URL(baseUrl);
+    return `${base.origin}${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return url;
+  }
 }
 
 export interface CreateMockPreviewControllerOptions {
@@ -98,8 +115,6 @@ export function createMockPreviewController(
 
   let inflightBaseUrl: Promise<string | null> | null = null;
   const requestServerBaseUrl = async (): Promise<string | null> => {
-    const existing = baseUrl();
-    if (existing) return existing;
     if (!options.ipc?.getMockPreviewServer) return null;
     if (!inflightBaseUrl) {
       inflightBaseUrl = options.ipc

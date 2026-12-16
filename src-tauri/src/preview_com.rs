@@ -1436,7 +1436,7 @@ fn register_com_handlers(
                     None => Err("unsupported".to_string()),
                 };
             if route_com_new_window(&source_label, &uri, false, &mut request, &open).is_err()
-                && crate::preview::is_allowed_preview_url(&uri)
+                && crate::preview::preview_navigation_permitted(&source_label, &uri)
             {
                 if let Some(core_sender) = sender {
                     let uri_w = CoTaskMemPWSTR::from(uri.as_str());
@@ -1480,7 +1480,9 @@ fn register_com_handlers(
                 .and_then(|a| {
                     let mut kind = Default::default();
                     // SAFETY: args are valid for the duration of this callback.
-                    unsafe { a.ProcessFailedKind(&mut kind) }.ok().map(|_| kind.0)
+                    unsafe { a.ProcessFailedKind(&mut kind) }
+                        .ok()
+                        .map(|_| kind.0)
                 })
                 .unwrap_or(-1);
             if let Some(state) = pf_app.try_state::<TabEventState>() {
@@ -1518,7 +1520,10 @@ const SUSPEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 /// suspend/resume, so its errors propagate while the caller still waits; a suspend that
 /// completes after the timeout leaves the mute state alone. Callers should serialize calls per
 /// tab with an async mutex.
-pub async fn set_tab_suspended_async(webview: tauri::Webview, suspended: bool) -> Result<(), String> {
+pub async fn set_tab_suspended_async(
+    webview: tauri::Webview,
+    suspended: bool,
+) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::sync::{Arc, Mutex};
@@ -1540,57 +1545,59 @@ pub async fn set_tab_suspended_async(webview: tauri::Webview, suspended: bool) -
                 // SAFETY: UI STA thread inside `with_webview`.
                 let run = || -> Result<(), String> {
                     unsafe {
-                    let core = platform
-                        .controller()
-                        .CoreWebView2()
-                        .map_err(|_| "operation_failed".to_string())?;
-                    let core3 = core
-                        .cast::<ICoreWebView2_3>()
-                        .map_err(|_| "unsupported".to_string())?;
-                    let core8 = core
-                        .cast::<ICoreWebView2_8>()
-                        .map_err(|_| "unsupported".to_string())?;
-                    if suspended {
-                        let tx_cb = Arc::clone(&tx_start);
-                        let handler =
-                            TrySuspendCompletedHandler::create(Box::new(move |hr, is_successful| {
-                                let sender = tx_cb.lock().ok().and_then(|mut guard| guard.take());
-                                // Mute only while the caller still waits. After a timeout the
-                                // per-tab lock is released and a later Resume may already have
-                                // unmuted the tab; muting now would undo the newer intent. A
-                                // suspended renderer plays no audio, so skipping is harmless.
-                                let Some(sender) = sender.filter(|s| !s.is_closed()) else {
-                                    return Ok(());
-                                };
-                                let res = hr.map_err(|_| "operation_failed".to_string()).and_then(
-                                    |_| {
-                                        if !is_successful {
-                                            return Err("operation_failed".to_string());
-                                        }
-                                        // Completion handlers run on the UI STA thread.
-                                        core8
-                                            .SetIsMuted(true)
-                                            .map_err(|_| "mute_failed".to_string())
-                                    },
-                                );
-                                let _ = sender.send(res);
-                                Ok(())
-                            }));
-                        core3
-                            .TrySuspend(&handler)
-                            .map_err(|_| "operation_failed".to_string())
-                    } else {
-                        core3.Resume().map_err(|_| "operation_failed".to_string())?;
-                        core8
-                            .SetIsMuted(false)
-                            .map_err(|_| "unmute_failed".to_string())?;
-                        if let Ok(mut guard) = tx_start.lock() {
-                            if let Some(sender) = guard.take() {
-                                let _ = sender.send(Ok(()));
+                        let core = platform
+                            .controller()
+                            .CoreWebView2()
+                            .map_err(|_| "operation_failed".to_string())?;
+                        let core3 = core
+                            .cast::<ICoreWebView2_3>()
+                            .map_err(|_| "unsupported".to_string())?;
+                        let core8 = core
+                            .cast::<ICoreWebView2_8>()
+                            .map_err(|_| "unsupported".to_string())?;
+                        if suspended {
+                            let tx_cb = Arc::clone(&tx_start);
+                            let handler = TrySuspendCompletedHandler::create(Box::new(
+                                move |hr, is_successful| {
+                                    let sender =
+                                        tx_cb.lock().ok().and_then(|mut guard| guard.take());
+                                    // Mute only while the caller still waits. After a timeout the
+                                    // per-tab lock is released and a later Resume may already have
+                                    // unmuted the tab; muting now would undo the newer intent. A
+                                    // suspended renderer plays no audio, so skipping is harmless.
+                                    let Some(sender) = sender.filter(|s| !s.is_closed()) else {
+                                        return Ok(());
+                                    };
+                                    let res = hr
+                                        .map_err(|_| "operation_failed".to_string())
+                                        .and_then(|_| {
+                                            if !is_successful {
+                                                return Err("operation_failed".to_string());
+                                            }
+                                            // Completion handlers run on the UI STA thread.
+                                            core8
+                                                .SetIsMuted(true)
+                                                .map_err(|_| "mute_failed".to_string())
+                                        });
+                                    let _ = sender.send(res);
+                                    Ok(())
+                                },
+                            ));
+                            core3
+                                .TrySuspend(&handler)
+                                .map_err(|_| "operation_failed".to_string())
+                        } else {
+                            core3.Resume().map_err(|_| "operation_failed".to_string())?;
+                            core8
+                                .SetIsMuted(false)
+                                .map_err(|_| "unmute_failed".to_string())?;
+                            if let Ok(mut guard) = tx_start.lock() {
+                                if let Some(sender) = guard.take() {
+                                    let _ = sender.send(Ok(()));
+                                }
                             }
+                            Ok(())
                         }
-                        Ok(())
-                    }
                     }
                 };
                 let start_res = run();
@@ -1850,7 +1857,7 @@ pub fn validate_preview_navigation(tab_label: &str, url: &str) -> Result<(), Str
     if !is_preview_tab_label(tab_label) {
         return Err("forbidden_target".to_string());
     }
-    if !crate::preview::is_allowed_preview_url(url) {
+    if !crate::preview::preview_navigation_permitted(tab_label, url) {
         return Err("forbidden_target".to_string());
     }
     Ok(())

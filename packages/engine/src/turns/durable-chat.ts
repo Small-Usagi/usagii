@@ -925,6 +925,9 @@ interface SubagentSpawnOutcome {
 /** ACP tool kinds that change files on disk (Auto-Verify mutation tracking). */
 const MUTATING_TOOL_KINDS: ReadonlySet<string> = new Set(['edit', 'delete', 'move']);
 
+/** ACP tool kinds that write a mock file (auto-open preview trigger). */
+const MOCK_WRITE_TOOL_KINDS: ReadonlySet<string> = new Set(['edit']);
+
 interface ActiveTurnState {
   readonly threadId: string;
   readonly turnId: string;
@@ -4427,7 +4430,7 @@ export class DurableChatService implements ContextChatDelegate {
       const subPath = extractTier2MockSubPath(candidate, root);
       if (!subPath) continue;
       const url = this.mockPreviewServer.getMockUrl(subPath, root);
-      this.mockPreviewServer.notifyReload(subPath);
+      this.mockPreviewServer.notifyReload(subPath, root);
       const rawTitle = subPath
         .replace(/\.(?:html?|htm)$/i, '')
         .split('/')
@@ -4464,9 +4467,10 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   /**
-   * Engine shutdown: stops every active turn, cancels (and suppresses) delayed self-heals, and marks
-   * every dispatched self-heal send still in flight (e.g. awaiting its prompt hooks) cancelled, so
-   * it never admits a turn, also when its hooks return after this resolves.
+   * Stops every active turn, cancels (and suppresses) delayed self-heals, and marks every dispatched
+   * self-heal send still in flight (e.g. awaiting its prompt hooks) cancelled, so it never admits a
+   * turn, also when its hooks return after this resolves. The mock preview server stays up so
+   * existing receipt URLs keep working (disposed only by {@link disposeMockPreviewServer}).
    */
   async abortAll(): Promise<void> {
     this.abortingAllCount += 1;
@@ -4498,11 +4502,15 @@ export class DurableChatService implements ContextChatDelegate {
           await active.done.catch(() => undefined);
         }),
       );
-      await this.mockPreviewServer.close().catch(() => undefined);
     } finally {
       cancelPendingSelfHeals();
       this.abortingAllCount = Math.max(0, this.abortingAllCount - 1);
     }
+  }
+
+  /** Final engine shutdown: closes the loopback mock preview server (receipt URLs stop resolving). */
+  async disposeMockPreviewServer(): Promise<void> {
+    await this.mockPreviewServer.close().catch(() => undefined);
   }
 
   /**
@@ -8392,6 +8400,10 @@ export class DurableChatService implements ContextChatDelegate {
       if (current?.turnId === input.turnId) current.didMutateFiles = true;
     };
     const mutatingToolCalls = new Set<string>();
+    /** Per-tool-call mock preview metadata retained across partial `tool_call_update` events. */
+    const mockToolCalls = new Map<string, { toolKind: string; paths?: readonly string[] }>();
+    /** Tool calls that already completed this turn; late updates must not re-populate `mockToolCalls`. */
+    const completedMockToolCalls = new Set<string>();
 
     // GenUI tier routing is resolved before the adapter is built: on ACP a `guided-tools` turn only
     // keeps its semantic tools when they can be delivered through the `usagii-subagents` MCP bridge.
@@ -9236,18 +9248,33 @@ export class DurableChatService implements ContextChatDelegate {
               mutatingToolCalls.add(ev.toolCallId);
               if (ev.status === 'completed') markMutated();
             }
-            if (ev.status === 'completed' && ev.paths?.length) {
-              this.emitOpenMockPreviewIfNeeded(
-                input.threadId,
-                input.turnId,
-                ev.paths,
-                input.worktreeRoot ?? this.defaultWorktreeRoot,
-              );
+            const retained = mockToolCalls.get(ev.toolCallId);
+            const paths = ev.paths?.length ? ev.paths : retained?.paths;
+            const toolKind = ev.toolKind || retained?.toolKind || 'other';
+            if (ev.status === 'completed') {
+              mockToolCalls.delete(ev.toolCallId);
+              completedMockToolCalls.add(ev.toolCallId);
+              if (genUiAllowMockCatalog && MOCK_WRITE_TOOL_KINDS.has(toolKind) && paths?.length) {
+                this.emitOpenMockPreviewIfNeeded(
+                  input.threadId,
+                  input.turnId,
+                  paths,
+                  input.worktreeRoot ?? this.defaultWorktreeRoot,
+                );
+              }
+            } else if (
+              !completedMockToolCalls.has(ev.toolCallId) &&
+              (paths?.length || ev.toolKind)
+            ) {
+              mockToolCalls.set(ev.toolCallId, {
+                toolKind,
+                ...(paths?.length ? { paths } : {}),
+              });
             }
             void this.astLedger.recordToolEvent({
               threadId: input.threadId,
               title: ev.title,
-              paths: ev.paths,
+              paths,
               worktreeRoot: input.worktreeRoot ?? this.defaultWorktreeRoot,
             });
             const idKey = `tc:${input.turnId.slice(0, 16)}:${ev.toolCallId.slice(0, 24)}:${ev.ordinal}`;
@@ -9266,7 +9293,7 @@ export class DurableChatService implements ContextChatDelegate {
                 title: ev.title,
                 toolKind: ev.toolKind,
                 status: ev.status,
-                ...(ev.paths?.length ? { paths: ev.paths } : {}),
+                ...(paths?.length ? { paths } : {}),
                 ...(ev.urls?.length ? { urls: ev.urls } : {}),
                 ...(ev.query ? { query: ev.query } : {}),
                 ...(ev.command ? { command: ev.command } : {}),
@@ -9275,18 +9302,34 @@ export class DurableChatService implements ContextChatDelegate {
             });
           } else if (ev.kind === 'tool_call_update') {
             if (ev.status === 'completed' && mutatingToolCalls.has(ev.toolCallId)) markMutated();
-            if (ev.status === 'completed' && ev.paths?.length) {
-              this.emitOpenMockPreviewIfNeeded(
-                input.threadId,
-                input.turnId,
-                ev.paths,
-                input.worktreeRoot ?? this.defaultWorktreeRoot,
-              );
+            const retained = mockToolCalls.get(ev.toolCallId);
+            const paths = ev.paths?.length ? ev.paths : retained?.paths;
+            if (ev.status === 'completed') {
+              mockToolCalls.delete(ev.toolCallId);
+              completedMockToolCalls.add(ev.toolCallId);
+              if (
+                genUiAllowMockCatalog &&
+                retained &&
+                MOCK_WRITE_TOOL_KINDS.has(retained.toolKind) &&
+                paths?.length
+              ) {
+                this.emitOpenMockPreviewIfNeeded(
+                  input.threadId,
+                  input.turnId,
+                  paths,
+                  input.worktreeRoot ?? this.defaultWorktreeRoot,
+                );
+              }
+            } else if (!completedMockToolCalls.has(ev.toolCallId) && (retained || paths?.length)) {
+              mockToolCalls.set(ev.toolCallId, {
+                toolKind: retained?.toolKind ?? 'other',
+                ...(paths?.length ? { paths } : {}),
+              });
             }
             void this.astLedger.recordToolEvent({
               threadId: input.threadId,
               summary: ev.summary,
-              paths: ev.paths,
+              paths,
               worktreeRoot: input.worktreeRoot ?? this.defaultWorktreeRoot,
             });
             const idKey = `tu:${input.turnId.slice(0, 16)}:${ev.toolCallId.slice(0, 24)}:${ev.ordinal}`;
@@ -9308,7 +9351,7 @@ export class DurableChatService implements ContextChatDelegate {
                 ...(ev.summary ? { summary: ev.summary } : {}),
                 ...outputFields,
                 ...(ev.exitCode !== undefined ? { exitCode: ev.exitCode } : {}),
-                ...(ev.paths?.length ? { paths: ev.paths } : {}),
+                ...(paths?.length ? { paths } : {}),
                 ...(ev.urls?.length ? { urls: ev.urls } : {}),
                 ...(ev.query ? { query: ev.query } : {}),
                 ...(ev.command ? { command: ev.command } : {}),
@@ -9474,6 +9517,8 @@ export class DurableChatService implements ContextChatDelegate {
           }
         }
       } finally {
+        mockToolCalls.clear();
+        completedMockToolCalls.clear();
         const duckSessionId = (adapter as { sessionId?: unknown }).sessionId;
         const recordedSessionId =
           typeof duckSessionId === 'string' && duckSessionId.length > 0 ? duckSessionId : undefined;

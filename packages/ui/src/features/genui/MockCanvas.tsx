@@ -5,14 +5,20 @@
  *   - Outer host chrome is the standard GenUI `<EmbeddedSection />` frame (`--ura-*` tokens,
  *     title, `Mock` `<Badge />`, Desktop/Mobile `<Button />` driving `<DeviceViewport />`, and
  *     the standard Quote action).
- *   - Inner preview renders inside a dual-layer sandboxed `<iframe sandbox="allow-scripts" srcdoc={...} />`
+ *   - Inner preview renders inside a dual-layer sandboxed `<iframe sandbox="allow-scripts" />`
  *     with NO `allow-same-origin`, `allow-top-navigation`, or `allow-popups`.
- *   - Every compiled `srcdoc` prepends an immutable `<meta http-equiv="Content-Security-Policy">`
- *     and `<base href="about:blank">` as the very first `<head>` tags, followed by the loopback
- *     offline Tailwind v4 script (`/__usagii/tw.js`) when available.
+ *   - When a loopback base URL is known, the iframe loads `${baseUrl}/__usagii/frame?r=<revision>`
+ *     and receives the compiled document via a `usagii:mock-frame-ready` → `usagii:mock-doc`
+ *     postMessage handshake (so the packaged app CSP cannot block inline mock scripts). Without a
+ *     base URL it falls back to `srcdoc`.
+ *   - Every compiled document prepends an immutable `<meta http-equiv="Content-Security-Policy">`
+ *     and `<base href="about:blank">` as the very first `<head>` tags, installs the error bridge
+ *     before mock HTML/inline scripts run, and loads the loopback offline Tailwind v4 script
+ *     (`/__usagii/tw.js`) when available.
  *   - Auto-height (`ResizeObserver`) and runtime errors (`window.onerror` / `unhandledrejection`)
- *     bridge via a per-mount random `nonce`; height is clamped to `120px–720px` and runtime errors
- *     surface a compact error banner with a 1-click **"Fix Error"** `<PillButton />`.
+ *     bridge via a per-mount random `nonce` and per-revision id; height is clamped to `120px–720px`
+ *     and runtime errors surface a compact error banner with a 1-click **"Fix Error"** `<PillButton />`
+ *     when `onFixError` is provided.
  * - Zero layout chrome (`position: fixed`, custom backdrops, resize handles, or raw literals).
  * - Never submits mock interactions to `interaction-coordinator.ts` or triggers chat turns directly.
  * @consumers `openui-library.tsx` (`MockHtmlView`), `GenUiBlock.tsx`, `packages/ui/test/mock-canvas.test.tsx`
@@ -89,13 +95,16 @@ export interface CompileMockSrcdocInput {
   readonly css?: string;
   readonly js?: string;
   readonly nonce: string;
+  /** Revision id echoed by the bridge so superseded frames' messages can be ignored. */
+  readonly revision?: string;
   readonly tailwindBaseUrl?: string | null;
 }
 
 /**
- * Compiles a Tier 1 `srcdoc` document with immutable CSP + `<base href="about:blank">` as the
- * very first `<head>` tags, optional loopback `/__usagii/tw.js`, and a nonce-verified bridge for
- * `ResizeObserver` height reporting, runtime error capture, and safe link interception.
+ * Compiles a Tier 1 mock document with immutable CSP + `<base href="about:blank">` as the
+ * very first `<head>` tags, error listeners installed before mock HTML/inline scripts, optional
+ * loopback `/__usagii/tw.js`, and a nonce + revision verified bridge for `ResizeObserver` height
+ * reporting, runtime error capture, and safe link interception.
  */
 export function compileMockSrcdoc(input: CompileMockSrcdocInput): string {
   const csp = buildMockCanvasCsp(input.tailwindBaseUrl);
@@ -104,10 +113,39 @@ export function compileMockSrcdoc(input: CompileMockSrcdocInput): string {
   const safeCss = input.css ? escapeCloseTag(input.css, 'style') : '';
   const safeJs = input.js ? escapeCloseTag(input.js, 'script') : '';
   const nonceLiteral = JSON.stringify(input.nonce);
+  const revisionLiteral = JSON.stringify(input.revision ?? '0');
 
+  // Installed in <head> so errors thrown by mock HTML inline scripts are captured.
   const bridgeScript = [
     '(function(){',
     `var N=${nonceLiteral};`,
+    `var REV=${revisionLiteral};`,
+    'function post(p){try{window.parent.postMessage(p,"*");}catch(_){}}',
+    'window.onerror=function(msg,src,line,col,err){',
+    '  var text=(err&&err.message)?String(err.message):String(msg||"Runtime error");',
+    '  if(line)text+=" (line "+line+(col?":"+col:"")+")";',
+    '  post({type:"usagii:mock-error",nonce:N,rev:REV,message:text});',
+    '  return false;',
+    '};',
+    'window.addEventListener("unhandledrejection",function(ev){',
+    '  var r=ev&&ev.reason;',
+    '  var text=(r&&r.message)?String(r.message):String(r||"Unhandled promise rejection");',
+    '  post({type:"usagii:mock-error",nonce:N,rev:REV,message:text});',
+    '});',
+    'document.addEventListener("click",function(ev){',
+    '  var t=ev.target;var a=t&&t.closest?t.closest("a[href]"):null;',
+    '  if(!a)return;',
+    '  var href=a.getAttribute("href")||"";',
+    '  if(!href||href.charAt(0)==="#"||!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)){ev.preventDefault();}',
+    '},true);',
+    '})();',
+  ].join('');
+
+  // Runs after the root exists so the initial height measurement can observe it.
+  const measureScript = [
+    '(function(){',
+    `var N=${nonceLiteral};`,
+    `var REV=${revisionLiteral};`,
     'function post(p){try{window.parent.postMessage(p,"*");}catch(_){}}',
     // Measure the content wrapper, not the document: the document is always at least as tall as the
     // frame, so measuring it would never let the frame shrink to fit.
@@ -116,25 +154,8 @@ export function compileMockSrcdoc(input: CompileMockSrcdocInput): string {
     '  var b=document.body;if(!R||!b)return;',
     '  var cs=window.getComputedStyle(b);',
     '  var h=Math.ceil(R.getBoundingClientRect().height+(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0));',
-    '  if(h>0)post({type:"usagii:mock-resize",nonce:N,height:h});',
+    '  if(h>0)post({type:"usagii:mock-resize",nonce:N,rev:REV,height:h});',
     '}',
-    'window.onerror=function(msg,src,line,col,err){',
-    '  var text=(err&&err.message)?String(err.message):String(msg||"Runtime error");',
-    '  if(line)text+=" (line "+line+(col?":"+col:"")+")";',
-    '  post({type:"usagii:mock-error",nonce:N,message:text});',
-    '  return false;',
-    '};',
-    'window.addEventListener("unhandledrejection",function(ev){',
-    '  var r=ev&&ev.reason;',
-    '  var text=(r&&r.message)?String(r.message):String(r||"Unhandled promise rejection");',
-    '  post({type:"usagii:mock-error",nonce:N,message:text});',
-    '});',
-    'document.addEventListener("click",function(ev){',
-    '  var t=ev.target;var a=t&&t.closest?t.closest("a[href]"):null;',
-    '  if(!a)return;',
-    '  var href=a.getAttribute("href")||"";',
-    '  if(!href||href.charAt(0)==="#"||!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)){ev.preventDefault();}',
-    '},true);',
     'if(typeof ResizeObserver==="function"&&R){',
     '  new ResizeObserver(sendHeight).observe(R);',
     '}',
@@ -145,7 +166,7 @@ export function compileMockSrcdoc(input: CompileMockSrcdocInput): string {
   ].join('');
 
   const userScriptBlock = safeJs.trim()
-    ? `<script>(function(){try{\n${safeJs}\n}catch(err){var m=(err&&err.message)?String(err.message):String(err);try{window.parent.postMessage({type:"usagii:mock-error",nonce:${nonceLiteral},message:m},"*");}catch(_){}}})();</script>`
+    ? `<script>(function(){try{\n${safeJs}\n}catch(err){var m=(err&&err.message)?String(err.message):String(err);try{window.parent.postMessage({type:"usagii:mock-error",nonce:${nonceLiteral},rev:${revisionLiteral},message:m},"*");}catch(_){}}})();</script>`
     : '';
 
   return [
@@ -154,6 +175,7 @@ export function compileMockSrcdoc(input: CompileMockSrcdocInput): string {
     '<head>',
     `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
     '<base href="about:blank">',
+    `<script>${bridgeScript}</script>`,
     twTag,
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -165,7 +187,7 @@ export function compileMockSrcdoc(input: CompileMockSrcdocInput): string {
     `<div id="${MOCK_ROOT_ID}">`,
     input.html ?? '',
     '</div>',
-    `<script>${bridgeScript}</script>`,
+    `<script>${measureScript}</script>`,
     userScriptBlock,
     '</body>',
     '</html>',
@@ -181,6 +203,25 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
   const [runtimeError, setRuntimeError] = createSignal<string | null>(null);
   const [iframeEl, setIframeEl] = createSignal<HTMLIFrameElement | null>(null);
 
+  // Non-reactive counter: each recompile of the document gets a fresh revision id, which the
+  // compiled bridge echoes so messages from superseded frames can be ignored.
+  let revisionSeq = 0;
+  const compiled = createMemo(() => {
+    const revision = String(++revisionSeq);
+    return {
+      baseUrl: normalizeLoopbackBaseUrl(props.tailwindBaseUrl),
+      revision,
+      doc: compileMockSrcdoc({
+        html: props.html,
+        css: props.css,
+        js: props.js,
+        nonce,
+        revision,
+        tailwindBaseUrl: props.tailwindBaseUrl,
+      }),
+    };
+  });
+
   createEffect(
     () => props.viewport,
     (nextViewport) => {
@@ -190,9 +231,9 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
     },
   );
 
-  // Clear stale runtime errors whenever the mock source updates.
+  // Clear stale runtime errors whenever the compiled document changes (source or Tailwind URL).
   createEffect(
-    () => ({ html: props.html, css: props.css, js: props.js }),
+    () => compiled().revision,
     () => {
       setRuntimeError(null);
     },
@@ -207,16 +248,24 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
     },
   );
 
-  // Nonce-verified postMessage bridge for ResizeObserver height & runtime errors.
+  // Frame handshake + nonce/revision-verified postMessage bridge for height & runtime errors.
   createEffect(
     () => iframeEl(),
     (frame) => {
-      if (typeof window === 'undefined') return;
+      if (typeof window === 'undefined' || !frame) return;
       const onMessage = (event: MessageEvent): void => {
         const data = event.data as Record<string, unknown> | null | undefined;
         if (!data || typeof data !== 'object') return;
+        const current = compiled();
+        if (data.type === 'usagii:mock-frame-ready') {
+          const target = frame.contentWindow;
+          if (!current.baseUrl || !target || event.source !== target) return;
+          target.postMessage({ type: 'usagii:mock-doc', html: current.doc }, '*');
+          return;
+        }
         if (data.nonce !== nonce) return;
-        if (frame?.contentWindow && event.source && event.source !== frame.contentWindow) {
+        if (typeof data.rev !== 'string' || data.rev !== current.revision) return;
+        if (frame.contentWindow && event.source && event.source !== frame.contentWindow) {
           return;
         }
         if (data.type === 'usagii:mock-resize' && typeof data.height === 'number') {
@@ -231,16 +280,6 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
         window.removeEventListener('message', onMessage);
       };
     },
-  );
-
-  const compiledDoc = createMemo(() =>
-    compileMockSrcdoc({
-      html: props.html,
-      css: props.css,
-      js: props.js,
-      nonce,
-      tailwindBaseUrl: props.tailwindBaseUrl,
-    }),
   );
 
   const resolvedTitle = (): string => props.title?.trim() || 'Component Preview';
@@ -276,13 +315,28 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
     >
       <div class="ura-mock-host-stage" data-mock-canvas="true">
         <DeviceViewport mode={viewport()}>
-          <iframe
-            ref={setIframeEl}
-            class="ura-mock-iframe"
-            title={resolvedTitle()}
-            sandbox="allow-scripts"
-            srcdoc={compiledDoc()}
-          />
+          <Show
+            when={compiled().baseUrl}
+            fallback={
+              <iframe
+                ref={setIframeEl}
+                class="ura-mock-iframe"
+                title={resolvedTitle()}
+                sandbox="allow-scripts"
+                srcdoc={compiled().doc}
+              />
+            }
+          >
+            {(baseUrl) => (
+              <iframe
+                ref={setIframeEl}
+                class="ura-mock-iframe"
+                title={resolvedTitle()}
+                sandbox="allow-scripts"
+                src={`${baseUrl()}/__usagii/frame?r=${compiled().revision}`}
+              />
+            )}
+          </Show>
         </DeviceViewport>
       </div>
       <Show when={runtimeError()}>
@@ -292,20 +346,17 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
               <ShieldAlert class="w-3.5 h-3.5 shrink-0 stroke-icon" aria-hidden="true" />
               <span class="ura-mock-error-message">{err()}</span>
             </div>
-            <PillButton
-              size="xs"
-              variant="destructive"
-              onClick={(event) => {
-                const anchor = event.currentTarget;
-                if (props.onFixError) {
-                  props.onFixError(err(), anchor);
-                } else {
-                  props.onQuote?.(anchor);
-                }
-              }}
-            >
-              Fix Error
-            </PillButton>
+            <Show when={props.onFixError}>
+              <PillButton
+                size="xs"
+                variant="destructive"
+                onClick={(event) => {
+                  props.onFixError?.(err(), event.currentTarget);
+                }}
+              >
+                Fix Error
+              </PillButton>
+            </Show>
           </div>
         )}
       </Show>
