@@ -39,7 +39,7 @@ interface ComposerPopoverProps {
  * @primitive ComposerPopover
  * @invariants Retains the portaled surface for exit motion and native WebView2 cutouts, but only
  * handles focus and dismissal while logically open.
- * @consumers `ModelPicker`, `EffortPopover`, `IconPillMenu`
+ * @consumers `ModelPicker`, `EffortPopover`, `IconPillMenu`, `ComposerAttachMenu`
  */
 export function ComposerPopover(props: ComposerPopoverProps): JSX.Element {
   const bloom = untrack(() => props.bloom) ?? createPopoverBloom(() => props.open);

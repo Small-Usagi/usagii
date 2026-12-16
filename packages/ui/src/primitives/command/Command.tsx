@@ -96,7 +96,7 @@ export interface CommandRootProps {
  *   `ArrowDown` / `Home` / `End` / `Enter` / `Tab` / `Escape` without stealing focus.
  * - Uses `EXTERNAL_STORE_SIGNAL` for item registration so mount/unmount cleanups never trigger Solid 2.0
  *   `REACTIVE_WRITE_IN_OWNED_SCOPE`.
- * @consumers `<CommandPalette />` (`ModalRegistry`), `<ComposerTriggerPopover />`, `<AttachPicker />`
+ * @consumers `<CommandPalette />` (`ModalRegistry`), `<ComposerTriggerPopover />`
  */
 export function CommandRoot(props: CommandRootProps): JSX.Element {
   const fallbackId = createUniqueId();
@@ -321,7 +321,7 @@ export interface CommandInputProps {
  *   `stroke="currentColor"`, `stroke-width="2"`).
  * - Delegates `ArrowUp`/`ArrowDown`/`Home`/`End`/`Enter`/`Escape` to `<CommandRoot />` without
  *   interfering with IME composition.
- * @consumers `<CommandPalette />`, `<AttachPicker />`
+ * @consumers `<CommandPalette />`
  */
 export function CommandInput(props: CommandInputProps): JSX.Element {
   const ctx = useCommandContext();
@@ -392,7 +392,7 @@ export interface CommandListProps {
  * @invariants
  * - Scrollable `role="listbox"` container styled with `.smart-scroll` and semantic `--ura-*` tokens.
  * - Zero `features/*` imports; reusable across `<ModalHost />` palettes and `<GlassPopover />` pickers.
- * @consumers `<CommandPalette />`, `<ComposerTriggerPopover />`, `<AttachPicker />`
+ * @consumers `<CommandPalette />`, `<ComposerTriggerPopover />`
  */
 export function CommandList(props: CommandListProps): JSX.Element {
   const ctx = useCommandContext();
@@ -421,7 +421,7 @@ export interface CommandGroupProps {
  * @invariants
  * - Groups related `<CommandItem />` rows under an optional heading and hides automatically when
  *   every item inside the group is filtered out.
- * @consumers `<CommandPalette />`, `<ComposerTriggerPopover />`, `<AttachPicker />`
+ * @consumers `<CommandPalette />`, `<ComposerTriggerPopover />`
  */
 export function CommandGroup(props: CommandGroupProps): JSX.Element {
   const ctx = useCommandContext();
@@ -479,7 +479,7 @@ export interface CommandItemProps {
  * - Selects on `pointerdown` with `preventDefault()` so clicking never steals focus from an external
  *   composer input when mounted inside `<GlassPopover />`.
  * - Scrolls into view gently when highlighted by keyboard navigation.
- * @consumers `<CommandPalette />`, `<ComposerTriggerPopover />`, `<AttachPicker />`
+ * @consumers `<CommandPalette />`, `<ComposerTriggerPopover />`
  */
 export function CommandItem(props: CommandItemProps): JSX.Element {
   const ctx = useCommandContext();
@@ -567,7 +567,7 @@ export interface CommandEmptyProps {
  * @primitive CommandEmpty
  * @invariants
  * - Renders only when `<CommandRoot />` has zero matching visible items.
- * @consumers `<CommandPalette />`, `<ComposerTriggerPopover />`, `<AttachPicker />`
+ * @consumers `<CommandPalette />`
  */
 export function CommandEmpty(props: CommandEmptyProps): JSX.Element {
   const ctx = useCommandContext();

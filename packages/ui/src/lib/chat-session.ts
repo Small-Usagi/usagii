@@ -971,6 +971,26 @@ export interface ChatSession {
     threadId: string | null,
     updater: (prev: OrderedDraftState) => OrderedDraftState,
   ) => void;
+  /**
+   * Opaque key of the draft the composer shows now (a thread's, or a project's new-session
+   * draft). An async flow captures it before awaiting and writes back through
+   * `updateDraftForKey` / `attachImageAsync({ draftKey })`, so a switch mid-flight never edits
+   * the wrong draft. Optional so lightweight test doubles can omit it.
+   */
+  readonly currentDraftKey?: () => string;
+  /**
+   * Updates the draft under a key from `currentDraftKey`; a no-op when that draft is gone (its
+   * session was deleted). Optional for test doubles.
+   */
+  readonly updateDraftForKey?: (
+    key: string,
+    updater: (prev: OrderedDraftState) => OrderedDraftState,
+  ) => void;
+  /**
+   * Reserves an image slot and resolves it once the bytes are stored. `draftKey` (from
+   * `currentDraftKey`) targets that draft, and nothing is attached when it is gone; without it
+   * the slot goes in the current draft.
+   */
   readonly attachImageAsync: (input: {
     readonly mediaType: BlobMediaType;
     readonly width: number;
@@ -979,6 +999,7 @@ export interface ChatSession {
     readonly readBase64?: () => Promise<string>;
     readonly label: string;
     readonly pos?: DraftPosition;
+    readonly draftKey?: string;
   }) => Promise<void>;
   readonly sendCurrentDraft: (
     effortOverride?: ReasoningEffort,
@@ -1289,6 +1310,19 @@ export function createChatSession(
     const next = updater(prev);
     drafts.set(key, next);
     setDraftVersion((v) => v + 1);
+  };
+
+  /**
+   * `updateDraftForKey` for a key captured before an await: drops the update (returns false)
+   * when that draft no longer exists (its session was deleted) instead of recreating it.
+   */
+  const updateLiveDraftForKey = (
+    key: string,
+    updater: (prev: OrderedDraftState) => OrderedDraftState,
+  ): boolean => {
+    if (!drafts.has(key)) return false;
+    updateDraftForKey(key, updater);
+    return true;
   };
 
   const updateCurrentDraft = (updater: (prev: OrderedDraftState) => OrderedDraftState): void => {
@@ -1938,14 +1972,21 @@ export function createChatSession(
     readonly readBase64?: () => Promise<string>;
     readonly label: string;
     readonly pos?: DraftPosition;
+    readonly draftKey?: string;
   }): Promise<void> => {
-    const key = draftKey();
+    const key = input.draftKey ?? draftKey();
     let slotId = '';
-    updateDraftForKey(key, (prev) => {
+    const reserve = (prev: OrderedDraftState): OrderedDraftState => {
       const reserved = reserveImageSlotAt(prev, { label: input.label }, input.pos);
       slotId = reserved.slotId;
       return reserved.state;
-    });
+    };
+    // A captured key whose draft is gone (session deleted mid-flight) takes nothing.
+    if (input.draftKey !== undefined) {
+      if (!updateLiveDraftForKey(key, reserve)) return;
+    } else {
+      updateDraftForKey(key, reserve);
+    }
 
     try {
       const base64 = input.contentBase64 ?? (await input.readBase64?.());
@@ -1959,7 +2000,7 @@ export function createChatSession(
         contentBase64: base64,
       });
       if (disposed) return;
-      updateDraftForKey(key, (prev) =>
+      updateLiveDraftForKey(key, (prev) =>
         resolveImageSlot(prev, slotId, {
           digest: stored.digest,
           mediaType: stored.mediaType,
@@ -1970,7 +2011,7 @@ export function createChatSession(
     } catch (err) {
       if (disposed) return;
       const code = err instanceof AppearanceIpcError ? err.code : 'upload_failed';
-      updateDraftForKey(key, (prev) => failImageSlot(prev, slotId, code));
+      updateLiveDraftForKey(key, (prev) => failImageSlot(prev, slotId, code));
     }
   };
 
@@ -3567,6 +3608,10 @@ export function createChatSession(
     draftCaret,
     setDraftCaret,
     updateDraftForThread,
+    currentDraftKey: draftKey,
+    updateDraftForKey: (key, updater) => {
+      updateLiveDraftForKey(key, updater);
+    },
     attachImageAsync,
     sendCurrentDraft,
     sendMidStream,

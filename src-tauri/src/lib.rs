@@ -1,6 +1,7 @@
 //! Usagii desktop shell (Tauri v2 host).
 
 pub mod ahp_relay;
+pub mod attachment_picker;
 pub mod engine_link;
 pub mod env_compat;
 pub mod hotkey;
@@ -2229,6 +2230,7 @@ pub fn run() {
         .manage(PreviewRuntimeState::new())
         .manage(TabRuntimeState::default())
         .manage(webview2_bridge::WebView2BridgeState::default())
+        .manage(attachment_picker::AttachmentPickState::default())
         .manage(preview_com::PreviewWindowLifecycleState::new())
         .on_page_load(|webview, payload| {
             if webview.label() == "main"
@@ -2284,6 +2286,8 @@ pub fn run() {
             tab_set_device_metrics,
             tab_capture_preview,
             open_external,
+            attachment_picker::pick_attachment_file,
+            attachment_picker::read_picked_file,
             webview2_bridge::webview2_bridge_capture_frame,
             webview2_bridge::webview2_bridge_set_visible,
             webview2_bridge::webview2_bridge_set_cutouts,

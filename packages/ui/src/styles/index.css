@@ -5113,6 +5113,10 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-sidebar-header {
   block-size: var(--ura-control-height);
   min-block-size: var(--ura-control-height);
+  /* Reserve the drawer's top-right corner for the canvas sidebar-toggle dock
+     (`.ura-sidebar-toggle-dock`: 28px button ending 8px before the drawer edge). With the
+     aside's 12px end padding, 28px more keeps header buttons 4px clear of the toggle. */
+  padding-inline-end: var(--ura-space-7);
 }
 
 .ura-sidebar-title {
@@ -5124,9 +5128,9 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-sidebar-search {
   display: flex;
   align-items: center;
-  gap: var(--ura-space-1_5);
-  min-block-size: 30px;
-  padding: 2px 4px 2px var(--ura-space-2_5);
+  gap: var(--ura-space-2);
+  min-block-size: var(--ura-space-9);
+  padding: var(--ura-space-1) var(--ura-space-1_5) var(--ura-space-1) var(--ura-space-3);
   border-radius: var(--ura-radius-control);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   background: var(--ura-bg-elevated);
@@ -5180,6 +5184,12 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-1);
+  /* Breathing room under the search field: 8px aside gap + 8px = 16px. */
+  margin-block-start: var(--ura-space-2);
+  /* Hairline divider between the actions and the Active | Done switch: 12px above it, and
+     12px below (8px aside gap + the switch's 4px top padding). */
+  padding-block-end: var(--ura-space-3);
+  border-block-end: var(--ura-hairline) solid var(--ura-border-subtle);
 }
 
 .ura-sidebar-actions-row {
@@ -5271,9 +5281,24 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   padding-block: var(--ura-space-1) var(--ura-space-1);
 }
 
+/* Styled like the secondary action buttons above it: clear fill with a subtle hairline edge,
+   the same 8px row radius and the New session button's 32px height and body text. Track 32px
+   - 2 x 2px padding - 2 x 1px border = 26px pill and segments. */
 .ura-sidebar-view .ura-segmented-track {
   width: 100%;
+  height: 32px;
   border-radius: var(--ura-radius-control);
+  background: transparent;
+}
+
+.ura-sidebar-view .ura-segmented-compact > .ura-segmented-indicator {
+  height: 26px;
+}
+
+.ura-sidebar-view .ura-segmented-compact > .ura-segmented-btn {
+  height: 26px;
+  min-block-size: 26px;
+  font-size: var(--ura-type-body);
 }
 
 .ura-sidebar-view .ura-segmented-indicator,
@@ -17463,20 +17488,49 @@ span.ura-thinking-detail {
   font-size: 10.5px;
 }
 
-/* ===== 5-trigger composer grammar (`@` `/` `$` `#` `!`): popovers, pills, `$ARGUMENTS` bar, `⊕` picker ===== */
+/* ===== 5-trigger composer grammar (`@` `/` `$` `#` `!`): popovers, pills, `$ARGUMENTS` bar ===== */
+/* Typed-trigger popover (`ComposerTriggerPopover`): the surface already insets 6px 8px
+   (GlassPopover padding="compact"), so the menu adds none. Rows are 28px with a 18px glyph and
+   the list caps at ~6 rows so the popover stays short above the composer. */
 .ura-cmp-trigger-menu {
-  padding: var(--ura-space-1);
+  padding: 0;
 }
 
-.ura-cmp-trigger-list {
-  max-height: min(320px, 50vh);
-  overflow-y: auto;
+.ura-cmp-trigger-menu .ura-command-list {
+  max-height: min(212px, 40vh);
+  padding: 0;
+  gap: 0;
 }
 
-.ura-cmp-trigger-empty {
-  padding: var(--ura-space-2);
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-caption);
+.ura-cmp-trigger-menu .ura-command-group-heading {
+  padding: var(--ura-space-1) var(--ura-space-2);
+}
+
+.ura-cmp-trigger-menu .ura-slash-group {
+  padding: 0;
+}
+
+/* Each keystroke's search returns fresh candidates, so `<For>` remounts every row: any row
+   entrance (the popover cascade, or `.ura-cmp-row-in`'s own fade) would replay per keystroke.
+   Rows stay still; only the surface blooms on open. */
+/* `[role="option"]` matches the cascade rule's (0,3,0) specificity; declared later, this wins. */
+.ura-cmp-trigger-menu .ura-command-item[role="option"] {
+  animation: none;
+  min-height: 28px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  justify-content: flex-start;
+}
+
+.ura-cmp-trigger-menu .ura-slash-glyph {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--ura-space-1);
+  font-size: 10px;
+}
+
+.ura-cmp-trigger-menu .ura-slash-keys {
+  margin-top: var(--ura-space-1);
+  padding: var(--ura-space-1_5) var(--ura-space-2) 2px;
 }
 
 /* `[!diff · 1.2k tok]` cost badge: 9999px mono pill. */
@@ -17571,14 +17625,6 @@ span.ura-thinking-detail {
 .ura-cmp-args-field {
   flex: 1 1 160px;
   min-width: 0;
-}
-
-/* `⊕` tabbed attach picker. */
-.ura-cmp-attach-picker {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-  padding: var(--ura-space-2);
 }
 
 .ura-queued-followup-summary {

@@ -80,7 +80,10 @@ const dispose = render(
             : undefined
         }
         previewIpc={createTauriPreviewIpc((cmd, args) => invoke(cmd, args))}
-        pickFile={createFilePicker()}
+        pickFile={createFilePicker(
+          undefined,
+          inTauri ? (cmd, args) => invoke(cmd, args) : undefined,
+        )}
         pickDirectory={createDirectoryPicker()}
         mediaPort={window}
         themeRoot={document.documentElement}

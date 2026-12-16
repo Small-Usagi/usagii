@@ -6,7 +6,7 @@
  * - Prefers exact > prefix > word-boundary substring > substring > ordered subsequence with
  *   consecutive-character and word-start bonuses, checking both primary value and optional keywords.
  * - Zero DOM, Solid, or domain imports.
- * @consumers `<CommandRoot />`, `<CommandList />`, `<CommandPalette />`, `<ComposerTriggerPopover />`, `<AttachPicker />`
+ * @consumers `<CommandRoot />`, `<CommandList />`, `<CommandPalette />`, `<ComposerTriggerPopover />`
  */
 
 /** Custom fuzzy filter signature accepted by `<CommandRoot filter={...} />`. */

@@ -30,12 +30,13 @@ export interface GlassPopoverProps {
   /**
    * Responsive width preset owned by the primitive (consumers never set viewport widths):
    * `'md'` = `min(380px, 100vw - space-8)` (trigger menus), `'lg'` = `min(420px, 100vw - space-8)`
-   * (tabbed pickers). Omitted: the surface sizes to its content.
+   * (wider pickers; no consumer today). Omitted: the surface sizes to its content.
    */
   readonly width?: 'md' | 'lg';
   /**
    * Inset of a content popover (not a menu or listbox). `default` keeps the roomy 12px/14px
-   * dialog inset; `compact` uses a 6px/8px inset for small hover cards such as the Inspector's.
+   * dialog inset; `compact` uses a 6px/8px inset for small hover cards such as the Inspector's
+   * and the composer's typed-trigger popover.
    */
   readonly padding?: 'default' | 'compact';
   /**
@@ -46,6 +47,14 @@ export interface GlassPopoverProps {
    */
   readonly corners?: 'token' | 'concentric';
   readonly anchorEl?: () => HTMLElement | undefined;
+  /**
+   * Whether the window losing focus (alt-tab, a click into a native WebView2 pane) calls `onClose`.
+   * Default `true`. `false` keeps a popover whose open state follows the anchor's content (the
+   * composer's typed-trigger menu) open across the blur; it re-measures its anchor and re-reports
+   * its bounds to the native-view overlay bridge when the window regains focus. Escape and an
+   * outside pointerdown still dismiss.
+   */
+  readonly dismissOnWindowBlur?: boolean;
   /**
    * Forwarded to `<PopoverPortal glide />`: one card shared by many anchors glides from row to row while it
    * stays open instead of jumping. Use for hover cards over lists, not for menus.
@@ -74,7 +83,9 @@ export interface GlassPopoverProps {
  * - `class` adds layout only: the surface's `rounded-floating`, `bg-glass-floating-bg` and `scrollbar-ura` are `index.css` style hooks that a conflicting class would silently drop, taking behaviour with them (e.g. the `data-webview-pending` WebView2 handoff guard rides on `rounded-floating`; see `DROPPABLE_STYLE_HOOKS` in `test/cn.test.ts` and `docs/PRIMITIVES.md`).
  * - Portals into a root `position: fixed; inset: 0; pointer-events: none; z-index: 50` layer via `<PopoverPortal />` so tall menus never shift parent layouts or alter scroll heights.
  * - Reports final post-layout bounds to `OverlayBoundsRegistry` via `ResizeObserver` + post-position `requestAnimationFrame`.
- * - Dismisses on Escape or outside pointerdown while ignoring clicks inside `anchorEl` or the portaled surface.
+ * - Dismisses on Escape or outside pointerdown while ignoring clicks inside `anchorEl` or the portaled surface,
+ *   and on window blur unless `dismissOnWindowBlur={false}` (then it stays open and `<PopoverPortal />`
+ *   re-positions it and re-reports its bounds on window `focus`).
  * - Origin bloom (default, `originBloom={false}` opts out) is the retained WAAPI bloom of `<PopoverPortal bloom />`;
  *   the legacy CSS `data-origin-bloom` marker is never set, and bridge registration lasts until the exit ends.
  * - `placement="left"` delegates to `<PopoverPortal />` (beside the anchor, vertically centred, flips right when cramped).
@@ -86,7 +97,7 @@ export interface GlassPopoverProps {
  * - Publishes a concentric radius context on the surface (`--ura-r-outer` 14px, `--ura-r-pad` = its inset: 6px for menus/listboxes and compact, 12px for content, `--ura-r-border` 1px), so a child with `rounded-concentric` draws the parallel inner curve. `corners="concentric"` (`data-corners`) also switches its `menuitem` / `menuitemradio` / `option` rows from the 8px row token to that curve (7px); the default `"token"` changes nothing.
  * - `role="tooltip"` surfaces are descriptions, not dialogs: consumers pass `id`, link the anchor through
  *   `aria-describedby`, and keep interactive controls out of the surface.
- * @consumers `<ComposerTriggerPopover />` (`width="md"`), `<AttachPicker />` (`width="lg"`), `<PaneTabBar />` `+` / `More` menus, `<SplitMenuButton />`, `<InspectorContent />` branch menu, `<InspectorTitlebarButton />` narrow Inspector popover, quota ring popovers, Model/Harness switcher, `<SubagentInspectorCard />` step tooltip (`role="tooltip"`, `placement="left"`, pointer hover bridge)
+ * @consumers `<ComposerTriggerPopover />` (`width="md"`, `dismissOnWindowBlur={false}`), `<SlashCommandMenu />`, `<PaneTabBar />` `+` / `More` menus, `<SplitMenuButton />`, `<InspectorContent />` branch menu, `<InspectorTitlebarButton />` narrow Inspector popover, quota ring popovers, Model/Harness switcher, `<SubagentInspectorCard />` step tooltip (`role="tooltip"`, `placement="left"`, pointer hover bridge)
  */
 export function GlassPopover(props: GlassPopoverProps): JSX.Element {
   const [panelEl, setPanelEl] = createSignal<HTMLDivElement>();
@@ -148,6 +159,8 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
     };
 
     const handleWindowBlur = (): void => {
+      // Read at blur time: the opt-out may change while the popover stays open.
+      if (props.dismissOnWindowBlur === false) return;
       props.onClose();
     };
 

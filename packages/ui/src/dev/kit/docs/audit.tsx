@@ -103,7 +103,7 @@ export const auditDocs: readonly ComponentDocEntry[] = [
           [
             'drawerRegistry',
             ':badge[Yes|success]',
-            'agents, workflows, checklist, usage, archive, skills',
+            'threads, explorer, extensions, automation on the rail; archive and git registered with hideFromRail',
           ],
           [
             'modalRegistry',

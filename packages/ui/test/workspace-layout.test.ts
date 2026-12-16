@@ -334,7 +334,7 @@ describe('AppShell layout persistence', () => {
   test('remounting with the same storage port restores the layout', async () => {
     const storage = createMemoryLayoutStorage();
     const first = await mountShell(storage);
-    fireEvent.click(first.view.getByRole('button', { name: 'Git' }));
+    fireEvent.click(first.view.getByRole('button', { name: 'Explorer' }));
     fireEvent.click(first.view.getByRole('button', { name: 'Toggle terminal' }));
     fireEvent.click(first.view.getByRole('button', { name: 'Toggle side panes' }));
     await flush();
@@ -344,7 +344,7 @@ describe('AppShell layout persistence', () => {
     first.dispose();
 
     const second = await mountShell(storage);
-    expect(pressed(second.view, 'Git')).toBe('true');
+    expect(pressed(second.view, 'Explorer')).toBe('true');
     expect(pressed(second.view, 'Chat')).toBe('false');
     expect(pressed(second.view, 'Toggle terminal')).toBe('true');
     expect(pressed(second.view, 'Toggle side panes')).toBe('true');

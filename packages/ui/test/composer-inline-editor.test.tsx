@@ -322,3 +322,39 @@ describe('Backspace after a mention (PR 9, round 4)', () => {
     expect(unwrapped).toEqual([id]);
   });
 });
+
+describe('typing reports the caret after the draft (trigger popover flicker)', () => {
+  test('the caret the composer sees always belongs to the text it sees', () => {
+    const [draft, setDraft] = createSignal(createOrderedDraft('!fi x'));
+    const seen: Array<{ text: string; pos: DraftPosition }> = [];
+    const ui = render(() => (
+      <ComposerInlineEditor
+        draft={draft()}
+        onUpdateDraft={(updater) => {
+          setDraft(updater);
+          // The session's draft signal flushes on write; mirror that here.
+          flush();
+        }}
+        onActivePosChange={(pos) => {
+          const part = draft().parts[pos.partIndex];
+          seen.push({ text: part?.kind === 'text' ? part.text : '', pos });
+        }}
+        onPaste={() => undefined}
+        onKeyDown={() => undefined}
+      />
+    ));
+    flush();
+    const box = ui.getByLabelText('Message composer');
+    const node = box.firstChild;
+    expect(node?.nodeType).toBe(3);
+    // Type `l` inside the trigger: `!fi|x` -> `!fil|x`.
+    if (node) node.textContent = '!fil x';
+    box.ownerDocument.getSelection()?.collapse(node ?? null, 4);
+    seen.length = 0;
+    fireEvent.input(box);
+    flush();
+    // Reported first, the new caret (4) would pair with the old `!fi x`: `!fi ` + caret 4 has no
+    // trigger, so the popover closed and bloomed open again on every keystroke mid-word.
+    expect(seen).toEqual([{ text: '!fil x', pos: { partIndex: 0, offset: 4 } }]);
+  });
+});

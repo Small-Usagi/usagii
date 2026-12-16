@@ -2,13 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { CatalogKey } from '../../i18n/types';
-import {
-  CommandEmpty,
-  CommandGroup,
-  CommandItem,
-  CommandList,
-  CommandRoot,
-} from '../../primitives/command';
+import { CommandGroup, CommandItem, CommandList, CommandRoot } from '../../primitives/command';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
 import type { MentionCandidate, MentionPrefix } from '../../registries/mentionRegistry';
 import { formatTokenBadge } from './trigger-controller';
@@ -33,7 +27,7 @@ export function triggerOptionId(index: number): string {
 }
 
 /** i18n heading for each trigger prefix. */
-export const PREFIX_GROUP_KEY: Readonly<Record<MentionPrefix, CatalogKey>> = {
+const PREFIX_GROUP_KEY: Readonly<Record<MentionPrefix, CatalogKey>> = {
   '@': 'composer.trigger.group.agents',
   '/': 'composer.trigger.group.commands',
   $: 'composer.trigger.group.skills',
@@ -45,11 +39,20 @@ export const PREFIX_GROUP_KEY: Readonly<Record<MentionPrefix, CatalogKey>> = {
  * @primitive ComposerTriggerPopover (feature view)
  * @invariants
  * - Pure view over `createComposerTriggerController`: mounts `<CommandRoot />` + `<CommandList />`
- *   inside an origin-blooming `<GlassPopover placement="up" />` anchored to the composer shell,
- *   using `8px` `<CommandItem />` rows (`.ura-slash-row`), prefix glyph tile, right-aligned detail
- *   and `[· 1.2k tok]` cost badge.
+ *   inside an origin-blooming `<GlassPopover placement="up" width="md" padding="compact" />`
+ *   anchored to the composer shell (the surface's 6px 8px inset; the menu adds none), using
+ *   `8px` `28px` `<CommandItem />` rows (`.ura-slash-row`), an `18px` prefix glyph tile,
+ *   right-aligned detail and `[· 1.2k tok]` cost badge.
+ * - No `<CommandEmpty />`: it only opens with candidates, and an empty fallback flashed while
+ *   rows re-registered. Rows never animate in: `.ura-cmp-trigger-menu
+ *   .ura-command-item[role="option"] { animation: none }` overrides the popover row cascade from
+ *   the parent (no class on `<CommandItem />`), because every search returns fresh candidate
+ *   objects and `<For>` remounts each row.
  * - Focus never leaves the composer input: rows are `role="option"` and pick on pointer-down
  *   (`preventDefault`); the composer delegates `ArrowUp`/`ArrowDown`/`Enter`/`Tab`/`Esc`.
+ * - Survives a window blur (`dismissOnWindowBlur={false}`): alt-tab or a click into a native
+ *   WebView2 pane never dismisses the trigger, so the menu is still there (re-positioned) when the
+ *   window comes back. Esc and an outside click still dismiss until the text changes.
  * - Zero layout chrome of its own (glass, portal, backdrop and scroll live in primitives).
  * @consumers `<Composer />`, `packages/ui/test/composer-triggers.test.tsx`, `packages/ui/test/command-palette.test.tsx`
  */
@@ -67,6 +70,9 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
       align="start"
       originBloom
       shadow
+      width="md"
+      padding="compact"
+      dismissOnWindowBlur={false}
       anchorEl={props.anchorEl}
     >
       <div class="ura-cmp-trigger-menu" data-trigger-menu={props.prefix ?? ''}>
@@ -83,7 +89,6 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
           onEscape={props.onClose}
         >
           <CommandList ariaLabel={t('composer.trigger.label')}>
-            <CommandEmpty>{t('composer.trigger.empty')}</CommandEmpty>
             <CommandGroup
               heading={
                 props.prefix ? (
