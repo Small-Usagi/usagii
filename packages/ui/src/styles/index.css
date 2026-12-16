@@ -3018,6 +3018,7 @@ body,
 .ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   max-width: calc(100dvw - var(--ura-space-4));
   padding: var(--ura-cmp-popover-pad);
+  --ura-r-pad: var(--ura-cmp-popover-pad);
 }
 
 .ura-cmp-tone-amber {
@@ -3285,6 +3286,7 @@ body,
 /* The model picker hugs its content with a much smaller inset than the other composer popovers. */
 .ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   padding: var(--ura-cmp-picker-pad);
+  --ura-r-pad: var(--ura-cmp-picker-pad);
 }
 
 /* While the provider menu is up, the picker's frosted glass moves to a backing layer: an element
@@ -3951,6 +3953,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-cmp-levels.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   min-width: var(--ura-cmp-levels-w);
   padding: var(--ura-cmp-picker-pad);
+  --ura-r-pad: var(--ura-cmp-picker-pad);
 }
 
 .ura-cmp-levels-list {
@@ -4264,6 +4267,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-cmp-effort-pop.ura-cmp-glass[data-popover-surface="true"].rounded-floating {
   max-height: none;
   padding: var(--ura-cmp-effort-pad);
+  --ura-r-pad: var(--ura-cmp-effort-pad);
 }
 
 .ura-cmp-effort-title {
@@ -7677,6 +7681,7 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px;
+  --ura-r-pad: 8px;
   gap: 8px;
 }
 
@@ -20076,6 +20081,7 @@ span.ura-thinking-detail {
 /* The quote peek is a small tooltip: the surface alone pads it, snugly, instead of a dialog's roomy inset. */
 [data-popover-surface="true"][role="tooltip"].rounded-floating:has(> .ura-chat-ref-popover-body) {
   padding: var(--ura-space-2) var(--ura-space-2_5);
+  --ura-r-pad: var(--ura-space-2);
 }
 
 .ura-chat-ref-popover-body {

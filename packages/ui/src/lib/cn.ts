@@ -3,6 +3,7 @@ import {
   createCn,
   type DefaultClassGroupIds,
   type DefaultThemeGroupIds,
+  validators,
 } from 'cn/config';
 
 /**
@@ -94,8 +95,8 @@ export const CN_THEME_EXTENSION = {
       'field-sizing': ['ura-autogrow'],
       // `rounded-concentric` is a radius: a later `rounded-*` replaces it and vice versa.
       rounded: [{ rounded: ['concentric'] }],
-      // `concentric-p-*` sets padding (and the concentric inset) on all sides, like `p-*`.
-      p: [{ 'concentric-p': [...CONCENTRIC_PADDING_KEYS] }],
+      // `concentric-p-*` (named step or `[<length>]`) sets padding and the inset on all sides, like `p-*`.
+      p: [{ 'concentric-p': [...CONCENTRIC_PADDING_KEYS, validators.isArbitraryLength] }],
     },
   },
 } as const satisfies ConfigExtension<DefaultClassGroupIds, DefaultThemeGroupIds>;

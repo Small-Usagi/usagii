@@ -112,4 +112,38 @@ describe('concentric corner @utility rules (Tailwind v4)', () => {
       ),
     ).toBe(ruleBody(css, '.rounded-concentric'));
   });
+
+  test('every surface that publishes a radius context keeps its inset equal to its block padding', () => {
+    // Source text: a rule that pads a popover surface or a SectionCard must also publish the inset
+    // it really has, or rounded-concentric children inherit a stale one.
+    const source = readFileSync(ENTRY, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const firstToken = (value: string) => value.trim().match(/^(var\([^)]*\)|\S+)/)?.[1];
+    const checked: string[] = [];
+    for (const match of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const selector = match[1]?.trim() ?? '';
+      const body = match[2] ?? '';
+      // Only rules whose subject (last compound) is the surface itself, not its children.
+      const subjects = selector
+        .replace(/\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '')
+        .split(',')
+        .map(
+          (part) =>
+            part
+              .trim()
+              .split(/[\s>+~]+/)
+              .at(-1) ?? '',
+        );
+      if (!subjects.some((subject) => /data-popover-surface="true"|\.ura-ctx-card/.test(subject)))
+        continue;
+      const padding = body.match(/(?:^|[;\s])padding:\s*([^;]+);/)?.[1];
+      if (padding === undefined) continue;
+      const inset = body.match(/--ura-r-pad:\s*([^;]+);/)?.[1];
+      checked.push(selector);
+      expect({ selector, inset: inset && firstToken(inset) }).toEqual({
+        selector,
+        inset: firstToken(padding),
+      });
+    }
+    expect(checked.length).toBeGreaterThanOrEqual(8);
+  });
 });

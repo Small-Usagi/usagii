@@ -102,12 +102,16 @@ function groupClassNames(groupId: string, defs: ReadonlyArray<unknown>): string[
       throw new Error(`class group ${groupId}: unsupported definition ${String(def)}`);
     }
     return Object.entries(def).flatMap(([prefix, values]) => {
-      if (!Array.isArray(values) || !values.every((v) => typeof v === 'string')) {
+      // A validator marker (`validators.isArbitraryLength`, for `prefix-[…]`) names no literal class.
+      const isValidator = (v: unknown) => typeof v === 'object' && v !== null && '$v' in v;
+      if (!Array.isArray(values) || !values.every((v) => typeof v === 'string' || isValidator(v))) {
         throw new Error(
           `class group ${groupId}: only literal class names are supported, got ${JSON.stringify(values)} under "${prefix}"`,
         );
       }
-      return values.map((value: string) => `${prefix}-${value}`);
+      return values
+        .filter((value): value is string => typeof value === 'string')
+        .map((value) => `${prefix}-${value}`);
     });
   });
 }
@@ -311,6 +315,13 @@ describe('cn() merges the concentric corner utilities', () => {
     expect(cn('concentric-p-5', 'p-4')).toBe('p-4');
     expect(cn('p-4', 'concentric-p-1.5')).toBe('concentric-p-1.5');
     expect(cn('concentric-p-2', 'concentric-p-5')).toBe('concentric-p-5');
+  });
+
+  test('arbitrary concentric-p-[<length>] joins the same padding group, in either order', () => {
+    expect(cn('concentric-p-[6px]', 'concentric-p-4')).toBe('concentric-p-4');
+    expect(cn('concentric-p-4', 'concentric-p-[6px]')).toBe('concentric-p-[6px]');
+    expect(cn('concentric-p-[6px]', 'p-4')).toBe('p-4');
+    expect(cn('p-4', 'concentric-p-[6px]')).toBe('concentric-p-[6px]');
   });
 
   test('context utilities survive alongside radius and padding classes', () => {
