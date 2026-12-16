@@ -61,7 +61,9 @@ export function physicalBoundsKey(bounds: EdgeAlignedPhysicalBounds): string {
 
 /**
  * Subscribes to the current Tauri window's OS monitor scale factor (`scaleFactor()` + `onScaleChanged()`).
- * No-ops cleanly in non-Tauri environments so unit tests fall back to `window.devicePixelRatio || 1`.
+ * @primitive OS monitor scale subscription. Returns a disposer.
+ * @invariants A valid scale event takes precedence over the initial read. No-ops outside Tauri.
+ * @consumers `BrowserPreviewPanel` and `WebView2Surface`.
  */
 export function subscribeOsScaleFactor(onScale: (scale: number) => void): () => void {
   if (!isTauriRuntime()) {
@@ -74,23 +76,30 @@ export function subscribeOsScaleFactor(onScale: (scale: number) => void): () => 
     .then(async ({ getCurrentWindow }) => {
       if (disposed) return;
       const win = getCurrentWindow();
-      const initial = await win.scaleFactor().catch(() => null);
-      if (!disposed && typeof initial === 'number' && Number.isFinite(initial) && initial > 0) {
-        onScale(initial);
-      }
-      if (disposed) return;
+      let receivedScaleEvent = false;
       const stop = await win
         .onScaleChanged(({ payload }) => {
           const next = payload?.scaleFactor;
           if (!disposed && typeof next === 'number' && Number.isFinite(next) && next > 0) {
+            receivedScaleEvent = true;
             onScale(next);
           }
         })
         .catch(() => undefined);
       if (disposed) {
         stop?.();
-      } else {
-        unlisten = stop;
+        return;
+      }
+      unlisten = stop;
+      const initial = await win.scaleFactor().catch(() => null);
+      if (
+        !disposed &&
+        !receivedScaleEvent &&
+        typeof initial === 'number' &&
+        Number.isFinite(initial) &&
+        initial > 0
+      ) {
+        onScale(initial);
       }
     })
     .catch(() => undefined);

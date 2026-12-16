@@ -364,12 +364,12 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
       const metrics =
         emulationOpen() && !isResponsive()
           ? (() => {
-              const screenWidth = pane && pane.width > 0 ? pane.width : device.viewportWidth;
-              const screenHeight = pane && pane.height > 0 ? pane.height : device.viewportHeight;
+              const paneWidth = pane && pane.width > 0 ? pane.width : device.viewportWidth;
+              const paneHeight = pane && pane.height > 0 ? pane.height : device.viewportHeight;
               const scaledW = Math.round(device.viewportWidth * scale);
               const scaledH = Math.round(device.viewportHeight * scale);
-              const positionX = Math.max(0, Math.round((screenWidth - scaledW) / 2));
-              const positionY = Math.max(0, Math.round((screenHeight - scaledH) / 2));
+              const positionX = Math.max(0, Math.round((paneWidth - scaledW) / 2));
+              const positionY = Math.max(0, Math.round((paneHeight - scaledH) / 2));
               return {
                 width: device.viewportWidth,
                 height: device.viewportHeight,
@@ -378,8 +378,8 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                 mobile: device.isMobile,
                 touch: device.hasTouch,
                 landscape: device.orientation === 'landscape',
-                screenWidth,
-                screenHeight,
+                screenWidth: device.viewportWidth,
+                screenHeight: device.viewportHeight,
                 positionX,
                 positionY,
               };
