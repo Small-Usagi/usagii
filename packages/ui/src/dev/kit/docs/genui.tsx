@@ -350,7 +350,20 @@ const mockDocs: readonly ComponentDocEntry[] = [
     },
     importStatement: "import { MockCanvas } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/MockCanvas.tsx',
-    keywords: ['genui', 'mock', 'preview', 'iframe', 'sandbox', 'csp', 'viewport', 'openui'],
+    keywords: [
+      'genui',
+      'mock',
+      'mock canvas',
+      'canvas',
+      'MockHtmlView',
+      'html mock',
+      'preview',
+      'iframe',
+      'sandbox',
+      'csp',
+      'viewport',
+      'openui',
+    ],
     props: [
       {
         name: 'title',
