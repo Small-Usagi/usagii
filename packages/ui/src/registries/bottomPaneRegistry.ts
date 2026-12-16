@@ -1,14 +1,23 @@
 import type { JSX } from '@solidjs/web';
-import { type Component, createSignal } from 'solid-js';
-import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
+import type { Component } from 'solid-js';
+import {
+  createPaneRegistry,
+  type PaneComponentProps,
+  type PaneKind,
+  type PaneRegistration,
+  type PaneRegistry,
+  paneRegistry,
+} from './paneRegistry';
 
-/** Built-in and plugin-extensible bottom drawer pane kinds. */
-export type BottomPaneKind = 'terminal' | 'verify-output' | 'code-mode' | (string & {});
+/** Built-in and plugin-extensible bottom drawer pane kinds (unified alias of {@link PaneKind}). */
+export type BottomPaneKind = PaneKind;
 
-/** Props passed to every view mounted inside a bottom drawer tab. */
+/** Props passed to every view mounted inside a bottom drawer tab. `paneId` is always supplied by the host. */
 export interface BottomPaneComponentProps {
+  readonly paneId?: string;
   readonly tabId: string;
   readonly kind: BottomPaneKind;
+  readonly meta?: Readonly<Record<string, unknown>>;
   readonly hidden?: () => boolean;
   readonly onClose: () => void;
 }
@@ -19,6 +28,8 @@ export interface BottomPaneRegistration {
   readonly label: string;
   readonly icon?: () => JSX.Element;
   readonly allowMultiple: boolean;
+  readonly heavy?: boolean;
+  readonly onPreload?: () => void;
   readonly component: Component<BottomPaneComponentProps>;
   /**
    * Actions for the active view, rendered by the host in the shared `<PaneTabBar />` trailing slot (the view
@@ -31,74 +42,36 @@ export interface BottomPaneRegistration {
   readonly floatingAccessory?: Component<BottomPaneComponentProps>;
 }
 
-/** Reactive registry API for bottom drawer views. */
-export interface BottomPaneRegistry {
-  register(entry: BottomPaneRegistration): () => void;
-  unregister(kind: BottomPaneKind): void;
-  get(kind: BottomPaneKind): BottomPaneRegistration | undefined;
-  has(kind: BottomPaneKind): boolean;
-  list(): readonly BottomPaneRegistration[];
-  clear(): void;
+/** Reactive registry API for bottom drawer views (unified alias of {@link PaneRegistry}). */
+export type BottomPaneRegistry = PaneRegistry;
+
+function toPaneRegistration(entry: BottomPaneRegistration): PaneRegistration {
+  return {
+    ...entry,
+    component: entry.component as Component<PaneComponentProps>,
+    headerActions: entry.headerActions as Component<PaneComponentProps> | undefined,
+    floatingAccessory: entry.floatingAccessory as Component<PaneComponentProps> | undefined,
+  };
 }
 
 /**
  * @primitive BottomPaneRegistry
  * @invariants
- * - Maps `BottomPaneKind` to `{ label, icon, allowMultiple, component, headerActions?, floatingAccessory? }` cleanly without feature imports.
- * - Reactive signal backing keeps `<BottomDrawerHost />` and `<PaneTabBar />` `+` spawn menus in sync.
- * @consumers `<BottomDrawerHost />`, `<PaneTabBar />`, terminal, verify-output, code-mode playground
+ * - Typed compatibility alias over the unified {@link PaneRegistry} (`createPaneRegistry`).
+ * - Preserves `headerActions?` and `floatingAccessory?` so `'terminal'` keeps its `<PaneTabBar />` trailing actions
+ *   and floating accessory when hosted in `<BottomDrawerHost />`.
+ * @consumers `<BottomDrawerHost />`, `<PaneContainer />`, `<PaneTabBar />`, terminal, verify-output, code-mode playground
  */
 export function createBottomPaneRegistry(
   initialEntries: readonly BottomPaneRegistration[] = [],
 ): BottomPaneRegistry {
-  const [entries, rawSetEntries] = createSignal<
-    ReadonlyMap<BottomPaneKind, BottomPaneRegistration>
-  >(new Map(initialEntries.map((entry) => [entry.kind, entry])), EXTERNAL_STORE_SIGNAL);
-  const setEntries: typeof rawSetEntries = (next) => syncFlush(() => rawSetEntries(next));
-
-  return {
-    register(entry) {
-      setEntries((prev) => {
-        const next = new Map(prev);
-        next.set(entry.kind, entry);
-        return next;
-      });
-      return () => {
-        setEntries((prev) => {
-          if (!prev.has(entry.kind)) return prev;
-          const next = new Map(prev);
-          next.delete(entry.kind);
-          return next;
-        });
-      };
-    },
-    unregister(kind) {
-      setEntries((prev) => {
-        if (!prev.has(kind)) return prev;
-        const next = new Map(prev);
-        next.delete(kind);
-        return next;
-      });
-    },
-    get(kind) {
-      return entries().get(kind);
-    },
-    has(kind) {
-      return entries().has(kind);
-    },
-    list() {
-      return Array.from(entries().values());
-    },
-    clear() {
-      setEntries(new Map());
-    },
-  };
+  return createPaneRegistry(initialEntries.map(toPaneRegistration));
 }
 
 /**
  * @primitive bottomPaneRegistry
  * @invariants
- * - Default singleton registry for Main-Chat-docked bottom drawer views.
+ * - Default singleton unified pane registry shared with `<BottomDrawerHost />`.
  * @consumers `<BottomDrawerHost />`, terminal/verify/code-mode adapters
  */
-export const bottomPaneRegistry: BottomPaneRegistry = createBottomPaneRegistry();
+export const bottomPaneRegistry: BottomPaneRegistry = paneRegistry;

@@ -2,6 +2,7 @@
 
 pub mod ahp_relay;
 pub mod attachment_picker;
+pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
 pub mod hotkey;
@@ -2232,6 +2233,7 @@ pub fn run() {
         .manage(webview2_bridge::WebView2BridgeState::default())
         .manage(attachment_picker::AttachmentPickState::default())
         .manage(preview_com::PreviewWindowLifecycleState::new())
+        .manage(detached_pane::DetachedPaneState::default())
         .on_page_load(|webview, payload| {
             if webview.label() == "main"
                 && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
@@ -2296,10 +2298,25 @@ pub fn run() {
             webview2_bridge::webview2_bridge_set_background_color,
             webview2_bridge::webview2_bridge_dispatch_wheel,
             webview2_bridge::webview2_bridge_dispatch_click,
+            detached_pane::pane_detach_spawn,
+            detached_pane::pane_detach_get_payload,
+            detached_pane::pane_reattach_request,
+            detached_pane::pane_reattach_ack,
+            detached_pane::pane_detach_close,
             uia_snapshot,
             uia_invoke_element
         ])
         .on_window_event(move |window, event| {
+            if detached_pane::is_detached_window_label(window.label()) {
+                if matches!(event, WindowEvent::Destroyed) {
+                    if let Some(detached) =
+                        window.app_handle().try_state::<detached_pane::DetachedPaneState>()
+                    {
+                        detached.remove(window.label());
+                    }
+                }
+                return;
+            }
             if window.label() != "main" {
                 return;
             }

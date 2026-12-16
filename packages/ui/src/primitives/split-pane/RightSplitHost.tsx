@@ -2,11 +2,17 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { Splitter } from '../../components/primitives/Splitter';
 import { cn } from '../../lib/cn';
-import type { RightPaneKind, RightPaneRegistry } from '../../registries/rightPaneRegistry';
+import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
 import { motionAnimate } from '../motion/animate';
 import { createPresence, flexPresence } from '../motion/presence';
 import type { PaneSpawnEntry } from '../tabs/PaneTabBar';
-import { PaneContainer, type RightPaneColumnState, type RightPaneTabState } from './PaneContainer';
+import {
+  AUXILIARY_PANE_POLICY,
+  type PaneColumnState,
+  PaneContainer,
+  type RightPaneColumnState,
+  type RightPaneTabState,
+} from './PaneContainer';
 
 /**
  * Maximum concurrent right split columns (`1 Main Chat + up to 2 Right Panes = 3 Total Panes max`).
@@ -28,8 +34,9 @@ export interface PrimarySplitDividerConfig {
 
 /** Props for {@link RightSplitHost}. */
 export interface RightSplitHostProps {
-  readonly panes: readonly RightPaneColumnState[];
-  readonly registry: RightPaneRegistry;
+  readonly panes: readonly PaneColumnState[];
+  readonly registry: PaneRegistry;
+  readonly activePaneId?: string | null;
   readonly contentInert?: boolean;
   readonly overlay?: boolean;
   readonly expanded?: boolean;
@@ -42,7 +49,7 @@ export interface RightSplitHostProps {
   readonly paneClass?: string;
   /** With `paneClass`: fuse split columns inside one shared group frame instead of separate cards. Ignored without it. */
   readonly fused?: boolean;
-  readonly hideSingleTabKind?: RightPaneKind;
+  readonly hideSingleTabKind?: PaneKind;
   readonly primarySplitter?: PrimarySplitDividerConfig;
   readonly resizeLabel?: string;
   readonly addLabel?: string;
@@ -52,6 +59,8 @@ export interface RightSplitHostProps {
   readonly closeTabLabel?: string;
   readonly moreLabel?: string;
   readonly closePaneLabel?: string;
+  readonly detachTabLabel?: string;
+  readonly detachPaneLabel?: string;
   readonly resolveSpawnEntries?: (
     pane: RightPaneColumnState,
     activeTab: RightPaneTabState | undefined,
@@ -72,9 +81,13 @@ export interface RightSplitHostProps {
   readonly onSelectTab: (paneId: string, tabId: string) => void;
   readonly onCloseTab: (paneId: string, tabId: string) => void;
   readonly onClosePane?: (paneId: string) => void;
-  readonly onSpawnTab: (paneId: string, kind: RightPaneKind) => void;
+  readonly onSpawnTab: (paneId: string, kind: PaneKind) => void;
   readonly onSplitRight?: (fromPaneId: string) => void;
   readonly onSplitBottom?: (fromPaneId: string) => void;
+  readonly onDetachTab?: (paneId: string, tabId: string) => void;
+  readonly onDetachPane?: (paneId: string) => void;
+  readonly onFocusPane?: (paneId: string) => void;
+  readonly onTabPointerDown?: (paneId: string, tabId: string, event: PointerEvent) => void;
   readonly onResizePane?: (paneId: string, flexGrow: number, commit: boolean) => void;
   readonly onResetPaneSize?: (paneId: string) => void;
   readonly onDragStateChange?: (dragging: boolean) => void;
@@ -261,9 +274,15 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                   <PaneContainer
                     pane={pane()}
                     registry={props.registry}
+                    policy={{
+                      ...AUXILIARY_PANE_POLICY,
+                      canSplit: canSplitRight(),
+                      canDetach: Boolean(props.onDetachTab || props.onDetachPane),
+                    }}
                     canSplitRight={canSplitRight()}
                     canSplitBottom={canSplitRight()}
                     flexGrow={normalizedFlexGrow(index())}
+                    focused={props.activePaneId === pane().id}
                     contentInert={props.contentInert}
                     overlay={props.overlay}
                     expanded={isPrimary() ? props.expanded : false}
@@ -279,6 +298,8 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                     closeTabLabel={props.closeTabLabel}
                     moreLabel={props.moreLabel}
                     closePaneLabel={props.closePaneLabel}
+                    detachTabLabel={props.detachTabLabel}
+                    detachPaneLabel={props.detachPaneLabel}
                     resolveSpawnEntries={props.resolveSpawnEntries}
                     leading={
                       props.renderPaneLeading
@@ -298,6 +319,10 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                     onSpawnTab={props.onSpawnTab}
                     onSplitRight={props.onSplitRight}
                     onSplitBottom={props.onSplitBottom}
+                    onDetachTab={props.onDetachTab}
+                    onDetachPane={props.onDetachPane}
+                    onFocusPane={props.onFocusPane}
+                    onTabPointerDown={props.onTabPointerDown}
                   />
                 </>
               );

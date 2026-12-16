@@ -12,6 +12,7 @@ import {
   setSurfacePending,
 } from '../overlay/OverlayBoundsRegistry';
 import { type CanvasFramePresenter, createCanvasFramePresenter } from './canvas-presenter';
+import { isWebViewDragFreezeActive } from './drag-freeze';
 import {
   computeEdgeAlignedPhysicalBounds,
   fallbackDeviceScale,
@@ -516,7 +517,17 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
 
   const currentScale = (): number => untrack(osScale) ?? fallbackDeviceScale();
 
-  const intersection = createMemo(() => getSurfaceIntersection(slotRect()));
+  const intersection = createMemo(() => {
+    if (isWebViewDragFreezeActive()) {
+      return {
+        active: true,
+        mode: 'modal' as const,
+        intersectingIds: new Set<string>(['__workspace_drag__']),
+        cutouts: [],
+      };
+    }
+    return getSurfaceIntersection(slotRect());
+  });
   const activeMode = createMemo(() => intersection().mode);
 
   const updateSurfaceMode = (next: WebView2SurfaceMode): void => {

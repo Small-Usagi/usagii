@@ -10,19 +10,23 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/600.css';
 import { AppShell } from './AppShell';
+import { DetachedPaneShell } from './DetachedPaneShell';
 import { resolveLocale } from './i18n/catalog';
+import { createTauriDetachedPaneIpc, type DetachedWindowPayload } from './lib/detached-pane';
 import { shouldShowDiagnostics } from './lib/diagnostics-gate';
 import { createEngineIpc } from './lib/engine-ipc';
 import { createDirectoryPicker, createFilePicker } from './lib/file-picker';
 import { migrateLegacyLocalStorageKeys } from './lib/legacy-storage-migration';
 import { createTauriPreviewIpc } from './lib/preview-ipc';
 import { installSpringTokens } from './primitives/motion/springs';
+import { paneRegistry } from './registries';
 import './styles/index.css';
 
-const root = document.getElementById('root');
-if (root === null) {
+const rootEl = document.getElementById('root');
+if (rootEl === null) {
   throw new Error('missing #root element');
 }
+const root: HTMLElement = rootEl;
 
 try {
   migrateLegacyLocalStorageKeys(localStorage);
@@ -50,50 +54,88 @@ const isComponentKitFixture =
     window.location.href.startsWith('usagii://fixture/component-kit') ||
     window.location.pathname === '/fixture/component-kit');
 
+const detachedWindowLabel =
+  typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('detached')
+    : null;
+
+const detachedPaneIpc = inTauri
+  ? createTauriDetachedPaneIpc(
+      (cmd, args) => invoke(cmd, args),
+      (event, handler) => listen<unknown>(event, (e) => handler(e.payload as never)),
+    )
+  : undefined;
+
 const LazyComponentKitShowcase = isComponentKitFixture
   ? lazy(() =>
       import('./dev/ComponentKitShowcase').then((mod) => ({ default: mod.ComponentKitShowcase })),
     )
   : undefined;
 
-const dispose = render(
-  () =>
-    LazyComponentKitShowcase ? (
-      <Loading fallback={null}>
-        <LazyComponentKitShowcase />
-      </Loading>
-    ) : (
-      <AppShell
-        showDiagnostics={showDiagnostics}
-        ipc={createEngineIpc(
-          (cmd, args) => invoke(cmd, args),
-          inTauri
-            ? (event, handler) => listen<unknown>(event, (e) => handler(e.payload))
-            : undefined,
-        )}
-        ahpPort={
-          inTauri
-            ? {
-                invoke: (cmd, args) => invoke(cmd, args),
-                listen: (event, handler) => listen<unknown>(event, (e) => handler(e.payload)),
-              }
-            : undefined
-        }
-        previewIpc={createTauriPreviewIpc((cmd, args) => invoke(cmd, args))}
-        pickFile={createFilePicker(
-          undefined,
-          inTauri ? (cmd, args) => invoke(cmd, args) : undefined,
-        )}
-        pickDirectory={createDirectoryPicker()}
-        mediaPort={window}
-        themeRoot={document.documentElement}
-        locale={resolveLocale(navigator.language)}
-      />
-    ),
-  root,
-);
+async function bootstrap(): Promise<() => void> {
+  if (detachedWindowLabel && detachedPaneIpc) {
+    const payload: DetachedWindowPayload | null = await detachedPaneIpc
+      .getDetachedPayload(detachedWindowLabel)
+      .catch(() => null);
+    return render(
+      () => (
+        <DetachedPaneShell
+          windowLabel={detachedWindowLabel}
+          initialTabs={payload?.tabs ?? [{ id: 'detached-empty', kind: 'new-tab' }]}
+          initialActiveTabId={payload?.activeTabId ?? payload?.tabs[0]?.id ?? 'detached-empty'}
+          registry={paneRegistry}
+          ipc={detachedPaneIpc}
+        />
+      ),
+      root,
+    );
+  }
 
-if (inTauri) {
+  return render(
+    () =>
+      LazyComponentKitShowcase ? (
+        <Loading fallback={null}>
+          <LazyComponentKitShowcase />
+        </Loading>
+      ) : (
+        <AppShell
+          showDiagnostics={showDiagnostics}
+          ipc={createEngineIpc(
+            (cmd, args) => invoke(cmd, args),
+            inTauri
+              ? (event, handler) => listen<unknown>(event, (e) => handler(e.payload))
+              : undefined,
+          )}
+          ahpPort={
+            inTauri
+              ? {
+                  invoke: (cmd, args) => invoke(cmd, args),
+                  listen: (event, handler) => listen<unknown>(event, (e) => handler(e.payload)),
+                }
+              : undefined
+          }
+          previewIpc={createTauriPreviewIpc((cmd, args) => invoke(cmd, args))}
+          detachedPaneIpc={detachedPaneIpc}
+          pickFile={createFilePicker(
+            undefined,
+            inTauri ? (cmd, args) => invoke(cmd, args) : undefined,
+          )}
+          pickDirectory={createDirectoryPicker()}
+          mediaPort={window}
+          themeRoot={document.documentElement}
+          locale={resolveLocale(navigator.language)}
+        />
+      ),
+    root,
+  );
+}
+
+let dispose: (() => void) | undefined;
+void bootstrap().then((fn) => {
+  dispose = fn;
+});
+
+if (inTauri && !detachedWindowLabel) {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       // The shell reveals the window only once the engine is attached too ("no engine = no shell").
@@ -103,5 +145,5 @@ if (inTauri) {
 }
 
 if (import.meta.hot) {
-  import.meta.hot.dispose(dispose);
+  import.meta.hot.dispose(() => dispose?.());
 }
