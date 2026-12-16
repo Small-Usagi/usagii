@@ -58,6 +58,13 @@ export interface SelectProps<T extends string = string> {
   readonly placement?: 'down' | 'up';
   readonly align?: 'start' | 'end';
   readonly locale?: SupportedLocale;
+  /**
+   * Corner mode for the surface's own rows. `'token'` (default) keeps the fixed 8px row radius;
+   * `'concentric'` draws each row's corner parallel to the surface's, `outer - inset - border`
+   * (`14 - 6 - 1 = 7px`). The radius context is published either way, so a child with
+   * `rounded-concentric` is concentric in both modes.
+   */
+  readonly corners?: 'token' | 'concentric';
   readonly onChange: (value: T) => void;
 }
 
@@ -97,6 +104,7 @@ function findNextEnabledIndex<T extends string>(
  * @primitive Select
  * @invariants
  * - `12px` (`rounded-control`) recessed dropdown field (`36px` default / `28px` compact) with a shared rotating chevron and a frosted translucent floating listbox (`rounded-floating`, `8px` list rows, `.smart-scroll`).
+ * - `corners="token" | "concentric"` (default `"token"`): concentric options follow the listbox corner, `14 - 6 - 1 = 7px`, instead of the 8px row token.
  * - Uses the retained origin bloom of `<PopoverPortal bloom />` and registers with `OverlayBoundsRegistry` through exit so `<WebView2Surface />` swaps atomically without layout shifts or clipping.
  * - Supports optional `compact` sizing, `displayValue`, and grouped/detailed option items (`group`, `detail`) while preserving full ARIA combobox semantics.
  * @consumers `AppearancePanel`, `DeviceEmulationBar`, composer/settings option pickers
@@ -362,6 +370,7 @@ export function Select<T extends string = string>(props: SelectProps<T>): JSX.El
           }}
           id={listboxId}
           role="listbox"
+          data-corners={props.corners === 'concentric' ? 'concentric' : undefined}
           aria-hidden={!open() ? 'true' : undefined}
           class={cn(
             'ura-popover-portal-surface whitespace-nowrap',

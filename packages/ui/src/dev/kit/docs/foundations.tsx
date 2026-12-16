@@ -21,6 +21,7 @@ import {
   Trash2,
   X,
 } from '../../../primitives/icon';
+import { ConcentricPlayground } from '../concentric';
 import type { ComponentDocEntry } from '../types';
 
 const SURFACE_SWATCHES = [
@@ -206,6 +207,54 @@ export const foundationDocs: readonly ComponentDocEntry[] = [
         ),
       },
     ],
+  },
+  {
+    id: 'concentric-corners',
+    name: 'Concentric corners',
+    section: 'foundations',
+    status: 'canonical',
+    summary:
+      'Nested corners that run parallel to their parent: a parent publishes its radius, inset and border with concentric-* utilities, and a child with rounded-concentric draws max(0px, outer - inset - border). Pure CSS custom properties, so a theme swap of --ura-radius-* reflows every nested corner.',
+    importStatement: '/* @utility rules in packages/ui/src/styles/index.css */',
+    sourcePath: 'packages/ui/src/styles/index.css',
+    guidelines: {
+      doUse: [
+        'Put concentric-panel / concentric-floating / concentric-control next to the matching rounded-* class on the parent, and concentric-p-* instead of p-* so the inset and the math cannot drift.',
+        'Use rounded-concentric on a child whose corner sits inside the parent corner curve (inset smaller than the outer radius).',
+        'On an intermediate container, publish a fresh context (its own concentric-* class) instead of reading --ura-r-outer in its own declaration.',
+      ],
+      avoid: [
+        'rounded-concentric when the inset is as large as the corner (a 20px-padded modal body): the formula clamps to 0px, so keep the token radius there.',
+        'Pills and circles: they stay rounded-pill wherever they sit.',
+      ],
+    },
+    props: [
+      {
+        name: 'concentric-panel | -floating | -control',
+        type: 'context utility',
+        description:
+          'Sets --ura-r-outer to the radius token and --ura-r-border to 1px; resets the inset.',
+      },
+      {
+        name: 'concentric-p-<spacing>',
+        type: 'padding utility',
+        description: 'Sets padding and the concentric inset from one spacing token (or [length]).',
+      },
+      {
+        name: 'rounded-concentric',
+        type: 'radius utility',
+        description: 'max(0px, outer - inset - border), from the nearest context.',
+      },
+      {
+        name: 'corners',
+        type: '"token" | "concentric"',
+        defaultValue: '"token"',
+        description:
+          'Option on GlassPopover, GlassMenu and Select: switches their rows to rounded-concentric.',
+      },
+    ],
+    playground: () => <ConcentricPlayground />,
+    keywords: ['concentric', 'radius', 'corner', 'nested', 'inset', 'rounded-concentric'],
   },
   {
     id: 'icons',

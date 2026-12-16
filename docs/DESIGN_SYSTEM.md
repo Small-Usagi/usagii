@@ -42,6 +42,18 @@ Every surface uses the consolidated 4-step (+ pill) radius scale defined in `pac
 | **Pill / Circle** | `9999px` | `rounded-pill` / `--ura-radius-pill` | Standalone actions (`Button` / `PillButton`), segmented tracks & sliding indicator, switch track/thumb, icon buttons, search pills, badges, close pills, scrollbars (`--ura-scrollbar-radius`) |
 | **Checkbox Box** | `5px` | CSS `5px` (`.ura-check-input`) | `<Checkbox />` (`16×16px`) |
 
+### Concentric corners (`concentric-*` / `rounded-concentric`)
+
+A nested corner runs parallel to its parent's when its radius is the parent's radius less everything between the two edges: **`inner = max(0px, outer − inset − border)`**. The token pairs in the table above (`14 − 6 = 8`, `16 − 4 = 12`) leave the `1px` border out and stay as they are; the utilities below give the exact parallel curve where a component opts in.
+
+- **Context (parent):** `concentric-panel` / `concentric-floating` / `concentric-control` set `--ura-r-outer` to `--ura-radius-panel` / `-floating` / `-control` and `--ura-r-border` to `--ura-hairline` (`1px`). They set no layout; pair them with the matching `rounded-*` class.
+- **Inset (parent):** `concentric-p-<spacing>` (or `concentric-p-[<length>]` outside `features/*`) sets `padding` and `--ura-r-pad` from one value, so the inset and the math cannot drift. `--ura-r-pad-self` (a non-inheriting registered `<length>`) holds the element's own inset, so a nested context without `concentric-p-*` reads `0px`, not its parent's inset, whatever order Tailwind emits the classes in.
+- **Child:** `rounded-concentric` draws `max(0px, calc(var(--ura-r-outer) − var(--ura-r-pad) − var(--ura-r-border)))` from the nearest context (`--ura-radius-panel`, `0px` and `1px` when there is none).
+- **Nesting rule:** an intermediate container that is itself a context publishes a fresh one (its own `concentric-*` class, which resets `--ura-r-outer` to a token and the inset to its own); it never declares `--ura-r-outer` in terms of `--ura-r-outer`, which is a custom-property cycle and makes the value invalid.
+- **When to use it:** only for a child whose corner sits inside the parent's corner curve (inset smaller than the outer radius). With a large inset the formula clamps towards `0px` (a `20px`-padded modal body gives `0px`; an Inspector card `13px` inside the canvas would give `3px`), so such children keep their token radius. Pills and circles stay `rounded-pill`.
+- **`corners` option:** `<GlassPopover />`, `<GlassMenu />` and `<Select />` take `corners="token" | "concentric"` (default `"token"`, no visual change). `"concentric"` sets `data-corners="concentric"` on the surface and its `menuitem` / `menuitemradio` / `option` rows switch from `8px` to `14 − 6 − 1 = 7px`. The floating surfaces, `<ModalShell />`, card-mode `<PaneContainer />` and `<SectionCard />` always publish their context, so a `rounded-concentric` child is correct in both modes. Compare both modes in the component kit (`?dev=kit`): each of the three components has a Corners toggle and a side-by-side example, and Foundations → *Concentric corners* computes the formula live.
+- Theme swaps update `--ura-radius-*` and every nested corner reflows with zero JS. `bun run check:ui-tokens` accepts the utilities in `features/*` and still rejects `rounded-[…]` and `concentric-p-[…]`.
+
 ---
 
 ## 4. Component Specification & Dimensions
