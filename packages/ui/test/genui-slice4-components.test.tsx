@@ -4,11 +4,15 @@ import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { UiCapabilityTier } from '@usagii/shared';
 import { flush } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
-import { type GenUiBlockPayload, registerGenUiInlineBlocks } from '../src/features/genui';
+import {
+  type GenUiBlockPayload,
+  registerGenUiInlineBlocks,
+  sanitizeMediaSrc,
+} from '../src/features/genui';
 import { createI18n } from '../src/i18n/catalog';
 import type { GenUiBlockState } from '../src/lib/genui-store';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
-import { InlineBlockHost, sanitizeMediaSrc } from '../src/primitives';
+import { InlineBlockHost } from '../src/primitives';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 
 afterEach(cleanup);
@@ -361,10 +365,31 @@ describe('Slice 4 GenUI components', () => {
       props: {
         title: 'Snapshots',
         layout: 'stack',
-        items: [{ variant: 'split', title: 'Dark Mode', src: '/assets/dark.png', chips: ['Dark'] }],
+        items: [
+          { variant: 'split', title: 'Dark Mode', src: '/assets/dark.png', chips: ['Dark'] },
+          {
+            variant: 'split',
+            title: 'Remote Shot',
+            src: 'https://evil.example/shot.png',
+            badge: '1440 × 900',
+          },
+          { variant: 'overlay', title: 'Linked', href: 'javascript:alert(1)' },
+          { variant: 'overlay', title: 'Docs', href: 'https://example.com/docs' },
+        ],
       },
     });
     expect(media.getByText('Dark Mode')).toBeTruthy();
+    expect(media.container.querySelector('.ura-media-chip')?.textContent).toBe('Dark');
+    // A blocked source shows the placeholder glyph instead of loading the remote image.
+    const remote = media.getByText('Remote Shot').closest('article');
+    expect(remote?.querySelector('img')).toBeNull();
+    expect(remote?.querySelector('.ura-media-placeholder svg')).toBeTruthy();
+    expect(remote?.querySelector('.ura-media-badge')?.textContent).toBe('1440 × 900');
+    // Only an http(s) link gets the overlay arrow.
+    expect(media.getByText('Linked').closest('article')?.querySelector('a')).toBeNull();
+    expect(
+      media.getByText('Docs').closest('article')?.querySelector('a')?.getAttribute('href'),
+    ).toBe('https://example.com/docs');
     cleanup();
 
     const code = renderBlock({

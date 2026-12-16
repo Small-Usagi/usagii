@@ -49,6 +49,8 @@ export {
   type GenUiMediaCardItem,
   GenUiMediaCards,
   type GenUiMediaCardsProps,
+  type GenUiMediaCardVariant,
+  sanitizeMediaSrc,
 } from './GenUiMediaCards';
 export {
   type GenUiMetricBarItem,

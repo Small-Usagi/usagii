@@ -457,7 +457,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
     section: 'forms',
     status: 'canonical',
     summary:
-      'Stacked 8px exclusive-choice radio rows with a soft-spring sliding selection highlight, custom animated radio dot, descriptions, and inline disabled reasons.',
+      'Stacked 8px exclusive-choice radio rows with a soft-spring sliding selection highlight, an accent radio ring that thickens round a dark centre with a soft glow, descriptions, and inline disabled reasons.',
     guidelines: {
       doUse: [
         'Use it to pick one option when each needs a description.',

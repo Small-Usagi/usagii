@@ -11,6 +11,7 @@ import {
   GenUiForm,
   GenUiInfoCardGrid,
   GenUiKeyValueCard,
+  GenUiMediaCards,
   GenUiMetricBars,
   GenUiMultiChoice,
   GenUiOpenUiHostContext,
@@ -26,7 +27,7 @@ import {
   GenUiTabs,
   usagiiOpenUiLibrary,
 } from '../../../features/genui';
-import { Button, MediaCard, toast } from '../../../primitives';
+import { Button, toast } from '../../../primitives';
 import { OpenUiRenderer } from '../../../primitives/genui/openui-solid';
 import type { ComponentDocEntry } from '../types';
 
@@ -555,7 +556,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary:
-      'Choice rendered as tactile card buttons: a title with a radio circle, a description that wraps, and a footer with meta text and a tag. The picked card takes an accent border; Add note, Dismiss and the submit pill sit underneath.',
+      'Choice rendered as tactile card buttons: a title with the shared accent radio ring, a description that wraps, and a footer with meta text and a tag. The picked card takes an accent border; Add note, Dismiss and the submit pill sit underneath.',
     importStatement: "import { GenUiChoice } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiChoiceCards.tsx',
     keywords: ['genui', 'choice', 'cards', 'card grid', 'layout', 'tactile', 'radio'],
@@ -1742,56 +1743,75 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
   },
   {
     id: 'media-card',
-    name: 'MediaCard & GenUiMediaCards',
+    name: 'GenUiMediaCards',
     section: 'genui',
     status: 'canonical',
     summary:
-      'Visual media card supporting overlay, split, and compact layouts with sanitized image URLs, badges, chips, and actions.',
+      'GenUI media card gallery: overlay, split and compact cards in a strip, stack or grid, with sanitized image sources, a quiet badge and soft chips.',
     guidelines: {
       doUse: [
-        'Use it for images and previews, picking overlay, split or compact by how much text goes with the image.',
-        'Give every image alt text.',
+        'Use it for screenshots and previews, picking overlay, split or compact by how much text goes with the image.',
+        'Give every image alt text; a missing or blocked image shows the placeholder.',
       ],
       avoid: [
-        'Using untrusted image URLs without the sanitizer.',
-        'Cards with no image; use a plain card.',
+        'Using it outside GenUI; the media card is internal to this component.',
+        'Remote image URLs; only local, asset and safe raster data sources load.',
       ],
     },
-    importStatement: "import { MediaCard } from '../primitives';",
-    sourcePath: 'packages/ui/src/primitives/display/MediaCard.tsx',
-    keywords: ['genui', 'media', 'card', 'image', 'overlay', 'split'],
+    importStatement: "import { GenUiMediaCards } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiMediaCards.tsx',
+    keywords: ['genui', 'media', 'card', 'image', 'overlay', 'split', 'compact'],
     props: [
       {
-        name: 'variant',
-        type: '"overlay" | "split" | "compact"',
-        defaultValue: '"split"',
-        description: 'Card layout preset.',
+        name: 'layout',
+        type: '"carousel" | "stack" | "grid"',
+        defaultValue: '"stack"',
+        description: 'How the cards are laid out. A carousel defaults its cards to overlay.',
       },
       {
-        name: 'title / subtitle',
+        name: 'items[].variant',
+        type: '"overlay" | "split" | "compact"',
+        defaultValue: '"split"',
+        description: 'Card layout for one item.',
+      },
+      {
+        name: 'items[].title / subtitle',
         type: 'string',
         description: 'Primary heading and supporting description.',
       },
       {
-        name: 'badge / chips',
+        name: 'items[].badge / chips',
         type: 'string / readonly string[]',
-        description: 'Optional status badge and metadata tags.',
+        description: 'Quiet badge beside the title and soft metadata chips under the text.',
       },
       {
-        name: 'actionLabel / onAction',
-        type: 'string / () => void',
-        description: 'Optional call-to-action button.',
+        name: 'items[].src / alt / href',
+        type: 'string',
+        description: 'Sanitized image source, alt text, and an http(s) link for the overlay arrow.',
       },
     ],
     playground: () => (
-      <MediaCard
-        variant="split"
-        title="Warm Usagi Theme System"
-        subtitle="Concentric 4-step radii, WCAG-AA safety clamping, and expressively sprung primitives."
-        badge="v1.1"
-        chips={['Solid 2.0', 'Hugeicons']}
-        actionLabel="Inspect"
-        onAction={() => toast.info('Opened MediaCard action')}
+      <GenUiMediaCards
+        title="Composable MediaCard Variants"
+        subtitle="Split and compact cards in a stack."
+        layout="stack"
+        onQuote={quote}
+        items={[
+          {
+            variant: 'split',
+            title: 'Visual Diff Snapshot',
+            subtitle:
+              'Side-by-side media and structured metadata for UI captures, workspace previews, or documentation visuals.',
+            badge: '1440 × 900',
+            chips: ['Dark mode', 'Local asset', 'Zero-beacon CSP'],
+          },
+          {
+            variant: 'compact',
+            title: 'Warm Usagi Theme System',
+            subtitle: 'Concentric radii and AA-safe contrast.',
+            badge: 'v1.1',
+          },
+        ]}
       />
     ),
   },
