@@ -50,11 +50,28 @@ describe('kit explorer page', () => {
     const fixtures = sidebar()?.querySelector('[data-explorer-entry="fixtures"]');
     if (!(fixtures instanceof HTMLElement)) throw new Error('missing fixtures row');
     fireEvent.click(fixtures);
-    await waitFor(() =>
-      expect(sidebar()?.querySelectorAll('[data-explorer-entry^="fixtures/"]').length).toBe(50),
-    );
+    await waitFor(() => {
+      const mountedFixtures =
+        sidebar()?.querySelectorAll('[data-explorer-entry^="fixtures/"]').length ?? 0;
+      expect(mountedFixtures).toBeGreaterThan(0);
+      expect(mountedFixtures).toBeLessThan(72);
+    });
     expect(src?.getAttribute('aria-expanded')).toBe('true');
-    expect(sidebar()?.textContent).toContain('Load 22 more');
+    expect(sidebar()?.querySelector('[role="tree"]')).not.toBeNull();
+
+    // Virtualised, not truncated: scrolling to the end mounts the last fixture row.
+    expect(sidebar()?.querySelector('[data-explorer-entry="fixtures/case-72.json"]')).toBeNull();
+    const viewport = sidebar()?.querySelector<HTMLElement>(
+      '.ura-explorer-tree .ura-scrollbar-viewport',
+    );
+    if (!viewport) throw new Error('missing explorer viewport');
+    viewport.scrollTop = 100_000;
+    fireEvent.scroll(viewport);
+    await waitFor(() =>
+      expect(
+        sidebar()?.querySelector('[data-explorer-entry="fixtures/case-72.json"]'),
+      ).not.toBeNull(),
+    );
   });
 
   test('searching lists matches from the open folders and collapse closes them all', async () => {

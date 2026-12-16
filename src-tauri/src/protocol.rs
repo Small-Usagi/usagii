@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 254] = [
+pub const MESSAGE_TYPES: [&str; 257] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -91,6 +91,9 @@ pub const MESSAGE_TYPES: [&str; 254] = [
     "explorer.list.result",
     "explorer.read",
     "explorer.read.result",
+    "explorer.watch",
+    "explorer.watch.result",
+    "explorer.dir.changed",
     "git.status",
     "git.status.result",
     "git.diff",
@@ -1126,11 +1129,26 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "explorer.list" => {
-            require_only(obj, &["rootPath", "relPath"])?;
+            require_only(obj, &["rootPath", "relPath", "depth"])?;
             if !bounded_text(obj.get("rootPath"), 1, 1024) {
                 return Err(durable_rejected());
             }
             if !optional_relative_worktree_path(obj.get("relPath")) {
+                return Err(durable_rejected());
+            }
+            if let Some(depth) = obj.get("depth") {
+                if !depth.as_i64().is_some_and(|d| d == 1 || d == 2) {
+                    return Err(durable_rejected());
+                }
+            }
+            Ok(())
+        }
+        "explorer.watch" => {
+            require_only(obj, &["rootPath", "watch"])?;
+            if !bounded_text(obj.get("rootPath"), 1, 1024)
+                || require_str(obj, "rootPath")?.trim().is_empty()
+                || !obj.get("watch").is_some_and(Value::is_boolean)
+            {
                 return Err(durable_rejected());
             }
             Ok(())
@@ -1955,6 +1973,8 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "project.list.result"
         | "explorer.list.result"
         | "explorer.read.result"
+        | "explorer.watch.result"
+        | "explorer.dir.changed"
         | "git.status.result"
         | "git.diff.result"
         | "git.mutation.result"
@@ -3473,6 +3493,11 @@ mod tests {
             );
         }
         rejects("explorer.read", r#"{"rootPath":"C:\\repo","relPath":""}"#);
+        accepts("explorer.watch", r#"{"rootPath":"C:\\repo","watch":true}"#);
+        accepts("explorer.watch", r#"{"rootPath":"C:\\repo","watch":false}"#);
+        rejects("explorer.watch", r#"{"rootPath":"C:\\repo"}"#);
+        rejects("explorer.watch", r#"{"rootPath":"   ","watch":true}"#);
+        rejects("explorer.watch", r#"{"rootPath":"C:\\repo","watch":"yes"}"#);
         rejects(
             "workspace.openExternal",
             r#"{"worktreeRoot":"C:\\repo","relPath":7}"#,
@@ -3918,7 +3943,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 254);
+        assert_eq!(MESSAGE_TYPES.len(), 257);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

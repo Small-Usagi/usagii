@@ -185,8 +185,18 @@ export interface WorkspaceSessionIpc {
   /** Forgets a project; its folder and sessions stay. Optional for test doubles. */
   removeProject?(projectId: string): Promise<PayloadOf<'project.list.result'>>;
   listProjects(): Promise<PayloadOf<'project.list.result'>>;
-  listExplorer(rootPath: string, relPath?: string): Promise<PayloadOf<'explorer.list.result'>>;
+  listExplorer(
+    rootPath: string,
+    relPath?: string,
+    depth?: 1 | 2,
+  ): Promise<PayloadOf<'explorer.list.result'>>;
   readExplorerFile(rootPath: string, relPath: string): Promise<PayloadOf<'explorer.read.result'>>;
+  /** Starts (`true`) or releases (`false`) the engine's directory watcher for `rootPath`. */
+  watchExplorer?(rootPath: string, watch: boolean): Promise<PayloadOf<'explorer.watch.result'>>;
+  /** Receives `explorer.dir.changed` pushes for every watched root. */
+  subscribeExplorerChanges?(
+    listener: (payload: PayloadOf<'explorer.dir.changed'>) => void,
+  ): () => void;
   getGitStatus(repoPath: string, distro?: string): Promise<PayloadOf<'git.status.result'>>;
   getGitDiff(input: PayloadOf<'git.diff'>): Promise<PayloadOf<'git.diff.result'>>;
   applyGitHunk(input: PayloadOf<'git.hunk.apply'>): Promise<PayloadOf<'git.mutation.result'>>;
@@ -907,10 +917,18 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('project.list', {}, 'project.list.result');
     },
 
-    listExplorer(rootPath: string, relPath?: string): Promise<PayloadOf<'explorer.list.result'>> {
+    listExplorer(
+      rootPath: string,
+      relPath?: string,
+      depth?: 1 | 2,
+    ): Promise<PayloadOf<'explorer.list.result'>> {
       return request(
         'explorer.list',
-        relPath !== undefined ? { rootPath, relPath } : { rootPath },
+        {
+          rootPath,
+          ...(relPath !== undefined ? { relPath } : {}),
+          ...(depth !== undefined ? { depth } : {}),
+        },
         'explorer.list.result',
       );
     },
@@ -920,6 +938,37 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       relPath: string,
     ): Promise<PayloadOf<'explorer.read.result'>> {
       return request('explorer.read', { rootPath, relPath }, 'explorer.read.result');
+    },
+
+    watchExplorer(rootPath: string, watch: boolean): Promise<PayloadOf<'explorer.watch.result'>> {
+      return request('explorer.watch', { rootPath, watch }, 'explorer.watch.result');
+    },
+
+    subscribeExplorerChanges(
+      listener: (payload: PayloadOf<'explorer.dir.changed'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'explorer.dir.changed') listener(msg.payload);
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) fn();
+          else unlisten = fn;
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
     },
 
     getGitStatus(repoPath: string, distro?: string): Promise<PayloadOf<'git.status.result'>> {

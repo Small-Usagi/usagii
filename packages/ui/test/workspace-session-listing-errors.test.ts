@@ -89,6 +89,89 @@ describe('workspace-session folder listing errors', () => {
   });
 });
 
+describe('workspace-session speculative listings and explorer watching', () => {
+  test('a speculative (prefetch) listing failure never publishes the error banner', async () => {
+    const state = { failing: new Set(['locked']), rootDirs: ['locked', 'src'] };
+    const ipc = createEngineIpc(fakeEngine(state));
+    await createRoot(async (dispose) => {
+      try {
+        const session = createWorkspaceSession(ipc);
+        await session.load();
+        expect(
+          await session.listExplorerDirWithLookahead?.('locked', 2, { speculative: true }),
+        ).toBeNull();
+        expect(session.errorCode()).toBeNull();
+        // A deliberate expansion of the same folder still reports it.
+        expect(await session.listExplorerDirWithLookahead?.('locked', 2)).toBeNull();
+        expect(session.errorCode()).not.toBeNull();
+      } finally {
+        dispose();
+      }
+    });
+  });
+
+  test('watches the active worktree, forwards explorer.dir.changed pushes, and releases on dispose', async () => {
+    const state = { failing: new Set<string>(), rootDirs: ['src'] };
+    const base = fakeEngine(state);
+    const watchFrames: Array<{ rootPath: string; watch: boolean }> = [];
+    const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+      const parsed = JSON.parse(String(args?.rawJson)) as {
+        id: string;
+        type: string;
+        payload: { rootPath: string; watch: boolean };
+      };
+      if (parsed.type === 'explorer.watch') {
+        watchFrames.push(parsed.payload);
+        return JSON.stringify({
+          v: 1,
+          id: parsed.id,
+          type: 'explorer.watch.result',
+          payload: { rootPath: parsed.payload.rootPath, watching: parsed.payload.watch },
+        });
+      }
+      return base(cmd, args);
+    };
+    let pushHandler: ((payload: unknown) => void) | undefined;
+    const listen = async (_event: string, handler: (payload: unknown) => void) => {
+      pushHandler = handler;
+      return () => {
+        pushHandler = undefined;
+      };
+    };
+    const ipc = createEngineIpc(invoke, listen);
+    await createRoot(async (dispose) => {
+      const session = createWorkspaceSession(ipc);
+      try {
+        await session.load();
+        expect(watchFrames).toEqual([{ rootPath: 'C:\\repo', watch: true }]);
+        // Reloading the same worktree keeps the single watch.
+        await session.load();
+        expect(watchFrames).toHaveLength(1);
+
+        const changes: Array<[string, string]> = [];
+        session.onExplorerDirChanged?.((rootPath, relPath) => changes.push([rootPath, relPath]));
+        await Promise.resolve();
+        pushHandler?.(
+          JSON.stringify({
+            v: 1,
+            id: 'explorer-dir-1',
+            type: 'explorer.dir.changed',
+            payload: { rootPath: 'C:\\repo', relPath: 'src' },
+          }),
+        );
+        expect(changes).toEqual([['C:\\repo', 'src']]);
+      } finally {
+        session.dispose();
+        dispose();
+      }
+      expect(watchFrames).toEqual([
+        { rootPath: 'C:\\repo', watch: true },
+        { rootPath: 'C:\\repo', watch: false },
+      ]);
+    });
+  });
+});
+
 describe('workspace-session folder listing errors across a refresh', () => {
   test('a listing error raised while the worktree reloads clears once it is shown again', async () => {
     const state: { failing: Set<string>; rootDirs: string[]; hold?: Promise<void> } = {

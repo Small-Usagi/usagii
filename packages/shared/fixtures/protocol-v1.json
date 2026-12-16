@@ -79,6 +79,9 @@
     "explorer.list.result",
     "explorer.read",
     "explorer.read.result",
+    "explorer.watch",
+    "explorer.watch.result",
+    "explorer.dir.changed",
     "git.status",
     "git.status.result",
     "git.diff",
@@ -257,6 +260,24 @@
     "projects.importExternal.result"
   ],
   "cases": [
+    {
+      "name": "m4-explorer-watch-ok",
+      "raw": "{\"v\":1,\"id\":\"ew1\",\"type\":\"explorer.watch\",\"payload\":{\"rootPath\":\"C:\\\\repo\",\"watch\":true}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "m4-explorer-watch-missing-flag",
+      "raw": "{\"v\":1,\"id\":\"ew2\",\"type\":\"explorer.watch\",\"payload\":{\"rootPath\":\"C:\\\\repo\"}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "m4-explorer-dir-changed-ok",
+      "raw": "{\"v\":1,\"id\":\"ed1\",\"type\":\"explorer.dir.changed\",\"payload\":{\"rootPath\":\"C:\\\\repo\",\"relPath\":\"src\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
     {
       "name": "hello-ok",
       "raw": "{\"v\":1,\"id\":\"m1\",\"type\":\"hello\",\"payload\":{\"client\":\"shell\"}}",

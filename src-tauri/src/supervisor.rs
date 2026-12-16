@@ -33,6 +33,7 @@ fn is_unsolicited_push_kind(kind: &str) -> bool {
         || kind == "subagent.update"
         || kind == "open_mock_preview"
         || kind == "mock_preview.server.ready"
+        || kind == "explorer.dir.changed"
 }
 
 /// Rejects webview-originated frames whose kind only engine-side callers may send
@@ -975,6 +976,8 @@ mod tests {
         assert!(is_unsolicited_push_kind("ui_spec_patch"));
         assert!(is_unsolicited_push_kind("queue.updated"));
         assert!(is_unsolicited_push_kind("subagent.update"));
+        assert!(is_unsolicited_push_kind("explorer.dir.changed"));
+        assert!(!is_unsolicited_push_kind("explorer.watch.result"));
         assert!(!is_unsolicited_push_kind("ui_action_result"));
         assert!(!is_unsolicited_push_kind("thread.snapshot"));
         assert!(!is_unsolicited_push_kind("turn.display"));
