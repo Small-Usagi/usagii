@@ -35,11 +35,13 @@ export interface SplitterProps {
  * @consumers `<RightSplitHost />` (gutter / seam), `<BottomDrawerHost />`, `<SecondaryDrawerHost />` (seam), `<PaneAside />` (seam)
  */
 export function Splitter(props: SplitterProps): JSX.Element {
-  let cleanUpDrag: (() => void) | null = null;
+  let detachDrag: (() => void) | null = null;
   const [dragging, setDragging] = createSignal(false);
 
+  // Disposal-only cleanup: release capture and remove listeners without writing component-owned signals
+  // (avoids Solid 2.0 dev-mode REACTIVE_WRITE_IN_OWNED_SCOPE when unmounted mid-drag).
   onCleanup(() => {
-    cleanUpDrag?.();
+    detachDrag?.();
   });
 
   const handleKeyDown = (event: KeyboardEvent): void => {
@@ -76,14 +78,26 @@ export function Splitter(props: SplitterProps): JSX.Element {
   const handlePointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || typeof window === 'undefined') return;
     event.preventDefault();
+    detachDrag?.();
+
+    const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    const pointerId = event.pointerId;
+    try {
+      target?.setPointerCapture?.(pointerId);
+    } catch {
+      // Synthetic pointer events in tests or unsupported environments may reject capture.
+    }
+
     const startX = event.clientX;
     const startY = event.clientY;
     const startVal = props.value;
     let latestVal = startVal;
+    let finished = false;
     setDragging(true);
     props.onDragStateChange?.(true);
 
     const onMove = (moveEvent: PointerEvent): void => {
+      if (finished) return;
       if (props.resolvePointerValue) {
         latestVal = props.resolvePointerValue(moveEvent.clientX, moveEvent.clientY);
       } else {
@@ -96,24 +110,37 @@ export function Splitter(props: SplitterProps): JSX.Element {
       props.onChange(latestVal, false);
     };
 
-    const stop = (): void => {
+    const detach = (): void => {
+      finished = true;
       window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      cleanUpDrag = null;
-      setDragging(false);
-      props.onDragStateChange?.(false);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+      target?.removeEventListener('lostpointercapture', onEnd);
+      try {
+        if (target?.hasPointerCapture?.(pointerId)) {
+          target.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore release errors when the element is already detached.
+      }
+      if (detachDrag === detach) {
+        detachDrag = null;
+      }
     };
 
-    const onUp = (): void => {
-      stop();
+    const onEnd = (): void => {
+      if (finished) return;
+      detach();
+      setDragging(false);
+      props.onDragStateChange?.(false);
       props.onChange(latestVal, true);
     };
 
-    cleanUpDrag = stop;
+    detachDrag = detach;
     window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+    target?.addEventListener('lostpointercapture', onEnd);
   };
 
   return (
