@@ -58,6 +58,7 @@ export {
   type MergeOpenUiPatchInput,
   type MergeOpenUiPatchResult,
   mergeOpenUiPatchSafe,
+  splitGenUiPatchOpsForPersistence,
 } from './openui-patch';
 export { GENUI_SEMANTIC_TOOLS } from './semantic-tool-schemas';
 export {

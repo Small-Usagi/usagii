@@ -602,53 +602,79 @@ export class GenerativeUiStreamTransformer {
     }
     if (!merged.changed && !isFinal) return;
 
-    const sourceOp = JsonPatchOpSchema.safeParse({
+    const sourceOp: JsonPatchOp = {
       op: this.activeOpenUiEmitted ? 'replace' : 'add',
       path: '/state/openuiSource',
       value: merged.mergedSource,
-    });
-    const clearErrOp = JsonPatchOpSchema.safeParse({
-      op: 'add',
-      path: '/state/editError',
-      value: null,
-    });
-    const eventParsed =
-      sourceOp.success && clearErrOp.success
-        ? UiSpecPatchSchema.safeParse({
-            type: 'ui_spec_patch',
-            turnId: this.turnId,
-            blockId,
-            sourceTier: this.sourceTier,
-            patches: [sourceOp.data, clearErrOp.data],
-            isComplete: false,
-          })
-        : null;
-    if (!eventParsed?.success) {
+    };
+    if (
+      !this.emitEditOps(blockId, [sourceOp, { op: 'add', path: '/state/editError', value: null }])
+    ) {
       // The merged program is over the wire budget even though the patch itself fit.
       if (isFinal) this.emitOpenUiEditRollback(blockId, committedSource, EDIT_TOO_LARGE_MESSAGE);
       return;
     }
     this.activeOpenUiParser?.set(merged.mergedSource, isFinal);
+  }
+
+  /**
+   * Emits edit ops as one frame, or one frame per op when together they exceed the wire budget
+   * (a source near the limit plus its `/state/editError`). Returns false, emitting nothing, when
+   * an op cannot fit on its own.
+   */
+  private emitEditOps(blockId: string, ops: readonly JsonPatchOp[]): boolean {
+    const frame = (patches: readonly JsonPatchOp[]) =>
+      UiSpecPatchSchema.safeParse({
+        type: 'ui_spec_patch',
+        turnId: this.turnId,
+        blockId,
+        sourceTier: this.sourceTier,
+        patches,
+        isComplete: false,
+      });
+    const whole = frame(ops);
+    const frames = whole.success ? [whole] : ops.map((op) => frame([op]));
+    const events: UiSpecPatch[] = [];
+    for (const f of frames) {
+      if (!f.success) return false;
+      events.push(f.data);
+    }
     this.activeOpenUiEmitted = true;
-    this.onPatch(eventParsed.data);
+    for (const event of events) this.onPatch(event);
+    return true;
   }
 
   /** Restores the committed source and reports a retryable edit error, non-destructively. */
   private emitOpenUiEditRollback(blockId: string, committedSource: string, message: string): void {
-    const event = UiSpecPatchSchema.safeParse({
-      type: 'ui_spec_patch',
-      turnId: this.turnId,
-      blockId,
-      sourceTier: this.sourceTier,
-      patches: [
-        { op: 'add', path: '/state/openuiSource', value: committedSource },
-        { op: 'add', path: '/state/editError', value: { message, retryable: true } },
-      ],
-      isComplete: false,
-    });
-    if (!event.success) return;
-    this.activeOpenUiEmitted = true;
-    this.onPatch(event.data);
+    this.emitEditOps(blockId, [
+      { op: 'add', path: '/state/openuiSource', value: committedSource },
+      { op: 'add', path: '/state/editError', value: { message, retryable: true } },
+    ]);
+  }
+
+  /**
+   * Ends an in-place edit fence that is still open without committing it: the block goes back to
+   * its committed source with a retryable `message`, and completes. Used when the turn is stopped
+   * or fails. A no-op when no edit fence is open (a new block still closes normally on `flush`).
+   */
+  abandonOpenEdit(message: string): void {
+    if (this.mode !== 'openui-fence' || this.activeEditExistingSource === null) return;
+    const blockId = this.activeBlockId;
+    if (blockId) {
+      this.emitOpenUiEditRollback(blockId, this.activeEditExistingSource, message);
+      this.onPatch(
+        UiSpecPatchSchema.parse({
+          type: 'ui_spec_patch',
+          turnId: this.turnId,
+          blockId,
+          sourceTier: this.sourceTier,
+          patches: [],
+          isComplete: true,
+        }),
+      );
+    }
+    this.lineBuffer = '';
+    this.resetOpenUiFence();
   }
 
   private closeOpenUiBlock(): void {
@@ -667,6 +693,10 @@ export class GenerativeUiStreamTransformer {
       });
       this.onPatch(event);
     }
+    this.resetOpenUiFence();
+  }
+
+  private resetOpenUiFence(): void {
     this.mode = 'prose';
     this.activeBlockId = null;
     this.activeEditExistingSource = null;

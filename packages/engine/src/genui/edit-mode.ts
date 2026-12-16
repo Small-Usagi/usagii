@@ -35,8 +35,12 @@ export interface GenUiTurnEditPlan {
   readonly dynamicTail: string | null;
 }
 
-/** Matches `[Ref: Chart — Revenue (#genui-turn1-1)]` headers emitted by `formatQuotedReferencesForPrompt`. */
-const QUOTED_BLOCK_REF_RE = /\[Ref:[^\]]*?\(#([A-Za-z0-9_.:-]+)\)\]/g;
+/**
+ * Matches `[Ref: Chart — Revenue (#genui-turn1-1)]` headers emitted by `formatQuotedReferencesForPrompt`.
+ * The title may itself contain brackets (`Revenue [FY26]`), so the header runs to the `(#id)]` that
+ * ends its line rather than to the first `]`.
+ */
+const QUOTED_BLOCK_REF_RE = /\[Ref:[^\n]*?\(#([A-Za-z0-9_.:-]+)\)\](?=[ \t]*(?:\n|$))/gm;
 
 /** Extracts all explicitly quoted GenUI `blockId` values from a prompt preamble. */
 export function extractQuotedBlockIds(prompt: string): readonly string[] {
@@ -55,9 +59,17 @@ export function extractQuotedBlockIds(prompt: string): readonly string[] {
 const WORKSPACE_OR_CODE_RE =
   /(?:\b[\w.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|css|scss|html|md|rs|py|go|java|toml|yaml|yml|sql|sh)\b|(?:^|\s)(?:packages|src|src-tauri|scripts|docs|tests?)\/|```(?!openui)|(?:\b(?:refactor|compile|typecheck|unit\s+test|git\s+(?:diff|commit|push|branch)|pull\s+request|function|class|interface|endpoint|migration|file|repo|codebase)\b))/i;
 
-/** Patterns indicating the user clearly wants to modify, swap, or restyle the shown UI/mock. */
-const IMPLICIT_UI_EDIT_RE =
-  /\b(?:change|switch|convert|turn|swap|replace|update|edit|modify|restyle|style|make|add|remove|delete|rename|sort|hide|show|toggle|set)\b[\s\S]{0,80}\b(?:chart|bar\s*chart|line\s*chart|donut|radar|table|column|row|form|field|tab|tabs|card|cards|widget|block|mock|mockup|preview|canvas|button|sidebar|nav|accent|color|colour|theme|dark\s*mode|light\s*mode|density|compact|spacious|striped|bordered|tone|variant|radius|font|title|label|header|it\s+(?:to|a|into|dark|light|compact|striped|bordered|blue|green|red|purple|amber|more|less))\b/i;
+const UI_EDIT_VERB = String.raw`\b(?:change|switch|convert|turn|swap|replace|update|edit|modify|restyle|style|make|add|remove|delete|rename|sort|hide|show|toggle|set)\b`;
+const UI_EDIT_NOUN = String.raw`(?:chart|bar\s*chart|line\s*chart|donut|radar|table|column|row|form|field|tab|tabs|card|cards|widget|block|mock|mockup|preview|canvas|button|sidebar|nav|accent|color|colour|theme|density|title|label|header|legend|font|radius|tone|variant)`;
+/**
+ * The request must point at the UI already shown: a determiner ("the chart", "this table", "its
+ * title", up to two words between) or a bare "it"/"this"/"that" object. "Add a table component to
+ * the app" names a new thing and stays a normal request; the user can quote a block to be explicit.
+ */
+const IMPLICIT_UI_EDIT_RE = new RegExp(
+  String.raw`${UI_EDIT_VERB}[\s\S]{0,80}?(?:\b(?:the|this|that|these|those|its|current|shown)\s+(?:[\w-]+\s+){0,2}${UI_EDIT_NOUN}s?\b|\b(?:it|this|that)\b(?:\s+(?:to|into|a|an|more|less|dark|light|compact|spacious|striped|bordered|blue|green|red|purple|amber)\b|\s*[.!?]?\s*$))`,
+  'i',
+);
 
 /**
  * Returns true only when `prompt` clearly asks to modify, swap, or restyle a shown UI block/mock
@@ -137,6 +149,54 @@ function scanSecretInputCalls(source: string): {
   return { literals, identifiers };
 }
 
+interface OpenUiStatementRange {
+  /** Assigned identifier (`name = …`), or `null` for a line that is not an assignment. */
+  readonly name: string | null;
+  /** Offset just after `=` (or the statement start when `name` is `null`). */
+  readonly valueStart: number;
+  /** Offset of the newline that ends the statement, or the source length. */
+  readonly end: number;
+  /** False when the source ends inside a string or an open bracket. */
+  readonly complete: boolean;
+}
+
+/**
+ * Splits OpenUI Lang source into top-level statements. A newline ends a statement only outside
+ * strings and brackets, so a multi-line `name = Component(\n  …\n)` is one range.
+ */
+function splitOpenUiStatements(source: string): readonly OpenUiStatementRange[] {
+  const out: OpenUiStatementRange[] = [];
+  let start = 0;
+  let depth = 0;
+  let quote: string | null = null;
+  const push = (end: number, complete: boolean) => {
+    const text = source.slice(start, end);
+    const m = /^\s*([A-Za-z_$][\w$]*)\s*=(?!=)/.exec(text);
+    if (text.trim())
+      out.push({
+        name: m?.[1] ?? null,
+        valueStart: m ? start + m[0].length : start,
+        end,
+        complete,
+      });
+    start = end + 1;
+  };
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (quote) {
+      if (ch === '\\') i += 1;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+    else if (ch === ')' || ch === ']' || ch === '}') depth = Math.max(0, depth - 1);
+    else if (ch === '\n' && depth === 0) push(i, true);
+  }
+  if (start < source.length) push(source.length, quote === null && depth === 0);
+  return out;
+}
+
 /**
  * Structurally redacts the OpenUI Lang source of a block before it is sent back to a harness as
  * `editMode` context. Pattern matching alone cannot know every credential shape, so:
@@ -157,12 +217,17 @@ export function sanitizeOpenUiSourceForEditContext(source: string): string {
     if (!keep)
       cleaned = `${cleaned.slice(0, lit.start)}${REDACTED_LITERAL}${cleaned.slice(lit.end)}`;
   }
-  for (const ident of identifiers) {
-    const escaped = ident.replace(/[$]/g, '\\$');
-    const statementRe = new RegExp(String.raw`^(\s*${escaped}\s*=)(.*)$`, 'gm');
-    cleaned = cleaned.replace(statementRe, (_all, lhs: string, rhs: string) => {
-      return `${lhs}${rhs.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, REDACTED_LITERAL)}`;
-    });
+  if (identifiers.size > 0) {
+    // Whole statements, by bracket and string boundaries: an assignment may span several lines.
+    for (const stmt of [...splitOpenUiStatements(cleaned)].reverse()) {
+      if (stmt.name === null || !identifiers.has(stmt.name)) continue;
+      const rhsStart = stmt.valueStart;
+      const rhs = cleaned.slice(rhsStart, stmt.end);
+      const redacted = stmt.complete
+        ? rhs.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, REDACTED_LITERAL)
+        : ` ${REDACTED_LITERAL}`; // Cannot be parsed reliably: withhold the whole value.
+      cleaned = `${cleaned.slice(0, rhsStart)}${redacted}${cleaned.slice(stmt.end)}`;
+    }
   }
   cleaned = cleaned.replace(SECRET_KV_RE, `$1${REDACTED_LITERAL}`);
   return cleaned.replace(SECRET_TOKEN_RE, '[REDACTED_SECRET]');

@@ -16,7 +16,7 @@ import {
   type LibraryJSONSchema,
   mergeStatements,
 } from '@openuidev/lang-core';
-import type { JsonPatchOp } from '@usagii/shared';
+import { type JsonPatchOp, UiSpecPatchSchema } from '@usagii/shared';
 
 export interface MergeOpenUiPatchInput {
   readonly existingSource: string;
@@ -164,4 +164,31 @@ export function appendGenUiPatchOps(
     }
     accumulated.push(op);
   }
+}
+
+/**
+ * Splits a block's persisted patch list into rows that each pass the `ui_spec_patch` limits
+ * (op count and serialised size), keeping op order. History applies the rows in sequence, so the
+ * result is the same as one row; a list that already fits stays one row. An op too large on its own
+ * keeps a row of its own (the reader then skips it, as it would have skipped the whole list).
+ */
+export function splitGenUiPatchOpsForPersistence(
+  ops: readonly JsonPatchOp[],
+  frame: { readonly turnId: string; readonly blockId: string; readonly sourceTier: string },
+): JsonPatchOp[][] {
+  const fits = (patches: readonly JsonPatchOp[]) =>
+    UiSpecPatchSchema.safeParse({ type: 'ui_spec_patch', ...frame, patches, isComplete: true })
+      .success;
+  if (fits(ops)) return [[...ops]];
+  const rows: JsonPatchOp[][] = [];
+  let row: JsonPatchOp[] = [];
+  for (const op of ops) {
+    if (row.length > 0 && !fits([...row, op])) {
+      rows.push(row);
+      row = [];
+    }
+    row.push(op);
+  }
+  if (row.length > 0 || rows.length === 0) rows.push(row);
+  return rows;
 }

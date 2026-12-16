@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { JsonPatchOp, UiSpecPatch } from '@usagii/shared';
+import { type JsonPatchOp, type UiSpecPatch, UiSpecPatchSchema } from '@usagii/shared';
 import {
   appendGenUiPatchOps,
   assembleStaticSystemPrefix,
@@ -13,6 +13,7 @@ import {
   mergeOpenUiPatchSafe,
   OPENUI_EXTENDED_JSON_SCHEMA,
   sanitizeOpenUiSourceForEditContext,
+  splitGenUiPatchOpsForPersistence,
 } from '../src/genui';
 
 describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
@@ -91,6 +92,17 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
     );
     expect(isImplicitUiEditPrompt('Refactor the table component in src/table.ts')).toBe(false);
     expect(isImplicitUiEditPrompt('Run unit test for chart.test.ts')).toBe(false);
+    // A new thing for the workspace, not the UI shown: no implicit edit.
+    expect(isImplicitUiEditPrompt('Add a table component to the app')).toBe(false);
+    expect(isImplicitUiEditPrompt('Add a login form to the website')).toBe(false);
+    expect(isImplicitUiEditPrompt('Add a column to the table')).toBe(true);
+    expect(isImplicitUiEditPrompt('Make it compact')).toBe(true);
+    // Titles may contain brackets; the id is read from the end of the header line.
+    expect(
+      extractQuotedBlockIds(
+        '[Ref: BarChart — Revenue [FY26] (#genui-t1-1)]\n> note\n\n[Ref: Table — a (b) (#genui-t2-3)]\n\nMake it compact',
+      ),
+    ).toEqual(['genui-t1-1', 'genui-t2-3']);
 
     // Mock intent gating rejects unit-test mocking prompts.
     expect(detectMockIntent('Add vi.mock for the auth service in unit test')).toBe(false);
@@ -114,6 +126,27 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
     expect(safe).not.toContain('sk-live-1234567890abcdef');
     expect(safe).not.toContain('ghp_1234567890abcdefghij');
     expect(safe).toContain('[REDACTED_SECRET]');
+  });
+
+  test('redacts a multi-line statement passed into SecretInput as a whole', () => {
+    const raw = [
+      'k = Stack([',
+      '  "plain-secret-value",',
+      '  "second-line-secret"',
+      '])',
+      'root = SecretInput("API Key", "OPENAI_API_KEY", "Enter key", k, "Save")',
+      'other = Text("visible")',
+    ].join('\n');
+    const safe = sanitizeOpenUiSourceForEditContext(raw);
+    expect(safe).not.toContain('plain-secret-value');
+    expect(safe).not.toContain('second-line-secret');
+    expect(safe).toContain('Text("visible")');
+    expect(safe).toContain('"OPENAI_API_KEY"');
+    // An unterminated statement cannot be redacted reliably, so its value is withheld.
+    const broken = sanitizeOpenUiSourceForEditContext(
+      'k = Stack(["leak-me",\nroot = SecretInput("API", "X", "e", k, "S")',
+    );
+    expect(broken).not.toContain('leak-me');
   });
 
   test('buffers incomplete trailing lines while streaming mergeStatements and rolls back malformed patches', () => {
@@ -283,6 +316,127 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
     expect(lastError && 'value' in lastError ? lastError.value : null).toEqual(
       expect.objectContaining({ retryable: true, message: expect.stringContaining('too large') }),
     );
+  });
+
+  test('a rollback near the wire budget still restores the source, in separate frames', () => {
+    const frameFits = (patches: JsonPatchOp[]) =>
+      UiSpecPatchSchema.safeParse({
+        type: 'ui_spec_patch',
+        turnId: 'turn-2',
+        blockId: 'genui-turn-1-1',
+        sourceTier: 'frontier-spec',
+        patches,
+        isComplete: false,
+      }).success;
+    const error = {
+      op: 'add',
+      path: '/state/editError',
+      value: { message: 'x'.repeat(80), retryable: true },
+    } as const;
+    // The largest source that fits alone, so source + error together cannot.
+    let lo = 1_000;
+    let hi = 70_000;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      const fits = frameFits([
+        { op: 'add', path: '/state/openuiSource', value: `root = Text("${'a'.repeat(mid)}")` },
+      ]);
+      if (fits) lo = mid;
+      else hi = mid - 1;
+    }
+    const existing = `root = Text("${'a'.repeat(lo)}")`;
+    expect(frameFits([{ op: 'add', path: '/state/openuiSource', value: existing }, error])).toBe(
+      false,
+    );
+
+    const patches: UiSpecPatch[] = [];
+    const tx = new GenerativeUiStreamTransformer({
+      turnId: 'turn-2',
+      sourceTier: 'frontier-spec',
+      editTarget: { blockId: 'genui-turn-1-1', existingSource: existing },
+      onProse: () => undefined,
+      onPatch: (p) => patches.push(p),
+    });
+    tx.push('```openui\nroot = KeyValueCard("Changed", [{k: "a", v: "2"}]\n```\n');
+    tx.flush();
+
+    const ops = patches.flatMap((p) => p.patches);
+    const lastSource = ops.filter((op) => op.path === '/state/openuiSource').at(-1);
+    expect(lastSource && 'value' in lastSource ? lastSource.value : null).toBe(existing);
+    const lastError = ops.filter((op) => op.path === '/state/editError').at(-1);
+    expect(lastError && 'value' in lastError ? lastError.value : null).toEqual(
+      expect.objectContaining({ retryable: true }),
+    );
+    expect(patches.at(-1)?.isComplete).toBe(true);
+
+    // Persisted, the same ops split into rows that each pass the history reader's limits.
+    const accumulated: JsonPatchOp[] = [];
+    for (const p of patches) appendGenUiPatchOps(accumulated, p.patches);
+    const rows = splitGenUiPatchOpsForPersistence(accumulated, {
+      turnId: 'turn-2',
+      blockId: 'genui-turn-1-1',
+      sourceTier: 'frontier-spec',
+    });
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.flat()).toEqual(accumulated);
+    for (const row of rows) expect(frameFits(row)).toBe(true);
+  });
+
+  test('a list that fits persists as one row', () => {
+    const ops: JsonPatchOp[] = [
+      { op: 'add', path: '/state/openuiSource', value: 'root = Text("hi")' },
+    ];
+    expect(
+      splitGenUiPatchOpsForPersistence(ops, {
+        turnId: 't',
+        blockId: 'b',
+        sourceTier: 'frontier-spec',
+      }),
+    ).toEqual([ops]);
+  });
+
+  test('an edit abandoned mid-fence restores the committed source and completes', () => {
+    const existing = 'root = BarChart("Sales", ["Jan", "Feb"], [{name: "S", values: [1, 2]}])';
+    const patches: UiSpecPatch[] = [];
+    const tx = new GenerativeUiStreamTransformer({
+      turnId: 'turn-2',
+      sourceTier: 'frontier-spec',
+      editTarget: { blockId: 'genui-turn-1-1', existingSource: existing },
+      onProse: () => undefined,
+      onPatch: (p) => patches.push(p),
+    });
+    // One valid replacement line, then the turn stops before the fence closes.
+    tx.push(
+      '```openui\nroot = LineChart("Sales", ["Jan", "Feb"], [{name: "S", values: [1, 2]}])\n',
+    );
+    tx.abandonOpenEdit('The edit was interrupted; kept the previous version.');
+    tx.flush();
+
+    const ops = patches.flatMap((p) => p.patches);
+    const lastSource = ops.filter((op) => op.path === '/state/openuiSource').at(-1);
+    expect(lastSource && 'value' in lastSource ? lastSource.value : null).toBe(existing);
+    const lastError = ops.filter((op) => op.path === '/state/editError').at(-1);
+    expect(lastError && 'value' in lastError ? lastError.value : null).toEqual({
+      message: 'The edit was interrupted; kept the previous version.',
+      retryable: true,
+    });
+    expect(patches.filter((p) => p.isComplete)).toHaveLength(1);
+    expect(patches.at(-1)?.isComplete).toBe(true);
+  });
+
+  test('abandoning without an open edit fence changes nothing', () => {
+    const patches: UiSpecPatch[] = [];
+    const tx = new GenerativeUiStreamTransformer({
+      turnId: 'turn-2',
+      sourceTier: 'frontier-spec',
+      onProse: () => undefined,
+      onPatch: (p) => patches.push(p),
+    });
+    tx.push('```openui\nroot = Text("new block")\n');
+    tx.abandonOpenEdit('ignored');
+    expect(patches.some((p) => p.isComplete)).toBe(false);
+    tx.flush();
+    expect(patches.at(-1)?.isComplete).toBe(true);
   });
 
   test('persisted edit snapshots keep one op per snapshot field however long the stream', () => {

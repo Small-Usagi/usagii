@@ -418,6 +418,27 @@ export function fitSessionContext(
 }
 
 /** The block with its pending-revision lock released. */
+/**
+ * Drops copies of one block stored under turn keys other than `keepTurnId`. A block edited while
+ * its thread was not open is first stored under the editing turn; once its owner is known, every
+ * writer keeps exactly one live entry, so no update lands on a copy that is not displayed.
+ */
+function withoutLiveAliases(
+  byTurn: Record<string, readonly GenUiBlockState[]>,
+  keepTurnId: string,
+  threadId: string,
+  blockId: string,
+): Record<string, readonly GenUiBlockState[]> {
+  let next = byTurn;
+  for (const [turnKey, list] of Object.entries(byTurn)) {
+    if (turnKey === keepTurnId) continue;
+    if (!list.some((b) => b.blockId === blockId && b.threadId === threadId)) continue;
+    if (next === byTurn) next = { ...byTurn };
+    next[turnKey] = list.filter((b) => !(b.blockId === blockId && b.threadId === threadId));
+  }
+  return next;
+}
+
 function withoutRevision(block: GenUiBlockState): GenUiBlockState {
   if (block.revisingTurnId === undefined) return block;
   const { revisingTurnId: _released, ...rest } = block;
@@ -2579,7 +2600,9 @@ export function createChatSession(
       const idx = turnList.findIndex((b) => b.blockId === blockId);
       const updated =
         idx >= 0 ? turnList.map((b, i) => (i === idx ? nextBlock : b)) : [...turnList, nextBlock];
-      return { ...prev, [turnId]: updated };
+      // `existing` is the displayed copy; once it is stored under the owning turn, drop the rest.
+      const rest = withoutLiveAliases(prev, turnId, existing.threadId, blockId);
+      return { ...rest, [turnId]: updated };
     });
   };
 
@@ -3403,30 +3426,39 @@ export function createChatSession(
       // on its owning turn so the mounted OpenUiRenderer preserves live $variables and local state.
       let targetTurnId = payload.turnId;
       let existingBlock: GenUiBlockState | undefined;
-      for (const [turnKey, list] of Object.entries(prev)) {
-        const match = list.find(
-          (b) => b.blockId === payload.blockId && b.threadId === payload.threadId,
-        );
-        if (match) {
-          targetTurnId = turnKey;
-          existingBlock = match;
-          break;
-        }
-      }
-      if (!existingBlock) {
-        const currentThread = activeThread();
-        if (currentThread && currentThread.threadId === payload.threadId) {
-          for (const t of currentThread.turns) {
-            const match = t.genUiBlocks?.find((b) => b.blockId === payload.blockId);
-            if (match) {
-              targetTurnId = t.turnId;
-              existingBlock = match;
-              break;
-            }
+      const isPayloadBlock = (b: GenUiBlockState): boolean =>
+        b.blockId === payload.blockId && b.threadId === payload.threadId;
+      // The owner in loaded history wins: that is the turn the block is displayed under.
+      const currentThread = activeThread();
+      let hydratedOwner: { turnId: string; block: GenUiBlockState } | undefined;
+      if (currentThread && currentThread.threadId === payload.threadId) {
+        for (const t of currentThread.turns) {
+          const match = t.genUiBlocks?.find((b) => b.blockId === payload.blockId);
+          if (match) {
+            hydratedOwner = { turnId: t.turnId, block: match };
+            break;
           }
         }
       }
-      const existingList = prev[targetTurnId] ?? [];
+      if (hydratedOwner) {
+        targetTurnId = hydratedOwner.turnId;
+        // Keep the live copy (and its $variables) if there is one, wherever it was stored.
+        existingBlock =
+          prev[targetTurnId]?.find(isPayloadBlock) ??
+          Object.values(prev).flat().find(isPayloadBlock) ??
+          hydratedOwner.block;
+      } else {
+        for (const [turnKey, list] of Object.entries(prev)) {
+          const match = list.find(isPayloadBlock);
+          if (match) {
+            targetTurnId = turnKey;
+            existingBlock = match;
+            break;
+          }
+        }
+      }
+      const base = withoutLiveAliases(prev, targetTurnId, payload.threadId, payload.blockId);
+      const existingList = base[targetTurnId] ?? [];
       const idx = existingList.findIndex(
         (b) => b.blockId === payload.blockId && b.threadId === payload.threadId,
       );
@@ -3446,7 +3478,7 @@ export function createChatSession(
         idx >= 0
           ? existingList.map((b, i) => (i === idx ? nextBlock : b))
           : [...existingList, nextBlock];
-      return { ...prev, [targetTurnId]: nextList };
+      return { ...base, [targetTurnId]: nextList };
     });
   });
 
