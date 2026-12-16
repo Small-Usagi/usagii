@@ -142,6 +142,20 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
     expect(safe).not.toContain('second-line-secret');
     expect(safe).toContain('Text("visible")');
     expect(safe).toContain('"OPENAI_API_KEY"');
+    // A ternary whose branches sit on their own lines is still one statement.
+    const ternary = sanitizeOpenUiSourceForEditContext(
+      [
+        '$enabled = true',
+        'k = $enabled',
+        '  ? "safe"',
+        '  : "plain-secret-value"',
+        '',
+        'root = SecretInput("API", "ENV", "hint", k, "Save")',
+      ].join('\n'),
+    );
+    expect(ternary).not.toContain('plain-secret-value');
+    expect(ternary).toContain('$enabled = true');
+    expect(ternary).toContain('root = SecretInput("API", "ENV"');
     // An unterminated statement cannot be redacted reliably, so its value is withheld.
     const broken = sanitizeOpenUiSourceForEditContext(
       'k = Stack(["leak-me",\nroot = SecretInput("API", "X", "e", k, "S")',

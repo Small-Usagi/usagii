@@ -160,9 +160,28 @@ interface OpenUiStatementRange {
   readonly complete: boolean;
 }
 
+/** Every top-level OpenUI statement is an assignment `name = …` (`==` is a comparison). */
+const STATEMENT_START_RE = /^[ \t]*[A-Za-z_$][\w$]*[ \t]*=(?!=)/;
+/** A line ending in one of these continues on the next line (`k = $on ?`, `a +`, `x,`). */
+const CONTINUES_RE = /[=?:+\-*/%&|<>!,.]\s*$/;
+
+/**
+ * Whether the newline at `nl` ends the statement that began at `start`: only when the next line
+ * opens a new assignment and this one does not end mid-expression. Anything else (a ternary's
+ * `? …` / `: …` branch on its own line, a blank line) is still the same statement, so a value can
+ * never be split away from the identifier it is assigned to.
+ */
+function startsNewStatement(source: string, start: number, nl: number): boolean {
+  if (CONTINUES_RE.test(source.slice(start, nl))) return false;
+  const nextEnd = source.indexOf('\n', nl + 1);
+  const next = source.slice(nl + 1, nextEnd === -1 ? source.length : nextEnd);
+  return next.trim() === '' ? false : STATEMENT_START_RE.test(next);
+}
+
 /**
  * Splits OpenUI Lang source into top-level statements. A newline ends a statement only outside
- * strings and brackets, so a multi-line `name = Component(\n  …\n)` is one range.
+ * strings and brackets and before a new assignment, so a multi-line `name = Component(\n  …\n)`
+ * or a ternary whose branches sit on their own lines is one range.
  */
 function splitOpenUiStatements(source: string): readonly OpenUiStatementRange[] {
   const out: OpenUiStatementRange[] = [];
@@ -191,7 +210,7 @@ function splitOpenUiStatements(source: string): readonly OpenUiStatementRange[] 
     if (ch === '"' || ch === "'") quote = ch;
     else if (ch === '(' || ch === '[' || ch === '{') depth += 1;
     else if (ch === ')' || ch === ']' || ch === '}') depth = Math.max(0, depth - 1);
-    else if (ch === '\n' && depth === 0) push(i, true);
+    else if (ch === '\n' && depth === 0 && startsNewStatement(source, start, i)) push(i, true);
   }
   if (start < source.length) push(source.length, quote === null && depth === 0);
   return out;
