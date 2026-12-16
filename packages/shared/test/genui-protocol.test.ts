@@ -13,11 +13,56 @@ const threadId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const turnId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 describe('GenUI v1 IPC envelopes and normalized AgentEvent variants', () => {
-  test('MESSAGE_TYPES includes the 3 GenUI wire types', () => {
+  test('MESSAGE_TYPES includes the GenUI and mock preview wire types', () => {
     expect(MESSAGE_TYPES).toContain('ui_spec_patch');
     expect(MESSAGE_TYPES).toContain('ui_interaction_submit');
     expect(MESSAGE_TYPES).toContain('ui_action_result');
-    expect(MESSAGE_TYPES.length).toBe(251);
+    expect(MESSAGE_TYPES).toContain('open_mock_preview');
+    expect(MESSAGE_TYPES).toContain('mock_preview.server.get');
+    expect(MESSAGE_TYPES).toContain('mock_preview.server.ready');
+    expect(MESSAGE_TYPES.length).toBe(254);
+  });
+
+  test('open_mock_preview and mock_preview.server.* round-trip and reject non-loopback URLs', () => {
+    const openFrame = {
+      v: 1 as const,
+      id: 'mp-1',
+      type: 'open_mock_preview' as const,
+      payload: {
+        threadId,
+        turnId,
+        url: 'http://127.0.0.1:43210/mocks/landing.html',
+        title: 'Landing Page',
+        filePath: '.usagii/mocks/landing.html',
+      },
+    };
+    expect(decodeMessage(encodeMessage(openFrame))).toEqual(openFrame);
+    expect(decodeDurableMessage(encodeDurableMessage(openFrame))).toEqual(openFrame);
+
+    const readyFrame = {
+      v: 1 as const,
+      id: 'mp-2',
+      type: 'mock_preview.server.ready' as const,
+      payload: { baseUrl: 'http://127.0.0.1:43210' },
+    };
+    expect(decodeMessage(encodeMessage(readyFrame))).toEqual(readyFrame);
+
+    const event = agentEventSchema.parse({
+      v: AGENT_EVENT_VERSION,
+      kind: 'open_mock_preview',
+      turnId,
+      url: 'http://127.0.0.1:43210/mocks/landing.html',
+      title: 'Landing Page',
+      filePath: '.usagii/mocks/landing.html',
+    });
+    expect(event.kind).toBe('open_mock_preview');
+
+    expect(() =>
+      decodeMessage({
+        ...openFrame,
+        payload: { ...openFrame.payload, url: 'https://evil.example/mocks/landing.html' },
+      }),
+    ).toThrow(ProtocolError);
   });
 
   test('root and durable decoders round-trip ui_spec_patch, ui_interaction_submit, and ui_action_result', () => {

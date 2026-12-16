@@ -2,17 +2,23 @@ import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mergeStatements } from '@openuidev/lang-core';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
-import { flush } from 'solid-js';
+import { For, flush } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import {
+  buildMockCanvasCsp,
+  compileMockSrcdoc,
   GenUiBlock,
   type GenUiBlockPayload,
+  MockPreviewReceiptPill,
   sanitizeCssColor,
   usagiiOpenUiLibrary,
 } from '../src/features/genui';
 import { createI18n } from '../src/i18n/catalog';
 import type { GenUiBlockState } from '../src/lib/genui-store';
+import { createMockPreviewController } from '../src/lib/mock-preview-controller';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+import { type RightPaneColumnState, RightSplitHost } from '../src/primitives/split-pane';
+import { createRightPaneRegistry } from '../src/registries/rightPaneRegistry';
 
 afterEach(() => {
   cleanup();
@@ -147,19 +153,17 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     expect(sanitizeCssColor('red} .app { display: none')).toBeUndefined();
   });
 
-  test('MockCanvas maps sanitized --mock-* vars, isolates interactions locally (zero engine submit), and tolerates null array entries', () => {
+  test('MockCanvas renders sandbox="allow-scripts" (no allow-same-origin), prepends immutable CSP + base href, supports nonce-verified resize clamping, runtime error Fix Error pill, and CSS-only mergeStatements patching', () => {
     const i18n = createI18n('en');
     const submitted: unknown[] = [];
-    const continued: unknown[] = [];
     const quoted: unknown[] = [];
+    const fixedErrors: Array<{ blockId: string; errorMessage: string }> = [];
 
     const mockProgram = [
-      'nav = MockNav("Acme", ["Home", null, "Billing"], "Home", "Upgrade")',
-      'tabs = MockTabs([{label: "Overview", content: "Overview body"}, null, {label: "Usage", content: "Usage body"}], 0, "pill")',
-      'btn = MockButton("Save plan", "primary", "md", "semibold", false)',
-      'form = MockForm("Settings", "Apply", [MockInput("Workspace", "acme", "Acme Inc", "text"), MockToggle("Auto-renew", "Monthly", true), btn])',
-      'screen = MockScreen("stack", "md", "md", [nav, null, tabs, form])',
-      'root = MockCanvas("Acme Billing", "dark", "#10b981", "#0b0f19", "url(https://evil.test)", "lg", "mono", "compact", "desktop", [screen])',
+      'mockHtml = "<div class=\\"card\\"><h2>Pricing Card</h2><button>Upgrade</button></div>"',
+      'mockCss = ".card { padding: 16px; border-radius: 12px; }"',
+      'mockJs = "console.log(1);"',
+      'root = MockHtmlView("Pricing Card", mockHtml, mockCss, mockJs)',
     ].join('\n');
 
     const [source, setSource] = createSignal(mockProgram);
@@ -173,30 +177,53 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
             {
               block: makeOpenUiBlock(source()),
               turnActive: false,
+              mockPreviewBaseUrl: 'http://127.0.0.1:43210',
               onSubmit: async (val) => {
                 submitted.push(val);
               },
               onLocalPatch: () => undefined,
-              onContinueConversation: (msg) => {
-                continued.push(msg);
-              },
               onQuote: (req) => quoted.push(req),
+              onFixMockError: (req) =>
+                fixedErrors.push({ blockId: req.blockId, errorMessage: req.errorMessage }),
             } satisfies GenUiBlockPayload
           }
         />
       </PrimitiveI18nProvider>
     ));
 
-    const scope = view.container.querySelector('.mock-canvas-scope') as HTMLElement;
-    expect(scope).toBeTruthy();
-    expect(scope.getAttribute('data-mock-mode')).toBe('dark');
-    expect(scope.getAttribute('data-mock-radius')).toBe('lg');
-    expect(scope.getAttribute('data-mock-font')).toBe('mono');
-    expect(scope.getAttribute('data-mock-density')).toBe('compact');
-    // Valid colors are mapped to --mock-* vars; injection payload for surface is rejected.
-    expect(scope.style.getPropertyValue('--mock-accent')).toBe('#10b981');
-    expect(scope.style.getPropertyValue('--mock-bg')).toBe('#0b0f19');
-    expect(scope.style.getPropertyValue('--mock-surface')).toBe('');
+    expect(view.getByText('Pricing Card')).toBeTruthy();
+    const iframe = view.container.querySelector('iframe.ura-mock-iframe') as HTMLIFrameElement;
+    expect(iframe).toBeTruthy();
+    // Strict sandbox: allow-scripts ONLY — never allow-same-origin, allow-top-navigation, or allow-popups.
+    const sandbox = iframe.getAttribute('sandbox') ?? '';
+    expect(sandbox).toBe('allow-scripts');
+    expect(sandbox).not.toContain('allow-same-origin');
+    expect(sandbox).not.toContain('allow-top-navigation');
+    expect(sandbox).not.toContain('allow-popups');
+
+    // Immutable CSP meta tag and <base href="about:blank"> are the very first tags in <head>.
+    const srcdoc = iframe.getAttribute('srcdoc') ?? '';
+    const headMatch = /<head>\s*([\s\S]*?)<\/head>/i.exec(srcdoc);
+    expect(headMatch).toBeTruthy();
+    const headBody = headMatch?.[1]?.trim() ?? '';
+    expect(
+      headBody.startsWith(
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' http://127.0.0.1:43210; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src \'none\';">\n<base href="about:blank">\n<script src="http://127.0.0.1:43210/__usagii/tw.js"></script>',
+      ),
+    ).toBe(true);
+    expect(srcdoc).toContain('Pricing Card');
+
+    // Non-loopback URLs are rejected from CSP and script injection.
+    expect(buildMockCanvasCsp('https://evil.example')).toBe(
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none';",
+    );
+    expect(
+      compileMockSrcdoc({
+        html: '<p>Hi</p>',
+        nonce: 'n1',
+        tailwindBaseUrl: 'https://evil.example',
+      }),
+    ).not.toContain('evil.example');
 
     // Viewport switch toggles Desktop -> Mobile on Layer 1 host frame.
     const viewport = view.container.querySelector('.ura-device-viewport') as HTMLElement;
@@ -205,34 +232,188 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     flush();
     expect(viewport.getAttribute('data-viewport')).toBe('mobile');
 
-    // Local MockTabs, MockToggle, MockButton, and MockForm interactions stay strictly local.
-    fireEvent.click(view.getByRole('tab', { name: 'Usage' }));
-    flush();
-    expect(view.getByText('Usage body')).toBeTruthy();
+    // Extract mount nonce from compiled srcdoc bridge script to verify nonce-gated postMessage.
+    const nonceMatch = /var N="([^"]+)"/.exec(srcdoc);
+    expect(nonceMatch).toBeTruthy();
+    const mountNonce = nonceMatch?.[1] ?? '';
 
-    fireEvent.click(view.getByRole('button', { name: /Save plan/i }));
-    fireEvent.click(view.getByRole('button', { name: 'Apply' }));
+    // Forged nonce is ignored.
+    window.dispatchEvent(
+      new window.MessageEvent('message', {
+        data: { type: 'usagii:mock-resize', nonce: 'forged-nonce', height: 500 },
+      }),
+    );
     flush();
-    expect(view.getByText(/Preview submitted locally/i)).toBeTruthy();
-    expect(submitted).toEqual([]);
-    expect(continued).toEqual([]);
+    expect(iframe.style.getPropertyValue('--ura-mock-frame-height')).toBe('260px');
 
-    // Patching MockCanvas via mergeStatements preserves active MockTabs selection ("Usage").
+    // Valid nonce clamps below min (120px) and above max (720px).
+    window.dispatchEvent(
+      new window.MessageEvent('message', {
+        data: { type: 'usagii:mock-resize', nonce: mountNonce, height: 40 },
+      }),
+    );
+    flush();
+    expect(iframe.style.getPropertyValue('--ura-mock-frame-height')).toBe('120px');
+
+    window.dispatchEvent(
+      new window.MessageEvent('message', {
+        data: { type: 'usagii:mock-resize', nonce: mountNonce, height: 2400 },
+      }),
+    );
+    flush();
+    expect(iframe.style.getPropertyValue('--ura-mock-frame-height')).toBe('720px');
+
+    // Runtime error message surfaces the error banner and 1-click "Fix Error" PillButton.
+    window.dispatchEvent(
+      new window.MessageEvent('message', {
+        data: {
+          type: 'usagii:mock-error',
+          nonce: mountNonce,
+          message: 'ReferenceError: foo is not defined',
+        },
+      }),
+    );
+    flush();
+    expect(view.getByRole('alert')).toBeTruthy();
+    expect(view.getByText('ReferenceError: foo is not defined')).toBeTruthy();
+
+    fireEvent.click(view.getByRole('button', { name: 'Fix Error' }));
+    flush();
+    expect(fixedErrors).toEqual([
+      { blockId: 'genui-edit-1', errorMessage: 'ReferenceError: foo is not defined' },
+    ]);
+
+    // CSS-only editMode patching via mergeStatements updates ONLY mockCss and keeps mockHtml intact.
     const patchedMock = mergeStatements(
       mockProgram,
-      'root = MockCanvas("Acme Billing v2", "light", "#2563eb", null, null, "md", "sans", "comfortable", "desktop", [screen])',
+      'mockCss = ".card { padding: 24px; border-radius: 20px; }"',
     );
     setSource(patchedMock);
     flush();
-    expect(view.getByText('Acme Billing v2')).toBeTruthy();
-    expect(scope.getAttribute('data-mock-mode')).toBe('light');
-    expect(scope.style.getPropertyValue('--mock-accent')).toBe('#2563eb');
-    expect(view.getByText('Usage body')).toBeTruthy();
+    const updatedSrcdoc = iframe.getAttribute('srcdoc') ?? '';
+    expect(updatedSrcdoc).toContain('padding: 24px; border-radius: 20px;');
+    expect(updatedSrcdoc).toContain('<h2>Pricing Card</h2>');
+    // Error banner clears automatically on fresh revision.
+    expect(view.queryByRole('alert')).toBeNull();
 
     // The standard Quote button triggers host quoting with blockId.
     fireEvent.click(view.getByRole('button', { name: 'Quote' }));
     expect(quoted.length).toBe(1);
-    expect(usagiiOpenUiLibrary.components.MockCanvas).toBeDefined();
+    expect(submitted).toEqual([]);
+    expect(usagiiOpenUiLibrary.components.MockHtmlView).toBeDefined();
+  });
+
+  test('open_mock_preview IPC dispatch auto-opens RightSplitHost Browser Preview via RightPaneRegistry and renders clickable receipt pill', () => {
+    const i18n = createI18n('en');
+    const threadId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const turnId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    let pushMockPreview:
+      | ((payload: {
+          threadId: string;
+          turnId: string;
+          url: string;
+          title: string;
+          filePath: string;
+        }) => void)
+      | undefined;
+
+    const [panes, setPanes] = createSignal<readonly RightPaneColumnState[]>([]);
+    const [navigatedUrl, setNavigatedUrl] = createSignal<string | null>(null);
+
+    const registry = createRightPaneRegistry([
+      {
+        kind: 'preview',
+        label: 'Browser Preview',
+        allowMultiple: true,
+        component: () => <div data-testid="mock-browser-pane">{navigatedUrl() ?? 'empty'}</div>,
+      },
+    ]);
+
+    const openInRightSplit = (url: string): void => {
+      setNavigatedUrl(url);
+      setPanes((prev) => {
+        if (prev.some((p) => p.tabs.some((t) => t.kind === 'preview'))) {
+          return prev;
+        }
+        return [
+          ...prev,
+          {
+            id: 'primary',
+            activeTabId: 'primary-preview',
+            tabs: [{ id: 'primary-preview', kind: 'preview', title: 'Browser Preview' }],
+            flexGrow: 1,
+          },
+        ];
+      });
+    };
+
+    const controller = createMockPreviewController({
+      ipc: {
+        subscribeMockPreview: (listener) => {
+          pushMockPreview = listener;
+          return () => {
+            pushMockPreview = undefined;
+          };
+        },
+      },
+      getActiveThreadId: () => threadId,
+      onOpenInRightSplit: (url) => openInRightSplit(url),
+    });
+
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <div>
+          <RightSplitHost
+            panes={panes()}
+            registry={registry}
+            onSelectTab={() => undefined}
+            onCloseTab={() => setPanes([])}
+            onSpawnTab={() => undefined}
+          />
+          <For each={controller.receiptsForTurn(threadId, turnId)} keyed={(r) => r.filePath}>
+            {(receipt) => (
+              <MockPreviewReceiptPill
+                title={receipt().title}
+                filePath={receipt().filePath}
+                url={receipt().url}
+                onOpen={(url) => openInRightSplit(url)}
+              />
+            )}
+          </For>
+        </div>
+      </PrimitiveI18nProvider>
+    ));
+
+    expect(view.queryByTestId('mock-browser-pane')).toBeNull();
+
+    // Dispatch open_mock_preview IPC event for the active thread.
+    pushMockPreview?.({
+      threadId,
+      turnId,
+      url: 'http://127.0.0.1:45123/mocks/landing-page.html',
+      title: 'Landing Page',
+      filePath: '.usagii/mocks/landing-page.html',
+    });
+    flush();
+
+    expect(view.getByTestId('mock-browser-pane').textContent).toBe(
+      'http://127.0.0.1:45123/mocks/landing-page.html',
+    );
+    expect(controller.baseUrl()).toBe('http://127.0.0.1:45123');
+    expect(controller.receiptsForTurn(threadId, turnId)).toHaveLength(1);
+
+    // Closing the right pane and clicking the receipt pill reopens it cleanly.
+    setPanes([]);
+    flush();
+    expect(view.queryByTestId('mock-browser-pane')).toBeNull();
+
+    fireEvent.click(view.getByRole('button', { name: 'Open mock preview Landing Page' }));
+    flush();
+    expect(view.getByTestId('mock-browser-pane').textContent).toBe(
+      'http://127.0.0.1:45123/mocks/landing-page.html',
+    );
+
+    controller.dispose();
   });
 
   function renderBlock(source: string, options?: { revisionPending?: boolean }) {
@@ -263,44 +444,12 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     return { view, continued, submitted };
   }
 
-  test('a live ActionButton inside MockCanvas cannot reach the chat; the same button outside can', () => {
-    const outside = renderBlock('root = ActionButton("Send outside")');
-    fireEvent.click(outside.view.getByRole('button', { name: 'Send outside' }));
-    flush();
-    expect(outside.continued).toEqual(['Send outside']);
-    cleanup();
-
-    const inside = renderBlock(
-      [
-        'send = ActionButton("Send from preview")',
-        'screen = MockScreen("stack", "md", "md", [send])',
-        'root = MockCanvas("Preview", "light", null, null, null, "md", "sans", "comfortable", "desktop", [screen])',
-      ].join('\n'),
-    );
-    fireEvent.click(inside.view.getByRole('button', { name: 'Send from preview' }));
-    flush();
-    expect(inside.continued).toEqual([]);
-    expect(inside.submitted).toEqual([]);
-  });
-
   test('a block holding a pending revision from a later turn takes no actions', () => {
     const pending = renderBlock('root = ActionButton("Send")', { revisionPending: true });
     const button = pending.view.getByRole('button', { name: 'Send' });
     fireEvent.click(button);
     flush();
     expect(pending.continued).toEqual([]);
-  });
-
-  test('MockTabs with an out-of-range defaultIndex selects, and shows, the first tab', () => {
-    const { view } = renderBlock(
-      [
-        'tabs = MockTabs([{label: "One", content: "Body one"}, {label: "Two", content: "Body two"}], 99)',
-        'root = MockCanvas("Tabs", "light", null, null, null, "md", "sans", "comfortable", "desktop", [tabs])',
-      ].join('\n'),
-    );
-    expect(view.getByRole('tab', { name: 'One' }).getAttribute('aria-selected')).toBe('true');
-    expect(view.getByRole('tab', { name: 'Two' }).getAttribute('aria-selected')).toBe('false');
-    expect(view.getByText('Body one')).toBeTruthy();
   });
 
   test('a null table cell keeps the following values in their own columns', () => {

@@ -12,10 +12,15 @@ export interface GenUiOpenUiHostContextValue {
   readonly childRejectionCode?: (scopeKey: string | null) => UiActionRejectionCode | undefined;
   readonly turnActive: () => boolean;
   readonly blockState: () => Readonly<Record<string, unknown>>;
+  /** Loopback mock preview server base URL (`http://127.0.0.1:<port>`) for Tier 1 `/__usagii/tw.js`. */
+  readonly mockPreviewBaseUrl?: () => string | null;
   readonly makeQuoteHandler?: (
     kind: string,
     title: string,
   ) => ((anchorEl: HTMLButtonElement) => void) | undefined;
+  readonly makeFixMockErrorHandler?: (
+    title: string,
+  ) => ((errorMessage: string, anchorEl: HTMLButtonElement) => void) | undefined;
 }
 
 const DEFAULT_HOST_CONTEXT: GenUiOpenUiHostContextValue = {

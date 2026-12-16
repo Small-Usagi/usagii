@@ -20,11 +20,13 @@ function renderEntry(docs: readonly ComponentDocEntry[], id: string, example?: n
 }
 
 describe('kit MockCanvas pages', () => {
-  test('the dashboard mock renders its parts with a viewport toggle and the standard Quote button', () => {
+  test('the component mock renders a sandboxed iframe with a viewport toggle and the standard Quote button', () => {
     const view = renderEntry(genuiDocs, 'genui-mock-canvas');
-    expect(view.getByText('Lumen dashboard')).toBeTruthy();
-    expect(view.getByText('12,480')).toBeTruthy();
-    expect(view.getByText('In review')).toBeTruthy();
+    expect(view.getByText('Lumen KPI Card')).toBeTruthy();
+    const iframe = view.container.querySelector('iframe.ura-mock-iframe');
+    expect(iframe).toBeTruthy();
+    expect(iframe?.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(iframe?.getAttribute('srcdoc')).toContain('Lumen KPI');
     expect(view.getByRole('button', { name: 'Quote' })).toBeTruthy();
     expect(view.getByText('Desktop')).toBeTruthy();
     const stage = view.container.querySelector('.ura-device-viewport');
@@ -36,15 +38,12 @@ describe('kit MockCanvas pages', () => {
     expect(stage?.getAttribute('data-viewport')).toBe('desktop');
   });
 
-  test('the settings example keeps its dark mode and sidebar layout inside the mock', () => {
+  test('the toggle widget example renders inside a sandboxed srcdoc iframe', () => {
     const view = renderEntry(genuiDocs, 'genui-mock-canvas', 0);
-    expect(view.container.querySelector('.mock-canvas-scope')?.getAttribute('data-mock-mode')).toBe(
-      'dark',
-    );
-    expect(view.container.querySelector('.mock-screen')?.getAttribute('data-layout')).toBe(
-      'sidebar-left',
-    );
-    expect(view.getByText('Choose how Lumen reaches you')).toBeTruthy();
+    expect(view.getByText('Notifications Toggle')).toBeTruthy();
+    const iframe = view.container.querySelector('iframe.ura-mock-iframe');
+    expect(iframe?.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(iframe?.getAttribute('srcdoc')).toContain('Push alerts');
   });
 
   test('the DeviceViewport page switches between desktop and mobile widths', () => {

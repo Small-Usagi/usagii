@@ -28,7 +28,11 @@ pub const GENUI_FRAME_EVENT: &str = "usagii:genui-frame";
 pub const ENGINE_RECONNECTED_EVENT: &str = "usagii:engine-reconnected";
 
 fn is_unsolicited_push_kind(kind: &str) -> bool {
-    kind == "ui_spec_patch" || kind == "queue.updated" || kind == "subagent.update"
+    kind == "ui_spec_patch"
+        || kind == "queue.updated"
+        || kind == "subagent.update"
+        || kind == "open_mock_preview"
+        || kind == "mock_preview.server.ready"
 }
 
 /// Rejects webview-originated frames whose kind only engine-side callers may send
