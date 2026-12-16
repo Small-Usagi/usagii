@@ -1731,15 +1731,16 @@ body,
 /* <AppLogo />: theme-driven fills, so the lockup follows light, dark and high-contrast themes. */
 :root {
   --ura-app-logo-height: calc(var(--ura-control-height) * 0.6);
-  /* Horizontal centre of the rabbit emblem as a share of the logo's height (viewBox units 138.5 / 388). */
-  --ura-app-logo-emblem-center: 0.357;
+  /* Horizontal centre of the moon-and-rabbit emblem (x 87..397, so 242 - viewBox x 78 = 164) as a share of
+     the logo's height (388 viewBox units). */
+  --ura-app-logo-emblem-center: 0.423;
 }
 
 .ura-app-logo {
   display: block;
   block-size: var(--ura-app-logo-height);
   inline-size: auto;
-  aspect-ratio: 1218 / 388;
+  aspect-ratio: 1306 / 388;
   pointer-events: none;
 }
 

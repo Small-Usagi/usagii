@@ -6,11 +6,15 @@ import { cn } from '../../lib/cn';
  * (the source wordmark starts at x = 446 with its x-height band centred on y = 531).
  */
 const WORDMARK_SCALE = 1.9;
-const WORDMARK_LEFT = 380;
+// The right moon's arc bulges to x ≈ 397; starting at the source's own x keeps its 49-unit gap.
+const WORDMARK_LEFT = 446;
 const WORDMARK_MID_Y = 540;
 const WORDMARK_TRANSFORM = `translate(${WORDMARK_LEFT - 446 * WORDMARK_SCALE} ${WORDMARK_MID_Y - 531 * WORDMARK_SCALE}) scale(${WORDMARK_SCALE})`;
-/** Artwork bounds: rabbit and moon x 108..365, scaled wordmark to x ≈ 1309; y 323..695. */
-const VIEW_BOX = '100 316 1218 388';
+/**
+ * Artwork bounds, measured on the arcs (they bulge past their endpoints): left moon from x ≈ 87, right moon to
+ * x ≈ 397, scaled wordmark to x ≈ 1375; y 323..695. Keep `.ura-app-logo`'s aspect ratio in step.
+ */
+const VIEW_BOX = '78 316 1306 388';
 
 /** Props for {@link AppLogo}. */
 export interface AppLogoProps {
