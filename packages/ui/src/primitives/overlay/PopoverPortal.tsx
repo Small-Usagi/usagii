@@ -10,8 +10,21 @@ import {
   Show,
   untrack,
 } from 'solid-js';
-import { animateOriginBloom, canAnimate, type SpringPresetName, stopMotion } from '../motion';
-import { MOTION_BLOOM_ATTR, notifyOverlayBoundsChanged } from './OverlayBoundsRegistry';
+import {
+  animateOriginBloom,
+  canAnimate,
+  type MotionHandle,
+  motionAnimate,
+  type SpringPresetName,
+  stopMotion,
+} from '../motion';
+import {
+  isNativeSurfaceSettling,
+  MOTION_BLOOM_ATTR,
+  notifyOverlayBoundsChanged,
+  onNativeSurfaceMoved,
+  rectOverlapsNativeSurface,
+} from './OverlayBoundsRegistry';
 
 /**
  * Retained open/exit state shared by a bloom consumer and its {@link PopoverPortal}.
@@ -105,7 +118,111 @@ export interface PopoverPortalProps {
   readonly bloom?: PopoverBloom;
   /** Optional spring preset for the open bloom (defaults to `'popover'`). */
   readonly bloomSpring?: SpringPresetName;
+  /**
+   * Opt-in glide for a surface shared by many anchors (a hover card over list rows): while it stays open,
+   * moving to another anchor, or a size change that moves it, slides the panel from where it was drawn
+   * to its new spot instead of jumping. Scrolling and window resizes still follow at once.
+   */
+  readonly glide?: boolean;
   readonly children: JSX.Element;
+}
+
+/** Spring the shared hover card glides on between anchors. */
+const GLIDE_SPRING: SpringPresetName = 'soft';
+
+/**
+ * How far past its resting box a glide of `distance` px may be drawn. The soft spring's own overshoot is well under
+ * 1%; 5% plus 2px leaves room for rounding and a mid-glide retarget that starts from a moving spot.
+ */
+function glideOvershootPx(distance: number): number {
+  return Math.ceil(Math.abs(distance) * 0.05) + 2;
+}
+
+function parsePx(value: string): number | undefined {
+  if (!value) return undefined;
+  const n = Number.parseFloat(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** Live offset of a running glide, read from the computed `translate` (`"none"`, `"Xpx"` or `"Xpx Ypx"`). */
+function liveGlideOffset(panel: HTMLElement): { x: number; y: number } {
+  if (typeof getComputedStyle !== 'function') return { x: 0, y: 0 };
+  const raw = getComputedStyle(panel).getPropertyValue('translate').trim();
+  if (!raw || raw === 'none') return { x: 0, y: 0 };
+  const [x, y] = raw.split(/\s+/).map((part) => parsePx(part) ?? 0);
+  return { x: x ?? 0, y: y ?? 0 };
+}
+
+/** The glide running on each shared surface, so an immediate placement or a moved native view can end it. */
+const runningGlides = new Map<HTMLElement, MotionHandle>();
+
+let stopGlidesOnSurfaceMove: (() => void) | undefined;
+
+/**
+ * A native view that appears, moves or shows again during a glide may now sit on the card's path, and its cutout
+ * covers only the resting box. So any such change ends every running glide and lands each card at once.
+ */
+function watchNativeSurfaces(): void {
+  if (stopGlidesOnSurfaceMove) return;
+  stopGlidesOnSurfaceMove = onNativeSurfaceMoved(() => {
+    for (const panel of [...runningGlides.keys()]) stopGlide(panel);
+  });
+}
+
+/** Ends a running glide and drops its offset, leaving the bloom's own `transform` animation alone. */
+function stopGlide(panel: HTMLElement): void {
+  const running = runningGlides.get(panel);
+  if (!running) return;
+  runningGlides.delete(panel);
+  running.stop();
+  panel.style.removeProperty('translate');
+}
+
+/**
+ * Repositions `panel` with `reposition`, then animates the CSS `translate` from the old drawn spot to the new
+ * one. `translate` composes with the bloom's `transform`, so a glide never cancels an open or close bloom, and
+ * an interrupted glide starts from where it was drawn. No motion under reduced or instant motion, when the
+ * path crosses a native WebView2 surface, or while a native view is still moving to new bounds: its cutout covers
+ * only the resting box, so the card would slide under the native view.
+ */
+function glideReposition(panel: HTMLElement, reposition: () => void): void {
+  const prevLeft = parsePx(panel.style.left);
+  const prevTop = parsePx(panel.style.top);
+  const live = liveGlideOffset(panel);
+  stopGlide(panel);
+  reposition();
+  const nextLeft = parsePx(panel.style.left);
+  const nextTop = parsePx(panel.style.top);
+  if (prevLeft === undefined || prevTop === undefined) return;
+  if (nextLeft === undefined || nextTop === undefined) return;
+  const dx = prevLeft + live.x - nextLeft;
+  const dy = prevTop + live.y - nextTop;
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+  if (!canAnimate(panel)) return;
+  // A native view that just moved may still be drawn at its old bounds, which no slot check can see.
+  if (isNativeSurfaceSettling()) return;
+  const width = panel.offsetWidth;
+  const height = panel.offsetHeight;
+  // The spring can overshoot the resting box a little, so the checked path reaches past both ends of the move.
+  const padX = glideOvershootPx(dx);
+  const padY = glideOvershootPx(dy);
+  const envelope = {
+    left: Math.min(nextLeft, nextLeft + dx) - padX,
+    top: Math.min(nextTop, nextTop + dy) - padY,
+    right: Math.max(nextLeft, nextLeft + dx) + width + padX,
+    bottom: Math.max(nextTop, nextTop + dy) + height + padY,
+  };
+  if (rectOverlapsNativeSurface(envelope)) return;
+  const handle = motionAnimate(
+    panel,
+    { translate: [`${Math.round(dx)}px ${Math.round(dy)}px`, '0px 0px'] },
+    { spring: GLIDE_SPRING },
+  );
+  runningGlides.set(panel, handle);
+  watchNativeSurfaces();
+  void handle.finished.then(() => {
+    if (runningGlides.get(panel) === handle) runningGlides.delete(panel);
+  });
 }
 
 const authoredPointerEvents = new WeakMap<HTMLElement, string>();
@@ -320,6 +437,9 @@ function syncAnchoredPopoverPosition(
  *   inline resting-box origin; on close keeps the portal and panel mounted (inert, `pointer-events: none`,
  *   `data-exiting="true"`) until the latest exit finishes, restoring authored inline `pointer-events` on reopen.
  *   Without `bloom` the surface mounts and unmounts with `open` exactly as before.
+ * - Opt-in `glide`: while the surface stays shown, a new anchor (or a size change that moves it) slides the panel
+ *   from its drawn spot with a `soft` spring on the CSS `translate`, which composes with the bloom's `transform`;
+ *   the first placement, scrolling and window resizes never glide, and reduced/instant motion snaps.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas; grace-handles `0x0` HappyDOM test environments.
  * @consumers `<GlassPopover />`, `<GlassMenu />`, `<Menu />`, `<Select />`, `<BrowserOverflowMenu />`, `<BrowserToolbar />`, `<ComposerPopover />` (`ModelPicker`, `EffortPopover`, `IconPillMenu`); `placement="left"`: `<SubagentInspectorCard />` step tooltips via `<GlassPopover />`
  */
@@ -336,6 +456,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
 
   // Hoisted so the lazy memo behind an expression `open` prop is created here, not in an effect.
   const isOpen = createMemo(() => Boolean(props.open));
+  const glideEnabled = createMemo(() => Boolean(props.glide));
   const shown = (): boolean => isOpen() || (props.bloom?.present() ?? false);
 
   const markedPanel = createMemo(() => {
@@ -383,18 +504,42 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
     );
   };
 
+  // The panel and anchor the last position run placed, so a glide knows when the shared surface moved on.
+  let placedPanel: HTMLElement | undefined;
+  let placedAnchor: HTMLElement | undefined;
+
   createEffect(
     () =>
       shown()
         ? { panel: props.panelEl?.(), anchor: props.anchorEl?.(), opts: positionOpts() }
         : null,
     (tracked) => {
-      if (!tracked) return;
+      if (!tracked) {
+        placedPanel = undefined;
+        placedAnchor = undefined;
+        return;
+      }
       const { panel, anchor } = tracked;
       if (!panel || typeof window === 'undefined') return;
 
+      const glide = untrack(glideEnabled);
+      // Only a surface already drawn for another anchor glides; the first placement blooms in place.
+      const moved =
+        glide && placedPanel === panel && placedAnchor !== undefined && placedAnchor !== anchor;
+      placedPanel = panel;
+      placedAnchor = anchor;
+
       let rafId: number | undefined;
-      const scheduleNotify = (): void => {
+      const place = (smooth: boolean): void => {
+        if (smooth) {
+          glideReposition(panel, () => syncPosition(panel));
+        } else {
+          // Scroll, resize or a first placement: end any glide so the card sits on its new box.
+          stopGlide(panel);
+          syncPosition(panel);
+        }
+      };
+      const scheduleNotify = (smooth: boolean): void => {
         if (typeof requestAnimationFrame !== 'function') {
           notifyOverlayBoundsChanged();
           return;
@@ -404,32 +549,34 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
         }
         rafId = requestAnimationFrame(() => {
           rafId = undefined;
-          syncPosition(panel);
+          place(smooth);
           notifyOverlayBoundsChanged();
         });
       };
 
-      const updateNow = (): void => {
-        syncPosition(panel);
+      const updateNow = (smooth: boolean): void => {
+        place(smooth);
         notifyOverlayBoundsChanged();
-        scheduleNotify();
+        scheduleNotify(smooth);
       };
 
-      updateNow();
+      updateNow(moved);
 
-      const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateNow) : null;
+      // With glide on, new content changing the card's size (and so its centred top) slides too.
+      const ro =
+        typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => updateNow(glide)) : null;
       ro?.observe(panel);
       if (anchor) {
         ro?.observe(anchor);
       }
 
-      const onViewportChange = (): void => updateNow();
+      const onViewportChange = (): void => updateNow(false);
       const onScroll = (ev: Event): void => {
         const target = ev.target;
         if (target instanceof Node && panel.contains(target)) {
           return;
         }
-        updateNow();
+        updateNow(false);
       };
 
       window.addEventListener('resize', onViewportChange);

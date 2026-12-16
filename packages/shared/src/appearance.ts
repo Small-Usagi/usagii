@@ -141,7 +141,7 @@ export const appearanceSettingsSchema = z.strictObject({
   promptNavigator: z.boolean().default(true),
   inlineAssistantActions: z.boolean().default(true),
   visualResponses: z.boolean().default(true),
-  activeTurnSendMode: sendQueueModeSchema.default('steer'),
+  activeTurnSendMode: sendQueueModeSchema.default('queue'),
   buttonRipple: z.boolean().default(false),
 });
 
@@ -241,6 +241,6 @@ export const DEFAULT_APPEARANCE_SETTINGS: Readonly<AppearanceSettings> = Object.
   promptNavigator: true,
   inlineAssistantActions: true,
   visualResponses: true,
-  activeTurnSendMode: 'steer',
+  activeTurnSendMode: 'queue',
   buttonRipple: false,
 });

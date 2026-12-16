@@ -520,6 +520,87 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
     expect(chat.listQueuedTurns(threadId).steer).toHaveLength(0);
   });
 
+  test('a send stopped while it resolves is refused, not reported as buffered (PR 9)', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let releaseHook!: () => void;
+    const hookGate = new Promise<void>((r) => {
+      releaseHook = r;
+    });
+    const { chat, captured, send } = await setup([{ gate }, {}]);
+    const host = new ExtensionHost();
+    host.registerHook({
+      pluginId: 'slow',
+      point: 'input.receive',
+      handler: async (p) => {
+        if (p.text === 'stopped steer') await hookGate;
+        return { decision: 'continue' } as never;
+      },
+    });
+    chat.setExtensionHost(host);
+    const threadId = await newThread(chat);
+    accepted(await send(threadId, 'turn 1'));
+    await waitFor(() => captured.length === 1, 'turn 1 active');
+
+    const pending = send(threadId, 'stopped steer', { queueMode: 'steer' });
+    expect(chat.requestAbortThread(threadId)).toBe(true);
+    releaseHook();
+    const reply = await pending;
+    expect(reply.type).toBe('error');
+    expect((reply.payload as { code?: string }).code).toBe('send_stopped');
+    release();
+    await waitFor(() => idle(chat), 'idle');
+    expect(captured).toHaveLength(1);
+    expect(chat.listQueuedTurns(threadId).steer).toHaveLength(0);
+    expect(chat.listQueuedTurns(threadId).queue).toHaveLength(0);
+  });
+
+  test('a steer whose turn ended and was followed by another waits as a follow-up (PR 9)', async () => {
+    let release1!: () => void;
+    const gate1 = new Promise<void>((r) => {
+      release1 = r;
+    });
+    let release2!: () => void;
+    const gate2 = new Promise<void>((r) => {
+      release2 = r;
+    });
+    let releaseHook!: () => void;
+    const hookGate = new Promise<void>((r) => {
+      releaseHook = r;
+    });
+    const { chat, captured, send } = await setup([{ gate: gate1 }, { gate: gate2 }, {}]);
+    const host = new ExtensionHost();
+    host.registerHook({
+      pluginId: 'slow',
+      point: 'input.receive',
+      handler: async (p) => {
+        if (p.text === 'late steer') await hookGate;
+        return { decision: 'continue' } as never;
+      },
+    });
+    chat.setExtensionHost(host);
+    const threadId = await newThread(chat);
+    accepted(await send(threadId, 'turn 1'));
+    await waitFor(() => captured.length === 1, 'turn 1 active');
+
+    const pending = send(threadId, 'late steer', { queueMode: 'steer' });
+    release1();
+    await waitFor(() => idle(chat), 'turn 1 idle');
+    accepted(await send(threadId, 'turn 2'));
+    await waitFor(() => captured.length === 2, 'turn 2 active');
+    releaseHook();
+    accepted(await pending);
+
+    // Not injected into turn 2: it waits behind it and runs as its own turn.
+    expect(chat.listQueuedTurns(threadId).steer).toHaveLength(0);
+    expect(chat.listQueuedTurns(threadId).queue.map((q) => q.prompt)).toEqual(['late steer']);
+    release2();
+    await waitFor(() => captured.length === 3 && idle(chat), 'follow-up ran');
+    expect(captured[2]?.prompt).toContain('late steer');
+  });
+
   test('retained prompts are evicted once their turn is superseded or replays closed (PR #49 R16)', async () => {
     const { chat, captured } = await setup([{}, {}]);
     const internals = chat as unknown as {

@@ -32,6 +32,7 @@ import {
   layoutMotionCount,
 } from '../primitives/motion/animate';
 import { MOTION_CLIP_ATTR } from '../primitives/motion/presence';
+import { notifyNativeSurfaceMoved } from '../primitives/overlay/OverlayBoundsRegistry';
 import { WebView2Surface } from '../primitives/webview-surface';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
@@ -280,6 +281,8 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
       bottomLeftRadius: radii.bl,
       bottomRightRadius: radii.br,
     };
+    // End any popover glide first: its path was checked against the old native box, not this one.
+    notifyNativeSurfaceMoved();
     if (props.chrome) props.chrome.session.setBounds(layoutBounds);
     else props.session.setBounds(layoutBounds);
   };
@@ -467,6 +470,8 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   createEffect(
     () => (props.chrome ? isTabCovered() : isCovered()),
     (covered) => {
+      // The native view is about to show again: end any popover glide before it can sit on the card's path.
+      if (!covered) notifyNativeSurfaceMoved();
       if (props.chrome) props.chrome.session.setCovered(covered);
       else props.session.setCoveredByOverlay(covered);
     },

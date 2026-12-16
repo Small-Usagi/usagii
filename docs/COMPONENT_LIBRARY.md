@@ -75,7 +75,7 @@ All UI components consume `--ura-*` CSS custom properties defined in `packages/u
   - Runtime springs (`packages/ui/src/primitives/motion/springs.ts`, published as `--ura-spring-<name>` + `-duration`):
     `snappy` (`220ms`, bounce `0.14`), `popover` (`300ms`, `0.18`), `soft` (`300ms`, `0.08`), `pane` (`380ms`, `0`), `expand` (`340ms`, `0`), `exit` (`240ms`, `0`).
   - CSS easings (`index.css`): `--ura-ease-expo-out` (`cubic-bezier(0.16, 1, 0.3, 1)`), `--ura-ease-spring-tactile`, `--ura-ease-spring-soft`, `--ura-ease-spring-expressive`, `--ura-ease-snap-in`, `--ura-ease-whip`.
-  - Origin Bloom (`bloom.ts`): `385ms` open `[0.34, 1.32, 0.64, 1]` from `scale(0.78)` / `225ms` close `[0.7, 0, 0.84, 0]`.
+  - Origin Bloom (`bloom.ts`): opacity + scale from `scale(0.9)` on the `popover` spring (`300ms`, bounce `0.18`) / `150ms` close `[0.7, 0, 0.84, 0]`; glass roots rest at `scale: var(--ura-glass-rest-scale)` so the backdrop-filter never snaps when the spring reaches identity.
   - Accordions (`Collapse.tsx`): `ACCORDION_OPEN_DURATION_MS = 480ms` / `CLOSE = 360ms`, `cubic-bezier(0.16, 1, 0.3, 1)`.
   - Press micro-interaction: `--ura-press-scale: 0.96` (`80ms`). Reduced motion (`[data-reduced-motion="true"]` / `prefers-reduced-motion: reduce`) collapses durations to `0ms` and press scale to `1`.
 
@@ -89,7 +89,7 @@ When multiple primitives look similar, follow this table so every new surface ma
 |---|---|---|---|
 | **Import base controls (`Button`, `Input`, `Select`, `Switch`, `SegmentedControl`)** | `packages/ui/src/primitives` barrel | `packages/ui/src/components/primitives/*` | `primitives/` is the public surface; `components/primitives/` is an internal/legacy layer being phased behind the barrel. |
 | **Modal dialog** | `ModalHost` + `modalRegistry` + `ModalShell` | `components/primitives/Dialog.tsx` | `ModalHost` coordinates `setModalOverlayActive(true)` for native `WebView2` panes and enforces split/palette sizing. `Dialog` is non-modal (`aria-modal="false"`). |
-| **Popover / Floating Panel** | `GlassPopover` (or `PopoverPortal` for custom content) | Custom `position: fixed` div or `Tooltip`'s `clampFloatingPopover` | `GlassPopover` applies `14px` frosted glass, `BLOOM_FROM_SCALE = 0.78` origin bloom, and registers WebView2 `SetWindowRgn` cutouts. |
+| **Popover / Floating Panel** | `GlassPopover` (or `PopoverPortal` for custom content) | Custom `position: fixed` div or `Tooltip`'s `clampFloatingPopover` | `GlassPopover` applies `14px` frosted glass, `BLOOM_FROM_SCALE = 0.9` origin bloom, and registers WebView2 `SetWindowRgn` cutouts. |
 | **Dropdown Action Menu** | `GlassMenu` | Raw `components/primitives/Menu.tsx` | `GlassMenu` wraps `Menu` with standardized glass surface, `GlassMenuAlign`, and `PopoverPortal` integration. |
 | **Side Drawer / Slide-over** | `SecondaryDrawerHost` (left rail) or `PaneAside` (in-pane aside) | `components/primitives/Sheet.tsx` | `SecondaryDrawerHost` respects `WorkspaceShell` push-slide motion and `220–420px` resize bounds; `Sheet` is an uncoordinated floating panel. |
 | **Workspace Pane Tabs** | `PaneTabBar` (inside `RightSplitHost` / `BottomDrawerHost`) | Custom tab strips or `components/primitives/Tabs.tsx` | `PaneTabBar` enforces corner-pinned `36px` height, `10×10` outward scoops, and the `+` registry bloom menu. |
@@ -146,13 +146,15 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 |---|---|---|---|
 | `ModalHost` | `primitives/modal/ModalHost.tsx` | `activeModal: ActiveModalEntry`, `registry` | Signals `setModalOverlayActive(true)` so native WebView2 panes park/screencast under the backdrop. |
 | `ModalShell` | `primitives/modal/ModalShell.tsx` | `open`, `title`, `description?`, `size?: 'sm'\|'md'\|'lg'\|'xl'\|'palette'`, `layout?: 'default'\|'split'`, `dismissible?`, `modal?`, `origin?`, `footer?` | Canonical modal frame. Split layout: `min(1300px, …) × min(860px, …)` with `--ura-modal-gutter`. |
-| `GlassPopover` | `primitives/overlay/GlassPopover.tsx` | Anchor, placement, open state, bloom origin | Frosted glass (`blur(24px)`, `14px` radius, `6px` pad, `max-h: 360px`), origin bloom `0.78 → 1`, registers `SetWindowRgn` cutout. |
+| `GlassPopover` | `primitives/overlay/GlassPopover.tsx` | Anchor, placement (`'down'\|'up'\|'left'\|'right'`), open state, bloom origin, `padding?: 'default'\|'compact'` (compact for small cards such as the Inspector's) | Frosted glass (`blur(24px)`, `14px` radius, `6px` pad, `max-h: 360px`), origin bloom `0.9 → 1`, registers `SetWindowRgn` cutout. |
 | `GlassMenu` | `primitives/overlay/GlassMenu.tsx` | `items: GlassMenuItem[]`, `variant: GlassMenuVariant`, `align: GlassMenuAlign` | Canonical dropdown action menu; wraps `components/primitives/Menu`. |
-| `PopoverPortal` | `primitives/overlay/PopoverPortal.tsx` | `placement ('down'\|'up')`, `align ('start'\|'end')`, `createPopoverBloom` | Low-level portal + positioning + bloom engine shared by `Select`, `Menu`, `GlassPopover`. |
+| `PopoverPortal` | `primitives/overlay/PopoverPortal.tsx` | `placement ('down'\|'up'\|'left'\|'right')`, `align ('start'\|'end')`, optional container for side placements (a `'left'` panel sits outside the container, falling back below or above when cramped), `createPopoverBloom` | Low-level portal + positioning + bloom engine shared by `Select`, `Menu`, `GlassPopover`. |
 | `GlassToastHost` | `primitives/overlay/GlassToastHost.tsx` | `toast`, `spawnToast`, `dismissToast`, `ToastTone` | Floating toast stack (`16px` radius, frosted glass). |
 | `Dialog` ⚠️ | `components/primitives/Dialog.tsx` | `open`, `title`, `description?`, `actions?`, `closeOnEscape? (true)` | Non-modal (`aria-modal="false"`). **Prefer `ModalHost` + `ModalShell`** for app modals. |
 | `Sheet` ⚠️ | `components/primitives/Sheet.tsx` | Same props as `Dialog`; scrollable body | Uncoordinated slide-over. **Prefer `SecondaryDrawerHost` or `PaneAside`.** |
 | `Menu` ⚠️ | `components/primitives/Menu.tsx` | `items: MenuItem[]`, `variant?: 'default'\|'ghost'`, `placement`, `align` | Internal base wrapped by `GlassMenu`. **Prefer `GlassMenu`.** |
+| `Command` | `primitives/command/` | `CommandRoot` (`filter?: fn \| false`, `value`/`onValueChange`, `loop?`, `selectOnTab?`, `onEscape?`, `controllerRef?`), `CommandInput`, `CommandList`, `CommandGroup`, `CommandItem` (`shortcut?`), `CommandEmpty`, `fuzzyScore` | Keyboard-first listbox behind the command palette and the composer trigger menus. A controller lets an outside input (the composer) drive it without losing focus. |
+| `CommandPalette` | `features/command-palette/CommandPalette.tsx` | `ModalComponentProps<CommandPalettePayload>` | Ctrl+K / Cmd+K, registered as `command-palette`. Rows call real actions (Split Right, terminal, settings, theme, new thread, new worktree thread, harness/model, compact context, recent threads and projects); a row whose handler is not set is left out. Shut while the engine reconnects and during IME composition. |
 | `Tooltip` | `primitives/overlay/Tooltip.tsx` | `content`, `placement?`, `align?`, `maxWidth?`, `open?`, `defaultOpen?`, `children: (triggerProps) => JSX` | Portaled `8px` frosted tooltip via `PopoverPortal` + `createPopoverBloom` (`snappy` spring), viewport-clamped `280px` max-width wrapping (`components/primitives/Tooltip.tsx` re-exports). |
 
 ### 5.2 Feedback & Native WebView2 Bridges
@@ -252,7 +254,7 @@ All `motion/mini` imports are strictly confined to `packages/ui/src/primitives/m
 | `Presence` | `primitives/motion/RetainedPresence.tsx` | Retains unmounting DOM until exit animation finishes. |
 | `StreamingText` | `primitives/motion/StreamingText.tsx` | Token-by-token streaming text reveal (`--ura-stream-token-enter: 240ms`). |
 | `springs.ts` | `primitives/motion/springs.ts` | `SPRING_PRESETS` (`snappy`, `popover`, `soft`, `pane`, `expand`, `exit`), `installSpringTokens`. |
-| `bloom.ts` | `primitives/motion/bloom.ts` | `animateOriginBloom`, `BLOOM_FROM_SCALE = 0.78`, `BLOOM_OPEN_DURATION_MS = 385`, `BLOOM_CLOSE_DURATION_MS = 225`. |
+| `bloom.ts` | `primitives/motion/bloom.ts` | `animateOriginBloom`, `BLOOM_FROM_SCALE = 0.9`, `BLOOM_OPEN_DURATION_MS = 300` (`popover` spring), `BLOOM_CLOSE_DURATION_MS = 150`. |
 | `animate.ts` / `presence.ts` / `flip.ts` / `flat-pill.ts` | `primitives/motion/*.ts` | `motionAnimate`, `createPresence`, `sizePresence`, `flexPresence`, `createFlipList`, pill indicator transitions. |
 
 ---
@@ -269,8 +271,8 @@ All registries live in `packages/ui/src/registries/` and decouple generic primit
 | `drawerRegistry` | `drawerRegistry.ts` | ✅ Yes | `DrawerComponentProps { drawerId, onClose }` — `agents`, `workflows`, `checklist`, `usage`, `archive`, `skills` |
 | `modalRegistry` | `modalRegistry.ts` | ✅ Yes | `ModalComponentProps { modalId, payload, onClose }` — `command-palette`, `settings-hub`, `confirm-gate`, `custom-provider-wizard`, `onboarding` |
 | `settingsRegistry` | `settingsRegistry.ts` | ✅ Yes *(omits `SettingsGroup` type)* | Sections `{ id, label, description?, icon?, group?, tint?, component, entries? }` + `groups()`, `search()` |
-| `slashCommandRegistry` | `slashCommandRegistry.ts` | ✅ Yes | `{ id, command, group, description?, detail?, glyph?, tone?, acceptsArgs?, run? }` |
-| `mentionProviderRegistry` | `mentionRegistry.ts` | ✅ Yes | Triggers `@file`, `@symbol`, `@diff`, `@terminal`, `@errors` |
+| `slashCommandRegistry` | `slashCommandRegistry.ts` | ✅ Yes | `{ id, command, group, description?, detail?, glyph?, tone?, acceptsArgs?, argumentsSchema?, disabled?, hidden?, matchPrefix?, run? }`; a command with `argumentsSchema` opens `ComposerArgumentsBar` |
+| `mentionProviderRegistry` | `mentionRegistry.ts` | ✅ Yes | `{ prefix, kind, mode: 'named'\|'scoped'\|'single', label, search, resolve? }` across the five triggers: `@` agents and harnesses, `/` commands, `$` skills and snippets, `#` threads and projects, `!` workspace context (`!file:`, `!folder:`, `!symbol`, `!diff`, `!staged`, `!commit`, `!branch`, `!terminal`, `!errors`). Git and file sources are secret-masked on resolve. |
 | `usageMeterRegistry` | `usageMeterRegistry.ts` | ✅ Yes | `{ id, providerId, label, sourceKind: 'quota'\|'credit', meter }` |
 | `terminalProfileRegistry` | `terminalProfileRegistry.ts` | ❌ **No** *(direct path import)* | `{ id, label, icon? }` |
 
@@ -282,7 +284,8 @@ All registries live in `packages/ui/src/registries/` and decouple generic primit
 
 - **Timeline & Messages:** `Timeline.tsx`, `timeline/UserPromptBubble.tsx`, `timeline/MarkdownReplyBody.tsx`, `timeline/PendingSteersList.tsx`, `timeline/PromptNavigator.tsx`, `PassageToolbar.tsx`.
 - **Thinking & Tool Trail:** `thinking/ThinkingBlock.tsx` (`OrbitalIconSpinner` + semantic chapter grouping + live open / auto-collapse on completion; internal tool rows & `FullOutputBlock` — no standalone exported tool-call block).
-- **Composer (`composer/`):** `Composer.tsx`, `ModelPicker`, `ModelPickerGroup`, `ModelHarnessStrip`, `ModelEffortCapsule`, `EffortSlider`, `EffortPopover`, `IconPillMenu`, `ComposerPopover`, `ComposerSendButton`, `ComposerDraftParts`, `ComposerInlineEditor` (the one message box: text and chips for attached sessions, files, pull requests and pasted images share one flow, like OpenChamber; a chip goes in at the caret and Backspace or its X removes it), `ComposerContextRing`, `ComposerAttachMenu`, `MicButton`, `SlashCommandMenu`.
+- **Composer (`composer/`):** `Composer.tsx`, `ModelPicker` (its list eases to a new height whenever the rows change: a harness switch, a provider folded or opened, a provider filter, a search or a star; rows that come into view fade in and the scrollbar stays hidden while it moves, and reduced motion snaps), `ModelPickerGroup`, `ModelHarnessStrip`, `ModelEffortCapsule`, `EffortSlider`, `EffortPopover`, `IconPillMenu`, `ComposerPopover`, `ComposerSendButton`, `ComposerDraftParts`, `ComposerInlineEditor` (the one message box: text and chips for attached sessions, files, pull requests and pasted images share one flow, like OpenChamber; a chip goes in at the caret and Backspace or its X removes it), `ComposerContextRing`, `MicButton`, `SlashCommandMenu`.
+- **Composer triggers (`features/composer/`):** `ComposerTriggerPopover` (the menu above the composer for `@ / $ # !`), `trigger-controller.ts` (shared grammar; keeps inline code and fenced blocks literal), `AttachPicker` (the + button: one tab per trigger plus media), `ComposerArgumentsBar` (fields for a `/` command's `argumentsSchema`), `QueuedFollowUpStrip` (follow-ups queued while a turn runs, with Steer, Edit and Delete), `bind-mention-providers.ts`, `custom-commands.ts`.
 - **Navigation:** `sidebar/ThreadSidebar.tsx`, `ThreadRow` (two lines: name, then branch with the worktree icon), `ProjectThreadGroup`, `SidebarGroupBlock` (user-made project groups), `sidebar-layout.ts` (group and project order, kept in `usagii.sidebarLayout`), `sidebar-drag.ts` (pointer dragging of sessions, projects and groups; a session only moves between folders of its own project, never to another project), `sidebar-folders.ts` (folders inside a project, kept in `usagii.projectFolders`), the shared Delete session and Remove project confirm dialog, `SidebarEnvSwitcher`, `AddProjectPopover`, `SideChatDrawer`.
 
 ### 10.2 Chat Inline Blocks (`features/chat/` & `InlineBlockHost`)
@@ -298,7 +301,7 @@ Rendered via `<InlineBlockHost id kind resourceUri payload registry={inlineBlock
 | `SubagentCard` | `features/chat/blocks/SubagentCard.tsx` | `subagent-card` | Live subagent status card with `Now / Next` pill & side-chat launch. |
 | `InlineQuestionCard` | `features/chat/blocks/InlineQuestionCard.tsx` | `inline_question` | Structured agent question prompt inside timeline. |
 | `AutoVerifyReceiptBlock` | `features/chat/blocks/AutoVerifyReceipt.tsx` | `auto-verify-receipt` *(untyped in union)* | Verification command receipt & pass/fail summary. |
-| `QueuedFollowUpStrip` | `features/chat/QueuedFollowUpStrip.tsx` | *(standalone strip)* | Queued follow-up prompt chips above composer. |
+| `QueuedFollowUpStrip` | `features/composer/QueuedFollowUpStrip.tsx` *(`features/chat/QueuedFollowUpStrip.tsx` re-exports it)* | *(standalone strip)* | Follow-ups queued while a turn runs, above the composer; each can become a steer, go back to the composer or be deleted. |
 
 ### 10.3 GenUI / OpenUI Macro Library (`features/genui/openui-library.tsx`, `id: 'usagii-genui'`)
 
@@ -314,8 +317,8 @@ Rendered by `<GenUiBlock />` → `<OpenUiRenderer />` (`primitives/genui/openui-
 
 ### 10.4 Other Domain Feature Blocks
 
-- **Diff:** `features/diff/{DiffWalkthroughPane, DiffHunkActions, DiffCommentBar}.tsx`
-- **Inspector:** `ProjectDetailsCard`, `TaskListCard`, `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
+- **Diff:** `features/diff/DiffHunkActions.tsx` (worktree review lives in `pages/GitWorkspace.tsx`)
+- **Inspector:** `InspectorContent`, `ProjectDetailsCard`, `ProjectTimeline` (git card: commit graph with coloured lanes; the header's Git tree button picks Detailed, Compact or Hide, kept in `usagii.inspectorGitTree`), `SubagentsListCard`, `ProjectChangesAccordion` (all composed on `SectionCard`)
 - **Terminal / Browser / Explorer:** `TerminalView`, `TerminalChrome`, `BrowserToolbar`, `BrowserTabStrip`, `BrowserOverflowMenu`, `FindBar`, `LoadingBar`, `DeviceEmulationBar`, `FileExplorerPane`
 - **Other:** `UsageLimitRings`, `JitInstallCard`, `SubagentSideChatPane`, `SubagentInspectorCard`, `AnnotationOverlay`, `AnnotationSendPreviewDialog`, `AutoVerifySettings`
 

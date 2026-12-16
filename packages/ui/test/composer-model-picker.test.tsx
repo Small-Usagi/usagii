@@ -664,3 +664,108 @@ test('group heading provider marks are monochrome in the text colour', () => {
     expect(mark.style.getPropertyValue('--ura-provider-logo-tint')).toBe('currentColor');
   }
 });
+
+/** Gives the model list a height from its rows; `watch` records the height animations the list runs. */
+function measureListHeights() {
+  const element = HTMLElement.prototype;
+  const realRect = element.getBoundingClientRect;
+  const heights: Array<[string, string]> = [];
+  element.getBoundingClientRect = function (this: HTMLElement) {
+    if (!this.classList.contains('ura-cmp-list')) return realRect.call(this);
+    const rows = this.querySelectorAll('[role="option"]').length;
+    const heads = this.querySelectorAll('.ura-cmp-group-head').length;
+    const height = rows * 30 + heads * 20;
+    return {
+      top: 0,
+      bottom: height,
+      left: 0,
+      right: 300,
+      width: 300,
+      height,
+      x: 0,
+      y: 0,
+      toJSON() {},
+    } as DOMRect;
+  };
+  return {
+    heights,
+    /** Only the list gets an `animate`: the app's motion library picks its path from the prototype's. */
+    watch() {
+      const list = document.querySelector<HTMLElement>('.ura-cmp-list');
+      if (!list) throw new Error('no model list');
+      list.animate = (frames) => {
+        const steps = frames as Keyframe[];
+        heights.push([String(steps[0]?.height), String(steps[1]?.height)]);
+        // The stand-in finishes at once; the real list is then at its new height.
+        return {
+          cancel() {},
+          addEventListener(type: string, done: () => void) {
+            if (type === 'finish') queueMicrotask(done);
+          },
+        } as unknown as Animation;
+      };
+    },
+    restore() {
+      element.getBoundingClientRect = realRect;
+    },
+  };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('folding or opening a provider grows and shrinks the picker smoothly', async () => {
+  const measure = measureListHeights();
+  try {
+    const { ui } = picker();
+    await settle();
+    measure.watch();
+    expect(measure.heights).toEqual([]);
+    // Favorites (1 row), Alpha (1 row), Beta (1 row): folding Beta drops one 30px row.
+    const beta = () => ui.getAllByRole('button', { name: 'Beta' })[0] as HTMLElement;
+    fireEvent.click(beta());
+    await settle();
+    expect(measure.heights).toEqual([['150px', '120px']]);
+    fireEvent.click(beta());
+    await settle();
+    expect(measure.heights.at(-1)).toEqual(['120px', '150px']);
+  } finally {
+    measure.restore();
+  }
+});
+
+test('switching harness grows or shrinks the picker to the new list', async () => {
+  const measure = measureListHeights();
+  try {
+    const [harness, setHarness] = createSignal('codex');
+    const lists: Record<string, ModelPickerProps['models']> = {
+      codex: [{ modelId: 'one', displayName: 'First', provider: 'Alpha' }],
+      claude: [
+        { modelId: 'two', displayName: 'Second', provider: 'Beta' },
+        { modelId: 'three', displayName: 'Third', provider: 'Beta' },
+      ],
+    };
+    const ui = render(() => (
+      <ModelPicker
+        harnesses={[
+          { id: 'codex', name: 'Codex', icon: <span /> },
+          { id: 'claude', name: 'Claude', icon: <span /> },
+        ]}
+        activeHarnessId={harness()}
+        onSelectTab={setHarness}
+        models={lists[harness()] ?? []}
+        onSelectModel={() => {}}
+        onToggleFavorite={() => {}}
+        onAddProvider={() => {}}
+        open
+        onClose={() => {}}
+      />
+    ));
+    await settle();
+    measure.watch();
+    fireEvent.click(ui.getByRole('tab', { name: /Claude/ }));
+    await settle();
+    expect(measure.heights).toEqual([['50px', '80px']]);
+  } finally {
+    measure.restore();
+  }
+});

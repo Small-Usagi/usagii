@@ -4,6 +4,7 @@ import {
   type ContextPin,
   type ContextTokenBreakdown,
   type McpServerRecord,
+  parseUserTurnEnvelope,
   resolveProviderCachePolicy,
   type SemanticSnapshot,
   type SwitchPreflight,
@@ -30,7 +31,7 @@ import {
 } from '../genui/catalog-compiler';
 import { defaultGitExec, type GitExecFn } from '../git/service';
 import { resolveGit, toProcessArgv } from '../git/which-git';
-import { redactSensitiveText } from '../preview/trace-redaction';
+import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
 import type { AstWorkingSetLedger } from './ast-ledger';
 import { buildHarnessKey, type HarnessPool, type WarmHarnessSession } from './harness-pool';
 import { type GateMcpServersResult, gateMcpServersForTurn } from './mcp-gate';
@@ -165,6 +166,11 @@ export interface CompiledSwitchResult {
 const DEFAULT_LEAN_BUDGET_TOKENS = 12_000;
 const VERBATIM_RECENT_TURNS = 4;
 export const WARM_DELTA_SUMMARY_MAX_TOKENS = 300;
+
+/** Hard cap for a `#thread-name` composer teleport slice: strictly below 400 tokens. */
+export const THREAD_SLICE_MAX_TOKENS = 399;
+/** Per-line cap inside a thread slice so one long reply cannot crowd out the rest. */
+const THREAD_SLICE_LINE_MAX_TOKENS = 120;
 const GIT_SHA_RE = /^[0-9a-fA-F]{7,64}$/;
 /** Untracked paths listed in a warm delta (names only); more are summarised as a count. */
 const WARM_DELTA_MAX_UNTRACKED = 50;
@@ -254,7 +260,7 @@ function extractLatestSourceSummary(items: readonly HandoffReplayItem[]): string
   return tail.join('\n');
 }
 
-function resolveGitArgv(worktreeRoot: string, distro?: string): string[] {
+export function resolveGitArgv(worktreeRoot: string, distro?: string): string[] {
   try {
     return toProcessArgv(resolveGit(worktreeRoot, distro));
   } catch (err) {
@@ -353,6 +359,7 @@ async function runDeltaGitDiff(input: {
  * - Round-trip switches (`A -> B -> A`) targeting a still-warm session in `HarnessPool` (`maxWarm = 2`) inject only `git diff <base> --` (working tree vs base, truncated at 48 KB with a visible marker, plus untracked file names) + `B`'s `<=300`-token summary so `A`'s server-side prompt cache stays intact. If git cannot produce the delta, the switch falls back to the lean snapshot replay instead of an empty delta.
  * - Switch bases are validated git object names (7-64 hex chars, so SHA-256 repos work) before they are stored.
  * - Compiles on the same thread are serialised, so two concurrent switches cannot both claim one warm session; `preflight` is read-only and never touches pool LRU order or records switches.
+ * - `compileThreadSlice` (`#thread` teleport) masks the title and every visible message with `maskSecretsWithPlaceholders` and then `redactSensitiveText` before truncating, so quoted passphrases, cookie lists and key blocks never reach the destination thread.
  * - Static prefix hashing excludes dynamic replay; lean budgeting drops complete turns, never pins. Pins are never trimmed, so when pins alone exceed the budget the packet exceeds it too and `overflowTokens` reports by how much.
  * @consumers DurableChatService, ContextService, BackgroundCompactor, HarnessPool
  */
@@ -379,6 +386,70 @@ export class HandoffCompiler {
 
   private cacheStateKey(threadId: string, endpoint: RouteEndpointIdentity): string {
     return `${threadId}::${buildHarnessKey(endpoint)}`;
+  }
+
+  /**
+   * Compiles a `#thread-name` cross-thread teleport slice for the composer: zero LLM calls, secrets
+   * redacted, strictly under {@link THREAD_SLICE_MAX_TOKENS} (`< 400`) tokens. Keeps the thread's
+   * first user prompt (the goal) and then as many of the newest user/assistant turns as fit,
+   * rendered oldest-first. Injected into the *user turn* envelope only, never the static prefix.
+   */
+  compileThreadSlice(input: {
+    readonly threadId: string;
+    readonly title?: string;
+    readonly rows: readonly HandoffSourceRow[];
+    readonly maxTokens?: number;
+    readonly targetFamily?: string;
+  }): { readonly text: string; readonly tokenCount: number } {
+    const max = Math.max(
+      1,
+      Math.min(input.maxTokens ?? THREAD_SLICE_MAX_TOKENS, THREAD_SLICE_MAX_TOKENS),
+    );
+    const counter = this.options.tokenCounter;
+    const family = input.targetFamily;
+    // The slice goes to another conversation's agent, so text is put through the quote-aware
+    // placeholder masker (quoted passphrases, cookie lists, token formats, key blocks) before the
+    // `[REDACTED]` pass that `truncateToTokenLimit` applies, and before any whitespace folding.
+    const mask = (text: string): string => maskSecretsWithPlaceholders(text).text;
+    const title = redactSensitiveText(mask(input.title ?? input.threadId)).replace(/\s+/g, ' ');
+    const header = `Thread "${title.slice(0, 120)}" (handoff slice)`;
+    const items = buildReplayItemsFromRows(input.rows).filter(
+      (item) => item.kind === 'turn' && item.text.trim().length > 0,
+    );
+    // A stored user prompt may lead with an expanded `<attached_context>` envelope; keep only the
+    // visible request so attachment data cannot crowd the goal out of the per-line cap.
+    const visibleText = (item: HandoffReplayItem): string =>
+      mask(item.role === 'user' ? parseUserTurnEnvelope(item.text).prompt : item.text);
+    const lineOf = (item: HandoffReplayItem, label: string): string =>
+      truncateToTokenLimit(
+        `${label}: ${visibleText(item).replace(/\s+/g, ' ')}`,
+        THREAD_SLICE_LINE_MAX_TOKENS,
+        counter,
+        family,
+      );
+    const render = (lines: readonly string[]): string => [header, ...lines].join('\n');
+    const fits = (lines: readonly string[]): boolean =>
+      counter.countTokens(render(lines), family) <= max;
+    const goal = items.find((item) => item.role === 'user');
+    const head: string[] = [];
+    if (goal) {
+      const goalLine = lineOf(goal, 'Goal');
+      if (goalLine && fits([goalLine])) head.push(goalLine);
+    }
+    const tail: string[] = [];
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      const item = items[i];
+      if (!item || item === goal) continue;
+      const line = lineOf(item, item.role === 'user' ? 'User' : 'Assistant');
+      if (!line) continue;
+      if (!fits([...head, line, ...tail])) break;
+      tail.unshift(line);
+    }
+    let text = render([...head, ...tail]);
+    if (counter.countTokens(text, family) > max) {
+      text = truncateToTokenLimit(text, max, counter, family);
+    }
+    return { text, tokenCount: counter.countTokens(text, family) };
   }
 
   /** Resolves the per-provider prompt-cache TTL and cache-control policy for `endpoint`. */

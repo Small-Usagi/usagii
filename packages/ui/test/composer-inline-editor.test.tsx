@@ -12,6 +12,8 @@ import {
   attachForgeRef,
   createOrderedDraft,
   type DraftPosition,
+  draftMentions,
+  insertMentionAt,
   insertTextAt,
   type OrderedDraftState,
   reserveImageSlotAt,
@@ -283,5 +285,40 @@ describe('the inline editor keeps chips and comments right (review fixes)', () =
     await Promise.resolve();
     flush();
     expect(shown(box)).toEqual(['Hello 世界', '[image:mid.png · Decoding…]', ' world']);
+  });
+});
+
+describe('Backspace after a mention (PR 9, round 4)', () => {
+  test('turns the mention back into its reference instead of deleting it', () => {
+    const draft = insertMentionAt(
+      createOrderedDraft('see !fi rest'),
+      { partIndex: 0, start: 4, end: 7 },
+      { prefix: '!', mentionKind: 'file', ref: '!file:src/a.ts', label: 'src/a.ts' },
+    );
+    const id = draftMentions(draft)[0]?.id ?? '';
+    const unwrapped: string[] = [];
+    const ui = render(() => (
+      <ComposerInlineEditor
+        draft={draft}
+        onUpdateDraft={() => undefined}
+        onUnwrapMention={(partId) => unwrapped.push(partId)}
+        onActivePosChange={() => undefined}
+        onPaste={() => undefined}
+        onKeyDown={() => undefined}
+      />
+    ));
+    flush();
+    const box = ui.getByLabelText('Message composer');
+    const chip = box.querySelector(`[data-draft-part="${id}"]`);
+    const after = chip?.nextSibling;
+    expect(after?.nodeType).toBe(3);
+    box.ownerDocument.getSelection()?.collapse(after ?? null, 0);
+    const event = fireEvent.keyDown(box, { key: 'Backspace' });
+    expect(unwrapped).toEqual([id]);
+    expect(event).toBe(false);
+    // Elsewhere in the text, Backspace is left to the browser.
+    box.ownerDocument.getSelection()?.collapse(after ?? null, 2);
+    expect(fireEvent.keyDown(box, { key: 'Backspace' })).toBe(true);
+    expect(unwrapped).toEqual([id]);
   });
 });

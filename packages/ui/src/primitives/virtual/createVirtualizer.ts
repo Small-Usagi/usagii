@@ -5,7 +5,7 @@
  * - Reconciles virtual item slices through a Solid 2.0 `createStore` + `reconcile` so unchanged rows keep DOM identity.
  * - Cleans up scroll/resize observers on owner disposal via `createEffect` cleanup.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers `Timeline.tsx`, future virtualized File Explorer, Git History, and Diff Walkthrough lists
+ * @consumers `Timeline.tsx`, future virtualized File Explorer and Git History lists
  */
 import {
   elementScroll,

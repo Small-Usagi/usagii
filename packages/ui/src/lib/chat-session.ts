@@ -14,6 +14,7 @@ import {
   modelIdSchema,
   type PendingApprovalItem,
   type PermissionLevel,
+  parseUserTurnEnvelope,
   permissionLevelSchema,
   type QueuedFollowUpItem,
   type ReasoningEffort,
@@ -2030,7 +2031,10 @@ export function createChatSession(
       }
       if (!targetThreadId) {
         const draftProjectId = newSessionProjectId();
-        const accepted = await ipc.createThread(prompt.slice(0, 64));
+        // Title from what the user typed, never the leading attachment envelope markup.
+        const accepted = await ipc.createThread(
+          (parseUserTurnEnvelope(prompt).prompt.trim() || prompt).slice(0, 64),
+        );
         targetThreadId = accepted.threadId;
         // Bind the thread to the draft's project before its first turn runs. If that fails, the
         // turn must not run somewhere else: drop the empty thread and keep the draft to retry.

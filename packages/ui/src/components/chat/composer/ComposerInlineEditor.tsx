@@ -22,6 +22,8 @@ export interface ComposerInlineEditorProps {
   /** Identity of the active draft (thread id or blank-project key), so IME composition never writes into a different draft. */
   readonly draftKey?: string;
   readonly onUpdateDraft: (updater: (prev: OrderedDraftState) => OrderedDraftState) => void;
+  /** Optional handler to unwrap a mention chip back to raw text. */
+  readonly onUnwrapMention?: (partId: string) => void;
   /** The caret, as a draft position; attachments and pasted images go there. */
   readonly onActivePosChange: (pos: DraftPosition) => void;
   readonly onPaste: (ev: ClipboardEvent, pos: DraftPosition) => void;
@@ -47,7 +49,7 @@ function flatKey(parts: readonly DraftPart[], skipId?: string): string {
 /**
  * @feature ComposerInlineEditor
  * @invariants
- * - One message box. Text and chips (attached sessions, files, PRs, issues and pasted images)
+ * - One message box. Text and chips (attached sessions, files, PRs, issues, mentions and pasted images)
  *   share one flow, in the draft's part order, the way OpenChamber shows attachments: a chip sits
  *   in the line where it was attached, and text wraps around it.
  * - Attaching or pasting goes in at the caret. Backspace or Delete next to a chip removes it, as
@@ -79,7 +81,9 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       ? t('chat.composer.attachments.kind.image')
       : part.kind === 'forge_ref'
         ? t(`chat.composer.attachments.kind.${part.kindTag}`)
-        : '';
+        : part.kind === 'mention'
+          ? part.prefix
+          : '';
 
   // Icons render once, hidden, with the component; each chip gets a clone.
   let iconBank: HTMLSpanElement | undefined;
@@ -91,11 +95,15 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     cloneIcon(
       part.kind === 'image'
         ? 'image'
-        : part.kindTag === 'session'
-          ? 'session'
-          : part.kindTag === 'file'
-            ? 'file'
-            : 'pr',
+        : part.kind === 'mention'
+          ? part.prefix === '#'
+            ? 'session'
+            : 'file'
+          : part.kindTag === 'session'
+            ? 'session'
+            : part.kindTag === 'file'
+              ? 'file'
+              : 'pr',
     );
 
   const chipKey = (part: DraftPart): string =>
@@ -103,7 +111,9 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
       ? `${part.label}|${part.status}|${part.errorCode ?? ''}`
       : part.kind === 'forge_ref'
         ? `${part.kindTag}|${part.label}`
-        : '';
+        : part.kind === 'mention'
+          ? `${part.prefix}|${part.ref}|${part.label}`
+          : '';
 
   const buildChip = (part: Exclude<DraftPart, { kind: 'text' }>): HTMLElement => {
     const doc = box?.ownerDocument ?? document;
@@ -111,7 +121,10 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     el.className = 'ura-chat-ref-chip ura-chat-inline-chip';
     el.setAttribute('contenteditable', 'false');
     el.setAttribute(CHIP_ATTR, part.id);
-    el.setAttribute('data-ref-kind', part.kind === 'image' ? 'image' : part.kindTag);
+    el.setAttribute(
+      'data-ref-kind',
+      part.kind === 'image' ? 'image' : part.kind === 'mention' ? part.mentionKind : part.kindTag,
+    );
     if (part.kind === 'image') el.setAttribute('data-part-status', part.status);
     const kind = kindLabel(part);
     const label =
@@ -119,12 +132,14 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         ? `${part.label} · ${t('chat.composer.partDecoding')}`
         : part.kind === 'image' && part.status === 'error'
           ? `${part.label} · ${t('chat.composer.partFailed', { code: part.errorCode ?? 'error' })}`
-          : part.label;
+          : part.kind === 'mention'
+            ? part.ref
+            : part.label;
     el.title = `${kind}: ${label}`;
     const removeLabel =
       part.kind === 'image'
         ? t('chat.composer.removePart', { label: part.label })
-        : t('chat.composer.attachments.remove', { label: part.label });
+        : t('chat.composer.attachments.remove', { label });
     // Plain DOM: chips are built while the draft changes, outside any component.
     const labelEl = doc.createElement('span');
     labelEl.className = 'ura-chat-ref-chip-label';
@@ -206,6 +221,15 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     const node = selection?.anchorNode;
     if (!selection || !node || !box.contains(node)) return null;
     return { node, offset: selection.anchorOffset };
+  };
+
+  /** The mention chip just before a collapsed caret, if there is one. */
+  const mentionBeforeCaret = (): string | null => {
+    if (!box || box.ownerDocument.getSelection?.()?.isCollapsed !== true) return null;
+    const read = readEditor(box, props.draft.parts, selectionInBox());
+    if (!read.caret || (read.caret.offset ?? 0) !== 0) return null;
+    const before = read.parts[read.caret.partIndex - 1];
+    return before?.kind === 'mention' ? before.id : null;
   };
 
   /** Reports the caret to the composer (attachments and images go there). */
@@ -469,6 +493,16 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         onKeyDown={(ev) => {
           props.onKeyDown(ev);
           if (ev.defaultPrevented) return;
+          if (ev.key === 'Backspace' && !ev.isComposing && ev.keyCode !== 229) {
+            // Backspace right after a mention turns it back into its raw reference text, so the
+            // user can edit it, instead of letting the browser delete the chip.
+            const id = mentionBeforeCaret();
+            if (id && props.onUnwrapMention) {
+              ev.preventDefault();
+              props.onUnwrapMention(id);
+              return;
+            }
+          }
           if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
             // Enter that did not send (Shift+Enter, or nothing to send) is a line break.
             ev.preventDefault();

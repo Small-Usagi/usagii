@@ -535,6 +535,37 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
     setCommentDraft('');
   };
 
+  /** One Git sync menu row: verb, then the branch or remote it acts on
+   *  (truncated, full sentence in the tooltip and accessible name), then
+   *  an ahead/behind count. Keeps long branch names on one line. */
+  const renderSyncRow = (row: {
+    icon: (props: { class?: string; 'aria-hidden'?: 'true' }) => JSX.Element;
+    label: string;
+    target: string;
+    full: string;
+    badge?: string;
+    run: () => Promise<unknown>;
+  }) => (
+    <button
+      type="button"
+      role="menuitem"
+      class="ura-git-menu-row ura-git-sync-row"
+      title={row.full}
+      aria-label={row.full}
+      onClick={() => {
+        setSyncOpen(false);
+        void row.run();
+      }}
+    >
+      <row.icon class="stroke-icon w-3.5 h-3.5 shrink-0 text-fg-muted" aria-hidden="true" />
+      <span class="ura-git-sync-verb">{row.label}</span>
+      <span class="ura-git-sync-target">{row.target}</span>
+      <Show when={row.badge}>
+        <span class="ura-git-menu-badge">{row.badge}</span>
+      </Show>
+    </button>
+  );
+
   const renderCommentTrigger = (
     filePath: string,
     side: 'old' | 'new',
@@ -1162,101 +1193,62 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                       align="end"
                       role="menu"
                       ariaLabel={t('git.sync.menuLabel')}
-                      class="ura-git-menu-popover"
+                      class="ura-git-sync-popover"
                     >
-                      <div class="ura-git-pop-section">{t('git.sync.push')}</div>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          setSyncOpen(false);
-                          void props.session.syncGit('push').then((ok) => {
+                      {renderSyncRow({
+                        icon: ArrowUp,
+                        label: t('git.sync.push'),
+                        target: currentBranch(),
+                        full: t('git.sync.pushTo', { branch: currentBranch() }),
+                        badge: aheadCount() > 0 ? `↑ ${aheadCount()}` : undefined,
+                        run: () =>
+                          props.session.syncGit('push').then((ok) => {
                             if (ok) toast.info(t('git.toast.pushed', { branch: currentBranch() }));
-                          });
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <ArrowUp class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.sync.pushTo', { branch: currentBranch() })}</span>
-                        </span>
-                        <Show when={aheadCount() > 0}>
-                          <span class="ura-git-menu-badge">{`↑ ${aheadCount()}`}</span>
-                        </Show>
-                      </button>
-
+                          }),
+                      })}
                       <div class="ura-git-pop-divider" />
-                      <div class="ura-git-pop-section">{t('git.sync.pull')}</div>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          setSyncOpen(false);
-                          void props.session.syncGit('pull').then((ok) => {
+                      {renderSyncRow({
+                        icon: ArrowDown,
+                        label: t('git.sync.pull'),
+                        target: currentBranch(),
+                        full: t('git.sync.pullFrom', { branch: currentBranch() }),
+                        badge: behindCount() > 0 ? `↓ ${behindCount()}` : undefined,
+                        run: () =>
+                          props.session.syncGit('pull').then((ok) => {
                             if (ok) toast.info(t('git.toast.pulled', { branch: currentBranch() }));
-                          });
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <ArrowDown class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.sync.pullFrom', { branch: currentBranch() })}</span>
-                        </span>
-                        <Show when={behindCount() > 0}>
-                          <span class="ura-git-menu-badge">{`↓ ${behindCount()}`}</span>
-                        </Show>
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          setSyncOpen(false);
-                          void props.session.syncGit('pull_origin').then((ok) => {
+                          }),
+                      })}
+                      {renderSyncRow({
+                        icon: ArrowDown,
+                        label: t('git.sync.pull'),
+                        target: 'origin',
+                        full: t('git.sync.pullOrigin'),
+                        run: () =>
+                          props.session.syncGit('pull_origin').then((ok) => {
                             if (ok) toast.info(t('git.toast.pulledOrigin'));
-                          });
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <ArrowDown class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.sync.pullOrigin')}</span>
-                        </span>
-                      </button>
-
+                          }),
+                      })}
                       <div class="ura-git-pop-divider" />
-                      <div class="ura-git-pop-section">{t('git.sync.fetch')}</div>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          setSyncOpen(false);
-                          void props.session.syncGit('fetch', currentBranch()).then((ok) => {
+                      {renderSyncRow({
+                        icon: Download,
+                        label: t('git.sync.fetch'),
+                        target: currentBranch(),
+                        full: t('git.sync.fetchBranch', { branch: currentBranch() }),
+                        run: () =>
+                          props.session.syncGit('fetch', currentBranch()).then((ok) => {
                             if (ok) toast.info(t('git.toast.fetched', { branch: currentBranch() }));
-                          });
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <Download class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.sync.fetchBranch', { branch: currentBranch() })}</span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          setSyncOpen(false);
-                          void props.session.syncGit('fetch_origin').then((ok) => {
+                          }),
+                      })}
+                      {renderSyncRow({
+                        icon: Download,
+                        label: t('git.sync.fetch'),
+                        target: 'origin',
+                        full: t('git.sync.fetchOrigin'),
+                        run: () =>
+                          props.session.syncGit('fetch_origin').then((ok) => {
                             if (ok) toast.info(t('git.toast.fetchedOrigin'));
-                          });
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <Download class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.sync.fetchOrigin')}</span>
-                        </span>
-                      </button>
+                          }),
+                      })}
                     </GlassPopover>
                   </div>
 
@@ -1525,13 +1517,13 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                   when={visibleDiffFiles().length > 0}
                   fallback={
                     <EmptyState
-                      icon={<Check class="stroke-icon w-5 h-5" />}
+                      icon={<FileText class="stroke-icon w-5 h-5" />}
                       title={
                         props.session.diffStaged()
                           ? t('git.changes.noStaged')
                           : unstagedFileCount() > 0
                             ? t('git.changes.noTracked')
-                            : t('git.changes.clean')
+                            : t('git.changes.reviewEmptyTitle')
                       }
                       description={
                         !props.session.diffStaged() && unstagedFileCount() > 0
@@ -1541,7 +1533,9 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                                 : 'git.changes.untrackedOther',
                               { count: unstagedFileCount() },
                             )
-                          : t('git.changes.empty')
+                          : props.session.diffStaged()
+                            ? t('git.changes.empty')
+                            : t('git.changes.reviewEmpty')
                       }
                     />
                   }

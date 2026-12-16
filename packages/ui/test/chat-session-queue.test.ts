@@ -1,10 +1,15 @@
 import './setup-dom';
 import { describe, expect, test } from 'bun:test';
-import type { QueuedFollowUpItem } from '@usagii/shared';
+import { parseUserTurnEnvelope, type QueuedFollowUpItem } from '@usagii/shared';
 import { createNoopChatIpc } from '../src/AppShell';
 import { createChatSession, fitSessionContext } from '../src/lib/chat-session';
 import type { PayloadOf } from '../src/lib/engine-ipc';
-import { createOrderedDraft, insertForgeRefAt, toPlainPrompt } from '../src/lib/ordered-draft';
+import {
+  createOrderedDraft,
+  insertForgeRefAt,
+  insertMentionAt,
+  toPlainPrompt,
+} from '../src/lib/ordered-draft';
 
 const THREAD = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -109,6 +114,53 @@ describe('chat-session queue state', () => {
 });
 
 describe('chat-session drafts across a blank-session send', () => {
+  test('the first send titles the thread from visible text and retains its attachment in the prompt', async () => {
+    const titles: string[] = [];
+    const prompts: string[] = [];
+    const noop = createNoopChatIpc();
+    const session = createChatSession({
+      ...noop,
+      createThread: async (title) => {
+        titles.push(title);
+        return noop.createThread(title);
+      },
+      sendTurn: async (input) => {
+        prompts.push(input.prompt);
+        return noop.sendTurn(input);
+      },
+    });
+    try {
+      const visible = 'Review the implementation and add regression tests for empty inputs.';
+      const typed = `${visible} !fi`;
+      const fileRef = '!file:src/input.ts';
+      const draft = insertMentionAt(
+        createOrderedDraft(typed),
+        { partIndex: 0, start: visible.length + 1, end: typed.length },
+        { prefix: '!', mentionKind: 'file', ref: fileRef, label: 'src/input.ts' },
+      );
+      session.updateCurrentDraft(() => draft);
+
+      await session.sendCurrentDraft();
+
+      expect(titles).toEqual([visible.slice(0, 64)]);
+      expect(prompts.map(parseUserTurnEnvelope)).toEqual([
+        {
+          prompt: `${visible} ${fileRef}`,
+          refs: [
+            {
+              slot: 'attached_context',
+              ref: fileRef,
+              kind: 'file',
+              label: 'src/input.ts',
+            },
+          ],
+        },
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   test('a first-message send leaves text typed into a newer blank session alone', async () => {
     let resolveCreate!: (value: { threadId: string }) => void;
     const noop = createNoopChatIpc();

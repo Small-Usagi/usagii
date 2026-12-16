@@ -14,9 +14,11 @@
 // 1. Layout & Workspace Hosts
 export * from './bottom-drawer';
 // 4. Form & Interactive Controls
+export * from './command';
 export * from './controls';
 // 3. Stream & Content Containers
 export * from './display';
+export * from './editor';
 export * from './form';
 export {
   DataTable,
@@ -27,6 +29,7 @@ export * from './genui/openui-solid';
 export * from './icon';
 export * from './inline-block';
 export * from './list-detail';
+export * from './markdown';
 
 // 2. Overlays & Feedback
 export * from './modal';
