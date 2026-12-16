@@ -73,6 +73,9 @@ export interface TurnQueueControllerOptions {
  *   thread is refused, so a steer note can never strand or leak into an unrelated later turn.
  * - Turn end: an explicit stop clears everything; otherwise un-injected steer notes move to the
  *   FRONT of the queue (`requeued`) and the next follow-up dispatches as a fresh turn.
+ * - A follow-up is only taken off the queue when a `dispatch` owner exists; if `dispatch` throws
+ *   before settling it, the item goes back to the front (`requeued`) and its in-flight slot is
+ *   released, so failed deliveries never leak `MAX_PENDING_PER_THREAD` slots.
  * - Every mutation emits exactly one typed `turn_queued_updated` (with `reason` and the strict
  *   `QueuedFollowUpItem[]` snapshot); each tool-boundary injection also emits `turn_steered` with
  *   the injected item ids in FIFO order.
@@ -178,16 +181,25 @@ export class TurnQueueController {
     return text || null;
   }
 
-  /** Pops and dispatches the next queued follow-up (FIFO), if any. */
+  /**
+   * Pops and dispatches the next queued follow-up (FIFO), if any. A shifted item holds an in-flight
+   * slot until its delivery settles it, so nothing is shifted without a dispatcher to own it, and a
+   * dispatcher that throws before taking ownership gets the item put back at the front (slot
+   * released) instead of leaking the slot: repeated failures can never exhaust the per-thread cap.
+   */
   dispatchNext(threadId: string): QueuedTurnInput | undefined {
+    const dispatch = this.options.dispatch;
+    if (!dispatch) return undefined;
     if (this.options.canDispatch && !this.options.canDispatch(threadId)) return undefined;
     const next = this.queue.shiftQueuedTurn(threadId);
     if (!next) return undefined;
     this.emitUpdate(threadId, 'dispatched');
     try {
-      this.options.dispatch?.(next);
+      dispatch(next);
     } catch {
-      // A failed dispatch must not wedge the queue; the item is already consumed.
+      // `unshiftQueuedTurn` is a no-op when the dispatcher already settled the slot before throwing.
+      if (this.queue.unshiftQueuedTurn(next)) this.emitUpdate(threadId, 'requeued');
+      return undefined;
     }
     return next;
   }
