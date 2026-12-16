@@ -936,12 +936,49 @@ fn apply_preview_bounds(
     preview_wv: &tauri::Webview,
     bounds: &preview::PreviewBounds,
 ) -> Result<(), String> {
-    preview_wv
-        .set_bounds(tauri::Rect {
-            position: tauri::LogicalPosition::new(bounds.x.max(0.0), bounds.y.max(0.0)).into(),
-            size: tauri::LogicalSize::new(bounds.width.max(1.0), bounds.height.max(1.0)).into(),
-        })
-        .map_err(|err| format!("preview set_bounds failed: {err}"))
+    #[cfg(target_os = "windows")]
+    {
+        let app = preview_wv.app_handle();
+        let (px, py, pw, ph) = match (
+            bounds.physical_x,
+            bounds.physical_y,
+            bounds.physical_width,
+            bounds.physical_height,
+        ) {
+            (Some(px), Some(py), Some(pw), Some(ph)) if pw > 0 && ph > 0 => {
+                (px, py, pw as i32, ph as i32)
+            }
+            _ => {
+                let scale = app
+                    .get_window("main")
+                    .and_then(|win| win.scale_factor().ok())
+                    .unwrap_or(1.0);
+                (
+                    (bounds.x.max(0.0) * scale).round() as i32,
+                    (bounds.y.max(0.0) * scale).round() as i32,
+                    (bounds.width.max(1.0) * scale).round().max(1.0) as i32,
+                    (bounds.height.max(1.0) * scale).round().max(1.0) as i32,
+                )
+            }
+        };
+        if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
+            bridge.set_target_bounds(preview_wv.label(), px, py, pw, ph);
+            if bridge.is_target_swapped(preview_wv.label()) {
+                let _ = webview2_bridge::resize_parked_webview(preview_wv, app);
+                return Ok(());
+            }
+        }
+        preview_com::apply_direct_physical_bounds(app, preview_wv, px, py, pw, ph)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        preview_wv
+            .set_bounds(tauri::Rect {
+                position: tauri::LogicalPosition::new(bounds.x.max(0.0), bounds.y.max(0.0)).into(),
+                size: tauri::LogicalSize::new(bounds.width.max(1.0), bounds.height.max(1.0)).into(),
+            })
+            .map_err(|err| format!("preview set_bounds failed: {err}"))
+    }
 }
 
 /// Opens or reuses the isolated `"preview"` WebView2 child webview inside `"main"` (main webview only).
@@ -2192,6 +2229,7 @@ pub fn run() {
         .manage(PreviewRuntimeState::new())
         .manage(TabRuntimeState::default())
         .manage(webview2_bridge::WebView2BridgeState::default())
+        .manage(preview_com::PreviewWindowLifecycleState::new())
         .on_page_load(|webview, payload| {
             if webview.label() == "main"
                 && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
@@ -2264,6 +2302,22 @@ pub fn run() {
             match event {
                 WindowEvent::Moved(_) => {
                     webview2_bridge::notify_parent_window_moved(window.app_handle());
+                }
+                WindowEvent::Resized(size) => {
+                    let minimized = size.width == 0
+                        || size.height == 0
+                        || window.is_minimized().unwrap_or(false);
+                    if let Some(lifecycle) = window
+                        .app_handle()
+                        .try_state::<preview_com::PreviewWindowLifecycleState>()
+                    {
+                        if lifecycle.record_minimized(minimized) {
+                            preview_com::nudge_rasterization_scale_and_resync(window.app_handle());
+                        }
+                    }
+                }
+                WindowEvent::ScaleFactorChanged { .. } => {
+                    preview_com::nudge_rasterization_scale_and_resync(window.app_handle());
                 }
                 WindowEvent::Destroyed => {
                     if let Some(bridge) = window

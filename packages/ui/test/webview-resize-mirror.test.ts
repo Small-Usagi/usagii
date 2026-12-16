@@ -1,196 +1,213 @@
 import './setup-dom';
 import { expect, mock, test } from 'bun:test';
-import { cleanup, render, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { createComponent, createSignal, flush } from 'solid-js';
+import { Splitter } from '../src/components/primitives/Splitter';
 import {
   registerOverlayBounds,
   resetOverlayBoundsRegistry,
 } from '../src/primitives/overlay/OverlayBoundsRegistry';
 import {
+  computeEdgeAlignedPhysicalBounds,
   createClonedBackdropBitmap,
   WebView2Surface,
   WebViewPopoverBackdrop,
 } from '../src/primitives/webview-surface';
 
-test.each([
-  true,
-  false,
-  null,
-  'decode-failure',
-  'modal',
-  'retry',
-  'retired',
-  'unknown_target',
-] as const)(
-  'keeps native visible without a resize frame and retains a painted mirror until restore (%s)',
-  async (restoreSucceeded) => {
-    const win = window as unknown as Record<string, unknown>;
-    const previousTauri = win.__TAURI_INTERNALS__;
-    const previousEvents = win.__TAURI_EVENT_PLUGIN_INTERNALS__;
-    const previousObserver = globalThis.ResizeObserver;
-    const previousBitmap = globalThis.ImageBitmap;
-    const previousCreateBitmap = globalThis.createImageBitmap;
-    const previousGetContext = window.HTMLCanvasElement.prototype.getContext;
-    window.HTMLCanvasElement.prototype.getContext = (() => ({
-      drawImage: () => undefined,
-      fillRect: () => undefined,
-    })) as unknown as typeof previousGetContext;
-    const phases: string[] = [];
-    const handoff: string[] = [];
-    const stopScreencast = mock(() => undefined);
-    let width = 400;
-    let resize = (): void => {
-      throw new Error('Expected an observed preview surface');
-    };
-    const restore = Promise.withResolvers<boolean>();
+test('live-resize never mirrors, hides native, or captures frames during pane drags while preserving modal handoff', async () => {
+  const win = window as unknown as Record<string, unknown>;
+  const previousTauri = win.__TAURI_INTERNALS__;
+  const previousEvents = win.__TAURI_EVENT_PLUGIN_INTERNALS__;
+  const previousObserver = globalThis.ResizeObserver;
+  const previousDpr = window.devicePixelRatio;
+  const phases: string[] = [];
+  const commands: string[] = [];
+  const rects: DOMRect[] = [];
+  let width = 400;
+  let height = 300;
+  let resize = (): void => {
+    throw new Error('Expected an observed preview surface');
+  };
 
-    class FrameBitmap {
-      readonly width = 120;
-      readonly height = 80;
-      readonly close = mock(() => {});
+  Object.defineProperty(window, 'devicePixelRatio', {
+    configurable: true,
+    value: 1.25,
+  });
+  globalThis.ResizeObserver = class {
+    constructor(callback: ResizeObserverCallback) {
+      resize = () => callback([], this as unknown as ResizeObserver);
     }
-    const frame = new FrameBitmap();
-    const delivered: Array<{ bitmap: ImageBitmap; geometry: number[]; closed: boolean }> = [];
-    const backdrop = (bitmap: ImageBitmap, rect: DOMRectReadOnly): void => {
-      delivered.push({
-        bitmap,
-        geometry: [rect.left, rect.top, rect.width, rect.height],
-        closed: frame.close.mock.calls.length > 0,
-      });
-    };
-    globalThis.ImageBitmap = FrameBitmap as unknown as typeof ImageBitmap;
-    globalThis.createImageBitmap = async () => {
-      if (restoreSucceeded === 'decode-failure') throw new Error('Could not decode frame');
-      return frame as unknown as ImageBitmap;
-    };
-    globalThis.ResizeObserver = class {
-      constructor(callback: ResizeObserverCallback) {
-        resize = () => callback([], this as unknown as ResizeObserver);
-      }
-      observe(): void {}
-      disconnect(): void {}
-    } as unknown as typeof ResizeObserver;
-    win.__TAURI_INTERNALS__ = {
-      transformCallback: () => 0,
-      invoke: async (command: string, args: { visible?: boolean }) => {
-        if (command === 'plugin:event|listen') return 1;
-        if (command === 'webview2_bridge_stop_screencast') stopScreencast();
-        if (command === 'webview2_bridge_capture_frame') {
-          return restoreSucceeded === null || restoreSucceeded === 'modal'
-            ? null
-            : [137, 80, 78, 71];
-        }
-        if (command === 'webview2_bridge_set_visible') {
-          if (args.visible) {
-            handoff.push('show');
-            if (
-              handoff.filter((step) => step === 'show').length > 1 &&
-              restoreSucceeded === 'retry'
-            )
-              return true;
-            return restore.promise;
-          }
-          handoff.push('hide');
-          return true;
-        }
-        return null;
-      },
-    };
-    win.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => undefined };
-
-    try {
-      const { container } = render(() =>
-        createComponent(WebView2Surface, {
-          surfaceId: 'resize-mirror',
-          targetLabel: 'preview-1',
-          active: true,
-          mirrorOnResize: true,
-          resizeSettleMs: 150,
-          viewportInset: { left: 10, top: 20, width: 120, height: 80 },
-          refSlot: (host) => {
-            host.getBoundingClientRect = () => new window.DOMRect(20, 30, width, 300);
-          },
-          onSurfaceModeChange: (mode) => phases.push(mode),
-          onRectChange: (rect) => handoff.push(`bounds:${rect.width}`),
-          onBackdropBitmap: backdrop,
-        }),
+    observe(): void {}
+    disconnect(): void {}
+  } as unknown as typeof ResizeObserver;
+  win.__TAURI_INTERNALS__ = {
+    transformCallback: () => 0,
+    invoke: async (command: string, args?: { visible?: boolean }) => {
+      if (command === 'plugin:event|listen') return 1;
+      if (command === 'plugin:window|scale_factor') return 1.25;
+      commands.push(
+        command === 'webview2_bridge_set_visible' ? `visible:${String(args?.visible)}` : command,
       );
-      const surface = container.querySelector('[data-webview2-surface="resize-mirror"]');
-      const mode = () => surface?.getAttribute('data-webview2-mode');
-      expect(mode()).toBe('native');
-      resize();
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      expect(phases).toEqual([]);
-      expect(handoff).toEqual(['bounds:400']);
+      if (command === 'webview2_bridge_capture_frame') return [137, 80, 78, 71];
+      if (command === 'webview2_bridge_set_visible') return true;
+      return null;
+    },
+  };
+  win.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => undefined };
 
-      width = 460;
-      resize();
-      flush();
-      expect(mode()).toBe('priming');
-      if (restoreSucceeded === 'modal') {
-        const overlay = document.createElement('div');
-        overlay.getBoundingClientRect = () => new window.DOMRect(20, 30, 520, 300);
-        const unregister = registerOverlayBounds({ kind: 'modal', element: overlay });
-        flush();
-        await waitFor(() => expect(handoff).toContain('hide'));
-        unregister();
-        return;
-      }
-      if (restoreSucceeded === null || restoreSucceeded === 'decode-failure') {
-        await waitFor(() => expect(stopScreencast).toHaveBeenCalledTimes(1));
-        expect(mode()).toBe('native');
-        expect(handoff).not.toContain('hide');
-        return;
-      }
-      await waitFor(() => expect(handoff).toContain('hide'));
-      expect(mode()).toBe('mirrored');
-      expect(delivered).toEqual([{ bitmap: frame, geometry: [30, 50, 120, 80], closed: false }]);
-      // The lent backdrop frame stays open for asynchronous consumers until replaced or unmount.
-      expect(frame.close).not.toHaveBeenCalled();
+  try {
+    const { container } = render(() =>
+      createComponent(WebView2Surface, {
+        surfaceId: 'live-resize-surface',
+        targetLabel: 'preview-1',
+        active: true,
+        refSlot: (host) => {
+          host.getBoundingClientRect = () => new window.DOMRect(20.4, 30.2, width, height);
+        },
+        onSurfaceModeChange: (mode) => phases.push(mode),
+        onRectChange: (rect) => rects.push(rect),
+      }),
+    );
+    const surface = container.querySelector('[data-webview2-surface="live-resize-surface"]');
+    expect(surface?.getAttribute('data-webview2-mode')).toBe('native');
+    expect(rects).toHaveLength(1);
 
-      width = 520;
-      resize();
-      flush();
-      expect(mode()).toBe('mirrored');
-      await waitFor(() => expect(handoff).toContain('show'));
-      expect(mode()).toBe('restoring');
-      expect(handoff).toEqual(['bounds:400', 'hide', 'bounds:520', 'show']);
-      if (restoreSucceeded === false || restoreSucceeded === 'retry')
-        restore.reject('restore_bounds_failed');
-      else if (restoreSucceeded === 'unknown_target') restore.reject('unknown_target');
-      else restore.resolve(restoreSucceeded !== 'retired');
-      expect(phases.slice(0, 3)).toEqual(['priming', 'mirrored', 'restoring']);
-      if (restoreSucceeded) {
-        await waitFor(() => expect(mode()).toBe('native'));
-        expect(stopScreencast).toHaveBeenCalledTimes(1);
-        expect(phases.filter((phase) => phase === 'native')).toHaveLength(1);
-      } else {
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        expect(mode()).toBe('restoring');
-        expect(surface?.getAttribute('data-webview2-swapped')).toBe('true');
-        expect(stopScreencast).not.toHaveBeenCalled();
-      }
-      cleanup();
-      expect(frame.close).toHaveBeenCalledTimes(1);
-    } finally {
-      restore.resolve(true);
-      cleanup();
-      resetOverlayBoundsRegistry();
-      globalThis.ResizeObserver = previousObserver;
-      window.HTMLCanvasElement.prototype.getContext = previousGetContext;
-      if (previousBitmap === undefined) Reflect.deleteProperty(globalThis, 'ImageBitmap');
-      else globalThis.ImageBitmap = previousBitmap;
-      if (previousCreateBitmap === undefined)
-        Reflect.deleteProperty(globalThis, 'createImageBitmap');
-      else globalThis.createImageBitmap = previousCreateBitmap;
-      if (previousTauri === undefined) delete win.__TAURI_INTERNALS__;
-      else win.__TAURI_INTERNALS__ = previousTauri;
-      if (previousEvents === undefined) delete win.__TAURI_EVENT_PLUGIN_INTERNALS__;
-      else win.__TAURI_EVENT_PLUGIN_INTERNALS__ = previousEvents;
-    }
-  },
-);
+    // Rapid resize ticks within one animation frame coalesce into <= 1 measurement and zero mirroring.
+    width = 450;
+    resize();
+    width = 480;
+    resize();
+    width = 520;
+    resize();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(rects).toHaveLength(2);
+    expect(rects[1]?.width).toBe(520);
+    expect(surface?.getAttribute('data-webview2-mode')).toBe('native');
+    expect(phases).toEqual([]);
+    expect(commands).not.toContain('visible:false');
+    expect(commands).not.toContain('webview2_bridge_capture_frame');
+
+    // Unchanged rect emits 0 updates.
+    resize();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(rects).toHaveLength(2);
+
+    // Empty (0x0) rect (e.g., hidden/inactive tab) is ignored and never snaps bounds to (0, 0).
+    width = 0;
+    height = 0;
+    resize();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(rects).toHaveLength(2);
+
+    // Restoring non-empty size resumes live measurements, and overlay modal handoff still works.
+    width = 520;
+    height = 300;
+    const overlay = document.createElement('div');
+    overlay.getBoundingClientRect = () => new window.DOMRect(0, 0, 800, 600);
+    const unregister = registerOverlayBounds({ kind: 'modal', element: overlay });
+    flush();
+    await waitFor(() => expect(commands).toContain('visible:false'));
+    expect(surface?.getAttribute('data-webview2-mode')).toBe('mirrored');
+    unregister();
+    flush();
+    await waitFor(() => expect(commands).toContain('visible:true'));
+    await waitFor(() => expect(surface?.getAttribute('data-webview2-mode')).toBe('native'));
+  } finally {
+    cleanup();
+    resetOverlayBoundsRegistry();
+    globalThis.ResizeObserver = previousObserver;
+    Object.defineProperty(window, 'devicePixelRatio', {
+      configurable: true,
+      value: previousDpr,
+    });
+    if (previousTauri === undefined) delete win.__TAURI_INTERNALS__;
+    else win.__TAURI_INTERNALS__ = previousTauri;
+    if (previousEvents === undefined) delete win.__TAURI_EVENT_PLUGIN_INTERNALS__;
+    else win.__TAURI_EVENT_PLUGIN_INTERNALS__ = previousEvents;
+  }
+});
+
+test('computeEdgeAlignedPhysicalBounds eliminates 1px fractional DPI seams and ignores empty rects', () => {
+  expect(
+    computeEdgeAlignedPhysicalBounds(
+      { left: 100.4, top: 40.4, right: 500.4, bottom: 440.4, width: 400, height: 400 },
+      1.25,
+    ),
+  ).toEqual({
+    x: Math.round(100.4 * 1.25),
+    y: Math.round(40.4 * 1.25),
+    width: Math.round(500.4 * 1.25) - Math.round(100.4 * 1.25),
+    height: Math.round(440.4 * 1.25) - Math.round(40.4 * 1.25),
+    scale: 1.25,
+  });
+  expect(
+    computeEdgeAlignedPhysicalBounds(
+      { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
+      1.5,
+    ),
+  ).toBeNull();
+});
+
+test('Splitter captures pointer on drag, ends cleanly on lostpointercapture, and unmounts mid-drag without Solid 2.0 scope errors', () => {
+  const changes: Array<[number, boolean]> = [];
+  const dragStates: boolean[] = [];
+  const capturedIds: number[] = [];
+  const releasedIds: number[] = [];
+  let heldPointerId: number | null = null;
+
+  const { container, unmount } = render(() =>
+    createComponent(Splitter, {
+      orientation: 'vertical',
+      ariaLabel: 'Resize preview split',
+      value: 500,
+      min: 200,
+      max: 900,
+      onChange: (next, commit) => changes.push([next, commit]),
+      onReset: () => undefined,
+      onDragStateChange: (dragging) => dragStates.push(dragging),
+    }),
+  );
+  const hr = container.querySelector('hr');
+  expect(hr).not.toBeNull();
+  if (hr) {
+    hr.setPointerCapture = (id: number) => {
+      heldPointerId = id;
+      capturedIds.push(id);
+    };
+    hr.hasPointerCapture = (id: number) => heldPointerId === id;
+    hr.releasePointerCapture = (id: number) => {
+      if (heldPointerId === id) heldPointerId = null;
+      releasedIds.push(id);
+    };
+
+    // Start drag -> capture pointer -> move -> end on lostpointercapture.
+    fireEvent.pointerDown(hr, { button: 0, pointerId: 7, clientX: 500, clientY: 100 });
+    expect(capturedIds).toEqual([7]);
+    expect(hr.getAttribute('data-dragging')).toBe('true');
+    expect(dragStates).toEqual([true]);
+
+    fireEvent(
+      window,
+      new window.PointerEvent('pointermove', { pointerId: 7, clientX: 560, clientY: 100 }),
+    );
+    expect(changes).toEqual([[560, false]]);
+
+    fireEvent(hr, new window.Event('lostpointercapture'));
+    expect(releasedIds).toEqual([7]);
+    expect(hr.getAttribute('data-dragging')).toBeNull();
+    expect(dragStates).toEqual([true, false]);
+    expect(changes).toEqual([
+      [560, false],
+      [560, true],
+    ]);
+
+    // Start a second drag and unmount mid-drag: must NOT throw REACTIVE_WRITE_IN_OWNED_SCOPE.
+    fireEvent.pointerDown(hr, { button: 0, pointerId: 9, clientX: 560, clientY: 100 });
+    expect(capturedIds).toEqual([7, 9]);
+    expect(() => unmount()).not.toThrow();
+    expect(releasedIds).toEqual([7, 9]);
+  }
+});
 
 test('clones a borrowed backdrop frame and tolerates decoding failure without closing the source', async () => {
   const previous = globalThis.createImageBitmap;

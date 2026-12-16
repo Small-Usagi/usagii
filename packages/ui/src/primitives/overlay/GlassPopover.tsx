@@ -38,6 +38,13 @@ export interface GlassPopoverProps {
    * dialog inset; `compact` uses a 6px/8px inset for small hover cards such as the Inspector's.
    */
   readonly padding?: 'default' | 'compact';
+  /**
+   * Corner mode for the surface's own rows. `'token'` (default) keeps the fixed 8px row radius;
+   * `'concentric'` draws each row's corner parallel to the surface's, `outer - inset - border`
+   * (`14 - 6 - 1 = 7px`). The radius context is published either way, so a child with
+   * `rounded-concentric` is concentric in both modes.
+   */
+  readonly corners?: 'token' | 'concentric';
   readonly anchorEl?: () => HTMLElement | undefined;
   /**
    * Forwarded to `<PopoverPortal glide />`: one card shared by many anchors glides from row to row while it
@@ -76,6 +83,7 @@ export interface GlassPopoverProps {
  *   anchor-to-surface gap; they never change open state on their own.
  * - `width="md" | "lg"` is the only responsive width policy for popover content (`min(380px|420px,
  *   100vw - space-8)`); feature content fills the surface instead of defining viewport widths.
+ * - Publishes a concentric radius context on the surface (`--ura-r-outer` 14px, `--ura-r-pad` = its inset: 6px for menus/listboxes and compact, 12px for content, `--ura-r-border` 1px), so a child with `rounded-concentric` draws the parallel inner curve. `corners="concentric"` (`data-corners`) also switches its `menuitem` / `menuitemradio` / `option` rows from the 8px row token to that curve (7px); the default `"token"` changes nothing.
  * - `role="tooltip"` surfaces are descriptions, not dialogs: consumers pass `id`, link the anchor through
  *   `aria-describedby`, and keep interactive controls out of the surface.
  * @consumers `<ComposerTriggerPopover />` (`width="md"`), `<AttachPicker />` (`width="lg"`), `<PaneTabBar />` `+` / `More` menus, `<SplitMenuButton />`, `<InspectorContent />` branch menu, `<InspectorTitlebarButton />` narrow Inspector popover, quota ring popovers, Model/Harness switcher, `<SubagentInspectorCard />` step tooltip (`role="tooltip"`, `placement="left"`, pointer hover bridge)
@@ -174,6 +182,7 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
         role={props.role ?? 'dialog'}
         aria-label={props.ariaLabel}
         data-popover-surface="true"
+        data-corners={props.corners === 'concentric' ? 'concentric' : undefined}
         data-shadow={props.shadow ? 'true' : undefined}
         data-width={props.width}
         data-padding={props.padding === 'compact' ? 'compact' : undefined}

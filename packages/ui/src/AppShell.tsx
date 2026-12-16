@@ -2740,6 +2740,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         }
         mainDataChatPane
         splitFocused={isSplitExpanded()}
+        resizing={resizing()}
         mainStyle={chatStyle()}
         rail={
           <ActivityRail

@@ -688,7 +688,7 @@ impl TabWindowManager {
             .app
             .get_webview(label)
             .ok_or_else(|| "unknown_target".to_string())?;
-        #[cfg(windows)]
+        #[cfg(target_os = "windows")]
         {
             let (px, py, pw, ph) = if let Some((px, py, pw, ph)) = physical_bounds {
                 (px, py, pw as i32, ph as i32)
@@ -716,24 +716,30 @@ impl TabWindowManager {
                     return Ok(());
                 }
             }
+            crate::preview_com::apply_direct_physical_bounds(&self.app, &webview, px, py, pw, ph)?;
+            apply_preview_corner_clip(&self.app, &webview, bounds, corner_radii);
+            Ok(())
         }
-        let rect = if let Some((px, py, pw, ph)) = physical_bounds {
-            tauri::Rect {
-                position: tauri::Position::Physical(tauri::PhysicalPosition::new(px, py)),
-                size: tauri::Size::Physical(tauri::PhysicalSize::new(pw, ph)),
-            }
-        } else {
-            tauri::Rect {
-                position: tauri::Position::Logical(tauri::LogicalPosition::new(bounds.0, bounds.1)),
-                size: tauri::Size::Logical(tauri::LogicalSize::new(bounds.2, bounds.3)),
-            }
-        };
-        webview
-            .set_bounds(rect)
-            .map_err(|_| "operation_failed".to_string())?;
-        #[cfg(windows)]
-        apply_preview_corner_clip(&self.app, &webview, bounds, corner_radii);
-        Ok(())
+        #[cfg(not(target_os = "windows"))]
+        {
+            let rect = if let Some((px, py, pw, ph)) = physical_bounds {
+                tauri::Rect {
+                    position: tauri::Position::Physical(tauri::PhysicalPosition::new(px, py)),
+                    size: tauri::Size::Physical(tauri::PhysicalSize::new(pw, ph)),
+                }
+            } else {
+                tauri::Rect {
+                    position: tauri::Position::Logical(tauri::LogicalPosition::new(
+                        bounds.0, bounds.1,
+                    )),
+                    size: tauri::Size::Logical(tauri::LogicalSize::new(bounds.2, bounds.3)),
+                }
+            };
+            webview
+                .set_bounds(rect)
+                .map_err(|_| "operation_failed".to_string())?;
+            Ok(())
+        }
     }
 }
 
