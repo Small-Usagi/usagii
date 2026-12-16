@@ -45,9 +45,14 @@ export interface ExplorerDirFetchResult {
   readonly childrenByDir?: Readonly<Record<string, readonly ExplorerEntry[]>>;
 }
 
+/**
+ * Lists one folder. `speculative` is `true` for silent prefetches (hover, focus, idle warming,
+ * revalidation), so the fetcher can keep their failures out of user-facing error state.
+ */
 export type ExplorerDirFetcher = (
   dirPath: string,
   depth: 1 | 2,
+  options?: { readonly speculative?: boolean },
 ) => Promise<ExplorerDirFetchResult | null>;
 
 /** Read-only snapshot of one workspace's cached directory state for reactive derivation. */
@@ -59,20 +64,36 @@ export interface WorkspaceDirectorySnapshot {
   readonly version: number;
 }
 
+interface InFlightListing {
+  readonly promise: Promise<readonly ExplorerEntry[] | null>;
+  /** Request ticket: listings and invalidations share one increasing sequence per workspace. */
+  readonly ticket: number;
+  /** A visible (non-silent) caller started or joined it, so it publishes loading and failure. */
+  foreground: boolean;
+}
+
 interface WorkspaceDirBucket {
   readonly entriesByDir: Map<string, readonly ExplorerEntry[]>;
   readonly expandedPaths: Set<string>;
   readonly loadingDirs: Set<string>;
   readonly failedDirs: Set<string>;
-  readonly inFlight: Map<string, Promise<readonly ExplorerEntry[] | null>>;
+  readonly inFlight: Map<string, InFlightListing>;
+  /** Ticket of the listing whose entries (direct or lookahead) each folder currently shows. */
+  readonly writtenAt: Map<string, number>;
+  /** Sequence value at each folder's latest invalidation; older listings may not write it. */
+  readonly invalidatedAt: Map<string, number>;
+  /** Cached folders that may be out of date; expanding one refetches it in the background. */
+  readonly staleDirs: Set<string>;
+  seq: number;
   generation: number;
 }
 
+/**
+ * Canonical cache key for a worktree-relative path: forward slashes, no leading/trailing slash,
+ * `''` (or `.`) for the root. Never trims whitespace, so `report.txt ` and `report.txt` stay distinct.
+ */
 export function normalizeDirPath(relPath: string): string {
-  const cleaned = relPath
-    .trim()
-    .replaceAll('\\', '/')
-    .replace(/^\/+|\/+$/g, '');
+  const cleaned = relPath.replaceAll('\\', '/').replace(/^\/+|\/+$/g, '');
   return cleaned === '.' ? '' : cleaned;
 }
 
@@ -168,7 +189,8 @@ export interface DirectoryCacheStore {
   allCachedEntries(rootPath: string): readonly ExplorerEntry[];
   /**
    * Fetches `dirPath` (deduplicated against `inFlight`), hydrating both `dirPath` and any
-   * depth-2 `childrenByDir` lookahead entries in a single reactive update.
+   * depth-2 `childrenByDir` lookahead entries in a single reactive update. A visible call that
+   * joins a pending silent prefetch promotes it: loading shows at once and a failure is shown.
    */
   fetchDir(
     rootPath: string,
@@ -184,10 +206,11 @@ export interface DirectoryCacheStore {
   ): Promise<readonly ExplorerEntry[] | null>;
   /**
    * Toggles expansion of `dirPath`. Collapsing NEVER evicts cached entries; expanding a cached
-   * folder is a synchronous 0ms lookup without IPC (unless previously failed).
+   * folder is a synchronous 0ms lookup without IPC (unless previously failed; a stale folder
+   * shows its cached rows and refetches in the background).
    */
   toggleDir(rootPath: string, dirPath: string, fetcher: ExplorerDirFetcher): void;
-  /** Expands `dirPath` if collapsed, fetching only if uncached or previously failed. */
+  /** Expands `dirPath` if collapsed, fetching only if uncached, failed, or stale. */
   expandDir(rootPath: string, dirPath: string, fetcher: ExplorerDirFetcher): void;
   /** Collapses `dirPath` while retaining all cached children in memory. */
   collapseDir(rootPath: string, dirPath: string): void;
@@ -196,14 +219,22 @@ export interface DirectoryCacheStore {
   /** Collapses all expanded directories in `rootPath` while keeping the directory cache intact. */
   collapseAll(rootPath: string): void;
   /**
-   * Watcher invalidation: evicts ONLY `dirPath` from `entriesByDir` (preserving all other cached
-   * branches) and immediately re-fetches if `dirPath` is root (`''`) or currently expanded.
+   * Watcher invalidation of ONLY `dirPath` (every other cached branch is kept). Listings that
+   * started before the invalidation can no longer write `dirPath`, directly or through lookahead.
+   * The root (`''`) and expanded folders keep their rows and refetch at once in the background;
+   * a collapsed folder is evicted and lists again when expanded.
    */
   invalidateDir(
     rootPath: string,
     dirPath: string,
     fetcher?: ExplorerDirFetcher,
   ): Promise<readonly ExplorerEntry[] | null>;
+  /**
+   * Revalidates a workspace whose cache may be out of date (the worktree became active again or
+   * the pane remounted): every cached folder is marked stale, and the root plus each expanded
+   * folder refetch silently while their cached rows stay visible.
+   */
+  revalidate(rootPath: string, fetcher: ExplorerDirFetcher): Promise<void>;
   /** Bumps the workspace generation counter so any stale in-flight responses are discarded. */
   bumpGeneration(rootPath: string): void;
   /** Returns visible uncached depth-2 subdirectories under currently expanded folders for idle warming. */
@@ -216,7 +247,12 @@ export interface DirectoryCacheStore {
  * - Module-scoped/imperative store using `EXTERNAL_STORE_SIGNAL` + `syncFlush()` so reactive updates
  *   settle deterministically across Solid 2.0 dev/prod builds and survive pane collapses/tab switches.
  * - Collapsing a directory removes it from `expandedPaths` only; cached `entriesByDir` are never evicted.
- * - Deduplicates concurrent `fetchDir` / `prefetchDir` requests via per-workspace `inFlight` Map.
+ * - Deduplicates concurrent `fetchDir` / `prefetchDir` requests via per-workspace `inFlight` Map; a
+ *   visible caller joining a silent prefetch promotes it (loading now, failure on settlement).
+ * - Orders writes per directory: every listing takes a ticket from one increasing sequence, and a
+ *   folder (requested or lookahead) is written only by a listing newer than both the one it shows
+ *   and its latest `invalidateDir`. An older parent lookahead never overwrites a newer direct
+ *   listing, and a pending listing never repopulates a folder invalidated after it started.
  * - Guards async completions with a per-workspace `generation` counter so mid-flight workspace switches
  *   discard stale responses cleanly.
  * @consumers `FileExplorerPane.tsx`
@@ -237,12 +273,26 @@ export function createDirectoryCacheStore(): DirectoryCacheStore {
         loadingDirs: new Set(),
         failedDirs: new Set(),
         inFlight: new Map(),
+        writtenAt: new Map(),
+        invalidatedAt: new Map(),
+        staleDirs: new Set(),
+        seq: 0,
         generation: 0,
       };
       buckets.set(rootPath, bucket);
     }
     return bucket;
   };
+
+  /** True when a listing with `ticket` is newer than what `dirPath` shows and its invalidation. */
+  const mayWrite = (bucket: WorkspaceDirBucket, dirPath: string, ticket: number): boolean =>
+    ticket > (bucket.writtenAt.get(dirPath) ?? -1) &&
+    ticket > (bucket.invalidatedAt.get(dirPath) ?? -1);
+
+  const needsFetch = (bucket: WorkspaceDirBucket, dirPath: string): boolean =>
+    !bucket.entriesByDir.has(dirPath) ||
+    bucket.failedDirs.has(dirPath) ||
+    bucket.staleDirs.has(dirPath);
 
   const fetchDir: DirectoryCacheStore['fetchDir'] = (rootPath, rawDir, fetcher, options) => {
     const dirPath = normalizeDirPath(rawDir);
@@ -251,16 +301,35 @@ export function createDirectoryCacheStore(): DirectoryCacheStore {
     const silent = options?.silent === true;
     const depth: 1 | 2 = options?.depth ?? 2;
 
-    if (!force && bucket.entriesByDir.has(dirPath) && !bucket.failedDirs.has(dirPath)) {
+    if (
+      !force &&
+      bucket.entriesByDir.has(dirPath) &&
+      !bucket.failedDirs.has(dirPath) &&
+      !bucket.staleDirs.has(dirPath)
+    ) {
       return Promise.resolve(bucket.entriesByDir.get(dirPath) ?? []);
     }
     const existing = bucket.inFlight.get(dirPath);
     if (existing) {
-      return existing;
+      if (!silent && !existing.foreground) {
+        // Promote the pending prefetch: the user is now waiting on it.
+        existing.foreground = true;
+        if (!bucket.entriesByDir.has(dirPath) || bucket.failedDirs.has(dirPath)) {
+          bucket.loadingDirs.add(dirPath);
+          bucket.failedDirs.delete(dirPath);
+          bumpVersion();
+        }
+      }
+      return existing.promise;
     }
 
     const startedGen = bucket.generation;
-    if (!silent) {
+    bucket.seq += 1;
+    const ticket = bucket.seq;
+    // A visible fetch of a folder that already shows rows (a stale refresh) keeps them in place.
+    const showsLoading =
+      !silent && (!bucket.entriesByDir.has(dirPath) || bucket.failedDirs.has(dirPath));
+    if (showsLoading) {
       bucket.loadingDirs.add(dirPath);
       bucket.failedDirs.delete(dirPath);
       bumpVersion();
@@ -268,44 +337,61 @@ export function createDirectoryCacheStore(): DirectoryCacheStore {
 
     let rawPromise: Promise<ExplorerDirFetchResult | null>;
     try {
-      rawPromise = Promise.resolve(fetcher(dirPath, depth));
+      rawPromise = Promise.resolve(fetcher(dirPath, depth, silent ? { speculative: true } : {}));
     } catch {
       rawPromise = Promise.resolve(null);
     }
 
-    const promise = rawPromise
-      .catch(() => null)
-      .then((result) => {
-        if (bucket.inFlight.get(dirPath) === promise) {
-          bucket.inFlight.delete(dirPath);
-        }
-        if (bucket.generation !== startedGen) {
-          return null;
-        }
-        bucket.loadingDirs.delete(dirPath);
-        if (result === null) {
-          if (!silent) {
-            bucket.failedDirs.add(dirPath);
-            bumpVersion();
+    const record: InFlightListing = {
+      ticket,
+      foreground: !silent,
+      promise: rawPromise
+        .catch(() => null)
+        .then((result) => {
+          if (bucket.inFlight.get(dirPath) === record) {
+            bucket.inFlight.delete(dirPath);
           }
-          return null;
-        }
-        bucket.failedDirs.delete(dirPath);
-        bucket.entriesByDir.set(dirPath, result.entries);
-        if (result.childrenByDir) {
-          for (const [subDir, subEntries] of Object.entries(result.childrenByDir)) {
-            const normSub = normalizeDirPath(subDir);
-            if (!normSub) continue;
-            bucket.failedDirs.delete(normSub);
-            bucket.entriesByDir.set(normSub, subEntries);
+          if (bucket.generation !== startedGen) {
+            return null;
           }
-        }
-        bumpVersion();
-        return result.entries;
-      });
+          let changed = false;
+          // Loading belongs to whichever listing is still pending for this folder.
+          if (!bucket.inFlight.has(dirPath) && bucket.loadingDirs.delete(dirPath)) changed = true;
 
-    bucket.inFlight.set(dirPath, promise);
-    return promise;
+          if (result === null) {
+            if (record.foreground && mayWrite(bucket, dirPath, ticket)) {
+              if (!bucket.inFlight.has(dirPath)) {
+                bucket.failedDirs.add(dirPath);
+                changed = true;
+              }
+            }
+            if (changed) bumpVersion();
+            return null;
+          }
+
+          const write = (dir: string, entries: readonly ExplorerEntry[]): void => {
+            if (!mayWrite(bucket, dir, ticket)) return;
+            bucket.entriesByDir.set(dir, entries);
+            bucket.writtenAt.set(dir, ticket);
+            bucket.failedDirs.delete(dir);
+            bucket.staleDirs.delete(dir);
+            changed = true;
+          };
+          write(dirPath, result.entries);
+          if (result.childrenByDir) {
+            for (const [subDir, subEntries] of Object.entries(result.childrenByDir)) {
+              const normSub = normalizeDirPath(subDir);
+              if (!normSub || normSub === dirPath) continue;
+              write(normSub, subEntries);
+            }
+          }
+          if (changed) bumpVersion();
+          return bucket.entriesByDir.get(dirPath) ?? null;
+        }),
+    };
+
+    bucket.inFlight.set(dirPath, record);
+    return record.promise;
   };
 
   const prefetchDir: DirectoryCacheStore['prefetchDir'] = (rootPath, rawDir, fetcher) => {
@@ -314,9 +400,8 @@ export function createDirectoryCacheStore(): DirectoryCacheStore {
     if (bucket.entriesByDir.has(dirPath) && !bucket.failedDirs.has(dirPath)) {
       return Promise.resolve(bucket.entriesByDir.get(dirPath) ?? []);
     }
-    if (bucket.inFlight.has(dirPath)) {
-      return bucket.inFlight.get(dirPath) ?? Promise.resolve(null);
-    }
+    const pending = bucket.inFlight.get(dirPath);
+    if (pending) return pending.promise;
     return fetchDir(rootPath, dirPath, fetcher, { depth: 2, silent: true });
   };
 
@@ -328,7 +413,7 @@ export function createDirectoryCacheStore(): DirectoryCacheStore {
       bucket.expandedPaths.add(dirPath);
       bumpVersion();
     }
-    if (!bucket.entriesByDir.has(dirPath) || bucket.failedDirs.has(dirPath)) {
+    if (needsFetch(bucket, dirPath)) {
       void fetchDir(rootPath, dirPath, fetcher, { depth: 2 });
     }
   };
@@ -402,7 +487,7 @@ export function createDirectoryCacheStore(): DirectoryCacheStore {
           bucket.expandedPaths.add(dirPath);
           changed = true;
         }
-        if (!bucket.entriesByDir.has(dirPath) || bucket.failedDirs.has(dirPath)) {
+        if (needsFetch(bucket, dirPath)) {
           toFetch.push(dirPath);
         }
       }
@@ -421,15 +506,42 @@ export function createDirectoryCacheStore(): DirectoryCacheStore {
     invalidateDir(rootPath, rawDir, fetcher) {
       const dirPath = normalizeDirPath(rawDir);
       const bucket = getBucket(rootPath);
-      const existed = bucket.entriesByDir.delete(dirPath);
-      bucket.failedDirs.delete(dirPath);
-      if (existed) {
-        bumpVersion();
+      bucket.seq += 1;
+      bucket.invalidatedAt.set(dirPath, bucket.seq);
+      // The pending listing read the folder before the change; later callers must not join it.
+      const pending = bucket.inFlight.get(dirPath);
+      if (pending) bucket.inFlight.delete(dirPath);
+      const visible = dirPath === '' || bucket.expandedPaths.has(dirPath);
+      let changed = bucket.failedDirs.delete(dirPath);
+      if (visible && bucket.entriesByDir.has(dirPath)) {
+        bucket.staleDirs.add(dirPath);
+      } else {
+        if (bucket.entriesByDir.delete(dirPath)) changed = true;
+        bucket.writtenAt.delete(dirPath);
+        bucket.staleDirs.delete(dirPath);
       }
-      if (fetcher && (dirPath === '' || bucket.expandedPaths.has(dirPath))) {
-        return fetchDir(rootPath, dirPath, fetcher, { depth: 2, force: true });
+      if (changed) bumpVersion();
+      if (fetcher && visible) {
+        return fetchDir(rootPath, dirPath, fetcher, {
+          depth: 2,
+          force: true,
+          // Rows stay visible, so a refresh needs no loading row; a pending visible caller's
+          // listing is replaced, so it keeps reporting failure.
+          silent: pending ? !pending.foreground : bucket.entriesByDir.has(dirPath),
+        });
       }
       return Promise.resolve(null);
+    },
+    async revalidate(rootPath, fetcher) {
+      const bucket = getBucket(rootPath);
+      if (bucket.entriesByDir.size === 0) return;
+      for (const dirPath of bucket.entriesByDir.keys()) bucket.staleDirs.add(dirPath);
+      const targets = ['', ...[...bucket.expandedPaths].filter((p) => p !== '')];
+      await Promise.all(
+        targets.map((dirPath) =>
+          fetchDir(rootPath, dirPath, fetcher, { depth: 2, force: true, silent: true }),
+        ),
+      );
     },
     bumpGeneration(rootPath) {
       const bucket = getBucket(rootPath);

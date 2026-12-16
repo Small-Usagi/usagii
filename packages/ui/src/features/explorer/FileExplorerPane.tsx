@@ -120,6 +120,9 @@ function scheduleIdleTask(cb: () => void): () => void {
  * - Renders a single flat visible-row model (`FlatTreeNode[]`) virtualized via `createVirtualizer` (`estimateSize: 26`, `overscan: 12`) inside `<SmartScrollArea />` with `contain: layout paint style;` on `.ura-explorer-viewport` so tree updates never reflow `Timeline.tsx`.
  * - Shares a per-session reactive `DirectoryCacheStore` (`EXTERNAL_STORE_SIGNAL` + `syncFlush()`) that never evicts collapsed branches, deduplicates concurrent listings via `inFlight`, hydrates depth-2 lookahead children in one IPC round-trip, and speculatively prefetches on hover (`50ms` intent), keyboard focus, and idle callbacks.
  * - Supports full tree keyboard navigation (`ArrowUp` / `ArrowDown` / `ArrowRight` / `ArrowLeft` / `Enter`) with `virtualizer.scrollToIndex` and workspace generation guards against stale async completions.
+ * - Exactly one mounted tree row is the Tab stop: the remembered row while mounted, else the first mounted node.
+ * - Revalidates a cached worktree (root + expanded folders, rows kept visible) whenever it becomes active or the pane mounts, and forwards `session.onExplorerDirChanged` watcher pushes to `DirectoryCacheStore.invalidateDir`.
+ * - Speculative listings (hover, focus, idle warming, revalidation) never publish the session error banner.
  * @consumers `<SecondaryDrawerHost />`, `<RightSplitHost />`, `RightPaneRegistry`, `AppShell.tsx`
  */
 export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
@@ -138,9 +141,13 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     typeof props.session.listExplorerDirWithLookahead === 'function' ||
     typeof props.session.listExplorerDir === 'function';
 
-  const fetchDirectory: ExplorerDirFetcher = async (dirPath, depth) => {
+  const fetchDirectory: ExplorerDirFetcher = async (dirPath, depth, options) => {
     if (props.session.listExplorerDirWithLookahead) {
-      return await props.session.listExplorerDirWithLookahead(dirPath, depth);
+      return await props.session.listExplorerDirWithLookahead(
+        dirPath,
+        depth,
+        options?.speculative ? { speculative: true } : undefined,
+      );
     }
     if (props.session.listExplorerDir) {
       const entries = await props.session.listExplorerDir(dirPath);
@@ -224,7 +231,9 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
   });
 
   // Load root directory when the active worktree changes; bump generation on the previous root
-  // so stale in-flight completions are discarded cleanly.
+  // so stale in-flight completions are discarded cleanly. A root that is already cached (the
+  // worktree became active again, or the pane remounted) keeps its rows visible and revalidates
+  // the root and every expanded folder, since files may have changed while nobody watched.
   let previousRoot: string | null = null;
   createEffect(
     () => [props.session.activeWorktreePath(), cache()] as const,
@@ -235,13 +244,27 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
         store.bumpGeneration(previousRoot);
       }
       previousRoot = root;
-      if (root && treeMode() && !store.hasCached(root, '')) {
-        void store.fetchDir(root, '', fetchDirectory, { depth: 2 }).then(() => {
-          if (props.session.activeWorktreePath() === root) {
-            scheduleWarmSubdirs(root);
-          }
-        });
-      }
+      if (!root || !treeMode()) return;
+      const load = store.hasCached(root, '')
+        ? store.revalidate(root, fetchDirectory)
+        : store.fetchDir(root, '', fetchDirectory, { depth: 2 });
+      void load.then(() => {
+        if (props.session.activeWorktreePath() === root) {
+          scheduleWarmSubdirs(root);
+        }
+      });
+    },
+  );
+
+  // Engine watcher pushes (`explorer.dir.changed`) refresh only the affected cached folder.
+  createEffect(
+    () => [props.session.onExplorerDirChanged, cache()] as const,
+    ([subscribe, store]) => {
+      if (!subscribe) return undefined;
+      return subscribe((rootPath, relPath) => {
+        const active = props.session.activeWorktreePath() === rootPath && treeMode();
+        void store.invalidateDir(rootPath, relPath, active ? fetchDirectory : undefined);
+      });
     },
   );
 
@@ -328,6 +351,24 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     },
   });
 
+  /**
+   * The tree's single Tab stop: the remembered row while it is mounted, otherwise the first
+   * mounted node row (the remembered one may be collapsed away, virtualized out, or belong to
+   * another worktree).
+   */
+  const tabStopPath = createMemo((): string | null => {
+    const remembered = focusedPath();
+    const rows = flatTree().rows;
+    let first: string | null = null;
+    for (const item of virtualizer.getVirtualItems()) {
+      const row = rows[item.index];
+      if (row?.rowKind !== 'node') continue;
+      if (first === null) first = row.node.path;
+      if (row.node.path === remembered) return remembered;
+    }
+    return first;
+  });
+
   const toggleDir = (relPath: string): void => {
     const root = props.session.activeWorktreePath();
     if (!treeMode() || !root) {
@@ -357,9 +398,12 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     const container = scrollEl();
     if (!container) return;
     const focusEl = (): void => {
-      const target = container.querySelector<HTMLElement>(
-        `[data-explorer-entry="${CSS.escape ? CSS.escape(row.node.path) : row.node.path}"]`,
-      );
+      const path = row.node.path;
+      const escaped =
+        typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(path)
+          : path.replace(/["\\]/g, '\\$&');
+      const target = container.querySelector<HTMLElement>(`[data-explorer-entry="${escaped}"]`);
       target?.focus();
     };
     focusEl();
@@ -561,16 +605,14 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     const selected = () =>
       !isDir() &&
       normalizeDirPath(props.session.previewFile()?.relPath ?? '') === nodeAccessor().path;
-    const isActiveFocus = () => focusedPath() === nodeAccessor().path;
+    const isTabStop = () => tabStopPath() === nodeAccessor().path;
 
     return (
       <UnstyledButton
         variant="tree-row"
         role={showParent ? undefined : 'treeitem'}
         aria-level={showParent ? undefined : nodeAccessor().depth + 1}
-        tabindex={
-          showParent ? 0 : isActiveFocus() || (focusedPath() === null && rowIndex() === 0) ? 0 : -1
-        }
+        tabindex={showParent ? 0 : isTabStop() ? 0 : -1}
         data-explorer-entry={nodeAccessor().path}
         data-kind={nodeAccessor().kind}
         data-git={nodeAccessor().gitStatus}

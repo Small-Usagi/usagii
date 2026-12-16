@@ -58,6 +58,20 @@ describe('kit explorer page', () => {
     });
     expect(src?.getAttribute('aria-expanded')).toBe('true');
     expect(sidebar()?.querySelector('[role="tree"]')).not.toBeNull();
+
+    // Virtualised, not truncated: scrolling to the end mounts the last fixture row.
+    expect(sidebar()?.querySelector('[data-explorer-entry="fixtures/case-72.json"]')).toBeNull();
+    const viewport = sidebar()?.querySelector<HTMLElement>(
+      '.ura-explorer-tree .ura-scrollbar-viewport',
+    );
+    if (!viewport) throw new Error('missing explorer viewport');
+    viewport.scrollTop = 100_000;
+    fireEvent.scroll(viewport);
+    await waitFor(() =>
+      expect(
+        sidebar()?.querySelector('[data-explorer-entry="fixtures/case-72.json"]'),
+      ).not.toBeNull(),
+    );
   });
 
   test('searching lists matches from the open folders and collapse closes them all', async () => {
