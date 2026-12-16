@@ -1705,6 +1705,22 @@ body,
   flex: none;
 }
 
+/* Windows/Linux: the bar starts with `pl-2`; shift the logo so the rabbit's centre lines up with the
+   activity rail's icon column below it. */
+[data-shell-topbar][data-platform="default"] > .ura-titlebar-brand:first-child {
+  padding-inline-start: 0;
+  margin-inline-start: max(
+    0px,
+    calc(
+      var(--ura-rail-width) /
+      2 -
+      var(--ura-space-2) -
+      var(--ura-app-logo-height) *
+      var(--ura-app-logo-emblem-center)
+    )
+  );
+}
+
 /* Native close / minimize / zoom (Overlay title bar) sit here; the strip stays a drag region. */
 .ura-titlebar-traffic-inset {
   inline-size: 76px;
@@ -1713,11 +1729,17 @@ body,
 }
 
 /* <AppLogo />: theme-driven fills, so the lockup follows light, dark and high-contrast themes. */
+:root {
+  --ura-app-logo-height: calc(var(--ura-control-height) * 0.6);
+  /* Horizontal centre of the rabbit emblem as a share of the logo's height (viewBox units 138.5 / 388). */
+  --ura-app-logo-emblem-center: 0.357;
+}
+
 .ura-app-logo {
   display: block;
-  block-size: calc(var(--ura-control-height) * 0.6);
+  block-size: var(--ura-app-logo-height);
   inline-size: auto;
-  aspect-ratio: 844 / 388;
+  aspect-ratio: 1218 / 388;
   pointer-events: none;
 }
 
