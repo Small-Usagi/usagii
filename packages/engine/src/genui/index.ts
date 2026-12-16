@@ -53,6 +53,7 @@ export {
   OPENUI_EXTENDED_JSON_SCHEMA,
 } from './mock-catalog';
 export {
+  appendGenUiPatchOps,
   extractCompletePatchLines,
   type MergeOpenUiPatchInput,
   type MergeOpenUiPatchResult,

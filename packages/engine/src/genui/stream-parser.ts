@@ -30,6 +30,9 @@ import { normalizeMcpUiToolResult } from './mcp-ui-resource';
 import { OPENUI_EXTENDED_JSON_SCHEMA } from './mock-catalog';
 import { mergeOpenUiPatchSafe } from './openui-patch';
 
+const EDIT_TOO_LARGE_MESSAGE =
+  'The edited UI is too large to send; kept the previous version. Try a smaller change.';
+
 export interface GenerativeUiEditTarget {
   readonly blockId: string;
   readonly existingSource: string;
@@ -348,7 +351,6 @@ export class GenerativeUiStreamTransformer {
   private editTargetConsumed = false;
   private activeBlockId: string | null = null;
   private activeEditExistingSource: string | null = null;
-  private activeEditLastValidSource: string | null = null;
   private activeElementCounter = 0;
   private activeCompiler = createSpecStreamCompiler<Record<string, unknown>>();
   private activeOpenUiParser: OpenUiStreamParser | null = null;
@@ -517,11 +519,9 @@ export class GenerativeUiStreamTransformer {
       this.editTargetConsumed = true;
       this.activeBlockId = this.editTarget.blockId;
       this.activeEditExistingSource = this.editTarget.existingSource;
-      this.activeEditLastValidSource = this.editTarget.existingSource;
     } else {
       this.activeBlockId = `genui-${this.turnId}-${this.blockCounter}`;
       this.activeEditExistingSource = null;
-      this.activeEditLastValidSource = null;
     }
     this.activeOpenUiLines = [];
     this.activeOpenUiByteEstimate = 0;
@@ -536,96 +536,7 @@ export class GenerativeUiStreamTransformer {
     if (!this.activeBlockId) return;
 
     if (this.activeEditExistingSource !== null) {
-      const rawPatch = this.activeOpenUiLines.join('\n');
-      const patchForMerge = isFinal ? rawPatch : rawPatch.length > 0 ? `${rawPatch}\n` : '';
-      const merged = mergeOpenUiPatchSafe({
-        existingSource: this.activeEditExistingSource,
-        patchSource: patchForMerge,
-        schema: this.activeOpenUiSchema(),
-        isFinal,
-      });
-
-      if (!merged.ok) {
-        this.activeOpenUiDirty = false;
-        if (!isFinal) {
-          // Mid-stream incomplete or temporarily invalid patch: keep the last valid block intact.
-          return;
-        }
-        // Final patch is malformed or drops `root`: roll back cleanly and emit non-destructive error.
-        const rollbackSource = this.activeEditLastValidSource ?? this.activeEditExistingSource;
-        const rollbackOps: JsonPatchOp[] = [];
-        const srcOp = JsonPatchOpSchema.safeParse({
-          op: 'add',
-          path: '/state/openuiSource',
-          value: rollbackSource,
-        });
-        if (srcOp.success) rollbackOps.push(srcOp.data);
-        const errOp = JsonPatchOpSchema.safeParse({
-          op: 'add',
-          path: '/state/editError',
-          value: {
-            message: merged.error ?? 'Could not apply UI edit patch; kept previous version.',
-            retryable: true,
-          },
-        });
-        if (errOp.success) rollbackOps.push(errOp.data);
-        if (rollbackOps.length > 0) {
-          const eventParsed = UiSpecPatchSchema.safeParse({
-            type: 'ui_spec_patch',
-            turnId: this.turnId,
-            blockId: this.activeBlockId,
-            sourceTier: this.sourceTier,
-            patches: rollbackOps,
-            isComplete: false,
-          });
-          if (eventParsed.success) {
-            this.activeOpenUiEmitted = true;
-            this.onPatch(eventParsed.data);
-          }
-        }
-        return;
-      }
-
-      if (!merged.changed && !isFinal) {
-        this.activeOpenUiDirty = false;
-        return;
-      }
-
-      this.activeEditLastValidSource = merged.mergedSource;
-      const patchOpParsed = JsonPatchOpSchema.safeParse({
-        op: this.activeOpenUiEmitted ? 'replace' : 'add',
-        path: '/state/openuiSource',
-        value: merged.mergedSource,
-      });
-      if (!patchOpParsed.success) {
-        this.activeOpenUiOverflow = true;
-        this.activeOpenUiDirty = false;
-        return;
-      }
-      const ops: JsonPatchOp[] = [patchOpParsed.data];
-      const clearErrOp = JsonPatchOpSchema.safeParse({
-        op: 'add',
-        path: '/state/editError',
-        value: null,
-      });
-      if (clearErrOp.success) ops.push(clearErrOp.data);
-      const eventParsed = UiSpecPatchSchema.safeParse({
-        type: 'ui_spec_patch',
-        turnId: this.turnId,
-        blockId: this.activeBlockId,
-        sourceTier: this.sourceTier,
-        patches: ops,
-        isComplete: false,
-      });
-      if (!eventParsed.success) {
-        this.activeOpenUiOverflow = true;
-        this.activeOpenUiDirty = false;
-        return;
-      }
-      this.activeOpenUiParser?.set(merged.mergedSource, isFinal);
-      this.activeOpenUiEmitted = true;
-      this.activeOpenUiDirty = false;
-      this.onPatch(eventParsed.data);
+      this.emitOpenUiEditSnapshot(this.activeBlockId, this.activeEditExistingSource, isFinal);
       return;
     }
 
@@ -660,6 +571,86 @@ export class GenerativeUiStreamTransformer {
     this.onPatch(eventParsed.data);
   }
 
+  /**
+   * Merges the streamed patch onto the committed source of the block being edited. Mid-stream, an
+   * unmergeable or oversized snapshot is skipped and the last good preview stays. On the final
+   * snapshot, any failure restores the committed (pre-edit) source, never a preview, and reports a
+   * retryable `/state/editError`, so a rejected edit leaves the block as it was before the turn.
+   */
+  private emitOpenUiEditSnapshot(blockId: string, committedSource: string, isFinal: boolean): void {
+    this.activeOpenUiDirty = false;
+    if (this.activeOpenUiOverflow) {
+      if (isFinal) this.emitOpenUiEditRollback(blockId, committedSource, EDIT_TOO_LARGE_MESSAGE);
+      return;
+    }
+    const rawPatch = this.activeOpenUiLines.join('\n');
+    const merged = mergeOpenUiPatchSafe({
+      existingSource: committedSource,
+      patchSource: isFinal ? rawPatch : rawPatch.length > 0 ? `${rawPatch}\n` : '',
+      schema: this.activeOpenUiSchema(),
+      isFinal,
+    });
+    if (!merged.ok) {
+      if (isFinal) {
+        this.emitOpenUiEditRollback(
+          blockId,
+          committedSource,
+          merged.error ?? 'Could not apply UI edit patch; kept previous version.',
+        );
+      }
+      return;
+    }
+    if (!merged.changed && !isFinal) return;
+
+    const sourceOp = JsonPatchOpSchema.safeParse({
+      op: this.activeOpenUiEmitted ? 'replace' : 'add',
+      path: '/state/openuiSource',
+      value: merged.mergedSource,
+    });
+    const clearErrOp = JsonPatchOpSchema.safeParse({
+      op: 'add',
+      path: '/state/editError',
+      value: null,
+    });
+    const eventParsed =
+      sourceOp.success && clearErrOp.success
+        ? UiSpecPatchSchema.safeParse({
+            type: 'ui_spec_patch',
+            turnId: this.turnId,
+            blockId,
+            sourceTier: this.sourceTier,
+            patches: [sourceOp.data, clearErrOp.data],
+            isComplete: false,
+          })
+        : null;
+    if (!eventParsed?.success) {
+      // The merged program is over the wire budget even though the patch itself fit.
+      if (isFinal) this.emitOpenUiEditRollback(blockId, committedSource, EDIT_TOO_LARGE_MESSAGE);
+      return;
+    }
+    this.activeOpenUiParser?.set(merged.mergedSource, isFinal);
+    this.activeOpenUiEmitted = true;
+    this.onPatch(eventParsed.data);
+  }
+
+  /** Restores the committed source and reports a retryable edit error, non-destructively. */
+  private emitOpenUiEditRollback(blockId: string, committedSource: string, message: string): void {
+    const event = UiSpecPatchSchema.safeParse({
+      type: 'ui_spec_patch',
+      turnId: this.turnId,
+      blockId,
+      sourceTier: this.sourceTier,
+      patches: [
+        { op: 'add', path: '/state/openuiSource', value: committedSource },
+        { op: 'add', path: '/state/editError', value: { message, retryable: true } },
+      ],
+      isComplete: false,
+    });
+    if (!event.success) return;
+    this.activeOpenUiEmitted = true;
+    this.onPatch(event.data);
+  }
+
   private closeOpenUiBlock(): void {
     if (this.activeOpenUiDirty || this.activeEditExistingSource !== null) {
       this.emitOpenUiSnapshot(true);
@@ -679,7 +670,6 @@ export class GenerativeUiStreamTransformer {
     this.mode = 'prose';
     this.activeBlockId = null;
     this.activeEditExistingSource = null;
-    this.activeEditLastValidSource = null;
     this.activeOpenUiLines = [];
     this.activeOpenUiByteEstimate = 0;
     this.activeOpenUiEmitted = false;

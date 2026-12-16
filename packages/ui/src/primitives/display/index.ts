@@ -11,6 +11,11 @@ export {
   type CommitGraphItem,
   type CommitGraphProps,
 } from './CommitGraph';
+export {
+  DeviceViewport,
+  type DeviceViewportMode,
+  type DeviceViewportProps,
+} from './DeviceViewport';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export {
   MediaCard,

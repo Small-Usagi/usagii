@@ -57,6 +57,11 @@ export interface GenUiQuoteRequest {
 export interface GenUiBlockPayload {
   readonly block: GenUiBlockState;
   readonly turnActive: boolean;
+  /**
+   * True while a later, still-open turn streams an `editMode` revision onto this block: the pending
+   * revision is shown, but its actions stay disabled until the revision completes.
+   */
+  readonly revisionPending?: boolean;
   readonly onSubmit: (value: unknown) => Promise<void>;
   /** Applies and saves `/state` patches; may return or resolve `false` when the save failed. */
   readonly onLocalPatch: (patches: readonly JsonPatchOp[]) => unknown;
@@ -115,6 +120,8 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
   };
 
   const handleOpenUiAction = (action: OpenUiActionPayload): void => {
+    // A pending revision is not committed yet: nothing it shows may act (local saves included).
+    if (props.payload.revisionPending) return;
     if (action.actionName === 'local_patch' && Array.isArray(action.context?.patches)) {
       props.payload.onLocalPatch(action.context.patches as readonly JsonPatchOp[]);
       return;
@@ -254,7 +261,9 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
             <OpenUiRenderer
               library={usagiiOpenUiLibrary}
               streamText={source()}
-              isStreaming={!props.payload.block.isComplete}
+              isStreaming={
+                !props.payload.block.isComplete || props.payload.revisionPending === true
+              }
               initialState={persistedOpenUiVars()}
               onStateChange={handleOpenUiStateChange}
               onAction={handleOpenUiAction}

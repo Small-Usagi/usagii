@@ -6,15 +6,17 @@
  * - While streaming (`isFinal === false`), buffers incomplete trailing lines (merging only
  *   newline-terminated statements) so partial tokens never corrupt or flicker the live widget.
  * - Verifies the merged program retains a valid `root` statement and parses cleanly before
- *   returning `ok: true`; malformed or root-less patches fail closed with `ok: false` and preserve
- *   the last valid source verbatim.
+ *   returning `ok: true`; malformed, truncated (`meta.incomplete` on the final parse) or root-less
+ *   patches fail closed with `ok: false` and return the existing source verbatim.
  * @consumers `GenerativeUiStreamTransformer`, `DurableChatService`, `packages/engine/test/`
  */
+
 import {
   createStreamingParser,
   type LibraryJSONSchema,
   mergeStatements,
 } from '@openuidev/lang-core';
+import type { JsonPatchOp } from '@usagii/shared';
 
 export interface MergeOpenUiPatchInput {
   readonly existingSource: string;
@@ -96,6 +98,15 @@ export function mergeOpenUiPatchSafe(input: MergeOpenUiPatchInput): MergeOpenUiP
         error: 'Merged OpenUI program did not parse a valid root element.',
       };
     }
+    if (input.isFinal && parsed.meta?.incomplete) {
+      // A truncated final patch (an unclosed call or string) still yields a root, so check it apart.
+      return {
+        ok: false,
+        mergedSource: existing,
+        changed: false,
+        error: 'The OpenUI edit ended mid-statement; kept the previous version.',
+      };
+    }
     if (input.isFinal && parsed.meta?.errors && parsed.meta.errors.length > 0) {
       const fatal = parsed.meta.errors.find(
         (e) =>
@@ -124,4 +135,33 @@ export function mergeOpenUiPatchSafe(input: MergeOpenUiPatchInput): MergeOpenUiP
     mergedSource: merged,
     changed: merged !== existing,
   };
+}
+
+/** GenUI state fields that every snapshot replaces whole, so only the latest value needs keeping. */
+const GENUI_SNAPSHOT_PATHS: ReadonlySet<string> = new Set([
+  '/state/openuiSource',
+  '/state/editError',
+]);
+
+/**
+ * Appends a block's incoming patch ops to the list persisted for the turn. Whole-value snapshot
+ * fields (the OpenUI source and an edit's error state) keep only their latest value, so a long
+ * stream persists one op per field and stays within the history reader's patch-list limits. The
+ * earlier op's verb is kept: `add` already sets the key, so the replay result is the same.
+ */
+export function appendGenUiPatchOps(
+  accumulated: JsonPatchOp[],
+  incoming: readonly JsonPatchOp[],
+): void {
+  for (const op of incoming) {
+    if (GENUI_SNAPSHOT_PATHS.has(op.path) && (op.op === 'add' || op.op === 'replace')) {
+      const prevIdx = accumulated.findLastIndex((prev) => prev.path === op.path);
+      const prevOp = prevIdx >= 0 ? accumulated[prevIdx] : undefined;
+      if (prevOp && (prevOp.op === 'add' || prevOp.op === 'replace')) {
+        accumulated[prevIdx] = { op: prevOp.op, path: op.path, value: op.value };
+        continue;
+      }
+    }
+    accumulated.push(op);
+  }
 }

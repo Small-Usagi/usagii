@@ -139,6 +139,7 @@ import {
 import type { SqliteWorkerClient } from '../db/worker-client';
 import { ExtensionHookError, ExtensionHost } from '../extensions/extension-host';
 import {
+  appendGenUiPatchOps,
   buildGenUiMacroPatch,
   buildGenUiTurnEditPlan,
   decodeCardAnswer,
@@ -8931,28 +8932,7 @@ export class DurableChatService implements ContextChatDelegate {
             accum = { sourceTier: patch.sourceTier, patches: [] };
             genUiBlockAccum.set(patch.blockId, accum);
           }
-          for (const op of patch.patches) {
-            if (op.path === '/state/openuiSource' && (op.op === 'add' || op.op === 'replace')) {
-              const lastIdx = accum.patches.length - 1;
-              const lastOp = lastIdx >= 0 ? accum.patches[lastIdx] : undefined;
-              if (
-                lastOp &&
-                lastOp.path === '/state/openuiSource' &&
-                ((lastOp.op === 'add' && (op.op === 'add' || op.op === 'replace')) ||
-                  (lastOp.op === 'replace' && op.op === 'replace'))
-              ) {
-                accum.patches[lastIdx] = {
-                  op: lastOp.op,
-                  path: '/state/openuiSource',
-                  value: op.value,
-                };
-              } else {
-                accum.patches.push(op);
-              }
-            } else {
-              accum.patches.push(op);
-            }
-          }
+          appendGenUiPatchOps(accum.patches, patch.patches);
           if (patch.isComplete) {
             const seq = ++genUiPersistSeq;
             const persistOp = this.worker

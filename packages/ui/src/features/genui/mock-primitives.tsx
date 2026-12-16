@@ -13,7 +13,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, Show, useContext } from 'solid-js';
 import { z } from 'zod';
-import { defineComponent } from '../../primitives/genui/openui-solid';
+import { defineComponent, OpenUiLocalActionScope } from '../../primitives/genui/openui-solid';
 import { filterNonNull } from './css-sanitizer';
 import { MockCanvas } from './MockCanvas';
 import { GenUiOpenUiHostContext } from './openui-host-context';
@@ -61,7 +61,10 @@ export const OpenUiMockCanvasComponent = defineComponent({
         viewport={ctx.props.viewport}
         onQuote={host.makeQuoteHandler?.('MockCanvas', ctx.props.title ?? 'App Mock')}
       >
-        {ctx.renderNode(filterNonNull(ctx.props.children))}
+        {/* Generated children (even live components) can only change preview-local state. */}
+        <OpenUiLocalActionScope>
+          {ctx.renderNode(filterNonNull(ctx.props.children))}
+        </OpenUiLocalActionScope>
       </MockCanvas>
     );
   },
@@ -277,7 +280,13 @@ export const OpenUiMockTabsComponent = defineComponent({
       },
     );
 
-    const activePanel = () => items()[selectedIndex()] ?? items()[0];
+    // One effective index drives both the panel and the selected tab: an out-of-range or
+    // non-integer `defaultIndex` falls back to the first tab instead of leaving none selected.
+    const activeIndex = () => {
+      const index = selectedIndex();
+      return Number.isInteger(index) && index >= 0 && index < items().length ? index : 0;
+    };
+    const activePanel = () => items()[activeIndex()];
 
     return (
       <div class="mock-tabs" data-variant={ctx.props.variant ?? 'underline'}>
@@ -288,8 +297,8 @@ export const OpenUiMockTabsComponent = defineComponent({
                 type="button"
                 role="tab"
                 class="mock-tab-btn"
-                aria-selected={selectedIndex() === idx() ? 'true' : 'false'}
-                data-active={selectedIndex() === idx() ? 'true' : 'false'}
+                aria-selected={activeIndex() === idx() ? 'true' : 'false'}
+                data-active={activeIndex() === idx() ? 'true' : 'false'}
                 onClick={() => setSelectedIndex(idx())}
               >
                 {item.label}

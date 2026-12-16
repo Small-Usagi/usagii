@@ -199,7 +199,7 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     expect(scope.style.getPropertyValue('--mock-surface')).toBe('');
 
     // Viewport switch toggles Desktop -> Mobile on Layer 1 host frame.
-    const viewport = view.container.querySelector('.ura-mock-host-viewport') as HTMLElement;
+    const viewport = view.container.querySelector('.ura-device-viewport') as HTMLElement;
     expect(viewport.getAttribute('data-viewport')).toBe('desktop');
     fireEvent.click(view.getByText('Mobile'));
     flush();
@@ -233,5 +233,81 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     fireEvent.click(view.getByRole('button', { name: /Edit \/ Quote Mock/i }));
     expect(quoted.length).toBe(1);
     expect(usagiiOpenUiLibrary.components.MockCanvas).toBeDefined();
+  });
+
+  function renderBlock(source: string, options?: { revisionPending?: boolean }) {
+    const continued: string[] = [];
+    const submitted: unknown[] = [];
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <GenUiBlock
+          id="genui-edit-1"
+          kind="genui-block"
+          payload={
+            {
+              block: makeOpenUiBlock(source),
+              turnActive: false,
+              ...(options?.revisionPending ? { revisionPending: true } : {}),
+              onSubmit: async (val) => {
+                submitted.push(val);
+              },
+              onLocalPatch: () => undefined,
+              onContinueConversation: (msg) => {
+                continued.push(msg);
+              },
+            } satisfies GenUiBlockPayload
+          }
+        />
+      </PrimitiveI18nProvider>
+    ));
+    return { view, continued, submitted };
+  }
+
+  test('a live ActionButton inside MockCanvas cannot reach the chat; the same button outside can', () => {
+    const outside = renderBlock('root = ActionButton("Send outside")');
+    fireEvent.click(outside.view.getByRole('button', { name: 'Send outside' }));
+    flush();
+    expect(outside.continued).toEqual(['Send outside']);
+    cleanup();
+
+    const inside = renderBlock(
+      [
+        'send = ActionButton("Send from preview")',
+        'screen = MockScreen("stack", "md", "md", [send])',
+        'root = MockCanvas("Preview", "light", null, null, null, "md", "sans", "comfortable", "desktop", [screen])',
+      ].join('\n'),
+    );
+    fireEvent.click(inside.view.getByRole('button', { name: 'Send from preview' }));
+    flush();
+    expect(inside.continued).toEqual([]);
+    expect(inside.submitted).toEqual([]);
+  });
+
+  test('a block holding a pending revision from a later turn takes no actions', () => {
+    const pending = renderBlock('root = ActionButton("Send")', { revisionPending: true });
+    const button = pending.view.getByRole('button', { name: 'Send' });
+    fireEvent.click(button);
+    flush();
+    expect(pending.continued).toEqual([]);
+  });
+
+  test('MockTabs with an out-of-range defaultIndex selects, and shows, the first tab', () => {
+    const { view } = renderBlock(
+      [
+        'tabs = MockTabs([{label: "One", content: "Body one"}, {label: "Two", content: "Body two"}], 99)',
+        'root = MockCanvas("Tabs", "light", null, null, null, "md", "sans", "comfortable", "desktop", [tabs])',
+      ].join('\n'),
+    );
+    expect(view.getByRole('tab', { name: 'One' }).getAttribute('aria-selected')).toBe('true');
+    expect(view.getByRole('tab', { name: 'Two' }).getAttribute('aria-selected')).toBe('false');
+    expect(view.getByText('Body one')).toBeTruthy();
+  });
+
+  test('a null table cell keeps the following values in their own columns', () => {
+    const { view } = renderBlock('root = Table(["Name", "Age", "City"], [["Ada", null, "Perth"]])');
+    const cells = Array.from(view.container.querySelectorAll('tbody td')).map((td) =>
+      td.textContent?.trim(),
+    );
+    expect(cells).toEqual(['Ada', '', 'Perth']);
   });
 });

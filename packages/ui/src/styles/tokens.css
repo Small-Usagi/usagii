@@ -461,6 +461,8 @@
 :root {
   --ura-cmp-pill-size: 32px;
   --ura-cmp-capsule-height: 28px;
+  /* <DeviceViewport mode="mobile" />: a typical phone's CSS width. */
+  --ura-device-viewport-mobile-width: 390px;
   --ura-cmp-popover-pad: 6px;
   --ura-cmp-picker-pad: 3px;
   --ura-cmp-header-radius: 10px;

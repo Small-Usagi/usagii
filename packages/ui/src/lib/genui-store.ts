@@ -52,6 +52,11 @@ export interface GenUiBlockState extends GenUiDocument {
   readonly localSaveError?: boolean;
   readonly childSubmissions?: Readonly<Record<string, GenUiChildSubmissionState>>;
   readonly appliedFrameIds?: readonly string[];
+  /**
+   * Set while a later turn streams an `editMode` revision onto this (already complete) block, and
+   * cleared when that revision completes. The block shows the pending revision but takes no actions.
+   */
+  readonly revisingTurnId?: string;
 }
 
 export function extractSubmittedComponentKey(value: unknown): string | undefined {
@@ -427,6 +432,7 @@ export function applyUiSpecPatchToBlock(
     ...(existing?.localSaveError ? { localSaveError: true } : {}),
     ...(existing?.childSubmissions ? { childSubmissions: existing.childSubmissions } : {}),
     ...(frameIds ? { appliedFrameIds: frameIds } : {}),
+    ...(existing?.revisingTurnId ? { revisingTurnId: existing.revisingTurnId } : {}),
   };
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { UiSpecPatch } from '@usagii/shared';
+import type { JsonPatchOp, UiSpecPatch } from '@usagii/shared';
 import {
+  appendGenUiPatchOps,
   assembleStaticSystemPrefix,
   buildGenUiTurnEditPlan,
   compileGenUiCatalogBundle,
@@ -208,5 +209,148 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
     expect(editErrOp && 'value' in editErrOp ? editErrOp.value : null).toEqual(
       expect.objectContaining({ retryable: true }),
     );
+  });
+
+  test('rejects a final patch that ends mid-statement even though it still yields a root', () => {
+    const existing = 'root = BarChart("Sales", ["Jan", "Feb"], [{name: "S", values: [1, 2]}])';
+    const truncated = mergeOpenUiPatchSafe({
+      existingSource: existing,
+      patchSource: 'root = LineChart("Sales", ["Jan", "Feb"], [{name: "S", values: [1, 2]}]',
+      schema: OPENUI_EXTENDED_JSON_SCHEMA,
+      isFinal: true,
+    });
+    expect(truncated.ok).toBe(false);
+    expect(truncated.mergedSource).toBe(existing);
+  });
+
+  test('a rejected final edit restores the committed source, not the last streamed preview', () => {
+    const existing = 'root = BarChart("Sales", ["Jan", "Feb"], [{name: "S", values: [1, 2]}])';
+    const patches: UiSpecPatch[] = [];
+    const tx = new GenerativeUiStreamTransformer({
+      turnId: 'turn-2',
+      sourceTier: 'frontier-spec',
+      editTarget: { blockId: 'genui-turn-1-1', existingSource: existing },
+      onProse: () => undefined,
+      onPatch: (p) => patches.push(p),
+    });
+    // The first `root` previews as a LineChart; the second never closes, so the final fails.
+    tx.push(
+      '```openui\nroot = LineChart("Sales", ["Jan", "Feb"], [{name: "S", values: [1, 2]}])\n',
+    );
+    tx.push('root = KeyValueCard("Changed", [{k: "a", v: "2"}]\n```\n');
+    tx.flush();
+
+    const ops = patches.flatMap((p) => p.patches);
+    const sources = ops.filter((op) => op.path === '/state/openuiSource');
+    const lastSource = sources.at(-1);
+    expect(sources.some((op) => 'value' in op && String(op.value).includes('LineChart('))).toBe(
+      true,
+    );
+    expect(lastSource && 'value' in lastSource ? lastSource.value : null).toBe(existing);
+    const lastError = ops.filter((op) => op.path === '/state/editError').at(-1);
+    expect(lastError && 'value' in lastError ? lastError.value : null).toEqual(
+      expect.objectContaining({ retryable: true }),
+    );
+    expect(patches.at(-1)?.isComplete).toBe(true);
+  });
+
+  test('reports a retryable error when the merged program is over the wire budget', () => {
+    // Each chart is ~37 KB: the patch fits the 64 KB limit, the merged two-chart program does not.
+    const chart = (name: string, prefix: string) => {
+      const labels = Array.from(
+        { length: 2500 },
+        (_, i) => `"${prefix}${String(i).padStart(5, '0')}"`,
+      );
+      const values = Array.from({ length: 2500 }, (_, i) => i);
+      return `${name} = BarChart("${name}", [${labels.join(', ')}], [{name: "S", values: [${values.join(', ')}]}])`;
+    };
+    const existing = `${chart('a', 'L')}\nroot = Stack([a])`;
+    const patches: UiSpecPatch[] = [];
+    const tx = new GenerativeUiStreamTransformer({
+      turnId: 'turn-2',
+      sourceTier: 'frontier-spec',
+      editTarget: { blockId: 'genui-turn-1-1', existingSource: existing },
+      onProse: () => undefined,
+      onPatch: (p) => patches.push(p),
+    });
+    tx.push(`\`\`\`openui\n${chart('b', 'M')}\nroot = Stack([a, b])\n\`\`\`\n`);
+    tx.flush();
+
+    const ops = patches.flatMap((p) => p.patches);
+    const lastSource = ops.filter((op) => op.path === '/state/openuiSource').at(-1);
+    expect(lastSource && 'value' in lastSource ? lastSource.value : null).toBe(existing);
+    const lastError = ops.filter((op) => op.path === '/state/editError').at(-1);
+    expect(lastError && 'value' in lastError ? lastError.value : null).toEqual(
+      expect.objectContaining({ retryable: true, message: expect.stringContaining('too large') }),
+    );
+  });
+
+  test('persisted edit snapshots keep one op per snapshot field however long the stream', () => {
+    const accumulated: JsonPatchOp[] = [];
+    for (let i = 0; i < 300; i += 1) {
+      appendGenUiPatchOps(accumulated, [
+        { op: i === 0 ? 'add' : 'replace', path: '/state/openuiSource', value: `root = v${i}` },
+        { op: 'add', path: '/state/editError', value: null },
+      ]);
+    }
+    expect(accumulated).toEqual([
+      { op: 'add', path: '/state/openuiSource', value: 'root = v299' },
+      { op: 'add', path: '/state/editError', value: null },
+    ]);
+    // Other paths still append in order.
+    appendGenUiPatchOps(accumulated, [{ op: 'add', path: '/state/other', value: 1 }]);
+    expect(accumulated).toHaveLength(3);
+  });
+
+  test('structurally redacts SecretInput arguments, values passed into it and credential keys', () => {
+    const raw = [
+      'pw = "correct horse battery"',
+      'cfg = {apiKey: "abc", password: \'x\', label: "Fine"}',
+      'root = SecretInput("API Key", "OPENAI_API_KEY", "desc hunter2", "plain-looking-secret", "Save")',
+      'other = SecretInput("Key", "not an env var", pw)',
+    ].join('\n');
+    const safe = sanitizeOpenUiSourceForEditContext(raw);
+    for (const leaked of [
+      'correct horse',
+      '"abc"',
+      "'x'",
+      'hunter2',
+      'plain-looking-secret',
+      'not an env var',
+    ]) {
+      expect(safe).not.toContain(leaked);
+    }
+    // Labels the model needs to stay coherent survive.
+    expect(safe).toContain('SecretInput("API Key", "OPENAI_API_KEY",');
+    expect(safe).toContain('label: "Fine"');
+  });
+
+  test('tells the harness never to re-emit redacted statements', () => {
+    const plan = buildGenUiTurnEditPlan({
+      prompt: '[Ref: SecretInput — Key (#genui-t1-1)]\n\nRename the button',
+      lookupBlockById: (id) => ({
+        blockId: id,
+        turnId: 't1',
+        source: 'root = SecretInput("Key", "ENV", "sk-live-1234567890abcdef")',
+      }),
+      lookupLatestPreviousTurnBlock: () => null,
+    });
+    expect(plan.dynamicTail).toContain('never re-emit a statement that contains one');
+    expect(plan.dynamicTail).not.toContain('sk-live-1234567890abcdef');
+  });
+
+  test('every extended-catalog component, the BarChart and LineChart aliases included, validates', () => {
+    const schema = OPENUI_EXTENDED_JSON_SCHEMA as {
+      properties: Record<string, unknown>;
+      $defs: Record<string, unknown>;
+    };
+    expect(Object.keys(schema.properties).filter((name) => !(name in schema.$defs))).toEqual([]);
+    const edit = mergeOpenUiPatchSafe({
+      existingSource: 'root = LineChart("Sales", ["Jan"], [{name: "S", values: [1]}])',
+      patchSource: 'root = BarChart("Sales", ["Jan"], [{name: "S", values: [1]}])',
+      schema: OPENUI_EXTENDED_JSON_SCHEMA,
+      isFinal: true,
+    });
+    expect(edit.ok).toBe(true);
   });
 });

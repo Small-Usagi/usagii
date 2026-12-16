@@ -15,7 +15,7 @@ export {
   defineLibrary,
   reactive,
 } from './define';
-export { OpenUiRenderer } from './OpenUiRenderer';
+export { OpenUiLocalActionScope, OpenUiRenderer } from './OpenUiRenderer';
 export type {
   DefineSolidComponentConfig,
   DefineSolidLibraryConfig,

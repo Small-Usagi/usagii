@@ -125,32 +125,6 @@
   grid-template-columns: minmax(0, 1fr) 200px;
 }
 
-.mock-gap-none {
-  gap: 0;
-}
-.mock-gap-sm {
-  gap: 8px;
-}
-.mock-gap-md {
-  gap: 14px;
-}
-.mock-gap-lg {
-  gap: 22px;
-}
-
-.mock-pad-none {
-  padding: 0;
-}
-.mock-pad-sm {
-  padding: 10px;
-}
-.mock-pad-md {
-  padding: 16px;
-}
-.mock-pad-lg {
-  padding: 24px;
-}
-
 .mock-nav {
   display: flex;
   flex-wrap: wrap;
@@ -608,4 +582,32 @@
 
 .mock-btn[data-full-width="true"] {
   width: 100%;
+}
+
+/* Spacing utilities come after every component default, so `gap="none"` on MockSection and
+ * MockGrid and each MockCard padding option override the component's own gap and padding. */
+.mock-gap-none {
+  gap: 0;
+}
+.mock-gap-sm {
+  gap: 8px;
+}
+.mock-gap-md {
+  gap: 14px;
+}
+.mock-gap-lg {
+  gap: 22px;
+}
+
+.mock-pad-none {
+  padding: 0;
+}
+.mock-pad-sm {
+  padding: 10px;
+}
+.mock-pad-md {
+  padding: 16px;
+}
+.mock-pad-lg {
+  padding: 24px;
 }

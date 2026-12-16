@@ -257,13 +257,15 @@ const EXTENDED_CHART_LIBRARY = createLibrary({
     defineComponent({
       name: 'BarChart',
       description: 'SVG bar chart',
-      props: DirectChartPropsSchema,
+      // A distinct schema object per component: a shared one is emitted once and referenced by the
+      // other, which then has no `$defs` entry of its own and fails as an unknown component.
+      props: DirectChartPropsSchema.extend({}),
       component: noopRenderer,
     }),
     defineComponent({
       name: 'LineChart',
       description: 'SVG line chart',
-      props: DirectChartPropsSchema,
+      props: DirectChartPropsSchema.extend({}),
       component: noopRenderer,
     }),
   ],

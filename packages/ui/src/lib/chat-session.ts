@@ -417,6 +417,13 @@ export function fitSessionContext(
   return utf8Length(result) <= THREAD_SEND_PROMPT_MAX_BYTES ? result : prompt;
 }
 
+/** The block with its pending-revision lock released. */
+function withoutRevision(block: GenUiBlockState): GenUiBlockState {
+  if (block.revisingTurnId === undefined) return block;
+  const { revisingTurnId: _released, ...rest } = block;
+  return rest;
+}
+
 export function parseRowsIntoTurns(
   rows: readonly CommittedRow[],
   partsByTurn: ReadonlyMap<string, readonly HydratedMessagePart[]>,
@@ -2525,9 +2532,26 @@ export function createChatSession(
     const thread = activeThread();
     const currentThreadId = activeThreadId();
     const hydrated = thread?.turns.find((t) => t.turnId === turnId)?.genUiBlocks ?? [];
-    const live = (liveGenUiByTurn()[turnId] ?? []).filter(
-      (b) => !currentThreadId || b.threadId === currentThreadId,
-    );
+    // A live block belongs to the turn that owns it in hydrated history. An edit that arrived before
+    // that history loaded (another thread was active) is stored under the edit turn; without this it
+    // would render under both turns once the thread hydrates.
+    const hydratedOwner = new Map<string, string>();
+    for (const t of thread?.turns ?? []) {
+      for (const b of t.genUiBlocks ?? []) hydratedOwner.set(b.blockId, t.turnId);
+    }
+    // One live copy per block; the copy stored under this turn wins over one stored elsewhere.
+    const liveById = new Map<string, GenUiBlockState>();
+    const ownLive: GenUiBlockState[] = [];
+    for (const [storedTurnId, list] of Object.entries(liveGenUiByTurn())) {
+      for (const b of list) {
+        if (currentThreadId && b.threadId !== currentThreadId) continue;
+        if ((hydratedOwner.get(b.blockId) ?? storedTurnId) !== turnId) continue;
+        if (storedTurnId === turnId) ownLive.push(b);
+        else if (!liveById.has(b.blockId)) liveById.set(b.blockId, b);
+      }
+    }
+    for (const b of ownLive) liveById.set(b.blockId, b);
+    const live = [...liveById.values()];
     const merged = mergeGenUiBlocks(hydrated, live);
     failedLocalVersion();
     if (failedLocalOps.size === 0 && !merged.some((b) => b.localSaveError)) return merged;
@@ -3406,11 +3430,18 @@ export function createChatSession(
       const idx = existingList.findIndex(
         (b) => b.blockId === payload.blockId && b.threadId === payload.threadId,
       );
-      const nextBlock = applyUiSpecPatchToBlock(
+      const patchedBlock = applyUiSpecPatchToBlock(
         idx >= 0 ? existingList[idx] : existingBlock,
         { ...payload, turnId: targetTurnId },
         frameId,
       );
+      // An edit from a later turn: hold the block's actions until that revision completes.
+      const nextBlock: GenUiBlockState =
+        targetTurnId === payload.turnId
+          ? patchedBlock
+          : payload.isComplete
+            ? withoutRevision(patchedBlock)
+            : { ...patchedBlock, revisingTurnId: payload.turnId };
       const nextList =
         idx >= 0
           ? existingList.map((b, i) => (i === idx ? nextBlock : b))

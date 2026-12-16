@@ -299,7 +299,8 @@ export const OpenUiTableComponent = defineComponent({
         <GenUiTable
           title={ctx.props.title}
           cols={filterNonNull(ctx.props.cols)}
-          rows={filterNonNull(ctx.props.rows).map((row) => filterNonNull(row))}
+          // A null cell (still streaming) becomes an empty cell in place, so later values keep their column.
+          rows={filterNonNull(ctx.props.rows).map((row) => row.map((cell) => cell ?? ''))}
           sortable={ctx.props.sortable}
           pageSize={ctx.props.pageSize}
           blockState={scopedBlockState(host.blockState(), scopeKey)}

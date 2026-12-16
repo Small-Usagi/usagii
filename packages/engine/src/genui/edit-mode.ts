@@ -9,7 +9,8 @@
  *   contains an OpenUI block AND the user prompt clearly asks to modify/swap/restyle that shown UI/mock
  *   (never hijacking workspace file or code edit requests).
  * - Security & subagent guards: always returns `null` in subagents (`isSubagent: true`); scrubs any
- *   credential-like tokens or `SecretInput` sensitive payloads before injecting OpenUI source.
+ *   `SecretInput` arguments (all but title and env-var name), values passed into it, values under
+ *   credential-like keys and known token shapes, structurally, before injecting OpenUI source.
  * @consumers `DurableChatService`, `packages/engine/test/`
  */
 import { compileMockCatalogTail, detectMockIntent } from './mock-catalog';
@@ -70,22 +71,101 @@ export function isImplicitUiEditPrompt(prompt: string): boolean {
 }
 
 const SECRET_TOKEN_RE =
-  /\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{16,}|gho_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|Bearer\s+[A-Za-z0-9._~+/=-]{12,}|AIza[0-9A-Za-z_-]{20,})\b/g;
-const SECRET_KV_RE =
-  /((?:api[_-]?key|secret|token|password|passwd|private[_-]?key|ephemeralValue)\s*[:=]\s*["'])([^"']{4,})(["'])/gi;
-const SECRET_INPUT_CALL_RE = /\bSecretInput\s*\(/;
+  /\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{16,}|gho_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|Bearer\s+[A-Za-z0-9._~+/=-]{12,}|AIza[0-9A-Za-z_-]{20,})\b/g;
+/** Any value under a credential-like key, `key: "…"` or `key = "…"`, whatever its length or shape. */
+const SECRET_KEY_NAME = String.raw`[\w$]*(?:api[_-]?key|secret|token|passw(?:or)?d|passphrase|private[_-]?key|credential|authorization|bearer|ephemeralValue)[\w$]*`;
+const SECRET_KV_RE = new RegExp(
+  String.raw`((?:^|[\s{,(])${SECRET_KEY_NAME}\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')`,
+  'gim',
+);
+/** A `SecretInput` env-var argument: an uppercase name, never a value. */
+const ENV_VAR_NAME_RE = /^[A-Z][A-Z0-9_]*$/;
+const REDACTED_LITERAL = '"[REDACTED]"';
+
+interface StringLiteral {
+  readonly start: number;
+  readonly end: number;
+  readonly value: string;
+}
+
+/** Index just past the string literal opening at `start`, honouring backslash escapes. */
+function stringLiteralEnd(source: string, start: number): number {
+  const quote = source[start];
+  let i = start + 1;
+  while (i < source.length && source[i] !== quote) {
+    i += source[i] === '\\' ? 2 : 1;
+  }
+  return Math.min(i + 1, source.length);
+}
 
 /**
- * Redacts credential-like literals and scrubs sensitive `SecretInput` values before placing
- * existing OpenUI Lang source into the dynamic `editMode` turn tail.
+ * Finds every `SecretInput(…)` call and returns its top-level string arguments (by position) and
+ * the bare identifiers passed into it, scanning past nested brackets and string literals.
+ */
+function scanSecretInputCalls(source: string): {
+  readonly literals: ReadonlyArray<StringLiteral & { readonly argIndex: number }>;
+  readonly identifiers: ReadonlySet<string>;
+} {
+  const literals: Array<StringLiteral & { argIndex: number }> = [];
+  const identifiers = new Set<string>();
+  const callRe = /\bSecretInput\s*\(/g;
+  for (let m = callRe.exec(source); m !== null; m = callRe.exec(source)) {
+    let depth = 1;
+    let argIndex = 0;
+    let i = m.index + m[0].length;
+    while (i < source.length && depth > 0) {
+      const ch = source[i] ?? '';
+      if (ch === '"' || ch === "'") {
+        const end = stringLiteralEnd(source, i);
+        literals.push({ start: i, end, value: source.slice(i + 1, end - 1), argIndex });
+        i = end;
+        continue;
+      }
+      if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+      else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
+      else if (ch === ',' && depth === 1) argIndex += 1;
+      else if (/[A-Za-z_$]/.test(ch)) {
+        const ident = /^[A-Za-z_$][\w$]*/.exec(source.slice(i))?.[0] ?? ch;
+        if (!['true', 'false', 'null'].includes(ident)) identifiers.add(ident);
+        i += ident.length;
+        continue;
+      }
+      i += 1;
+    }
+    callRe.lastIndex = i;
+  }
+  return { literals, identifiers };
+}
+
+/**
+ * Structurally redacts the OpenUI Lang source of a block before it is sent back to a harness as
+ * `editMode` context. Pattern matching alone cannot know every credential shape, so:
+ * - every string argument of a `SecretInput(…)` call is replaced, except its title (argument 0)
+ *   and an env-var name (argument 1, uppercase identifier only);
+ * - a statement whose value is passed into `SecretInput` (`key = "…"` then `SecretInput(…, key)`)
+ *   has its string literals replaced;
+ * - any value under a credential-like key (`apiKey: "…"`, `token = "…"`) is replaced;
+ * - known token shapes (`sk-…`, `ghp_…`, `AKIA…`, `Bearer …`) are replaced anywhere.
+ * The harness is told not to re-emit redacted statements; `mergeStatements` keeps their stored source.
  */
 export function sanitizeOpenUiSourceForEditContext(source: string): string {
-  let cleaned = source.replace(SECRET_TOKEN_RE, '[REDACTED_SECRET]');
-  cleaned = cleaned.replace(SECRET_KV_RE, '$1[REDACTED_SECRET]$3');
-  if (SECRET_INPUT_CALL_RE.test(cleaned)) {
-    cleaned = cleaned.replace(/(placeholder\s*[:=]\s*["'])([^"']*)(["'])/gi, '$1[REDACTED]$3');
+  const { literals, identifiers } = scanSecretInputCalls(source);
+  let cleaned = source;
+  // Replace back to front so earlier offsets stay valid.
+  for (const lit of [...literals].reverse()) {
+    const keep = lit.argIndex === 0 || (lit.argIndex === 1 && ENV_VAR_NAME_RE.test(lit.value));
+    if (!keep)
+      cleaned = `${cleaned.slice(0, lit.start)}${REDACTED_LITERAL}${cleaned.slice(lit.end)}`;
   }
-  return cleaned;
+  for (const ident of identifiers) {
+    const escaped = ident.replace(/[$]/g, '\\$');
+    const statementRe = new RegExp(String.raw`^(\s*${escaped}\s*=)(.*)$`, 'gm');
+    cleaned = cleaned.replace(statementRe, (_all, lhs: string, rhs: string) => {
+      return `${lhs}${rhs.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, REDACTED_LITERAL)}`;
+    });
+  }
+  cleaned = cleaned.replace(SECRET_KV_RE, `$1${REDACTED_LITERAL}`);
+  return cleaned.replace(SECRET_TOKEN_RE, '[REDACTED_SECRET]');
 }
 
 const TIMELINE_STYLE_HINTS =
@@ -122,6 +202,7 @@ export function buildGenUiTurnEditPlan(input: ResolveEditTargetInput): GenUiTurn
         `<genui_edit_mode target_block_id="${editTarget.blockId}">`,
         'You are editing an existing OpenUI block in-place via `mergeStatements`.',
         'Emit ONLY the added or modified OpenUI Lang statements inside a single ```openui fence (assign `id = null` to remove a statement). Keep unchanged statement IDs and `root` valid so existing live state (`$variables`, active tabs, inputs) is preserved.',
+        'Values shown as "[REDACTED]" or [REDACTED_SECRET] are withheld for security: never re-emit a statement that contains one (omitted statements keep their stored source), and never write a redacted marker into your output.',
         TIMELINE_STYLE_HINTS,
         'Current OpenUI Lang source:',
         '```openui',

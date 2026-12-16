@@ -16,6 +16,7 @@ import { createEffect, createSignal, Show } from 'solid-js';
 import { Badge } from '../../components/primitives';
 import { PillButton } from '../../primitives/controls/PillButton';
 import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { DeviceViewport } from '../../primitives/display';
 import { QuoteChat } from '../../primitives/icon';
 import { applyScopedCssVars, sanitizeCssColor } from './css-sanitizer';
 import './mock-canvas.css';
@@ -124,7 +125,7 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
       </header>
 
       <div class="ura-mock-host-stage">
-        <div class="ura-mock-host-viewport" data-viewport={viewport()}>
+        <DeviceViewport mode={viewport()}>
           <div
             ref={setScopeEl}
             class="mock-canvas-scope"
@@ -135,7 +136,7 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
           >
             {props.children}
           </div>
-        </div>
+        </DeviceViewport>
       </div>
     </section>
   );
