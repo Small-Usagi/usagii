@@ -265,6 +265,47 @@ describe('Slice 4 GenUI components', () => {
     expect(donut.getByText('4 regions · 100%')).toBeTruthy();
     cleanup();
 
+    const radar = renderBlock({
+      type: 'Chart',
+      props: {
+        title: 'Embedded cards vs legacy',
+        kind: 'radar',
+        labels: ['Speed', 'Contrast', 'Density'],
+        series: [
+          { name: 'Embedded', values: [88, 96, 50], tone: 'accent' },
+          { name: 'Legacy', values: [64, 78, 58], tone: 'info' },
+        ],
+        caption: 'Embedded redesign vs legacy cards',
+        max: 100,
+        scaleLabel: '0–100 score',
+      },
+    });
+    const speedRow = radar.container.querySelector('.ura-genui-radar-row');
+    expect(speedRow?.textContent).toBe('Speed88 vs 64');
+    expect(speedRow?.querySelector('.ura-genui-radar-val[data-tone="accent"]')?.textContent).toBe(
+      '88',
+    );
+    expect(radar.getByText('Embedded redesign vs legacy cards')).toBeTruthy();
+    expect(radar.getByText('3 axes · 0–100 score')).toBeTruthy();
+    // Only the lead series marks its points, and it draws last so it sits on top.
+    const polys = radar.container.querySelectorAll('.ura-genui-radar-poly');
+    expect(polys[polys.length - 1]?.getAttribute('data-lead')).toBe('true');
+    expect(radar.container.querySelectorAll('.ura-genui-radar-dot')).toHaveLength(3);
+    // With max 100, a score of 50 sits halfway out along its spoke: 74 * 0.5 = 37.
+    const [cx, cy] = [120, 108];
+    const density = radar.container.querySelectorAll('.ura-genui-radar-dot')[2];
+    const dx = Number(density?.getAttribute('cx')) - cx;
+    const dy = Number(density?.getAttribute('cy')) - cy;
+    expect(Math.round(Math.hypot(dx, dy))).toBe(37);
+    // The radar names its series in the caption and rows, so it shows no header legend.
+    expect(radar.container.querySelector('.ura-genui-chart-legend')).toBeNull();
+    fireEvent.pointerEnter(speedRow as Element);
+    expect(speedRow?.getAttribute('data-active')).toBe('true');
+    expect(
+      radar.container.querySelector('.ura-genui-radar-axis[data-active="true"]')?.textContent,
+    ).toBe('Speed');
+    cleanup();
+
     const grid = renderBlock({
       type: 'InfoCardGrid',
       props: {

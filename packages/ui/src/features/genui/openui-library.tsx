@@ -705,6 +705,8 @@ export const OpenUiChartComponent = defineComponent({
       valueSuffix: z.string().optional(),
       totalLabel: z.string().optional(),
       itemsLabel: z.string().optional(),
+      max: z.number().positive().optional(),
+      scaleLabel: z.string().optional(),
       ...TIMELINE_STYLE_PROPS_SHAPE,
     })
     .superRefine((val, ctx) => {
@@ -746,6 +748,8 @@ export const OpenUiChartComponent = defineComponent({
           valueSuffix={ctx.props.valueSuffix}
           totalLabel={ctx.props.totalLabel}
           itemsLabel={ctx.props.itemsLabel}
+          max={ctx.props.max}
+          scaleLabel={ctx.props.scaleLabel}
           onQuote={host.makeQuoteHandler?.('Chart', ctx.props.title ?? `${kind()} chart`)}
         />
       </GenUiStyleScope>

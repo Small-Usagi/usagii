@@ -19802,21 +19802,133 @@ span.ura-thinking-detail {
   stroke: var(--ura-safety-error-border);
 }
 
+/* Radar: rings and spokes, a filled lead series with marked points, outlined comparisons behind it. */
+.ura-genui-radar-ring {
+  fill: none;
+  stroke: var(--ura-border-subtle);
+  stroke-width: 1;
+  transition: stroke var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+line.ura-genui-radar-ring[data-active="true"] {
+  stroke: var(--ura-border-strong);
+}
+
+.ura-genui-radar-axis {
+  fill: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  transition: fill var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-genui-radar-axis[data-active="true"] {
+  fill: var(--ura-fg-primary);
+}
+
 .ura-genui-radar-poly {
-  fill: var(--ura-status-info-border);
-  fill-opacity: 0.16;
-  stroke: var(--ura-status-info-border);
-  stroke-width: 1.75;
+  --ura-genui-radar-tone: var(--ura-status-info-border);
+  fill: var(--ura-genui-radar-tone);
+  fill-opacity: 0.08;
+  stroke: var(--ura-genui-radar-tone);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
 }
 
-.ura-genui-radar-poly[data-tone="accent"] {
-  fill: var(--ura-accent-solid);
-  stroke: var(--ura-accent-solid);
+.ura-genui-radar-poly[data-lead="true"] {
+  fill-opacity: 0.18;
+  stroke-width: 2;
 }
 
-.ura-genui-radar-poly[data-tone="success"] {
-  fill: var(--ura-status-success-border);
-  stroke: var(--ura-status-success-border);
+.ura-genui-radar-dot {
+  --ura-genui-radar-tone: var(--ura-status-info-border);
+  fill: var(--ura-genui-radar-tone);
+  transition: r var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+:is(.ura-genui-radar-poly, .ura-genui-radar-dot)[data-tone="accent"] {
+  --ura-genui-radar-tone: var(--ura-accent-solid);
+}
+
+:is(.ura-genui-radar-poly, .ura-genui-radar-dot)[data-tone="success"] {
+  --ura-genui-radar-tone: var(--ura-status-success-border);
+}
+
+:is(.ura-genui-radar-poly, .ura-genui-radar-dot)[data-tone="warning"] {
+  --ura-genui-radar-tone: var(--ura-safety-warning-border);
+}
+
+:is(.ura-genui-radar-poly, .ura-genui-radar-dot)[data-tone="error"] {
+  --ura-genui-radar-tone: var(--ura-safety-error-border);
+}
+
+:is(.ura-genui-radar-poly, .ura-genui-radar-dot)[data-tone="neutral"] {
+  --ura-genui-radar-tone: var(--ura-fg-muted);
+}
+
+.ura-genui-radar-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.ura-genui-radar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-4);
+  min-width: 0;
+  padding-block: var(--ura-space-1);
+}
+
+.ura-genui-radar-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ura-type-body);
+  color: var(--ura-fg-primary);
+}
+
+.ura-genui-radar-vals {
+  flex-shrink: 0;
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-secondary);
+  white-space: pre;
+}
+
+.ura-genui-radar-vs {
+  color: var(--ura-fg-muted);
+}
+
+.ura-genui-radar-val[data-tone] {
+  color: var(--ura-status-info-fg);
+  font-weight: 600;
+}
+
+.ura-genui-radar-val[data-tone="accent"] {
+  color: var(--ura-accent-fg);
+}
+
+.ura-genui-radar-val[data-tone="success"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-genui-radar-val[data-tone="warning"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-genui-radar-val[data-tone="error"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-genui-radar-val[data-tone="neutral"] {
+  color: var(--ura-fg-secondary);
 }
 
 .ura-genui-donut-layout,
@@ -19827,7 +19939,8 @@ span.ura-thinking-detail {
   align-items: center;
 }
 
-.ura-genui-donut-layout {
+.ura-genui-donut-layout,
+.ura-genui-radar-layout {
   column-gap: var(--ura-space-10);
   padding-block: var(--ura-space-2);
 }
@@ -19877,8 +19990,9 @@ span.ura-thinking-detail {
 }
 
 .ura-genui-radar-svg {
-  width: 220px;
-  height: 196px;
+  width: 240px;
+  height: 216px;
+  overflow: visible;
 }
 
 .ura-genui-donut-rows {

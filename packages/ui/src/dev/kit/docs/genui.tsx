@@ -13,12 +13,15 @@ import {
   GenUiKeyValueCard,
   GenUiMetricBars,
   GenUiMultiChoice,
+  GenUiOpenUiHostContext,
+  type GenUiOpenUiHostContextValue,
   GenUiPagedPrompt,
   GenUiSecretInput,
   GenUiSkeleton,
   GenUiStatRow,
   GenUiStatusCards,
   GenUiSteps,
+  GenUiStyleScope,
   GenUiTable,
   GenUiTabs,
   usagiiOpenUiLibrary,
@@ -61,6 +64,17 @@ const CHART_PROPS = [
     defaultValue: '"items"',
     description: 'Donut only: plural noun for the footer count, such as "regions".',
   },
+  {
+    name: 'max',
+    type: 'number',
+    defaultValue: 'largest value + 10%',
+    description: 'Radar only: the value at the outer ring, such as 100 for a score out of 100.',
+  },
+  {
+    name: 'scaleLabel',
+    type: 'string',
+    description: 'Radar only: footer text after the axis count, such as "0–100 score".',
+  },
 ] as const;
 
 interface ChartDemo {
@@ -78,6 +92,8 @@ interface ChartDemo {
   readonly valuePrefix?: string;
   readonly totalLabel?: string;
   readonly itemsLabel?: string;
+  readonly max?: number;
+  readonly scaleLabel?: string;
 }
 
 const CHART_DEMOS: readonly ChartDemo[] = [
@@ -121,14 +137,17 @@ const CHART_DEMOS: readonly ChartDemo[] = [
   {
     kind: 'radar',
     label: 'Radar',
-    summary: 'A radar for comparing a few series across the same set of axes.',
-    title: 'Kit Coverage by Area',
-    labels: ['Tokens', 'Motion', 'A11y', 'Docs', 'Tests'],
+    summary:
+      'A radar for comparing a few series across the same set of axes, with the lead series filled and each axis listed beside it.',
+    title: 'Embedded cards vs legacy',
+    labels: ['Speed', 'Contrast', 'Density', 'A11y', 'Motion', 'Bundle'],
     series: [
-      { name: 'Current', values: [9, 7, 8, 9, 6], tone: 'accent' },
-      { name: 'Baseline', values: [6, 4, 6, 5, 5], tone: 'info' },
+      { name: 'Embedded redesign', values: [88, 96, 82, 94, 90, 92], tone: 'accent' },
+      { name: 'Legacy cards', values: [64, 78, 58, 70, 62, 54], tone: 'info' },
     ],
-    caption: 'Scored out of 10.',
+    caption: 'Embedded redesign vs legacy cards',
+    max: 100,
+    scaleLabel: '0–100 score',
   },
 ];
 
@@ -163,7 +182,9 @@ const CHART_GUIDELINES: Record<string, NonNullable<ComponentDocEntry['guidelines
   radar: {
     doUse: [
       'Use a radar to compare a few series across the same set of axes.',
-      'Keep every axis on the same scale.',
+      'Keep every axis on the same scale, and set max and scaleLabel when the scores have a fixed top, such as 100.',
+      'Put the series you are comparing first: it is filled, its points are marked and its value leads each row.',
+      'Name the series in the caption, since the radar has no legend.',
     ],
     avoid: ['Using it for one series; use bars.', 'More than about eight axes.'],
   },
@@ -191,6 +212,8 @@ const chartDocs: readonly ComponentDocEntry[] = CHART_DEMOS.map((demo) => ({
       valuePrefix={demo.valuePrefix}
       totalLabel={demo.totalLabel}
       itemsLabel={demo.itemsLabel}
+      max={demo.max}
+      scaleLabel={demo.scaleLabel}
     />
   ),
 }));
@@ -266,6 +289,241 @@ const SUITE_TIMINGS: readonly (readonly string[])[] = [
   ['test:adapters', 'Recorded fixtures', '28', '17s'],
   ['test:e2e', 'Serial isolated processes', '9', '122s'],
   ['test:scripts', 'Shared global', '7', '3s'],
+];
+
+export const MOCK_DASHBOARD_PROGRAM = `nav = MockNav("Lumen", ["Overview", "Projects", "Billing"], "Overview", "Invite")
+stats = MockGrid(3, "md", [MockStat("Active users", "12,480", "+8.2%", "success"), MockStat("Churn", "1.9%", "-0.4%", "accent"), MockStat("MRR", "$48.2k", "+3.1%", "success")])
+table = MockTable(["Project", "Owner", "Status"], [["Atlas", "Mina", "Live"], ["Beacon", "Ravi", "In review"], ["Cobalt", "Jo", "Draft"]], true, false)
+recent = MockCard("Recent projects", "Updated in the last 7 days", "outlined", "md", [table])
+screen = MockScreen("stack", "md", "md", [nav, stats, recent])
+root = MockCanvas("Lumen dashboard", "light", "#6366f1", null, null, "md", "sans", "comfortable", "desktop", [screen])`;
+
+export const MOCK_SETTINGS_PROGRAM = `side = MockSidebar("Settings", ["Profile", "Notifications", "Security"], "Notifications")
+form = MockForm("Notifications", "Save", [MockInput("Email", "you@lumen.app", null, "email"), MockSelect("Digest", ["Daily", "Weekly", "Never"], "Weekly"), MockToggle("Push alerts", "Mentions and replies", true)])
+tabs = MockTabs([{label: "Channels", content: "Email, push and in-app alerts."}, {label: "Quiet hours", content: "Pause alerts from 10 PM to 8 AM."}], 0, "pill")
+main = MockSection("Notifications", "Choose how Lumen reaches you", "md", "none", [tabs, form])
+screen = MockScreen("sidebar-left", "md", "md", [side, main])
+root = MockCanvas("Lumen settings", "dark", "#22c55e", "#0b0f19", "#111827", "lg", "sans", "comfortable", "desktop", [screen])`;
+
+// Gives the kit's mock previews the Edit / Quote Mock button that a live GenUI block wires up.
+const KIT_GENUI_HOST: GenUiOpenUiHostContextValue = {
+  status: () => 'ready',
+  submittedValue: () => undefined,
+  rejectionCode: () => undefined,
+  turnActive: () => true,
+  blockState: () => ({}),
+  makeQuoteHandler: () => quote,
+};
+
+const MockProgram = (props: { readonly program: string }) => (
+  <GenUiOpenUiHostContext value={KIT_GENUI_HOST}>
+    <OpenUiRenderer library={usagiiOpenUiLibrary} streamText={props.program} isStreaming={false} />
+  </GenUiOpenUiHostContext>
+);
+
+const programSource = (program: string) => (
+  <pre class="ura-genui-code-block m-0 font-code text-caption text-fg-secondary whitespace-pre-wrap">
+    {program}
+  </pre>
+);
+
+const STYLE_SCOPE_STATS = [
+  { value: '1,772', label: 'Tests', delta: '+23', deltaDir: 'up' as const },
+  { value: '0', label: 'Type errors' },
+  { value: '4.2s', label: 'Verify', delta: '-0.6s', deltaDir: 'down' as const },
+];
+
+const mockDocs: readonly ComponentDocEntry[] = [
+  {
+    id: 'genui-mock-canvas',
+    name: 'MockCanvas',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'An isolated app preview the model builds from neutral Mock* parts, such as a nav, stats, a table or a settings form. The outer frame uses Usagii tokens, with a Desktop / Mobile switch and Edit / Quote Mock. The app inside is styled only by its own mode, accent, canvas, surface, radius, font and density, so it never picks up the chat theme.',
+    guidelines: {
+      doUse: [
+        'Use it when someone asks to see a screen or flow of their own app, rather than an answer.',
+        'Set mode, accent and radius to match the app being mocked; colours are checked before they are applied.',
+        'Use Edit / Quote Mock to ask for changes: the next turn edits this mock in place instead of drawing a new one.',
+      ],
+      avoid: [
+        'Using it for Usagii data or decisions; use the timeline widgets, which follow the chat theme.',
+        'Expecting its buttons or forms to do anything: they only change the preview, and never send a message.',
+      ],
+    },
+    importStatement: "import { MockCanvas } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/MockCanvas.tsx',
+    keywords: ['genui', 'mock', 'preview', 'app', 'canvas', 'viewport', 'openui'],
+    props: [
+      {
+        name: 'title',
+        type: 'string',
+        defaultValue: '"App Preview"',
+        description: 'Header title.',
+      },
+      {
+        name: 'mode',
+        type: '"light" | "dark"',
+        defaultValue: '"light"',
+        description: 'Colour mode of the app inside.',
+      },
+      {
+        name: 'accent / canvas / surface',
+        type: 'string',
+        description:
+          'CSS colours for the mock only; anything that is not a plain colour is dropped.',
+      },
+      {
+        name: 'radius',
+        type: '"none" | "sm" | "md" | "lg" | "full"',
+        defaultValue: '"md"',
+        description: 'Corner rounding of the mock parts.',
+      },
+      {
+        name: 'font / density',
+        type: '"sans" | "serif" | "mono" / "compact" | "comfortable" | "spacious"',
+        description: 'Type family and spacing of the mock.',
+      },
+      {
+        name: 'viewport',
+        type: '"desktop" | "mobile"',
+        defaultValue: '"desktop"',
+        description: 'Starting width; people can switch it in the header.',
+      },
+      {
+        name: 'onQuote',
+        type: '(anchorEl: HTMLButtonElement) => void',
+        description: 'Shows Edit / Quote Mock, which quotes the mock into the composer.',
+      },
+    ],
+    playground: () => <MockProgram program={MOCK_DASHBOARD_PROGRAM} />,
+    examples: [
+      {
+        title: 'Dark settings screen with a sidebar',
+        render: () => <MockProgram program={MOCK_SETTINGS_PROGRAM} />,
+      },
+      {
+        title: 'OpenUI Lang source (dashboard)',
+        render: () => programSource(MOCK_DASHBOARD_PROGRAM),
+      },
+    ],
+  },
+  {
+    id: 'genui-mock-parts',
+    name: 'Mock* parts',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      '16 neutral parts that only render inside MockCanvas: MockScreen, MockNav, MockSidebar, MockSection, MockGrid, MockCard, MockTabs, MockStat, MockTable, MockList, MockBadge, MockForm, MockInput, MockSelect, MockToggle and MockButton. Tabs, nav links, toggles and buttons keep their own preview state.',
+    guidelines: {
+      doUse: [
+        'Start with a MockScreen, using the sidebar-left or sidebar-right layout for an app with side navigation.',
+        'Build sections from MockCard, MockGrid and MockSection, and fill them with stats, tables, lists and forms.',
+      ],
+      avoid: [
+        'Using a Mock* part outside MockCanvas.',
+        'Wiring a mock part to a real action; a click only changes the preview.',
+      ],
+    },
+    importStatement: "import { MOCK_OPENUI_COMPONENTS } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/mock-primitives.tsx',
+    keywords: ['genui', 'mock', 'nav', 'sidebar', 'table', 'form', 'stat', 'openui'],
+    props: [
+      {
+        name: 'MockScreen(layout, gap, padding, children)',
+        type: 'MockScreen',
+        description: 'Top-level screen: stack, sidebar-left or sidebar-right.',
+      },
+      {
+        name: 'MockNav(brand, items, active, actionLabel)',
+        type: 'MockNav',
+        description: 'Top bar with a brand, links and an optional button.',
+      },
+      {
+        name: 'MockSidebar(title, items, active)',
+        type: 'MockSidebar',
+        description: 'Side navigation list.',
+      },
+      {
+        name: 'MockSection / MockCard / MockGrid',
+        type: 'Layout',
+        description: 'Titled groups, cards and 1 to 4 column grids.',
+      },
+      {
+        name: 'MockStat / MockTable / MockList / MockBadge / MockTabs',
+        type: 'Content',
+        description: 'Read-outs, rows, lists, pills and tabs.',
+      },
+      {
+        name: 'MockForm / MockInput / MockSelect / MockToggle / MockButton',
+        type: 'Controls',
+        description: 'Form parts that keep their values in the preview.',
+      },
+    ],
+    playground: () => programSource(MOCK_SETTINGS_PROGRAM),
+  },
+  {
+    id: 'genui-style-scope',
+    name: 'GenUiStyleScope · timeline styling',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'Optional per-widget styling for timeline GenUI blocks: accent, tone, variant (default, subtle, elevated, outline), density (compact, comfortable, spacious), striped and bordered. It only changes the widget it wraps and falls back to the chat theme for anything left out.',
+    guidelines: {
+      doUse: [
+        'Use a variant or density when a widget needs to sit quieter or tighter in a long answer.',
+        'Use tone or a custom accent to tie a widget to a status, such as warning for a risk.',
+      ],
+      avoid: [
+        'Restyling every widget in a turn; the defaults already match the chat.',
+        "Using it to mock someone else's app; use MockCanvas.",
+      ],
+    },
+    importStatement: "import { GenUiStyleScope } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/timeline-style.tsx',
+    keywords: ['genui', 'style', 'variant', 'density', 'accent', 'tone', 'timeline'],
+    props: [
+      {
+        name: 'accent',
+        type: 'string',
+        description: 'CSS colour for this widget; checked before it is applied.',
+      },
+      {
+        name: 'tone',
+        type: '"neutral" | "accent" | "info" | "success" | "warning" | "error"',
+        description: 'Status colour for this widget.',
+      },
+      {
+        name: 'variant',
+        type: '"default" | "subtle" | "elevated" | "outline"',
+        description: 'Surface treatment.',
+      },
+      {
+        name: 'density',
+        type: '"compact" | "comfortable" | "spacious"',
+        description: 'Spacing inside the widget.',
+      },
+      {
+        name: 'striped / bordered',
+        type: 'boolean',
+        description: 'Table stripes and an outer border.',
+      },
+    ],
+    playground: () => (
+      <div class="flex flex-col gap-3">
+        <GenUiStyleScope variant="subtle" density="compact">
+          <GenUiStatRow items={STYLE_SCOPE_STATS} />
+        </GenUiStyleScope>
+        <GenUiStyleScope variant="outline" tone="warning">
+          <GenUiStatRow items={STYLE_SCOPE_STATS} />
+        </GenUiStyleScope>
+        <GenUiStyleScope variant="elevated" density="spacious" accent="#8b5cf6">
+          <GenUiStatRow items={STYLE_SCOPE_STATS} />
+        </GenUiStyleScope>
+      </div>
+    ),
+  },
 ];
 
 export const genuiDocs: readonly ComponentDocEntry[] = [
@@ -857,6 +1115,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     },
   },
   ...chartDocs,
+  ...mockDocs,
   {
     id: 'genui-metric-bars',
     name: 'GenUiMetricBars',

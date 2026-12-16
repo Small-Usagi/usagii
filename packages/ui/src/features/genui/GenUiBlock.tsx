@@ -477,6 +477,8 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
               valueSuffix={m.props.valueSuffix}
               totalLabel={m.props.totalLabel}
               itemsLabel={m.props.itemsLabel}
+              max={m.props.max}
+              scaleLabel={m.props.scaleLabel}
               onQuote={makeQuoteHandler('Chart', m.props.title ?? `${m.props.kind} chart`)}
             />
           ) : null

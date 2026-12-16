@@ -310,6 +310,10 @@ export const ChartSchema = z
     totalLabel: shortText.optional(),
     /** Donut only: plural noun for the slices in the footer count, such as "regions". */
     itemsLabel: shortText.optional(),
+    /** Radar only: the value at the outer ring, such as 100 for a score out of 100. */
+    max: z.number().finite().positive().optional(),
+    /** Radar only: footer text after the axis count, such as "0–100 score". */
+    scaleLabel: shortText.optional(),
   })
   .superRefine((val, ctx) => {
     if (val.kind !== 'donut' && val.kind !== 'radar') return;
@@ -536,6 +540,8 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
       'valueSuffix',
       'totalLabel',
       'itemsLabel',
+      'max',
+      'scaleLabel',
     ]);
     if (Array.isArray(props.series)) {
       props.series = props.series.map((s) => pick(s, ['name', 'values', 'tone']));

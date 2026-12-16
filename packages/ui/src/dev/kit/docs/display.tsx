@@ -12,6 +12,8 @@ import {
   ChoiceCardGrid,
   CollapsibleCard,
   CommitGraph,
+  DeviceViewport,
+  type DeviceViewportMode,
   EmptyState,
   MiddleTruncate,
   ProgressBar,
@@ -817,5 +819,61 @@ export const displayDocs: readonly ComponentDocEntry[] = [
         />
       </div>
     ),
+  },
+  {
+    id: 'device-viewport',
+    name: 'DeviceViewport',
+    section: 'display',
+    status: 'canonical',
+    summary:
+      'Frames a preview at a device width: desktop fills its host, mobile caps it at 390px (--ura-device-viewport-mobile-width). Switching eases the width, and snaps under reduced motion.',
+    guidelines: {
+      doUse: [
+        'Use it for any preview that offers a Desktop / Mobile switch, such as MockCanvas.',
+        'Pass a mode and let it own the widths, so every preview uses the same ones.',
+      ],
+      avoid: [
+        'Setting preview widths in a feature yourself.',
+        'Styling the content through it; it only sets width and clipping.',
+      ],
+    },
+    importStatement: "import { DeviceViewport } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/display/DeviceViewport.tsx',
+    keywords: ['viewport', 'device', 'mobile', 'desktop', 'preview', 'width'],
+    props: [
+      {
+        name: 'mode',
+        type: '"desktop" | "mobile"',
+        description: 'Desktop fills the host; mobile caps the width at 390px.',
+      },
+      { name: 'class', type: 'string', description: 'Extra classes on the frame.' },
+    ],
+    playground: () => {
+      const [mode, setMode] = createSignal<DeviceViewportMode>('desktop');
+      return (
+        <div class="flex flex-col gap-3">
+          <SegmentedControl
+            ariaLabel="Preview viewport"
+            compact
+            value={mode()}
+            onChange={(next) => setMode(next === 'mobile' ? 'mobile' : 'desktop')}
+            options={[
+              { value: 'desktop', label: 'Desktop' },
+              { value: 'mobile', label: 'Mobile' },
+            ]}
+          />
+          <DeviceViewport mode={mode()}>
+            <div class="flex flex-col gap-2 p-4 bg-bg-elevated text-body text-fg-secondary">
+              <span class="text-fg-primary">
+                {mode() === 'mobile' ? 'Mobile, 390px' : 'Desktop, full width'}
+              </span>
+              <span>
+                The frame clips its content to the device width and keeps its own corners.
+              </span>
+            </div>
+          </DeviceViewport>
+        </div>
+      );
+    },
   },
 ];

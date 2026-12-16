@@ -307,6 +307,8 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
         valueSuffix: z.string().optional(),
         totalLabel: z.string().optional(),
         itemsLabel: z.string().optional(),
+        max: z.number().positive().optional(),
+        scaleLabel: z.string().optional(),
       }),
       component: noopRenderer,
     }),
