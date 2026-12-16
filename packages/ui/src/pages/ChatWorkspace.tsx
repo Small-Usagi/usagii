@@ -256,7 +256,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
   createEffect(floatingHeaderEl, (el) => {
     if (!el) return;
     const onMouseDown = (event: MouseEvent): void => {
-      if (event.button !== 0 || event.detail > 1) return;
+      if (event.button !== 0 || event.detail > 2) return;
       const target = event.target;
       if (
         target instanceof Element &&
@@ -267,8 +267,14 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         return;
       }
       if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+        // Mirror Tauri's `data-tauri-drag-region`: a double-click toggles maximize, a press drags.
+        const isDoubleClick = event.detail === 2;
         void import('@tauri-apps/api/window')
-          .then(({ getCurrentWindow }) => getCurrentWindow().startDragging())
+          .then(({ getCurrentWindow }) =>
+            isDoubleClick
+              ? getCurrentWindow().toggleMaximize()
+              : getCurrentWindow().startDragging(),
+          )
           .catch(() => undefined);
       }
     };

@@ -307,6 +307,9 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         window.addEventListener('resize', onResize, { passive: true });
       }
       if (typeof document !== 'undefined') {
+        // Translate-only CSS transitions never fire ResizeObserver; resync once when one settles.
+        document.addEventListener('transitionend', scheduleSyncBounds);
+        document.addEventListener('transitioncancel', scheduleSyncBounds);
         // primitives/motion springs (WAAPI) don't fire transition events; sync once on layout motion end.
         document.addEventListener(LAYOUT_MOTION_END_EVENT, scheduleSyncBounds);
       }
@@ -321,6 +324,8 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           window.removeEventListener('resize', onResize);
         }
         if (typeof document !== 'undefined') {
+          document.removeEventListener('transitionend', scheduleSyncBounds);
+          document.removeEventListener('transitioncancel', scheduleSyncBounds);
           document.removeEventListener(LAYOUT_MOTION_END_EVENT, scheduleSyncBounds);
         }
       };

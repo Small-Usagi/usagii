@@ -1915,6 +1915,9 @@ mod win32_bounds {
     /// controller bounds to `(0, 0, w, h)`, and notifies parent position change. When attached
     /// directly to `main_hwnd`, sets controller bounds to `(x, y, x + w, y + h)`.
     ///
+    /// Returns `Err` naming the step that failed. A failed wrapper move never proceeds to
+    /// `SetBounds`, so the controller is not sized for a wrapper rectangle that was not applied.
+    ///
     /// # Safety
     /// Must run on the WebView2 UI STA thread inside `with_webview`.
     pub unsafe fn apply_controller_bounds_direct(
@@ -1924,14 +1927,14 @@ mod win32_bounds {
         y: i32,
         width: i32,
         height: i32,
-    ) {
+    ) -> Result<(), String> {
         let w = width.max(1);
         let h = height.max(1);
         let mut parent_hwnd = std::mem::zeroed();
         let has_parent =
             controller.ParentWindow(&mut parent_hwnd).is_ok() && !parent_hwnd.0.is_null();
-        if has_parent && parent_hwnd.0 != main_hwnd {
-            let _ = SetWindowPos(
+        let rect = if has_parent && parent_hwnd.0 != main_hwnd {
+            if SetWindowPos(
                 parent_hwnd.0,
                 std::ptr::null_mut(),
                 x,
@@ -1939,23 +1942,29 @@ mod win32_bounds {
                 w,
                 h,
                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS,
-            );
-            let _ = controller.SetBounds(RECT {
+            ) == 0
+            {
+                return Err("wrapper SetWindowPos failed".to_string());
+            }
+            RECT {
                 left: 0,
                 top: 0,
                 right: w,
                 bottom: h,
-            });
-            let _ = controller.NotifyParentWindowPositionChanged();
+            }
         } else {
-            let _ = controller.SetBounds(RECT {
+            RECT {
                 left: x,
                 top: y,
                 right: x.saturating_add(w),
                 bottom: y.saturating_add(h),
-            });
-            let _ = controller.NotifyParentWindowPositionChanged();
-        }
+            }
+        };
+        controller
+            .SetBounds(rect)
+            .map_err(|err| format!("controller SetBounds failed: {err}"))?;
+        let _ = controller.NotifyParentWindowPositionChanged();
+        Ok(())
     }
 }
 
@@ -1979,7 +1988,7 @@ pub fn apply_direct_physical_bounds(
         webview
             .with_webview(move |platform| {
                 // SAFETY: called on WebView2's owning UI STA thread inside `with_webview`.
-                unsafe {
+                let result = unsafe {
                     win32_bounds::apply_controller_bounds_direct(
                         &platform.controller(),
                         main_hwnd_raw as *mut std::ffi::c_void,
@@ -1987,7 +1996,10 @@ pub fn apply_direct_physical_bounds(
                         y,
                         width,
                         height,
-                    );
+                    )
+                };
+                if let Err(err) = result {
+                    eprintln!("usagii: preview bounds ({x}, {y}, {width}x{height}): {err}");
                 }
             })
             .map_err(|_| "operation_failed".to_string())
@@ -2045,14 +2057,16 @@ pub fn nudge_rasterization_scale_and_resync(app: &tauri::AppHandle) {
                         }
                     }
                     if let Some((x, y, w, h)) = saved_bounds {
-                        win32_bounds::apply_controller_bounds_direct(
+                        if let Err(err) = win32_bounds::apply_controller_bounds_direct(
                             &controller,
                             main_hwnd_raw as *mut std::ffi::c_void,
                             x,
                             y,
                             w,
                             h,
-                        );
+                        ) {
+                            eprintln!("usagii: preview bounds resync: {err}");
+                        }
                     } else {
                         let _ = controller.NotifyParentWindowPositionChanged();
                     }
@@ -2086,4 +2100,3 @@ mod lifecycle_tests {
         assert_eq!(LIGHT_CANVAS_RGB, (250, 248, 243));
     }
 }
-
