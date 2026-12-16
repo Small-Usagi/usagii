@@ -1082,7 +1082,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const shell = box.closest('.ura-chat-composer-shell');
     expect(shell?.querySelector('.ura-scrollbar-track')).toBeTruthy();
     const toolbar = shell?.querySelector('.ura-chat-composer-toolbar');
-    expect(toolbar?.contains(view.getByRole('button', { name: /Attach context/ }))).toBe(true);
+    expect(toolbar?.contains(view.getByRole('button', { name: /Attach or link/ }))).toBe(true);
     expect(toolbar?.contains(view.getByRole('button', { name: /^Model/ }))).toBe(true);
     expect(toolbar?.contains(view.getByRole('button', { name: 'Send' }))).toBe(true);
     typeComposer(box, 'Preserved unsent message');
@@ -1100,6 +1100,75 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('button', { name: 'Close' }));
     await flush();
     expect(composerText(view.getByLabelText('Message composer'))).toBe('Preserved unsent message');
+  });
+
+  test('Attach file turns a picked png/jpeg/webp/gif into an image part; other files stay file references', async () => {
+    const fake = createStatefulChatIpc();
+    const themeRoot = document.createElement('div');
+    document.body.appendChild(themeRoot);
+    roots.push(themeRoot);
+    const picks = ['C:\\shots\\Screen Shot.PNG', 'C:\\docs\\notes.txt', 'C:\\shots\\scan.bmp'];
+    const pickerCalls: unknown[][] = [];
+    const reads: string[] = [];
+    const pickFile = Object.assign(
+      async (...args: unknown[]): Promise<string | null> => {
+        pickerCalls.push(args);
+        return picks.shift() ?? null;
+      },
+      {
+        readBytes: async (path: string): Promise<Uint8Array> => {
+          reads.push(path);
+          return new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+        },
+      },
+    );
+
+    const view = render(() => (
+      <AppShell
+        showDiagnostics={false}
+        ipc={createFakeAppearanceIpc()}
+        chatIpc={fake.ipc}
+        pickFile={pickFile}
+        mediaPort={createStaticMediaPort()}
+        themeRoot={themeRoot}
+        locale="en"
+      />
+    ));
+    await flush();
+    const box = view.getByLabelText('Message composer');
+    const attachFile = async (): Promise<void> => {
+      fireEvent.click(view.getByRole('button', { name: /Attach or link/ }));
+      fireEvent.click(await view.findByRole('menuitem', { name: /Attach file/ }));
+      await flush();
+    };
+
+    // 1. A picked image is read and becomes the same image part a paste makes.
+    await attachFile();
+    // Attach file opens the native picker without the theme-file (json/jsonc) filter.
+    expect(pickerCalls[0]?.[2]).toEqual({ extensions: [] });
+    expect(reads).toEqual(['C:\\shots\\Screen Shot.PNG']);
+    await waitFor(() => {
+      const chip = box.querySelector('[data-ref-kind="image"]');
+      if (!chip) throw new Error('expected an image chip');
+      expect(chip.getAttribute('title') ?? '').toContain('Screen Shot.PNG');
+    });
+    expect(box.querySelector('[data-ref-kind="file"]')).toBeNull();
+
+    // 2. A non-image stays a `file:` reference and is never read.
+    await attachFile();
+    await waitFor(() => {
+      const chip = box.querySelector('[data-ref-kind="file"]');
+      if (!chip) throw new Error('expected a file chip');
+      expect(chip.textContent).toContain('notes.txt');
+    });
+
+    // 3. An image type the blob store does not take (.bmp) is a file reference too.
+    await attachFile();
+    await waitFor(() => {
+      expect(box.querySelectorAll('[data-ref-kind="file"]')).toHaveLength(2);
+    });
+    expect(reads).toHaveLength(1);
+    expect(box.querySelectorAll('[data-ref-kind="image"]')).toHaveLength(1);
   });
 
   test('shows completed reply metadata without a provider or status dot and uses quiet icon actions', async () => {
@@ -1470,10 +1539,11 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(fake.counts.sendTurn).toBe(1);
 
     // 4. Open wired + Add menu (Context / Git sections), attach file via file input, and test Ctrl+Z / Ctrl+Y undo/redo in composer.
-    // The ⊕ picker's media tab carries the local file / PR actions (threads moved to `#`).
-    fireEvent.click(view.getByRole('button', { name: /Attach context/ }));
-    fireEvent.click(await view.findByRole('button', { name: /Images & files/ }));
-    fireEvent.click(await view.findByRole('button', { name: /Local file/ }));
+    fireEvent.click(view.getByRole('button', { name: /Attach or link/ }));
+    expect(await view.findByRole('menuitem', { name: /Attach file/ })).toBeTruthy();
+    expect(view.getByRole('menuitem', { name: /Pull Request/ })).toBeTruthy();
+    expect(view.getByRole('menuitem', { name: /Git Issue/ })).toBeTruthy();
+    fireEvent.click(view.getByRole('menuitem', { name: /Attach file/ }));
     const fileInput = view.container.querySelector('input[type="file"]') as HTMLInputElement | null;
     if (fileInput) {
       const sampleFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });

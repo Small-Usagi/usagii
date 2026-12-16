@@ -1168,7 +1168,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onOpenGit={() => layout.openSplit('git')}
           envKind={envKind()}
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
-          onCollapse={() => layout.setLeftOpen(false)}
           onToggleArchive={() => openDrawer('archive')}
         />
       ),
@@ -1190,7 +1189,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
           pickDirectory={props.pickDirectory}
           envKind={envKind()}
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
-          onCollapse={() => layout.setLeftOpen(false)}
           onToggleArchive={() => openDrawer('threads')}
         />
       ),
@@ -1221,6 +1219,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
       id: 'git',
       label: i18n.t('shell.view.git'),
       order: 3,
+      // Off the rail: Git lives in the right-pane launcher ("Git changes"). Kept registered so a
+      // persisted `leftPanel: 'git'` layout still renders instead of "Unregistered drawer".
+      hideFromRail: true,
       icon: () => <GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       component: () => (
         <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>

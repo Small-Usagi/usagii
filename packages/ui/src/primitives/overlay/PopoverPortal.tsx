@@ -308,7 +308,7 @@ function syncAnchoredPopoverPosition(
  * @primitive PopoverPortal
  * @invariants
  * - Mounts floating popover, menu, and listbox surfaces into a zero-reflow fixed portal layer (`position: fixed; inset: 0; pointer-events: none; z-index: 50`) on `document.body` (or the enclosing `[data-modal-host="true"]` when opened inside a modal dialog, or isolated test root under `document.body`) so tall menus never alter parent scroll heights, shift toolbars, or lose pointer events (`pointer-events: auto` on surface).
- * - Positions surfaces in fixed viewport coordinates from `anchorEl`, flips cleanly to avoid clipping, observes size/layout via `ResizeObserver` + post-position `requestAnimationFrame`, and reports final rects to `OverlayBoundsRegistry`.
+ * - Positions surfaces in fixed viewport coordinates from `anchorEl`, flips cleanly to avoid clipping, observes size/layout via `ResizeObserver` + post-position `requestAnimationFrame`, re-positions on window `resize`, capture-phase `scroll` and window `focus` (a surface kept open across a window blur re-measures when the window comes back), and reports final rects to `OverlayBoundsRegistry`.
  * - `placement="left"` sits `offsetPx` left of the anchor, vertically centred and viewport-clamped, with its
  *   transform origin on the edge facing the anchor; it flips to the anchor's right (`data-flipped="true"`,
  *   origin on the panel's left edge) only when the left side is too narrow and the right side is roomier.
@@ -433,6 +433,9 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
       };
 
       window.addEventListener('resize', onViewportChange);
+      // A surface kept open across a window blur (`<GlassPopover dismissOnWindowBlur={false} />`)
+      // re-measures its anchor and re-reports its bounds to the native-view bridge on return.
+      window.addEventListener('focus', onViewportChange);
       document.addEventListener('scroll', onScroll, { capture: true, passive: true });
 
       return () => {
@@ -441,6 +444,7 @@ export function PopoverPortal(props: PopoverPortalProps): JSX.Element {
         }
         ro?.disconnect();
         window.removeEventListener('resize', onViewportChange);
+        window.removeEventListener('focus', onViewportChange);
         document.removeEventListener('scroll', onScroll, { capture: true });
       };
     },

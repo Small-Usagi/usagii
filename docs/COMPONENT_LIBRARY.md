@@ -75,7 +75,7 @@ All UI components consume `--ura-*` CSS custom properties defined in `packages/u
   - Runtime springs (`packages/ui/src/primitives/motion/springs.ts`, published as `--ura-spring-<name>` + `-duration`):
     `snappy` (`220ms`, bounce `0.14`), `popover` (`300ms`, `0.18`), `soft` (`300ms`, `0.08`), `pane` (`380ms`, `0`), `expand` (`340ms`, `0`), `exit` (`240ms`, `0`).
   - CSS easings (`index.css`): `--ura-ease-expo-out` (`cubic-bezier(0.16, 1, 0.3, 1)`), `--ura-ease-spring-tactile`, `--ura-ease-spring-soft`, `--ura-ease-spring-expressive`, `--ura-ease-snap-in`, `--ura-ease-whip`.
-  - Origin Bloom (`bloom.ts`): `385ms` open `[0.34, 1.32, 0.64, 1]` from `scale(0.78)` / `225ms` close `[0.7, 0, 0.84, 0]`.
+  - Origin Bloom (`bloom.ts`): opacity + scale from `scale(0.9)` on the `popover` spring (`300ms`, bounce `0.18`) / `150ms` close `[0.7, 0, 0.84, 0]`; glass roots rest at `scale: var(--ura-glass-rest-scale)` so the backdrop-filter never snaps when the spring reaches identity.
   - Accordions (`Collapse.tsx`): `ACCORDION_OPEN_DURATION_MS = 480ms` / `CLOSE = 360ms`, `cubic-bezier(0.16, 1, 0.3, 1)`.
   - Press micro-interaction: `--ura-press-scale: 0.96` (`80ms`). Reduced motion (`[data-reduced-motion="true"]` / `prefers-reduced-motion: reduce`) collapses durations to `0ms` and press scale to `1`.
 
@@ -89,12 +89,12 @@ When multiple primitives look similar, follow this table so every new surface ma
 |---|---|---|---|
 | **Import base controls (`Button`, `Input`, `Select`, `Switch`, `SegmentedControl`)** | `packages/ui/src/primitives` barrel | `packages/ui/src/components/primitives/*` | `primitives/` is the public surface; `components/primitives/` is an internal/legacy layer being phased behind the barrel. |
 | **Modal dialog** | `ModalHost` + `modalRegistry` + `ModalShell` | `components/primitives/Dialog.tsx` | `ModalHost` coordinates `setModalOverlayActive(true)` for native `WebView2` panes and enforces split/palette sizing. `Dialog` is non-modal (`aria-modal="false"`). |
-| **Popover / Floating Panel** | `GlassPopover` (or `PopoverPortal` for custom content) | Custom `position: fixed` div or `Tooltip`'s `clampFloatingPopover` | `GlassPopover` applies `14px` frosted glass, `BLOOM_FROM_SCALE = 0.78` origin bloom, and registers WebView2 `SetWindowRgn` cutouts. |
+| **Popover / Floating Panel** | `GlassPopover` (or `PopoverPortal` for custom content) | Custom `position: fixed` div or `Tooltip`'s `clampFloatingPopover` | `GlassPopover` applies `14px` frosted glass, `BLOOM_FROM_SCALE = 0.9` origin bloom, and registers WebView2 `SetWindowRgn` cutouts. |
 | **Dropdown Action Menu** | `GlassMenu` | Raw `components/primitives/Menu.tsx` | `GlassMenu` wraps `Menu` with standardized glass surface, `GlassMenuAlign`, and `PopoverPortal` integration. |
 | **Side Drawer / Slide-over** | `SecondaryDrawerHost` (left rail) or `PaneAside` (in-pane aside) | `components/primitives/Sheet.tsx` | `SecondaryDrawerHost` respects `WorkspaceShell` push-slide motion and `220–420px` resize bounds; `Sheet` is an uncoordinated floating panel. |
 | **Workspace Pane Tabs** | `PaneTabBar` (inside `RightSplitHost` / `BottomDrawerHost`) | Custom tab strips or `components/primitives/Tabs.tsx` | `PaneTabBar` enforces corner-pinned `36px` height, `10×10` outward scoops, and the `+` registry bloom menu. |
 | **Settings / Section Navigation** | `IndexTabsHost` (with `VerticalTabList`) or `ListDetailHost` | Hand-rolled sidebar + content divs | Shared search, subpage navigation (`useIndexSubpage`), and unsaved leave-guard (`useLeaveGuard`). |
-| **2–5 Mutually Exclusive Mode Toggle** | `SegmentedControl` (`32px` pill track) | `Tabs` or row of `PillButton`s | Built-in sliding spring indicator (`--ura-spring-soft`) and proper radio/segment semantics. |
+| **2–5 Mutually Exclusive Mode Toggle** | `SegmentedControl` (`32px` pill track) | `Tabs` or row of `PillButton`s | Built-in sliding spring indicator (`--ura-spring-soft`) and proper radio/segment semantics. The sidebar Active \| Done switch is the one override (`.ura-sidebar-view`): `32px` transparent track on `--ura-radius-control`, styled like the row buttons above it. |
 | **Inline Pill Tabs (within a card/panel)** | `Tabs` (`variant="pills" \| "compact"`) | `PaneTabBar` | `PaneTabBar` is strictly for workspace split/drawer hosts. |
 | **Icon-only Action Button** | `IconButton` (content/cards) or `ChromeIconButton` (`rail \| nav \| toolbar`) | Raw `<button>` or `<Button iconOnly>` directly | Enforces required `ariaLabel`, consistent `24/28/32/38px` square sizing, and chrome pressed states. |
 | **Destructive Confirmation** | `HoldToConfirmButton` (inline) or `confirm-gate` via `ModalHost` | Instant click destructive `<Button>` | Prevents accidental data loss with tactile `1150ms` hold-to-confirm or modal confirmation. |
@@ -146,7 +146,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 |---|---|---|---|
 | `ModalHost` | `primitives/modal/ModalHost.tsx` | `activeModal: ActiveModalEntry`, `registry` | Signals `setModalOverlayActive(true)` so native WebView2 panes park/screencast under the backdrop. |
 | `ModalShell` | `primitives/modal/ModalShell.tsx` | `open`, `title`, `description?`, `size?: 'sm'\|'md'\|'lg'\|'xl'\|'palette'`, `layout?: 'default'\|'split'`, `dismissible?`, `modal?`, `origin?`, `footer?` | Canonical modal frame. Split layout: `min(1300px, …) × min(860px, …)` with `--ura-modal-gutter`. |
-| `GlassPopover` | `primitives/overlay/GlassPopover.tsx` | Anchor, placement, open state, bloom origin | Frosted glass (`blur(24px)`, `14px` radius, `6px` pad, `max-h: 360px`), origin bloom `0.78 → 1`, registers `SetWindowRgn` cutout. |
+| `GlassPopover` | `primitives/overlay/GlassPopover.tsx` | Anchor, placement, open state, bloom origin | Frosted glass (`blur(24px)`, `14px` radius, `6px` pad, `max-h: 360px`), origin bloom `0.9 → 1`, registers `SetWindowRgn` cutout. |
 | `GlassMenu` | `primitives/overlay/GlassMenu.tsx` | `items: GlassMenuItem[]`, `variant: GlassMenuVariant`, `align: GlassMenuAlign` | Canonical dropdown action menu; wraps `components/primitives/Menu`. |
 | `PopoverPortal` | `primitives/overlay/PopoverPortal.tsx` | `placement ('down'\|'up')`, `align ('start'\|'end')`, `createPopoverBloom` | Low-level portal + positioning + bloom engine shared by `Select`, `Menu`, `GlassPopover`. |
 | `GlassToastHost` | `primitives/overlay/GlassToastHost.tsx` | `toast`, `spawnToast`, `dismissToast`, `ToastTone` | Floating toast stack (`16px` radius, frosted glass). |
@@ -194,7 +194,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `Select` | `primitives/form` *(re-exports `components/primitives/Select.tsx`)* | `label`, `value`, `options: SelectOption<T>[]`, `variant?: 'default'\|'ghost'\|'icon'`, `compact?` (`28px` vs `36px`), `placement`, `align`, `onChange` | `PopoverPortal`-backed listbox with groups, details, and badges. |
 | `Checkbox` | `components/primitives/Checkbox.tsx` | `label?`, `ariaLabel?`, `checked`, `indeterminate?`, `disabled?`, `error?`, `onChange` | `16×16px`, `5px` radius, supports `aria-checked="mixed"`. |
 | `Switch` | `primitives/form` *(re-exports `components/primitives/Switch.tsx`)* | `label?`, `ariaLabel?`, `checked`, `disabled?`, `error?`, `onChange` | `36×20px` pill track, `role="switch"`. |
-| `SegmentedControl` | `primitives/controls/SegmentedControl.tsx` *(re-exports `components/primitives/SegmentedControl.tsx`)* | `ariaLabel`, `options: SegmentOption<T>[]`, `value`, `variant?: 'neutral'\|'accent'` (`'neutral'`), `compact?` (`28px` vs `32px`), `onChange` | Pill track (`3px` inset) with `--ura-spring-soft` sliding indicator. |
+| `SegmentedControl` | `primitives/controls/SegmentedControl.tsx` *(re-exports `components/primitives/SegmentedControl.tsx`)* | `ariaLabel`, `options: SegmentOption<T>[]`, `value`, `variant?: 'neutral'\|'accent'` (`'neutral'`), `compact?` (`28px` vs `32px`), `onChange` | Pill track (`3px` inset) with `--ura-spring-soft` sliding indicator. `.ura-sidebar-view` (sessions pane Active \| Done) overrides it: transparent `32px` track, hairline `--ura-border-subtle` edge, `--ura-radius-control` corners, `26px` pill/segments, `--ura-type-body` labels. |
 | `RadioRowList` | `primitives/controls/RadioRowList.tsx` | `label`, `options: RadioRowOption[]` (`id`, `label`, `description?`, `disabledReason?`), `value`, `onChange` | Stacked `8px` radio rows with inline disabled reasons. |
 | `CheckboxRowList` | `primitives/controls/CheckboxRowList.tsx` | `label`, `options: CheckboxRowOption[]` (`id`, `label`, `description?`, `disabledReason?`), `value: string[]`, `onChange(next, id, checked)` | Stacked `8px` multi-select rows with a trailing check; picked rows fill amber. |
 | `DetentSlider` | `primitives/controls/DetentSlider.tsx` | `ariaLabel`, `options: DetentOption[]` (`≥2`), `value`, `tone?: 'default'\|'low'\|'medium'\|'high'\|'xhigh'\|'max'`, `sparkles?`, `hideTicks?`, `onChange` | Magnetic detent slider with effort gradient fills & breakaway physics. |
@@ -252,7 +252,7 @@ All `motion/mini` imports are strictly confined to `packages/ui/src/primitives/m
 | `Presence` | `primitives/motion/RetainedPresence.tsx` | Retains unmounting DOM until exit animation finishes. |
 | `StreamingText` | `primitives/motion/StreamingText.tsx` | Token-by-token streaming text reveal (`--ura-stream-token-enter: 240ms`). |
 | `springs.ts` | `primitives/motion/springs.ts` | `SPRING_PRESETS` (`snappy`, `popover`, `soft`, `pane`, `expand`, `exit`), `installSpringTokens`. |
-| `bloom.ts` | `primitives/motion/bloom.ts` | `animateOriginBloom`, `BLOOM_FROM_SCALE = 0.78`, `BLOOM_OPEN_DURATION_MS = 385`, `BLOOM_CLOSE_DURATION_MS = 225`. |
+| `bloom.ts` | `primitives/motion/bloom.ts` | `animateOriginBloom`, `BLOOM_FROM_SCALE = 0.9`, `BLOOM_OPEN_DURATION_MS = 300` (`popover` spring), `BLOOM_CLOSE_DURATION_MS = 150`. |
 | `animate.ts` / `presence.ts` / `flip.ts` / `flat-pill.ts` | `primitives/motion/*.ts` | `motionAnimate`, `createPresence`, `sizePresence`, `flexPresence`, `createFlipList`, pill indicator transitions. |
 
 ---
@@ -266,7 +266,7 @@ All registries live in `packages/ui/src/registries/` and decouple generic primit
 | `rightPaneRegistry` | `rightPaneRegistry.ts` | ✅ Yes | `RightPaneComponentProps { paneId, tabId, kind, hidden?, onClose }` — `browser`, `terminal`, `side-chat`, `file-explorer`, `diff`, `git`, `git-history`, `context-inspector`, `subagent-chat` *(+ runtime `preview`, `new-tab` via escape hatch)* |
 | `bottomPaneRegistry` | `bottomPaneRegistry.ts` | ✅ Yes | `BottomPaneComponentProps { tabId, kind, hidden?, onClose }` (+ `headerActions?`, `floatingAccessory?`) — `terminal`, `verify-output`, `code-mode` |
 | `inlineBlockRegistry` | `inlineBlockRegistry.ts` | ✅ Yes | `InlineBlockComponentProps { id, kind, resourceUri?, payload }` — `reasoning-pill`, `subagent-card`, `inline-diff`, `inline_question`, `approval-gate`, `ephemeral-secret`, `jit-tool-install`, `jit_install`, `mcp-ui`, `genui-block` *(+ runtime `auto-verify-receipt`, `git-graph`)* |
-| `drawerRegistry` | `drawerRegistry.ts` | ✅ Yes | `DrawerComponentProps { drawerId, onClose }` — `agents`, `workflows`, `checklist`, `usage`, `archive`, `skills` |
+| `drawerRegistry` | `drawerRegistry.ts` | ✅ Yes | `DrawerComponentProps { drawerId, onClose }` — `threads`, `explorer`, `extensions`, `automation` on the rail; `archive` and `git` registered with `hideFromRail: true` |
 | `modalRegistry` | `modalRegistry.ts` | ✅ Yes | `ModalComponentProps { modalId, payload, onClose }` — `command-palette`, `settings-hub`, `confirm-gate`, `custom-provider-wizard`, `onboarding` |
 | `settingsRegistry` | `settingsRegistry.ts` | ✅ Yes *(omits `SettingsGroup` type)* | Sections `{ id, label, description?, icon?, group?, tint?, component, entries? }` + `groups()`, `search()` |
 | `slashCommandRegistry` | `slashCommandRegistry.ts` | ✅ Yes | `{ id, command, group, description?, detail?, glyph?, tone?, acceptsArgs?, run? }` |

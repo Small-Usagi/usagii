@@ -31,6 +31,36 @@ describe('Design System & Primitive Enforcement', () => {
     expect(accordionRule).not.toContain('backdrop-filter');
   });
 
+  test('glass surfaces that animate their transform rest at --ura-glass-rest-scale, never at identity', () => {
+    // Chromium renders a backdrop-filter differently at exact identity than under any other transform, so
+    // a bloom that lands on scale(1) shows a discrete blur step when it settles.
+    const tokens = readRepoFile('packages/ui/src/styles/tokens.css');
+    const css = readRepoFile('packages/ui/src/styles/index.css');
+    const value = Number(tokens.match(/--ura-glass-rest-scale:\s*([\d.]+)\s*;/)?.[1]);
+    // Above float32's 1 + 1.2e-7 (which rounds to identity) and small enough to be invisible.
+    expect(value).toBeGreaterThan(1.000001);
+    expect(value).toBeLessThan(1.0001);
+
+    const rule = css.match(/:where\(([^{]*)\)\s*\{\s*scale:\s*var\(--ura-glass-rest-scale\);\s*\}/);
+    expect(rule).not.toBeNull();
+    const selectors = rule?.[1] ?? '';
+    for (const root of [
+      '[data-motion-bloom="true"]',
+      '.ura-modal-shell:not([data-layout="split"])',
+      '[role="menu"].rounded-floating',
+      '[role="listbox"].rounded-floating',
+      '[data-popover-surface="true"].rounded-floating',
+      '[role="tooltip"].rounded-row',
+      '[data-global-tooltip="true"].rounded-row',
+    ]) {
+      expect(selectors).toContain(root);
+    }
+    // The curtain fallback animates the same `scale` property, so it must end on the rest scale too.
+    const curtain =
+      css.match(/@keyframes uraCurtainUnfold\s*\{[\s\S]*?100%\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(curtain).toContain('scale: var(--ura-glass-rest-scale)');
+  });
+
   test('ThinkingBlock uses OrbitalIconSpinner with BrainIcon and without yellow circle or repeating Sparkles icons', () => {
     const src = readRepoFile('packages/ui/src/components/chat/thinking/ThinkingBlock.tsx');
     expect(src).toContain('OrbitalIconSpinner');

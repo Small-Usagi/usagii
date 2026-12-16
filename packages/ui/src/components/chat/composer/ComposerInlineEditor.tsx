@@ -300,7 +300,6 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
   const sync = (): void => {
     if (!box || composing) return;
     const read = readEditor(box, props.draft.parts, selectionInBox());
-    if (read.caret) props.onActivePosChange(read.caret);
     if (read.linearCaret !== null) lastLinear = read.linearCaret;
     // A chip the draft gained while the box could not redraw (an image that finished loading
     // during IME composition) was never shown, so the box can't have deleted it: keep it.
@@ -316,6 +315,11 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
     }
     props.onUpdateDraft((prev) => replaceDraftParts(prev, parts));
     box.dataset.empty = parts.length === 0 ? 'true' : 'false';
+    // The caret goes after the draft. The session's signals flush on write, so reporting it first
+    // let the composer pair the new caret with the old text for one flush, and a trigger popover
+    // closed and bloomed open again when typing inside `!fi|x`. When a never-shown chip was kept,
+    // the parts differ from the box: the rebuild that follows places and reports the caret itself.
+    if (read.caret && parts === read.parts) props.onActivePosChange(read.caret);
   };
 
   /** Inserts plain text at the selection, replacing what is selected. */
