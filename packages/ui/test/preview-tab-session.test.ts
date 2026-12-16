@@ -458,6 +458,323 @@ describe('S11.18 preview tab session', () => {
 
     expect(fake.boundsCalls.at(-1)).toEqual(['preview-0', settled]);
   });
+  test('popover glides stay off until the host confirms the new tab bounds', async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    let confirm!: () => void;
+    const { session } = await makeSession([first], first.tabId, {
+      setTabBounds: () =>
+        new Promise<void>((resolve) => {
+          confirm = resolve;
+        }),
+    });
+    const later = () => performance.now() + 10_000;
+    session.setBounds({ x: 500, y: 90, width: 480, height: 620 });
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    confirm();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+  test("a hidden tab's working move does not clear the shown tab's failed move", async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    const second = makeSnapshot('preview-1', SECOND_URL);
+    const { session } = await makeSession([first, second], first.tabId, {
+      setTabBounds: async (tabId: string) => {
+        if (tabId === 'preview-0') throw new Error('host refused');
+      },
+    });
+    session.setCovered(false);
+    const later = () => performance.now() + 10_000;
+    session.setBounds({ x: 500, y: 90, width: 480, height: 620 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('covering a tab whose move failed keeps glides off until the host confirms the hide', async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    let confirmHide!: () => void;
+    const hidden = new Promise<void>((resolve) => {
+      confirmHide = resolve;
+    });
+    let holdHides = false;
+    const { createPreviewTabSession } = await import('../src/lib/preview-tab-session');
+    const fake = makeFakeIpc([first], first.tabId);
+    const session = createPreviewTabSession({
+      ipc: {
+        ...fake.port,
+        async setTabBounds() {
+          throw new Error('host refused');
+        },
+        async setTabVisibility(_tabId, visible) {
+          if (!visible && holdHides) await hidden;
+        },
+      },
+    });
+    await session.loadTabs();
+    holdHides = true;
+    session.setCovered(false);
+    const later = () => performance.now() + 10_000;
+    session.setBounds({ x: 500, y: 90, width: 480, height: 620 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    session.setCovered(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    confirmHide();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('a retried hide that works lets glides run again after an earlier hide failed', async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    let failHides = false;
+    const { createPreviewTabSession } = await import('../src/lib/preview-tab-session');
+    const fake = makeFakeIpc([first], first.tabId);
+    const session = createPreviewTabSession({
+      ipc: {
+        ...fake.port,
+        async setTabVisibility(_tabId, visible) {
+          if (!visible && failHides) throw new Error('hide refused');
+        },
+      },
+    });
+    await session.loadTabs();
+    session.setCovered(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const later = () => performance.now() + 10_000;
+    failHides = true;
+    session.setCovered(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    failHides = false;
+    await session.resyncVisibility();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('a tab with no recorded visibility keeps glides off when its first hide fails', async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    const { createPreviewTabSession } = await import('../src/lib/preview-tab-session');
+    const fake = makeFakeIpc([first], first.tabId);
+    const session = createPreviewTabSession({
+      ipc: {
+        ...fake.port,
+        async setTabVisibility(_tabId, visible) {
+          if (!visible) throw new Error('hide refused');
+        },
+      },
+    });
+    // The host opened the tab shown; the pane starts covered, so its first hide is the one that fails.
+    await session.loadTabs();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(performance.now() + 10_000)).toBe(true);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('switching back to a tab settles a hide of it that failed', async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    let failHides = false;
+    const { createPreviewTabSession } = await import('../src/lib/preview-tab-session');
+    const fake = makeFakeIpc([first], first.tabId);
+    const session = createPreviewTabSession({
+      ipc: {
+        ...fake.port,
+        async setTabVisibility(_tabId, visible) {
+          if (!visible && failHides) throw new Error('hide refused');
+        },
+      },
+    });
+    await session.loadTabs();
+    session.setCovered(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const later = () => performance.now() + 10_000;
+    // Opening a second tab hides the first one, and that hide fails.
+    failHides = true;
+    expect(await session.openTab(SECOND_URL)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    failHides = false;
+    expect(await session.switchTab(first.tabId)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('a native switch that hides a drawn tab keeps glides off until a hide of it is confirmed', async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    let failHides = false;
+    const hidden: string[] = [];
+    const { createPreviewTabSession } = await import('../src/lib/preview-tab-session');
+    const fake = makeFakeIpc([first], first.tabId);
+    const session = createPreviewTabSession({
+      ipc: {
+        ...fake.port,
+        async setTabVisibility(tabId, visible) {
+          if (visible) return;
+          hidden.push(tabId);
+          if (failHides) throw new Error('hide refused');
+        },
+      },
+    });
+    await session.loadTabs();
+    session.setCovered(false);
+    expect(await session.openTab(SECOND_URL)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = session.activeTabId();
+    expect(second).not.toBe(first.tabId);
+    const later = () => performance.now() + 10_000;
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    // The native switch hides the second tab without reporting a failure, so the shell sends a hide it can track.
+    failHides = true;
+    hidden.length = 0;
+    expect(await session.switchTab(first.tabId)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(hidden).toContain(second ?? '');
+    expect(isNativeSurfaceSettling(later())).toBe(true);
+    // The next sync retries the hide, and once it works glides run again.
+    failHides = false;
+    await session.resyncVisibility();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isNativeSurfaceSettling(later())).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('closing a tab drops a bounds update still waiting for it', async () => {
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    const second = makeSnapshot('preview-1', SECOND_URL);
+    const sent: Array<[string, number]> = [];
+    const replies: Array<() => void> = [];
+    const { session } = await makeSession([first, second], first.tabId, {
+      setTabBounds: (tabId: string, bounds: { x: number }) =>
+        new Promise<void>((resolve) => {
+          sent.push([tabId, bounds.x]);
+          replies.push(resolve);
+        }),
+    });
+    session.setCovered(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (const reply of replies.splice(0)) reply();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    sent.length = 0;
+    session.setBounds({ x: 10, y: 90, width: 480, height: 620 });
+    session.setBounds({ x: 20, y: 90, width: 480, height: 620 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent.filter(([tabId]) => tabId === first.tabId)).toEqual([[first.tabId, 10]]);
+    const closing = session.closeTab(first.tabId);
+    for (let round = 0; round < 5; round += 1) {
+      for (const reply of replies.splice(0)) reply();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(await closing).toBe(true);
+    expect(sent.filter(([tabId]) => tabId === first.tabId)).toEqual([[first.tabId, 10]]);
+  });
+
+  test('a visibility sync queued before a tab closes leaves that tab out', async () => {
+    const { isNativeSurfaceSettling, resetOverlayBoundsRegistry } = await import(
+      '../src/primitives/overlay/OverlayBoundsRegistry'
+    );
+    resetOverlayBoundsRegistry();
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    const second = makeSnapshot('preview-1', SECOND_URL);
+    const open = new Set([first.tabId, second.tabId]);
+    const afterClose: string[] = [];
+    let gate: Promise<void> | undefined;
+    let openGate = () => {};
+    const { createPreviewTabSession } = await import('../src/lib/preview-tab-session');
+    const fake = makeFakeIpc([first, second], first.tabId);
+    const session = createPreviewTabSession({
+      ipc: {
+        ...fake.port,
+        async closeTab(tabId) {
+          await fake.port.closeTab(tabId);
+          open.delete(tabId);
+        },
+        async setTabVisibility(tabId) {
+          // The host answers for the tab as it was when the call arrived; a closed label is unknown to it.
+          const known = open.has(tabId);
+          if (!known) afterClose.push(tabId);
+          if (gate) await gate;
+          if (!known) throw new Error('no such tab');
+        },
+      },
+    });
+    await session.loadTabs();
+    session.setCovered(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Hold the host's visibility replies, then queue a forced sync while both tabs are open.
+    gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    session.setCovered(true);
+    session.setCovered(false);
+    const closing = session.closeTab(second.tabId);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(open.has(second.tabId)).toBe(false);
+    gate = undefined;
+    openGate();
+    expect(await closing).toBe(true);
+    await session.resyncVisibility();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(afterClose).toEqual([]);
+    expect(isNativeSurfaceSettling(performance.now() + 10_000)).toBe(false);
+    resetOverlayBoundsRegistry();
+  });
+
+  test('bounds updates for one tab go to the host one at a time, newest last', async () => {
+    const first = makeSnapshot('preview-0', FIRST_URL);
+    const sent: number[] = [];
+    const replies: Array<() => void> = [];
+    const { session } = await makeSession([first], first.tabId, {
+      setTabBounds: (_tabId: string, bounds: { x: number }) =>
+        new Promise<void>((resolve) => {
+          sent.push(bounds.x);
+          replies.push(resolve);
+        }),
+    });
+    session.setCovered(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (const reply of replies.splice(0)) reply();
+    sent.length = 0;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    session.setBounds({ x: 10, y: 90, width: 480, height: 620 });
+    session.setBounds({ x: 20, y: 90, width: 480, height: 620 });
+    session.setBounds({ x: 30, y: 90, width: 480, height: 620 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toEqual([10]);
+    for (const reply of replies.splice(0)) reply();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toEqual([10, 30]);
+  });
 });
 
 describe('split browser panes sharing one native tab host', () => {

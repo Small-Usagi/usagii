@@ -39,6 +39,13 @@ export interface GlassPopoverProps {
    * and the composer's typed-trigger popover.
    */
   readonly padding?: 'default' | 'compact';
+  /**
+   * Corner mode for the surface's own rows. `'token'` (default) keeps the fixed 8px row radius;
+   * `'concentric'` draws each row's corner parallel to the surface's, `outer - inset - border`
+   * (`14 - 6 - 1 = 7px`). The radius context is published either way, so a child with
+   * `rounded-concentric` is concentric in both modes.
+   */
+  readonly corners?: 'token' | 'concentric';
   readonly anchorEl?: () => HTMLElement | undefined;
   /**
    * Whether the window losing focus (alt-tab, a click into a native WebView2 pane) calls `onClose`.
@@ -48,6 +55,11 @@ export interface GlassPopoverProps {
    * outside pointerdown still dismiss.
    */
   readonly dismissOnWindowBlur?: boolean;
+  /**
+   * Forwarded to `<PopoverPortal glide />`: one card shared by many anchors glides from row to row while it
+   * stays open instead of jumping. Use for hover cards over lists, not for menus.
+   */
+  readonly glide?: boolean;
   /** Pointer entered the surface; hover-intent consumers cancel their pending close here. */
   readonly onPointerEnter?: () => void;
   /** Pointer left the surface; hover-intent consumers schedule their close here. */
@@ -77,10 +89,12 @@ export interface GlassPopoverProps {
  * - Origin bloom (default, `originBloom={false}` opts out) is the retained WAAPI bloom of `<PopoverPortal bloom />`;
  *   the legacy CSS `data-origin-bloom` marker is never set, and bridge registration lasts until the exit ends.
  * - `placement="left"` delegates to `<PopoverPortal />` (beside the anchor, vertically centred, flips right when cramped).
+ * - `glide` forwards to `<PopoverPortal glide />`: a shared hover card slides between anchors while open.
  * - `onPointerEnter` / `onPointerLeave` fire for the surface itself so hover-intent consumers can bridge the
  *   anchor-to-surface gap; they never change open state on their own.
  * - `width="md" | "lg"` is the only responsive width policy for popover content (`min(380px|420px,
  *   100vw - space-8)`); feature content fills the surface instead of defining viewport widths.
+ * - Publishes a concentric radius context on the surface (`--ura-r-outer` 14px, `--ura-r-pad` = its inset: 6px for menus/listboxes and compact, 12px for content, `--ura-r-border` 1px), so a child with `rounded-concentric` draws the parallel inner curve. `corners="concentric"` (`data-corners`) also switches its `menuitem` / `menuitemradio` / `option` rows from the 8px row token to that curve (7px); the default `"token"` changes nothing.
  * - `role="tooltip"` surfaces are descriptions, not dialogs: consumers pass `id`, link the anchor through
  *   `aria-describedby`, and keep interactive controls out of the surface.
  * @consumers `<ComposerTriggerPopover />` (`width="md"`, `dismissOnWindowBlur={false}`), `<SlashCommandMenu />`, `<PaneTabBar />` `+` / `More` menus, `<SplitMenuButton />`, `<InspectorContent />` branch menu, `<InspectorTitlebarButton />` narrow Inspector popover, quota ring popovers, Model/Harness switcher, `<SubagentInspectorCard />` step tooltip (`role="tooltip"`, `placement="left"`, pointer hover bridge)
@@ -168,6 +182,7 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
       placement={props.placement}
       sideBoundaryEl={props.sideBoundaryEl}
       align={props.align}
+      glide={props.glide}
       bloom={jsBloom() ? bloom : undefined}
     >
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: role is constrained to 'menu' | 'listbox' | 'dialog' | 'tooltip', all of which support aria-label */}
@@ -180,9 +195,11 @@ export function GlassPopover(props: GlassPopoverProps): JSX.Element {
         role={props.role ?? 'dialog'}
         aria-label={props.ariaLabel}
         data-popover-surface="true"
+        data-corners={props.corners === 'concentric' ? 'concentric' : undefined}
         data-shadow={props.shadow ? 'true' : undefined}
         data-width={props.width}
         data-padding={props.padding === 'compact' ? 'compact' : undefined}
+        data-glide={props.glide ? 'true' : undefined}
         data-placement={props.placement ?? 'down'}
         data-align={props.align === 'end' ? 'end' : 'start'}
         onPointerEnter={() => props.onPointerEnter?.()}

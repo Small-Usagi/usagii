@@ -492,13 +492,19 @@ pub fn ensure_isolated_preview_window(
         bottom_left_radius: None,
         bottom_right_radius: None,
     });
-    main_window
+    let webview = main_window
         .add_child(
             builder,
             tauri::LogicalPosition::new(resolved.x.max(0.0), resolved.y.max(0.0)),
             tauri::LogicalSize::new(resolved.width.max(1.0), resolved.height.max(1.0)),
         )
-        .map_err(|err| format!("failed to build isolated preview webview: {err}"))
+        .map_err(|err| format!("failed to build isolated preview webview: {err}"))?;
+    let (r, g, b) = app
+        .try_state::<crate::webview2_bridge::WebView2BridgeState>()
+        .map(|bridge| bridge.default_background_rgb())
+        .unwrap_or(crate::preview_com::DARK_CANVAS_RGB);
+    let _ = crate::webview2_bridge::apply_default_background_color(&webview, r, g, b);
+    Ok(webview)
 }
 
 /// Real Windows WebView2 CDP backend executing `ICoreWebView2::CallDevToolsProtocolMethod`

@@ -15,6 +15,8 @@ export interface ThemeTokens {
   /** `--duration-*` tokens and `duration-*` utilities. */
   readonly duration: ReadonlySet<string>;
   readonly customUtilities: ReadonlySet<string>;
+  /** Functional `@utility name-*` blocks, by prefix (`concentric-p` for `concentric-p-*`). */
+  readonly functionalUtilities: ReadonlySet<string>;
   /** `@theme inline` keys (alias or literal) whose namespace none of the sets above covers. */
   readonly unclassified: ReadonlySet<string>;
   /**
@@ -41,6 +43,7 @@ export function readThemeTokens(indexCssPath: string): ThemeTokens {
   const ease = new Set<string>();
   const duration = new Set<string>();
   const customUtilities = new Set<string>();
+  const functionalUtilities = new Set<string>();
   const unclassified = new Set<string>();
   const literals = new Set<string>();
 
@@ -88,6 +91,10 @@ export function readThemeTokens(indexCssPath: string): ThemeTokens {
     }
   }
 
+  for (const match of raw.matchAll(/@utility\s+([a-zA-Z0-9_-]+)-\*\s*\{/g)) {
+    if (match[1]) functionalUtilities.add(match[1]);
+  }
+
   const utilityRegex = /@utility\s+([a-zA-Z0-9_-]+)\s*\{/g;
   for (const match of raw.matchAll(utilityRegex)) {
     const utilityName = match[1]?.trim();
@@ -111,6 +118,7 @@ export function readThemeTokens(indexCssPath: string): ThemeTokens {
     ease,
     duration,
     customUtilities,
+    functionalUtilities,
     unclassified,
     literals,
   };

@@ -339,7 +339,17 @@
   height: var(--ura-emul-h);
 }
 
-[data-webview2-surface] {
+[data-webview2-surface],
+[data-right-pane-id][data-split-tab="preview"] {
+  transition: none;
+}
+
+[data-resizing="true"],
+[data-resizing="true"] [data-workspace-canvas],
+[data-resizing="true"] [data-right-split-host],
+[data-resizing="true"] [data-right-pane-group],
+[data-resizing="true"] [data-right-pane-id],
+[data-resizing="true"] [data-webview2-surface] {
   transition: none;
 }
 
@@ -741,6 +751,59 @@ body,
   outline-offset: var(--ura-focus-ring-offset);
 }
 
+/* Concentric corners (docs/DESIGN_SYSTEM.md "Concentric corners"). A parent publishes its radius
+   context: outer radius, inset and border width. A child with rounded-concentric then draws the
+   parallel inner curve, max(0px, outer - pad - border). The context is plain custom properties,
+   so a runtime theme swap of --ura-radius-* reflows every nested corner without JS.
+   Context utilities set only the context, never layout. An intermediate container that is itself
+   a context resets --ura-r-outer to a value it computes; it never reads --ura-r-outer inside its
+   own declaration, which would be a custom property cycle.
+   --ura-r-pad-self is the element's own inset and does not inherit, so a nested context that has
+   no concentric-p-* class reads 0px instead of its parent's inset, whichever order Tailwind emits
+   the context and padding utilities in. --ura-r-pad then carries it down to the children. */
+@property --ura-r-pad-self {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility concentric-panel {
+  --ura-r-outer: --theme(--radius-panel);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+@utility concentric-floating {
+  --ura-r-outer: --theme(--radius-floating);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+@utility concentric-control {
+  --ura-r-outer: --theme(--radius-control);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+/* Inset and concentric math from one class, so padding and --ura-r-pad cannot drift apart. */
+@utility concentric-p-* {
+  --ura-r-pad-self: --value(--spacing-*, [length]);
+  --ura-r-pad: --value(--spacing-*, [length]);
+  padding: --value(--spacing-*, [length]);
+}
+
+/* Values come through the @theme aliases (--theme()), so each --ura-* token keeps one alias. */
+@utility rounded-concentric {
+  border-radius: max(
+    --theme(--spacing-0),
+    calc(
+      var(--ura-r-outer, --theme(--radius-panel)) -
+      var(--ura-r-pad, --theme(--spacing-0)) -
+      var(--ura-r-border, --theme(--spacing-hairline))
+    )
+  );
+}
+
 .ura-divider-b {
   border-bottom: 1px solid var(--ura-border-subtle);
 }
@@ -793,6 +856,10 @@ body,
 [data-popover-surface="true"].rounded-floating {
   border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
   padding: 6px;
+  /* Concentric context: children with rounded-concentric draw 14 - 6 - 1 = 7px. */
+  --ura-r-outer: var(--ura-radius-floating);
+  --ura-r-pad: 6px;
+  --ura-r-border: var(--ura-glass-hairline-width);
   max-height: 360px;
   will-change: transform, opacity;
   backface-visibility: hidden;
@@ -819,6 +886,8 @@ body,
 /* Content/dialog popovers (non-menu/listbox) need roomy inset padding rather than tight 6px row gutters */
 [data-popover-surface="true"].rounded-floating:not([role="menu"]):not([role="listbox"]) {
   padding: var(--ura-space-3) var(--ura-space-3_5);
+  /* The smaller (block) inset, so a corner child never ends up sharper than the parallel curve. */
+  --ura-r-pad: var(--ura-space-3);
 }
 
 /* GlassPopover padding="compact": small hover cards (the Inspector's step and commit popovers). */
@@ -826,6 +895,7 @@ body,
   [role="listbox"]
 ) {
   padding: 6px 8px;
+  --ura-r-pad: 6px;
 }
 
 /* Surfaces that opted into the JS origin bloom (data-motion-bloom) are animated by motionAnimate only. */
@@ -862,6 +932,13 @@ body,
 [role="listbox"] [role="option"] {
   border-radius: var(--ura-radius-row);
   min-height: 32px;
+}
+
+/* corners="concentric" (GlassPopover, GlassMenu, Select): rows follow the surface's corner,
+   outer - inset - border, instead of the fixed 8px row token. Same specificity as the rule above,
+   so it must stay after it. */
+[data-corners="concentric"] :is([role="menuitem"], [role="menuitemradio"], [role="option"]) {
+  @apply rounded-concentric;
 }
 
 [role="menu"] [role="menuitemradio"][aria-checked="true"],
@@ -2941,6 +3018,7 @@ body,
 .ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   max-width: calc(100dvw - var(--ura-space-4));
   padding: var(--ura-cmp-popover-pad);
+  --ura-r-pad: var(--ura-cmp-popover-pad);
 }
 
 .ura-cmp-tone-amber {
@@ -3208,6 +3286,7 @@ body,
 /* The model picker hugs its content with a much smaller inset than the other composer popovers. */
 .ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   padding: var(--ura-cmp-picker-pad);
+  --ura-r-pad: var(--ura-cmp-picker-pad);
 }
 
 /* While the provider menu is up, the picker's frosted glass moves to a backing layer: an element
@@ -3259,6 +3338,10 @@ body,
   border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
   border-radius: var(--ura-cmp-header-radius);
   background-color: var(--ura-cmp-field-bg);
+  /* Concentric context for the tabs, the indicator and the arrows: 10 - 2 - 1 = 7px. */
+  --ura-r-outer: var(--ura-cmp-header-radius);
+  --ura-r-pad: var(--ura-cmp-strip-pad);
+  --ura-r-border: var(--ura-cmp-hairline);
 }
 
 .ura-cmp-strip {
@@ -3298,7 +3381,7 @@ body,
   height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: transparent;
   color: var(--ura-fg-primary);
   box-sizing: border-box;
@@ -3337,7 +3420,7 @@ button.ura-cmp-slot[aria-selected="true"]:hover {
   left: 0;
   width: var(--ura-cmp-tab-width);
   height: var(--ura-cmp-tab-height);
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: var(--ura-element-fill-selected);
   pointer-events: none;
   transform: translateX(
@@ -3375,7 +3458,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: transparent;
   color: var(--ura-fg-secondary);
   cursor: pointer;
@@ -3695,6 +3778,12 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   padding-block: var(--ura-space-1);
 }
 
+/* While the list grows or shrinks to fit its rows, the scrollbar would flash in and out; its gutter
+   is kept, so rows don't move. */
+.ura-cmp-list[data-resizing="true"] {
+  overflow-y: hidden;
+}
+
 .ura-cmp-list > * + * {
   margin-top: var(--ura-space-3);
 }
@@ -3868,6 +3957,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-cmp-levels.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   min-width: var(--ura-cmp-levels-w);
   padding: var(--ura-cmp-picker-pad);
+  --ura-r-pad: var(--ura-cmp-picker-pad);
 }
 
 .ura-cmp-levels-list {
@@ -4181,6 +4271,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-cmp-effort-pop.ura-cmp-glass[data-popover-surface="true"].rounded-floating {
   max-height: none;
   padding: var(--ura-cmp-effort-pad);
+  --ura-r-pad: var(--ura-cmp-effort-pad);
 }
 
 .ura-cmp-effort-title {
@@ -6772,6 +6863,11 @@ aside[data-dragging] * {
   border-radius: var(--ura-radius-control);
 }
 
+/* One-line inline rows (the Inspector git card's Compact view): matches INLINE_ONE_LINE_ROW_HEIGHT. */
+.ura-cg-card[data-variant="inline"][data-one-line="true"] .ura-cg-row {
+  block-size: 32px;
+}
+
 .ura-cg-inline-content {
   display: flex;
   flex-direction: column;
@@ -7525,6 +7621,10 @@ span.ura-thinking-detail {
   min-width: 0;
   overflow: hidden;
   padding: 12px 14px;
+  /* SectionCard concentric context: block inset, no border (16 - 12 - 0 = 4px). */
+  --ura-r-outer: var(--ura-radius-panel);
+  --ura-r-pad: 12px;
+  --ura-r-border: 0px;
   border-radius: var(--ura-radius-panel);
   border: 0;
   background: var(--ura-bg-subtle);
@@ -7533,6 +7633,7 @@ span.ura-thinking-detail {
 .ura-ctx-card-collapsible {
   gap: 0;
   padding: 8px;
+  --ura-r-pad: 8px;
 }
 
 .ura-ctx-card-collapsible > .ura-ctx-changes-toggle {
@@ -7609,6 +7710,7 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px;
+  --ura-r-pad: 8px;
   gap: 8px;
 }
 
@@ -8139,6 +8241,39 @@ span.ura-thinking-detail {
   font-variant-numeric: tabular-nums;
 }
 
+/* Git sync menu: verb, then the branch or remote it acts on, kept on one
+   line (long branch names truncate; the row's tooltip has the full name). */
+.ura-git-sync-popover {
+  width: 248px;
+  padding: 5px;
+}
+
+.ura-git-sync-row {
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.ura-git-sync-verb {
+  flex: none;
+  font-weight: 500;
+}
+
+.ura-git-sync-target {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ura-font-code);
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-sync-row .ura-git-menu-badge {
+  flex: none;
+  margin-left: auto;
+}
+
 /* Unified Commit Composer Popover */
 .ura-git-commit-popover {
   width: min(360px, calc(100vw - 24px));
@@ -8208,10 +8343,13 @@ span.ura-thinking-detail {
   justify-content: space-between;
   gap: 10px;
   background: color-mix(in srgb, var(--ura-bg-elevated) 55%, transparent);
+  /* Always there (transparent while closed) so opening a card does not grow its header by a
+     hairline and nudge the file name. */
+  border-bottom: var(--ura-hairline) solid transparent;
 }
 
 .ura-git-diff-card[data-open="true"] .ura-git-diff-head {
-  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-bottom-color: var(--ura-border-subtle);
 }
 
 /* Full-bleed edge-to-edge native trigger button (fixes misaligned inset hit box) */
@@ -8290,14 +8428,17 @@ span.ura-thinking-detail {
     transform var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
+/* Keyboard focus only (:has(:focus-visible), not :focus-within): a mouse click on the header
+   to open the card leaves focus on its toggle, and :focus-within kept the stats slid off the
+   right edge and the actions showing after the pointer had left. */
 .ura-git-diff-head:hover .ura-git-diff-head-stats,
-.ura-git-diff-head:focus-within .ura-git-diff-head-stats {
+.ura-git-diff-head:has(:focus-visible) .ura-git-diff-head-stats {
   opacity: 0;
   transform: translateX(-4px);
 }
 
 .ura-git-diff-head:hover .ura-git-diff-head-actions,
-.ura-git-diff-head:focus-within .ura-git-diff-head-actions {
+.ura-git-diff-head:has(:focus-visible) .ura-git-diff-head-actions {
   opacity: 1;
   transform: translateY(-50%) translateX(0);
   pointer-events: auto;
@@ -16818,6 +16959,18 @@ span.ura-thinking-detail {
   height: 560px;
 }
 
+/* Component kit's composer trigger pages: room above the anchor for menus that open upward,
+   and the width of the inline command list and palette demos. */
+.ura-kit-frame-h-440 {
+  height: 440px;
+}
+.ura-kit-max-w-420 {
+  max-width: 420px;
+}
+.ura-kit-max-w-560 {
+  max-width: 560px;
+}
+
 /* Component kit's app frame (Inspector pages): stand-in chat lines of a few lengths. */
 .ura-kit-stub-long {
   width: 84%;
@@ -17708,251 +17861,6 @@ span.ura-thinking-detail {
   border-radius: var(--ura-radius-pill);
   background: var(--ura-accent-solid);
   flex: none;
-}
-
-.ura-diff-walkthrough {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  background: var(--ura-bg-canvas);
-}
-
-.ura-diff-walkthrough-header {
-  padding: var(--ura-space-2_5) var(--ura-space-4);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ura-space-3);
-  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
-  flex: none;
-}
-
-.ura-diff-walkthrough-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2_5);
-  min-width: 0;
-}
-
-.ura-diff-walkthrough-title {
-  font-size: var(--ura-type-body);
-  font-weight: 600;
-  color: var(--ura-fg-primary);
-  white-space: nowrap;
-}
-
-.ura-diff-walkthrough-counts {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.ura-diff-stat-add {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
-  color: var(--ura-diff-add-fg);
-}
-
-.ura-diff-stat-del {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-label-weight);
-  color: var(--ura-safety-error-fg);
-}
-
-.ura-diff-walkthrough-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  flex: none;
-}
-
-.ura-diff-symbol-anchor {
-  position: relative;
-  display: inline-flex;
-}
-
-.ura-diff-symbol-popover {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 240px;
-}
-
-.ura-diff-symbol-popover-title {
-  padding: var(--ura-space-1_5) var(--ura-space-2);
-  font-size: var(--ura-type-caption);
-  font-weight: 600;
-  color: var(--ura-fg-muted);
-}
-
-.ura-diff-symbol-row {
-  width: 100%;
-  justify-content: space-between;
-  border-radius: 8px;
-}
-
-.ura-diff-symbol-name {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-primary);
-}
-
-.ura-diff-symbol-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-1_5);
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-chat-detail-size);
-  color: var(--ura-fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.ura-diff-symbol-kind {
-  font-family: var(--ura-font-ui);
-  padding: 1px 6px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-secondary);
-}
-
-.ura-diff-walkthrough-scroll {
-  flex: 1;
-  min-height: 0;
-  padding: var(--ura-space-3_5) var(--ura-space-4) var(--ura-space-5);
-}
-
-.ura-diff-walkthrough-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-3_5);
-}
-
-.ura-diff-walkthrough-empty {
-  padding: var(--ura-space-8) var(--ura-space-4);
-  text-align: center;
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-body);
-}
-
-.ura-diff-file-identity {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  min-width: 0;
-}
-
-.ura-diff-file-path {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-type-caption);
-  font-weight: 600;
-  color: var(--ura-fg-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ura-diff-file-dir {
-  color: var(--ura-fg-muted);
-  font-weight: 400;
-}
-
-.ura-diff-file-stats {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  flex: none;
-}
-
-.ura-diff-hunk-strip {
-  display: flex;
-  flex-direction: column;
-}
-
-.ura-diff-hunk-header {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-chat-meta-size);
-  color: var(--ura-fg-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ura-diff-pierre-host {
-  --diffs-font-family: var(--ura-font-code);
-  --diffs-header-font-family: var(--ura-font-ui);
-  --diffs-bg: var(--ura-bg-canvas);
-  --diffs-fg: var(--ura-fg-primary);
-  --diffs-fg-number: var(--ura-fg-muted);
-  --diffs-addition-color-override: var(--ura-diff-add-fg);
-  --diffs-deletion-color-override: var(--ura-safety-error-fg);
-  --diffs-bg-addition-override: var(--ura-diff-add-bg);
-  --diffs-bg-deletion-override: var(--ura-diff-remove-bg);
-  overflow-x: auto;
-}
-
-.ura-diff-draft-wrap {
-  padding: var(--ura-space-2_5) var(--ura-space-3_5);
-  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-canvas);
-}
-
-.ura-diff-note-surface {
-  max-width: 560px;
-  background: var(--ura-bg-elevated);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-control);
-  padding: var(--ura-space-2_5) var(--ura-space-3);
-  font-family: var(--ura-font-ui);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-  margin: var(--ura-space-1_5) var(--ura-space-3);
-}
-
-.ura-diff-note-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ura-space-2);
-}
-
-.ura-diff-note-meta {
-  font-size: var(--ura-chat-meta-size);
-  font-weight: 600;
-  color: var(--ura-fg-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.ura-diff-note-remove {
-  font-size: var(--ura-chat-meta-size);
-  color: var(--ura-fg-muted);
-  cursor: pointer;
-  padding: 2px var(--ura-space-2);
-  border-radius: var(--ura-radius-pill);
-}
-
-.ura-diff-note-remove:hover {
-  background: var(--ura-safety-error-bg);
-  color: var(--ura-safety-error-fg);
-}
-
-.ura-diff-note-body {
-  font-size: var(--ura-type-code);
-  line-height: 1.5;
-  color: var(--ura-fg-primary);
-}
-
-.ura-diff-draft-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--ura-space-1_5);
 }
 
 /* ===================================================================== */
@@ -20222,6 +20130,7 @@ span.ura-thinking-detail {
 /* The quote peek is a small tooltip: the surface alone pads it, snugly, instead of a dialog's roomy inset. */
 [data-popover-surface="true"][role="tooltip"].rounded-floating:has(> .ura-chat-ref-popover-body) {
   padding: var(--ura-space-2) var(--ura-space-2_5);
+  --ura-r-pad: var(--ura-space-2);
 }
 
 .ura-chat-ref-popover-body {

@@ -363,7 +363,16 @@ interface PlaceholderRule {
   readonly pattern: RegExp;
   /** Capture group holding the secret value (0 = whole match). */
   readonly group: number;
+  /** The group is a `;`-separated `name=value` list: each value is masked on its own. */
+  readonly pairs?: boolean;
 }
+
+/**
+ * One `name=value` pair of a cookie header list. A placeholder value is matched whole (and kept); a
+ * quoted value is matched through its closing quote, so a value with spaces is masked whole.
+ */
+const COOKIE_PAIR_RE =
+  /((?:^|;)[ \t]*[!#$%&'*+.^_`|~0-9A-Za-z-]+=)(\{\{API_KEY_[0-9a-f]{8}\}\}|"(?:[^"\\\n]|\\.)*"?|[^;\s]+)/g;
 
 /**
  * Same credential shapes as `CREDENTIAL_PATTERNS`, plus well-known token formats, expressed with the
@@ -379,6 +388,11 @@ const PLACEHOLDER_RULES: readonly PlaceholderRule[] = [
   { id: 'aws-access-key', pattern: /\b((?:AKIA|ASIA)[0-9A-Z]{16})\b/g, group: 1 },
   { id: 'slack-token', pattern: /\b(xox[abprs]-[A-Za-z0-9-]{10,})\b/g, group: 1 },
   { id: 'google-api-key', pattern: /\b(AIza[0-9A-Za-z_-]{35})\b/g, group: 1 },
+  // Every `name=value` pair of a `Cookie:` / `Set-Cookie:` header line, not only the first one the
+  // generic assignment rule below would catch: later pairs often carry app-specific names. The line
+  // is matched once and its pairs are masked one by one (`pairs`), so names and `;` delimiters stay
+  // and a long line is scanned in linear time. A pair already holding a placeholder is kept.
+  { id: 'cookie-header', pattern: /(\bcookie[ \t]*:)([^\n]*)/gi, group: 2, pairs: true },
   // A quoted value is masked through its closing quote (escapes included), so a passphrase with
   // spaces never leaves its later words behind; an unclosed quote masks to the end of the line.
   {
@@ -425,9 +439,26 @@ const PLACEHOLDER_RULES: readonly PlaceholderRule[] = [
       /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*$)/g,
     group: 0,
   },
+  // A block whose BEGIN line an excerpt cut off (a terminal tail or row window keeps the end): the
+  // run of base64 body lines up to an orphaned END line. Runs once the complete blocks above are
+  // masked, so only an END line without its BEGIN is left. Each run is tried from its first line
+  // only (not preceded by another base64-shaped line), so a long run is scanned once.
+  {
+    id: 'private-key',
+    pattern:
+      /(?<=^|\n)(?<!(?:^|\n)[A-Za-z0-9+/=]+[ \t]*\r?\n)(?:[A-Za-z0-9+/=]+[ \t]*\r?\n)+-----END [A-Z ]*PRIVATE KEY-----/g,
+    group: 0,
+  },
 ];
 
 const PLACEHOLDER_RE = /^\{\{API_KEY_[0-9a-f]{8}\}\}$/;
+/**
+ * A `name={{API_KEY_<hash>}}` pair the cookie-header rule already masked. The generic `cookie:`
+ * assignment rule would otherwise take the whole pair as its value and mask the placeholder again.
+ * Only exempt when that rule's label is a `cookie` one: any other credential value (`password=`)
+ * shaped like a masked pair is still masked whole.
+ */
+const MASKED_PAIR_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+=\{\{API_KEY_[0-9a-f]{8}\}\}$/;
 
 /** Offsets where each line of `text` starts (index once per rule pass, not per finding). */
 function indexLineStarts(text: string): number[] {
@@ -462,9 +493,13 @@ function secretPlaceholder(value: string): string {
  *   placeholder, so diffs and repeated attachments stay stable and the model can still tell two
  *   different secrets apart without ever seeing either.
  * - Idempotent: already-masked placeholders are never re-masked.
+ * - Cookie headers mask every `name=value` pair, not only the first; a private-key body whose BEGIN
+ *   line an excerpt cut off is still masked through its orphaned END line. Every rule stays linear
+ *   in the input (no lookbehind that rescans a line per position).
+ * - Also applied to `#thread` slices by `HandoffCompiler.compileThreadSlice`.
  * - Findings carry rule id, placeholder and 1-based line only, never the secret value.
  * @consumers `ComposerMentionResolver` (`!file`, `!terminal` attachment scanning),
- *   `packages/engine/test/composer-grammar-queue.test.ts`
+ *   `HandoffCompiler.compileThreadSlice`, `packages/engine/test/composer-grammar-queue.test.ts`
  */
 export function maskSecretsWithPlaceholders(text: string): {
   readonly text: string;
@@ -479,11 +514,17 @@ export function maskSecretsWithPlaceholders(text: string): {
       const offset = args.find((a, i) => i > 0 && typeof a === 'number') as number;
       const secret = rule.group === 0 ? match : ((args[rule.group] as string | undefined) ?? '');
       if (!secret || PLACEHOLDER_RE.test(secret)) return match;
-      const placeholder = secretPlaceholder(secret);
       const groups = args.slice(
         1,
         args.findIndex((a, i) => i > 0 && typeof a === 'number'),
       );
+      if (
+        rule.id === 'credential-assignment' &&
+        MASKED_PAIR_RE.test(secret) &&
+        /cookie/i.test(String(groups[0] ?? ''))
+      ) {
+        return match;
+      }
       // Every rule's groups run back to back from the match start, so the secret starts after the
       // groups before it: a bearer value on the line after `Bearer` is reported on its own line.
       const secretOffset =
@@ -494,6 +535,18 @@ export function maskSecretsWithPlaceholders(text: string): {
               .slice(0, rule.group - 1)
               .reduce<number>((n, g) => n + ((g as string | undefined) ?? '').length, 0);
       const line = lineAt(lineStarts, secretOffset);
+      if (rule.pairs) {
+        const masked = secret.replace(COOKIE_PAIR_RE, (pair, name: string, value: string) => {
+          if (PLACEHOLDER_RE.test(value)) return pair;
+          const valuePlaceholder = secretPlaceholder(value);
+          findings.push({ ruleId: rule.id, placeholder: valuePlaceholder, line });
+          return `${name}${valuePlaceholder}`;
+        });
+        return groups
+          .map((g, i) => (i + 1 === rule.group ? masked : ((g as string | undefined) ?? '')))
+          .join('');
+      }
+      const placeholder = secretPlaceholder(secret);
       findings.push({ ruleId: rule.id, placeholder, line });
       if (rule.group === 0) return placeholder;
       return groups

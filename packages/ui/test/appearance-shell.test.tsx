@@ -1045,6 +1045,29 @@ describe('AppShell settings hub integration', () => {
     await flush();
     expect(view.queryByRole('dialog', { name: 'Settings' })).toBeNull();
   }, 20_000);
+  test("the palette's Switch Harness / Model asks before leaving an unsaved Settings section", async () => {
+    const { view } = await mountShell();
+    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
+    await flush();
+    fireEvent.click(view.getByRole('tab', { name: 'Browser' }));
+    await flush();
+    const draft = 'https://example.com/unsaved-draft';
+    fireEvent.input(view.getByLabelText('Browser homepage'), { target: { value: draft } });
+
+    // Ctrl+K opens the palette over the open Settings dialog.
+    fireEvent.keyDown(view.getByLabelText('Browser homepage'), { key: 'k', ctrlKey: true });
+    await flush();
+    const option = await waitFor(() =>
+      view.getByRole('option', { name: /Switch Harness \/ Model/ }),
+    );
+    fireEvent.pointerDown(option);
+    await flush();
+    const confirm = view.getByRole('dialog', { name: 'Discard unsaved changes?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Keep editing' }));
+    await flush();
+    expect((view.getByLabelText('Browser homepage') as HTMLInputElement).value).toBe(draft);
+    expect(textOf(settingsHub(), '.ura-index-sheet-title')).toBe('Browser');
+  }, 20_000);
   test('normal Settings names the dialog once, with no sidebar title, localized nav toggle and active page subtitle', async () => {
     const { view } = await mountShell();
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));

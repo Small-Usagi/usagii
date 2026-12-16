@@ -38,10 +38,10 @@ export interface ModalShellProps {
 }
 
 const SPLIT_FRAME_CLASS =
-  'ura-modal-shell pointer-events-auto relative w-full flex flex-col gap-0 p-0 rounded-panel bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid border-border-subtle shadow-floating text-fg-primary font-ui overflow-hidden focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
+  'ura-modal-shell pointer-events-auto relative w-full flex flex-col gap-0 p-0 rounded-panel concentric-panel bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid border-border-subtle shadow-floating text-fg-primary font-ui overflow-hidden focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
 
 const DEFAULT_FRAME_CLASS =
-  'ura-modal-shell pointer-events-auto relative w-full flex flex-col gap-3 p-5 rounded-panel bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid border-border-subtle shadow-floating text-fg-primary font-ui overflow-hidden focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
+  'ura-modal-shell pointer-events-auto relative w-full flex flex-col gap-3 concentric-p-5 rounded-panel concentric-panel bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid border-border-subtle shadow-floating text-fg-primary font-ui overflow-hidden focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
 
 // Inline, not a class: `.ura-modal-shell[data-size]` caps lg/xl and would win over a utility class.
 // Caps live in tokens.css and share `--ura-modal-gutter` with `.ura-modal-positioner` on both axes.
@@ -54,6 +54,7 @@ const SPLIT_FRAME_STYLE: JSX.CSSProperties = {
  * @primitive ModalShell
  * @invariants
  * - Built on `@kobalte/core/dialog` with focus management, ARIA labelling, and portal mounting.
+ * - Publishes a concentric radius context on the frame (`concentric-panel`; the default layout's `20px` inset through `concentric-p-5`, the split layout `0px`), so a flush child with `rounded-concentric` draws `16 - 0 - 1 = 15px`. In the default layout the inset exceeds the corner and the formula clamps to `0px`: body cards keep their token radius.
  * - Automatically signals `setModalOverlayActive(true)` while visible, including its retained exit (and `false` once the exit settles or on unmount). The bridge registers an element-less `kind: 'modal'` overlay in `OverlayBoundsRegistry`; a `WebView2` preview tab it handles stays uncovered and shows a live CDP-screencast `<canvas>` under the backdrop while its native HWND is parked off-screen. Tabs the bridge does not handle fall back to a one-shot snapshot and hide. Invariant: native panes never clip over an open modal.
  * - Retained exit: `open={false}` closes the Kobalte dialog at once (focus trap, `aria-hidden` outside, outside-pointer blocking and dismissal all release), while `forceMount` keeps the same backdrop and frame mounted, inert and non hit-testable, until `animateOriginBloom` (frame) and the backdrop fade settle. Reopening mid-exit reverses on the same elements; a generation guard stops a stale exit from unmounting them. Without WAAPI or under instant motion the exit settles synchronously.
  * - Closing never leaves a visual overlay after the native-view bridge releases.

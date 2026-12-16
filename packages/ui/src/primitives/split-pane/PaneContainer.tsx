@@ -77,6 +77,7 @@ export interface PaneContainerProps {
  * @primitive PaneContainer
  * @invariants
  * - Generic single right-pane column shell hosting `<PaneTabBar />` and one registry-resolved view inside `<ErrorBoundaryCard />`.
+ * - A card pane (host-supplied `paneClass`) publishes `concentric-panel` (16px outer, 0 inset, 1px border), so a flush child with `rounded-concentric` draws 15px. `<PaneTabBar />` corners stay hand-tuned.
  * - Zero `features/*` imports; passes `pointer-events-none` during splitter drag so native WebView2 overlays do not capture pointers.
  * - Gates heavy initial pane-body mounting behind post-slide settlement (`ura:layoutmotionend` + 1 rAF via `createDeferredAfterLayoutMotion`), cancelling pending hydration if closed mid-slide.
  * - Maintains an LRU keep-alive cache (`PANE_KEEP_ALIVE_MAX = 4`) of opened tabs, hiding inactive tabs (`hidden` + `visibility: hidden`) and passing `hidden()` so views suspend background work without unmounting.
@@ -167,6 +168,8 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
       else if (props.seamEdge === 'left') classes.push('ura-divider-l');
     } else {
       classes.push(props.paneClass ?? 'bg-bg-canvas ura-divider-l');
+      // A card pane (host-supplied radius) publishes its corner for `rounded-concentric` children.
+      if (props.paneClass) classes.push('concentric-panel');
     }
     if (overlay && !fused) classes.push('absolute inset-0 z-20');
     if (!overlay) classes.push('ura-right-pane-col');

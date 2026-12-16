@@ -165,6 +165,8 @@ test('hovering a row opens a commit card with the subject, every ref and the sta
   expect(card.textContent).toContain('+12');
   expect(card.textContent).toContain('2 files');
   expect(row.getAttribute('aria-describedby')).toBe(card.closest('[role="tooltip"]')?.id ?? null);
+  // One shared card glides from row to row instead of jumping.
+  expect(card.closest('[role="tooltip"]')?.getAttribute('data-glide')).toBe('true');
   fireEvent.pointerLeave(row);
   await new Promise((resolve) => setTimeout(resolve, 400));
   expect(row.getAttribute('aria-describedby')).toBeNull();

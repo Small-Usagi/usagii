@@ -3,6 +3,7 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { GitCommitEntry, GitStatusEntry, ProjectRecord } from '@usagii/shared';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
+import { GIT_TREE_VIEW_STORAGE_KEY } from '../src/features/inspector/git-tree-view';
 import { ProjectDetailsCard } from '../src/features/inspector/ProjectDetailsCard';
 import { createI18n } from '../src/i18n/catalog';
 import { createChatSession } from '../src/lib/chat-session';
@@ -10,7 +11,10 @@ import { createEngineIpc } from '../src/lib/engine-ipc';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
 import { toast } from '../src/primitives/overlay/GlassToastHost';
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  window.localStorage.removeItem(GIT_TREE_VIEW_STORAGE_KEY);
+});
 
 const PROJECT: ProjectRecord = {
   projectId: 'p1',
@@ -340,6 +344,77 @@ describe('Inspector git card', () => {
     const refs = row?.querySelector('.ura-cg-inline-refs');
     expect(refs?.textContent).toBe('composer…');
     expect(row?.querySelector('.ura-cg-inline-stats')?.textContent).toBe('f100000');
+  });
+
+  test('the git tree menu switches between Detailed, Compact and Hide and remembers the choice', async () => {
+    const commits = [
+      commit('f1', 'tip', ['HEAD', 'feat/composer-redesign'], ['b1']),
+      commit('b1', 'base', ['dev']),
+    ];
+    const tipId = `[data-commit-id="${'f1'.padEnd(40, '0')}"]`;
+    const { view } = renderCard({ branch: 'feat/composer-redesign', commits });
+    // Detailed by default: branch tag and short id on the second line.
+    expect(view.container.querySelector(`${tipId} .ura-cg-inline-bottom`)).toBeTruthy();
+
+    const openMenu = () => fireEvent.click(view.getByRole('button', { name: 'Git tree' }));
+    openMenu();
+    const detailed = await waitFor(() => view.getByRole('menuitemradio', { name: /Detailed/ }));
+    expect(detailed.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(view.getByRole('menuitemradio', { name: /Compact/ }));
+    await waitFor(() =>
+      expect(view.container.querySelector(`${tipId} .ura-cg-inline-bottom`)).toBeNull(),
+    );
+    // Compact keeps the subject and age, drops the branch tag and the short id.
+    expect(view.container.querySelector(`${tipId} .ura-cg-subject`)?.textContent).toBe('tip');
+    expect(view.container.querySelector(`${tipId} .ura-cg-sha`)).toBeNull();
+    expect(view.container.querySelector(`${tipId} .ura-cg-ref`)).toBeNull();
+    expect(window.localStorage.getItem(GIT_TREE_VIEW_STORAGE_KEY)).toBe('compact');
+
+    openMenu();
+    fireEvent.click(await waitFor(() => view.getByRole('menuitemradio', { name: /Hide/ })));
+    await waitFor(() => expect(view.container.querySelector('[data-project-timeline]')).toBeNull());
+    // The Git actions menu is still there with the tree hidden.
+    expect(view.getByRole('button', { name: 'Git actions' })).toBeTruthy();
+    cleanup();
+
+    // A new card opens on the saved choice.
+    const again = renderCard({ branch: 'feat/composer-redesign', commits });
+    expect(again.view.container.querySelector('[data-project-timeline]')).toBeNull();
+  });
+
+  test('opening the git tree menu closes the Git actions menu', async () => {
+    const { view } = renderCard({ branch: 'dev', commits: [commit('b1', 'base', ['dev'])] });
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    await waitFor(() => expect(view.getByRole('menuitem', { name: /^Fetch/ })).toBeTruthy());
+    fireEvent.click(view.getByRole('button', { name: 'Git tree' }));
+    await waitFor(() => expect(view.getByRole('menuitemradio', { name: /Detailed/ })).toBeTruthy());
+    await waitFor(() => expect(view.queryByRole('menuitem', { name: /^Fetch/ })).toBeNull());
+    expect(view.getByRole('button', { name: 'Git actions' }).getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+
+  test('opening Git actions closes the git tree menu', async () => {
+    const { view } = renderCard({ branch: 'dev', commits: [commit('b1', 'base', ['dev'])] });
+    fireEvent.click(view.getByRole('button', { name: 'Git tree' }));
+    await waitFor(() => expect(view.getByRole('menuitemradio', { name: /Detailed/ })).toBeTruthy());
+    fireEvent.click(view.getByRole('button', { name: 'Git actions' }));
+    await waitFor(() => expect(view.getByRole('menuitem', { name: /^Fetch/ })).toBeTruthy());
+    await waitFor(() => expect(view.queryByRole('menuitemradio', { name: /Detailed/ })).toBeNull());
+    expect(view.getByRole('button', { name: 'Git tree' }).getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+
+  test('an unknown stored git tree view falls back to Detailed', () => {
+    window.localStorage.setItem(GIT_TREE_VIEW_STORAGE_KEY, 'tiny');
+    const { view } = renderCard({
+      branch: 'dev',
+      commits: [commit('b1', 'base', ['dev'])],
+    });
+    expect(view.container.querySelector('[data-project-timeline]')?.getAttribute('data-view')).toBe(
+      'detailed',
+    );
   });
 
   test('a branch runs on its own lane and curves back into the base line at the fork', () => {

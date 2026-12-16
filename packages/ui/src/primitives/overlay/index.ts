@@ -21,9 +21,11 @@ export {
 } from './GlassToastHost';
 export {
   getSurfaceIntersection,
+  notifyNativeSurfaceMoved,
   notifyOverlayBoundsChanged,
   type OverlayKind,
   type OverlayRegistrationEntry,
+  onNativeSurfaceMoved,
   registerOverlayBounds,
   registerSurfaceBounds,
   resetOverlayBoundsRegistry,

@@ -4,6 +4,7 @@ import { cn } from '../../lib/cn';
 import { LAYOUT_MOTION_END_EVENT, layoutMotionCount } from '../motion/animate';
 import {
   getSurfaceIntersection,
+  notifyNativeSurfaceMoved,
   notifyOverlayBoundsChanged,
   type OverlayCutoutRect,
   type OverlayKind,
@@ -11,6 +12,13 @@ import {
   setSurfacePending,
 } from '../overlay/OverlayBoundsRegistry';
 import { type CanvasFramePresenter, createCanvasFramePresenter } from './canvas-presenter';
+import {
+  computeEdgeAlignedPhysicalBounds,
+  fallbackDeviceScale,
+  isTauriRuntime,
+  physicalBoundsKey,
+  subscribeOsScaleFactor,
+} from './scale-factor';
 
 interface ScreencastFrameNotice {
   readonly surfaceId: string;
@@ -65,10 +73,12 @@ function computePhysicalCutouts(
   return result;
 }
 
-function isFractionalDpr(): boolean {
-  if (typeof window === 'undefined') return false;
-  const dpr = window.devicePixelRatio || 1;
-  return Number.isFinite(dpr) && dpr % 1 !== 0;
+function isFractionalDpr(scale?: number): boolean {
+  const effective =
+    typeof scale === 'number' && Number.isFinite(scale) && scale > 0
+      ? scale
+      : fallbackDeviceScale();
+  return Number.isFinite(effective) && effective % 1 !== 0;
 }
 
 interface CutoutWrapperBox {
@@ -283,10 +293,6 @@ function serializeCutouts(cutouts: readonly PhysicalCutoutRect[]): string {
   return cutouts.map((c) => `${c.x},${c.y},${c.width},${c.height},${c.radius}`).join(';');
 }
 
-function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
-
 function waitNextFrame(): Promise<void> {
   return typeof requestAnimationFrame === 'function'
     ? new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -422,8 +428,6 @@ export interface WebView2SurfaceProps {
   readonly active: boolean;
   readonly hiddenNative?: boolean;
   readonly viewportInset?: WebView2ViewportInset | null;
-  readonly mirrorOnResize?: boolean;
-  readonly resizeSettleMs?: number;
   readonly dataNativePreviewSlot?: boolean;
   readonly refSlot?: (el: HTMLDivElement) => void;
   readonly class?: string;
@@ -445,18 +449,18 @@ export interface WebView2SurfaceProps {
 /**
  * @primitive WebView2Surface
  * @invariants
- * - Supports both full-pane Responsive bounds and centered `viewportInset` mobile emulation bounds inside the `--ura-bg-canvas` surface host with zero CSS layout transitions.
- * - Batches `ResizeObserver` and `window.resize` slot measurements into a single `requestAnimationFrame` and deduplicates unchanged integer physical-pixel bounds (`Math.round(val * devicePixelRatio)`), deferring mid-slide measurements until `ura:layoutmotionend`.
+ * - Live-resize single-writer surface: keeps the native `WebView2` visible throughout pane drags, window resizes, and scale changes (zero resize-triggered `<canvas>` mirroring or `IsVisible(false)` hiding).
+ * - Tracks OS monitor scale via Tauri `getCurrentWindow().scaleFactor()` + `onScaleChanged()` (falling back to `window.devicePixelRatio || 1` in non-Tauri tests), batches `ResizeObserver`, `window.resize`, and scale changes into at most one `requestAnimationFrame` per frame, ignores empty rects (`width <= 0 || height <= 0`), and deduplicates edge-aligned physical bounds (`x = round(left * scale)`, `right = round(right * scale)`, `width = max(1, right - x)`).
  * - Zero idle overhead: runs zero capture loops, screencasts, cutouts, or GPU uploads while no glass overlay intersects via `OverlayBoundsRegistry`.
  * - Screencast budget (`0.25x` for all overlay swaps): runs CDP `Page.startScreencast` at `format: "jpeg"`, `quality: 60`, `everyNthFrame: 2`, `maxWidth = max(64, round(paneCssWidth * 0.25))`, `maxHeight = max(64, round(paneCssHeight * 0.25))`, with immediate `Page.screencastFrameAck({ sessionId })` on every frame and `bitmap.close()` inside `try / finally` immediately after `ctx.drawImage(...)`, except the one frame lent to `onBackdropBitmap`, which closes when the next frame is lent or the surface unmounts.
  * - Edge-bleed & fractional-DPI rules:
- *   - Integer DPI (`window.devicePixelRatio % 1 === 0`): clips the swap `<canvas>` container (`overflow: hidden`) to a `1px` inward inset (`left + 1px`, `top + 1px`, `width - 2px`, `height - 2px`, `borderRadius - 1px`) synchronized with the overlay's `transformOrigin`, `scale`, and `opacity` (`--ura-ease-spring-soft`), while `WRY_WEBVIEW` subtracts the popover's rounded `SetWindowRgn` cutout (`RGN_DIFF`) so the overlay's `1px` border completely covers the seam and uncovered areas remain native WebView2.
+ *   - Integer DPI (`scale % 1 === 0`): clips the swap `<canvas>` container (`overflow: hidden`) to a `1px` inward inset (`left + 1px`, `top + 1px`, `width - 2px`, `height - 2px`, `borderRadius - 1px`) synchronized with the overlay's `transformOrigin`, `scale`, and `opacity` (`--ura-ease-spring-soft`), while `WRY_WEBVIEW` subtracts the popover's rounded `SetWindowRgn` cutout (`RGN_DIFF`) so the overlay's `1px` border completely covers the seam and uncovered areas remain native WebView2.
  *   - JS origin bloom overlays (`data-motion-bloom="true"`): the clipped wrapper gets `data-cutout-motion="bloom"`, inline `animation: none; transition: none`, and per-frame mirrors the overlay's rendered uniform scale, opacity and actual transform origin (shifted `-1px` into the inset box) via `sampleOverlayBloomFrame`, while `webview2_bridge_set_cutouts` tracks the overlay's live `getBoundingClientRect()` (`liveBloomCutout`: radius scaled by live/resting width, clamped to `[0, MAX_LIVE_CUTOUT_SCALE]` = `[0, 1.5]`) per frame during active open/close blooms (`BLOOM_OPEN_DURATION_MS` / `BLOOM_CLOSE_DURATION_MS` curves, read from the overlay rather than re-timed) so native `SetWindowRgn` shrinks/grows with the menu, then settles once onto the resting rect so it stays crisp outside it. The mirror pump runs only while swapped in `popover` mode (bloom source = the clip box's, else the first bloom cutout's) and always mirrors opacity, plus transform / origin when a clip box exists. Both per-frame pumps park after 2 idle frames (no running animation, rect unchanged) and wake on `data-exiting` / `style` mutations of the overlay or an `OverlayBoundsRegistry` bump, so a static open popover runs zero rAF work.
- *   - Fractional DPI (`window.devicePixelRatio % 1 !== 0`, e.g. `125%` / `150%` Windows scaling): expands the `0.25x` swap `<canvas>` container to `100%` of `<WebView2Surface />` while an overlay is open so subpixel rounding never leaks along rounded edges, keeping `backdrop-filter: blur(24px)` intact.
+ *   - Fractional DPI (`scale % 1 !== 0`, e.g. `125%` / `150%` Windows scaling): expands the `0.25x` swap `<canvas>` container to `100%` of `<WebView2Surface />` while an overlay is open so subpixel rounding never leaks along rounded edges, keeping `backdrop-filter: blur(24px)` intact.
  * - Full-pane dimmed modal handoff (`mode === 'modal'`): parks `WRY_WEBVIEW` offscreen (`(-32000, -32000)`) while keeping `ICoreWebView2Controller::IsVisible = true` until exit completes.
  * - Atomic swap-out: restores `WRY_WEBVIEW` region/position first, waits one `requestAnimationFrame`, calls `Page.stopScreencast`, and only then clears/hides `<canvas>`.
  * - Syncs active `--ura-bg-canvas` RGB to `ICoreWebView2Controller2::SetDefaultBackgroundColor`; the swap `<canvas>` (`.ura-webview2-surface-canvas`) paints `background-color: var(--ura-bg-canvas)` so an undrawn frame never shows through as transparent.
- * - Bottom-corner rounding of the native view is the host's job: `<BrowserPreviewPanel />` `resolveBottomRadii` reads the bottom-left/right radii (minus the `1px` border) of the enclosing `[data-right-pane-id]` / `[data-right-pane-group]` card when the slot sits flush (within `6px`) with its bottom corners, and sends them with the bounds (zero under `viewportInset` emulation).
+ * - Bottom-corner rounding of the native view is the host's job: `<BrowserPreviewPanel />` `resolveBottomRadii` reads the bottom-left/right radii (minus the `1px` border) of the enclosing `[data-right-pane-id]` / `[data-right-pane-group]` card when the slot sits flush (within `6px`) with its bottom corners, and sends them with the bounds.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers `<BrowserPreviewPanel />`, `SEP-1865` `ui://` embedded surfaces, embedded plugin WebViews
  */
@@ -507,16 +511,13 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
   const [slotRect, setSlotRect] = createSignal<DOMRect | null>(null);
   const [swapped, setSwapped] = createSignal(false);
   const [hasFrame, setHasFrame] = createSignal(false);
-  const [resizing, setResizing] = createSignal(false);
   const [surfaceMode, setSurfaceMode] = createSignal<WebView2SurfaceMode>('native');
-  let resizeGeneration = 0;
-  let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  const [osScale, setOsScale] = createSignal<number | null>(null);
+
+  const currentScale = (): number => untrack(osScale) ?? fallbackDeviceScale();
 
   const intersection = createMemo(() => getSurfaceIntersection(slotRect()));
   const activeMode = createMemo(() => intersection().mode);
-  const handoffReason = createMemo<OverlayKind | 'resize' | null>(
-    () => activeMode() ?? (resizing() ? 'resize' : null),
-  );
 
   const updateSurfaceMode = (next: WebView2SurfaceMode): void => {
     const prev = untrack(surfaceMode);
@@ -603,34 +604,22 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
   const measureSlot = (): DOMRect | null => {
     if (!slotRef) return null;
     const rect = slotRef.getBoundingClientRect();
-    if (
-      !Number.isFinite(rect.left) ||
-      !Number.isFinite(rect.top) ||
-      !Number.isFinite(rect.right) ||
-      !Number.isFinite(rect.bottom) ||
-      !Number.isFinite(rect.width) ||
-      !Number.isFinite(rect.height)
-    ) {
+    const scale = currentScale();
+    const physical = computeEdgeAlignedPhysicalBounds(rect, scale);
+    if (!physical) {
       return null;
     }
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const physLeft = Math.round(rect.left * dpr);
-    const physTop = Math.round(rect.top * dpr);
-    const physW = Math.round(rect.width * dpr);
-    const physH = Math.round(rect.height * dpr);
-    const rectKey = `${physLeft}:${physTop}:${physW}:${physH}`;
+    const rectKey = physicalBoundsKey(physical);
 
     setSlotRect((prev) => {
-      if (
-        prev &&
-        Math.round(prev.left * dpr) === physLeft &&
-        Math.round(prev.top * dpr) === physTop &&
-        Math.round(prev.width * dpr) === physW &&
-        Math.round(prev.height * dpr) === physH
-      ) {
-        return prev;
+      if (prev) {
+        const prevPhys = computeEdgeAlignedPhysicalBounds(prev, scale);
+        if (prevPhys && physicalBoundsKey(prevPhys) === rectKey) {
+          return prev;
+        }
       }
       notifyOverlayBoundsChanged();
+      notifyNativeSurfaceMoved();
       return rect;
     });
     if (rectKey !== lastRectKey) {
@@ -656,74 +645,20 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     });
   };
 
-  const handleHostResized = (): void => {
-    if (
-      props.mirrorOnResize &&
-      lastRectKey !== '' &&
-      props.active &&
-      props.targetLabel &&
-      !props.hiddenNative &&
-      isTauriRuntime() &&
-      layoutMotionCount() === 0
-    ) {
-      if (slotRef) {
-        const rect = slotRef.getBoundingClientRect();
-        if (
-          Number.isFinite(rect.left) &&
-          Number.isFinite(rect.top) &&
-          Number.isFinite(rect.width) &&
-          Number.isFinite(rect.height)
-        ) {
-          const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-          const nextKey = `${Math.round(rect.left * dpr)}:${Math.round(rect.top * dpr)}:${Math.round(rect.width * dpr)}:${Math.round(rect.height * dpr)}`;
-          if (nextKey === lastRectKey) {
-            scheduleMeasureSlot();
-            return;
-          }
-        }
-      }
-      const gen = ++resizeGeneration;
-      if (!untrack(resizing)) {
-        setResizing(true);
-      }
-      if (resizeTimer !== undefined) {
-        clearTimeout(resizeTimer);
-      }
-      const settleMs =
-        typeof props.resizeSettleMs === 'number' &&
-        Number.isFinite(props.resizeSettleMs) &&
-        props.resizeSettleMs >= 0
-          ? props.resizeSettleMs
-          : 120;
-      resizeTimer = setTimeout(() => {
-        resizeTimer = undefined;
-        if (resizeGeneration !== gen) return;
-        measureSlot();
-        const finish = (): void => {
-          if (resizeGeneration !== gen) return;
-          setResizing(false);
-        };
-        if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(finish);
-        } else {
-          finish();
-        }
-      }, settleMs);
-      return;
-    }
-    scheduleMeasureSlot();
-  };
-
   createEffect(
     () => undefined,
     () => {
       measureSlot();
+      const unsubscribeScale = subscribeOsScaleFactor((nextScale) => {
+        setOsScale(nextScale);
+        scheduleMeasureSlot();
+      });
       const unregisterSurface = registerSurfaceBounds(props.surfaceId, () =>
         slotRef ? slotRef.getBoundingClientRect() : null,
       );
       const observer =
         typeof ResizeObserver !== 'undefined' && slotRef
-          ? new ResizeObserver(() => handleHostResized())
+          ? new ResizeObserver(() => scheduleMeasureSlot())
           : null;
       if (observer && slotRef) {
         observer.observe(slotRef);
@@ -754,11 +689,6 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
       }
       return () => {
         sessionSeq += 1;
-        resizeGeneration += 1;
-        if (resizeTimer !== undefined) {
-          clearTimeout(resizeTimer);
-          resizeTimer = undefined;
-        }
         pendingAfterLayout = false;
         if (measureRaf !== undefined && typeof cancelAnimationFrame === 'function') {
           cancelAnimationFrame(measureRaf);
@@ -805,6 +735,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
           }
           disposeSessionResources(leftover);
         }
+        unsubscribeScale();
         unregisterSurface();
         observer?.disconnect();
         themeObserver?.disconnect();
@@ -829,11 +760,10 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     bytes: Uint8Array,
     mime: string,
     myToken: number,
-    requirePaint: boolean,
   ): Promise<boolean> => {
     const measured = untrack(slotRect) ?? measureSlot();
     const inset = props.viewportInset;
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const dpr = currentScale();
     const pixelW = Math.max(1, Math.round((inset?.width ?? measured?.width ?? 1) * dpr));
     const pixelH = Math.max(1, Math.round((inset?.height ?? measured?.height ?? 1) * dpr));
 
@@ -897,7 +827,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
       }
     }
     // Test DOM environments without createImageBitmap / Canvas 2D still advance the swap cleanly.
-    return !requirePaint && bytes.byteLength > 0;
+    return bytes.byteLength > 0;
   };
 
   const restoreSession = (session: ActiveSessionState): Promise<boolean> => {
@@ -940,12 +870,10 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     return session.restoring;
   };
 
-  // Start/stop Chromium-native handoff only on intersection lifecycle/mode transitions.
+  // Start/stop Chromium-native handoff only on overlay intersection lifecycle/mode transitions.
   createEffect(
-    () => [(() => props.active)(), (() => props.targetLabel)(), handoffReason()] as const,
-    ([isActive, targetLabel, reason]) => {
-      const resizeOnly = reason === 'resize';
-      const mode = resizeOnly ? 'modal' : reason;
+    () => [(() => props.active)(), (() => props.targetLabel)(), activeMode()] as const,
+    ([isActive, targetLabel, mode]) => {
       const myToken = ++sessionSeq;
       const measured = untrack(slotRect) ?? measureSlot();
       let cancelled = false;
@@ -1042,21 +970,15 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
               }
               const bytes = decodeBase64ToBytes(payload.data);
               if (!bytes) return;
-              void paintBytesOntoCanvas(
-                session,
-                bytes,
-                payload.mime || 'image/jpeg',
-                myToken,
-                resizeOnly,
-              ).then((ok) => {
-                if (ok && !cancelled && sessionSeq === myToken) {
-                  paintedFrame = true;
-                  if (!resizeOnly || session.hidNative) {
+              void paintBytesOntoCanvas(session, bytes, payload.mime || 'image/jpeg', myToken).then(
+                (ok) => {
+                  if (ok && !cancelled && sessionSeq === myToken) {
+                    paintedFrame = true;
                     setHasFrame(true);
                     updateSwapped(true);
                   }
-                }
-              });
+                },
+              );
             },
           );
           if (cancelled || sessionSeq !== myToken) {
@@ -1064,7 +986,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
             return;
           }
 
-          // 1. Simultaneously start CDP Page.startScreencast (live updates) and fast 50ms-capped CapturePreview.
+          // 1. Simultaneously start CDP Page.startScreencast (live updates) and CapturePreview.
           lastScreencastConfig = {
             generation: myToken,
             mode,
@@ -1104,13 +1026,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
 
           const pngBytes = toBlobPart(rawFrame);
           if (pngBytes && pngBytes.byteLength > 0) {
-            const painted = await paintBytesOntoCanvas(
-              session,
-              pngBytes,
-              'image/png',
-              myToken,
-              resizeOnly,
-            );
+            const painted = await paintBytesOntoCanvas(session, pngBytes, 'image/png', myToken);
             paintedFrame ||= painted;
             if (cancelled || sessionSeq !== myToken) {
               if (session.startedScreencast) {
@@ -1123,7 +1039,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
               disposeSessionResources(session);
               return;
             }
-          } else if (!resizeOnly) {
+          } else {
             // If CapturePreview missed the initial budget, still paint it when it arrives so a
             // static page does not stay black behind the cutout waiting for a screencast frame.
             void capturePromise.then(async (lateRaw) => {
@@ -1135,21 +1051,11 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
                 lateBytes,
                 'image/png',
                 myToken,
-                false,
               );
               if (latePainted && !cancelled && sessionSeq === myToken) {
                 setHasFrame(true);
               }
             });
-          }
-          if (resizeOnly && !paintedFrame) {
-            await restoreSession(session);
-            if (cancelled || sessionSeq !== myToken) return;
-            clearPendingFlag();
-            activeSession = null;
-            disposeSessionResources(session);
-            updateSwapped(false);
-            return;
           }
           if (paintedFrame) setHasFrame(true);
           updateSwapped(true);
@@ -1169,7 +1075,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
           // 2. Popovers punch an exact rounded-rect cutout strictly behind each dropdown so the rest
           // of the side pane remains live native WebView2; full-screen modals park offscreen.
           if (mode === 'popover') {
-            const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+            const dpr = currentScale();
             const liveRect = untrack(slotRect) ?? measureSlot();
             const initialCutouts = untrack(intersection).cutouts.map(envelopeBloomCutout);
             const physCutouts = computePhysicalCutouts(
@@ -1343,7 +1249,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     let wasAnimating = false;
     const pushCutouts = (cutouts: readonly OverlayCutoutRect[]): void => {
       if (!sess.appliedCutouts || activeSession !== sess || sess.restoring) return;
-      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+      const dpr = currentScale();
       const physCutouts = computePhysicalCutouts(cutouts, rect, inset, dpr);
       const key = serializeCutouts(physCutouts);
       if (key === sess.lastCutoutKey) return;
@@ -1392,7 +1298,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
     ) {
       return;
     }
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const dpr = currentScale();
     const effectiveCutouts = state.cutouts.map((c) =>
       c.bloomSource &&
       isOverlayBloomRunning(c.bloomSource) &&
@@ -1537,7 +1443,7 @@ export function WebView2Surface(props: WebView2SurfaceProps): JSX.Element {
 
   const fractionalDpr = createMemo(() => {
     slotRect();
-    return isFractionalDpr();
+    return isFractionalDpr(osScale() ?? fallbackDeviceScale());
   });
 
   const cutoutWrapperBox = createMemo<CutoutWrapperBox | null>(() => {

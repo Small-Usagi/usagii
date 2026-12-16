@@ -18,11 +18,13 @@ import { animationDocs } from './kit/docs/animations';
 import { auditDocs } from './kit/docs/audit';
 import { buttonDocs } from './kit/docs/buttons';
 import { chatDocs } from './kit/docs/chat';
+import { composerTriggerDocs } from './kit/docs/composerTriggers';
 import { displayDocs } from './kit/docs/display';
 import { explorerDocs } from './kit/docs/explorer';
 import { formDocs } from './kit/docs/forms';
 import { foundationDocs } from './kit/docs/foundations';
 import { genuiDocs } from './kit/docs/genui';
+import { gitChangesDocs } from './kit/docs/gitChanges';
 import { inspectorDocs } from './kit/docs/inspector';
 import { layoutDocs } from './kit/docs/layout';
 import { motionAndBlockDocs } from './kit/docs/motionAndBlocks';
@@ -38,6 +40,7 @@ const ALL_DOCS: readonly ComponentDocEntry[] = [
   ...foundationDocs,
   ...layoutDocs,
   ...explorerDocs,
+  ...gitChangesDocs,
   ...inspectorDocs,
   ...buttonDocs,
   ...formDocs,
@@ -46,6 +49,7 @@ const ALL_DOCS: readonly ComponentDocEntry[] = [
   ...usageDocs,
   ...animationDocs,
   ...chatDocs,
+  ...composerTriggerDocs,
   ...sessionsDocs,
   ...motionAndBlockDocs,
   ...genuiDocs,

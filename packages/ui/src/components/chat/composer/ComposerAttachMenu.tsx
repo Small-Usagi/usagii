@@ -142,7 +142,7 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
           onClick={() => {
             if (!props.hasGitRepo) return;
             props.onAttachPr();
-            setOpen(false);
+            closeAll();
           }}
         >
           <GitPullRequest class="ura-cmp-option-icon" aria-hidden="true" />

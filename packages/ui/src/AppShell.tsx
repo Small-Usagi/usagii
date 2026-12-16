@@ -18,8 +18,6 @@ import { GlobalGlassTooltip, spawnToast } from './components/primitives/shared';
 import { BrowserTabStrip } from './features/browser/BrowserTabStrip';
 import { registerDefaultChatInlineBlocks } from './features/chat/ChatInlineBlocks';
 import { bindComposerMentionProviders } from './features/composer/bind-mention-providers';
-import { formatDiffCommentBatch } from './features/diff/DiffCommentBar';
-import { DiffWalkthroughPane } from './features/diff/DiffWalkthroughPane';
 import { registerGenUiInlineBlocks } from './features/genui';
 import {
   InspectorContent,
@@ -1387,102 +1385,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ),
     },
     {
-      kind: 'diff',
-      label: i18n.t('diff.walkthrough.tabLabel'),
-      icon: () => <GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      allowMultiple: false,
-      component: () => {
-        const latestCheckpointTurnId = (): string | null => {
-          const turns = chatSession.activeThread()?.turns ?? [];
-          const captured = checkpointTurnIds();
-          for (let i = turns.length - 1; i >= 0; i -= 1) {
-            const turn = turns[i];
-            if (!turn) continue;
-            if (!captured || captured.has(turn.turnId)) return turn.turnId;
-          }
-          return null;
-        };
-        const resolvedDiffFiles = () => {
-          const details = workspaceSession.diffFileDetails();
-          return workspaceSession
-            .diffFiles()
-            .map((f) => (Object.hasOwn(details, f.newPath) ? (details[f.newPath] ?? f) : f));
-        };
-        return (
-          <DiffWalkthroughPane
-            files={resolvedDiffFiles()}
-            onVisibleFile={(file) => {
-              if (
-                workspaceSession.diffFiles().includes(file) &&
-                !Object.hasOwn(workspaceSession.diffFileDetails(), file.newPath)
-              ) {
-                void workspaceSession.loadFileDiff(file.newPath, file.oldPath);
-              }
-            }}
-            failedFiles={workspaceSession.failedDiffFiles?.()}
-            loadedFiles={workspaceSession.diffFileDetails()}
-            activeThreadId={chatSession.activeThreadId()}
-            checkpointTurnId={latestCheckpointTurnId()}
-            onRevertHunk={(filePath, patch) => {
-              void workspaceSession.applyHunk('revert_hunk', filePath, patch);
-            }}
-            onAskFix={(ref) => {
-              chatSession.updateCurrentDraft((prev) => insertTextAt(prev, `${ref} `));
-            }}
-            onRevertSymbol={
-              chatIpc.rewindSymbol
-                ? async (input) => {
-                    const threadId = chatSession.activeThreadId();
-                    const turnId = latestCheckpointTurnId();
-                    if (!threadId || !turnId || !chatIpc.rewindSymbol) return;
-                    // Bind the revert to the worktree whose diff the pane shows; the engine
-                    // rejects with `worktree_mismatch` when the thread is bound elsewhere.
-                    const worktreePath = workspaceSession.activeWorktreePath();
-                    let reverted = false;
-                    try {
-                      const res = await chatIpc.rewindSymbol({
-                        threadId,
-                        turnId,
-                        filePath: input.filePath,
-                        symbolName: input.symbolName,
-                        ...(input.kind ? { kind: input.kind } : {}),
-                        ...(worktreePath ? { worktreePath } : {}),
-                      });
-                      reverted = res.reverted;
-                    } catch {
-                      reverted = false;
-                    }
-                    if (reverted) {
-                      spawnToast(
-                        'success',
-                        i18n.t('diff.walkthrough.symbolReverted', { symbol: input.symbolName }),
-                      );
-                      void workspaceSession.refreshGit();
-                    } else {
-                      spawnToast(
-                        'error',
-                        i18n.t('diff.walkthrough.symbolRevertFailed', {
-                          symbol: input.symbolName,
-                        }),
-                      );
-                    }
-                  }
-                : undefined
-            }
-            onSendReviewComments={(batch) => {
-              const prompt = formatDiffCommentBatch(batch);
-              if (!prompt) return;
-              chatSession.updateCurrentDraft((prev) => insertTextAt(prev, `${prompt}\n`));
-              spawnToast(
-                'success',
-                i18n.t('diff.walkthrough.commentsSent', { count: String(batch.length) }),
-              );
-            }}
-          />
-        );
-      },
-    },
-    {
       kind: 'git',
       label: i18n.t('git.tabs.changes'),
       icon: () => <GitBranch class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
@@ -2160,10 +2062,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
                     if (projectId) void handleCreateProjectThread(projectId, true);
                   }
                 : undefined,
-              onSwitchHarnessModel: () => {
-                setSettingsTab('providers');
-                setSettingsOpen(true);
-              },
+              // Guarded: with Settings already open, a section holding unsaved edits asks first.
+              onSwitchHarnessModel: () => openSettingsOn('providers'),
               // Compaction runs as the context action, never as chat text. Verify has no action
               // of its own yet, so it is not offered.
               onCompactContext: chatSession.activeThreadId()
@@ -2841,6 +2741,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         }
         mainDataChatPane
         splitFocused={isSplitExpanded()}
+        resizing={resizing()}
         mainStyle={chatStyle()}
         rail={
           <ActivityRail

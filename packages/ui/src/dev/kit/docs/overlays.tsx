@@ -1,5 +1,7 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
+import { POPOVER_ITEM_BASE_CLASS } from '../../../components/primitives/shared';
+import { cn } from '../../../lib/cn';
 import {
   Button,
   ContextMenu,
@@ -27,6 +29,12 @@ import {
   Pin,
   Trash2,
 } from '../../../primitives/icon';
+import {
+  CornersCompare,
+  type CornersMode,
+  CornersToggle,
+  StaticFloatingSurface,
+} from '../concentric';
 import type { ComponentDocEntry } from '../types';
 
 function ContextMenuDemo(): JSX.Element {
@@ -231,21 +239,43 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
         defaultValue: 'false',
         description: 'Enables 385ms/225ms scale(0.78) bloom.',
       },
+      {
+        name: 'corners',
+        type: '"token" | "concentric"',
+        defaultValue: '"token"',
+        description:
+          'Row corners: the fixed 8px row token, or parallel to the surface corner (outer - inset - border, 14 - 6 - 1 = 7px).',
+      },
     ],
     playground: () => {
       const [open, setOpen] = createSignal(false);
+      const [menuOpen, setMenuOpen] = createSignal(false);
+      const [corners, setCorners] = createSignal<CornersMode>('token');
       const [anchor, setAnchor] = createSignal<HTMLElement | null>(null);
+      const [menuAnchor, setMenuAnchor] = createSignal<HTMLElement | null>(null);
       return (
-        <div class="relative inline-flex">
-          <Button
-            ref={(el) => setAnchor(el)}
-            variant="secondary"
-            ariaHasPopup="dialog"
-            ariaExpanded={open()}
-            onClick={() => setOpen((v) => !v)}
-          >
-            Toggle GlassPopover
-          </Button>
+        <div class="flex flex-col gap-4">
+          <CornersToggle value={corners()} onChange={setCorners} />
+          <div class="flex flex-wrap items-center gap-2">
+            <Button
+              ref={(el) => setAnchor(el)}
+              variant="secondary"
+              ariaHasPopup="dialog"
+              ariaExpanded={open()}
+              onClick={() => setOpen((v) => !v)}
+            >
+              Toggle GlassPopover
+            </Button>
+            <Button
+              ref={(el) => setMenuAnchor(el)}
+              variant="secondary"
+              ariaHasPopup="menu"
+              ariaExpanded={menuOpen()}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              Toggle menu popover
+            </Button>
+          </div>
           <GlassPopover
             open={open()}
             anchorEl={() => anchor() ?? undefined}
@@ -253,6 +283,7 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
             align="start"
             originBloom
             shadow
+            corners={corners()}
             onClose={() => setOpen(false)}
             class="p-3 flex flex-col gap-2"
           >
@@ -264,9 +295,54 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
               Close
             </Button>
           </GlassPopover>
+          <GlassPopover
+            open={menuOpen()}
+            role="menu"
+            ariaLabel="Pane actions"
+            anchorEl={() => menuAnchor() ?? undefined}
+            placement="down"
+            align="start"
+            corners={corners()}
+            onClose={() => setMenuOpen(false)}
+          >
+            <For each={['Split right', 'Copy path', 'Close pane']}>
+              {(label) => (
+                <button
+                  type="button"
+                  role="menuitem"
+                  class={cn(
+                    POPOVER_ITEM_BASE_CLASS,
+                    'bg-transparent text-fg-primary hover:bg-element-fill-hover',
+                  )}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {label}
+                </button>
+              )}
+            </For>
+          </GlassPopover>
         </div>
       );
     },
+    examples: [
+      {
+        title: 'Corners: token and concentric side by side',
+        description:
+          'The same menu surface in both modes. Only surfaces with rows change; a dialog popover with free content looks the same in both.',
+        render: () => (
+          <CornersCompare
+            probe='[role="menuitem"]'
+            render={(mode) => (
+              <StaticFloatingSurface
+                role="menu"
+                corners={mode}
+                rows={['Split right', 'Copy path', 'Close pane']}
+              />
+            )}
+          />
+        ),
+      },
+    ],
   },
   {
     id: 'context-menu',
@@ -362,28 +438,59 @@ export const overlayDocs: readonly ComponentDocEntry[] = [
         defaultValue: '"start"',
         description: 'Menu horizontal alignment.',
       },
+      {
+        name: 'corners',
+        type: '"token" | "concentric"',
+        defaultValue: '"token"',
+        description:
+          'Row corners: the fixed 8px row token, or parallel to the surface corner (outer - inset - border, 14 - 6 - 1 = 7px).',
+      },
     ],
-    playground: () => (
-      <GlassMenu
-        label="Pane Actions"
-        align="start"
-        items={[
-          {
-            id: 'split',
-            label: 'Split Right',
-            shortcut: 'Ctrl+\\',
-            onSelect: () => toast.info('Split Right'),
-          },
-          { id: 'copy', label: 'Copy Path', onSelect: () => toast.success('Copied path') },
-          {
-            id: 'close',
-            label: 'Close Pane',
-            danger: true,
-            onSelect: () => toast.warning('Closed pane'),
-          },
-        ]}
-      />
-    ),
+    playground: () => {
+      const [corners, setCorners] = createSignal<CornersMode>('token');
+      return (
+        <div class="flex flex-col gap-4">
+          <CornersToggle value={corners()} onChange={setCorners} />
+          <GlassMenu
+            label="Pane Actions"
+            align="start"
+            corners={corners()}
+            items={[
+              {
+                id: 'split',
+                label: 'Split Right',
+                shortcut: 'Ctrl+\\',
+                onSelect: () => toast.info('Split Right'),
+              },
+              { id: 'copy', label: 'Copy Path', onSelect: () => toast.success('Copied path') },
+              {
+                id: 'close',
+                label: 'Close Pane',
+                danger: true,
+                onSelect: () => toast.warning('Closed pane'),
+              },
+            ]}
+          />
+        </div>
+      );
+    },
+    examples: [
+      {
+        title: 'Corners: token and concentric side by side',
+        render: () => (
+          <CornersCompare
+            probe='[role="menuitem"]'
+            render={(mode) => (
+              <StaticFloatingSurface
+                role="menu"
+                corners={mode}
+                rows={['Split Right', 'Copy Path', 'Close Pane']}
+              />
+            )}
+          />
+        ),
+      },
+    ],
   },
   {
     id: 'modal-shell',

@@ -26,6 +26,8 @@ export interface WorkspaceShellProps {
    * `--ura-chat-compact-width` but stays visible. Animated as one push from the split.
    */
   readonly splitFocused?: boolean;
+  /** True while a split divider drag is active; sets `data-resizing="true"` on the stage row to disable layout transitions. */
+  readonly resizing?: boolean;
 }
 
 /** Registered `<length>` on the canvas: how far a focusing right split has pushed the columns to its left. */
@@ -184,7 +186,11 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
       <div class="flex-1 min-h-0 flex pr-2 pb-2 overflow-hidden">
         {props.rail}
 
-        <div ref={props.stageRef} class="relative flex-1 min-w-0 min-h-0 flex overflow-hidden">
+        <div
+          ref={props.stageRef}
+          data-resizing={props.resizing ? 'true' : undefined}
+          class="relative flex-1 min-w-0 min-h-0 flex overflow-hidden"
+        >
           <div
             ref={canvasRef}
             data-workspace-canvas="true"

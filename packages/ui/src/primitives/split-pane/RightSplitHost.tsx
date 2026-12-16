@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, Show } from 'solid-js';
 import { Splitter } from '../../components/primitives/Splitter';
 import { cn } from '../../lib/cn';
 import type { RightPaneKind, RightPaneRegistry } from '../../registries/rightPaneRegistry';
@@ -123,6 +123,11 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     !props.paneClass ? 'none' : props.fused ? 'fused' : 'cards';
   const fused = (): boolean => framing() === 'fused';
   let groupRef: HTMLDivElement | undefined;
+  const [dragging, setDragging] = createSignal(false);
+  const handleDragStateChange = (next: boolean): void => {
+    setDragging(next);
+    props.onDragStateChange?.(next);
+  };
 
   const canSplitRight = (): boolean => !props.overlay && visiblePanes().length < MAX_RIGHT_PANES;
 
@@ -175,6 +180,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
         data-right-split-host="true"
         data-pane-count={visiblePanes().length}
         data-split-direction={direction()}
+        data-resizing={dragging() ? 'true' : undefined}
         style={containerStyle()}
         class={cn(
           'min-w-0 min-h-0 flex',
@@ -196,7 +202,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
               shiftStep={cfg().shiftStep}
               onChange={cfg().onChange}
               onReset={cfg().onReset}
-              onDragStateChange={props.onDragStateChange}
+              onDragStateChange={handleDragStateChange}
               resolvePointerValue={cfg().resolvePointerValue}
             />
           )}
@@ -205,6 +211,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
           ref={groupRef}
           data-right-pane-group="true"
           data-split-direction={direction()}
+          data-resizing={dragging() ? 'true' : undefined}
           class={cn(
             'flex-1 min-w-0 min-h-0 flex overflow-hidden',
             fused() && props.paneClass,
@@ -245,7 +252,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                       shiftStep={0.15}
                       onChange={(next, commit) => props.onResizePane?.(pane().id, next, commit)}
                       onReset={() => props.onResetPaneSize?.(pane().id)}
-                      onDragStateChange={props.onDragStateChange}
+                      onDragStateChange={handleDragStateChange}
                       resolvePointerValue={(cx, cy) =>
                         splitFlexAtPointer(cx, cy, pane().flexGrow ?? 1)
                       }

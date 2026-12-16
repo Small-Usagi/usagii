@@ -22,6 +22,12 @@ import {
   TagChipInput,
   toast,
 } from '../../../primitives';
+import {
+  CornersCompare,
+  type CornersMode,
+  CornersToggle,
+  StaticFloatingSurface,
+} from '../concentric';
 import type { ComponentDocEntry } from '../types';
 
 const EFFORT_OPTIONS = [
@@ -222,22 +228,51 @@ export const formDocs: readonly ComponentDocEntry[] = [
         defaultValue: 'false',
         description: '28px height instead of 36px.',
       },
+      {
+        name: 'corners',
+        type: '"token" | "concentric"',
+        defaultValue: '"token"',
+        description:
+          'Option corners: the fixed 8px row token, or parallel to the listbox corner (14 - 6 - 1 = 7px).',
+      },
     ],
     playground: () => {
       const [model, setModel] = createSignal('claude-opus-4.6');
+      const [corners, setCorners] = createSignal<CornersMode>('token');
       return (
-        <Select
-          label="Default Model"
-          value={model()}
-          onChange={setModel}
-          options={[
-            { value: 'claude-opus-4.6', label: 'Claude Opus 4.6', badge: 'Recommended' },
-            { value: 'gpt-5.3-codex', label: 'GPT-5.3 Codex', detail: 'Fast agentic edits' },
-            { value: 'gemini-4-neon', label: 'Gemini 4 Neon', detail: 'Long context' },
-          ]}
-        />
+        <div class="flex flex-col gap-4">
+          <CornersToggle value={corners()} onChange={setCorners} />
+          <Select
+            label="Default Model"
+            value={model()}
+            onChange={setModel}
+            corners={corners()}
+            options={[
+              { value: 'claude-opus-4.6', label: 'Claude Opus 4.6', badge: 'Recommended' },
+              { value: 'gpt-5.3-codex', label: 'GPT-5.3 Codex', detail: 'Fast agentic edits' },
+              { value: 'gemini-4-neon', label: 'Gemini 4 Neon', detail: 'Long context' },
+            ]}
+          />
+        </div>
       );
     },
+    examples: [
+      {
+        title: 'Corners: token and concentric side by side',
+        render: () => (
+          <CornersCompare
+            probe='[role="option"]'
+            render={(mode) => (
+              <StaticFloatingSurface
+                role="listbox"
+                corners={mode}
+                rows={['Claude Opus 4.6', 'GPT-5.3 Codex', 'Gemini 4 Neon']}
+              />
+            )}
+          />
+        ),
+      },
+    ],
   },
   {
     id: 'switch',

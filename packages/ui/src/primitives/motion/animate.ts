@@ -173,7 +173,7 @@ function applySettle(el: HTMLElement, keyframes: MotionKeyframes, settle: Motion
 const running = new WeakMap<HTMLElement, Set<MotionHandleImpl>>();
 
 /** Compositor properties worth promoting; layout properties gain nothing from `will-change`. */
-const WILL_CHANGE_PROPS = new Set(['transform', 'opacity']);
+const WILL_CHANGE_PROPS = new Set(['transform', 'opacity', 'translate']);
 const willChangeOriginals = new WeakMap<HTMLElement, string>();
 
 /** Recomputes `will-change` from the element's running motions; restores the original once none remain. */

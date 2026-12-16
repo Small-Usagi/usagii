@@ -590,6 +590,13 @@ export const displayDocs: readonly ComponentDocEntry[] = [
         description: 'Omits author column and caps ref pills for narrow cards.',
       },
       {
+        name: 'oneLineRows',
+        type: 'boolean',
+        defaultValue: 'false',
+        description:
+          'Inline rows only: one line per commit (subject and age) on shorter rows, with no branch tag, short id or author. The hover card still lists them.',
+      },
+      {
         name: 'onSelectCommit',
         type: '(id: string) => void',
         description: 'Makes commit rows interactive buttons.',

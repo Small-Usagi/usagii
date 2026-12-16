@@ -320,6 +320,202 @@ export function registerOverlayBounds(entry: OverlayRegistrationEntry): () => vo
   };
 }
 
+/** True when `rect` (viewport coordinates) overlaps any mounted `<WebView2Surface />` slot. */
+export function rectOverlapsNativeSurface(rect: {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}): boolean {
+  for (const getRect of surfaces.values()) {
+    const r = getRect();
+    if (!r || r.width <= 0 || r.height <= 0) continue;
+    if (rect.left < r.right && rect.right > r.left && rect.top < r.bottom && rect.bottom > r.top) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const surfaceMoveListeners = new Set<() => void>();
+
+/**
+ * Runs `listener` whenever a native surface appears, moves or shows again. A gliding popover uses it to end its
+ * glide, since the path it checked before it started may now cross the native view.
+ */
+export function onNativeSurfaceMoved(listener: () => void): () => void {
+  surfaceMoveListeners.add(listener);
+  return () => {
+    surfaceMoveListeners.delete(listener);
+  };
+}
+
+/**
+ * How long after a native surface's slot moves its native view may still sit at the old bounds. The host applies new
+ * bounds a frame or more after the DOM slot moves, so a path checked against the slot alone can still cross the view.
+ */
+export const NATIVE_SURFACE_SETTLE_MS = 200;
+
+let lastNativeSurfaceMoveAt: number | undefined;
+
+const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+/** Tells listeners that a native surface's slot appeared, moved or shows again. `<WebView2Surface />` calls it. */
+export function notifyNativeSurfaceMoved(): void {
+  lastNativeSurfaceMoveAt = nowMs();
+  for (const listener of [...surfaceMoveListeners]) listener();
+}
+
+/** Native moves sent to the host that it has not yet confirmed. */
+const pendingNativeMoves = new Set<object>();
+
+/** The newest move sent for each native view, so a slower, older answer cannot overrule it. */
+const latestNativeMove = new Map<string, object>();
+
+/**
+ * Native views whose newest move failed, each with a check of whether it is drawn now. Each may still sit at old
+ * bounds until a later move for it is confirmed; only a view that is drawn can cover a popover.
+ */
+const failedNativeViews = new Map<string, () => boolean>();
+
+/**
+ * Tracks a native bounds update sent to the host for one native view, such as a preview window's `setBounds` or one
+ * tab's `setTabBounds`. Glides stay off from the moment it is sent until the host confirms it, then for the settle
+ * window after that. A failed move leaves that view's drawn spot unknown, so glides stay off while `isDrawn` says the
+ * view is drawn, until a later move for the same `viewKey` is confirmed or the view is forgotten with
+ * `forgetNativeSurface`. Only the newest move per view decides whether it failed. Errors are swallowed here; bounds
+ * sync is best-effort for the caller.
+ */
+export function trackNativeSurfaceMove(
+  move: Promise<unknown>,
+  viewKey = 'native',
+  isDrawn: () => boolean = () => true,
+): void {
+  const token = {};
+  pendingNativeMoves.add(token);
+  latestNativeMove.set(viewKey, token);
+  notifyNativeSurfaceMoved();
+  const settle = (failed: boolean) => {
+    if (!pendingNativeMoves.delete(token)) return;
+    lastNativeSurfaceMoveAt = nowMs();
+    if (latestNativeMove.get(viewKey) !== token) return;
+    if (failed) failedNativeViews.set(viewKey, isDrawn);
+    else failedNativeViews.delete(viewKey);
+  };
+  void move.then(
+    () => settle(false),
+    () => settle(true),
+  );
+}
+
+/** The registry key for a native view's visibility, kept apart from its bounds moves. */
+const visibilityKey = (viewKey: string): string => `${viewKey}#visibility`;
+
+/**
+ * Tracks a request to hide one native view. Until the host confirms the hide, glides stay off, since the view is
+ * still drawn where it was. A failed hide leaves the view drawn at its last spot, so glides stay off until a later
+ * hide for the same `viewKey` is confirmed, the view is shown again (`noteNativeSurfaceShown`) or it is forgotten.
+ * Hides are tracked apart from bounds moves: a confirmed move says nothing about whether the view is hidden. Only send
+ * this for a view that was shown or whose last hide is not confirmed: a failed hide of a view that was already hidden
+ * would hold glides back for nothing.
+ */
+export function trackNativeSurfaceHide(hide: Promise<unknown>, viewKey: string): void {
+  trackNativeSurfaceMove(hide, visibilityKey(viewKey), () => true);
+}
+
+/**
+ * Notes that a native view is being shown again, which settles any failed hide of it: while shown, its bounds moves
+ * decide whether it holds glides back.
+ */
+export function noteNativeSurfaceShown(viewKey: string): void {
+  failedNativeViews.delete(visibilityKey(viewKey));
+  latestNativeMove.delete(visibilityKey(viewKey));
+}
+
+/**
+ * Wraps a native update so that only one is in flight at a time and only the newest waiting value is sent next.
+ * Overlapping updates can reach the host out of order and leave an older rectangle applied; sending them one after
+ * another keeps the host's final state equal to the newest value. Every caller's promise settles with the send that
+ * carried its value or a newer one.
+ */
+export type LatestSender<T> = ((value: T) => Promise<void>) & {
+  /** Drops the waiting value unsent (its callers resolve) and sends nothing more, for a view that has closed. */
+  cancel(): void;
+};
+
+export function createLatestSender<T>(send: (value: T) => Promise<unknown>): LatestSender<T> {
+  let busy = false;
+  let cancelled = false;
+  let waiting:
+    | { value: T; done: Promise<void>; resolve: () => void; reject: (error: unknown) => void }
+    | undefined;
+  const run = (value: T): Promise<void> => {
+    busy = true;
+    const sent = (async () => {
+      await send(value);
+    })();
+    void sent
+      .catch(() => undefined)
+      .then(() => {
+        busy = false;
+        const next = waiting;
+        waiting = undefined;
+        if (next) run(next.value).then(next.resolve, next.reject);
+      });
+    return sent;
+  };
+  const sender = (value: T): Promise<void> => {
+    if (cancelled) return Promise.resolve();
+    if (!busy) return run(value);
+    if (waiting) {
+      waiting.value = value;
+      return waiting.done;
+    }
+    let resolve!: () => void;
+    let reject!: (error: unknown) => void;
+    const done = new Promise<void>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    waiting = { value, done, resolve, reject };
+    return done;
+  };
+  return Object.assign(sender, {
+    cancel(): void {
+      cancelled = true;
+      const dropped = waiting;
+      waiting = undefined;
+      dropped?.resolve();
+    },
+  });
+}
+
+/**
+ * Drops a native view's failed-move and failed-hide records once the view is closed: a view that is not drawn cannot
+ * cover a popover, and the next move sent for it is tracked afresh.
+ */
+export function forgetNativeSurface(viewKey: string): void {
+  failedNativeViews.delete(viewKey);
+  latestNativeMove.delete(viewKey);
+  noteNativeSurfaceShown(viewKey);
+}
+
+/**
+ * True while a native view may not yet be drawn at the bounds its slot last reported: a move the host has not
+ * confirmed, a visible view whose newest move failed, or the settle window after a move. A popover skips its glide then and lands at once
+ * inside its cutout.
+ */
+export function isNativeSurfaceSettling(now: number = nowMs()): boolean {
+  if (pendingNativeMoves.size > 0) return true;
+  for (const isDrawn of failedNativeViews.values()) {
+    if (isDrawn()) return true;
+  }
+  return (
+    lastNativeSurfaceMoveAt !== undefined &&
+    now - lastNativeSurfaceMoveAt < NATIVE_SURFACE_SETTLE_MS
+  );
+}
+
 /** Registers a mounted `<WebView2Surface />` slot rectangle provider for attribute & intersection sync. */
 export function registerSurfaceBounds(
   surfaceId: string,
@@ -328,6 +524,7 @@ export function registerSurfaceBounds(
   surfaces.set(surfaceId, getRect);
   syncIntersectingAttributes();
   bumpOverlayVersion();
+  notifyNativeSurfaceMoved();
   return () => {
     surfaces.delete(surfaceId);
     pendingSurfaces.delete(surfaceId);
@@ -346,6 +543,7 @@ export function setSurfacePending(surfaceId: string, pending: boolean): void {
     pendingSurfaces.delete(surfaceId);
   }
   syncIntersectingAttributes();
+  if (!pending) notifyNativeSurfaceMoved();
 }
 
 /** Triggers immediate re-evaluation of intersections and surface attributes after reflow/clamp. */
@@ -407,6 +605,10 @@ export function resetOverlayBoundsRegistry(): void {
   overlays.clear();
   surfaces.clear();
   pendingSurfaces.clear();
+  lastNativeSurfaceMoveAt = undefined;
+  pendingNativeMoves.clear();
+  latestNativeMove.clear();
+  failedNativeViews.clear();
   for (const el of taggedElements) {
     el.removeAttribute('data-webview-intersecting');
   }

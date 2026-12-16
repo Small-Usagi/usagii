@@ -26,13 +26,16 @@ import {
   hasUntrackedPopoverOverlay,
   isModalOverlayActive,
 } from '../primitives/modal/modal-overlay-bridge';
-import {
-  LAYOUT_MOTION_END_EVENT,
-  LAYOUT_MOTION_START_EVENT,
-  layoutMotionCount,
-} from '../primitives/motion/animate';
+import { LAYOUT_MOTION_END_EVENT, layoutMotionCount } from '../primitives/motion/animate';
 import { MOTION_CLIP_ATTR } from '../primitives/motion/presence';
-import { WebView2Surface } from '../primitives/webview-surface';
+import { notifyNativeSurfaceMoved } from '../primitives/overlay/OverlayBoundsRegistry';
+import {
+  computeEdgeAlignedPhysicalBounds,
+  fallbackDeviceScale,
+  physicalBoundsKey,
+  subscribeOsScaleFactor,
+  WebView2Surface,
+} from '../primitives/webview-surface';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
 type PreviewHistory = ReturnType<typeof createPreviewHistory>;
@@ -75,23 +78,12 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   const [paneSize, setPaneSize] = createSignal<{ width: number; height: number }>();
   const fitScale = createMemo(() => computePreviewFitScale(props.session.device(), paneSize()));
   const isResponsive = () => props.session.device().presetId === RESPONSIVE_PREVIEW_ID;
-  const viewportInset = createMemo(() => {
-    if (!emulationOpen() || isResponsive()) return null;
-    const pane = paneSize();
-    if (!pane || pane.width <= 0 || pane.height <= 0) return null;
-    const device = props.session.device();
-    const scale = fitScale();
-    const width = Math.min(pane.width, Math.max(1, Math.round(device.viewportWidth * scale)));
-    const height = Math.min(pane.height, Math.max(1, Math.round(device.viewportHeight * scale)));
-    const left = Math.max(0, Math.round((pane.width - width) / 2));
-    const top = Math.max(0, Math.round((pane.height - height) / 2));
-    return { left, top, width, height };
-  });
   const [surfaceSwapped, setSurfaceSwapped] = createSignal(false);
   const [surfaceIntersecting, setSurfaceIntersecting] = createSignal(false);
   const bridgeSupported = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   let toolbarFocusRef: HTMLButtonElement | undefined;
   let slotRef: HTMLDivElement | undefined;
+  let osScale: number | null = null;
   let lastSentBoundsKey = '';
   let scheduledBoundsRaf: number | undefined;
 
@@ -221,7 +213,9 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     if (!slotRef) return;
     const rect = slotRef.getBoundingClientRect();
     updateMotionClip(rect);
-    if (rect.width <= 0 || rect.height <= 0) {
+    const scale = osScale ?? fallbackDeviceScale();
+    const physical = computeEdgeAlignedPhysicalBounds(rect, scale);
+    if (!physical) {
       return;
     }
     const fullWidth = Math.round(rect.width);
@@ -233,53 +227,26 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     setPaneSize((previous) =>
       previous?.width === pane.width && previous.height === pane.height ? previous : pane,
     );
-    const inset =
-      emulationOpen() && !isResponsive()
-        ? (() => {
-            const device = props.session.device();
-            const scale = computePreviewFitScale(device, pane);
-            const width = Math.min(
-              fullWidth,
-              Math.max(1, Math.round(device.viewportWidth * scale)),
-            );
-            const height = Math.min(
-              fullHeight,
-              Math.max(1, Math.round(device.viewportHeight * scale)),
-            );
-            const left = Math.max(0, Math.round((fullWidth - width) / 2));
-            const top = Math.max(0, Math.round((fullHeight - height) / 2));
-            return { left, top, width, height };
-          })()
-        : null;
-    const radii = inset ? { bl: 0, br: 0 } : resolveBottomRadii(rect);
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const targetLeft = rect.left + (inset?.left ?? 0);
-    const targetTop = rect.top + (inset?.top ?? 0);
-    const targetW = inset?.width ?? fullWidth;
-    const targetH = inset?.height ?? fullHeight;
-    const x = Math.round(targetLeft);
-    const y = Math.round(targetTop);
-    const physicalX = Math.round(targetLeft * dpr);
-    const physicalY = Math.round(targetTop * dpr);
-    const physicalWidth = Math.max(1, Math.round(targetW * dpr));
-    const physicalHeight = Math.max(1, Math.round(targetH * dpr));
-    const keyStr = `${physicalX}:${physicalY}:${physicalWidth}:${physicalHeight}:${radii.bl}:${radii.br}:${props.chrome ? 'tabs' : 'single'}`;
+    const radii = resolveBottomRadii(rect);
+    const keyStr = `${physicalBoundsKey(physical)}:${radii.bl}:${radii.br}:${props.chrome ? 'tabs' : 'single'}`;
     if (keyStr === lastSentBoundsKey) {
       return;
     }
     lastSentBoundsKey = keyStr;
     const layoutBounds = {
-      x,
-      y,
-      width: targetW,
-      height: targetH,
-      physicalX,
-      physicalY,
-      physicalWidth,
-      physicalHeight,
+      x: Math.round(rect.left),
+      y: Math.round(rect.top),
+      width: fullWidth,
+      height: fullHeight,
+      physicalX: physical.x,
+      physicalY: physical.y,
+      physicalWidth: physical.width,
+      physicalHeight: physical.height,
       bottomLeftRadius: radii.bl,
       bottomRightRadius: radii.br,
     };
+    // End any popover glide first: its path was checked against the old native box, not this one.
+    notifyNativeSurfaceMoved();
     if (props.chrome) props.chrome.session.setBounds(layoutBounds);
     else props.session.setBounds(layoutBounds);
   };
@@ -315,6 +282,10 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     () => undefined,
     () => {
       flushBounds();
+      const unsubscribeScale = subscribeOsScaleFactor((nextScale) => {
+        osScale = nextScale;
+        scheduleSyncBounds();
+      });
       const canvasEl =
         slotRef?.closest('[data-workspace-canvas]') ?? slotRef?.closest('[data-workspace-shell]');
       const groupEl = slotRef?.closest('[data-right-pane-group="true"]');
@@ -332,44 +303,14 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
         }
       }
       const onResize = (): void => scheduleSyncBounds();
-      let rafId: number | undefined;
-      let activeTransitions = 0;
-      const stopTransitionLoop = (): void => {
-        if (rafId !== undefined && typeof cancelAnimationFrame === 'function') {
-          cancelAnimationFrame(rafId);
-        }
-        rafId = undefined;
-      };
-      const pumpTransitionBounds = (): void => {
-        flushBounds();
-        if (activeTransitions > 0 && typeof requestAnimationFrame === 'function') {
-          rafId = requestAnimationFrame(pumpTransitionBounds);
-        } else {
-          rafId = undefined;
-        }
-      };
-      const onTransitionRun = (): void => {
-        activeTransitions += 1;
-        if (rafId === undefined && typeof requestAnimationFrame === 'function') {
-          rafId = requestAnimationFrame(pumpTransitionBounds);
-        }
-      };
-      const onTransitionEnd = (): void => {
-        activeTransitions = Math.max(0, activeTransitions - 1);
-        scheduleSyncBounds();
-        if (activeTransitions === 0) {
-          stopTransitionLoop();
-        }
-      };
       if (typeof window !== 'undefined') {
-        window.addEventListener('resize', onResize);
+        window.addEventListener('resize', onResize, { passive: true });
       }
       if (typeof document !== 'undefined') {
-        document.addEventListener('transitionrun', onTransitionRun);
-        document.addEventListener('transitionend', onTransitionEnd);
-        document.addEventListener('transitioncancel', onTransitionEnd);
+        // Translate-only CSS transitions never fire ResizeObserver; resync once when one settles.
+        document.addEventListener('transitionend', scheduleSyncBounds);
+        document.addEventListener('transitioncancel', scheduleSyncBounds);
         // primitives/motion springs (WAAPI) don't fire transition events; sync once on layout motion end.
-        document.addEventListener(LAYOUT_MOTION_START_EVENT, stopTransitionLoop);
         document.addEventListener(LAYOUT_MOTION_END_EVENT, scheduleSyncBounds);
       }
       return () => {
@@ -377,16 +318,14 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           cancelAnimationFrame(scheduledBoundsRaf);
           scheduledBoundsRaf = undefined;
         }
-        stopTransitionLoop();
+        unsubscribeScale();
         observer?.disconnect();
         if (typeof window !== 'undefined') {
           window.removeEventListener('resize', onResize);
         }
         if (typeof document !== 'undefined') {
-          document.removeEventListener('transitionrun', onTransitionRun);
-          document.removeEventListener('transitionend', onTransitionEnd);
-          document.removeEventListener('transitioncancel', onTransitionEnd);
-          document.removeEventListener(LAYOUT_MOTION_START_EVENT, stopTransitionLoop);
+          document.removeEventListener('transitionend', scheduleSyncBounds);
+          document.removeEventListener('transitioncancel', scheduleSyncBounds);
           document.removeEventListener(LAYOUT_MOTION_END_EVENT, scheduleSyncBounds);
         }
       };
@@ -413,7 +352,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
       : isCovered() || !props.session.nativeVisible();
 
   createEffect(
-    () => [props.layoutSyncKey, isTabCovered(), emulationOpen(), viewportInset()],
+    () => [props.layoutSyncKey, isTabCovered()],
     () => {
       scheduleSyncBounds();
     },
@@ -429,19 +368,27 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
       const pane = paneSize();
       const metrics =
         emulationOpen() && !isResponsive()
-          ? {
-              width: device.viewportWidth,
-              height: device.viewportHeight,
-              scale,
-              deviceScaleFactor: device.deviceScaleFactor,
-              mobile: device.isMobile,
-              touch: device.hasTouch,
-              landscape: device.orientation === 'landscape',
-              screenWidth: device.viewportWidth,
-              screenHeight: device.viewportHeight,
-              positionX: 0,
-              positionY: 0,
-            }
+          ? (() => {
+              const paneWidth = pane && pane.width > 0 ? pane.width : device.viewportWidth;
+              const paneHeight = pane && pane.height > 0 ? pane.height : device.viewportHeight;
+              const scaledW = Math.round(device.viewportWidth * scale);
+              const scaledH = Math.round(device.viewportHeight * scale);
+              const positionX = Math.max(0, Math.round((paneWidth - scaledW) / 2));
+              const positionY = Math.max(0, Math.round((paneHeight - scaledH) / 2));
+              return {
+                width: device.viewportWidth,
+                height: device.viewportHeight,
+                scale,
+                deviceScaleFactor: device.deviceScaleFactor,
+                mobile: device.isMobile,
+                touch: device.hasTouch,
+                landscape: device.orientation === 'landscape',
+                screenWidth: device.viewportWidth,
+                screenHeight: device.viewportHeight,
+                positionX,
+                positionY,
+              };
+            })()
           : emulationOpen() && device.hasTouch && pane && pane.width > 0 && pane.height > 0
             ? {
                 width: pane.width,
@@ -467,6 +414,8 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   createEffect(
     () => (props.chrome ? isTabCovered() : isCovered()),
     (covered) => {
+      // The native view is about to show again: end any popover glide before it can sit on the card's path.
+      if (!covered) notifyNativeSurfaceMoved();
       if (props.chrome) props.chrome.session.setCovered(covered);
       else props.session.setCoveredByOverlay(covered);
     },
@@ -742,8 +691,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
             !props.session.frozenFrame()
           }
           hiddenNative={isNativeHidden()}
-          viewportInset={viewportInset()}
-          mirrorOnResize
           dataNativePreviewSlot
           refSlot={(el) => {
             slotRef = el;

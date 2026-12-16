@@ -69,8 +69,7 @@ function sinkOut(wrap: HTMLElement): MotionHandle {
  *   finishes, and reopening mid-exit reverses from the rendered value. Reduced or instant motion settles
  *   at 0ms.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports.
- * @consumers `ProvidersPanel` and `CustomEndpoints` save bars, `<DiffCommentBar />`
- *   (`DiffWalkthroughPane`), planned bulk-action toolbars
+ * @consumers `ProvidersPanel` and `CustomEndpoints` save bars, planned bulk-action toolbars
  */
 export function StickyActionBar(props: StickyActionBarProps): JSX.Element {
   const showDot = (): boolean => props.showDot ?? true;
