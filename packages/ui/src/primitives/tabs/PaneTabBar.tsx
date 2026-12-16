@@ -14,6 +14,7 @@ export interface PaneTabItem {
   readonly label: string;
   readonly icon?: () => JSX.Element;
   readonly closable?: boolean;
+  readonly onPreload?: () => void;
 }
 
 /** Registry-driven spawn option surfaced in the `+` menu of {@link PaneTabBar}. */
@@ -22,6 +23,7 @@ export interface PaneSpawnEntry {
   readonly label: string;
   readonly icon?: () => JSX.Element;
   readonly disabled?: boolean;
+  readonly onPreload?: () => void;
 }
 
 /** Props for {@link PaneTabBar}. */
@@ -154,6 +156,7 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                         type="button"
                         role="tab"
                         aria-selected={isActive() ? 'true' : 'false'}
+                        onPointerEnter={() => tab.onPreload?.()}
                         onClick={() => props.onSelectTab(tab.id)}
                         class="ura-tab-select flex h-full min-w-0 flex-1 items-center gap-1.5 border-0 bg-transparent text-caption font-label leading-none text-inherit cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"
                       >

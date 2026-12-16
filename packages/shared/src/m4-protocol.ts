@@ -197,6 +197,7 @@ const explorerList = m4Envelope(
   z.strictObject({
     rootPath: pathText,
     relPath: relPathOpt,
+    depth: z.int().min(1).max(2).optional(),
   }),
 );
 
@@ -206,6 +207,7 @@ const explorerListResult = m4Envelope(
     rootPath: utf8Bytes(1, 1024),
     relPath: utf8Bytes(0, 1024),
     entries: z.array(explorerEntrySchema).max(500),
+    childrenByDir: z.record(utf8Bytes(1, 1024), z.array(explorerEntrySchema).max(500)).optional(),
   }),
 );
 

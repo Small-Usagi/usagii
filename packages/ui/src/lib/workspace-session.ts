@@ -75,6 +75,13 @@ export interface WorkspaceSession {
    * Optional: a session without it falls back to one folder at a time.
    */
   readonly listExplorerDir?: (relPath: string) => Promise<readonly ExplorerEntry[] | null>;
+  readonly listExplorerDirWithLookahead?: (
+    relPath: string,
+    depth?: 1 | 2,
+  ) => Promise<{
+    readonly entries: readonly ExplorerEntry[];
+    readonly childrenByDir?: Readonly<Record<string, readonly ExplorerEntry[]>>;
+  } | null>;
   readonly openExplorerFile: (relPath: string) => Promise<boolean>;
   readonly refreshGit: () => Promise<void>;
   readonly setDiffStaged: (staged: boolean) => Promise<void>;
@@ -498,7 +505,13 @@ export function createWorkspaceSession(
       setErrorCode(null);
     }
   };
-  const listExplorerDir = async (relPath: string): Promise<readonly ExplorerEntry[] | null> => {
+  const listExplorerDirWithLookahead = async (
+    relPath: string,
+    depth: 1 | 2 = 2,
+  ): Promise<{
+    readonly entries: readonly ExplorerEntry[];
+    readonly childrenByDir?: Readonly<Record<string, readonly ExplorerEntry[]>>;
+  } | null> => {
     const rootPath = activeWorktreePath();
     if (!rootPath) return null;
     const visit = worktreeVisit;
@@ -508,9 +521,13 @@ export function createWorkspaceSession(
     const isLatest = (): boolean =>
       !disposed && visit === worktreeVisit && latestListing.get(relPath) === request;
     try {
-      const res = await ipc.listExplorer(rootPath, relPath);
+      const res = await ipc.listExplorer(rootPath, relPath, depth);
       if (disposed || activeWorktreePath() !== rootPath) return null;
-      if (!isLatest()) return res.entries;
+      const result = {
+        entries: res.entries,
+        ...(res.childrenByDir ? { childrenByDir: res.childrenByDir } : {}),
+      };
+      if (!isLatest()) return result;
       latestListing.delete(relPath);
       failedListings.delete(relPath);
       // A failed folder this listing no longer shows (removed or renamed) has nothing left to retry.
@@ -525,7 +542,7 @@ export function createWorkspaceSession(
         }
       }
       clearListingError();
-      return res.entries;
+      return result;
     } catch (err) {
       if (disposed || activeWorktreePath() !== rootPath || !isLatest()) return null;
       latestListing.delete(relPath);
@@ -534,6 +551,11 @@ export function createWorkspaceSession(
       failedListings.add(relPath);
       return null;
     }
+  };
+
+  const listExplorerDir = async (relPath: string): Promise<readonly ExplorerEntry[] | null> => {
+    const res = await listExplorerDirWithLookahead(relPath, 1);
+    return res ? res.entries : null;
   };
 
   const openExplorerFile = async (relPath: string): Promise<boolean> => {
@@ -943,6 +965,7 @@ export function createWorkspaceSession(
     explorerRelPath,
     explorerEntries,
     listExplorerDir,
+    listExplorerDirWithLookahead,
     previewFile,
     gitStatus,
     diffStaged,

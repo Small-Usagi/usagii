@@ -10,6 +10,7 @@ export interface ActivityRailItemEntry {
   readonly pressed: () => boolean;
   readonly icon: () => JSX.Element;
   readonly onClick: () => void;
+  readonly onPreload?: () => void;
 }
 
 /** Props for the internal {@link ActivityRailItem} button. */
@@ -35,6 +36,7 @@ export function ActivityRailItem(props: ActivityRailItemProps): JSX.Element {
       railItemId={props.item.id}
       shortcut={props.item.shortcut}
       onClick={props.item.onClick}
+      onPointerEnter={() => props.item.onPreload?.()}
     />
   );
 }

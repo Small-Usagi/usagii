@@ -8,7 +8,7 @@ import { WorktreeBrokerError } from '../acp/worktree-broker';
 import { DbError } from '../db/errors';
 import type { SqliteWorkerClient } from '../db/worker-client';
 import { GitBackgroundRefresher } from '../git/background-refresh';
-import { listWorktreeDirectory, readWorktreeFilePreview } from '../git/explorer';
+import { listWorktreeDirectoryWithLookahead, readWorktreeFilePreview } from '../git/explorer';
 import { defaultGitExec, GitService, GitServiceError } from '../git/service';
 import { resolveGit, toProcessArgv } from '../git/which-git';
 import { PtyTerminalManager } from '../pty/manager';
@@ -397,13 +397,21 @@ export class WorkspaceService {
 
       case 'explorer.list': {
         const relPath = msg.payload.relPath ?? '';
+        const depth = msg.payload.depth === 2 ? 2 : 1;
         try {
-          const entries = listWorktreeDirectory(msg.payload.rootPath, relPath);
+          const listed = listWorktreeDirectoryWithLookahead(msg.payload.rootPath, relPath, {
+            depth,
+          });
           return {
             v: PROTOCOL_VERSION,
             id: msg.id,
             type: 'explorer.list.result',
-            payload: { rootPath: msg.payload.rootPath, relPath, entries },
+            payload: {
+              rootPath: msg.payload.rootPath,
+              relPath,
+              entries: listed.entries,
+              ...(listed.childrenByDir ? { childrenByDir: listed.childrenByDir } : {}),
+            },
           };
         } catch (err) {
           if (err instanceof WorktreeBrokerError) throw err;

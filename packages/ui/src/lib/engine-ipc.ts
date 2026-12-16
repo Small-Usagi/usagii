@@ -180,7 +180,11 @@ export interface WorkspaceSessionIpc {
   /** Forgets a project; its folder and sessions stay. Optional for test doubles. */
   removeProject?(projectId: string): Promise<PayloadOf<'project.list.result'>>;
   listProjects(): Promise<PayloadOf<'project.list.result'>>;
-  listExplorer(rootPath: string, relPath?: string): Promise<PayloadOf<'explorer.list.result'>>;
+  listExplorer(
+    rootPath: string,
+    relPath?: string,
+    depth?: 1 | 2,
+  ): Promise<PayloadOf<'explorer.list.result'>>;
   readExplorerFile(rootPath: string, relPath: string): Promise<PayloadOf<'explorer.read.result'>>;
   getGitStatus(repoPath: string, distro?: string): Promise<PayloadOf<'git.status.result'>>;
   getGitDiff(input: PayloadOf<'git.diff'>): Promise<PayloadOf<'git.diff.result'>>;
@@ -836,10 +840,18 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('project.list', {}, 'project.list.result');
     },
 
-    listExplorer(rootPath: string, relPath?: string): Promise<PayloadOf<'explorer.list.result'>> {
+    listExplorer(
+      rootPath: string,
+      relPath?: string,
+      depth?: 1 | 2,
+    ): Promise<PayloadOf<'explorer.list.result'>> {
       return request(
         'explorer.list',
-        relPath !== undefined ? { rootPath, relPath } : { rootPath },
+        {
+          rootPath,
+          ...(relPath !== undefined ? { relPath } : {}),
+          ...(depth !== undefined ? { depth } : {}),
+        },
         'explorer.list.result',
       );
     },

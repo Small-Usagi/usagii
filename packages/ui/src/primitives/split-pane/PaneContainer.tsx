@@ -129,6 +129,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
         label: tab.title ?? reg?.label ?? tab.kind,
         icon: reg?.icon,
         closable: tab.closable,
+        onPreload: reg?.onPreload,
       };
     }),
   );
@@ -140,6 +141,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
       label: entry.label,
       icon: entry.icon,
       disabled: !entry.allowMultiple && openKinds.has(entry.kind),
+      onPreload: entry.onPreload,
     }));
     return props.resolveSpawnEntries
       ? props.resolveSpawnEntries(props.pane, activeTab(), defaults)

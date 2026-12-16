@@ -1123,12 +1123,17 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "explorer.list" => {
-            require_only(obj, &["rootPath", "relPath"])?;
+            require_only(obj, &["rootPath", "relPath", "depth"])?;
             if !bounded_text(obj.get("rootPath"), 1, 1024) {
                 return Err(durable_rejected());
             }
             if !optional_relative_worktree_path(obj.get("relPath")) {
                 return Err(durable_rejected());
+            }
+            if let Some(depth) = obj.get("depth") {
+                if !depth.as_i64().is_some_and(|d| d == 1 || d == 2) {
+                    return Err(durable_rejected());
+                }
             }
             Ok(())
         }
