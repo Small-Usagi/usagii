@@ -20,16 +20,20 @@ function renderEntry(docs: readonly ComponentDocEntry[], id: string, example?: n
 }
 
 describe('kit MockCanvas pages', () => {
-  test('the dashboard mock renders its parts with a viewport switch and Edit / Quote Mock', () => {
+  test('the dashboard mock renders its parts with a viewport toggle and the standard Quote button', () => {
     const view = renderEntry(genuiDocs, 'genui-mock-canvas');
     expect(view.getByText('Lumen dashboard')).toBeTruthy();
     expect(view.getByText('12,480')).toBeTruthy();
     expect(view.getByText('In review')).toBeTruthy();
-    expect(view.getByRole('button', { name: 'Edit / Quote Mock' })).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Quote' })).toBeTruthy();
+    expect(view.getByText('Desktop')).toBeTruthy();
     const stage = view.container.querySelector('.ura-device-viewport');
     expect(stage?.getAttribute('data-viewport')).toBe('desktop');
-    fireEvent.click(view.getByRole('button', { name: 'Mobile' }));
+    fireEvent.click(view.getByRole('button', { name: 'Switch to mobile preview' }));
     expect(stage?.getAttribute('data-viewport')).toBe('mobile');
+    expect(view.getByText('Mobile')).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'Switch to desktop preview' }));
+    expect(stage?.getAttribute('data-viewport')).toBe('desktop');
   });
 
   test('the settings example keeps its dark mode and sidebar layout inside the mock', () => {
@@ -47,7 +51,7 @@ describe('kit MockCanvas pages', () => {
     const view = renderEntry(displayDocs, 'device-viewport');
     const frame = view.container.querySelector('.ura-device-viewport');
     expect(frame?.getAttribute('data-viewport')).toBe('desktop');
-    fireEvent.click(view.getByRole('button', { name: 'Mobile' }));
+    fireEvent.click(view.getByRole('button', { name: 'Switch to mobile preview' }));
     expect(frame?.getAttribute('data-viewport')).toBe('mobile');
     expect(view.getByText('Mobile, 390px')).toBeTruthy();
   });

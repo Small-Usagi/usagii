@@ -20954,59 +20954,15 @@ line.ura-genui-radar-ring[data-active="true"] {
 }
 
 /* ============================================================================
- * Layer 1 — Usagii Outer Host Frame for <MockCanvas /> (.ura-mock-host)
- * Strictly locked to --ura-* tokens, 16px panel radius, and canonical motion.
+ * Layer 1 — Usagii outer frame for <MockCanvas />: the standard <EmbeddedSection />
+ * header (title, Mock badge, viewport toggle, Quote), plus a recessed preview stage.
  * ============================================================================ */
-
-.ura-mock-host {
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--ura-radius-panel);
-  border: 1px solid var(--ura-border-subtle);
-  background: var(--ura-bg-surface);
-  overflow: hidden;
-}
-
-.ura-mock-host-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ura-space-2);
-  padding: var(--ura-space-2) var(--ura-space-3);
-  border-bottom: 1px solid var(--ura-border-subtle);
-  background: var(--ura-bg-surface);
-}
-
-.ura-mock-host-title-group {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  min-width: 0;
-}
-
-.ura-mock-host-title {
-  margin: 0;
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-body);
-  font-weight: var(--ura-label-weight);
-  color: var(--ura-fg-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ura-mock-host-controls {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  flex-shrink: 0;
-}
 
 .ura-mock-host-stage {
   display: flex;
   justify-content: center;
   padding: var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
   background: var(--ura-bg-subtle);
 }
 

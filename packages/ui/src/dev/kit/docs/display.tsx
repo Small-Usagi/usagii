@@ -1,5 +1,5 @@
 import { BUILTIN_THEMES } from '@usagii/shared';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { themePalette } from '../../../pages/appearance-palette';
 import {
   ActionCardGrid,
@@ -25,7 +25,7 @@ import {
   ThemeSwatchPreview,
   toast,
 } from '../../../primitives';
-import { Bot, Cpu, FolderOpen } from '../../../primitives/icon';
+import { Bot, Cpu, FolderOpen, Monitor, Smartphone } from '../../../primitives/icon';
 import type { ComponentDocEntry } from '../types';
 
 export const displayDocs: readonly ComponentDocEntry[] = [
@@ -852,16 +852,24 @@ export const displayDocs: readonly ComponentDocEntry[] = [
       const [mode, setMode] = createSignal<DeviceViewportMode>('desktop');
       return (
         <div class="flex flex-col gap-3">
-          <SegmentedControl
-            ariaLabel="Preview viewport"
-            compact
-            value={mode()}
-            onChange={(next) => setMode(next === 'mobile' ? 'mobile' : 'desktop')}
-            options={[
-              { value: 'desktop', label: 'Desktop' },
-              { value: 'mobile', label: 'Mobile' },
-            ]}
-          />
+          <div>
+            <Button
+              size="xs"
+              variant="ghost"
+              ariaLabel={
+                mode() === 'mobile' ? 'Switch to desktop preview' : 'Switch to mobile preview'
+              }
+              onClick={() => setMode(mode() === 'mobile' ? 'desktop' : 'mobile')}
+            >
+              <Show
+                when={mode() === 'mobile'}
+                fallback={<Monitor class="w-3 h-3 stroke-icon" aria-hidden="true" />}
+              >
+                <Smartphone class="w-3 h-3 stroke-icon" aria-hidden="true" />
+              </Show>
+              <span>{mode() === 'mobile' ? 'Mobile' : 'Desktop'}</span>
+            </Button>
+          </div>
           <DeviceViewport mode={mode()}>
             <div class="flex flex-col gap-2 p-4 bg-bg-elevated text-body text-fg-secondary">
               <span class="text-fg-primary">

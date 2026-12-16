@@ -305,7 +305,7 @@ main = MockSection("Notifications", "Choose how Lumen reaches you", "md", "none"
 screen = MockScreen("sidebar-left", "md", "md", [side, main])
 root = MockCanvas("Lumen settings", "dark", "#22c55e", "#0b0f19", "#111827", "lg", "sans", "comfortable", "desktop", [screen])`;
 
-// Gives the kit's mock previews the Edit / Quote Mock button that a live GenUI block wires up.
+// Gives the kit's mock previews the Quote button that a live GenUI block wires up.
 const KIT_GENUI_HOST: GenUiOpenUiHostContextValue = {
   status: () => 'ready',
   submittedValue: () => undefined,
@@ -340,12 +340,12 @@ const mockDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary:
-      'An isolated app preview the model builds from neutral Mock* parts, such as a nav, stats, a table or a settings form. The outer frame uses Usagii tokens, with a Desktop / Mobile switch and Edit / Quote Mock. The app inside is styled only by its own mode, accent, canvas, surface, radius, font and density, so it never picks up the chat theme.',
+      'An isolated app preview the model builds from neutral Mock* parts, such as a nav, stats, a table or a settings form. Its header is the same frame as every other GenUI block: the title, a Mock badge, a Desktop / Mobile toggle and the usual Quote button. The app inside is styled only by its own mode, accent, canvas, surface, radius, font and density, so it never picks up the chat theme.',
     guidelines: {
       doUse: [
         'Use it when someone asks to see a screen or flow of their own app, rather than an answer.',
         'Set mode, accent and radius to match the app being mocked; colours are checked before they are applied.',
-        'Use Edit / Quote Mock to ask for changes: the next turn edits this mock in place instead of drawing a new one.',
+        'Use Quote to ask for changes: the next turn edits this mock in place instead of drawing a new one.',
       ],
       avoid: [
         'Using it for Usagii data or decisions; use the timeline widgets, which follow the chat theme.',
@@ -389,12 +389,13 @@ const mockDocs: readonly ComponentDocEntry[] = [
         name: 'viewport',
         type: '"desktop" | "mobile"',
         defaultValue: '"desktop"',
-        description: 'Starting width; people can switch it in the header.',
+        description: 'Starting width; the header toggle switches between the two.',
       },
       {
         name: 'onQuote',
         type: '(anchorEl: HTMLButtonElement) => void',
-        description: 'Shows Edit / Quote Mock, which quotes the mock into the composer.',
+        description:
+          'Shows the standard Quote button, which quotes the mock into the composer for an edit.',
       },
     ],
     playground: () => <MockProgram program={MOCK_DASHBOARD_PROGRAM} />,

@@ -201,7 +201,7 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     // Viewport switch toggles Desktop -> Mobile on Layer 1 host frame.
     const viewport = view.container.querySelector('.ura-device-viewport') as HTMLElement;
     expect(viewport.getAttribute('data-viewport')).toBe('desktop');
-    fireEvent.click(view.getByText('Mobile'));
+    fireEvent.click(view.getByRole('button', { name: 'Switch to mobile preview' }));
     flush();
     expect(viewport.getAttribute('data-viewport')).toBe('mobile');
 
@@ -229,8 +229,8 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     expect(scope.style.getPropertyValue('--mock-accent')).toBe('#2563eb');
     expect(view.getByText('Usage body')).toBeTruthy();
 
-    // Edit / Quote Mock button triggers host quoting with blockId.
-    fireEvent.click(view.getByRole('button', { name: /Edit \/ Quote Mock/i }));
+    // The standard Quote button triggers host quoting with blockId.
+    fireEvent.click(view.getByRole('button', { name: 'Quote' }));
     expect(quoted.length).toBe(1);
     expect(usagiiOpenUiLibrary.components.MockCanvas).toBeDefined();
   });

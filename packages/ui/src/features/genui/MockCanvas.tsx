@@ -2,9 +2,9 @@
  * @primitive MockCanvas
  * @invariants
  * - Enforces the Layer 1 / Layer 3 styling boundary:
- *   - Outer host chrome (`.ura-mock-host`) stays strictly locked to Usagii `--ura-*` tokens and
- *     reuses `<SegmentedControl />` (`Desktop` / `Mobile` viewport preview) + `<PillButton />`
- *     (**Edit / Quote Mock** binding `editTargetBlockId`).
+ *   - Outer host chrome is the standard GenUI `<EmbeddedSection />` frame (title, `Mock` badge, and
+ *     the same quiet ghost **Quote** button as every other GenUI block, binding `editTargetBlockId`),
+ *     plus one ghost toggle `<Button />` that flips the preview between Desktop and Mobile.
  *   - Inner preview surface (`.mock-canvas-scope`) is CSS-isolated via `--mock-*` custom
  *     properties sanitized through `sanitizeCssColor`, with zero `--ura-*` chrome inside.
  * - Zero layout chrome (`position: fixed`, custom backdrops, resize handles, or raw literals).
@@ -13,11 +13,10 @@
  */
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, Show } from 'solid-js';
-import { Badge } from '../../components/primitives';
-import { PillButton } from '../../primitives/controls/PillButton';
-import { SegmentedControl } from '../../primitives/controls/SegmentedControl';
+import { Badge, Button } from '../../components/primitives';
 import { DeviceViewport } from '../../primitives/display';
-import { QuoteChat } from '../../primitives/icon';
+import { Monitor, Smartphone } from '../../primitives/icon';
+import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
 import { applyScopedCssVars, sanitizeCssColor } from './css-sanitizer';
 import './mock-canvas.css';
 
@@ -42,11 +41,6 @@ export interface MockCanvasProps {
 }
 
 const MANAGED_MOCK_VARS = ['--mock-accent', '--mock-bg', '--mock-surface'] as const;
-
-const VIEWPORT_OPTIONS = [
-  { value: 'desktop', label: 'Desktop' },
-  { value: 'mobile', label: 'Mobile' },
-] as const;
 
 export function MockCanvas(props: MockCanvasProps): JSX.Element {
   const [viewport, setViewport] = createSignal<MockCanvasViewport>('desktop');
@@ -84,47 +78,37 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
 
   const resolvedTitle = (): string => props.title?.trim() || 'App Preview';
 
-  return (
-    <section
-      class="ura-mock-host"
-      data-mock-canvas="true"
-      aria-label={`App mock preview: ${resolvedTitle()}`}
-    >
-      <header class="ura-mock-host-header">
-        <div class="ura-mock-host-title-group">
-          <h4 class="ura-mock-host-title">{resolvedTitle()}</h4>
-          <Badge tone="neutral" size="xs" showIcon={false}>
-            Mock
-          </Badge>
-        </div>
-        <div class="ura-mock-host-controls">
-          <SegmentedControl
-            ariaLabel="Preview viewport"
-            compact
-            value={viewport()}
-            options={[...VIEWPORT_OPTIONS]}
-            onChange={(next) => {
-              if (next === 'desktop' || next === 'mobile') {
-                setViewport(next);
-              }
-            }}
-          />
-          <Show when={props.onQuote}>
-            {(onQuote) => (
-              <PillButton
-                size="xs"
-                variant="secondary"
-                onClick={(event) => onQuote()(event.currentTarget)}
-              >
-                <QuoteChat class="w-3 h-3 stroke-icon" aria-hidden="true" />
-                <span>Edit / Quote Mock</span>
-              </PillButton>
-            )}
-          </Show>
-        </div>
-      </header>
+  const isMobile = (): boolean => viewport() === 'mobile';
 
-      <div class="ura-mock-host-stage">
+  return (
+    <EmbeddedSection
+      ariaLabel={`App mock preview: ${resolvedTitle()}`}
+      title={resolvedTitle()}
+      badge={
+        <Badge tone="neutral" size="xs" showIcon={false}>
+          Mock
+        </Badge>
+      }
+      actions={
+        <Button
+          size="xs"
+          variant="ghost"
+          ariaLabel={isMobile() ? 'Switch to desktop preview' : 'Switch to mobile preview'}
+          title={isMobile() ? 'Switch to desktop preview' : 'Switch to mobile preview'}
+          onClick={() => setViewport(isMobile() ? 'desktop' : 'mobile')}
+        >
+          <Show
+            when={isMobile()}
+            fallback={<Monitor class="w-3 h-3 stroke-icon" aria-hidden="true" />}
+          >
+            <Smartphone class="w-3 h-3 stroke-icon" aria-hidden="true" />
+          </Show>
+          <span>{isMobile() ? 'Mobile' : 'Desktop'}</span>
+        </Button>
+      }
+      onQuote={props.onQuote}
+    >
+      <div class="ura-mock-host-stage" data-mock-canvas="true">
         <DeviceViewport mode={viewport()}>
           <div
             ref={setScopeEl}
@@ -138,6 +122,6 @@ export function MockCanvas(props: MockCanvasProps): JSX.Element {
           </div>
         </DeviceViewport>
       </div>
-    </section>
+    </EmbeddedSection>
   );
 }
