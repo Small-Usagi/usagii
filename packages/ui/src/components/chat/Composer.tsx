@@ -1219,48 +1219,71 @@ export function Composer(props: ComposerProps): JSX.Element {
    * A picked png / jpeg / webp / gif becomes the same image part a paste makes when the picker can
    * read its bytes (`pickFile.readBytes`); every other file, or an image it cannot read, is a
    * `file:<path>` reference.
+   *
+   * The draft and caret are captured on click, before the picker and the byte read are awaited,
+   * and both the image and the reference fallback go into that draft even if the person switched
+   * sessions meanwhile. When that draft is gone, or the session cannot address it by key (a
+   * test double) and another draft is showing, nothing is attached.
    */
   const handleAttachFileClick = async (): Promise<void> => {
     const pickFile = props.pickFile;
-    if (pickFile) {
-      // No extension filter: Attach file takes any file (the picker's default is theme JSON).
-      const picked = await pickFile(t('chat.composer.attachFile'), '*', { extensions: [] });
-      if (!picked) return;
-      const base = picked.split(/[\\/]/).pop() || picked;
-      const mediaType = imageMediaTypeForPath(picked);
-      if (mediaType && pickFile.readBytes) {
-        let bytes: Uint8Array | null = null;
-        try {
-          bytes = await pickFile.readBytes(picked);
-        } catch {
-          bytes = null;
-        }
-        if (bytes && bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
-          spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
-          return;
-        }
-        if (bytes && bytes.byteLength > 0) {
-          void props.session.attachImageAsync({
-            mediaType,
-            width: 1,
-            height: 1,
-            contentBase64: bytesToBase64(bytes),
-            label: base,
-            pos: activePos(),
-          });
-          return;
-        }
-      }
-      props.session.updateCurrentDraft((prev) =>
-        attachForgeRef(
-          prev,
-          { refId: `file:${picked}`, label: base, kindTag: 'file' },
-          activePos(),
-        ),
-      );
+    if (!pickFile) {
+      fileInputRef?.click();
       return;
     }
-    fileInputRef?.click();
+    const session = props.session;
+    const targetKey = session.currentDraftKey?.();
+    const targetThreadId = session.activeThreadId();
+    const targetPos = activePos();
+    const targetIsShowing = (): boolean =>
+      targetKey !== undefined
+        ? session.currentDraftKey?.() === targetKey
+        : session.activeThreadId() === targetThreadId;
+    // The live caret while the target draft is still showing, else the one captured on click.
+    const targetCaret = (): DraftPosition | undefined =>
+      targetIsShowing() ? activePos() : targetPos;
+    const updateTarget = (updater: (prev: OrderedDraftState) => OrderedDraftState): void => {
+      if (targetKey !== undefined && session.updateDraftForKey) {
+        session.updateDraftForKey(targetKey, updater);
+      } else if (targetIsShowing()) {
+        session.updateCurrentDraft(updater);
+      }
+    };
+
+    // No extension filter: Attach file takes any file (the picker's default is theme JSON).
+    const picked = await pickFile(t('chat.composer.attachFile'), '*', { extensions: [] });
+    if (!picked) return;
+    const base = picked.split(/[\\/]/).pop() || picked;
+    const mediaType = imageMediaTypeForPath(picked);
+    if (mediaType && pickFile.readBytes) {
+      let bytes: Uint8Array | null = null;
+      try {
+        bytes = await pickFile.readBytes(picked);
+      } catch {
+        bytes = null;
+      }
+      if (bytes && bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
+        spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
+        return;
+      }
+      if (bytes && bytes.byteLength > 0) {
+        if (targetKey === undefined && !targetIsShowing()) return;
+        void session.attachImageAsync({
+          mediaType,
+          width: 1,
+          height: 1,
+          contentBase64: bytesToBase64(bytes),
+          label: base,
+          pos: targetCaret(),
+          ...(targetKey !== undefined ? { draftKey: targetKey } : {}),
+        });
+        return;
+      }
+    }
+    const pos = targetCaret();
+    updateTarget((prev) =>
+      attachForgeRef(prev, { refId: `file:${picked}`, label: base, kindTag: 'file' }, pos),
+    );
   };
 
   /** The dock's input: the caller's, else the latest turn's plan while it runs or has steps left. */

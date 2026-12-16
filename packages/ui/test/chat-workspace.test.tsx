@@ -21,6 +21,7 @@ import {
   createNoopProviderIpc,
   createNoopWorkspaceIpc,
 } from '../src/AppShell';
+import { Composer } from '../src/components/chat/Composer';
 import type {
   AhpActionInput,
   AhpClient,
@@ -1150,6 +1151,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     await waitFor(() => {
       const chip = box.querySelector('[data-ref-kind="image"]');
       if (!chip) throw new Error('expected an image chip');
+      // Ready, not just reserved: a pending or failed upload must not satisfy this.
+      expect(chip.getAttribute('data-part-status')).toBe('ready');
       expect(chip.getAttribute('title') ?? '').toContain('Screen Shot.PNG');
     });
     expect(box.querySelector('[data-ref-kind="file"]')).toBeNull();
@@ -1169,6 +1172,74 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     });
     expect(reads).toHaveLength(1);
     expect(box.querySelectorAll('[data-ref-kind="image"]')).toHaveLength(1);
+  });
+
+  test('Attach file keeps a picked image, or its file reference, in the draft it was picked from when the session switches during the read', async () => {
+    const fake = createStatefulChatIpc();
+    const session = createChatSession(fake.ipc);
+    const imageParts = () => session.currentDraft().parts.filter((part) => part.kind === 'image');
+    const fileRefs = () =>
+      session
+        .currentDraft()
+        .parts.filter((part) => part.kind === 'forge_ref' && part.kindTag === 'file');
+    const pendingReads: Array<{
+      resolve: (bytes: Uint8Array) => void;
+      reject: (err: Error) => void;
+    }> = [];
+    const pickFile = Object.assign(async (): Promise<string | null> => 'C:\\shots\\a.png', {
+      readBytes: (): Promise<Uint8Array> =>
+        new Promise<Uint8Array>((resolve, reject) => {
+          pendingReads.push({ resolve, reject });
+        }),
+    });
+    const view = render(() => <Composer session={session} pickFile={pickFile} />);
+    try {
+      await session.load();
+      const threadA = await session.createAndOpenThread('A');
+      const threadB = await session.createAndOpenThread('B');
+      if (!threadA || !threadB) throw new Error('expected two threads');
+      await session.selectThread(threadA);
+      await flush();
+      const attachFile = async (): Promise<void> => {
+        fireEvent.click(view.getByRole('button', { name: /Attach or link/ }));
+        fireEvent.click(await view.findByRole('menuitem', { name: /Attach file/ }));
+        await flush();
+      };
+
+      // 1. The read resolves after switching to B: the image lands in A only, and uploads.
+      await attachFile();
+      await waitFor(() => expect(pendingReads).toHaveLength(1));
+      await session.selectThread(threadB);
+      await flush();
+      pendingReads[0]?.resolve(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(imageParts()).toHaveLength(0);
+      await session.selectThread(threadA);
+      await waitFor(() => {
+        const images = imageParts();
+        expect(images).toHaveLength(1);
+        expect(images[0]).toMatchObject({ status: 'ready' });
+      });
+
+      // 2. A refused read falls back to a `file:` reference, also in the originating draft (A).
+      await attachFile();
+      await waitFor(() => expect(pendingReads).toHaveLength(2));
+      await session.selectThread(threadB);
+      await flush();
+      pendingReads[1]?.reject(new Error('not_picked'));
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(fileRefs()).toHaveLength(0);
+      expect(imageParts()).toHaveLength(0);
+      await session.selectThread(threadA);
+      await flush();
+      expect(fileRefs()).toHaveLength(1);
+      expect(imageParts()).toHaveLength(1);
+    } finally {
+      view.unmount();
+      session.dispose();
+    }
   });
 
   test('shows completed reply metadata without a provider or status dot and uses quiet icon actions', async () => {
