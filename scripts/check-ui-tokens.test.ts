@@ -218,6 +218,43 @@ describe('check-ui-tokens', () => {
     expect(primitiveViolations).toEqual([]);
   });
 
+  test('allows narrow Layer 3 mock-primitives.tsx & mock-canvas.css while strictly enforcing MockCanvas.tsx and other features', () => {
+    expect(
+      checkFeatureFile(
+        'packages/ui/src/features/genui/mock-primitives.tsx',
+        'export const X = () => <button type="button" class="mock-btn">Hi</button>;',
+      ),
+    ).toEqual([]);
+    expect(
+      checkFeatureFile(
+        'packages/ui/src/features/genui/mock-canvas.css',
+        '.mock-canvas-scope { --mock-bg: #ffffff; }',
+      ),
+    ).toEqual([]);
+
+    // Layout chrome remains forbidden even in allowlisted Layer 3 mock files.
+    const fixedInMock = checkFeatureFile(
+      'packages/ui/src/features/genui/mock-primitives.tsx',
+      'const s = "position: fixed";',
+    );
+    expect(fixedInMock.some((v) => v.rule === 'no-feature-layout-chrome')).toBe(true);
+
+    // Layer 1 MockCanvas.tsx outer chrome MUST still reject raw hex colors and raw HTML controls.
+    const badHost = checkFeatureFile(
+      'packages/ui/src/features/genui/MockCanvas.tsx',
+      'export const X = () => <button style={{ color: "#ff0000" }}>Bad</button>;',
+    );
+    expect(badHost.some((v) => v.rule === 'no-hardcoded-color')).toBe(true);
+    expect(badHost.some((v) => v.rule === 'no-raw-interactive-tag')).toBe(true);
+
+    // Other features/** files remain strictly enforced.
+    const badOther = checkFeatureFile(
+      'packages/ui/src/features/chat/Other.tsx',
+      'export const Y = () => <input type="text" />;',
+    );
+    expect(badOther.some((v) => v.rule === 'no-raw-interactive-tag')).toBe(true);
+  });
+
   test('biome noRestrictedImports blocks @kobalte/core and motion in features but allows them in primitives', () => {
     const restrictedSample = [
       "import { Dialog } from '@kobalte/core/dialog';",

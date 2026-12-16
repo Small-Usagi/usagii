@@ -33,6 +33,7 @@ import type { JSX } from '@solidjs/web';
 import { Dynamic } from '@solidjs/web';
 import { cn } from 'cn';
 import {
+  createContext,
   createEffect,
   createMemo,
   createSignal,
@@ -42,6 +43,7 @@ import {
   reconcile,
   Show,
   untrack,
+  useContext,
 } from 'solid-js';
 import type { OpenUiRendererProps, SolidLibrary } from './types';
 
@@ -116,6 +118,27 @@ interface TreeStoreState {
   fields: Record<string, unknown>;
 }
 
+/** Set inside an {@link OpenUiLocalActionScope}: actions there may change local `$state` only. */
+const OpenUiActionScopeContext = createContext<{ readonly localOnly: true } | null>(null);
+const LOCAL_ONLY_SCOPE = { localOnly: true } as const;
+
+/**
+ * @primitive OpenUiLocalActionScope
+ * @invariants
+ * - Every OpenUI node rendered inside it runs its actions locally: `@Set` / `@Reset` still update
+ *   `$variables`, but nothing is dispatched out of the renderer (no `continue_conversation`,
+ *   `open_url`, custom or tool actions, no `onAction`), however deeply the node is nested.
+ * - Enforced by the renderer, not by the components, so a generated live component (for example an
+ *   `ActionButton`) placed inside a sandboxed preview cannot reach the chat or open a page.
+ * - Domain-free: a feature wraps the subtree it wants sandboxed (`renderNode(children)`) in it.
+ * @consumers `MockCanvas` (GenUI app previews), future sandboxed GenUI preview surfaces
+ */
+export function OpenUiLocalActionScope(props: { readonly children: JSX.Element }): JSX.Element {
+  return (
+    <OpenUiActionScopeContext value={LOCAL_ONLY_SCOPE}>{props.children}</OpenUiActionScopeContext>
+  );
+}
+
 interface NodeViewProps {
   readonly node: ElementNode;
   readonly library: SolidLibrary;
@@ -133,11 +156,13 @@ interface NodeViewProps {
     userMessage: string,
     action?: ActionPlan | ActionConfig,
     formName?: string,
+    localOnly?: boolean,
   ) => Promise<void>;
 }
 
 function OpenUiNodeView(viewProps: NodeViewProps): JSX.Element {
   const entry = createMemo(() => viewProps.library.components[viewProps.node.typeName]);
+  const localOnly = useContext(OpenUiActionScopeContext)?.localOnly === true;
 
   const renderNode = (value: unknown): JSX.Element => {
     if (value === null || value === undefined || typeof value === 'boolean') {
@@ -170,6 +195,7 @@ function OpenUiNodeView(viewProps: NodeViewProps): JSX.Element {
     actionName: string,
     context?: Readonly<Record<string, unknown>>,
   ): void => {
+    if (localOnly) return;
     const sourceId = viewProps.node.componentId ?? viewProps.node.statementId;
     viewProps.dispatchAction(sourceId, actionName, context);
   };
@@ -180,7 +206,7 @@ function OpenUiNodeView(viewProps: NodeViewProps): JSX.Element {
     formName?: string,
   ): Promise<void> => {
     const sourceId = viewProps.node.componentId ?? viewProps.node.statementId;
-    return viewProps.triggerAction(sourceId, userMessage, action, formName);
+    return viewProps.triggerAction(sourceId, userMessage, action, formName, localOnly);
   };
 
   return (
@@ -260,15 +286,26 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
     result: ParseResult | null,
     library: SolidLibrary,
     initialState: OpenUiRendererProps['initialState'],
+    explicitClear: boolean,
   ): void => {
-    if (library.__libraryId !== programLibraryId || (result === null && lastParseResult !== null)) {
+    const libraryChanged = library.__libraryId !== programLibraryId;
+    if (libraryChanged || (explicitClear && lastParseResult !== null)) {
       langStore.dispose();
       seededInitialState = false;
       programLibraryId = library.__libraryId;
     }
+    // Transient parse failure on non-empty text during an incremental edit: keep last valid tree & state.
+    if (
+      !explicitClear &&
+      !libraryChanged &&
+      lastParseResult !== null &&
+      (!result || (!result.root && !result.rootExpression))
+    ) {
+      return;
+    }
     lastParseResult = result;
     const defaults = normalizeRecordKeys(result?.stateDeclarations);
-    // The host echoes full snapshots after edits. Reapplying them makes untouched defaults dirty.
+    // Never replay initialState after first seed so live $variables and local edits survive patches.
     const initial = result && !seededInitialState ? normalizeRecordKeys(initialState) : {};
     langStore.initialize(defaults, initial);
     if (result) seededInitialState = true;
@@ -291,9 +328,10 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
     }),
     ({ library, externalResult, text, streaming }) => {
       let parsed: ParseResult | null;
+      const isEmptyText = externalResult === undefined && text.trim().length === 0;
       if (externalResult !== undefined) {
         parsed = externalResult;
-      } else if (text.trim().length === 0) {
+      } else if (isEmptyText) {
         parsed = null;
       } else {
         const parser = ensureParser(library);
@@ -304,6 +342,7 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
         parsed,
         library,
         untrack(() => props.initialState),
+        isEmptyText || externalResult === null,
       );
       props.onParseResult?.(parsed);
     },
@@ -368,8 +407,11 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
     userMessage: string,
     action?: ActionPlan | ActionConfig,
     formName?: string,
+    localOnly = false,
   ): Promise<void> => {
     if (props.isStreaming) return;
+    // Inside an `OpenUiLocalActionScope`, state steps still run but nothing leaves the renderer.
+    const emit: typeof dispatchAction = localOnly ? () => undefined : dispatchAction;
 
     if (action && 'steps' in action && Array.isArray(action.steps)) {
       let stateMutated = false;
@@ -397,7 +439,7 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
               reevaluateAfterStateChange();
               stateMutated = false;
             }
-            dispatchAction(sourceComponentId, 'continue_conversation', {
+            emit(sourceComponentId, 'continue_conversation', {
               message: step.message,
               ...(step.context !== undefined ? { context: step.context } : {}),
               ...(formName !== undefined ? { formName } : {}),
@@ -406,7 +448,7 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
           }
           case ACTION_STEPS.OpenUrl: {
             if (isSafeExternalUrl(step.url)) {
-              dispatchAction(sourceComponentId, 'open_url', { url: step.url });
+              emit(sourceComponentId, 'open_url', { url: step.url });
             }
             break;
           }
@@ -415,7 +457,7 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
               reevaluateAfterStateChange();
               stateMutated = false;
             }
-            dispatchAction(sourceComponentId, step.name, {
+            emit(sourceComponentId, step.name, {
               ...step.params,
               ...(formName !== undefined ? { formName } : {}),
             });
@@ -427,7 +469,7 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
               stateMutated = false;
             }
             const fallbackStep = step as { type: string; params?: Record<string, unknown> };
-            dispatchAction(sourceComponentId, fallbackStep.type, {
+            emit(sourceComponentId, fallbackStep.type, {
               ...(fallbackStep.params ?? {}),
               ...(formName !== undefined ? { formName } : {}),
             });
@@ -442,7 +484,7 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
     }
 
     if (action && !('steps' in action)) {
-      dispatchAction(sourceComponentId, action.type ?? 'continue_conversation', {
+      emit(sourceComponentId, action.type ?? 'continue_conversation', {
         ...(action.params ?? {}),
         message: userMessage,
         ...(formName !== undefined ? { formName } : {}),
@@ -450,7 +492,7 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
       return;
     }
 
-    dispatchAction(sourceComponentId, 'continue_conversation', {
+    emit(sourceComponentId, 'continue_conversation', {
       message: userMessage,
       ...(formName !== undefined ? { formName } : {}),
     });

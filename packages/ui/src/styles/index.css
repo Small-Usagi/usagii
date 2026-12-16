@@ -20700,3 +20700,179 @@ span.ura-thinking-detail {
   font-family: var(--ura-font-code);
   font-variant-numeric: tabular-nums;
 }
+
+/* ============================================================================
+ * Layer 2 — Scoped Timeline GenUI Widget Styling (.genui-block-content)
+ * Strictly scoped inside .genui-block-content; never leaks onto app chrome.
+ * ============================================================================ */
+
+.genui-block-content {
+  --genui-surface: var(--ura-bg-canvas);
+  --genui-border: var(--ura-border-subtle);
+  --genui-cell-py: var(--ura-space-2);
+  --genui-cell-px: var(--ura-space-3);
+}
+
+.genui-block-content[data-genui-tone="accent"] {
+  --genui-accent: var(--ura-accent-solid);
+}
+
+.genui-block-content[data-genui-tone="info"] {
+  --genui-accent: var(--ura-accent-fg);
+}
+
+.genui-block-content[data-genui-tone="success"] {
+  --genui-accent: var(--ura-safety-elevated-fg);
+}
+
+.genui-block-content[data-genui-tone="warning"] {
+  --genui-accent: var(--ura-safety-warning-fg);
+}
+
+.genui-block-content[data-genui-tone="error"] {
+  --genui-accent: var(--ura-safety-error-fg);
+}
+
+/* The resolved widget colour: an explicit accent (inline `--genui-accent`, which wins over the tone
+ * rules above) or a status tone. It also replaces the default chart series colour. `accent` and
+ * `info` tones are already the app accent, and pointing it back at itself would be a variable cycle. */
+.genui-block-content:is(
+  [data-genui-custom-accent="true"],
+  [data-genui-tone="success"],
+  [data-genui-tone="warning"],
+  [data-genui-tone="error"]
+) {
+  --ura-accent-solid: var(--genui-accent);
+  --ura-accent-fg: var(--genui-accent);
+  --ura-status-info-border: var(--genui-accent);
+}
+
+.genui-block-content[data-genui-variant="subtle"] {
+  background: var(--ura-bg-subtle);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-2);
+}
+
+.genui-block-content[data-genui-variant="elevated"] {
+  background: var(--ura-bg-elevated);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-3);
+}
+
+.genui-block-content[data-genui-variant="outline"] {
+  border: 1px solid var(--ura-border-strong);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-3);
+}
+
+.genui-block-content[data-genui-bordered="true"] {
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-2);
+}
+
+.genui-block-content[data-genui-density="compact"] {
+  --genui-cell-py: var(--ura-space-1);
+  --genui-cell-px: var(--ura-space-2);
+}
+
+.genui-block-content[data-genui-density="spacious"] {
+  --genui-cell-py: var(--ura-space-3);
+  --genui-cell-px: var(--ura-space-4);
+}
+
+/* Cells take their padding from the nearest scope's variable, so a compact table nested in a
+ * spacious stack stays compact, and a nested scope without a density keeps the defaults. */
+.genui-block-content[data-genui-density] table :is(th, td) {
+  padding-top: var(--genui-cell-py);
+  padding-bottom: var(--genui-cell-py);
+}
+
+.genui-block-content[data-genui-striped="true"] tbody tr:nth-child(even) {
+  background: var(--ura-bg-subtle);
+}
+
+/* ============================================================================
+ * Layer 1 — Usagii Outer Host Frame for <MockCanvas /> (.ura-mock-host)
+ * Strictly locked to --ura-* tokens, 16px panel radius, and canonical motion.
+ * ============================================================================ */
+
+.ura-mock-host {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ura-radius-panel);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+  overflow: hidden;
+}
+
+.ura-mock-host-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-bottom: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+}
+
+.ura-mock-host-title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-mock-host-title {
+  margin: 0;
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-mock-host-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  flex-shrink: 0;
+}
+
+.ura-mock-host-stage {
+  display: flex;
+  justify-content: center;
+  padding: var(--ura-space-3);
+  background: var(--ura-bg-subtle);
+}
+
+/* <DeviceViewport /> (primitives/display): the preview device-width policy. */
+.ura-device-viewport {
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--ura-radius-control);
+  overflow: hidden;
+  transition: max-width var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-device-viewport[data-viewport="mobile"] {
+  max-width: var(--ura-device-viewport-mobile-width);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-device-viewport {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-device-viewport {
+  transition: none;
+}
+
+.mock-canvas-scope {
+  display: block;
+}

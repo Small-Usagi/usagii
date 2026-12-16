@@ -17,6 +17,15 @@ export {
   type SemanticUiTool,
 } from './catalog-compiler';
 export {
+  buildGenUiTurnEditPlan,
+  extractQuotedBlockIds,
+  type GenUiTurnEditPlan,
+  isImplicitUiEditPrompt,
+  type ResolvedOpenUiBlock,
+  type ResolveEditTargetInput,
+  sanitizeOpenUiSourceForEditContext,
+} from './edit-mode';
+export {
   compileQuestionCard,
   decodeCardAnswer,
   type ElicitationCard,
@@ -37,8 +46,23 @@ export {
   redactSecretSubmission,
 } from './interaction-coordinator';
 export { extractMcpUiResource, normalizeMcpUiToolResult } from './mcp-ui-resource';
+export {
+  compileMockCatalogTail,
+  detectMockIntent,
+  MOCK_OPENUI_JSON_SCHEMA,
+  OPENUI_EXTENDED_JSON_SCHEMA,
+} from './mock-catalog';
+export {
+  appendGenUiPatchOps,
+  extractCompletePatchLines,
+  type MergeOpenUiPatchInput,
+  type MergeOpenUiPatchResult,
+  mergeOpenUiPatchSafe,
+  splitGenUiPatchOpsForPersistence,
+} from './openui-patch';
 export { GENUI_SEMANTIC_TOOLS } from './semantic-tool-schemas';
 export {
+  type GenerativeUiEditTarget,
   GenerativeUiStreamTransformer,
   type GenerativeUiStreamTransformerOptions,
 } from './stream-parser';

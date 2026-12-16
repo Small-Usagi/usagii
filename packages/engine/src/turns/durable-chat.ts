@@ -139,16 +139,22 @@ import {
 import type { SqliteWorkerClient } from '../db/worker-client';
 import { ExtensionHookError, ExtensionHost } from '../extensions/extension-host';
 import {
+  appendGenUiPatchOps,
   buildGenUiMacroPatch,
+  buildGenUiTurnEditPlan,
   decodeCardAnswer,
   elicitationResponseFor,
+  extractQuotedBlockIds,
   GenerativeUiStreamTransformer,
   GenUiInteractionCoordinator,
   GenUiToolBridge,
+  isImplicitUiEditPrompt,
   mapElicitationToCard,
+  type ResolvedOpenUiBlock,
   redactSecretSubmission,
   type resolveTurnGenUiBundle,
   resolveTurnGenUiRouting,
+  splitGenUiPatchOpsForPersistence,
 } from '../genui';
 import {
   CheckpointManager,
@@ -223,6 +229,8 @@ import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
 
 /** `thread.send` / `startTurn` prompt limit (UTF-8 bytes); composer expansion must fit it. */
 const THREAD_SEND_PROMPT_MAX_BYTES = 16_384;
+/** Shown on a block whose in-place edit ended with the turn stopped or failed. */
+const GENUI_EDIT_INTERRUPTED_MESSAGE = 'The edit was interrupted; kept the previous version.';
 
 /** Outcome of one bounded read: the text, a regular file over the cap, or no usable file. */
 type BoundedTextResult =
@@ -8735,6 +8743,8 @@ export class DurableChatService implements ContextChatDelegate {
       const pendingGenUiPersists: Array<Promise<unknown>> = [];
       let contextMeasurement: { contextTokens: number; contextWindow?: number } | undefined;
       let prefixFingerprint: string | undefined;
+      // Set once the stream transformer exists: restores an in-place edit that never finished.
+      let abandonOpenGenUiEdit: (() => void) | undefined;
 
       try {
         const snapshot = await presetSnapshot(input.presetId);
@@ -8775,6 +8785,50 @@ export class DurableChatService implements ContextChatDelegate {
               content: `<context_pins>\n${references.map((pin) => `${pin.kind}: ${pin.target}`).join('\n')}\n</context_pins>`,
               pinned: true,
             });
+          }
+        }
+
+        let genUiEditTarget:
+          | { readonly blockId: string; readonly existingSource: string }
+          | undefined;
+        let genUiAllowMockCatalog = false;
+        // Planned before the prompt is measured: the edit tail is part of the turn's input.
+        if (genUiRouting.bundle.effectiveTier === 'frontier-spec') {
+          const explicitQuotedId = extractQuotedBlockIds(input.prompt)[0];
+          let lookedUpBlock: ResolvedOpenUiBlock | null = null;
+          if (explicitQuotedId) {
+            lookedUpBlock = await this.worker
+              .threadOp<ResolvedOpenUiBlock | null>('getOpenUiBlockSource', {
+                principalId: this.principalId,
+                threadId: input.threadId,
+                blockId: explicitQuotedId,
+              })
+              .catch(() => null);
+          } else if (isImplicitUiEditPrompt(input.prompt)) {
+            lookedUpBlock = await this.worker
+              .threadOp<ResolvedOpenUiBlock | null>('getLatestTurnOpenUiBlock', {
+                principalId: this.principalId,
+                threadId: input.threadId,
+                beforeTurnId: input.turnId,
+              })
+              .catch(() => null);
+          }
+          const editPlan = buildGenUiTurnEditPlan({
+            prompt: input.prompt,
+            explicitEditTargetBlockId: explicitQuotedId,
+            isSubagent: false,
+            lookupBlockById: () => lookedUpBlock,
+            lookupLatestPreviousTurnBlock: () => lookedUpBlock,
+          });
+          if (editPlan.editTarget) {
+            genUiEditTarget = {
+              blockId: editPlan.editTarget.blockId,
+              existingSource: editPlan.editTarget.source,
+            };
+          }
+          genUiAllowMockCatalog = editPlan.includeMockCatalog;
+          if (editPlan.dynamicTail) {
+            uiAnswerDelta.push(editPlan.dynamicTail);
           }
         }
 
@@ -8927,48 +8981,36 @@ export class DurableChatService implements ContextChatDelegate {
             accum = { sourceTier: patch.sourceTier, patches: [] };
             genUiBlockAccum.set(patch.blockId, accum);
           }
-          for (const op of patch.patches) {
-            if (op.path === '/state/openuiSource' && (op.op === 'add' || op.op === 'replace')) {
-              const lastIdx = accum.patches.length - 1;
-              const lastOp = lastIdx >= 0 ? accum.patches[lastIdx] : undefined;
-              if (
-                lastOp &&
-                lastOp.path === '/state/openuiSource' &&
-                ((lastOp.op === 'add' && (op.op === 'add' || op.op === 'replace')) ||
-                  (lastOp.op === 'replace' && op.op === 'replace'))
-              ) {
-                accum.patches[lastIdx] = {
-                  op: lastOp.op,
-                  path: '/state/openuiSource',
-                  value: op.value,
-                };
-              } else {
-                accum.patches.push(op);
-              }
-            } else {
-              accum.patches.push(op);
-            }
-          }
+          appendGenUiPatchOps(accum.patches, patch.patches);
           if (patch.isComplete) {
-            const seq = ++genUiPersistSeq;
-            const persistOp = this.worker
-              .acpOp('appendAcpEvent', {
-                principalId: this.principalId,
-                threadId: input.threadId,
-                turnId: input.turnId,
-                presetId: input.presetId,
-                kind: 'ui.spec_patch',
-                idempotencyKey: `genui-p-${input.turnId.slice(0, 8)}-${seq}`,
-                eventId: `ev-genui-p-${input.turnId.slice(0, 8)}-${seq}`,
-                payload: {
-                  blockId: patch.blockId,
-                  sourceTier: accum.sourceTier,
-                  patches: [...accum.patches],
-                  isComplete: true,
-                },
-              })
-              .catch(() => undefined);
-            pendingGenUiPersists.push(persistOp);
+            // Rows that each fit the history reader's limits (a source near the wire budget plus
+            // its edit error may not fit in one); replayed in order they equal the whole list.
+            const rows = splitGenUiPatchOpsForPersistence(accum.patches, {
+              turnId: input.turnId,
+              blockId: patch.blockId,
+              sourceTier: accum.sourceTier,
+            });
+            rows.forEach((rowPatches, index) => {
+              const seq = ++genUiPersistSeq;
+              const persistOp = this.worker
+                .acpOp('appendAcpEvent', {
+                  principalId: this.principalId,
+                  threadId: input.threadId,
+                  turnId: input.turnId,
+                  presetId: input.presetId,
+                  kind: 'ui.spec_patch',
+                  idempotencyKey: `genui-p-${input.turnId.slice(0, 8)}-${seq}`,
+                  eventId: `ev-genui-p-${input.turnId.slice(0, 8)}-${seq}`,
+                  payload: {
+                    blockId: patch.blockId,
+                    sourceTier: accum.sourceTier,
+                    patches: rowPatches,
+                    isComplete: index === rows.length - 1,
+                  },
+                })
+                .catch(() => undefined);
+              pendingGenUiPersists.push(persistOp);
+            });
           }
           const frame: Message = {
             v: PROTOCOL_VERSION,
@@ -8998,8 +9040,13 @@ export class DurableChatService implements ContextChatDelegate {
                 sourceTier: genUiBundle.effectiveTier,
                 onProse: pushProseText,
                 onPatch: enqueueGenUiPatch,
+                ...(genUiEditTarget ? { editTarget: genUiEditTarget } : {}),
+                ...(genUiAllowMockCatalog ? { allowMockCatalog: true } : {}),
               })
             : undefined;
+        abandonOpenGenUiEdit = streamTransformer
+          ? () => streamTransformer.abandonOpenEdit(GENUI_EDIT_INTERRUPTED_MESSAGE)
+          : undefined;
 
         const thinkSplitter = new ThinkTagSplitter({
           onThought: pushThoughtText,
@@ -9267,9 +9314,12 @@ export class DurableChatService implements ContextChatDelegate {
         }
 
         thinkSplitter.flush();
+        // Finalise an open fence only once the adapter confirms how the turn ended: a stopped
+        // turn must not commit a half-streamed in-place edit onto an earlier turn's block.
+        const settled = await adapter.settle();
+        if (active.stopRequested || settled.outcome === 'stopped') abandonOpenGenUiEdit?.();
         streamTransformer?.flush();
         flushGenUiFrames();
-        const settled = await adapter.settle();
         usage =
           settled.usage.provenance === 'unavailable'
             ? null
@@ -9315,6 +9365,8 @@ export class DurableChatService implements ContextChatDelegate {
       } catch (err) {
         hadAcpFailure = true;
         endStatus = 'stopped';
+        // The live block may show a partial edit: put the committed source back before release.
+        abandonOpenGenUiEdit?.();
         if (err instanceof AcpAuthRequiredError) {
           endReason = 'interrupted';
           needsReview = true;

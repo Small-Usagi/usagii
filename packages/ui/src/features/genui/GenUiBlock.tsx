@@ -57,6 +57,11 @@ export interface GenUiQuoteRequest {
 export interface GenUiBlockPayload {
   readonly block: GenUiBlockState;
   readonly turnActive: boolean;
+  /**
+   * True while a later, still-open turn streams an `editMode` revision onto this block: the pending
+   * revision is shown, but its actions stay disabled until the revision completes.
+   */
+  readonly revisionPending?: boolean;
   readonly onSubmit: (value: unknown) => Promise<void>;
   /** Applies and saves `/state` patches; may return or resolve `false` when the save failed. */
   readonly onLocalPatch: (patches: readonly JsonPatchOp[]) => unknown;
@@ -115,6 +120,8 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
   };
 
   const handleOpenUiAction = (action: OpenUiActionPayload): void => {
+    // A pending revision is not committed yet: nothing it shows may act (local saves included).
+    if (props.payload.revisionPending) return;
     if (action.actionName === 'local_patch' && Array.isArray(action.context?.patches)) {
       props.payload.onLocalPatch(action.context.patches as readonly JsonPatchOp[]);
       return;
@@ -172,11 +179,57 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
     varSaver.update(nextState);
   };
 
+  const editError = createMemo(() => {
+    const raw = props.payload.block.state.editError;
+    if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+      const rec = raw as { message?: unknown; retryable?: unknown };
+      if (typeof rec.message === 'string' && rec.message.trim().length > 0) {
+        return { message: rec.message.trim(), retryable: rec.retryable !== false };
+      }
+    }
+    return undefined;
+  });
+
   return (
     <Switch fallback={null}>
       <Match when={openuiSource()}>
         {(source) => (
           <GenUiOpenUiHostContext value={hostContext}>
+            <Show when={editError()}>
+              {(err) => (
+                <div
+                  class="flex items-center justify-between gap-2 px-3 py-1.5 mb-2 rounded-control border border-safety-warning-border bg-safety-warning-bg text-caption text-safety-warning-fg"
+                  role="alert"
+                  data-openui-edit-error="true"
+                >
+                  <span>{err().message}</span>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <Show when={err().retryable && props.payload.onQuote}>
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={(event) => {
+                          makeQuoteHandler('OpenUI', 'Retry edit')?.(event.currentTarget);
+                        }}
+                      >
+                        Retry edit
+                      </Button>
+                    </Show>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => {
+                        props.payload.onLocalPatch([
+                          { op: 'add', path: '/state/editError', value: null },
+                        ]);
+                      }}
+                    >
+                      Dismiss
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </Show>
             <Show when={props.payload.block.localSaveError}>
               <div
                 class="flex items-center justify-between gap-2 px-3 py-1.5 mb-2 rounded-control border border-safety-warning-border bg-safety-warning-bg text-caption text-safety-warning-fg"
@@ -208,7 +261,9 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
             <OpenUiRenderer
               library={usagiiOpenUiLibrary}
               streamText={source()}
-              isStreaming={!props.payload.block.isComplete}
+              isStreaming={
+                !props.payload.block.isComplete || props.payload.revisionPending === true
+              }
               initialState={persistedOpenUiVars()}
               onStateChange={handleOpenUiStateChange}
               onAction={handleOpenUiAction}
@@ -301,7 +356,7 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
               items={m.props.items}
               blockState={props.payload.block.state}
               onLocalPatch={props.payload.onLocalPatch}
-              onQuote={makeQuoteHandler('Tabs', m.props.items[0]?.label ?? 'Tabs')}
+              onQuote={makeQuoteHandler('Tabs', 'Tabs')}
             />
           ) : null
         }
