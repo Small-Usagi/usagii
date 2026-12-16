@@ -61,6 +61,7 @@ import {
 import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
 import { isIMECompositionEvent } from './lib/ime';
+import { createMockPreviewController } from './lib/mock-preview-controller';
 import {
   resolveAutomationIpc,
   resolveBrowserStorage,
@@ -2482,6 +2483,65 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
+  const openMockPreviewInRightSplit = (url: string, _title: string): void => {
+    setRightPanesCollapsed(false);
+    const panes = rightPanes();
+    let targetPaneId: 'primary' | 'secondary' = primaryPaneKey();
+    let existingTabId: string | null = null;
+    for (const pane of panes) {
+      const found = pane.tabs.find((t) => t.kind === 'preview');
+      if (found) {
+        if (pane.id === 'primary' || pane.id === 'secondary') {
+          targetPaneId = pane.id;
+        }
+        existingTabId = found.id;
+        break;
+      }
+    }
+    if (existingTabId) {
+      handleSelectRightTab(targetPaneId, existingTabId);
+    } else if (panes.length > 0) {
+      handleSpawnRightTab(primaryPaneKey(), 'preview');
+    } else {
+      setPrimaryActiveTabId('primary-root');
+      layout.openSplit('preview');
+    }
+    if (previewIpc.openTab) {
+      const paneSession = previewSessionForPane(targetPaneId);
+      if (paneSession.tabs().length === 0) {
+        void paneSession.openTab(url);
+      } else {
+        void paneSession.navigate(url);
+      }
+    } else {
+      // Standalone fallback for hosts without native tab previews (noop shell, older fakes).
+      void previewSession.navigateTo(url);
+    }
+  };
+
+  const mockPreviewController = createMockPreviewController({
+    ipc: chatIpc,
+    getActiveThreadId: () => chatSession.activeThreadId(),
+    onOpenInRightSplit: openMockPreviewInRightSplit,
+  });
+  // On UI reload the controller starts with baseUrl=null and no server.ready replays, so ask once
+  // the engine connection is ready; the controller's subscription still handles later updates.
+  createEffect(
+    () => appearanceSession.ready(),
+    (ready) => {
+      if (ready) void mockPreviewController.requestServerBaseUrl();
+    },
+  );
+  const unsubscribeEngineReconnected = (props.ipc as Partial<EngineIpc>).onEngineReconnected?.(
+    () => {
+      void mockPreviewController.requestServerBaseUrl();
+    },
+  );
+  onCleanup(() => {
+    unsubscribeEngineReconnected?.();
+    mockPreviewController.dispose();
+  });
+
   const handleAbortSubagent = (run: SubagentRunState): void => {
     const tid = run.parentThreadId ?? chatSession.activeThreadId();
     if (!tid) return;
@@ -2887,6 +2947,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 onOpenSubagentSideChat={openSubagentSideChat}
                 onAbortSubagent={handleAbortSubagent}
                 onRetrySubagent={handleRetrySubagent}
+                mockPreviewBaseUrl={mockPreviewController.baseUrl()}
+                mockPreviewReceiptsForTurn={(turnId) => {
+                  const tid = chatSession.activeThreadId();
+                  return tid ? mockPreviewController.receiptsForTurn(tid, turnId) : [];
+                }}
+                onOpenMockPreview={openMockPreviewInRightSplit}
                 composerModels={{
                   registry: providerSession.models,
                   providers: providerSession.providers,

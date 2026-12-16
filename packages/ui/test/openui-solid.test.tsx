@@ -422,6 +422,7 @@ describe('openui-solid standalone SolidJS renderer', () => {
       'MockCard',
       'MockForm',
       'MockGrid',
+      'MockHtmlView',
       'MockInput',
       'MockList',
       'MockNav',

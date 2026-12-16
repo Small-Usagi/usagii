@@ -1,5 +1,5 @@
 import { BUILTIN_THEMES } from '@usagii/shared';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { themePalette } from '../../../pages/appearance-palette';
 import {
   ActionCardGrid,
@@ -12,6 +12,8 @@ import {
   ChoiceCardGrid,
   CollapsibleCard,
   CommitGraph,
+  DeviceViewport,
+  type DeviceViewportMode,
   EmptyState,
   MiddleTruncate,
   ProgressBar,
@@ -23,7 +25,7 @@ import {
   ThemeSwatchPreview,
   toast,
 } from '../../../primitives';
-import { Bot, Cpu, FolderOpen } from '../../../primitives/icon';
+import { Bot, Cpu, FolderOpen, Monitor, Smartphone } from '../../../primitives/icon';
 import type { ComponentDocEntry } from '../types';
 
 export const displayDocs: readonly ComponentDocEntry[] = [
@@ -817,5 +819,69 @@ export const displayDocs: readonly ComponentDocEntry[] = [
         />
       </div>
     ),
+  },
+  {
+    id: 'device-viewport',
+    name: 'DeviceViewport',
+    section: 'display',
+    status: 'canonical',
+    summary:
+      'Frames a preview at a device width: desktop fills its host, mobile caps it at 390px (--ura-device-viewport-mobile-width). Switching eases the width, and snaps under reduced motion.',
+    guidelines: {
+      doUse: [
+        'Use it for any preview that offers a Desktop / Mobile switch, such as MockCanvas.',
+        'Pass a mode and let it own the widths, so every preview uses the same ones.',
+      ],
+      avoid: [
+        'Setting preview widths in a feature yourself.',
+        'Styling the content through it; it only sets width and clipping.',
+      ],
+    },
+    importStatement: "import { DeviceViewport } from '../primitives';",
+    sourcePath: 'packages/ui/src/primitives/display/DeviceViewport.tsx',
+    keywords: ['viewport', 'device', 'mobile', 'desktop', 'preview', 'width'],
+    props: [
+      {
+        name: 'mode',
+        type: '"desktop" | "mobile"',
+        description: 'Desktop fills the host; mobile caps the width at 390px.',
+      },
+      { name: 'class', type: 'string', description: 'Extra classes on the frame.' },
+    ],
+    playground: () => {
+      const [mode, setMode] = createSignal<DeviceViewportMode>('desktop');
+      return (
+        <div class="flex flex-col gap-3">
+          <div>
+            <Button
+              size="xs"
+              variant="ghost"
+              ariaLabel={
+                mode() === 'mobile' ? 'Switch to desktop preview' : 'Switch to mobile preview'
+              }
+              onClick={() => setMode(mode() === 'mobile' ? 'desktop' : 'mobile')}
+            >
+              <Show
+                when={mode() === 'mobile'}
+                fallback={<Monitor class="w-3 h-3 stroke-icon" aria-hidden="true" />}
+              >
+                <Smartphone class="w-3 h-3 stroke-icon" aria-hidden="true" />
+              </Show>
+              <span>{mode() === 'mobile' ? 'Mobile' : 'Desktop'}</span>
+            </Button>
+          </div>
+          <DeviceViewport mode={mode()}>
+            <div class="flex flex-col gap-2 p-4 bg-bg-elevated text-body text-fg-secondary">
+              <span class="text-fg-primary">
+                {mode() === 'mobile' ? 'Mobile, 390px' : 'Desktop, full width'}
+              </span>
+              <span>
+                The frame clips its content to the device width and keeps its own corners.
+              </span>
+            </div>
+          </DeviceViewport>
+        </div>
+      );
+    },
   },
 ];

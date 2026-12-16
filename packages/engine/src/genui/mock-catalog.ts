@@ -1,13 +1,15 @@
 /**
- * @primitive Engine on-demand Mock* OpenUI Lang catalog & intent detector (engine service).
+ * @primitive Engine on-demand Two-Tier Mocking catalog & intent detector (engine service).
  * @invariants
  * - Separate from the frozen `OPENUI_GENUI_LIBRARY` / `FRONTIER` static system prompt so Turn 2+
  *   provider prompt-cache prefixes remain byte-for-byte unchanged.
- * - Exposes neutral `MockCanvas` + 16 `Mock*` app-preview primitives (`MockScreen`, `MockNav`,
- *   `MockSidebar`, `MockSection`, `MockGrid`, `MockCard`, `MockTabs`, `MockStat`, `MockTable`,
- *   `MockList`, `MockBadge`, `MockForm`, `MockInput`, `MockSelect`, `MockToggle`, `MockButton`)
- *   strictly on demand when the user asks for an app mock/wireframe/preview, invokes `/mock`, or
- *   edits an existing `MockCanvas` block.
+ * - Exposes Tier 1 `MockHtmlView(title, html, css?, js?)` for small inline component/widget mocks
+ *   (rendered inside a dual-layer sandboxed `srcdoc` iframe in `<MockCanvas />`) with separate
+ *   `mockHtml`, `mockCss`, and `mockJs` OpenUI Lang statements so `editMode` + `mergeStatements`
+ *   patches only the changed layer.
+ * - Routes Tier 2 full-page / multi-screen app mocks to `.usagii/mocks/<kebab-slug>.html` served
+ *   from the loopback `MockPreviewServer` (`/__usagii/tw.js` + SSE live-reload) with `open_mock_preview`
+ *   auto-opening `<RightSplitHost />`.
  * - Never triggers on unit-test mocking prompts (`mock.module`, `vi.mock`, `jest.mock`, mock API/data).
  * @consumers `edit-mode.ts`, `stream-parser.ts`, `DurableChatService`, `packages/engine/test/`
  */
@@ -17,205 +19,18 @@ import { OPENUI_GENUI_JSON_SCHEMA } from './catalog-compiler';
 
 const noopRenderer = () => null;
 
-const MockToneSchema = z.enum(['neutral', 'accent', 'success', 'warning', 'error']);
-const MockSizeSchema = z.enum(['sm', 'md', 'lg']);
-const MockGapSchema = z.enum(['none', 'sm', 'md', 'lg']);
-const MockPaddingSchema = z.enum(['none', 'sm', 'md', 'lg']);
-
 const MOCK_OPENUI_LIBRARY = createLibrary({
-  id: 'usagii-mock-app',
+  id: 'usagii-mock-html',
   components: [
     defineComponent({
-      name: 'MockCanvas',
-      description: 'Isolated app preview canvas with viewport toggle and --mock-* theme tokens',
+      name: 'MockHtmlView',
+      description:
+        'Tier 1 sandboxed component/widget mock rendered inside a CSP-isolated srcdoc iframe in MockCanvas. Bind mockHtml, mockCss, and optional mockJs to separate statements.',
       props: z.object({
-        title: z.string().optional(),
-        mode: z.enum(['light', 'dark']).optional(),
-        accent: z.string().optional(),
-        canvas: z.string().optional(),
-        surface: z.string().optional(),
-        radius: z.enum(['none', 'sm', 'md', 'lg', 'full']).optional(),
-        font: z.enum(['sans', 'serif', 'mono']).optional(),
-        density: z.enum(['compact', 'comfortable', 'spacious']).optional(),
-        viewport: z.enum(['desktop', 'mobile']).optional(),
-        children: z.array(z.any()),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockScreen',
-      description: 'Top-level app screen container inside MockCanvas',
-      props: z.object({
-        layout: z.enum(['stack', 'sidebar-left', 'sidebar-right']).optional(),
-        gap: MockGapSchema.optional(),
-        padding: MockPaddingSchema.optional(),
-        children: z.array(z.any()),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockNav',
-      description: 'Top navigation bar with brand, links, and trailing actions',
-      props: z.object({
-        brand: z.string(),
-        items: z.array(z.string()).optional(),
-        active: z.string().optional(),
-        actionLabel: z.string().optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockSidebar',
-      description: 'Vertical sidebar navigation list with local active selection',
-      props: z.object({
-        title: z.string().optional(),
-        items: z.array(z.string()),
-        active: z.string().optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockSection',
-      description: 'Titled content section with optional subtitle and spacing',
-      props: z.object({
-        title: z.string().optional(),
-        subtitle: z.string().optional(),
-        gap: MockGapSchema.optional(),
-        padding: MockPaddingSchema.optional(),
-        children: z.array(z.any()),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockGrid',
-      description: 'Responsive multi-column grid inside a mock screen',
-      props: z.object({
-        columns: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
-        gap: MockGapSchema.optional(),
-        children: z.array(z.any()),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockCard',
-      description: 'Neutral surface card with optional title, subtitle, variant, and children',
-      props: z.object({
-        title: z.string().optional(),
-        subtitle: z.string().optional(),
-        variant: z.enum(['elevated', 'outlined', 'subtle']).optional(),
-        padding: MockPaddingSchema.optional(),
-        children: z.array(z.any()).optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockTabs',
-      description: 'Local-state tabbed panel switcher inside a mock preview',
-      props: z.object({
-        items: z.array(z.object({ label: z.string(), content: z.string() })),
-        defaultIndex: z.number().optional(),
-        variant: z.enum(['underline', 'pill']).optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockStat',
-      description: 'Single KPI metric block with optional delta and tone',
-      props: z.object({
-        label: z.string(),
-        value: z.string(),
-        delta: z.string().optional(),
-        tone: MockToneSchema.optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockTable',
-      description: 'Neutral data table inside a mock preview',
-      props: z.object({
-        columns: z.array(z.string()),
-        rows: z.array(z.array(z.string())),
-        striped: z.boolean().optional(),
-        compact: z.boolean().optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockList',
-      description: 'Vertical list of items with optional secondary text and badge',
-      props: z.object({
-        items: z.array(
-          z.object({
-            title: z.string(),
-            subtitle: z.string().optional(),
-            badge: z.string().optional(),
-            tone: MockToneSchema.optional(),
-          }),
-        ),
-        divided: z.boolean().optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockBadge',
-      description: 'Compact status or category badge inside a mock preview',
-      props: z.object({
-        label: z.string(),
-        tone: MockToneSchema.optional(),
-        variant: z.enum(['soft', 'solid', 'outline']).optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockForm',
-      description: 'Local-only preview form container (never submits to engine)',
-      props: z.object({
-        title: z.string().optional(),
-        submitLabel: z.string().optional(),
-        children: z.array(z.any()),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockInput',
-      description: 'Local-state text input field inside a mock preview',
-      props: z.object({
-        label: z.string(),
-        placeholder: z.string().optional(),
-        value: z.string().optional(),
-        type: z.enum(['text', 'email', 'password', 'search', 'number']).optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockSelect',
-      description: 'Local-state select dropdown inside a mock preview',
-      props: z.object({
-        label: z.string(),
-        options: z.array(z.string()),
-        value: z.string().optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockToggle',
-      description: 'Local-state boolean switch inside a mock preview',
-      props: z.object({
-        label: z.string(),
-        description: z.string().optional(),
-        checked: z.boolean().optional(),
-      }),
-      component: noopRenderer,
-    }),
-    defineComponent({
-      name: 'MockButton',
-      description: 'Local-only preview button with transient feedback (never triggers chat turns)',
-      props: z.object({
-        label: z.string(),
-        variant: z.enum(['primary', 'secondary', 'ghost', 'danger']).optional(),
-        size: MockSizeSchema.optional(),
-        weight: z.enum(['normal', 'medium', 'semibold']).optional(),
-        fullWidth: z.boolean().optional(),
+        title: z.string(),
+        html: z.string(),
+        css: z.string().optional(),
+        js: z.string().optional(),
       }),
       component: noopRenderer,
     }),
@@ -271,14 +86,14 @@ const EXTENDED_CHART_LIBRARY = createLibrary({
   ],
 });
 
-/** Frozen JSON Schema for the neutral `Mock*` app-preview library. */
+/** Frozen JSON Schema for the Tier 1 `MockHtmlView` library. */
 export const MOCK_OPENUI_JSON_SCHEMA: LibraryJSONSchema = deepFreeze(
   MOCK_OPENUI_LIBRARY.toJSONSchema(),
 );
 
 const EXTENDED_CHART_JSON_SCHEMA: LibraryJSONSchema = EXTENDED_CHART_LIBRARY.toJSONSchema();
 
-/** Combined JSON Schema (standard GenUI + chart aliases + on-demand `Mock*`) for stream validation. */
+/** Combined JSON Schema (standard GenUI + chart aliases + on-demand `MockHtmlView`) for stream validation. */
 export const OPENUI_EXTENDED_JSON_SCHEMA: LibraryJSONSchema = deepFreeze({
   ...OPENUI_GENUI_JSON_SCHEMA,
   $defs: {
@@ -300,9 +115,20 @@ const MOCK_SIGNATURES = Object.values(MOCK_OPENUI_LIBRARY.toSpec().components)
 
 const MOCK_CATALOG_TAIL = [
   '<genui_mock_catalog>',
-  'When building an isolated app preview/mockup, wrap it in `MockCanvas(title, mode, accent, canvas, surface, radius, font, density, viewport, children)` and compose ONLY neutral `Mock*` primitives inside:',
-  MOCK_SIGNATURES,
-  'Rules: All `Mock*` controls are local-preview-only (never submit chat turns). Use safe hex/rgb/hsl colors for `accent`/`canvas`/`surface`. Never mix Usagii timeline macros inside `MockCanvas`.',
+  'Two-Tier AI Visual Mocking Routing:',
+  '1. TIER 1 — Small Component / Widget Mock (navbar, card, button, modal, widget, micro-interaction):',
+  `   Emit an inline \`\`\`openui block using: ${MOCK_SIGNATURES}`,
+  '   ALWAYS bind `mockHtml`, `mockCss`, and `mockJs` to SEPARATE OpenUI Lang statements so follow-up `editMode` tweaks patch ONLY the changed layer (e.g., CSS-only edits without re-streaming HTML):',
+  '   ```openui',
+  '   mockHtml = "<div class=\\"p-4 rounded-xl border\\">...</div>"',
+  '   mockCss = ".btn { border-radius: 9999px; }"',
+  '   mockJs = ""',
+  '   root = MockHtmlView("Widget Title", mockHtml, mockCss, mockJs)',
+  '   ```',
+  '   Tailwind v4 utility classes are loaded offline automatically inside the sandboxed iframe (`/__usagii/tw.js`). External network URLs are blocked by CSP; use inline SVG/CSS or data URIs.',
+  '2. TIER 2 — Large Page / Full App Mock (full screen, landing page, dashboard, multi-section app):',
+  '   Write a complete, self-contained HTML file to `.usagii/mocks/<kebab-slug>.html` (include `<script src="/__usagii/tw.js"></script>` in `<head>` if using Tailwind v4 — never external CDNs).',
+  '   Writing `.usagii/mocks/<kebab-slug>.html` automatically emits `open_mock_preview` to open/focus the Right Split Pane Browser Preview with SSE live-reload on subsequent `apply_patch` edits.',
   '</genui_mock_catalog>',
 ].join('\n');
 
@@ -310,13 +136,13 @@ const SLASH_MOCK_RE = /(?:^|\s)\/mock(?:\s|$)/i;
 const TEST_MOCK_FALSE_POSITIVE_RE =
   /\b(?:mock\.module|vi\.mock|jest\.mock|bun:test|unit\s+test|mock\s+(?:server|api|data|function|fn|response|http|fetch|service|store|db|database|implementation|object|class|handler))\b/i;
 const UI_MOCK_INTENT_RE =
-  /\b(?:ui\s+mock(?:up)?|app\s+mock(?:up)?|mock(?:up)?\s+(?:of|for)\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|form|settings|modal|landing|sidebar|nav|checkout|profile|pricing|login|signup|onboarding)|wireframe|interactive\s+(?:ui\s+)?(?:preview|prototype|mockup)|prototype\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|interface)|mock\s+up\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|interface))\b/i;
-const EXISTING_MOCK_SOURCE_RE = /\bMock(?:Canvas|Screen)\s*\(/;
+  /\b(?:ui\s+mock(?:up)?|app\s+mock(?:up)?|mock(?:up)?\s+(?:of|for)\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|form|settings|modal|landing|sidebar|nav|checkout|profile|pricing|login|signup|onboarding|card|button|widget|navbar|component)|wireframe|interactive\s+(?:ui\s+)?(?:preview|prototype|mockup)|prototype\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|interface|widget|component)|mock\s+up\s+(?:a|an|the|my|our)?\s*(?:app|ui|screen|page|dashboard|interface|widget|component))\b/i;
+const EXISTING_MOCK_SOURCE_RE = /\bMock(?:HtmlView|Canvas|Screen)\s*\(/;
 
 /**
- * Determines whether the on-demand `Mock*` catalog should be injected into the dynamic turn tail.
- * Returns true for `/mock`, editing an existing `MockCanvas`/`MockScreen` block, or explicit
- * UI/app mockup/wireframe requests — while rejecting unit-test mocking prompts.
+ * Determines whether the on-demand two-tier mock catalog should be injected into the dynamic turn tail.
+ * Returns true for `/mock`, editing an existing `MockHtmlView` block, or explicit
+ * UI/component/page mockup/wireframe requests — while rejecting unit-test mocking prompts.
  */
 export function detectMockIntent(prompt: string, targetSource?: string | null): boolean {
   if (targetSource && EXISTING_MOCK_SOURCE_RE.test(targetSource)) {
@@ -333,7 +159,7 @@ export function detectMockIntent(prompt: string, targetSource?: string | null): 
   return UI_MOCK_INTENT_RE.test(trimmed);
 }
 
-/** Returns the deterministic, frozen dynamic-tail catalog snippet for `Mock*` app previews. */
+/** Returns the deterministic, frozen dynamic-tail catalog snippet for two-tier mocking. */
 export function compileMockCatalogTail(): string {
   return MOCK_CATALOG_TAIL;
 }

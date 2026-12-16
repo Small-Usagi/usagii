@@ -18,6 +18,7 @@ import type { ChatSession } from '../lib/chat-session';
 import type { ContextSession } from '../lib/context-session';
 import type { PayloadOf } from '../lib/engine-ipc';
 import type { FilePickerFn } from '../lib/file-picker';
+import type { MockPreviewReceipt } from '../lib/mock-preview-controller';
 import { createOrderedDraft, insertTextAt, type OrderedDraftState } from '../lib/ordered-draft';
 import type { WorkspaceSession } from '../lib/workspace-session';
 import { InlineAlert } from '../primitives/controls/InlineAlert';
@@ -80,6 +81,9 @@ export interface ChatWorkspaceProps {
     id: string,
     threadId?: string,
   ) => Promise<boolean | undefined> | boolean | undefined;
+  readonly mockPreviewBaseUrl?: string | null;
+  readonly mockPreviewReceiptsForTurn?: (turnId: string) => readonly MockPreviewReceipt[];
+  readonly onOpenMockPreview?: (url: string, title: string) => void;
 }
 
 export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
@@ -348,6 +352,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             onEditSteer={handleEditBuffered}
             onCancelSteer={deleteQueued}
             onQuoteGenUiBlock={handleQuoteGenUiBlock}
+            mockPreviewBaseUrl={props.mockPreviewBaseUrl}
+            mockPreviewReceiptsForTurn={props.mockPreviewReceiptsForTurn}
+            onOpenMockPreview={props.onOpenMockPreview}
           />
           <QueuedFollowUpStrip
             items={displayedQueued()}

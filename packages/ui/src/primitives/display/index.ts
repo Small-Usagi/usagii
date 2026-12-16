@@ -18,12 +18,6 @@ export {
 } from './DeviceViewport';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export {
-  MediaCard,
-  type MediaCardProps,
-  type MediaCardVariant,
-  sanitizeMediaSrc,
-} from './MediaCard';
-export {
   ProgressBar,
   type ProgressBarProps,
   type ProgressBarTone,

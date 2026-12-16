@@ -49,6 +49,8 @@ export {
   type GenUiMediaCardItem,
   GenUiMediaCards,
   type GenUiMediaCardsProps,
+  type GenUiMediaCardVariant,
+  sanitizeMediaSrc,
 } from './GenUiMediaCards';
 export {
   type GenUiMetricBarItem,
@@ -88,15 +90,24 @@ export { type GenUiStepItem, GenUiSteps, type GenUiStepsProps } from './GenUiSte
 export { GenUiTable, type GenUiTableProps } from './GenUiTable';
 export { type GenUiTabEntry, GenUiTabs, type GenUiTabsProps } from './GenUiTabs';
 export {
+  buildMockCanvasCsp,
+  type CompileMockSrcdocInput,
+  clampMockCanvasHeight,
+  compileMockSrcdoc,
+  MOCK_BODY_PADDING_PX,
+  MOCK_CANVAS_DEFAULT_HEIGHT,
+  MOCK_CANVAS_MAX_HEIGHT,
+  MOCK_CANVAS_MIN_HEIGHT,
+  MOCK_ROOT_ID,
   MockCanvas,
-  type MockCanvasDensity,
-  type MockCanvasFont,
-  type MockCanvasMode,
   type MockCanvasProps,
-  type MockCanvasRadius,
   type MockCanvasViewport,
+  normalizeLoopbackBaseUrl,
 } from './MockCanvas';
-export { MOCK_OPENUI_COMPONENTS, OpenUiMockCanvasComponent } from './mock-primitives';
+export {
+  MockPreviewReceiptPill,
+  type MockPreviewReceiptPillProps,
+} from './MockPreviewReceiptPill';
 export {
   GenUiOpenUiHostContext,
   type GenUiOpenUiHostContextValue,
@@ -108,6 +119,7 @@ export {
   OpenUiGridComponent,
   OpenUiKeyValueCardComponent,
   OpenUiLineChartComponent,
+  OpenUiMockHtmlViewComponent,
   OpenUiStackComponent,
   OpenUiTableComponent,
   OpenUiTabsComponent,

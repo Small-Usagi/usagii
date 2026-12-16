@@ -35,6 +35,9 @@ export const ENGINE_RECONNECTED_EVENT = 'usagii:engine-reconnected';
 /** How many recent `subagent.update` envelope ids `subscribeSubagent` remembers for dedupe. */
 export const SUBAGENT_UPDATE_DEDUPE_WINDOW = 256;
 
+/** How many recent `open_mock_preview` envelope ids `subscribeMockPreview` remembers for dedupe. */
+export const MOCK_PREVIEW_DEDUPE_WINDOW = 256;
+
 /**
  * Bounded insertion-ordered id set: `add` returns `false` for an id already seen within the last
  * `capacity` distinct ids, and evicts the oldest id once full.
@@ -157,6 +160,11 @@ export interface ChatSessionIpc {
   subscribeGenUi?(
     listener: (payload: PayloadOf<'ui_spec_patch'>, frameId?: string) => void,
   ): () => void;
+  subscribeMockPreview?(listener: (payload: PayloadOf<'open_mock_preview'>) => void): () => void;
+  subscribeMockPreviewServer?(
+    listener: (payload: PayloadOf<'mock_preview.server.ready'>) => void,
+  ): () => void;
+  getMockPreviewServer?(): Promise<PayloadOf<'mock_preview.server.ready'>>;
   rewindTurn?(input: PayloadOf<'turn.rewind'>): Promise<PayloadOf<'turn.rewind.result'>>;
   rewindSymbol?(
     input: PayloadOf<'turn.rewind.symbol'>,
@@ -739,6 +747,76 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
         disposed = true;
         unlisten?.();
       };
+    },
+
+    subscribeMockPreview(listener: (payload: PayloadOf<'open_mock_preview'>) => void): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      // The supervisor holds two engine sockets and both forward unsolicited pushes, so every
+      // `open_mock_preview` arrives twice with the same envelope id: deliver each id once.
+      const seen = createRecentIdSet(MOCK_PREVIEW_DEDUPE_WINDOW);
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'open_mock_preview') {
+            if (!seen.add(msg.id)) return;
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    subscribeMockPreviewServer(
+      listener: (payload: PayloadOf<'mock_preview.server.ready'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'mock_preview.server.ready') {
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    getMockPreviewServer(): Promise<PayloadOf<'mock_preview.server.ready'>> {
+      return request('mock_preview.server.get', {}, 'mock_preview.server.ready');
     },
 
     rewindTurn(input: PayloadOf<'turn.rewind'>): Promise<PayloadOf<'turn.rewind.result'>> {
