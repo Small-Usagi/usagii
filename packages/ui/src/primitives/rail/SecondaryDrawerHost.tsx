@@ -44,7 +44,7 @@ function clampDrawerWidth(px: number | undefined): number {
  * - `sizePresence` springs the non-glass layout host's width in both directions (`pane`), so Main Chat glides.
  * - Publishes the live `--ura-sidebar-reveal` width (`sizePresence` reveal) on the closest `[data-workspace-shell="true"]`
  *   (falling back to `[data-workspace-canvas="true"]`), where `<WorkspaceShell />` publishes its resting value, so
- *   every descendant (the canvas sidebar toggle dock, `.ura-topbar-title-shift`) tracks the sliding drawer.
+ *   any descendant that rides the drawer edge can track the slide (the sidebar toggle is fixed in `<ShellTitleBar />`).
  * - Publishes `--ura-sidebar-width` on `[data-layout-left-pane="true"]` so nested `w-sidebar` consumers track pointer drags live.
  * - Resolves panel contents exclusively via `DrawerRegistry` wrapped in `<ErrorBoundaryCard />`, honoring `hideHeader` for custom-toolbar drawers.
  * @consumers `<WorkspaceShell />`, `DrawerRegistry` (`Threads`, `Parallel`, `Git`, `Extensions`, `Automation`, `Agents`, `Workflows`, `Checklist`, `Usage`, `Archive`, `Skills`)

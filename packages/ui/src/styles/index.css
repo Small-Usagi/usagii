@@ -1696,20 +1696,37 @@ body,
   initial-value: 0px;
 }
 
-/* Single gliding sidebar toggle that rides the drawer's right edge and docks at left: 8px in the topbar. */
-.ura-sidebar-toggle-dock {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: max(var(--ura-space-2), calc(var(--ura-sidebar-reveal) - 36px));
-  block-size: var(--ura-control-height);
+/* <ShellTitleBar /> (primitives/shell): brand lockup and the macOS traffic-light inset. */
+.ura-titlebar-brand {
   display: flex;
   align-items: center;
-  z-index: 5;
+  align-self: stretch;
+  padding-inline: var(--ura-space-1);
+  flex: none;
+}
+
+/* Native close / minimize / zoom (Overlay title bar) sit here; the strip stays a drag region. */
+.ura-titlebar-traffic-inset {
+  inline-size: 76px;
+  align-self: stretch;
+  flex: none;
+}
+
+/* <AppLogo />: theme-driven fills, so the lockup follows light, dark and high-contrast themes. */
+.ura-app-logo {
+  display: block;
+  block-size: calc(var(--ura-control-height) * 0.6);
+  inline-size: auto;
+  aspect-ratio: 844 / 388;
   pointer-events: none;
 }
 
-.ura-topbar-title-shift {
-  padding-inline-start: max(var(--ura-space-4), calc(44px - var(--ura-sidebar-reveal)));
+.ura-app-logo-accent {
+  fill: var(--ura-accent-solid);
+}
+
+.ura-app-logo-ink {
+  fill: var(--ura-fg-primary);
 }
 
 /*
@@ -5113,10 +5130,6 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-sidebar-header {
   block-size: var(--ura-control-height);
   min-block-size: var(--ura-control-height);
-  /* Reserve the drawer's top-right corner for the canvas sidebar-toggle dock
-     (`.ura-sidebar-toggle-dock`: 28px button ending 8px before the drawer edge). With the
-     aside's 12px end padding, 28px more keeps header buttons 4px clear of the toggle. */
-  padding-inline-end: var(--ura-space-7);
 }
 
 .ura-sidebar-title {

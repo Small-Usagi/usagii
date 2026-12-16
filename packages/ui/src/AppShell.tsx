@@ -158,6 +158,7 @@ function preloadHeavyPaneModules(): void {
 
 import {
   ActivityRail,
+  AppLogo,
   addColumnWeight,
   BottomDrawerHost,
   ChromeIconButton,
@@ -179,6 +180,7 @@ import {
   RightSplitHost,
   resizeAdjacentColumns,
   SecondaryDrawerHost,
+  ShellTitleBar,
   WindowControls,
   WorkspaceDragOverlay,
   WorkspaceShell,
@@ -3299,51 +3301,41 @@ export function AppShell(props: AppShellProps): JSX.Element {
     </div>
   );
 
-  const renderRightControls = (): JSX.Element => (
-    <div class="flex items-center gap-1 shrink-0">
-      {renderTopRightControls()}
-      <div aria-hidden="true" class="w-0 h-4 mx-1 shrink-0 ura-divider-l" />
-      <WindowControls
-        labels={{
-          minimize: i18n.t('shell.window.minimize'),
-          maximize: i18n.t('shell.window.maximize'),
-          restore: i18n.t('shell.window.restore'),
-          close: i18n.t('shell.window.close'),
-        }}
-      />
-    </div>
-  );
-
   return (
     <PrimitiveI18nProvider i18n={i18n}>
       <WorkspaceShell
         canvasClass="rounded-panel"
         drawerRevealPx={sidebarOpen() ? leftWidthPx() : 0}
-        sidebarToggle={
-          <ChromeIconButton
-            variant="toolbar"
-            pressed={sidebarOpen()}
-            quietPressed
-            ariaLabel={i18n.t('shell.sidebar.toggle')}
-            title={i18n.t('shell.shortcutHint.sidebar')}
-            onClick={() => layout.setLeftOpen(!sidebarOpen())}
-            class="pointer-events-auto"
-            icon={() => <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-          />
-        }
         stageRef={(el) => {
           splitRowRef = el;
           setStageEl(el);
         }}
         topBar={
-          <header
-            data-tauri-drag-region
-            data-shell-topbar="true"
-            class="h-control-height pl-2 pr-2 flex items-center justify-between gap-2 shrink-0 bg-bg-surface"
-          >
-            <div data-tauri-drag-region class="flex-1 min-w-0 self-stretch" />
-            {renderRightControls()}
-          </header>
+          <ShellTitleBar
+            brand={<AppLogo label={i18n.t('shell.appTitle')} />}
+            leading={
+              <ChromeIconButton
+                variant="toolbar"
+                pressed={sidebarOpen()}
+                quietPressed
+                ariaLabel={i18n.t('shell.sidebar.toggle')}
+                title={i18n.t('shell.shortcutHint.sidebar')}
+                onClick={() => layout.setLeftOpen(!sidebarOpen())}
+                icon={() => <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              />
+            }
+            trailing={renderTopRightControls()}
+            windowControls={
+              <WindowControls
+                labels={{
+                  minimize: i18n.t('shell.window.minimize'),
+                  maximize: i18n.t('shell.window.maximize'),
+                  restore: i18n.t('shell.window.restore'),
+                  close: i18n.t('shell.window.close'),
+                }}
+              />
+            }
+          />
         }
         mainDataChatPane
         splitFocused={isSplitExpanded()}
