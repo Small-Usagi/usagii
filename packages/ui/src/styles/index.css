@@ -19945,6 +19945,22 @@ line.ura-genui-radar-ring[data-active="true"] {
   padding-block: var(--ura-space-2);
 }
 
+/* The radar wraps its rows below the chart when the column is too narrow for both. */
+.ura-genui-radar-layout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.ura-genui-radar-layout > .ura-genui-radar-svg {
+  flex: none;
+}
+
+.ura-genui-radar-layout > .ura-genui-radar-rows {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
 .ura-genui-donut-svg {
   width: 148px;
   height: 148px;

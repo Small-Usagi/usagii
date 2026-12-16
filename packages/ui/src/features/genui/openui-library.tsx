@@ -705,9 +705,10 @@ export const OpenUiChartComponent = defineComponent({
       valueSuffix: z.string().optional(),
       totalLabel: z.string().optional(),
       itemsLabel: z.string().optional(),
+      ...TIMELINE_STYLE_PROPS_SHAPE,
+      // After the style props, so charts saved before these existed keep their argument positions.
       max: z.number().positive().optional(),
       scaleLabel: z.string().optional(),
-      ...TIMELINE_STYLE_PROPS_SHAPE,
     })
     .superRefine((val, ctx) => {
       if (val.kind !== 'donut' && val.kind !== 'radar') return;

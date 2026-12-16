@@ -306,6 +306,21 @@ describe('Slice 4 GenUI components', () => {
     ).toBe('Speed');
     cleanup();
 
+    // Without a caption, the footer names the series so the rows still say whose value is whose.
+    const uncaptioned = renderBlock({
+      type: 'Chart',
+      props: {
+        kind: 'radar',
+        labels: ['Speed', 'Contrast', 'Density'],
+        series: [
+          { name: 'Alice', values: [88, 96, 50] },
+          { name: 'Bob', values: [64, 78, 58] },
+        ],
+      },
+    });
+    expect(uncaptioned.getByText('Alice vs Bob')).toBeTruthy();
+    cleanup();
+
     const grid = renderBlock({
       type: 'InfoCardGrid',
       props: {

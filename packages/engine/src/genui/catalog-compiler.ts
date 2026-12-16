@@ -307,6 +307,13 @@ const OPENUI_GENUI_LIBRARY = createLibrary({
         valueSuffix: z.string().optional(),
         totalLabel: z.string().optional(),
         itemsLabel: z.string().optional(),
+        // The UI's shared style props sit here, so max and scaleLabel bind at the same positions.
+        accent: z.string().optional(),
+        tone: VisualToneSchema.optional(),
+        variant: z.enum(['default', 'subtle', 'elevated', 'outline']).optional(),
+        density: z.enum(['compact', 'comfortable', 'spacious']).optional(),
+        striped: z.boolean().optional(),
+        bordered: z.boolean().optional(),
         max: z.number().positive().optional(),
         scaleLabel: z.string().optional(),
       }),

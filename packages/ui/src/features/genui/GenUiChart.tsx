@@ -251,7 +251,10 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
             </span>
           </Match>
           <Match when={props.kind === 'radar' && !hasNegativeValues()}>
-            <span class="ura-embedded-caption">{props.caption}</span>
+            {/* With no caption, name the series here so each "88 vs 64" row reads without hovering. */}
+            <span class="ura-embedded-caption">
+              {props.caption ?? props.series.map((s) => s.name).join(' vs ')}
+            </span>
             <span class="ura-genui-donut-meta">
               {`${props.labels.length} axes${props.scaleLabel ? ` · ${props.scaleLabel}` : ''}`}
             </span>
