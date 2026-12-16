@@ -62,6 +62,8 @@ export interface EnginePipeChatPort {
 export interface EnginePipeWorkspacePort {
   readonly handleCommand: (msg: WorkspaceInboundMessage) => Promise<Message>;
   readonly disposeAll: () => Promise<void>;
+  /** Unsolicited workspace pushes (`explorer.dir.changed`), broadcast to every connection. */
+  readonly subscribePush?: (listener: (msg: Message) => void) => () => void;
 }
 
 /** Injectable M6 provider registry and harness roster port accepted by {@link EnginePipeServer}. */
@@ -196,6 +198,7 @@ export class EnginePipeServer {
   private closed = false;
   private seqCounter = 0;
   private unsubscribeGenUi?: () => void;
+  private unsubscribeWorkspacePush?: () => void;
 
   constructor(options: EnginePipeServerOptions) {
     this.pipeName = options.pipeName;
@@ -227,6 +230,9 @@ export class EnginePipeServer {
           // Owner-only DACL before any frame is served; fail closed.
           secureListeningPipe(this.pipeName);
           this.unsubscribeGenUi = this.chat?.subscribeGenUi?.((msg) => this.broadcast(msg));
+          this.unsubscribeWorkspacePush = this.workspace?.subscribePush?.((msg) =>
+            this.broadcast(msg),
+          );
           resolve();
         } catch (error) {
           this.server.close();
@@ -244,6 +250,8 @@ export class EnginePipeServer {
     this.closed = true;
     this.unsubscribeGenUi?.();
     this.unsubscribeGenUi = undefined;
+    this.unsubscribeWorkspacePush?.();
+    this.unsubscribeWorkspacePush = undefined;
     await this.abortAll();
     for (const sock of this.sockets) {
       sock.end();

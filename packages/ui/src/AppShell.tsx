@@ -1196,6 +1196,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
       label: i18n.t('git.tabs.explorer'),
       order: 2,
       icon: () => <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      onPreload: () => {
+        void loadFileExplorerPane();
+      },
       component: () => (
         <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
           <LazyFileExplorerPane
@@ -1448,6 +1451,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: false,
+      onPreload: () => {
+        void loadFileExplorerPane();
+      },
       component: () => (
         <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
           <LazyFileExplorerPane

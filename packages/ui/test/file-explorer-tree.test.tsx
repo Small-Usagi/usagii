@@ -118,9 +118,10 @@ describe('FileExplorerPane folder tree', () => {
       }),
     );
     await waitFor(() => expect(row(view, 'lib')).not.toBeNull());
-    fireEvent.click(row(view, 'lib') as HTMLElement);
     fireEvent.click(row(view, 'src') as HTMLElement);
     await waitFor(() => expect(row(view, 'src/components')).not.toBeNull());
+    fireEvent.click(row(view, 'lib') as HTMLElement);
+    await waitFor(() => expect(row(view, 'lib/item-0.ts')).not.toBeNull());
 
     const search = view.getByRole('searchbox');
     fireEvent.input(search, { target: { value: 'item' } });

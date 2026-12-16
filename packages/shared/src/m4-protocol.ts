@@ -197,6 +197,7 @@ const explorerList = m4Envelope(
   z.strictObject({
     rootPath: pathText,
     relPath: relPathOpt,
+    depth: z.int().min(1).max(2).optional(),
   }),
 );
 
@@ -206,6 +207,7 @@ const explorerListResult = m4Envelope(
     rootPath: utf8Bytes(1, 1024),
     relPath: utf8Bytes(0, 1024),
     entries: z.array(explorerEntrySchema).max(500),
+    childrenByDir: z.record(utf8Bytes(1, 1024), z.array(explorerEntrySchema).max(500)).optional(),
   }),
 );
 
@@ -225,6 +227,39 @@ const explorerReadResult = m4Envelope(
     isBinary: z.boolean(),
     truncated: z.boolean(),
     content: z.string().max(262_144),
+  }),
+);
+
+/**
+ * @primitive `explorer.watch` / `explorer.watch.result` request and reply, `explorer.dir.changed` push.
+ * @invariants `watch: true` starts (or reference-counts) one engine directory watcher for
+ * `rootPath`; `watch: false` releases it, and the last release closes the watcher. The engine
+ * then pushes unsolicited `explorer.dir.changed { rootPath, relPath }` frames naming only the
+ * affected worktree-relative folder (`''` for the root), debounced per folder.
+ * @consumers Workspace session (watch lifecycle), `FileExplorerPane` (`DirectoryCacheStore.invalidateDir`),
+ * Rust pipe bridge and supervisor push relay, WorkspaceService.
+ */
+const explorerWatch = m4Envelope(
+  'explorer.watch',
+  z.strictObject({
+    rootPath: pathText,
+    watch: z.boolean(),
+  }),
+);
+
+const explorerWatchResult = m4Envelope(
+  'explorer.watch.result',
+  z.strictObject({
+    rootPath: utf8Bytes(1, 1024),
+    watching: z.boolean(),
+  }),
+);
+
+const explorerDirChanged = m4Envelope(
+  'explorer.dir.changed',
+  z.strictObject({
+    rootPath: utf8Bytes(1, 1024),
+    relPath: utf8Bytes(0, 1024),
   }),
 );
 
@@ -614,6 +649,9 @@ export const m4MessageSchema = z.discriminatedUnion('type', [
   explorerListResult,
   explorerRead,
   explorerReadResult,
+  explorerWatch,
+  explorerWatchResult,
+  explorerDirChanged,
   gitStatus,
   gitStatusResult,
   gitDiff,
@@ -659,6 +697,9 @@ export const M4_MESSAGE_TYPES: readonly M4Message['type'][] = [
   'explorer.list.result',
   'explorer.read',
   'explorer.read.result',
+  'explorer.watch',
+  'explorer.watch.result',
+  'explorer.dir.changed',
   'git.status',
   'git.status.result',
   'git.diff',

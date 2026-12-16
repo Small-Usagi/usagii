@@ -20156,6 +20156,10 @@ span.ura-thinking-detail {
   --ura-explorer-chevron: 14px;
 }
 
+.ura-explorer-tree .ura-scrollbar-viewport {
+  contain: layout paint style;
+}
+
 .ura-explorer-tree {
   display: flex;
   flex-direction: column;
@@ -20190,26 +20194,23 @@ span.ura-thinking-detail {
   list-style: none;
 }
 
-/* Each nested folder steps in and draws one hairline guide under its parent's icon. */
-.ura-explorer-list .ura-explorer-list {
+.ura-explorer-virtual-track {
   position: relative;
-  margin-inline-start: var(--ura-explorer-indent);
+  inline-size: 100%;
+  height: var(--ura-explorer-track-h, 0px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.ura-explorer-list .ura-explorer-list::before {
+.ura-explorer-virtual-row {
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: calc(
-    var(--ura-space-1) +
-    var(--ura-explorer-chevron) /
-    2 -
-    var(--ura-explorer-indent) -
-    0.5px
-  );
-  inline-size: 1px;
-  background-color: var(--ura-border-subtle);
-  content: "";
-  pointer-events: none;
+  inset-block-start: 0;
+  inset-inline: 0;
+  min-width: 0;
+  height: var(--ura-explorer-row-h);
+  transform: translateY(var(--ura-explorer-row-y, 0px));
+  contain: layout style;
 }
 
 .ura-explorer-item {
@@ -20221,9 +20222,16 @@ span.ura-thinking-detail {
   align-items: center;
   gap: calc(var(--ura-space-1) * 1.5);
   inline-size: 100%;
+  height: var(--ura-explorer-row-h);
   min-height: var(--ura-explorer-row-h);
   padding-block: 0;
-  padding-inline: var(--ura-space-1) var(--ura-space-2);
+  /* Deep folders stop indenting at half the row so the name keeps room in narrow drawers;
+     the real depth still drives aria-level and keyboard navigation. */
+  padding-inline: min(
+      calc(var(--ura-space-2) + var(--ura-explorer-depth, 0) * var(--ura-explorer-indent)),
+      50%
+    )
+    var(--ura-space-2);
   border: 0;
   border-radius: var(--ura-radius-row);
   background-color: transparent;

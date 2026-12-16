@@ -37,6 +37,8 @@ export interface RightPaneRegistration {
   readonly label: string;
   readonly icon?: () => JSX.Element;
   readonly allowMultiple: boolean;
+  /** Optional module preload callback fired on pane tab hover. */
+  readonly onPreload?: () => void;
   readonly component: Component<RightPaneComponentProps>;
 }
 
