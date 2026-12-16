@@ -1133,6 +1133,19 @@ describe('review regressions (dev -> main promotion)', () => {
     expect(again.findings).toEqual([]);
   });
 
+  test('a quoted cookie value is masked whole; the masked-pair exemption is cookie-only', () => {
+    const quoted = maskSecretsWithPlaceholders('Cookie: session="open sesame now"; x=1');
+    expect(quoted.text).not.toContain('sesame');
+    expect(quoted.text).not.toContain('now"');
+    expect(quoted.text).toMatch(/^Cookie: session=\{\{API_KEY_[0-9a-f]{8}\}\}; x=/);
+    // A non-cookie credential shaped like a masked pair keeps no plaintext prefix.
+    for (const input of ['password=abc={{API_KEY_12345678}}', 'token: abc={{API_KEY_12345678}}']) {
+      const masked = maskSecretsWithPlaceholders(input);
+      expect(masked.text).not.toContain('abc');
+      expect(masked.findings).toHaveLength(1);
+    }
+  });
+
   test('a private-key body whose BEGIN line was cut off is masked through its END line', () => {
     const body = [
       'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj',

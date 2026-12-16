@@ -367,9 +367,12 @@ interface PlaceholderRule {
   readonly pairs?: boolean;
 }
 
-/** One `name=value` pair of a cookie header list (a placeholder value is matched whole and kept). */
+/**
+ * One `name=value` pair of a cookie header list. A placeholder value is matched whole (and kept); a
+ * quoted value is matched through its closing quote, so a value with spaces is masked whole.
+ */
 const COOKIE_PAIR_RE =
-  /((?:^|;)[ \t]*[!#$%&'*+.^_`|~0-9A-Za-z-]+=)(\{\{API_KEY_[0-9a-f]{8}\}\}|[^;\s]+)/g;
+  /((?:^|;)[ \t]*[!#$%&'*+.^_`|~0-9A-Za-z-]+=)(\{\{API_KEY_[0-9a-f]{8}\}\}|"(?:[^"\\\n]|\\.)*"?|[^;\s]+)/g;
 
 /**
  * Same credential shapes as `CREDENTIAL_PATTERNS`, plus well-known token formats, expressed with the
@@ -452,6 +455,8 @@ const PLACEHOLDER_RE = /^\{\{API_KEY_[0-9a-f]{8}\}\}$/;
 /**
  * A `name={{API_KEY_<hash>}}` pair the cookie-header rule already masked. The generic `cookie:`
  * assignment rule would otherwise take the whole pair as its value and mask the placeholder again.
+ * Only exempt when that rule's label is a `cookie` one: any other credential value (`password=`)
+ * shaped like a masked pair is still masked whole.
  */
 const MASKED_PAIR_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+=\{\{API_KEY_[0-9a-f]{8}\}\}$/;
 
@@ -508,11 +513,18 @@ export function maskSecretsWithPlaceholders(text: string): {
       const match = args[0] as string;
       const offset = args.find((a, i) => i > 0 && typeof a === 'number') as number;
       const secret = rule.group === 0 ? match : ((args[rule.group] as string | undefined) ?? '');
-      if (!secret || PLACEHOLDER_RE.test(secret) || MASKED_PAIR_RE.test(secret)) return match;
+      if (!secret || PLACEHOLDER_RE.test(secret)) return match;
       const groups = args.slice(
         1,
         args.findIndex((a, i) => i > 0 && typeof a === 'number'),
       );
+      if (
+        rule.id === 'credential-assignment' &&
+        MASKED_PAIR_RE.test(secret) &&
+        /cookie/i.test(String(groups[0] ?? ''))
+      ) {
+        return match;
+      }
       // Every rule's groups run back to back from the match start, so the secret starts after the
       // groups before it: a bearer value on the line after `Bearer` is reported on its own line.
       const secretOffset =
