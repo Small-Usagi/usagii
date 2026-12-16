@@ -165,7 +165,23 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
       ].join('\n'),
     );
     expect(commented).not.toContain('plain-secret-value');
-    expect(commented).toContain('visible = true // note:');
+    expect(commented).toContain('visible = true');
+    expect(commented).not.toContain('// note:');
+    // A comment inside the SecretInput call cannot end the call early.
+    const inCall = sanitizeOpenUiSourceForEditContext(
+      [
+        'k = "plain-secret-value"',
+        'root = SecretInput("API", "ENV", // )',
+        '  "hint", k, "Save")',
+      ].join('\n'),
+    );
+    expect(inCall).not.toContain('plain-secret-value');
+    // Comments are never sent, so one cannot carry a secret either.
+    expect(
+      sanitizeOpenUiSourceForEditContext(
+        'a = Text("x") // pw hunter2\nb = Text("y") /* hunter3 */',
+      ),
+    ).not.toMatch(/hunter/);
     // Block comments are skipped too, and a joined assignment is still redacted (fail closed).
     const block = sanitizeOpenUiSourceForEditContext(
       [

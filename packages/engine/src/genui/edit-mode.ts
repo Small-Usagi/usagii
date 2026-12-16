@@ -243,6 +243,43 @@ function splitOpenUiStatements(source: string): readonly OpenUiStatementRange[] 
 }
 
 /**
+ * Removes `// …` and `/* … *\/` comments outside strings. Newlines are kept, so statement and line
+ * structure is unchanged; an unterminated block comment drops the rest of the source.
+ */
+export function stripOpenUiComments(source: string): string {
+  let out = '';
+  let quote: string | null = null;
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i] ?? '';
+    if (quote) {
+      out += ch;
+      if (ch === '\\' && i + 1 < source.length) {
+        out += source[i + 1];
+        i += 1;
+      } else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '/') {
+      const nl = source.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl - 1;
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '*') {
+      const close = source.indexOf('*/', i + 2);
+      const body = source.slice(i, close === -1 ? source.length : close + 2);
+      out += body.replace(/[^\n]/g, '');
+      if (close === -1) break;
+      i = close + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    out += ch;
+  }
+  return out;
+}
+
+/**
  * Structurally redacts the OpenUI Lang source of a block before it is sent back to a harness as
  * `editMode` context. Pattern matching alone cannot know every credential shape, so:
  * - every string argument of a `SecretInput(…)` call is replaced, except its title (argument 0)
@@ -251,9 +288,13 @@ function splitOpenUiStatements(source: string): readonly OpenUiStatementRange[] 
  *   has its string literals replaced;
  * - any value under a credential-like key (`apiKey: "…"`, `token = "…"`) is replaced;
  * - known token shapes (`sk-…`, `ghp_…`, `AKIA…`, `Bearer …`) are replaced anywhere.
- * The harness is told not to re-emit redacted statements; `mergeStatements` keeps their stored source.
+ * Comments are removed first. The harness is told not to re-emit redacted statements;
+ * `mergeStatements` keeps their stored source (comments included).
  */
-export function sanitizeOpenUiSourceForEditContext(source: string): string {
+export function sanitizeOpenUiSourceForEditContext(rawSource: string): string {
+  // Comments carry no meaning for the edit (the parser drops them) but can hide syntax from the
+  // scanners below (`SecretInput("API", // )`) or hold a secret themselves, so none are sent.
+  const source = stripOpenUiComments(rawSource);
   const { literals, identifiers } = scanSecretInputCalls(source);
   let cleaned = source;
   // Replace back to front so earlier offsets stay valid.
