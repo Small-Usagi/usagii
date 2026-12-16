@@ -25,6 +25,10 @@ export interface ComposerAttachMenuProps {
  *   Git Issue — always disabled).
  * - Disabled rows use `aria-disabled="true"` plus a hint (`No other sessions`, `No repo`,
  *   `No issues`) and never act on click.
+ * - Keyboard: opening focuses the first enabled row (ArrowUp on the trigger: the last);
+ *   ArrowDown / ArrowUp move through enabled rows and wrap, Home / End jump to the ends, and
+ *   Escape (or choosing a row) closes and returns focus to the `+` trigger. Rows are
+ *   `tabindex="-1"`, as in `IconPillMenu`.
  * - Attach file only calls `onAttachFileClick`; `<Composer />` decides what a file becomes: a picked
  *   png / jpeg / webp / gif is an image part (as a paste makes) when its bytes can be read (the hidden
  *   `<input type="file">`, or `pickFile.readBytes` with the native picker: in the Tauri app the
@@ -41,10 +45,51 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
   const [sessionListOpen, setSessionListOpen] = createSignal(false);
   const menuId = createUniqueId();
   let anchor: HTMLButtonElement | undefined;
+  // Which row takes focus when the menu opens: the last for ArrowUp on the trigger, else the first.
+  let initial: 'first' | 'last' = 'first';
 
   const closeAll = (): void => {
     setOpen(false);
     setSessionListOpen(false);
+  };
+  /** Closes after a row acted and puts focus back on the `+` trigger. */
+  const closeToTrigger = (): void => {
+    closeAll();
+    anchor?.focus();
+  };
+
+  /** The rows keyboard focus moves through: every enabled menu item, in DOM order. */
+  const enabledRows = (surface: HTMLElement): HTMLButtonElement[] =>
+    Array.from(
+      surface.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([aria-disabled="true"])'),
+    );
+
+  const moveFocus = (event: KeyboardEvent & { currentTarget: HTMLButtonElement }): void => {
+    const surface = event.currentTarget.closest<HTMLElement>('[role="menu"]');
+    if (!surface) return;
+    const rows = enabledRows(surface);
+    if (rows.length === 0) return;
+    const index = rows.indexOf(event.currentTarget);
+    const last = rows.length - 1;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowDown':
+        next = index < 0 ? 0 : (index + 1) % rows.length;
+        break;
+      case 'ArrowUp':
+        next = index > 0 ? index - 1 : last;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = last;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    rows[next]?.focus();
   };
 
   return (
@@ -59,9 +104,23 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
         aria-expanded={open() ? 'true' : 'false'}
         aria-controls={open() ? menuId : undefined}
         onClick={() => {
+          initial = 'first';
           const next = !open();
           setOpen(next);
           if (!next) setSessionListOpen(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          initial = event.key === 'ArrowUp' ? 'last' : 'first';
+          if (open()) {
+            const surface = anchor?.ownerDocument.getElementById(menuId);
+            if (!surface) return;
+            const rows = enabledRows(surface);
+            (initial === 'last' ? rows.at(-1) : rows[0])?.focus();
+          } else {
+            setOpen(true);
+          }
         }}
       >
         <CirclePlus class="ura-cmp-trigger-icon" aria-hidden="true" />
@@ -75,6 +134,10 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
         onClose={closeAll}
         align="start"
         anchor={() => anchor}
+        focusFirst={(surface) => {
+          const rows = enabledRows(surface);
+          (initial === 'last' ? rows.at(-1) : rows[0])?.focus();
+        }}
       >
         <div class="ura-cmp-section" aria-hidden="true">
           {t('chat.composer.addSection.context')}
@@ -82,10 +145,12 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
         <button
           type="button"
           role="menuitem"
+          tabindex={-1}
           class="ura-cmp-option ura-cmp-row-in"
           style={{ '--i': 0 }}
+          onKeyDown={moveFocus}
           onClick={() => {
-            closeAll();
+            closeToTrigger();
             void props.onAttachFileClick();
           }}
         >
@@ -95,8 +160,10 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
         <button
           type="button"
           role="menuitem"
+          tabindex={-1}
           class="ura-cmp-option ura-cmp-row-in"
           style={{ '--i': 1 }}
+          onKeyDown={moveFocus}
           aria-disabled={props.otherSessions.length === 0 ? 'true' : undefined}
           onClick={() => {
             if (props.otherSessions.length === 0) return;
@@ -116,10 +183,12 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
                 <button
                   type="button"
                   role="menuitem"
+                  tabindex={-1}
                   class="ura-cmp-option ura-cmp-option-sub"
+                  onKeyDown={moveFocus}
                   onClick={() => {
                     props.onAttachSession(item);
-                    closeAll();
+                    closeToTrigger();
                   }}
                 >
                   <MessageSquare class="ura-cmp-option-icon" aria-hidden="true" />
@@ -136,13 +205,15 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
         <button
           type="button"
           role="menuitem"
+          tabindex={-1}
           class="ura-cmp-option ura-cmp-row-in"
           style={{ '--i': 2 }}
+          onKeyDown={moveFocus}
           aria-disabled={!props.hasGitRepo ? 'true' : undefined}
           onClick={() => {
             if (!props.hasGitRepo) return;
             props.onAttachPr();
-            closeAll();
+            closeToTrigger();
           }}
         >
           <GitPullRequest class="ura-cmp-option-icon" aria-hidden="true" />
@@ -154,6 +225,7 @@ export function ComposerAttachMenu(props: ComposerAttachMenuProps): JSX.Element 
         <button
           type="button"
           role="menuitem"
+          tabindex={-1}
           class="ura-cmp-option ura-cmp-row-in"
           style={{ '--i': 3 }}
           aria-disabled="true"

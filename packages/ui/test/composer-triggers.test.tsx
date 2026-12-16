@@ -697,6 +697,61 @@ describe('ComposerAttachMenu', () => {
     fireEvent.click(issue);
     expect(calls).toEqual([]);
   });
+
+  test('opening focuses the first enabled row; arrows wrap, Home/End jump, Escape returns to +', async () => {
+    const i18n = createI18n('en');
+    render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <ComposerAttachMenu
+          otherSessions={[thread('t-2', 'Auth Refactor Plan')]}
+          hasGitRepo
+          activeRepoBranch="feat/x"
+          onAttachFileClick={() => {}}
+          onAttachSession={() => {}}
+          onAttachPr={() => {}}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const trigger = screen.getByRole('button', { name: i18n.t('chat.composer.attachMenu') });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const file = await screen.findByRole('menuitem', { name: /Attach file/ });
+    const session = screen.getByRole('menuitem', { name: /^Session/ });
+    const pr = screen.getByRole('menuitem', { name: /Pull Request/ });
+    const issue = screen.getByRole('menuitem', { name: /Git Issue/ });
+    await waitFor(() => expect(document.activeElement).toBe(file));
+    for (const row of [file, session, pr, issue]) expect(row.getAttribute('tabindex')).toBe('-1');
+
+    // Enabled rows only: Attach file -> Session -> Pull Request, wrapping; Git Issue is skipped.
+    fireEvent.keyDown(file, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(session);
+    fireEvent.keyDown(session, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(pr);
+    fireEvent.keyDown(pr, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(file);
+    fireEvent.keyDown(file, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(pr);
+    fireEvent.keyDown(pr, { key: 'Home' });
+    expect(document.activeElement).toBe(file);
+    fireEvent.keyDown(file, { key: 'End' });
+    expect(document.activeElement).toBe(pr);
+
+    fireEvent.keyDown(pr, { key: 'Escape' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+
+    // ArrowUp on the trigger opens on the last enabled row; a click open focuses the first.
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Pull Request/ })),
+    );
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Attach file/ })),
+    );
+  });
 });
 
 describe('review regressions (PR 9, round 3)', () => {
