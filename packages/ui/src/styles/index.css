@@ -20087,10 +20087,11 @@ span.ura-thinking-detail {
   height: var(--ura-explorer-row-h);
   min-height: var(--ura-explorer-row-h);
   padding-block: 0;
-  padding-inline: calc(
-      var(--ura-space-2) +
-      var(--ura-explorer-depth, 0) *
-      var(--ura-explorer-indent)
+  /* Deep folders stop indenting at half the row so the name keeps room in narrow drawers;
+     the real depth still drives aria-level and keyboard navigation. */
+  padding-inline: min(
+      calc(var(--ura-space-2) + var(--ura-explorer-depth, 0) * var(--ura-explorer-indent)),
+      50%
     )
     var(--ura-space-2);
   border: 0;

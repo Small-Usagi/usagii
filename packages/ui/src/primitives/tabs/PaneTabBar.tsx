@@ -74,6 +74,7 @@ const ACTION_ICON_BTN_CLASS =
  * - The positioned tablist uses FLIP motion for tab insertion, removal, and reorder.
  * - Closable tabs overlay a separately focusable close button on the fixed icon slot and support middle-click dismissal.
  * - Clicking `+` spawns immediately when `spawnEntries.length === 1`; otherwise opens an origin-blooming `<GlassPopover />` driven by `spawnEntries`.
+ * - Pointer entry on a tab, an enabled spawn menu row, or the single-entry `+` calls that item's `onPreload`.
  * - Pane-level actions (`Split right`, `Split bottom`, `Close Pane`) live inside the trailing `More` (`ChevronDown`) `<GlassPopover />` menu; split actions are disabled when `canSplitRight === false` (`MAX_RIGHT_PANES = 2`).
  * @consumers `<RightSplitHost />`, `<PaneContainer />`, `<BottomDrawerHost />`
  */
@@ -216,6 +217,11 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                 props.spawnEntries.length > 1 ? (menuOpen() ? 'true' : 'false') : undefined
               }
               title={props.addLabel ?? 'New tab'}
+              onPointerEnter={() => {
+                // The single-entry `+` spawns directly, so it warms that entry like a menu row.
+                const only = props.spawnEntries.length === 1 ? props.spawnEntries[0] : undefined;
+                if (only && !only.disabled) only.onPreload?.();
+              }}
               onClick={handleAddClick}
               class={ACTION_ICON_BTN_CLASS}
             >
@@ -240,6 +246,9 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                       role="menuitem"
                       disabled={entry.disabled}
                       aria-disabled={entry.disabled ? 'true' : undefined}
+                      onPointerEnter={() => {
+                        if (!entry.disabled) entry.onPreload?.();
+                      }}
                       onClick={() => {
                         if (entry.disabled) return;
                         props.onSpawn(entry.kind);
