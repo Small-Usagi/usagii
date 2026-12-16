@@ -48,6 +48,25 @@ describe('full-width IME trigger prefixes and CJK boundaries', () => {
     expect(findActiveTrigger('看、/comp', 7)).toBeNull();
   });
 
+  test('a trigger after a CJK word and an opener run is still found', () => {
+    expect(findActiveTrigger('看「「@ex', 6)).toEqual({ prefix: '@', start: 3, query: 'ex' });
+    expect(findActiveTrigger('看「、「@ex', 7)).toEqual({ prefix: '@', start: 4, query: 'ex' });
+  });
+
+  test('a long run of opening brackets is scanned once, not once per bracket', () => {
+    const text = `看${'「'.repeat(16000)}ex`;
+    const started = performance.now();
+    expect(findActiveTrigger(text, text.length)).toBeNull();
+    // Quadratic re-scanning took ~128M opener checks here; linear is well under this budget.
+    expect(performance.now() - started).toBeLessThan(250);
+    const withTrigger = `看${'「'.repeat(16000)}@ex`;
+    expect(findActiveTrigger(withTrigger, withTrigger.length)).toEqual({
+      prefix: '@',
+      start: 16001,
+      query: 'ex',
+    });
+  });
+
   test('suppression rules still hold for full-width prefixes', () => {
     // A CJK ideograph is not a boundary (e-mail-like), nor is a letter.
     expect(findActiveTrigger('用＠exp', 5)).toBeNull();

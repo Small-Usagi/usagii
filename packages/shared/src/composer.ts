@@ -445,11 +445,15 @@ export interface ActiveComposerTrigger {
 
 const PARTIAL_QUERY_RE = /^(?:[A-Za-z][\w.-]*(?::\S*)?)?$/;
 
-/** The trigger typed from `from` (after any openers) up to `end`, or `null`. */
-function activeTriggerFrom(text: string, from: number, end: number): ActiveComposerTrigger | null {
+/** First index at or after `from` (and before `end`) that is not an opening bracket/quote. */
+function skipOpeners(text: string, from: number, end: number): number {
   let start = from;
-  // The trigger may sit after an opening bracket/quote inside the same whitespace-free run.
   while (start < end && OPENER_CHARS.includes(text[start] ?? '')) start += 1;
+  return start;
+}
+
+/** The trigger typed from `start` (already past any openers) up to `end`, or `null`. */
+function activeTriggerAt(text: string, start: number, end: number): ActiveComposerTrigger | null {
   if (start >= end) return null;
   const prefix = composerTriggerPrefixOf(text[start] ?? '');
   if (!prefix) return null;
@@ -466,17 +470,25 @@ function activeTriggerFrom(text: string, from: number, end: number): ActiveCompo
  * and validates boundary, code suppression and the partial grammar (`@`, `!fi`, `!commit:ab`).
  * The full-width IME prefixes (`＠ex`) count as their ASCII prefix; `start` still indexes `text`.
  * CJK text has no spaces, so when the run's start is not a trigger, one right after a CJK
- * separator inside the run (`看一下、@ex`) is tried next, earliest first.
+ * separator inside the run (`看一下、@ex`) is tried next, earliest first. Each candidate first
+ * skips opening brackets/quotes (the trigger may follow one: `看「@ex`); a candidate inside an
+ * opener run already skipped lands on the same index, so it is not re-examined, which keeps a
+ * long run of openers linear rather than quadratic.
  */
 export function findActiveTrigger(text: string, caret: number): ActiveComposerTrigger | null {
   const end = Math.max(0, Math.min(caret, text.length));
   let runStart = end;
   while (runStart > 0 && !/\s/.test(text[runStart - 1] ?? '')) runStart -= 1;
-  const atRunStart = activeTriggerFrom(text, runStart, end);
+  // Index reached by the last candidate after skipping openers; every `from` up to it resolves
+  // to that same index (only openers lie between), so it has already been examined.
+  let examined = skipOpeners(text, runStart, end);
+  const atRunStart = activeTriggerAt(text, examined, end);
   if (atRunStart) return atRunStart;
   for (let from = runStart + 1; from < end; from += 1) {
+    if (from <= examined) continue;
     if (!CJK_BOUNDARY_CHARS.includes(text[from - 1] ?? '\0')) continue;
-    const trigger = activeTriggerFrom(text, from, end);
+    examined = skipOpeners(text, from, end);
+    const trigger = activeTriggerAt(text, examined, end);
     if (trigger) return trigger;
   }
   return null;
