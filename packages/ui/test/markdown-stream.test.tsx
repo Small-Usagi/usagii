@@ -157,7 +157,7 @@ describe('<MarkdownStream />', () => {
       '',
       '[bad link](javascript:alert(1)) and [safe link](https://example.com/docs)',
       '',
-      '[data link](data:text/html,<script>alert(1)</script>) and [vb link](vbscript:msgbox(1))',
+      '[data link](data:text/html,%3Cscript%3Ealert%281%29%3C/script%3E) and [vb link](vbscript:msgbox(1))',
     ].join('\n');
 
     const view = render(() => <MarkdownStream content={hostileMd} isStreaming={false} />);

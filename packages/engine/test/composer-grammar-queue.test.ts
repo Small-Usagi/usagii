@@ -1114,3 +1114,98 @@ describe('review regressions (PR 9, round 4)', () => {
     ).toBe(empty);
   });
 });
+
+describe('review regressions (dev -> main promotion)', () => {
+  test('every value of a Cookie / Set-Cookie header is masked; names stay; a second pass is a no-op', () => {
+    const masked = maskSecretsWithPlaceholders(
+      'Cookie: theme=dark; app_sid=opaqueValue9; csrf=t0k3nvalue\nSet-Cookie: sess_xyz=abc123secret; Path=/',
+    );
+    for (const value of ['opaqueValue9', 't0k3nvalue', 'abc123secret']) {
+      expect(masked.text).not.toContain(value);
+    }
+    expect(masked.text).toMatch(
+      /^Cookie: theme=\{\{API_KEY_[0-9a-f]{8}\}\}; app_sid=\{\{API_KEY_[0-9a-f]{8}\}\}; csrf=/,
+    );
+    expect(masked.text).toContain('Set-Cookie: sess_xyz={{API_KEY_');
+    expect(masked.findings.every((f) => f.ruleId === 'cookie-header')).toBe(true);
+    const again = maskSecretsWithPlaceholders(masked.text);
+    expect(again.text).toBe(masked.text);
+    expect(again.findings).toEqual([]);
+  });
+
+  test('a private-key body whose BEGIN line was cut off is masked through its END line', () => {
+    const body = [
+      'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj',
+      'MzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDuictGeurT8jNbvJZHtCSuYEvu',
+      'Zw==',
+    ];
+    const tail = `$ cat key.pem\n${body.join('\n')}\n-----END PRIVATE KEY-----\n$ ls`;
+    const masked = maskSecretsWithPlaceholders(tail);
+    for (const line of body) expect(masked.text).not.toContain(line);
+    expect(masked.text).not.toContain('END PRIVATE KEY');
+    expect(masked.text).toContain('$ cat key.pem');
+    expect(masked.text).toContain('$ ls');
+    expect(masked.findings).toMatchObject([{ ruleId: 'private-key', line: 2 }]);
+    // The control keeps its header and is masked as one block, as before.
+    const whole = maskSecretsWithPlaceholders(
+      `-----BEGIN PRIVATE KEY-----\n${tail.split('\n').slice(1).join('\n')}`,
+    );
+    for (const line of body) expect(whole.text).not.toContain(line);
+    expect(whole.findings).toHaveLength(1);
+  });
+
+  test('a thread slice masks a quoted passphrase in the title and in the transcript', () => {
+    const compiler = new HandoffCompiler({
+      astLedger: {} as AstWorkingSetLedger,
+      tokenCounter: new TokenCounter(),
+    });
+    const rows = threadRows(2).map((r, i) =>
+      i === 0
+        ? { ...r, payloadJson: JSON.stringify({ prompt: 'Log in with password="hunter two"' }) }
+        : r,
+    );
+    const slice = compiler.compileThreadSlice({
+      threadId: 't',
+      title: "deploy with secret: 'sesame open'",
+      rows,
+    });
+    expect(slice.text).not.toContain('hunter two');
+    expect(slice.text).not.toContain('sesame open');
+    expect(slice.text).toContain('Goal: Log in with password=');
+  });
+
+  test('a dispatcher that throws puts the follow-up back and never leaks its queue slot', () => {
+    let fail = true;
+    const dispatched: string[] = [];
+    const controller = new TurnQueueController({
+      isTurnActive: () => true,
+      dispatch: (item) => {
+        if (fail) throw new Error('boom');
+        dispatched.push(item.prompt);
+      },
+      now: () => 1,
+    });
+    controller.enqueue({ id: 'q1', threadId: 't', prompt: 'first', mode: 'queue' });
+    // Far more failed attempts than the 32-slot cap: each one releases its in-flight slot.
+    for (let i = 0; i < 40; i += 1) {
+      expect(controller.onTurnSettled('t', { stopped: false })).toBeUndefined();
+    }
+    expect(controller.items('t').map((i) => i.id)).toEqual(['q1']);
+    for (let i = 2; i <= 32; i += 1) {
+      expect(
+        controller.enqueue({ id: `q${i}`, threadId: 't', prompt: `p${i}`, mode: 'queue' }).accepted,
+      ).toBe(true);
+    }
+    fail = false;
+    expect(controller.dispatchNext('t')?.id).toBe('q1');
+    expect(dispatched).toEqual(['first']);
+  });
+
+  test('without a dispatcher a follow-up stays buffered instead of being shifted', () => {
+    const controller = new TurnQueueController({ isTurnActive: () => true, now: () => 1 });
+    controller.enqueue({ id: 'q1', threadId: 't', prompt: 'first', mode: 'queue' });
+    expect(controller.dispatchNext('t')).toBeUndefined();
+    expect(controller.onTurnSettled('t', { stopped: false })).toBeUndefined();
+    expect(controller.items('t').map((i) => i.id)).toEqual(['q1']);
+  });
+});

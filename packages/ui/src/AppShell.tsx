@@ -2061,10 +2061,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
                     if (projectId) void handleCreateProjectThread(projectId, true);
                   }
                 : undefined,
-              onSwitchHarnessModel: () => {
-                setSettingsTab('providers');
-                setSettingsOpen(true);
-              },
+              // Guarded: with Settings already open, a section holding unsaved edits asks first.
+              onSwitchHarnessModel: () => openSettingsOn('providers'),
               // Compaction runs as the context action, never as chat text. Verify has no action
               // of its own yet, so it is not offered.
               onCompactContext: chatSession.activeThreadId()
