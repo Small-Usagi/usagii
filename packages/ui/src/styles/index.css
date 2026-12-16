@@ -3338,6 +3338,10 @@ body,
   border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
   border-radius: var(--ura-cmp-header-radius);
   background-color: var(--ura-cmp-field-bg);
+  /* Concentric context for the tabs, the indicator and the arrows: 10 - 2 - 1 = 7px. */
+  --ura-r-outer: var(--ura-cmp-header-radius);
+  --ura-r-pad: var(--ura-cmp-strip-pad);
+  --ura-r-border: var(--ura-cmp-hairline);
 }
 
 .ura-cmp-strip {
@@ -3377,7 +3381,7 @@ body,
   height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: transparent;
   color: var(--ura-fg-primary);
   box-sizing: border-box;
@@ -3416,7 +3420,7 @@ button.ura-cmp-slot[aria-selected="true"]:hover {
   left: 0;
   width: var(--ura-cmp-tab-width);
   height: var(--ura-cmp-tab-height);
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: var(--ura-element-fill-selected);
   pointer-events: none;
   transform: translateX(
@@ -3454,7 +3458,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: transparent;
   color: var(--ura-fg-secondary);
   cursor: pointer;
