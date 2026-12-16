@@ -19,6 +19,40 @@ import {
  * `index.css` gains a token or `@utility` that is not listed here, unless the test lists it as
  * deliberately unregistered (e.g. a token that a hand-written CSS rule also styles).
  */
+/**
+ * Every `--spacing-*` key in `index.css`, as `concentric-p-<key>` takes it. `test/cn.test.ts` keeps
+ * this list equal to the spacing scale, so a new spacing token cannot leave its concentric twin
+ * unmerged.
+ */
+export const CONCENTRIC_PADDING_KEYS = [
+  '0',
+  '1',
+  '1.5',
+  '2',
+  '2.5',
+  '3',
+  '3.5',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+  '10',
+  'rail',
+  'sidebar',
+  'inspector',
+  'composer-min',
+  'composer-max',
+  'chip-thumb',
+  'message-max',
+  'control-height',
+  'control-padding-block',
+  'control-padding-inline',
+  'scrollbar-size',
+  'hairline',
+] as const;
+
 export const CN_THEME_EXTENSION = {
   extend: {
     theme: {
@@ -58,6 +92,10 @@ export const CN_THEME_EXTENSION = {
       // `scrollbar-none` is built in; only the custom width needs registering.
       'scrollbar-w': [{ scrollbar: ['ura'] }],
       'field-sizing': ['ura-autogrow'],
+      // `rounded-concentric` is a radius: a later `rounded-*` replaces it and vice versa.
+      rounded: [{ rounded: ['concentric'] }],
+      // `concentric-p-*` sets padding (and the concentric inset) on all sides, like `p-*`.
+      p: [{ 'concentric-p': [...CONCENTRIC_PADDING_KEYS] }],
     },
   },
 } as const satisfies ConfigExtension<DefaultClassGroupIds, DefaultThemeGroupIds>;

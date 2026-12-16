@@ -751,6 +751,59 @@ body,
   outline-offset: var(--ura-focus-ring-offset);
 }
 
+/* Concentric corners (docs/DESIGN_SYSTEM.md "Concentric corners"). A parent publishes its radius
+   context: outer radius, inset and border width. A child with rounded-concentric then draws the
+   parallel inner curve, max(0px, outer - pad - border). The context is plain custom properties,
+   so a runtime theme swap of --ura-radius-* reflows every nested corner without JS.
+   Context utilities set only the context, never layout. An intermediate container that is itself
+   a context resets --ura-r-outer to a value it computes; it never reads --ura-r-outer inside its
+   own declaration, which would be a custom property cycle.
+   --ura-r-pad-self is the element's own inset and does not inherit, so a nested context that has
+   no concentric-p-* class reads 0px instead of its parent's inset, whichever order Tailwind emits
+   the context and padding utilities in. --ura-r-pad then carries it down to the children. */
+@property --ura-r-pad-self {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility concentric-panel {
+  --ura-r-outer: --theme(--radius-panel);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+@utility concentric-floating {
+  --ura-r-outer: --theme(--radius-floating);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+@utility concentric-control {
+  --ura-r-outer: --theme(--radius-control);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+/* Inset and concentric math from one class, so padding and --ura-r-pad cannot drift apart. */
+@utility concentric-p-* {
+  --ura-r-pad-self: --value(--spacing-*, [length]);
+  --ura-r-pad: --value(--spacing-*, [length]);
+  padding: --value(--spacing-*, [length]);
+}
+
+/* Values come through the @theme aliases (--theme()), so each --ura-* token keeps one alias. */
+@utility rounded-concentric {
+  border-radius: max(
+    --theme(--spacing-0),
+    calc(
+      var(--ura-r-outer, --theme(--radius-panel)) -
+      var(--ura-r-pad, --theme(--spacing-0)) -
+      var(--ura-r-border, --theme(--spacing-hairline))
+    )
+  );
+}
+
 .ura-divider-b {
   border-bottom: 1px solid var(--ura-border-subtle);
 }
@@ -803,6 +856,10 @@ body,
 [data-popover-surface="true"].rounded-floating {
   border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
   padding: 6px;
+  /* Concentric context: children with rounded-concentric draw 14 - 6 - 1 = 7px. */
+  --ura-r-outer: var(--ura-radius-floating);
+  --ura-r-pad: 6px;
+  --ura-r-border: var(--ura-glass-hairline-width);
   max-height: 360px;
   will-change: transform, opacity;
   backface-visibility: hidden;
@@ -829,6 +886,8 @@ body,
 /* Content/dialog popovers (non-menu/listbox) need roomy inset padding rather than tight 6px row gutters */
 [data-popover-surface="true"].rounded-floating:not([role="menu"]):not([role="listbox"]) {
   padding: var(--ura-space-3) var(--ura-space-3_5);
+  /* The smaller (block) inset, so a corner child never ends up sharper than the parallel curve. */
+  --ura-r-pad: var(--ura-space-3);
 }
 
 /* GlassPopover padding="compact": small hover cards (the Inspector's step and commit popovers). */
@@ -836,6 +895,7 @@ body,
   [role="listbox"]
 ) {
   padding: 6px 8px;
+  --ura-r-pad: 6px;
 }
 
 /* Surfaces that opted into the JS origin bloom (data-motion-bloom) are animated by motionAnimate only. */
@@ -872,6 +932,13 @@ body,
 [role="listbox"] [role="option"] {
   border-radius: var(--ura-radius-row);
   min-height: 32px;
+}
+
+/* corners="concentric" (GlassPopover, GlassMenu, Select): rows follow the surface's corner,
+   outer - inset - border, instead of the fixed 8px row token. Same specificity as the rule above,
+   so it must stay after it. */
+[data-corners="concentric"] :is([role="menuitem"], [role="menuitemradio"], [role="option"]) {
+  @apply rounded-concentric;
 }
 
 [role="menu"] [role="menuitemradio"][aria-checked="true"],
@@ -7521,6 +7588,10 @@ span.ura-thinking-detail {
   min-width: 0;
   overflow: hidden;
   padding: 12px 14px;
+  /* SectionCard concentric context: block inset, no border (16 - 12 - 0 = 4px). */
+  --ura-r-outer: var(--ura-radius-panel);
+  --ura-r-pad: 12px;
+  --ura-r-border: 0px;
   border-radius: var(--ura-radius-panel);
   border: 0;
   background: var(--ura-bg-subtle);
@@ -7529,6 +7600,7 @@ span.ura-thinking-detail {
 .ura-ctx-card-collapsible {
   gap: 0;
   padding: 8px;
+  --ura-r-pad: 8px;
 }
 
 .ura-ctx-card-collapsible > .ura-ctx-changes-toggle {

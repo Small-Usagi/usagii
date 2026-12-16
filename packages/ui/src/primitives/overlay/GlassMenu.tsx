@@ -15,6 +15,7 @@ export interface GlassMenuProps extends Omit<MenuProps, 'variant' | 'align'> {
  * @invariants
  * - Flat translucent glass action menu (`8px` row radius grammar, `blur(24px)`, zero top bevel) with roving focus.
  * - Closed semantic `variant` and `align` unions statically traceable by `@shadcn/lint`.
+ * - `corners="token" | "concentric"` (default `"token"`): concentric rows follow the surface corner, `14 - 6 - 1 = 7px`, instead of the 8px row token.
  * @consumers Toolbar overflow menus, thread context actions, model/harness menus
  */
 export function GlassMenu(props: GlassMenuProps): JSX.Element {

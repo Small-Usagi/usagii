@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CN_THEME_EXTENSION, cn } from '../src/lib/cn';
+import { CN_THEME_EXTENSION, CONCENTRIC_PADDING_KEYS, cn } from '../src/lib/cn';
 import { readSelectorClasses, readThemeTokens } from './support/theme-tokens';
 
 const INDEX_CSS_PATH = resolve(
@@ -59,6 +59,9 @@ const BUILTIN_NAMED_UTILITIES: Readonly<Record<string, GroupId>> = {
 /** `@utility` classes with no same-property sibling to conflict with, so `cn()` needs no group. */
 const UNGROUPED_UTILITIES: Readonly<Record<string, string>> = {
   'ura-seam': 'only styles ::before, never conflicts with a class on the element itself',
+  'concentric-panel': 'sets only --ura-r-* context properties; an element publishes one context',
+  'concentric-floating': 'sets only --ura-r-* context properties; an element publishes one context',
+  'concentric-control': 'sets only --ura-r-* context properties; an element publishes one context',
 };
 
 /** How a theme key's tokens are written as a class, and a built-in class of the same group. */
@@ -87,6 +90,8 @@ const GROUP_BUILTIN: Readonly<Record<GroupId, string>> = {
   'font-style': 'italic',
   'scrollbar-w': 'scrollbar-thin',
   'field-sizing': 'field-sizing-fixed',
+  rounded: 'rounded-md',
+  p: 'p-4',
 };
 
 /** Flattens a class-group definition into the full class names it matches. */
@@ -210,8 +215,21 @@ describe('cn() theme config stays in sync with index.css', () => {
   });
 
   test('every grouped class is a real @utility', () => {
-    const stale = [...groupedUtilities.keys()].filter((name) => !tokens.customUtilities.has(name));
+    // A functional `@utility prefix-*` makes `prefix-<spacing token>` real.
+    const isFunctional = (name: string): boolean =>
+      [...tokens.functionalUtilities].some(
+        (prefix) =>
+          name.startsWith(`${prefix}-`) && tokens.spacing.has(name.slice(prefix.length + 1)),
+      );
+    const stale = [...groupedUtilities.keys()].filter(
+      (name) => !tokens.customUtilities.has(name) && !isFunctional(name),
+    );
     expect(stale).toEqual([]);
+  });
+
+  test('every functional @utility is grouped, and concentric-p-* covers the spacing scale', () => {
+    expect([...tokens.functionalUtilities]).toEqual(['concentric-p']);
+    expect([...CONCENTRIC_PADDING_KEYS].sort() as string[]).toEqual([...tokens.spacing].sort());
   });
 
   test('every extended class group has a built-in sample', () => {
@@ -275,5 +293,29 @@ describe('cn() merges design tokens by what they set', () => {
     expect(cn('rounded-md', 'rounded-full')).toBe('rounded-full');
     expect(cn('bg-red-500', 'bg-blue-500')).toBe('bg-blue-500');
     expect(cn('scrollbar-thin', 'scrollbar-none')).toBe('scrollbar-none');
+  });
+});
+
+describe('cn() merges the concentric corner utilities', () => {
+  test('rounded-concentric and rounded-* replace each other, last one wins', () => {
+    expect(cn('rounded-concentric', 'rounded-pill')).toBe('rounded-pill');
+    expect(cn('rounded-pill', 'rounded-concentric')).toBe('rounded-concentric');
+    expect(cn('rounded-row', 'rounded-concentric')).toBe('rounded-concentric');
+  });
+
+  test('rounded-concentric keeps a directional radius set after it', () => {
+    expect(cn('rounded-concentric', 'rounded-t-none')).toBe('rounded-concentric rounded-t-none');
+  });
+
+  test('concentric-p-* and p-* replace each other, last one wins', () => {
+    expect(cn('concentric-p-5', 'p-4')).toBe('p-4');
+    expect(cn('p-4', 'concentric-p-1.5')).toBe('concentric-p-1.5');
+    expect(cn('concentric-p-2', 'concentric-p-5')).toBe('concentric-p-5');
+  });
+
+  test('context utilities survive alongside radius and padding classes', () => {
+    expect(cn('concentric-floating', 'rounded-floating', 'concentric-p-1.5')).toBe(
+      'concentric-floating rounded-floating concentric-p-1.5',
+    );
   });
 });

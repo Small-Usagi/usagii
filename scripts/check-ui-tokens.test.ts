@@ -337,4 +337,33 @@ describe('check-ui-tokens', () => {
       '3 no-hardcoded-color',
     ]);
   });
+
+  test('accepts concentric corner utilities in features/** and still rejects raw radii', () => {
+    const ok = checkFeatureFile(
+      'packages/ui/src/features/good/Concentric.tsx',
+      [
+        'export const A = () => (',
+        '  <div class="concentric-floating concentric-p-1.5 rounded-floating">',
+        '    <div class="rounded-concentric">row</div>',
+        '  </div>',
+        ');',
+      ].join('\n'),
+    );
+    expect(ok).toEqual([]);
+
+    const bad = checkFeatureFile(
+      'packages/ui/src/features/bad/Concentric.tsx',
+      [
+        'export const B = () => (',
+        '  <div class="concentric-p-[6px] rounded-concentric">',
+        '    <div class="rounded-[7px]">row</div>',
+        '  </div>',
+        ');',
+      ].join('\n'),
+    );
+    expect(bad.map((v) => `${v.line} ${v.rule}`)).toEqual([
+      '2 no-arbitrary-tailwind',
+      '3 no-arbitrary-tailwind',
+    ]);
+  });
 });
