@@ -44,9 +44,10 @@ const PREFIX_GROUP_KEY: Readonly<Record<MentionPrefix, CatalogKey>> = {
  *   `8px` `28px` `<CommandItem />` rows (`.ura-slash-row`), an `18px` prefix glyph tile,
  *   right-aligned detail and `[· 1.2k tok]` cost badge.
  * - No `<CommandEmpty />`: it only opens with candidates, and an empty fallback flashed while
- *   rows re-registered. Rows carry `.ura-cmp-row-in` to opt out of the popover row cascade and
- *   `.ura-cmp-trigger-menu .ura-command-item { animation: none }` cancels that class's own fade,
- *   because every search returns fresh candidate objects and `<For>` remounts each row.
+ *   rows re-registered. Rows never animate in: `.ura-cmp-trigger-menu
+ *   .ura-command-item[role="option"] { animation: none }` overrides the popover row cascade from
+ *   the parent (no class on `<CommandItem />`), because every search returns fresh candidate
+ *   objects and `<For>` remounts each row.
  * - Focus never leaves the composer input: rows are `role="option"` and pick on pointer-down
  *   (`preventDefault`); the composer delegates `ArrowUp`/`ArrowDown`/`Enter`/`Tab`/`Esc`.
  * - Survives a window blur (`dismissOnWindowBlur={false}`): alt-tab or a click into a native
@@ -98,7 +99,6 @@ export function ComposerTriggerPopover(props: ComposerTriggerPopoverProps): JSX.
               <For each={props.candidates}>
                 {(candidate, index) => (
                   <CommandItem
-                    class="ura-cmp-row-in"
                     id={candidate.id}
                     optionId={triggerOptionId(index())}
                     value={candidate.ref}

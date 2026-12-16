@@ -17513,7 +17513,8 @@ span.ura-thinking-detail {
 /* Each keystroke's search returns fresh candidates, so `<For>` remounts every row: any row
    entrance (the popover cascade, or `.ura-cmp-row-in`'s own fade) would replay per keystroke.
    Rows stay still; only the surface blooms on open. */
-.ura-cmp-trigger-menu .ura-command-item {
+/* `[role="option"]` matches the cascade rule's (0,3,0) specificity; declared later, this wins. */
+.ura-cmp-trigger-menu .ura-command-item[role="option"] {
   animation: none;
   min-height: 28px;
   padding: var(--ura-space-1) var(--ura-space-2);
