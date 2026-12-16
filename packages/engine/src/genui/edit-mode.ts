@@ -150,6 +150,8 @@ function scanSecretInputCalls(source: string): {
 }
 
 interface OpenUiStatementRange {
+  /** Offset where the statement's text begins (just after the previous statement's newline). */
+  readonly start: number;
   /** Assigned identifier (`name = …`), or `null` for a line that is not an assignment. */
   readonly name: string | null;
   /** Offset just after `=` (or the statement start when `name` is `null`). */
@@ -165,6 +167,20 @@ const STATEMENT_START_RE = /^[ \t]*[A-Za-z_$][\w$]*[ \t]*=(?!=)/;
 /** A line ending in one of these continues on the next line (`k = $on ?`, `a +`, `x,`). */
 const CONTINUES_RE = /[=?:+\-*/%&|<>!,.]\s*$/;
 
+/** `line` without a trailing `// …` comment (a `//` inside a string is kept). */
+function withoutLineComment(line: string): string {
+  let quote: string | null = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === '\\') i += 1;
+      else if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '/' && line[i + 1] === '/') return line.slice(0, i);
+  }
+  return line;
+}
+
 /**
  * Whether the newline at `nl` ends the statement that began at `start`: only when the next line
  * opens a new assignment and this one does not end mid-expression. Anything else (a ternary's
@@ -172,7 +188,9 @@ const CONTINUES_RE = /[=?:+\-*/%&|<>!,.]\s*$/;
  * never be split away from the identifier it is assigned to.
  */
 function startsNewStatement(source: string, start: number, nl: number): boolean {
-  if (CONTINUES_RE.test(source.slice(start, nl))) return false;
+  const lineStart = source.lastIndexOf('\n', nl - 1) + 1;
+  const ownLine = withoutLineComment(source.slice(Math.max(start, lineStart), nl));
+  if (CONTINUES_RE.test(ownLine)) return false;
   const nextEnd = source.indexOf('\n', nl + 1);
   const next = source.slice(nl + 1, nextEnd === -1 ? source.length : nextEnd);
   return next.trim() === '' ? false : STATEMENT_START_RE.test(next);
@@ -193,6 +211,7 @@ function splitOpenUiStatements(source: string): readonly OpenUiStatementRange[] 
     const m = /^\s*([A-Za-z_$][\w$]*)\s*=(?!=)/.exec(text);
     if (text.trim())
       out.push({
+        start,
         name: m?.[1] ?? null,
         valueStart: m ? start + m[0].length : start,
         end,
@@ -207,7 +226,14 @@ function splitOpenUiStatements(source: string): readonly OpenUiStatementRange[] 
       else if (ch === quote) quote = null;
       continue;
     }
-    if (ch === '"' || ch === "'") quote = ch;
+    if (ch === '/' && source[i + 1] === '/') {
+      // Line comment: skip to its newline, which is then handled as usual.
+      const nl = source.indexOf('\n', i);
+      i = (nl === -1 ? source.length : nl) - 1;
+    } else if (ch === '/' && source[i + 1] === '*') {
+      const close = source.indexOf('*/', i + 2);
+      i = close === -1 ? source.length : close + 1;
+    } else if (ch === '"' || ch === "'") quote = ch;
     else if (ch === '(' || ch === '[' || ch === '{') depth += 1;
     else if (ch === ')' || ch === ']' || ch === '}') depth = Math.max(0, depth - 1);
     else if (ch === '\n' && depth === 0 && startsNewStatement(source, start, i)) push(i, true);
@@ -237,15 +263,44 @@ export function sanitizeOpenUiSourceForEditContext(source: string): string {
       cleaned = `${cleaned.slice(0, lit.start)}${REDACTED_LITERAL}${cleaned.slice(lit.end)}`;
   }
   if (identifiers.size > 0) {
-    // Whole statements, by bracket and string boundaries: an assignment may span several lines.
-    for (const stmt of [...splitOpenUiStatements(cleaned)].reverse()) {
-      if (stmt.name === null || !identifiers.has(stmt.name)) continue;
-      const rhsStart = stmt.valueStart;
-      const rhs = cleaned.slice(rhsStart, stmt.end);
-      const redacted = stmt.complete
-        ? rhs.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, REDACTED_LITERAL)
-        : ` ${REDACTED_LITERAL}`; // Cannot be parsed reliably: withhold the whole value.
-      cleaned = `${cleaned.slice(0, rhsStart)}${redacted}${cleaned.slice(stmt.end)}`;
+    // Whole statements, by bracket, string and comment boundaries: an assignment may span lines.
+    const statements = splitOpenUiStatements(cleaned);
+    const spans: { from: number; to: number; withhold: boolean }[] = [];
+    for (const stmt of statements) {
+      if (stmt.name !== null && identifiers.has(stmt.name))
+        spans.push({ from: stmt.valueStart, to: stmt.end, withhold: !stmt.complete });
+    }
+    // Fail closed: an assignment to a secret identifier that the splitter did not see as a
+    // statement start (it was joined onto an earlier line) is redacted to the end of that range.
+    const lineRe = /^[ \t]*([A-Za-z_$][\w$]*)[ \t]*=(?!=)/gm;
+    for (let m = lineRe.exec(cleaned); m !== null; m = lineRe.exec(cleaned)) {
+      if (!m[1] || !identifiers.has(m[1])) continue;
+      const lineAt = m.index;
+      const at = m.index + m[0].length;
+      const owner = statements.find((st) => st.start <= lineAt && lineAt < st.end);
+      if (owner && owner.name === m[1] && owner.valueStart === at) continue;
+      spans.push({
+        from: at,
+        to: owner?.end ?? cleaned.length,
+        withhold: !(owner?.complete ?? false),
+      });
+    }
+    // Overlapping spans merge, so offsets stay valid when applied back to front.
+    spans.sort((a, b) => a.from - b.from);
+    const merged: typeof spans = [];
+    for (const span of spans) {
+      const last = merged.at(-1);
+      if (last && span.from <= last.to) {
+        last.to = Math.max(last.to, span.to);
+        last.withhold ||= span.withhold;
+      } else merged.push({ ...span });
+    }
+    for (const span of merged.reverse()) {
+      const value = cleaned.slice(span.from, span.to);
+      const redacted = span.withhold
+        ? ` ${REDACTED_LITERAL}` // Cannot be parsed reliably: withhold the whole value.
+        : value.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, REDACTED_LITERAL);
+      cleaned = `${cleaned.slice(0, span.from)}${redacted}${cleaned.slice(span.to)}`;
     }
   }
   cleaned = cleaned.replace(SECRET_KV_RE, `$1${REDACTED_LITERAL}`);

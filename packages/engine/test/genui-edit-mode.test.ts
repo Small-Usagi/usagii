@@ -156,6 +156,26 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
     expect(ternary).not.toContain('plain-secret-value');
     expect(ternary).toContain('$enabled = true');
     expect(ternary).toContain('root = SecretInput("API", "ENV"');
+    // A trailing comment ending in an operator does not join the next assignment onto its line.
+    const commented = sanitizeOpenUiSourceForEditContext(
+      [
+        'visible = true // note:',
+        'k = "plain-secret-value"',
+        'root = SecretInput("API", "ENV", "hint", k, "Save")',
+      ].join('\n'),
+    );
+    expect(commented).not.toContain('plain-secret-value');
+    expect(commented).toContain('visible = true // note:');
+    // Block comments are skipped too, and a joined assignment is still redacted (fail closed).
+    const block = sanitizeOpenUiSourceForEditContext(
+      [
+        'a = Text("x") /* see:',
+        '*/ +',
+        'k = "block-secret"',
+        'root = SecretInput("API", "ENV", "hint", k, "Save")',
+      ].join('\n'),
+    );
+    expect(block).not.toContain('block-secret');
     // An unterminated statement cannot be redacted reliably, so its value is withheld.
     const broken = sanitizeOpenUiSourceForEditContext(
       'k = Stack(["leak-me",\nroot = SecretInput("API", "X", "e", k, "S")',
