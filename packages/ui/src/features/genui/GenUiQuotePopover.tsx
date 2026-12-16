@@ -15,11 +15,14 @@ export interface GenUiQuotedReference {
   readonly comment: string;
 }
 
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
 /** Formats staged GenUI block references into a clean prompt preamble. */
 export function formatQuotedReferencesForPrompt(refs: readonly GenUiQuotedReference[]): string {
   if (refs.length === 0) return '';
   const lines = refs.map((ref) => {
-    const header = `[Ref: ${ref.kind} — ${ref.title} (#${ref.blockId})]`;
+    // One line per header: the engine reads the block id from the `(#id)]` that ends the line.
+    const header = `[Ref: ${oneLine(ref.kind)} — ${oneLine(ref.title)} (#${ref.blockId})]`;
     return ref.comment.trim() ? `${header}\n> ${ref.comment.trim()}` : header;
   });
   return `${lines.join('\n\n')}\n\n`;

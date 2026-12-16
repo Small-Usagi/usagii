@@ -1310,3 +1310,51 @@ describe('GlassPopover retained origin bloom', () => {
     unmount();
   });
 });
+
+describe('GlassPopover window blur', () => {
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+
+  async function renderOpenPopover(dismissOnWindowBlur?: boolean) {
+    const { GlassPopover } = await import('../src/primitives/overlay/GlassPopover');
+    let closes = 0;
+    const view = render(() => (
+      <GlassPopover
+        open
+        onClose={() => {
+          closes += 1;
+        }}
+        ariaLabel="Blur"
+        originBloom={false}
+        {...(dismissOnWindowBlur === undefined ? {} : { dismissOnWindowBlur })}
+      >
+        <button type="button">item</button>
+      </GlassPopover>
+    ));
+    await settle();
+    return { ...view, closes: () => closes };
+  }
+
+  test('a window blur dismisses by default', async () => {
+    const { closes, unmount } = await renderOpenPopover();
+    window.dispatchEvent(new window.Event('blur'));
+    expect(closes()).toBe(1);
+    unmount();
+  });
+
+  test('dismissOnWindowBlur={false} survives a window blur but still closes on Escape', async () => {
+    const { closes, unmount } = await renderOpenPopover(false);
+    window.dispatchEvent(new window.Event('blur'));
+    expect(closes()).toBe(0);
+    expect(
+      document.querySelector('[data-popover-surface="true"][aria-label="Blur"]'),
+    ).not.toBeNull();
+    // Focus coming back re-positions the surface; it must not close it either.
+    window.dispatchEvent(new window.Event('focus'));
+    expect(closes()).toBe(0);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(closes()).toBe(1);
+    unmount();
+  });
+});

@@ -805,6 +805,17 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                                   return block();
                                                 },
                                                 turnActive: currentTurn.status === 'open',
+                                                get revisionPending() {
+                                                  const editTurnId = block().revisingTurnId;
+                                                  return (
+                                                    editTurnId !== undefined &&
+                                                    turns().some(
+                                                      (t) =>
+                                                        t.turnId === editTurnId &&
+                                                        t.status === 'open',
+                                                    )
+                                                  );
+                                                },
                                                 onSubmit: async (value) => {
                                                   await props.session.submitUiInteraction?.({
                                                     turnId: currentTurn.turnId,

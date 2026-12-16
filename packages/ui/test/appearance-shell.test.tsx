@@ -510,7 +510,7 @@ describe('AppShell views', () => {
     expect(chatPane?.hasAttribute('data-main-compact')).toBe(false);
   });
 
-  test('packaged default opens on Chat with Git, Preview and Settings while Diagnostics stays dev-only', async () => {
+  test('packaged default opens on Chat with Preview and Settings (no Git rail item) while Diagnostics stays dev-only', async () => {
     const { view, server } = await mountShell({ showDiagnostics: false });
     expect(view.queryByText('Usagii')).toBeNull();
     expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
@@ -528,7 +528,7 @@ describe('AppShell views', () => {
     fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
     expect(isPressed(view.getByRole('button', { name: 'Toggle side panes' }))).toBe(false);
     expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
-    expect(isPressed(view.getByRole('button', { name: 'Git' }))).toBe(false);
+    expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
     expect(view.queryByRole('button', { name: 'Parallel' })).toBeNull();
     expect(view.queryByRole('button', { name: 'Preview' })).toBeNull();
     expect(isPressed(view.getByRole('button', { name: 'Toggle terminal' }))).toBe(false);
@@ -553,18 +553,6 @@ describe('AppShell views', () => {
     fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Toggle side panes' }))).toBe(false);
-    expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
-
-    fireEvent.click(view.getByRole('button', { name: 'Git' }));
-    await flush();
-    fireEvent.click(view.getByRole('button', { name: 'Open in split view' }));
-    await flush();
-    const splitPane = view.getByRole('complementary', { name: 'Split workspace' });
-    expect(splitPane).toBeTruthy();
-    expect(view.getByRole('heading', { name: 'Workspace & Git' })).toBeTruthy();
-    expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
-    fireEvent.click(splitPane.querySelector('button[aria-label="Close"]') as HTMLElement);
-    await flush();
     expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
 
     fireEvent.click(view.getByRole('button', { name: 'Extensions' }));

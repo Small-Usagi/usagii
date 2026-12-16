@@ -1060,7 +1060,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       </div>
 
       <div class="ura-sidebar-search shrink-0">
-        <Search class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
+        <Search class="stroke-icon w-4 h-4 text-fg-muted shrink-0" aria-hidden="true" />
         <input
           id="chat-thread-search"
           type="search"
@@ -1070,7 +1070,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           onInput={(ev) => {
             void props.session.search(ev.currentTarget.value);
           }}
-          class={`${UNIVERSAL_BARE_INPUT_CLASS} text-caption`}
+          class={`${UNIVERSAL_BARE_INPUT_CLASS} text-body`}
         />
         <Show when={props.session.searchQuery().length > 0}>
           <button
@@ -1142,7 +1142,6 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                   addProjectAnchorEl = el;
                 }}
                 variant="secondary"
-                size="sm"
                 radius="row"
                 fullWidth
                 ariaLabel={t('chat.threads.newProject')}
@@ -1171,7 +1170,6 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             <div class="flex-1 min-w-0">
               <Button
                 variant="secondary"
-                size="sm"
                 radius="row"
                 fullWidth
                 ariaLabel={t('chat.threads.newGroup')}

@@ -267,6 +267,16 @@ export interface ThreadOpsStore {
     uiAnswerDelta: string[];
   };
   getTurnCommittedText(input: { principalId: string; threadId: string; turnId: string }): string;
+  getOpenUiBlockSource(input: {
+    principalId: string;
+    threadId: string;
+    blockId: string;
+  }): { readonly blockId: string; readonly turnId: string; readonly source: string } | null;
+  getLatestTurnOpenUiBlock(input: {
+    principalId: string;
+    threadId: string;
+    beforeTurnId?: string;
+  }): { readonly blockId: string; readonly turnId: string; readonly source: string } | null;
 }
 
 export interface ThreadOpsStore extends QueuedFollowupsOps {}
@@ -1414,6 +1424,126 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
     getTurnCommittedText({ principalId, threadId, turnId }) {
       assertOwnedThread(principalId, threadId);
       return getTurnCommittedTextInternal(threadId, turnId).toString('utf8');
+    },
+
+    getOpenUiBlockSource({ principalId, threadId, blockId }) {
+      assertOwnedThread(principalId, threadId);
+      if (!blockId.trim()) return null;
+      const rows = db
+        .query<{ turn_id: string | null; payload_json: string }, [string]>(
+          "SELECT turn_id, payload_json FROM event_log WHERE thread_id = ?1 AND kind = 'ui.spec_patch' ORDER BY seq ASC",
+        )
+        .all(threadId);
+      let latestSource: string | null = null;
+      let ownerTurnId = '';
+      for (const row of rows) {
+        try {
+          const payload = JSON.parse(row.payload_json) as {
+            blockId?: string;
+            patches?: Array<{ op?: string; path?: string; value?: unknown }>;
+          };
+          if (payload.blockId !== blockId || !Array.isArray(payload.patches)) continue;
+          if (!ownerTurnId && row.turn_id) ownerTurnId = row.turn_id;
+          for (const op of payload.patches) {
+            if (
+              op &&
+              (op.op === 'add' || op.op === 'replace') &&
+              op.path === '/state/openuiSource' &&
+              typeof op.value === 'string' &&
+              op.value.trim().length > 0
+            ) {
+              latestSource = op.value;
+            }
+          }
+        } catch {
+          // Ignore malformed event_log rows.
+        }
+      }
+      return latestSource ? { blockId, turnId: ownerTurnId, source: latestSource } : null;
+    },
+
+    getLatestTurnOpenUiBlock({ principalId, threadId, beforeTurnId }) {
+      assertOwnedThread(principalId, threadId);
+      const turns = db
+        .query<{ turn_id: string }, [string]>(
+          'SELECT turn_id FROM turn WHERE thread_id = ?1 ORDER BY ordinal ASC',
+        )
+        .all(threadId);
+      const beforeIdx = beforeTurnId ? turns.findIndex((t) => t.turn_id === beforeTurnId) : -1;
+      const prevTurn =
+        beforeIdx > 0
+          ? turns[beforeIdx - 1]
+          : beforeIdx === -1 && turns.length > 0
+            ? turns[turns.length - 1]
+            : undefined;
+      if (!prevTurn) return null;
+
+      const prevRows = db
+        .query<{ payload_json: string }, [string, string]>(
+          "SELECT payload_json FROM event_log WHERE thread_id = ?1 AND turn_id = ?2 AND kind = 'ui.spec_patch' ORDER BY seq DESC",
+        )
+        .all(threadId, prevTurn.turn_id);
+      let targetBlockId: string | null = null;
+      for (const row of prevRows) {
+        try {
+          const payload = JSON.parse(row.payload_json) as {
+            blockId?: string;
+            patches?: Array<{ op?: string; path?: string; value?: unknown }>;
+          };
+          if (
+            typeof payload.blockId === 'string' &&
+            Array.isArray(payload.patches) &&
+            payload.patches.some(
+              (op) =>
+                op &&
+                (op.op === 'add' || op.op === 'replace') &&
+                op.path === '/state/openuiSource' &&
+                typeof op.value === 'string' &&
+                op.value.trim().length > 0,
+            )
+          ) {
+            targetBlockId = payload.blockId;
+            break;
+          }
+        } catch {
+          // Ignore malformed event_log rows.
+        }
+      }
+      if (!targetBlockId) return null;
+      // Resolve the latest canonical source for targetBlockId across the thread.
+      const allRows = db
+        .query<{ turn_id: string | null; payload_json: string }, [string]>(
+          "SELECT turn_id, payload_json FROM event_log WHERE thread_id = ?1 AND kind = 'ui.spec_patch' ORDER BY seq ASC",
+        )
+        .all(threadId);
+      let latestSource: string | null = null;
+      let ownerTurnId = prevTurn.turn_id;
+      for (const row of allRows) {
+        try {
+          const payload = JSON.parse(row.payload_json) as {
+            blockId?: string;
+            patches?: Array<{ op?: string; path?: string; value?: unknown }>;
+          };
+          if (payload.blockId !== targetBlockId || !Array.isArray(payload.patches)) continue;
+          for (const op of payload.patches) {
+            if (
+              op &&
+              (op.op === 'add' || op.op === 'replace') &&
+              op.path === '/state/openuiSource' &&
+              typeof op.value === 'string' &&
+              op.value.trim().length > 0
+            ) {
+              latestSource = op.value;
+              if (row.turn_id) ownerTurnId = row.turn_id;
+            }
+          }
+        } catch {
+          // Ignore malformed rows.
+        }
+      }
+      return latestSource
+        ? { blockId: targetBlockId, turnId: ownerTurnId, source: latestSource }
+        : null;
     },
 
     ...createQueuedFollowupsOps(db),

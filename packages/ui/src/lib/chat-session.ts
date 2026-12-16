@@ -417,6 +417,34 @@ export function fitSessionContext(
   return utf8Length(result) <= THREAD_SEND_PROMPT_MAX_BYTES ? result : prompt;
 }
 
+/** The block with its pending-revision lock released. */
+/**
+ * Drops copies of one block stored under turn keys other than `keepTurnId`. A block edited while
+ * its thread was not open is first stored under the editing turn; once its owner is known, every
+ * writer keeps exactly one live entry, so no update lands on a copy that is not displayed.
+ */
+function withoutLiveAliases(
+  byTurn: Record<string, readonly GenUiBlockState[]>,
+  keepTurnId: string,
+  threadId: string,
+  blockId: string,
+): Record<string, readonly GenUiBlockState[]> {
+  let next = byTurn;
+  for (const [turnKey, list] of Object.entries(byTurn)) {
+    if (turnKey === keepTurnId) continue;
+    if (!list.some((b) => b.blockId === blockId && b.threadId === threadId)) continue;
+    if (next === byTurn) next = { ...byTurn };
+    next[turnKey] = list.filter((b) => !(b.blockId === blockId && b.threadId === threadId));
+  }
+  return next;
+}
+
+function withoutRevision(block: GenUiBlockState): GenUiBlockState {
+  if (block.revisingTurnId === undefined) return block;
+  const { revisingTurnId: _released, ...rest } = block;
+  return rest;
+}
+
 export function parseRowsIntoTurns(
   rows: readonly CommittedRow[],
   partsByTurn: ReadonlyMap<string, readonly HydratedMessagePart[]>,
@@ -462,6 +490,7 @@ export function parseRowsIntoTurns(
 
   const order: string[] = [];
   const map = new Map<string, MutableTurn>();
+  const genUiOwnerTurn = new Map<string, string>();
 
   for (const row of rows) {
     const turnId = row.turnId;
@@ -704,13 +733,17 @@ export function parseRowsIntoTurns(
         isComplete: payload.isComplete !== false,
       });
       if (parsedWire.success) {
-        if (!turn.genUiBlocks.has(blockId)) {
-          turn.genUiOrder.push(blockId);
+        const ownerTurnId = genUiOwnerTurn.get(blockId) ?? turnId;
+        const ownerTurn = map.get(ownerTurnId) ?? turn;
+        if (!ownerTurn.genUiBlocks.has(blockId)) {
+          ownerTurn.genUiOrder.push(blockId);
+          genUiOwnerTurn.set(blockId, ownerTurn.turnId);
         }
-        turn.genUiBlocks.set(
+        ownerTurn.genUiBlocks.set(
           blockId,
-          applyUiSpecPatchToBlock(turn.genUiBlocks.get(blockId), {
+          applyUiSpecPatchToBlock(ownerTurn.genUiBlocks.get(blockId), {
             ...parsedWire.data,
+            turnId: ownerTurn.turnId,
             threadId,
           }),
         );
@@ -938,6 +971,26 @@ export interface ChatSession {
     threadId: string | null,
     updater: (prev: OrderedDraftState) => OrderedDraftState,
   ) => void;
+  /**
+   * Opaque key of the draft the composer shows now (a thread's, or a project's new-session
+   * draft). An async flow captures it before awaiting and writes back through
+   * `updateDraftForKey` / `attachImageAsync({ draftKey })`, so a switch mid-flight never edits
+   * the wrong draft. Optional so lightweight test doubles can omit it.
+   */
+  readonly currentDraftKey?: () => string;
+  /**
+   * Updates the draft under a key from `currentDraftKey`; a no-op when that draft is gone (its
+   * session was deleted). Optional for test doubles.
+   */
+  readonly updateDraftForKey?: (
+    key: string,
+    updater: (prev: OrderedDraftState) => OrderedDraftState,
+  ) => void;
+  /**
+   * Reserves an image slot and resolves it once the bytes are stored. `draftKey` (from
+   * `currentDraftKey`) targets that draft, and nothing is attached when it is gone; without it
+   * the slot goes in the current draft.
+   */
   readonly attachImageAsync: (input: {
     readonly mediaType: BlobMediaType;
     readonly width: number;
@@ -946,6 +999,7 @@ export interface ChatSession {
     readonly readBase64?: () => Promise<string>;
     readonly label: string;
     readonly pos?: DraftPosition;
+    readonly draftKey?: string;
   }) => Promise<void>;
   readonly sendCurrentDraft: (
     effortOverride?: ReasoningEffort,
@@ -1256,6 +1310,19 @@ export function createChatSession(
     const next = updater(prev);
     drafts.set(key, next);
     setDraftVersion((v) => v + 1);
+  };
+
+  /**
+   * `updateDraftForKey` for a key captured before an await: drops the update (returns false)
+   * when that draft no longer exists (its session was deleted) instead of recreating it.
+   */
+  const updateLiveDraftForKey = (
+    key: string,
+    updater: (prev: OrderedDraftState) => OrderedDraftState,
+  ): boolean => {
+    if (!drafts.has(key)) return false;
+    updateDraftForKey(key, updater);
+    return true;
   };
 
   const updateCurrentDraft = (updater: (prev: OrderedDraftState) => OrderedDraftState): void => {
@@ -1905,14 +1972,21 @@ export function createChatSession(
     readonly readBase64?: () => Promise<string>;
     readonly label: string;
     readonly pos?: DraftPosition;
+    readonly draftKey?: string;
   }): Promise<void> => {
-    const key = draftKey();
+    const key = input.draftKey ?? draftKey();
     let slotId = '';
-    updateDraftForKey(key, (prev) => {
+    const reserve = (prev: OrderedDraftState): OrderedDraftState => {
       const reserved = reserveImageSlotAt(prev, { label: input.label }, input.pos);
       slotId = reserved.slotId;
       return reserved.state;
-    });
+    };
+    // A captured key whose draft is gone (session deleted mid-flight) takes nothing.
+    if (input.draftKey !== undefined) {
+      if (!updateLiveDraftForKey(key, reserve)) return;
+    } else {
+      updateDraftForKey(key, reserve);
+    }
 
     try {
       const base64 = input.contentBase64 ?? (await input.readBase64?.());
@@ -1926,7 +2000,7 @@ export function createChatSession(
         contentBase64: base64,
       });
       if (disposed) return;
-      updateDraftForKey(key, (prev) =>
+      updateLiveDraftForKey(key, (prev) =>
         resolveImageSlot(prev, slotId, {
           digest: stored.digest,
           mediaType: stored.mediaType,
@@ -1937,7 +2011,7 @@ export function createChatSession(
     } catch (err) {
       if (disposed) return;
       const code = err instanceof AppearanceIpcError ? err.code : 'upload_failed';
-      updateDraftForKey(key, (prev) => failImageSlot(prev, slotId, code));
+      updateLiveDraftForKey(key, (prev) => failImageSlot(prev, slotId, code));
     }
   };
 
@@ -2520,9 +2594,26 @@ export function createChatSession(
     const thread = activeThread();
     const currentThreadId = activeThreadId();
     const hydrated = thread?.turns.find((t) => t.turnId === turnId)?.genUiBlocks ?? [];
-    const live = (liveGenUiByTurn()[turnId] ?? []).filter(
-      (b) => !currentThreadId || b.threadId === currentThreadId,
-    );
+    // A live block belongs to the turn that owns it in hydrated history. An edit that arrived before
+    // that history loaded (another thread was active) is stored under the edit turn; without this it
+    // would render under both turns once the thread hydrates.
+    const hydratedOwner = new Map<string, string>();
+    for (const t of thread?.turns ?? []) {
+      for (const b of t.genUiBlocks ?? []) hydratedOwner.set(b.blockId, t.turnId);
+    }
+    // One live copy per block; the copy stored under this turn wins over one stored elsewhere.
+    const liveById = new Map<string, GenUiBlockState>();
+    const ownLive: GenUiBlockState[] = [];
+    for (const [storedTurnId, list] of Object.entries(liveGenUiByTurn())) {
+      for (const b of list) {
+        if (currentThreadId && b.threadId !== currentThreadId) continue;
+        if ((hydratedOwner.get(b.blockId) ?? storedTurnId) !== turnId) continue;
+        if (storedTurnId === turnId) ownLive.push(b);
+        else if (!liveById.has(b.blockId)) liveById.set(b.blockId, b);
+      }
+    }
+    for (const b of ownLive) liveById.set(b.blockId, b);
+    const live = [...liveById.values()];
     const merged = mergeGenUiBlocks(hydrated, live);
     failedLocalVersion();
     if (failedLocalOps.size === 0 && !merged.some((b) => b.localSaveError)) return merged;
@@ -2550,7 +2641,9 @@ export function createChatSession(
       const idx = turnList.findIndex((b) => b.blockId === blockId);
       const updated =
         idx >= 0 ? turnList.map((b, i) => (i === idx ? nextBlock : b)) : [...turnList, nextBlock];
-      return { ...prev, [turnId]: updated };
+      // `existing` is the displayed copy; once it is stored under the owning turn, drop the rest.
+      const rest = withoutLiveAliases(prev, turnId, existing.threadId, blockId);
+      return { ...rest, [turnId]: updated };
     });
   };
 
@@ -3370,20 +3463,63 @@ export function createChatSession(
   const unsubscribeGenUi = ipc.subscribeGenUi?.((payload, frameId) => {
     if (disposed) return;
     setLiveGenUiByTurn((prev) => {
-      const existingList = prev[payload.turnId] ?? [];
+      // If this patch targets an existing blockId from an earlier turn (editMode), update it in-place
+      // on its owning turn so the mounted OpenUiRenderer preserves live $variables and local state.
+      let targetTurnId = payload.turnId;
+      let existingBlock: GenUiBlockState | undefined;
+      const isPayloadBlock = (b: GenUiBlockState): boolean =>
+        b.blockId === payload.blockId && b.threadId === payload.threadId;
+      // The owner in loaded history wins: that is the turn the block is displayed under.
+      const currentThread = activeThread();
+      let hydratedOwner: { turnId: string; block: GenUiBlockState } | undefined;
+      if (currentThread && currentThread.threadId === payload.threadId) {
+        for (const t of currentThread.turns) {
+          const match = t.genUiBlocks?.find((b) => b.blockId === payload.blockId);
+          if (match) {
+            hydratedOwner = { turnId: t.turnId, block: match };
+            break;
+          }
+        }
+      }
+      if (hydratedOwner) {
+        targetTurnId = hydratedOwner.turnId;
+        // Keep the live copy (and its $variables) if there is one, wherever it was stored.
+        existingBlock =
+          prev[targetTurnId]?.find(isPayloadBlock) ??
+          Object.values(prev).flat().find(isPayloadBlock) ??
+          hydratedOwner.block;
+      } else {
+        for (const [turnKey, list] of Object.entries(prev)) {
+          const match = list.find(isPayloadBlock);
+          if (match) {
+            targetTurnId = turnKey;
+            existingBlock = match;
+            break;
+          }
+        }
+      }
+      const base = withoutLiveAliases(prev, targetTurnId, payload.threadId, payload.blockId);
+      const existingList = base[targetTurnId] ?? [];
       const idx = existingList.findIndex(
         (b) => b.blockId === payload.blockId && b.threadId === payload.threadId,
       );
-      const nextBlock = applyUiSpecPatchToBlock(
-        idx >= 0 ? existingList[idx] : undefined,
-        payload,
+      const patchedBlock = applyUiSpecPatchToBlock(
+        idx >= 0 ? existingList[idx] : existingBlock,
+        { ...payload, turnId: targetTurnId },
         frameId,
       );
+      // An edit from a later turn: hold the block's actions until that revision completes.
+      const nextBlock: GenUiBlockState =
+        targetTurnId === payload.turnId
+          ? patchedBlock
+          : payload.isComplete
+            ? withoutRevision(patchedBlock)
+            : { ...patchedBlock, revisingTurnId: payload.turnId };
       const nextList =
         idx >= 0
           ? existingList.map((b, i) => (i === idx ? nextBlock : b))
           : [...existingList, nextBlock];
-      return { ...prev, [payload.turnId]: nextList };
+      return { ...base, [targetTurnId]: nextList };
     });
   });
 
@@ -3472,6 +3608,10 @@ export function createChatSession(
     draftCaret,
     setDraftCaret,
     updateDraftForThread,
+    currentDraftKey: draftKey,
+    updateDraftForKey: (key, updater) => {
+      updateLiveDraftForKey(key, updater);
+    },
     attachImageAsync,
     sendCurrentDraft,
     sendMidStream,

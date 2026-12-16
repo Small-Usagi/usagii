@@ -339,7 +339,17 @@
   height: var(--ura-emul-h);
 }
 
-[data-webview2-surface] {
+[data-webview2-surface],
+[data-right-pane-id][data-split-tab="preview"] {
+  transition: none;
+}
+
+[data-resizing="true"],
+[data-resizing="true"] [data-workspace-canvas],
+[data-resizing="true"] [data-right-split-host],
+[data-resizing="true"] [data-right-pane-group],
+[data-resizing="true"] [data-right-pane-id],
+[data-resizing="true"] [data-webview2-surface] {
   transition: none;
 }
 
@@ -741,6 +751,59 @@ body,
   outline-offset: var(--ura-focus-ring-offset);
 }
 
+/* Concentric corners (docs/DESIGN_SYSTEM.md "Concentric corners"). A parent publishes its radius
+   context: outer radius, inset and border width. A child with rounded-concentric then draws the
+   parallel inner curve, max(0px, outer - pad - border). The context is plain custom properties,
+   so a runtime theme swap of --ura-radius-* reflows every nested corner without JS.
+   Context utilities set only the context, never layout. An intermediate container that is itself
+   a context resets --ura-r-outer to a value it computes; it never reads --ura-r-outer inside its
+   own declaration, which would be a custom property cycle.
+   --ura-r-pad-self is the element's own inset and does not inherit, so a nested context that has
+   no concentric-p-* class reads 0px instead of its parent's inset, whichever order Tailwind emits
+   the context and padding utilities in. --ura-r-pad then carries it down to the children. */
+@property --ura-r-pad-self {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility concentric-panel {
+  --ura-r-outer: --theme(--radius-panel);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+@utility concentric-floating {
+  --ura-r-outer: --theme(--radius-floating);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+@utility concentric-control {
+  --ura-r-outer: --theme(--radius-control);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+/* Inset and concentric math from one class, so padding and --ura-r-pad cannot drift apart. */
+@utility concentric-p-* {
+  --ura-r-pad-self: --value(--spacing-*, [length]);
+  --ura-r-pad: --value(--spacing-*, [length]);
+  padding: --value(--spacing-*, [length]);
+}
+
+/* Values come through the @theme aliases (--theme()), so each --ura-* token keeps one alias. */
+@utility rounded-concentric {
+  border-radius: max(
+    --theme(--spacing-0),
+    calc(
+      var(--ura-r-outer, --theme(--radius-panel)) -
+      var(--ura-r-pad, --theme(--spacing-0)) -
+      var(--ura-r-border, --theme(--spacing-hairline))
+    )
+  );
+}
+
 .ura-divider-b {
   border-bottom: 1px solid var(--ura-border-subtle);
 }
@@ -793,6 +856,10 @@ body,
 [data-popover-surface="true"].rounded-floating {
   border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
   padding: 6px;
+  /* Concentric context: children with rounded-concentric draw 14 - 6 - 1 = 7px. */
+  --ura-r-outer: var(--ura-radius-floating);
+  --ura-r-pad: 6px;
+  --ura-r-border: var(--ura-glass-hairline-width);
   max-height: 360px;
   will-change: transform, opacity;
   backface-visibility: hidden;
@@ -819,6 +886,8 @@ body,
 /* Content/dialog popovers (non-menu/listbox) need roomy inset padding rather than tight 6px row gutters */
 [data-popover-surface="true"].rounded-floating:not([role="menu"]):not([role="listbox"]) {
   padding: var(--ura-space-3) var(--ura-space-3_5);
+  /* The smaller (block) inset, so a corner child never ends up sharper than the parallel curve. */
+  --ura-r-pad: var(--ura-space-3);
 }
 
 /* GlassPopover padding="compact": small hover cards (the Inspector's step and commit popovers). */
@@ -826,6 +895,7 @@ body,
   [role="listbox"]
 ) {
   padding: 6px 8px;
+  --ura-r-pad: 6px;
 }
 
 /* Surfaces that opted into the JS origin bloom (data-motion-bloom) are animated by motionAnimate only. */
@@ -862,6 +932,13 @@ body,
 [role="listbox"] [role="option"] {
   border-radius: var(--ura-radius-row);
   min-height: 32px;
+}
+
+/* corners="concentric" (GlassPopover, GlassMenu, Select): rows follow the surface's corner,
+   outer - inset - border, instead of the fixed 8px row token. Same specificity as the rule above,
+   so it must stay after it. */
+[data-corners="concentric"] :is([role="menuitem"], [role="menuitemradio"], [role="option"]) {
+  @apply rounded-concentric;
 }
 
 [role="menu"] [role="menuitemradio"][aria-checked="true"],
@@ -2941,6 +3018,7 @@ body,
 .ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   max-width: calc(100dvw - var(--ura-space-4));
   padding: var(--ura-cmp-popover-pad);
+  --ura-r-pad: var(--ura-cmp-popover-pad);
 }
 
 .ura-cmp-tone-amber {
@@ -3208,6 +3286,7 @@ body,
 /* The model picker hugs its content with a much smaller inset than the other composer popovers. */
 .ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   padding: var(--ura-cmp-picker-pad);
+  --ura-r-pad: var(--ura-cmp-picker-pad);
 }
 
 /* While the provider menu is up, the picker's frosted glass moves to a backing layer: an element
@@ -3259,6 +3338,10 @@ body,
   border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
   border-radius: var(--ura-cmp-header-radius);
   background-color: var(--ura-cmp-field-bg);
+  /* Concentric context for the tabs, the indicator and the arrows: 10 - 2 - 1 = 7px. */
+  --ura-r-outer: var(--ura-cmp-header-radius);
+  --ura-r-pad: var(--ura-cmp-strip-pad);
+  --ura-r-border: var(--ura-cmp-hairline);
 }
 
 .ura-cmp-strip {
@@ -3298,7 +3381,7 @@ body,
   height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: transparent;
   color: var(--ura-fg-primary);
   box-sizing: border-box;
@@ -3337,7 +3420,7 @@ button.ura-cmp-slot[aria-selected="true"]:hover {
   left: 0;
   width: var(--ura-cmp-tab-width);
   height: var(--ura-cmp-tab-height);
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: var(--ura-element-fill-selected);
   pointer-events: none;
   transform: translateX(
@@ -3375,7 +3458,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: transparent;
   color: var(--ura-fg-secondary);
   cursor: pointer;
@@ -3874,6 +3957,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-cmp-levels.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   min-width: var(--ura-cmp-levels-w);
   padding: var(--ura-cmp-picker-pad);
+  --ura-r-pad: var(--ura-cmp-picker-pad);
 }
 
 .ura-cmp-levels-list {
@@ -4187,6 +4271,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-cmp-effort-pop.ura-cmp-glass[data-popover-surface="true"].rounded-floating {
   max-height: none;
   padding: var(--ura-cmp-effort-pad);
+  --ura-r-pad: var(--ura-cmp-effort-pad);
 }
 
 .ura-cmp-effort-title {
@@ -5028,6 +5113,10 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-sidebar-header {
   block-size: var(--ura-control-height);
   min-block-size: var(--ura-control-height);
+  /* Reserve the drawer's top-right corner for the canvas sidebar-toggle dock
+     (`.ura-sidebar-toggle-dock`: 28px button ending 8px before the drawer edge). With the
+     aside's 12px end padding, 28px more keeps header buttons 4px clear of the toggle. */
+  padding-inline-end: var(--ura-space-7);
 }
 
 .ura-sidebar-title {
@@ -5039,9 +5128,9 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-sidebar-search {
   display: flex;
   align-items: center;
-  gap: var(--ura-space-1_5);
-  min-block-size: 30px;
-  padding: 2px 4px 2px var(--ura-space-2_5);
+  gap: var(--ura-space-2);
+  min-block-size: var(--ura-space-9);
+  padding: var(--ura-space-1) var(--ura-space-1_5) var(--ura-space-1) var(--ura-space-3);
   border-radius: var(--ura-radius-control);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   background: var(--ura-bg-elevated);
@@ -5095,6 +5184,12 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   display: flex;
   flex-direction: column;
   gap: var(--ura-space-1);
+  /* Breathing room under the search field: 8px aside gap + 8px = 16px. */
+  margin-block-start: var(--ura-space-2);
+  /* Hairline divider between the actions and the Active | Done switch: 12px above it, and
+     12px below (8px aside gap + the switch's 4px top padding). */
+  padding-block-end: var(--ura-space-3);
+  border-block-end: var(--ura-hairline) solid var(--ura-border-subtle);
 }
 
 .ura-sidebar-actions-row {
@@ -5186,9 +5281,24 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   padding-block: var(--ura-space-1) var(--ura-space-1);
 }
 
+/* Styled like the secondary action buttons above it: clear fill with a subtle hairline edge,
+   the same 8px row radius and the New session button's 32px height and body text. Track 32px
+   - 2 x 2px padding - 2 x 1px border = 26px pill and segments. */
 .ura-sidebar-view .ura-segmented-track {
   width: 100%;
+  height: 32px;
   border-radius: var(--ura-radius-control);
+  background: transparent;
+}
+
+.ura-sidebar-view .ura-segmented-compact > .ura-segmented-indicator {
+  height: 26px;
+}
+
+.ura-sidebar-view .ura-segmented-compact > .ura-segmented-btn {
+  height: 26px;
+  min-block-size: 26px;
+  font-size: var(--ura-type-body);
 }
 
 .ura-sidebar-view .ura-segmented-indicator,
@@ -7511,6 +7621,10 @@ span.ura-thinking-detail {
   min-width: 0;
   overflow: hidden;
   padding: 12px 14px;
+  /* SectionCard concentric context: block inset, no border (16 - 12 - 0 = 4px). */
+  --ura-r-outer: var(--ura-radius-panel);
+  --ura-r-pad: 12px;
+  --ura-r-border: 0px;
   border-radius: var(--ura-radius-panel);
   border: 0;
   background: var(--ura-bg-subtle);
@@ -7519,6 +7633,7 @@ span.ura-thinking-detail {
 .ura-ctx-card-collapsible {
   gap: 0;
   padding: 8px;
+  --ura-r-pad: 8px;
 }
 
 .ura-ctx-card-collapsible > .ura-ctx-changes-toggle {
@@ -7595,6 +7710,7 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px;
+  --ura-r-pad: 8px;
   gap: 8px;
 }
 
@@ -17372,20 +17488,49 @@ span.ura-thinking-detail {
   font-size: 10.5px;
 }
 
-/* ===== 5-trigger composer grammar (`@` `/` `$` `#` `!`): popovers, pills, `$ARGUMENTS` bar, `⊕` picker ===== */
+/* ===== 5-trigger composer grammar (`@` `/` `$` `#` `!`): popovers, pills, `$ARGUMENTS` bar ===== */
+/* Typed-trigger popover (`ComposerTriggerPopover`): the surface already insets 6px 8px
+   (GlassPopover padding="compact"), so the menu adds none. Rows are 28px with a 18px glyph and
+   the list caps at ~6 rows so the popover stays short above the composer. */
 .ura-cmp-trigger-menu {
-  padding: var(--ura-space-1);
+  padding: 0;
 }
 
-.ura-cmp-trigger-list {
-  max-height: min(320px, 50vh);
-  overflow-y: auto;
+.ura-cmp-trigger-menu .ura-command-list {
+  max-height: min(212px, 40vh);
+  padding: 0;
+  gap: 0;
 }
 
-.ura-cmp-trigger-empty {
-  padding: var(--ura-space-2);
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-caption);
+.ura-cmp-trigger-menu .ura-command-group-heading {
+  padding: var(--ura-space-1) var(--ura-space-2);
+}
+
+.ura-cmp-trigger-menu .ura-slash-group {
+  padding: 0;
+}
+
+/* Each keystroke's search returns fresh candidates, so `<For>` remounts every row: any row
+   entrance (the popover cascade, or `.ura-cmp-row-in`'s own fade) would replay per keystroke.
+   Rows stay still; only the surface blooms on open. */
+/* `[role="option"]` matches the cascade rule's (0,3,0) specificity; declared later, this wins. */
+.ura-cmp-trigger-menu .ura-command-item[role="option"] {
+  animation: none;
+  min-height: 28px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  justify-content: flex-start;
+}
+
+.ura-cmp-trigger-menu .ura-slash-glyph {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--ura-space-1);
+  font-size: 10px;
+}
+
+.ura-cmp-trigger-menu .ura-slash-keys {
+  margin-top: var(--ura-space-1);
+  padding: var(--ura-space-1_5) var(--ura-space-2) 2px;
 }
 
 /* `[!diff · 1.2k tok]` cost badge: 9999px mono pill. */
@@ -17480,14 +17625,6 @@ span.ura-thinking-detail {
 .ura-cmp-args-field {
   flex: 1 1 160px;
   min-width: 0;
-}
-
-/* `⊕` tabbed attach picker. */
-.ura-cmp-attach-picker {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-  padding: var(--ura-space-2);
 }
 
 .ura-queued-followup-summary {
@@ -19994,6 +20131,7 @@ span.ura-thinking-detail {
 /* The quote peek is a small tooltip: the surface alone pads it, snugly, instead of a dialog's roomy inset. */
 [data-popover-surface="true"][role="tooltip"].rounded-floating:has(> .ura-chat-ref-popover-body) {
   padding: var(--ura-space-2) var(--ura-space-2_5);
+  --ura-r-pad: var(--ura-space-2);
 }
 
 .ura-chat-ref-popover-body {
@@ -20615,4 +20753,180 @@ span.ura-thinking-detail {
   color: var(--ura-fg-secondary);
   font-family: var(--ura-font-code);
   font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+ * Layer 2 — Scoped Timeline GenUI Widget Styling (.genui-block-content)
+ * Strictly scoped inside .genui-block-content; never leaks onto app chrome.
+ * ============================================================================ */
+
+.genui-block-content {
+  --genui-surface: var(--ura-bg-canvas);
+  --genui-border: var(--ura-border-subtle);
+  --genui-cell-py: var(--ura-space-2);
+  --genui-cell-px: var(--ura-space-3);
+}
+
+.genui-block-content[data-genui-tone="accent"] {
+  --genui-accent: var(--ura-accent-solid);
+}
+
+.genui-block-content[data-genui-tone="info"] {
+  --genui-accent: var(--ura-accent-fg);
+}
+
+.genui-block-content[data-genui-tone="success"] {
+  --genui-accent: var(--ura-safety-elevated-fg);
+}
+
+.genui-block-content[data-genui-tone="warning"] {
+  --genui-accent: var(--ura-safety-warning-fg);
+}
+
+.genui-block-content[data-genui-tone="error"] {
+  --genui-accent: var(--ura-safety-error-fg);
+}
+
+/* The resolved widget colour: an explicit accent (inline `--genui-accent`, which wins over the tone
+ * rules above) or a status tone. It also replaces the default chart series colour. `accent` and
+ * `info` tones are already the app accent, and pointing it back at itself would be a variable cycle. */
+.genui-block-content:is(
+  [data-genui-custom-accent="true"],
+  [data-genui-tone="success"],
+  [data-genui-tone="warning"],
+  [data-genui-tone="error"]
+) {
+  --ura-accent-solid: var(--genui-accent);
+  --ura-accent-fg: var(--genui-accent);
+  --ura-status-info-border: var(--genui-accent);
+}
+
+.genui-block-content[data-genui-variant="subtle"] {
+  background: var(--ura-bg-subtle);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-2);
+}
+
+.genui-block-content[data-genui-variant="elevated"] {
+  background: var(--ura-bg-elevated);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-3);
+}
+
+.genui-block-content[data-genui-variant="outline"] {
+  border: 1px solid var(--ura-border-strong);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-3);
+}
+
+.genui-block-content[data-genui-bordered="true"] {
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-2);
+}
+
+.genui-block-content[data-genui-density="compact"] {
+  --genui-cell-py: var(--ura-space-1);
+  --genui-cell-px: var(--ura-space-2);
+}
+
+.genui-block-content[data-genui-density="spacious"] {
+  --genui-cell-py: var(--ura-space-3);
+  --genui-cell-px: var(--ura-space-4);
+}
+
+/* Cells take their padding from the nearest scope's variable, so a compact table nested in a
+ * spacious stack stays compact, and a nested scope without a density keeps the defaults. */
+.genui-block-content[data-genui-density] table :is(th, td) {
+  padding-top: var(--genui-cell-py);
+  padding-bottom: var(--genui-cell-py);
+}
+
+.genui-block-content[data-genui-striped="true"] tbody tr:nth-child(even) {
+  background: var(--ura-bg-subtle);
+}
+
+/* ============================================================================
+ * Layer 1 — Usagii Outer Host Frame for <MockCanvas /> (.ura-mock-host)
+ * Strictly locked to --ura-* tokens, 16px panel radius, and canonical motion.
+ * ============================================================================ */
+
+.ura-mock-host {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ura-radius-panel);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+  overflow: hidden;
+}
+
+.ura-mock-host-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-bottom: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+}
+
+.ura-mock-host-title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-mock-host-title {
+  margin: 0;
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-mock-host-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  flex-shrink: 0;
+}
+
+.ura-mock-host-stage {
+  display: flex;
+  justify-content: center;
+  padding: var(--ura-space-3);
+  background: var(--ura-bg-subtle);
+}
+
+/* <DeviceViewport /> (primitives/display): the preview device-width policy. */
+.ura-device-viewport {
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--ura-radius-control);
+  overflow: hidden;
+  transition: max-width var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-device-viewport[data-viewport="mobile"] {
+  max-width: var(--ura-device-viewport-mobile-width);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-device-viewport {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-device-viewport {
+  transition: none;
+}
+
+.mock-canvas-scope {
+  display: block;
 }

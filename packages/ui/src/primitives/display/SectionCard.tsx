@@ -33,6 +33,7 @@ export interface SectionCardProps {
  * @invariants
  * - Shared borderless tonal card surface (`.ura-ctx-card`, `--ura-bg-subtle`, `--ura-radius-panel` `16px`) supporting three modes: compact single-row `idle`, titled static/custom-header, and `collapsible` disclosure backed by `<Collapse />`.
  * - Collapsible mode (`.ura-ctx-card-collapsible`) drops outer flex-gap and moves inner spacing onto `.ura-section-card-body` inside `<Collapse />` so height collapses cleanly to `0` with zero end-of-animation gap snap, paired with a `-4px → 0` glide and synced `90deg` chevron rotation (`cubic-bezier(0.16, 1, 0.3, 1)`).
+ * - Publishes a concentric radius context on `.ura-ctx-card` (16px outer, 0 border; inset 12px, or 8px when collapsible) for direct children with `rounded-concentric`. Rows inside the collapsible body sit in a further padded wrapper and keep the row token.
  * - Collapsible headers expose `aria-expanded` / `aria-controls` on a full-width `8px` (`--ura-radius-row`) hoverable trigger.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports; owns no feature state.
  * @consumers `<ProjectDetailsCard />`, `<SubagentsListCard />`, future Inspector / Drawer summary cards

@@ -109,7 +109,6 @@ describe('dualview browser integration', () => {
             surfaceId="surface-nan-test"
             targetLabel="preview-0"
             active
-            mirrorOnResize
             onRectChange={(rect) => rectCalls.push(rect)}
           />
         ),

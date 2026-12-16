@@ -11,7 +11,7 @@ export interface TokenViolation {
 const HARDCODED_COLOR_RE =
   /(?<![\w&#-])#[0-9a-fA-F]{3,8}\b|(?<![.\w-])(?:rgba?|hsla?|oklch|oklab)\s*\(/i;
 const ARBITRARY_TW_RE =
-  /(?<![\w-])(?:bg|text|border|ring|fill|stroke|outline|from|via|to)-\[#|(?<![\w-])(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|w|min-w|max-w|h|min-h|max-h|size|gap|gap-x|gap-y|space-x|space-y|rounded(?:-[trblse]{1,2})?)-\[/;
+  /(?<![\w-])(?:bg|text|border|ring|fill|stroke|outline|from|via|to)-\[#|(?<![\w-])(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|w|min-w|max-w|h|min-h|max-h|size|gap|gap-x|gap-y|space-x|space-y|rounded(?:-[trblse]{1,2})?|concentric-p)-\[/;
 const RAW_INTERACTIVE_TAG_RE = /<(?:button|input|select|textarea|dialog)(?=[\s/>]|$)/;
 const LAYOUT_CHROME_RE = /\bposition\s*:\s*['"]?fixed\b|\bresize\s*:|::-webkit-scrollbar/i;
 const ADHOC_MOTION_RE = /(?<![\w-])(?:transition|animate)-[a-z0-9-]+|@keyframes\b/;
@@ -119,7 +119,25 @@ function checkInlinePxStyles(filePath: string, stripped: string): TokenViolation
   return violations;
 }
 
+/**
+ * Narrow, documented Layer 3 allowlist for the isolated user-app preview surface:
+ * - `mock-primitives.tsx`: renders neutral, unbranded HTML preview controls inside `.mock-canvas-scope`
+ *   (strictly local preview state, zero `--ura-*` chrome).
+ * - `mock-canvas.css`: defines neutral light/dark `--mock-*` fallback palette defaults inside
+ *   `.mock-canvas-scope`.
+ * `MockCanvas.tsx` (Layer 1 Usagii outer chrome) and all other `features/**` remain strictly enforced.
+ */
+const ISOLATED_MOCK_PRIMITIVES_FILE = 'packages/ui/src/features/genui/mock-primitives.tsx';
+const ISOLATED_MOCK_CANVAS_CSS_FILE = 'packages/ui/src/features/genui/mock-canvas.css';
+
 export function checkFeatureFile(filePath: string, content: string): TokenViolation[] {
+  const normalizedPath = filePath.replace(/\\/g, '/');
+  const isIsolatedMockPrimitives =
+    normalizedPath === ISOLATED_MOCK_PRIMITIVES_FILE ||
+    normalizedPath.endsWith(`/${ISOLATED_MOCK_PRIMITIVES_FILE}`);
+  const isIsolatedMockCanvasCss =
+    normalizedPath === ISOLATED_MOCK_CANVAS_CSS_FILE ||
+    normalizedPath.endsWith(`/${ISOLATED_MOCK_CANVAS_CSS_FILE}`);
   const isCss = filePath.endsWith('.css');
   const stripped = stripCommentsPreserveLines(content, isCss);
   const violations: TokenViolation[] = [];
@@ -128,7 +146,7 @@ export function checkFeatureFile(filePath: string, content: string): TokenViolat
   for (let i = 0; i < lines.length; i += 1) {
     const lineText = lines[i] ?? '';
     const line = i + 1;
-    if (HARDCODED_COLOR_RE.test(lineText)) {
+    if (!isIsolatedMockCanvasCss && HARDCODED_COLOR_RE.test(lineText)) {
       violations.push({
         file: filePath,
         line,
@@ -144,7 +162,7 @@ export function checkFeatureFile(filePath: string, content: string): TokenViolat
         message: 'Arbitrary Tailwind bracket literal is forbidden; use semantic --ura-* utilities.',
       });
     }
-    if (!isCss && RAW_INTERACTIVE_TAG_RE.test(lineText)) {
+    if (!isCss && !isIsolatedMockPrimitives && RAW_INTERACTIVE_TAG_RE.test(lineText)) {
       violations.push({
         file: filePath,
         line,

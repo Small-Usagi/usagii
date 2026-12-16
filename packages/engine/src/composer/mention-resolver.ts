@@ -188,7 +188,7 @@ export class ComposerMentionResolver {
     return this.commands.find((c) => c.name === name);
   }
 
-  /** Every kind of every prefix with its availability (drives disabled hints & `⊕` tabs). */
+  /** Every kind of every prefix with its availability (drives disabled hints in the trigger popovers). */
   listKinds(prefix?: ComposerTriggerPrefix): readonly ComposerKindStatus[] {
     const prefixes = prefix
       ? [prefix]

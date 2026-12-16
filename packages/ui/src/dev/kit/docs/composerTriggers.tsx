@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
-import type { QueuedFollowUpItem } from '@usagii/shared';
+import type { QueuedFollowUpItem, ThreadListItem } from '@usagii/shared';
 import { createSignal, For } from 'solid-js';
+import { ComposerAttachMenu } from '../../../components/chat/composer/ComposerAttachMenu';
 import { PendingSteersList } from '../../../components/chat/timeline/PendingSteersList';
 import { CommandPalette } from '../../../features/command-palette/CommandPalette';
-import { AttachPicker } from '../../../features/composer/AttachPicker';
 import {
   applyArgumentDefaults,
   ComposerArgumentsBar,
@@ -20,16 +20,8 @@ import {
   CommandList,
   CommandRoot,
 } from '../../../primitives/command';
-import {
-  createMentionProviderRegistry,
-  type MentionCandidate,
-  type MentionPrefix,
-  type MentionProviderRegistration,
-} from '../../../registries/mentionRegistry';
-import {
-  createSlashCommandRegistry,
-  type SlashCommandArgumentSpec,
-} from '../../../registries/slashCommandRegistry';
+import type { MentionCandidate, MentionPrefix } from '../../../registries/mentionRegistry';
+import type { SlashCommandArgumentSpec } from '../../../registries/slashCommandRegistry';
 import type { ComponentDocEntry } from '../types';
 
 /* Sample rows for each of the five composer triggers. */
@@ -209,77 +201,38 @@ function TriggerPopoverDemo(): JSX.Element {
   );
 }
 
-function demoMentionRegistry() {
-  const named = (
-    prefix: MentionPrefix,
-    kind: string,
-    label: string,
-  ): MentionProviderRegistration => ({
-    prefix,
-    kind,
-    mode: 'named',
-    label,
-    search: () => SAMPLE_CANDIDATES[prefix].filter((c) => c.kind === kind),
-  });
-  return createMentionProviderRegistry([
-    named('@', 'agent', 'Agents'),
-    named('@', 'harness', 'Harnesses'),
-    named('$', 'skill', 'Skills'),
-    named('#', 'thread', 'Threads'),
-    {
-      prefix: '!',
-      kind: 'diff',
-      mode: 'single',
-      label: 'Working tree diff',
-      search: () => SAMPLE_CANDIDATES['!'].filter((c) => c.kind === 'diff'),
-    },
-    {
-      prefix: '!',
-      kind: 'terminal',
-      mode: 'single',
-      label: 'Terminal output',
-      search: () => SAMPLE_CANDIDATES['!'].filter((c) => c.kind === 'terminal'),
-    },
-  ]);
-}
+const DEMO_SESSIONS: readonly ThreadListItem[] = [
+  {
+    threadId: 'kit-1',
+    title: 'Auth refactor plan',
+    archived: false,
+    pinned: false,
+    updatedAt: 1,
+    activeTurnId: null,
+  },
+  {
+    threadId: 'kit-2',
+    title: 'Flaky e2e triage',
+    archived: false,
+    pinned: false,
+    updatedAt: 2,
+    activeTurnId: null,
+  },
+];
 
-function demoSlashRegistry() {
-  const group = { id: 'builtin', label: () => 'Built-in' };
-  return createSlashCommandRegistry([
-    { id: 'rewind', command: 'rewind', group, glyph: '↺', description: () => 'Undo the last turn' },
-    {
-      id: 'review-pr',
-      command: 'review:pr',
-      group: { id: 'custom', label: () => 'Custom', order: 2 },
-      tone: 'accent',
-      glyph: 'R',
-      description: () => 'Review a pull request',
-      argumentsSchema: [{ name: 'number', required: true }],
-    },
-  ]);
-}
-
-function AttachPickerDemo(): JSX.Element {
-  const registry = demoMentionRegistry();
-  const slash = demoSlashRegistry();
+function AttachMenuDemo(): JSX.Element {
   const [last, setLast] = createSignal('Nothing picked yet.');
   return (
     <div class="flex items-end gap-3 ura-kit-frame-h-440">
-      <AttachPicker
-        registry={registry}
-        slashCommands={slash}
+      <ComposerAttachMenu
+        otherSessions={DEMO_SESSIONS}
         hasGitRepo
-        onPickMention={(c) => {
-          setLast(`Mention ${c.ref}`);
-        }}
-        onPickCommand={(entry) => {
-          setLast(`Command /${entry.command}`);
-        }}
-        onAttachImage={() => {
-          setLast('Image');
-        }}
-        onAttachFile={() => {
+        activeRepoBranch="feat/kit"
+        onAttachFileClick={() => {
           setLast('File');
+        }}
+        onAttachSession={(item) => {
+          setLast(`Session ${item.title}`);
         }}
         onAttachPr={() => {
           setLast('Pull request');
@@ -495,50 +448,41 @@ export const composerTriggerDocs: readonly ComponentDocEntry[] = [
     keywords: ['mention', 'trigger', 'at', 'slash', 'hash', 'bang', 'skill', 'composer'],
   },
   {
-    id: 'attach-picker',
-    name: 'AttachPicker',
+    id: 'composer-attach-menu',
+    name: 'ComposerAttachMenu',
     section: 'chat',
     status: 'canonical',
     summary:
-      "The composer's + button. It opens a tabbed picker with one tab per trigger plus a media tab, so everything you can type with a trigger can also be picked with the mouse: a context item becomes a chip at the caret, and a command runs or opens its arguments bar.",
-    importStatement: "import { AttachPicker } from '../features/composer/AttachPicker';",
-    sourcePath: 'packages/ui/src/features/composer/AttachPicker.tsx',
+      "The composer's + button. A small menu with a Context section (Attach file, and Session with a sub-list of up to six other sessions) and a Git section (Pull Request on the active branch; Git Issue, always disabled). Typed triggers (@ / $ # !) are the way to reach registry context; this menu never queries the registries.",
+    importStatement:
+      "import { ComposerAttachMenu } from '../components/chat/composer/ComposerAttachMenu';",
+    sourcePath: 'packages/ui/src/components/chat/composer/ComposerAttachMenu.tsx',
     guidelines: {
       doUse: [
-        'Pass the same mention and slash registries the composer uses, so both ways list the same items.',
-        'Set hasGitRepo from the live git state. It only shows or hides the pull request action in the media tab; to keep git rows out of reach outside a repository, leave them out in the registry providers, as bindComposerMentionProviders does.',
+        'Let the composer decide what a picked file becomes: a png, jpeg, webp or gif it can read is an image part, anything else a file: reference.',
+        'Set hasGitRepo from the live git state; without a repo the Pull Request row is disabled with a hint.',
       ],
-      avoid: [
-        'Adding a separate attach menu: images, files and pull requests live in the media tab.',
-      ],
+      avoid: ['Listing trigger candidates here: the typed trigger popovers own them.'],
     },
     props: [
-      { name: 'registry', type: 'MentionProviderRegistry', description: 'The trigger providers.' },
-      { name: 'slashCommands', type: 'SlashCommandRegistry', description: 'The / commands.' },
       {
-        name: 'hasGitRepo',
-        type: 'boolean',
-        description:
-          'Shows the pull request action in the media tab. Git candidates come from the registry.',
+        name: 'otherSessions',
+        type: 'readonly ThreadListItem[]',
+        description: 'Sessions offered under Session. Empty disables the row with a hint.',
       },
       {
-        name: 'onPickMention / onPickCommand',
+        name: 'hasGitRepo / activeRepoBranch',
+        type: 'boolean / string',
+        description: 'Enables Pull Request and shows the branch it links.',
+      },
+      {
+        name: 'onAttachFileClick / onAttachSession / onAttachPr',
         type: 'handlers',
-        description: 'A picked mention goes in at the caret; a command runs or opens its bar.',
-      },
-      {
-        name: 'onAttachImage / onAttachFile / onAttachPr',
-        type: '() => void',
-        description: 'The media tab actions.',
-      },
-      {
-        name: 'initialTab',
-        type: "MentionPrefix | 'media'",
-        description: 'The tab to open on.',
+        description: 'The row actions.',
       },
     ],
-    playground: () => <AttachPickerDemo />,
-    keywords: ['attach', 'plus', 'picker', 'context', 'image', 'file', 'composer'],
+    playground: () => <AttachMenuDemo />,
+    keywords: ['attach', 'plus', 'menu', 'context', 'image', 'file', 'session', 'composer'],
   },
   {
     id: 'composer-arguments-bar',

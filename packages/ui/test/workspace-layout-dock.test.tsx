@@ -124,7 +124,9 @@ test('switching projects restores their own split tab, openness, ratio and left 
   await waitFor(() => {
     expect(readSelectedProject(view)).toContain('b (windows)');
   });
-  expect(button('Git').getAttribute('aria-pressed')).toBe('true');
+  // Git is off the rail, but a persisted `leftPanel: 'git'` still opens its drawer.
+  expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
+  expect(view.getByRole('complementary', { name: 'Git' })).toBeTruthy();
   expect(view.queryByRole('complementary', { name: 'Split workspace' })).toBeNull();
   fireEvent.click(button('Toggle side panes'));
   fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
@@ -186,18 +188,20 @@ test('Git round-trips between docks with the same panel session', async () => {
   const promote = () => click('Open in split view');
   const dock = () => click('Dock to left sidebar');
 
-  click('Git');
+  // Git is off the rail: open it from the right-pane launcher, then dock it left and back.
+  click('Toggle side panes');
+  fireEvent.click(view.getByRole('button', { name: /^Git changes\b/ }));
   await view.findByRole('button', { name: 'More options' });
   selectProject(view, 'b');
   await waitFor(() => {
     expect(readSelectedProject(view)).toContain('b (windows)');
   });
-  promote();
   expect(view.getByRole('complementary', { name: 'Split workspace' })).toBeTruthy();
   dock();
   expect(view.queryByRole('complementary', { name: 'Split workspace' })).toBeNull();
   expect(readSelectedProject(view)).toContain('b (windows)');
   promote();
+  expect(view.getByRole('complementary', { name: 'Split workspace' })).toBeTruthy();
   expect(readSelectedProject(view)).toContain('b (windows)');
 });
 

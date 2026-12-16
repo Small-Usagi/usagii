@@ -18,10 +18,17 @@ const tempDirs: string[] = [];
  * Fixtures live under the temp dir, unless that is on another drive than the cwd: `path.relative` cannot express
  * a relative path across drives (it returns the absolute one), which would make the 'relative path' case below
  * test nothing. CI runners keep the checkout on `D:` and the temp dir on `C:`.
+ *
+ * The fallback is the gitignored `.tmp-test/` dot-folder under the cwd, never the cwd itself: a fixture created
+ * directly in the repo root shows up as an undocumented top-level folder to `tests/architecture.test.ts`, which
+ * runs in parallel and skips dot-folders.
  */
 function fixtureBase(): string {
   const sameDrive = parse(tmpdir()).root.toLowerCase() === parse(process.cwd()).root.toLowerCase();
-  return sameDrive ? tmpdir() : process.cwd();
+  if (sameDrive) return tmpdir();
+  const scratch = join(process.cwd(), '.tmp-test');
+  mkdirSync(scratch, { recursive: true });
+  return scratch;
 }
 
 function makeLocalAppData(): string {
