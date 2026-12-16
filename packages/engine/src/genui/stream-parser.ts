@@ -27,12 +27,23 @@ import {
 import { parseMacroSpec } from './baml-sap';
 import { OPENUI_GENUI_JSON_SCHEMA } from './catalog-compiler';
 import { normalizeMcpUiToolResult } from './mcp-ui-resource';
+import { OPENUI_EXTENDED_JSON_SCHEMA } from './mock-catalog';
+import { mergeOpenUiPatchSafe } from './openui-patch';
+
+export interface GenerativeUiEditTarget {
+  readonly blockId: string;
+  readonly existingSource: string;
+}
 
 export interface GenerativeUiStreamTransformerOptions {
   readonly turnId: string;
   readonly sourceTier: UiCapabilityTier;
   readonly onProse: (text: string) => void;
   readonly onPatch: (patch: UiSpecPatch) => void;
+  /** When set, the first `openui` fence patches this existing block via `mergeStatements`. */
+  readonly editTarget?: GenerativeUiEditTarget;
+  /** When true, validates OpenUI blocks against the extended schema including `Mock*` primitives. */
+  readonly allowMockCatalog?: boolean;
 }
 
 const SPEC_FENCE_OPEN_RE = /^\s*```spec\s*$/;
@@ -328,11 +339,16 @@ export class GenerativeUiStreamTransformer {
   private readonly sourceTier: UiCapabilityTier;
   private readonly onProse: (text: string) => void;
   private readonly onPatch: (patch: UiSpecPatch) => void;
+  private readonly editTarget?: GenerativeUiEditTarget;
+  private readonly allowMockCatalog: boolean;
 
   private mode: 'prose' | 'code-fence' | 'spec-fence' | 'openui-fence' = 'prose';
   private lineBuffer = '';
   private blockCounter = 0;
+  private editTargetConsumed = false;
   private activeBlockId: string | null = null;
+  private activeEditExistingSource: string | null = null;
+  private activeEditLastValidSource: string | null = null;
   private activeElementCounter = 0;
   private activeCompiler = createSpecStreamCompiler<Record<string, unknown>>();
   private activeOpenUiParser: OpenUiStreamParser | null = null;
@@ -349,6 +365,8 @@ export class GenerativeUiStreamTransformer {
     this.sourceTier = options.sourceTier;
     this.onProse = options.onProse;
     this.onPatch = options.onPatch;
+    this.editTarget = options.editTarget;
+    this.allowMockCatalog = Boolean(options.allowMockCatalog);
   }
 
   /** Feeds an arbitrary UTF-8 text chunk (including 1-char splits) through the state machine. */
@@ -486,21 +504,132 @@ export class GenerativeUiStreamTransformer {
     this.onPatch(event);
   }
 
+  private activeOpenUiSchema() {
+    return this.allowMockCatalog || this.editTarget
+      ? OPENUI_EXTENDED_JSON_SCHEMA
+      : OPENUI_GENUI_JSON_SCHEMA;
+  }
+
   private openOpenUiBlock(): void {
     this.mode = 'openui-fence';
     this.blockCounter += 1;
-    this.activeBlockId = `genui-${this.turnId}-${this.blockCounter}`;
+    if (this.editTarget && !this.editTargetConsumed) {
+      this.editTargetConsumed = true;
+      this.activeBlockId = this.editTarget.blockId;
+      this.activeEditExistingSource = this.editTarget.existingSource;
+      this.activeEditLastValidSource = this.editTarget.existingSource;
+    } else {
+      this.activeBlockId = `genui-${this.turnId}-${this.blockCounter}`;
+      this.activeEditExistingSource = null;
+      this.activeEditLastValidSource = null;
+    }
     this.activeOpenUiLines = [];
     this.activeOpenUiByteEstimate = 0;
     this.activeOpenUiEmitted = false;
     this.activeOpenUiDirty = false;
     this.activeOpenUiLastEmitAt = 0;
     this.activeOpenUiOverflow = false;
-    this.activeOpenUiParser = createStreamingParser(structuredClone(OPENUI_GENUI_JSON_SCHEMA));
+    this.activeOpenUiParser = createStreamingParser(structuredClone(this.activeOpenUiSchema()));
   }
 
   private emitOpenUiSnapshot(isFinal: boolean): void {
-    if (!this.activeBlockId || this.activeOpenUiLines.length === 0) return;
+    if (!this.activeBlockId) return;
+
+    if (this.activeEditExistingSource !== null) {
+      const rawPatch = this.activeOpenUiLines.join('\n');
+      const patchForMerge = isFinal ? rawPatch : rawPatch.length > 0 ? `${rawPatch}\n` : '';
+      const merged = mergeOpenUiPatchSafe({
+        existingSource: this.activeEditExistingSource,
+        patchSource: patchForMerge,
+        schema: this.activeOpenUiSchema(),
+        isFinal,
+      });
+
+      if (!merged.ok) {
+        this.activeOpenUiDirty = false;
+        if (!isFinal) {
+          // Mid-stream incomplete or temporarily invalid patch: keep the last valid block intact.
+          return;
+        }
+        // Final patch is malformed or drops `root`: roll back cleanly and emit non-destructive error.
+        const rollbackSource = this.activeEditLastValidSource ?? this.activeEditExistingSource;
+        const rollbackOps: JsonPatchOp[] = [];
+        const srcOp = JsonPatchOpSchema.safeParse({
+          op: 'add',
+          path: '/state/openuiSource',
+          value: rollbackSource,
+        });
+        if (srcOp.success) rollbackOps.push(srcOp.data);
+        const errOp = JsonPatchOpSchema.safeParse({
+          op: 'add',
+          path: '/state/editError',
+          value: {
+            message: merged.error ?? 'Could not apply UI edit patch; kept previous version.',
+            retryable: true,
+          },
+        });
+        if (errOp.success) rollbackOps.push(errOp.data);
+        if (rollbackOps.length > 0) {
+          const eventParsed = UiSpecPatchSchema.safeParse({
+            type: 'ui_spec_patch',
+            turnId: this.turnId,
+            blockId: this.activeBlockId,
+            sourceTier: this.sourceTier,
+            patches: rollbackOps,
+            isComplete: false,
+          });
+          if (eventParsed.success) {
+            this.activeOpenUiEmitted = true;
+            this.onPatch(eventParsed.data);
+          }
+        }
+        return;
+      }
+
+      if (!merged.changed && !isFinal) {
+        this.activeOpenUiDirty = false;
+        return;
+      }
+
+      this.activeEditLastValidSource = merged.mergedSource;
+      const patchOpParsed = JsonPatchOpSchema.safeParse({
+        op: this.activeOpenUiEmitted ? 'replace' : 'add',
+        path: '/state/openuiSource',
+        value: merged.mergedSource,
+      });
+      if (!patchOpParsed.success) {
+        this.activeOpenUiOverflow = true;
+        this.activeOpenUiDirty = false;
+        return;
+      }
+      const ops: JsonPatchOp[] = [patchOpParsed.data];
+      const clearErrOp = JsonPatchOpSchema.safeParse({
+        op: 'add',
+        path: '/state/editError',
+        value: null,
+      });
+      if (clearErrOp.success) ops.push(clearErrOp.data);
+      const eventParsed = UiSpecPatchSchema.safeParse({
+        type: 'ui_spec_patch',
+        turnId: this.turnId,
+        blockId: this.activeBlockId,
+        sourceTier: this.sourceTier,
+        patches: ops,
+        isComplete: false,
+      });
+      if (!eventParsed.success) {
+        this.activeOpenUiOverflow = true;
+        this.activeOpenUiDirty = false;
+        return;
+      }
+      this.activeOpenUiParser?.set(merged.mergedSource, isFinal);
+      this.activeOpenUiEmitted = true;
+      this.activeOpenUiDirty = false;
+      this.onPatch(eventParsed.data);
+      return;
+    }
+
+    if (this.activeOpenUiLines.length === 0) return;
     const source = this.activeOpenUiLines.join('\n');
     const patchOpParsed = JsonPatchOpSchema.safeParse({
       op: this.activeOpenUiEmitted ? 'replace' : 'add',
@@ -532,7 +661,7 @@ export class GenerativeUiStreamTransformer {
   }
 
   private closeOpenUiBlock(): void {
-    if (this.activeOpenUiDirty) {
+    if (this.activeOpenUiDirty || this.activeEditExistingSource !== null) {
       this.emitOpenUiSnapshot(true);
     }
     this.activeOpenUiParser?.getResult(true);
@@ -549,6 +678,8 @@ export class GenerativeUiStreamTransformer {
     }
     this.mode = 'prose';
     this.activeBlockId = null;
+    this.activeEditExistingSource = null;
+    this.activeEditLastValidSource = null;
     this.activeOpenUiLines = [];
     this.activeOpenUiByteEstimate = 0;
     this.activeOpenUiEmitted = false;

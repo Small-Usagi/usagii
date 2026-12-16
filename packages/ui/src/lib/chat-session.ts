@@ -462,6 +462,7 @@ export function parseRowsIntoTurns(
 
   const order: string[] = [];
   const map = new Map<string, MutableTurn>();
+  const genUiOwnerTurn = new Map<string, string>();
 
   for (const row of rows) {
     const turnId = row.turnId;
@@ -704,13 +705,17 @@ export function parseRowsIntoTurns(
         isComplete: payload.isComplete !== false,
       });
       if (parsedWire.success) {
-        if (!turn.genUiBlocks.has(blockId)) {
-          turn.genUiOrder.push(blockId);
+        const ownerTurnId = genUiOwnerTurn.get(blockId) ?? turnId;
+        const ownerTurn = map.get(ownerTurnId) ?? turn;
+        if (!ownerTurn.genUiBlocks.has(blockId)) {
+          ownerTurn.genUiOrder.push(blockId);
+          genUiOwnerTurn.set(blockId, ownerTurn.turnId);
         }
-        turn.genUiBlocks.set(
+        ownerTurn.genUiBlocks.set(
           blockId,
-          applyUiSpecPatchToBlock(turn.genUiBlocks.get(blockId), {
+          applyUiSpecPatchToBlock(ownerTurn.genUiBlocks.get(blockId), {
             ...parsedWire.data,
+            turnId: ownerTurn.turnId,
             threadId,
           }),
         );
@@ -3370,20 +3375,47 @@ export function createChatSession(
   const unsubscribeGenUi = ipc.subscribeGenUi?.((payload, frameId) => {
     if (disposed) return;
     setLiveGenUiByTurn((prev) => {
-      const existingList = prev[payload.turnId] ?? [];
+      // If this patch targets an existing blockId from an earlier turn (editMode), update it in-place
+      // on its owning turn so the mounted OpenUiRenderer preserves live $variables and local state.
+      let targetTurnId = payload.turnId;
+      let existingBlock: GenUiBlockState | undefined;
+      for (const [turnKey, list] of Object.entries(prev)) {
+        const match = list.find(
+          (b) => b.blockId === payload.blockId && b.threadId === payload.threadId,
+        );
+        if (match) {
+          targetTurnId = turnKey;
+          existingBlock = match;
+          break;
+        }
+      }
+      if (!existingBlock) {
+        const currentThread = activeThread();
+        if (currentThread && currentThread.threadId === payload.threadId) {
+          for (const t of currentThread.turns) {
+            const match = t.genUiBlocks?.find((b) => b.blockId === payload.blockId);
+            if (match) {
+              targetTurnId = t.turnId;
+              existingBlock = match;
+              break;
+            }
+          }
+        }
+      }
+      const existingList = prev[targetTurnId] ?? [];
       const idx = existingList.findIndex(
         (b) => b.blockId === payload.blockId && b.threadId === payload.threadId,
       );
       const nextBlock = applyUiSpecPatchToBlock(
-        idx >= 0 ? existingList[idx] : undefined,
-        payload,
+        idx >= 0 ? existingList[idx] : existingBlock,
+        { ...payload, turnId: targetTurnId },
         frameId,
       );
       const nextList =
         idx >= 0
           ? existingList.map((b, i) => (i === idx ? nextBlock : b))
           : [...existingList, nextBlock];
-      return { ...prev, [payload.turnId]: nextList };
+      return { ...prev, [targetTurnId]: nextList };
     });
   });
 

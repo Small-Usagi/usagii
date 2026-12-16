@@ -1,0 +1,212 @@
+import { describe, expect, test } from 'bun:test';
+import type { UiSpecPatch } from '@usagii/shared';
+import {
+  assembleStaticSystemPrefix,
+  buildGenUiTurnEditPlan,
+  compileGenUiCatalogBundle,
+  detectMockIntent,
+  extractCompletePatchLines,
+  extractQuotedBlockIds,
+  GenerativeUiStreamTransformer,
+  isImplicitUiEditPrompt,
+  mergeOpenUiPatchSafe,
+  OPENUI_EXTENDED_JSON_SCHEMA,
+  sanitizeOpenUiSourceForEditContext,
+} from '../src/genui';
+
+describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
+  test('keeps static system prompt prefix byte-for-byte unchanged when editMode or Mock* tail is injected', () => {
+    const baseBundle = compileGenUiCatalogBundle('frontier-spec', 'auto');
+    const basePrefix = assembleStaticSystemPrefix(['You are a helpful assistant.'], baseBundle);
+
+    const existingChart = [
+      'root = BarChart("Revenue", ["Q1", "Q2"], [{name: "Sales", values: [10, 20]}])',
+    ].join('\n');
+
+    const editPlan = buildGenUiTurnEditPlan({
+      prompt:
+        '[Ref: BarChart — Revenue (#genui-t1-1)]\n\nSwitch this to a LineChart and make it compact',
+      lookupBlockById: (id) =>
+        id === 'genui-t1-1' ? { blockId: id, turnId: 't1', source: existingChart } : null,
+      lookupLatestPreviousTurnBlock: () => null,
+    });
+
+    const mockPlan = buildGenUiTurnEditPlan({
+      prompt: '/mock Create a SaaS billing dashboard wireframe in dark mode',
+      lookupBlockById: () => null,
+      lookupLatestPreviousTurnBlock: () => null,
+    });
+
+    const afterBundle = compileGenUiCatalogBundle('frontier-spec', 'auto');
+    const afterPrefix = assembleStaticSystemPrefix(['You are a helpful assistant.'], afterBundle);
+
+    // Frozen static prefix must be byte-for-byte identical.
+    expect(afterPrefix).toBe(basePrefix);
+    expect(afterPrefix).not.toContain('MockCanvas');
+    expect(afterPrefix).not.toContain('<genui_edit_mode');
+
+    // Dynamic turn tails carry editMode and Mock* catalog respectively.
+    expect(editPlan.editTarget?.blockId).toBe('genui-t1-1');
+    expect(editPlan.dynamicTail).toContain('<genui_edit_mode target_block_id="genui-t1-1">');
+    expect(editPlan.dynamicTail).toContain(existingChart);
+    expect(editPlan.includeMockCatalog).toBe(false);
+
+    expect(mockPlan.includeMockCatalog).toBe(true);
+    expect(mockPlan.dynamicTail).toContain('<genui_mock_catalog>');
+    expect(mockPlan.dynamicTail).toContain('MockCanvas');
+  });
+
+  test('denies editMode and Mock* catalog in subagents', () => {
+    const plan = buildGenUiTurnEditPlan({
+      prompt: '/mock Build a login screen mockup',
+      explicitEditTargetBlockId: 'genui-t1-1',
+      isSubagent: true,
+      lookupBlockById: () => ({
+        blockId: 'genui-t1-1',
+        turnId: 't1',
+        source: 'root = KeyValueCard("S", [{k: "a", v: "1"}])',
+      }),
+      lookupLatestPreviousTurnBlock: () => null,
+    });
+
+    expect(plan.editTarget).toBeNull();
+    expect(plan.includeMockCatalog).toBe(false);
+    expect(plan.dynamicTail).toBeNull();
+  });
+
+  test('resolves explicit quoted blockId, implicit UI edits, and rejects workspace code edit hijacking', () => {
+    expect(
+      extractQuotedBlockIds('[Ref: Table — Users (#genui-abc-2)]\n> Add email column\n\nDo it'),
+    ).toEqual(['genui-abc-2']);
+
+    expect(isImplicitUiEditPrompt('Switch this chart to a line chart and make it compact')).toBe(
+      true,
+    );
+    expect(isImplicitUiEditPrompt('Make the mock dark mode with accent #10b981')).toBe(true);
+
+    // Must never hijack workspace file or code edit requests.
+    expect(isImplicitUiEditPrompt('Update packages/ui/src/App.tsx to add a chart column')).toBe(
+      false,
+    );
+    expect(isImplicitUiEditPrompt('Refactor the table component in src/table.ts')).toBe(false);
+    expect(isImplicitUiEditPrompt('Run unit test for chart.test.ts')).toBe(false);
+
+    // Mock intent gating rejects unit-test mocking prompts.
+    expect(detectMockIntent('Add vi.mock for the auth service in unit test')).toBe(false);
+    expect(detectMockIntent('Create a mock server for our API tests')).toBe(false);
+    expect(detectMockIntent('/mock settings page')).toBe(true);
+    expect(detectMockIntent('Design an interactive wireframe for a pricing page')).toBe(true);
+    expect(
+      detectMockIntent(
+        'Change the accent color',
+        'root = MockCanvas("Billing", "dark", "#2563eb", null, null, "md", "sans", "comfortable", "desktop", [])',
+      ),
+    ).toBe(true);
+  });
+
+  test('redacts credentials and SecretInput sensitive payloads before injecting editMode context', () => {
+    const raw = [
+      'root = SecretInput("API Key", "OPENAI_API_KEY", "Enter key", "sk-live-1234567890abcdef", "Save")',
+      'note = KeyValueCard("Auth", [{k: "token", v: "ghp_1234567890abcdefghij"}])',
+    ].join('\n');
+    const safe = sanitizeOpenUiSourceForEditContext(raw);
+    expect(safe).not.toContain('sk-live-1234567890abcdef');
+    expect(safe).not.toContain('ghp_1234567890abcdefghij');
+    expect(safe).toContain('[REDACTED_SECRET]');
+  });
+
+  test('buffers incomplete trailing lines while streaming mergeStatements and rolls back malformed patches', () => {
+    const existing = [
+      'data = [{name: "Revenue", values: [10, 25, 40]}]',
+      'root = BarChart("Q1-Q3", ["Q1", "Q2", "Q3"], data)',
+    ].join('\n');
+
+    // Incomplete trailing line is held back while streaming.
+    expect(extractCompletePatchLines('root = LineChart("Q1-Q3",', false)).toBe('');
+    const partialRes = mergeOpenUiPatchSafe({
+      existingSource: existing,
+      patchSource: 'root = LineChart("Q1-Q3",',
+      schema: OPENUI_EXTENDED_JSON_SCHEMA,
+      isFinal: false,
+    });
+    expect(partialRes.ok).toBe(true);
+    expect(partialRes.changed).toBe(false);
+    expect(partialRes.mergedSource).toBe(existing);
+
+    // Complete statement merges cleanly (BarChart -> LineChart) while preserving `data`.
+    const swappedRes = mergeOpenUiPatchSafe({
+      existingSource: existing,
+      patchSource: 'root = LineChart("Q1-Q3", ["Q1", "Q2", "Q3"], data)\n',
+      schema: OPENUI_EXTENDED_JSON_SCHEMA,
+      isFinal: true,
+    });
+    expect(swappedRes.ok).toBe(true);
+    expect(swappedRes.changed).toBe(true);
+    expect(swappedRes.mergedSource).toContain('LineChart(');
+    expect(swappedRes.mergedSource).toContain('data =');
+
+    // Invalid patch that drops `root` fails closed and rolls back to `existing`.
+    const invalidRes = mergeOpenUiPatchSafe({
+      existingSource: existing,
+      patchSource: 'root = null',
+      schema: OPENUI_EXTENDED_JSON_SCHEMA,
+      isFinal: true,
+    });
+    expect(invalidRes.ok).toBe(false);
+    expect(invalidRes.mergedSource).toBe(existing);
+  });
+
+  test('GenerativeUiStreamTransformer patches existing blockId in-place and rolls back invalid final patch with non-destructive editError', () => {
+    const existing = 'root = BarChart("Sales", ["Jan", "Feb"], [{name: "S", values: [1, 2]}])';
+
+    // 1. Valid edit streams line-by-line onto the target blockId.
+    const validPatches: UiSpecPatch[] = [];
+    const validTx = new GenerativeUiStreamTransformer({
+      turnId: 'turn-2',
+      sourceTier: 'frontier-spec',
+      editTarget: { blockId: 'genui-turn-1-1', existingSource: existing },
+      onProse: () => undefined,
+      onPatch: (p) => validPatches.push(p),
+    });
+    const stream =
+      '```openui\nroot = LineChart("Sales", ["Jan", "Feb"], [{name: "S", values: [1, 2]}])\n```\n';
+    for (const ch of stream) {
+      validTx.push(ch);
+    }
+    validTx.flush();
+
+    expect(validPatches.length).toBeGreaterThanOrEqual(2);
+    expect(validPatches.every((p) => p.blockId === 'genui-turn-1-1')).toBe(true);
+    const sourceOps = validPatches.flatMap((p) =>
+      p.patches.filter((op) => op.path === '/state/openuiSource'),
+    );
+    expect(sourceOps.length).toBeGreaterThanOrEqual(1);
+    const finalSourceOp = sourceOps[sourceOps.length - 1];
+    expect(finalSourceOp && 'value' in finalSourceOp ? finalSourceOp.value : '').toContain(
+      'LineChart(',
+    );
+
+    // 2. Malformed edit (`root = null`) rolls back to `existing` and sets retryable `/state/editError`.
+    const rollbackPatches: UiSpecPatch[] = [];
+    const badTx = new GenerativeUiStreamTransformer({
+      turnId: 'turn-3',
+      sourceTier: 'frontier-spec',
+      editTarget: { blockId: 'genui-turn-1-1', existingSource: existing },
+      onProse: () => undefined,
+      onPatch: (p) => rollbackPatches.push(p),
+    });
+    badTx.push('```openui\nroot = null\n```\n');
+    badTx.flush();
+
+    const rolledBackSrc = rollbackPatches
+      .flatMap((p) => p.patches)
+      .find((op) => op.path === '/state/openuiSource');
+    const editErrOp = rollbackPatches
+      .flatMap((p) => p.patches)
+      .find((op) => op.path === '/state/editError');
+    expect(rolledBackSrc && 'value' in rolledBackSrc ? rolledBackSrc.value : '').toBe(existing);
+    expect(editErrOp && 'value' in editErrOp ? editErrOp.value : null).toEqual(
+      expect.objectContaining({ retryable: true }),
+    );
+  });
+});

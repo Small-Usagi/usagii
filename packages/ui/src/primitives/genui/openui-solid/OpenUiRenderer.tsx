@@ -260,15 +260,26 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
     result: ParseResult | null,
     library: SolidLibrary,
     initialState: OpenUiRendererProps['initialState'],
+    explicitClear: boolean,
   ): void => {
-    if (library.__libraryId !== programLibraryId || (result === null && lastParseResult !== null)) {
+    const libraryChanged = library.__libraryId !== programLibraryId;
+    if (libraryChanged || (explicitClear && lastParseResult !== null)) {
       langStore.dispose();
       seededInitialState = false;
       programLibraryId = library.__libraryId;
     }
+    // Transient parse failure on non-empty text during an incremental edit: keep last valid tree & state.
+    if (
+      !explicitClear &&
+      !libraryChanged &&
+      lastParseResult !== null &&
+      (!result || (!result.root && !result.rootExpression))
+    ) {
+      return;
+    }
     lastParseResult = result;
     const defaults = normalizeRecordKeys(result?.stateDeclarations);
-    // The host echoes full snapshots after edits. Reapplying them makes untouched defaults dirty.
+    // Never replay initialState after first seed so live $variables and local edits survive patches.
     const initial = result && !seededInitialState ? normalizeRecordKeys(initialState) : {};
     langStore.initialize(defaults, initial);
     if (result) seededInitialState = true;
@@ -291,9 +302,10 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
     }),
     ({ library, externalResult, text, streaming }) => {
       let parsed: ParseResult | null;
+      const isEmptyText = externalResult === undefined && text.trim().length === 0;
       if (externalResult !== undefined) {
         parsed = externalResult;
-      } else if (text.trim().length === 0) {
+      } else if (isEmptyText) {
         parsed = null;
       } else {
         const parser = ensureParser(library);
@@ -304,6 +316,7 @@ export function OpenUiRenderer(props: OpenUiRendererProps): JSX.Element {
         parsed,
         library,
         untrack(() => props.initialState),
+        isEmptyText || externalResult === null,
       );
       props.onParseResult?.(parsed);
     },

@@ -372,11 +372,27 @@ function toKebabCase(prop: string): string {
   return prop.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).toLowerCase();
 }
 
+function loadMockCanvasClasses(mockCssPath: string): Set<string> {
+  const classes = new Set<string>();
+  try {
+    const css = readFileSync(mockCssPath, 'utf8');
+    for (const match of css.matchAll(/\.(mock-[a-z0-9-]+)\b/g)) {
+      if (match[1]) classes.add(match[1]);
+    }
+  } catch {
+    // Optional isolated Layer 3 stylesheet.
+  }
+  return classes;
+}
+
 function loadApprovedUtilities(indexCssPath: string): ApprovedUtilityRegistry {
   const tokens = readThemeTokens(indexCssPath);
   if (tokens.colors.size === 0 || tokens.spacing.size === 0 || tokens.radius.size === 0) {
     throw new Error(`No @theme inline token aliases found in ${indexCssPath}`);
   }
+  const mockClasses = loadMockCanvasClasses(
+    join(UI_SRC_DIR, 'features', 'genui', 'mock-canvas.css'),
+  );
   // `font-*` classes may name either a family or a weight token.
   return {
     colors: tokens.colors,
@@ -388,7 +404,7 @@ function loadApprovedUtilities(indexCssPath: string): ApprovedUtilityRegistry {
     blur: tokens.blur,
     ease: tokens.ease,
     duration: tokens.duration,
-    customUtilities: tokens.customUtilities,
+    customUtilities: new Set([...tokens.customUtilities, ...mockClasses]),
   };
 }
 
@@ -703,7 +719,11 @@ function shouldScanUiFile(absPath: string): boolean {
   if (relToRoot === 'src/pages/Diagnostics.tsx') {
     return false;
   }
-  if (relToRoot === 'src/styles/tokens.css' || relToRoot === 'src/styles/index.css') {
+  if (
+    relToRoot === 'src/styles/tokens.css' ||
+    relToRoot === 'src/styles/index.css' ||
+    relToRoot === 'src/features/genui/mock-canvas.css'
+  ) {
     return false;
   }
   return true;

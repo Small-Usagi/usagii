@@ -140,12 +140,16 @@ import type { SqliteWorkerClient } from '../db/worker-client';
 import { ExtensionHookError, ExtensionHost } from '../extensions/extension-host';
 import {
   buildGenUiMacroPatch,
+  buildGenUiTurnEditPlan,
   decodeCardAnswer,
   elicitationResponseFor,
+  extractQuotedBlockIds,
   GenerativeUiStreamTransformer,
   GenUiInteractionCoordinator,
   GenUiToolBridge,
+  isImplicitUiEditPrompt,
   mapElicitationToCard,
+  type ResolvedOpenUiBlock,
   redactSecretSubmission,
   type resolveTurnGenUiBundle,
   resolveTurnGenUiRouting,
@@ -8991,6 +8995,49 @@ export class DurableChatService implements ContextChatDelegate {
         // MCP `genui.bridge.call` and ACP elicitations emit through the same 16 ms batch.
         genUiSink.emit = enqueueGenUiPatch;
 
+        let genUiEditTarget:
+          | { readonly blockId: string; readonly existingSource: string }
+          | undefined;
+        let genUiAllowMockCatalog = false;
+        if (genUiBundle.effectiveTier === 'frontier-spec') {
+          const explicitQuotedId = extractQuotedBlockIds(input.prompt)[0];
+          let lookedUpBlock: ResolvedOpenUiBlock | null = null;
+          if (explicitQuotedId) {
+            lookedUpBlock = await this.worker
+              .threadOp<ResolvedOpenUiBlock | null>('getOpenUiBlockSource', {
+                principalId: this.principalId,
+                threadId: input.threadId,
+                blockId: explicitQuotedId,
+              })
+              .catch(() => null);
+          } else if (isImplicitUiEditPrompt(input.prompt)) {
+            lookedUpBlock = await this.worker
+              .threadOp<ResolvedOpenUiBlock | null>('getLatestTurnOpenUiBlock', {
+                principalId: this.principalId,
+                threadId: input.threadId,
+                beforeTurnId: input.turnId,
+              })
+              .catch(() => null);
+          }
+          const editPlan = buildGenUiTurnEditPlan({
+            prompt: input.prompt,
+            explicitEditTargetBlockId: explicitQuotedId,
+            isSubagent: false,
+            lookupBlockById: () => lookedUpBlock,
+            lookupLatestPreviousTurnBlock: () => lookedUpBlock,
+          });
+          if (editPlan.editTarget) {
+            genUiEditTarget = {
+              blockId: editPlan.editTarget.blockId,
+              existingSource: editPlan.editTarget.source,
+            };
+          }
+          genUiAllowMockCatalog = editPlan.includeMockCatalog;
+          if (editPlan.dynamicTail) {
+            uiAnswerDelta.push(editPlan.dynamicTail);
+          }
+        }
+
         const streamTransformer =
           genUiBundle.effectiveTier !== 'markdown-only'
             ? new GenerativeUiStreamTransformer({
@@ -8998,6 +9045,8 @@ export class DurableChatService implements ContextChatDelegate {
                 sourceTier: genUiBundle.effectiveTier,
                 onProse: pushProseText,
                 onPatch: enqueueGenUiPatch,
+                ...(genUiEditTarget ? { editTarget: genUiEditTarget } : {}),
+                ...(genUiAllowMockCatalog ? { allowMockCatalog: true } : {}),
               })
             : undefined;
 

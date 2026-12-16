@@ -119,7 +119,25 @@ function checkInlinePxStyles(filePath: string, stripped: string): TokenViolation
   return violations;
 }
 
+/**
+ * Narrow, documented Layer 3 allowlist for the isolated user-app preview surface:
+ * - `mock-primitives.tsx`: renders neutral, unbranded HTML preview controls inside `.mock-canvas-scope`
+ *   (strictly local preview state, zero `--ura-*` chrome).
+ * - `mock-canvas.css`: defines neutral light/dark `--mock-*` fallback palette defaults inside
+ *   `.mock-canvas-scope`.
+ * `MockCanvas.tsx` (Layer 1 Usagii outer chrome) and all other `features/**` remain strictly enforced.
+ */
+const ISOLATED_MOCK_PRIMITIVES_FILE = 'packages/ui/src/features/genui/mock-primitives.tsx';
+const ISOLATED_MOCK_CANVAS_CSS_FILE = 'packages/ui/src/features/genui/mock-canvas.css';
+
 export function checkFeatureFile(filePath: string, content: string): TokenViolation[] {
+  const normalizedPath = filePath.replace(/\\/g, '/');
+  const isIsolatedMockPrimitives =
+    normalizedPath === ISOLATED_MOCK_PRIMITIVES_FILE ||
+    normalizedPath.endsWith(`/${ISOLATED_MOCK_PRIMITIVES_FILE}`);
+  const isIsolatedMockCanvasCss =
+    normalizedPath === ISOLATED_MOCK_CANVAS_CSS_FILE ||
+    normalizedPath.endsWith(`/${ISOLATED_MOCK_CANVAS_CSS_FILE}`);
   const isCss = filePath.endsWith('.css');
   const stripped = stripCommentsPreserveLines(content, isCss);
   const violations: TokenViolation[] = [];
@@ -128,7 +146,7 @@ export function checkFeatureFile(filePath: string, content: string): TokenViolat
   for (let i = 0; i < lines.length; i += 1) {
     const lineText = lines[i] ?? '';
     const line = i + 1;
-    if (HARDCODED_COLOR_RE.test(lineText)) {
+    if (!isIsolatedMockCanvasCss && HARDCODED_COLOR_RE.test(lineText)) {
       violations.push({
         file: filePath,
         line,
@@ -144,7 +162,7 @@ export function checkFeatureFile(filePath: string, content: string): TokenViolat
         message: 'Arbitrary Tailwind bracket literal is forbidden; use semantic --ura-* utilities.',
       });
     }
-    if (!isCss && RAW_INTERACTIVE_TAG_RE.test(lineText)) {
+    if (!isCss && !isIsolatedMockPrimitives && RAW_INTERACTIVE_TAG_RE.test(lineText)) {
       violations.push({
         file: filePath,
         line,

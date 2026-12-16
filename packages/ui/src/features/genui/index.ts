@@ -1,4 +1,9 @@
 export {
+  applyScopedCssVars,
+  filterNonNull,
+  sanitizeCssColor,
+} from './css-sanitizer';
+export {
   type GenUiArchitectureColumn,
   type GenUiArchitectureLayer,
   GenUiArchitectureStack,
@@ -83,16 +88,34 @@ export { type GenUiStepItem, GenUiSteps, type GenUiStepsProps } from './GenUiSte
 export { GenUiTable, type GenUiTableProps } from './GenUiTable';
 export { type GenUiTabEntry, GenUiTabs, type GenUiTabsProps } from './GenUiTabs';
 export {
+  MockCanvas,
+  type MockCanvasDensity,
+  type MockCanvasFont,
+  type MockCanvasMode,
+  type MockCanvasProps,
+  type MockCanvasRadius,
+  type MockCanvasViewport,
+} from './MockCanvas';
+export { MOCK_OPENUI_COMPONENTS, OpenUiMockCanvasComponent } from './mock-primitives';
+export {
   GenUiOpenUiHostContext,
   type GenUiOpenUiHostContextValue,
+  OpenUiBarChartComponent,
   OpenUiCardComponent,
   OpenUiChoiceComponent,
   OpenUiDiagramComponent,
   OpenUiFormComponent,
   OpenUiGridComponent,
   OpenUiKeyValueCardComponent,
+  OpenUiLineChartComponent,
   OpenUiStackComponent,
   OpenUiTableComponent,
   OpenUiTabsComponent,
   usagiiOpenUiLibrary,
 } from './openui-library';
+export {
+  GenUiStyleScope,
+  type GenUiStyleScopeProps,
+  TIMELINE_STYLE_PROPS_SHAPE,
+  type TimelineStyleProps,
+} from './timeline-style';
