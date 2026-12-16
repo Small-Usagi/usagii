@@ -291,19 +291,15 @@ const SUITE_TIMINGS: readonly (readonly string[])[] = [
   ['test:scripts', 'Shared global', '7', '3s'],
 ];
 
-export const MOCK_DASHBOARD_PROGRAM = `nav = MockNav("Lumen", ["Overview", "Projects", "Billing"], "Overview", "Invite")
-stats = MockGrid(3, "md", [MockStat("Active users", "12,480", "+8.2%", "success"), MockStat("Churn", "1.9%", "-0.4%", "accent"), MockStat("MRR", "$48.2k", "+3.1%", "success")])
-table = MockTable(["Project", "Owner", "Status"], [["Atlas", "Mina", "Live"], ["Beacon", "Ravi", "In review"], ["Cobalt", "Jo", "Draft"]], true, false)
-recent = MockCard("Recent projects", "Updated in the last 7 days", "outlined", "md", [table])
-screen = MockScreen("stack", "md", "md", [nav, stats, recent])
-root = MockCanvas("Lumen dashboard", "light", "#6366f1", null, null, "md", "sans", "comfortable", "desktop", [screen])`;
+export const MOCK_DASHBOARD_PROGRAM = `mockHtml = "<section class='card'><header class='hdr'><strong>Lumen KPI</strong><span class='pill'>Live</span></header><div class='grid'><div><small>Active users</small><p>12,480</p></div><div><small>Churn</small><p>1.9%</p></div></div></section>"
+mockCss = ".card{font-family:system-ui,sans-serif;padding:16px;border-radius:12px;border:1px solid currentColor;}.hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;}.pill{padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid currentColor;}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;}"
+mockJs = ""
+root = MockHtmlView("Lumen KPI Card", mockHtml, mockCss, mockJs)`;
 
-export const MOCK_SETTINGS_PROGRAM = `side = MockSidebar("Settings", ["Profile", "Notifications", "Security"], "Notifications")
-form = MockForm("Notifications", "Save", [MockInput("Email", "you@lumen.app", null, "email"), MockSelect("Digest", ["Daily", "Weekly", "Never"], "Weekly"), MockToggle("Push alerts", "Mentions and replies", true)])
-tabs = MockTabs([{label: "Channels", content: "Email, push and in-app alerts."}, {label: "Quiet hours", content: "Pause alerts from 10 PM to 8 AM."}], 0, "pill")
-main = MockSection("Notifications", "Choose how Lumen reaches you", "md", "none", [tabs, form])
-screen = MockScreen("sidebar-left", "md", "md", [side, main])
-root = MockCanvas("Lumen settings", "dark", "#22c55e", "#0b0f19", "#111827", "lg", "sans", "comfortable", "desktop", [screen])`;
+export const MOCK_SETTINGS_PROGRAM = `mockHtml = "<div class='panel'><h3>Notifications</h3><label class='row'><input type='checkbox' checked /><span>Push alerts</span></label></div>"
+mockCss = ".panel{font-family:system-ui,sans-serif;padding:16px;}.row{display:flex;gap:8px;align-items:center;margin-top:8px;}"
+mockJs = ""
+root = MockHtmlView("Notifications Toggle", mockHtml, mockCss, mockJs)`;
 
 // Gives the kit's mock previews the Quote button that a live GenUI block wires up.
 const KIT_GENUI_HOST: GenUiOpenUiHostContextValue = {
@@ -340,50 +336,38 @@ const mockDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary:
-      'An isolated app preview the model builds from neutral Mock* parts, such as a nav, stats, a table or a settings form. Its header is the same frame as every other GenUI block: the title, a Mock badge, a Desktop / Mobile toggle and the usual Quote button. The app inside is styled only by its own mode, accent, canvas, surface, radius, font and density, so it never picks up the chat theme.',
+      'Tier 1 sandboxed component mock rendered via MockHtmlView(title, html, css, js?) inside a dual-layer CSP-isolated srcdoc iframe (sandbox="allow-scripts", no allow-same-origin). Its outer chrome is the standard GenUI EmbeddedSection frame with a Mock badge, Desktop / Mobile toggle, Quote button, and a 1-click Fix Error pill on runtime iframe errors.',
     guidelines: {
       doUse: [
-        'Use it when someone asks to see a screen or flow of their own app, rather than an answer.',
-        'Set mode, accent and radius to match the app being mocked; colours are checked before they are applied.',
-        'Use Quote to ask for changes: the next turn edits this mock in place instead of drawing a new one.',
+        'Use MockHtmlView with separate mockHtml, mockCss, and mockJs statements for small inline component/widget mocks so editMode patches only the changed layer.',
+        'For full-page or multi-screen app mocks, write .usagii/mocks/<slug>.html and emit open_mock_preview to open the Right Split Pane Browser Preview.',
       ],
       avoid: [
-        'Using it for Usagii data or decisions; use the timeline widgets, which follow the chat theme.',
-        'Expecting its buttons or forms to do anything: they only change the preview, and never send a message.',
+        'Adding allow-same-origin, allow-top-navigation, or allow-popups to the sandbox iframe.',
+        'Expecting mock controls to submit chat turns directly.',
       ],
     },
     importStatement: "import { MockCanvas } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/MockCanvas.tsx',
-    keywords: ['genui', 'mock', 'preview', 'app', 'canvas', 'viewport', 'openui'],
+    keywords: ['genui', 'mock', 'preview', 'iframe', 'sandbox', 'csp', 'viewport', 'openui'],
     props: [
       {
         name: 'title',
         type: 'string',
-        defaultValue: '"App Preview"',
+        defaultValue: '"Component Preview"',
         description: 'Header title.',
       },
       {
-        name: 'mode',
-        type: '"light" | "dark"',
-        defaultValue: '"light"',
-        description: 'Colour mode of the app inside.',
-      },
-      {
-        name: 'accent / canvas / surface',
+        name: 'html / css / js',
         type: 'string',
         description:
-          'CSS colours for the mock only; anything that is not a plain colour is dropped.',
+          'Separate HTML, CSS, and optional JS layers compiled into the sandboxed srcdoc iframe.',
       },
       {
-        name: 'radius',
-        type: '"none" | "sm" | "md" | "lg" | "full"',
-        defaultValue: '"md"',
-        description: 'Corner rounding of the mock parts.',
-      },
-      {
-        name: 'font / density',
-        type: '"sans" | "serif" | "mono" / "compact" | "comfortable" | "spacious"',
-        description: 'Type family and spacing of the mock.',
+        name: 'tailwindBaseUrl',
+        type: 'string | null',
+        description:
+          'Loopback http://127.0.0.1:<port> origin for offline /__usagii/tw.js Tailwind v4 runtime.',
       },
       {
         name: 'viewport',
@@ -392,77 +376,23 @@ const mockDocs: readonly ComponentDocEntry[] = [
         description: 'Starting width; the header toggle switches between the two.',
       },
       {
-        name: 'onQuote',
-        type: '(anchorEl: HTMLButtonElement) => void',
+        name: 'onQuote / onFixError',
+        type: 'callback',
         description:
-          'Shows the standard Quote button, which quotes the mock into the composer for an edit.',
+          'Quotes the block (or runtime error via the 1-click Fix Error pill) into the composer.',
       },
     ],
     playground: () => <MockProgram program={MOCK_DASHBOARD_PROGRAM} />,
     examples: [
       {
-        title: 'Dark settings screen with a sidebar',
+        title: 'Compact toggle widget',
         render: () => <MockProgram program={MOCK_SETTINGS_PROGRAM} />,
       },
       {
-        title: 'OpenUI Lang source (dashboard)',
+        title: 'OpenUI Lang source (separate mockHtml / mockCss / mockJs)',
         render: () => programSource(MOCK_DASHBOARD_PROGRAM),
       },
     ],
-  },
-  {
-    id: 'genui-mock-parts',
-    name: 'Mock* parts',
-    section: 'genui',
-    status: 'canonical',
-    summary:
-      '16 neutral parts that only render inside MockCanvas: MockScreen, MockNav, MockSidebar, MockSection, MockGrid, MockCard, MockTabs, MockStat, MockTable, MockList, MockBadge, MockForm, MockInput, MockSelect, MockToggle and MockButton. Tabs, nav links, toggles and buttons keep their own preview state.',
-    guidelines: {
-      doUse: [
-        'Start with a MockScreen, using the sidebar-left or sidebar-right layout for an app with side navigation.',
-        'Build sections from MockCard, MockGrid and MockSection, and fill them with stats, tables, lists and forms.',
-      ],
-      avoid: [
-        'Using a Mock* part outside MockCanvas.',
-        'Wiring a mock part to a real action; a click only changes the preview.',
-      ],
-    },
-    importStatement: "import { MOCK_OPENUI_COMPONENTS } from '../features/genui';",
-    sourcePath: 'packages/ui/src/features/genui/mock-primitives.tsx',
-    keywords: ['genui', 'mock', 'nav', 'sidebar', 'table', 'form', 'stat', 'openui'],
-    props: [
-      {
-        name: 'MockScreen(layout, gap, padding, children)',
-        type: 'MockScreen',
-        description: 'Top-level screen: stack, sidebar-left or sidebar-right.',
-      },
-      {
-        name: 'MockNav(brand, items, active, actionLabel)',
-        type: 'MockNav',
-        description: 'Top bar with a brand, links and an optional button.',
-      },
-      {
-        name: 'MockSidebar(title, items, active)',
-        type: 'MockSidebar',
-        description: 'Side navigation list.',
-      },
-      {
-        name: 'MockSection / MockCard / MockGrid',
-        type: 'Layout',
-        description: 'Titled groups, cards and 1 to 4 column grids.',
-      },
-      {
-        name: 'MockStat / MockTable / MockList / MockBadge / MockTabs',
-        type: 'Content',
-        description: 'Read-outs, rows, lists, pills and tabs.',
-      },
-      {
-        name: 'MockForm / MockInput / MockSelect / MockToggle / MockButton',
-        type: 'Controls',
-        description: 'Form parts that keep their values in the preview.',
-      },
-    ],
-    playground: () => programSource(MOCK_SETTINGS_PROGRAM),
   },
   {
     id: 'genui-style-scope',

@@ -171,6 +171,7 @@ import {
   worktreeKeyContains,
   worktreeKeysOverlap,
 } from '../git/worktree-key';
+import { extractTier2MockSubPath, MockPreviewServer } from '../mocks/mock-preview-server';
 import { AutoVerifyRunner, createProcessRunnerExec } from '../orchestrator/auto-verify';
 import type { GenUiBridgeReply } from '../orchestrator/mcp-spawn-bridge';
 import {
@@ -1186,7 +1187,8 @@ export type DurableInboundMessage = Extract<
       | 'project.settings.get'
       | 'project.settings.set'
       | 'ui_interaction_submit'
-      | 'genui.bridge.call';
+      | 'genui.bridge.call'
+      | 'mock_preview.server.get';
   }
 >;
 
@@ -1240,6 +1242,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'project.settings.get',
   'project.settings.set',
   'genui.bridge.call',
+  'mock_preview.server.get',
 ]);
 
 /** In-memory usage rail store for services constructed without a SQLite-backed worker (test doubles). */
@@ -1346,6 +1349,16 @@ export class DurableChatService implements ContextChatDelegate {
     init?: Record<string, unknown>,
   ) => Promise<OpenRouterFetchResponse>;
   private readonly displayController: DisplayController;
+  private readonly mockPreviewServer = new MockPreviewServer({
+    onReady: (baseUrl) => {
+      this.emitGenUiFrame({
+        v: PROTOCOL_VERSION,
+        id: `mock-srv-${randomUUID().slice(0, 8)}`,
+        type: 'mock_preview.server.ready',
+        payload: { baseUrl },
+      });
+    },
+  });
   private readonly activeTurns = new Map<string, ActiveTurnState>();
   /** Canonical worktree roots currently reserved by an in-progress rewind (turn or symbol). */
   private readonly rewindingRoots = new Set<string>();
@@ -4392,6 +4405,54 @@ export class DurableChatService implements ContextChatDelegate {
     return this.turnGenUiMeta.get(turnId);
   }
 
+  /** Returns the loopback mock preview server base URL if already started. */
+  getMockPreviewBaseUrl(): string | null {
+    return this.mockPreviewServer.getBaseUrl();
+  }
+
+  /** Lazily starts the loopback mock preview server for Tier 1 / Tier 2 mocks. */
+  ensureMockPreviewServer(worktreeRoot?: string): string {
+    return this.mockPreviewServer.ensureStarted(worktreeRoot ?? this.defaultWorktreeRoot);
+  }
+
+  private emitOpenMockPreviewIfNeeded(
+    threadId: string,
+    turnId: string,
+    paths: readonly string[] | undefined,
+    worktreeRoot?: string,
+  ): void {
+    if (!paths || paths.length === 0) return;
+    const root = worktreeRoot ?? this.defaultWorktreeRoot;
+    for (const candidate of paths) {
+      const subPath = extractTier2MockSubPath(candidate, root);
+      if (!subPath) continue;
+      const url = this.mockPreviewServer.getMockUrl(subPath, root);
+      this.mockPreviewServer.notifyReload(subPath);
+      const rawTitle = subPath
+        .replace(/\.(?:html?|htm)$/i, '')
+        .split('/')
+        .pop()
+        ?.replace(/[-_]+/g, ' ')
+        .trim();
+      const title =
+        rawTitle && rawTitle.length > 0
+          ? rawTitle.replace(/\b\w/g, (ch) => ch.toUpperCase())
+          : 'Mock Preview';
+      this.emitGenUiFrame({
+        v: PROTOCOL_VERSION,
+        id: `mock-open-${randomUUID().slice(0, 8)}`,
+        type: 'open_mock_preview',
+        payload: {
+          threadId,
+          turnId,
+          url,
+          title,
+          filePath: `.usagii/mocks/${subPath}`,
+        },
+      });
+    }
+  }
+
   private emitGenUiFrame(msg: Message): void {
     for (const listener of this.genUiListeners) {
       try {
@@ -4437,6 +4498,7 @@ export class DurableChatService implements ContextChatDelegate {
           await active.done.catch(() => undefined);
         }),
       );
+      await this.mockPreviewServer.close().catch(() => undefined);
     } finally {
       cancelPendingSelfHeals();
       this.abortingAllCount = Math.max(0, this.abortingAllCount - 1);
@@ -6370,6 +6432,16 @@ export class DurableChatService implements ContextChatDelegate {
           id: msg.id,
           type: 'project.settings.result',
           payload: { rootPath: state.rootPath, autoVerify: state.autoVerify, isDefault: false },
+        };
+      }
+
+      case 'mock_preview.server.get': {
+        const baseUrl = this.ensureMockPreviewServer(this.defaultWorktreeRoot);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'mock_preview.server.ready',
+          payload: { baseUrl },
         };
       }
     }
@@ -8827,6 +8899,9 @@ export class DurableChatService implements ContextChatDelegate {
             };
           }
           genUiAllowMockCatalog = editPlan.includeMockCatalog;
+          if (editPlan.includeMockCatalog) {
+            this.ensureMockPreviewServer(input.worktreeRoot ?? this.defaultWorktreeRoot);
+          }
           if (editPlan.dynamicTail) {
             uiAnswerDelta.push(editPlan.dynamicTail);
           }
@@ -9161,6 +9236,14 @@ export class DurableChatService implements ContextChatDelegate {
               mutatingToolCalls.add(ev.toolCallId);
               if (ev.status === 'completed') markMutated();
             }
+            if (ev.status === 'completed' && ev.paths?.length) {
+              this.emitOpenMockPreviewIfNeeded(
+                input.threadId,
+                input.turnId,
+                ev.paths,
+                input.worktreeRoot ?? this.defaultWorktreeRoot,
+              );
+            }
             void this.astLedger.recordToolEvent({
               threadId: input.threadId,
               title: ev.title,
@@ -9192,6 +9275,14 @@ export class DurableChatService implements ContextChatDelegate {
             });
           } else if (ev.kind === 'tool_call_update') {
             if (ev.status === 'completed' && mutatingToolCalls.has(ev.toolCallId)) markMutated();
+            if (ev.status === 'completed' && ev.paths?.length) {
+              this.emitOpenMockPreviewIfNeeded(
+                input.threadId,
+                input.turnId,
+                ev.paths,
+                input.worktreeRoot ?? this.defaultWorktreeRoot,
+              );
+            }
             void this.astLedger.recordToolEvent({
               threadId: input.threadId,
               summary: ev.summary,

@@ -10,6 +10,8 @@ import { switchReplayModeSchema, transitionKindSchema } from './context-protocol
 import { ProtocolError } from './errors';
 import { queuedFollowUpItemSchema, rewindScopeSchema } from './extensions';
 import {
+  MockPreviewServerReadyWirePayloadSchema,
+  OpenMockPreviewWirePayloadSchema,
   UiActionResultWirePayloadSchema,
   UiInteractionSubmitSchema,
   UiRenderModeSchema,
@@ -1165,6 +1167,9 @@ export const DURABLE_MESSAGE_TYPES = [
   'ui_spec_patch',
   'ui_interaction_submit',
   'ui_action_result',
+  'open_mock_preview',
+  'mock_preview.server.get',
+  'mock_preview.server.ready',
   'turn.rewind',
   'turn.rewind.result',
   'turn.rewind.symbol',
@@ -1224,6 +1229,12 @@ export const ERROR_CODES = [
 const uiSpecPatch = durableEnvelope('ui_spec_patch', UiSpecPatchWirePayloadSchema);
 const uiInteractionSubmit = durableEnvelope('ui_interaction_submit', UiInteractionSubmitSchema);
 const uiActionResult = durableEnvelope('ui_action_result', UiActionResultWirePayloadSchema);
+const openMockPreview = durableEnvelope('open_mock_preview', OpenMockPreviewWirePayloadSchema);
+const mockPreviewServerGet = durableEnvelope('mock_preview.server.get', z.strictObject({}));
+const mockPreviewServerReady = durableEnvelope(
+  'mock_preview.server.ready',
+  MockPreviewServerReadyWirePayloadSchema,
+);
 
 /** Zod schema discriminated by `type` for every durable frame. */
 export const durableMessageSchema = z.discriminatedUnion('type', [
@@ -1312,6 +1323,9 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   projectSettingsGet,
   projectSettingsSet,
   projectSettingsResult,
+  openMockPreview,
+  mockPreviewServerGet,
+  mockPreviewServerReady,
 ]);
 
 export type DurableMessage = z.infer<typeof durableMessageSchema>;

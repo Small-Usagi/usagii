@@ -157,6 +157,11 @@ export interface ChatSessionIpc {
   subscribeGenUi?(
     listener: (payload: PayloadOf<'ui_spec_patch'>, frameId?: string) => void,
   ): () => void;
+  subscribeMockPreview?(listener: (payload: PayloadOf<'open_mock_preview'>) => void): () => void;
+  subscribeMockPreviewServer?(
+    listener: (payload: PayloadOf<'mock_preview.server.ready'>) => void,
+  ): () => void;
+  getMockPreviewServer?(): Promise<PayloadOf<'mock_preview.server.ready'>>;
   rewindTurn?(input: PayloadOf<'turn.rewind'>): Promise<PayloadOf<'turn.rewind.result'>>;
   rewindSymbol?(
     input: PayloadOf<'turn.rewind.symbol'>,
@@ -729,6 +734,72 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
         disposed = true;
         unlisten?.();
       };
+    },
+
+    subscribeMockPreview(listener: (payload: PayloadOf<'open_mock_preview'>) => void): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'open_mock_preview') {
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    subscribeMockPreviewServer(
+      listener: (payload: PayloadOf<'mock_preview.server.ready'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'mock_preview.server.ready') {
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    getMockPreviewServer(): Promise<PayloadOf<'mock_preview.server.ready'>> {
+      return request('mock_preview.server.get', {}, 'mock_preview.server.ready');
     },
 
     rewindTurn(input: PayloadOf<'turn.rewind'>): Promise<PayloadOf<'turn.rewind.result'>> {

@@ -20989,6 +20989,47 @@ line.ura-genui-radar-ring[data-active="true"] {
   transition: none;
 }
 
-.mock-canvas-scope {
+.ura-mock-iframe {
   display: block;
+  width: 100%;
+  height: var(--ura-mock-frame-height, 260px);
+  min-height: 120px;
+  max-height: 720px;
+  border: 0;
+  background: var(--ura-bg-canvas);
+}
+
+.ura-mock-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+  margin-top: var(--ura-space-2_5);
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  border: 1px solid var(--ura-safety-error-border);
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+  font-size: var(--ura-type-caption);
+  line-height: 1.4;
+}
+
+.ura-mock-error-copy {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ura-mock-error-message {
+  font-family: var(--ura-font-code);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-mock-receipt-path {
+  font-family: var(--ura-font-code);
+  color: var(--ura-fg-muted);
 }

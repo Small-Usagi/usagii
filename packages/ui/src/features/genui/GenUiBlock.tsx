@@ -68,6 +68,12 @@ export interface GenUiBlockPayload {
   /** Sends again the block's `/state` saves that failed (the Retry save button). */
   readonly onRetryLocalSave?: () => unknown;
   readonly onQuote?: (request: GenUiQuoteRequest) => void;
+  /** Optional loopback mock preview server base URL (`http://127.0.0.1:<port>`) for Tier 1 `/__usagii/tw.js`. */
+  readonly mockPreviewBaseUrl?: string | null;
+  /** Invoked when the user clicks "Fix Error" on a Tier 1 sandboxed MockCanvas runtime error. */
+  readonly onFixMockError?: (
+    request: GenUiQuoteRequest & { readonly errorMessage: string },
+  ) => void;
   readonly onContinueConversation?: (
     message: string,
     context?: Readonly<Record<string, unknown>>,
@@ -94,6 +100,24 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
         }
       : undefined;
 
+  const makeFixMockErrorHandler = (title: string) =>
+    props.payload.onFixMockError || props.payload.onQuote
+      ? (errorMessage: string, anchorEl: HTMLButtonElement): void => {
+          const base = {
+            blockId: props.payload.block.blockId,
+            threadId: props.payload.block.threadId,
+            kind: 'MockHtmlView',
+            title,
+            anchorEl,
+          };
+          if (props.payload.onFixMockError) {
+            props.payload.onFixMockError({ ...base, errorMessage });
+          } else {
+            props.payload.onQuote?.(base);
+          }
+        }
+      : undefined;
+
   const hostContext: GenUiOpenUiHostContextValue = {
     status: () => props.payload.block.status,
     submittedValue: () => props.payload.block.submittedValue,
@@ -116,7 +140,9 @@ export function GenUiBlock(props: InlineBlockComponentProps<GenUiBlockPayload>):
     },
     turnActive: () => props.payload.turnActive,
     blockState: () => props.payload.block.state,
+    mockPreviewBaseUrl: () => props.payload.mockPreviewBaseUrl ?? null,
     makeQuoteHandler,
+    makeFixMockErrorHandler,
   };
 
   const handleOpenUiAction = (action: OpenUiActionPayload): void => {

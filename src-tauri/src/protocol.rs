@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 251] = [
+pub const MESSAGE_TYPES: [&str; 254] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -226,6 +226,9 @@ pub const MESSAGE_TYPES: [&str; 251] = [
     "ui_spec_patch",
     "ui_interaction_submit",
     "ui_action_result",
+    "open_mock_preview",
+    "mock_preview.server.get",
+    "mock_preview.server.ready",
     "turn.rewind",
     "turn.rewind.result",
     "turn.rewind.symbol",
@@ -1927,6 +1930,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "ui_interaction_submit" => validate_ui_interaction_submit(obj),
+        "mock_preview.server.get" => require_only(obj, &[]),
         // Reply types are produced by the engine; the shell validates their
         // envelope only. Full reply payload validation is done on the TS side.
         "thread.accepted"
@@ -1984,6 +1988,8 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "forge.action.result"
         | "ui_spec_patch"
         | "ui_action_result"
+        | "open_mock_preview"
+        | "mock_preview.server.ready"
         | "turn.rewind.result"
         | "turn.rewind.symbol.result"
         | "checkpoint.list.result"
@@ -3912,7 +3918,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 251);
+        assert_eq!(MESSAGE_TYPES.len(), 254);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

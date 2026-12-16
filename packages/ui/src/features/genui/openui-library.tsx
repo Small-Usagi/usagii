@@ -53,7 +53,7 @@ import { GenUiStatusCards } from './GenUiStatusCards';
 import { GenUiSteps } from './GenUiSteps';
 import { GenUiTable } from './GenUiTable';
 import { GenUiTabs } from './GenUiTabs';
-import { MOCK_OPENUI_COMPONENTS } from './mock-primitives';
+import { MockCanvas } from './MockCanvas';
 import { GenUiOpenUiHostContext, type GenUiOpenUiHostContextValue } from './openui-host-context';
 import {
   OpenUiBadgeComponent,
@@ -1196,7 +1196,34 @@ export const OpenUiCalculatorComponent = defineComponent({
   },
 });
 
-/** Canonical Usagii OpenUI Lang component library bound to embedded `--ura-*` SolidJS primitives + isolated Layer 3 `Mock*` primitives. */
+export const OpenUiMockHtmlViewComponent = defineComponent({
+  name: 'MockHtmlView',
+  description:
+    'Tier 1 sandboxed component/widget mock rendered inside a dual-layer CSP-isolated srcdoc iframe with separate mockHtml, mockCss, and optional mockJs statements.',
+  props: z.object({
+    title: z.string(),
+    html: z.string(),
+    css: z.string().optional(),
+    js: z.string().optional(),
+  }),
+  component: (ctx): JSX.Element => {
+    const host = useContext(GenUiOpenUiHostContext);
+    const resolvedTitle = () => ctx.props.title?.trim() || 'Component Preview';
+    return (
+      <MockCanvas
+        title={resolvedTitle()}
+        html={ctx.props.html ?? ''}
+        css={ctx.props.css}
+        js={ctx.props.js}
+        tailwindBaseUrl={host.mockPreviewBaseUrl?.() ?? null}
+        onQuote={host.makeQuoteHandler?.('MockHtmlView', resolvedTitle())}
+        onFixError={host.makeFixMockErrorHandler?.(resolvedTitle())}
+      />
+    );
+  },
+});
+
+/** Canonical Usagii OpenUI Lang component library bound to embedded `--ura-*` SolidJS primitives + Tier 1 sandboxed `MockHtmlView`. */
 export const usagiiOpenUiLibrary: SolidLibrary = defineLibrary({
   id: 'usagii-genui',
   components: [
@@ -1235,6 +1262,6 @@ export const usagiiOpenUiLibrary: SolidLibrary = defineLibrary({
     OpenUiGridComponent,
     OpenUiCardComponent,
     OpenUiCalculatorComponent,
-    ...MOCK_OPENUI_COMPONENTS,
+    OpenUiMockHtmlViewComponent,
   ],
 });
