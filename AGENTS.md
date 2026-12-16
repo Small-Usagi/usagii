@@ -35,6 +35,7 @@
    - Always produce an interactive Impeccable mockup for any UI redesign before implementing production code.
 
 7. **Fast Verification Loop (Agents & Humans):**
+   - **Local Agent Guardrail:** Local agent runs must stay limited to single touched test files (`bun test ./path/to/file.test.ts`) plus lint/typecheck (`bunx biome check --write <files>`, `bunx tsc -b`). Segmented UI tests + static checks run on Draft PRs (`.github/workflows/avrea-draft-ci.yml`, `vCel` only), and full verification runs on Ready-for-Review PRs (`.github/workflows/ci.yml`).
    - **While editing**, run only what covers your change:
      - one test file: `bun test ./path/to/file.test.ts` (the leading `./` makes it a path, not a name filter);
      - tests affected by your uncommitted changes: `bun run test:changed` (core + UI) and `bun run test:integration:changed` (integration suite; `test:changed` skips `*.integration.test.ts`, so an edit to an integration test only runs through this one);
@@ -52,7 +53,7 @@
    - **`main`** only accepts the `dev` -> `main` promotion PR. `branch-gate` fails every other PR into `main`, and also fails a promotion whose version is not higher than the latest `v*` tag.
    - **Versions** live in seven places (root and `packages/{shared,engine,ui}` `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`). Never edit one in isolation. On a `chore/release-vX.Y.Z` branch cut from `dev`, run `bun run version:bump <patch|minor|major|x.y.z>`, commit all seven files, and PR into `dev`. `bun run version:check` verifies they agree.
    - **Releasing:** after the promotion PR merges to `main`, tag that commit `vX.Y.Z` and push the tag. `.github/workflows/release.yml` re-checks `version:check -- --tag`, builds the engine sidecar and the NSIS installer, writes `SHA256SUMS.txt`, and creates or updates the GitHub Release. A `-` in the tag (for example `v1.0.0-rc.1`) publishes a pre-release.
-   - **CI scope:** PRs run the fast subset (`bun run verify:ci`: token and motion checks, oxlint, Biome, `tsc -b`, core + UI suites) and `cargo test` only when `src-tauri/**` or a `Cargo.lock` changed. The integration suite (`bun run test:integration`) runs on `dev` -> `main` PRs and pushes to `main`. PRs never build the engine or the installer. `bun run verify` stays the full local final gate.
+   - **CI scope:** Owner (`vCel`) Draft PRs targeting `dev` or `main` run `.github/workflows/avrea-draft-ci.yml` on `avrea-ubuntu-latest` (fast static checks + `bun run test:ui`). Ready-for-Review PRs (`draft == false`, for all contributors) and base branch pushes run `.github/workflows/ci.yml` (`bun run verify:ci`, `bun run test:core`, and `cargo clippy`/`cargo test` when `src-tauri/**` or `Cargo.lock` changed). The integration suite (`bun run test:integration`) runs on `dev` -> `main` PRs and pushes to `main`. PRs never build the engine or the installer. `bun run verify` stays the full local final gate.
 
 9. **Solid 2.0 Rules (`packages/ui` — Never Revert to Solid 1.9):**
    - **Imports:** Always import DOM/JSX helpers and `JSX` types (`render`, `Portal`, `Dynamic`, `isServer`, `type JSX`) from `@solidjs/web` — never `solid-js/web`. Import stores and `reconcile` from `solid-js` — never `solid-js/store`.
