@@ -31,6 +31,12 @@ export const MOCK_CANVAS_MIN_HEIGHT = 120 as const;
 export const MOCK_CANVAS_MAX_HEIGHT = 720 as const;
 export const MOCK_CANVAS_DEFAULT_HEIGHT = 260 as const;
 
+/** Id of the wrapper round the mock's HTML; the frame's height is measured from it. */
+export const MOCK_ROOT_ID = 'usagii-mock-root';
+
+/** Space between the mock and the stage's rounded, clipped edges. */
+export const MOCK_BODY_PADDING_PX = 12;
+
 const LOOPBACK_ORIGIN_RE = /^http:\/\/127\.0\.0\.1:\d{1,5}$/;
 
 export interface MockCanvasProps {
@@ -103,9 +109,13 @@ export function compileMockSrcdoc(input: CompileMockSrcdocInput): string {
     '(function(){',
     `var N=${nonceLiteral};`,
     'function post(p){try{window.parent.postMessage(p,"*");}catch(_){}}',
+    // Measure the content wrapper, not the document: the document is always at least as tall as the
+    // frame, so measuring it would never let the frame shrink to fit.
+    `var R=document.getElementById(${JSON.stringify(MOCK_ROOT_ID)});`,
     'function sendHeight(){',
-    '  var de=document.documentElement;var b=document.body;',
-    '  var h=Math.max(de?de.scrollHeight:0,b?b.scrollHeight:0,b?Math.ceil(b.getBoundingClientRect().height):0);',
+    '  var b=document.body;if(!R||!b)return;',
+    '  var cs=window.getComputedStyle(b);',
+    '  var h=Math.ceil(R.getBoundingClientRect().height+(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0));',
     '  if(h>0)post({type:"usagii:mock-resize",nonce:N,height:h});',
     '}',
     'window.onerror=function(msg,src,line,col,err){',
@@ -125,8 +135,8 @@ export function compileMockSrcdoc(input: CompileMockSrcdocInput): string {
     '  var href=a.getAttribute("href")||"";',
     '  if(!href||href.charAt(0)==="#"||!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)){ev.preventDefault();}',
     '},true);',
-    'if(typeof ResizeObserver==="function"&&document.documentElement){',
-    '  new ResizeObserver(sendHeight).observe(document.documentElement);',
+    'if(typeof ResizeObserver==="function"&&R){',
+    '  new ResizeObserver(sendHeight).observe(R);',
     '}',
     'window.addEventListener("load",sendHeight);',
     'document.addEventListener("DOMContentLoaded",sendHeight);',
@@ -147,11 +157,14 @@ export function compileMockSrcdoc(input: CompileMockSrcdocInput): string {
     twTag,
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<style>html,body{margin:0;padding:0;box-sizing:border-box;}*,*::before,*::after{box-sizing:inherit;}</style>',
+    // The stage rounds its corners and clips, so the body keeps the mock clear of the edges.
+    `<style>html,body{margin:0;padding:0;box-sizing:border-box;}body{padding:${MOCK_BODY_PADDING_PX}px;}#${MOCK_ROOT_ID}{display:flow-root;}*,*::before,*::after{box-sizing:inherit;}</style>`,
     safeCss ? `<style>${safeCss}</style>` : '',
     '</head>',
     '<body>',
+    `<div id="${MOCK_ROOT_ID}">`,
     input.html ?? '',
+    '</div>',
     `<script>${bridgeScript}</script>`,
     userScriptBlock,
     '</body>',

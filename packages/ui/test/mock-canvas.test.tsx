@@ -9,6 +9,8 @@ import {
   compileMockSrcdoc,
   GenUiBlock,
   type GenUiBlockPayload,
+  MOCK_BODY_PADDING_PX,
+  MOCK_ROOT_ID,
   MockPreviewReceiptPill,
   sanitizeCssColor,
   usagiiOpenUiLibrary,
@@ -301,6 +303,16 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     expect(quoted.length).toBe(1);
     expect(submitted).toEqual([]);
     expect(usagiiOpenUiLibrary.components.MockHtmlView).toBeDefined();
+  });
+
+  test('the mock sits in a padded, flow-root wrapper and the frame is sized from that wrapper', () => {
+    const doc = compileMockSrcdoc({ html: '<h3>Hi</h3>', css: '', nonce: 'n-1' });
+    expect(doc).toContain(`body{padding:${MOCK_BODY_PADDING_PX}px;}`);
+    expect(doc).toContain(`#${MOCK_ROOT_ID}{display:flow-root;}`);
+    expect(doc).toContain(`<div id="${MOCK_ROOT_ID}">\n<h3>Hi</h3>\n</div>`);
+    // The document is never shorter than the frame, so measuring it would stop the frame shrinking.
+    expect(doc).toContain('new ResizeObserver(sendHeight).observe(R)');
+    expect(doc).not.toContain('de.scrollHeight');
   });
 
   test('open_mock_preview IPC dispatch auto-opens RightSplitHost Browser Preview via RightPaneRegistry and renders clickable receipt pill', () => {
