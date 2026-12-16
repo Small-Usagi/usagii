@@ -339,7 +339,17 @@
   height: var(--ura-emul-h);
 }
 
-[data-webview2-surface] {
+[data-webview2-surface],
+[data-right-pane-id][data-split-tab="preview"] {
+  transition: none;
+}
+
+[data-resizing="true"],
+[data-resizing="true"] [data-workspace-canvas],
+[data-resizing="true"] [data-right-split-host],
+[data-resizing="true"] [data-right-pane-group],
+[data-resizing="true"] [data-right-pane-id],
+[data-resizing="true"] [data-webview2-surface] {
   transition: none;
 }
 

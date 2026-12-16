@@ -6,7 +6,7 @@ import type {
   SubagentRunState,
   TimeFormat,
 } from '@usagii/shared';
-import { createMemo, createSignal, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import { Composer, type ComposerModelSource } from '../components/chat/Composer';
 import { SideChatDrawer } from '../components/chat/SideChatDrawer';
 import { Timeline } from '../components/chat/Timeline';
@@ -252,6 +252,30 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
     setQuotedGenUiRefs((prev) => [...prev, { ...ref, threadId: sourceThreadId }]);
   };
 
+  const [floatingHeaderEl, setFloatingHeaderEl] = createSignal<HTMLElement | undefined>(undefined);
+  createEffect(floatingHeaderEl, (el) => {
+    if (!el) return;
+    const onMouseDown = (event: MouseEvent): void => {
+      if (event.button !== 0 || event.detail > 1) return;
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest(
+          'button, a, input, textarea, select, [role="button"], [contenteditable="true"]',
+        )
+      ) {
+        return;
+      }
+      if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+        void import('@tauri-apps/api/window')
+          .then(({ getCurrentWindow }) => getCurrentWindow().startDragging())
+          .catch(() => undefined);
+      }
+    };
+    el.addEventListener('mousedown', onMouseDown);
+    return () => el.removeEventListener('mousedown', onMouseDown);
+  });
+
   return (
     <div
       data-no-floating-header={props.hideHeader ? 'true' : undefined}
@@ -259,15 +283,12 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
     >
       <Show when={!props.hideHeader}>
         <header
-          data-tauri-drag-region
+          ref={setFloatingHeaderEl}
           data-chat-floating-header="true"
           class="ura-chat-floating-header"
         >
-          <div
-            data-tauri-drag-region
-            class="flex-1 min-w-0 flex items-center justify-start self-stretch"
-          >
-            <span data-tauri-drag-region class="text-body font-heading text-fg-primary truncate">
+          <div class="flex-1 min-w-0 flex items-center justify-start self-stretch">
+            <span class="text-body font-heading text-fg-primary truncate">
               {props.sessionTitle ?? props.session.activeThread()?.title ?? t('shell.view.chat')}
             </span>
           </div>

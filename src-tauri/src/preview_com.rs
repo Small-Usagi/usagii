@@ -1855,3 +1855,235 @@ pub fn validate_preview_navigation(tab_label: &str, url: &str) -> Result<(), Str
     }
     Ok(())
 }
+
+// ---- Single-writer live-resize bounds & DPI / restore recovery ------------
+
+/// Opaque dark theme `--ura-bg-canvas` RGB (`#11100E`) for `ICoreWebView2Controller2::SetDefaultBackgroundColor`.
+pub const DARK_CANVAS_RGB: (u8, u8, u8) = (0x11, 0x10, 0x0E);
+/// Opaque light theme `--ura-bg-canvas` RGB (`#FAF8F3`) for `ICoreWebView2Controller2::SetDefaultBackgroundColor`.
+pub const LIGHT_CANVAS_RGB: (u8, u8, u8) = (0xFA, 0xF8, 0xF3);
+
+/// Tracks whether the parent `"main"` window was minimized so restore transitions
+/// trigger a same-turn `SetRasterizationScale` nudge + physical bounds re-sync.
+#[derive(Default)]
+pub struct PreviewWindowLifecycleState {
+    was_minimized: std::sync::atomic::AtomicBool,
+}
+
+impl PreviewWindowLifecycleState {
+    pub fn new() -> Self {
+        Self {
+            was_minimized: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+
+    /// Records the parent window's current minimized state and returns `true`
+    /// only on the `minimized -> restored` transition.
+    pub fn record_minimized(&self, minimized: bool) -> bool {
+        use std::sync::atomic::Ordering;
+        let prev = self.was_minimized.swap(minimized, Ordering::AcqRel);
+        prev && !minimized
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod win32_bounds {
+    use std::ffi::c_void;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
+    use windows::Win32::Foundation::RECT;
+
+    pub const SWP_NOZORDER: u32 = 0x0004;
+    pub const SWP_NOACTIVATE: u32 = 0x0010;
+    pub const SWP_NOCOPYBITS: u32 = 0x0100;
+
+    #[link(name = "user32")]
+    extern "system" {
+        pub fn SetWindowPos(
+            hwnd: *mut c_void,
+            insert_after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+    }
+
+    /// Applies physical pixel bounds directly to a preview WebView2 controller.
+    /// When hosted inside a dedicated `WS_CHILD` wrapper HWND (`parent_hwnd != main_hwnd`),
+    /// moves/sizes the wrapper with `SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS`, sets
+    /// controller bounds to `(0, 0, w, h)`, and notifies parent position change. When attached
+    /// directly to `main_hwnd`, sets controller bounds to `(x, y, x + w, y + h)`.
+    ///
+    /// # Safety
+    /// Must run on the WebView2 UI STA thread inside `with_webview`.
+    pub unsafe fn apply_controller_bounds_direct(
+        controller: &ICoreWebView2Controller,
+        main_hwnd: *mut c_void,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    ) {
+        let w = width.max(1);
+        let h = height.max(1);
+        let mut parent_hwnd = std::mem::zeroed();
+        let has_parent =
+            controller.ParentWindow(&mut parent_hwnd).is_ok() && !parent_hwnd.0.is_null();
+        if has_parent && parent_hwnd.0 != main_hwnd {
+            let _ = SetWindowPos(
+                parent_hwnd.0,
+                std::ptr::null_mut(),
+                x,
+                y,
+                w,
+                h,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS,
+            );
+            let _ = controller.SetBounds(RECT {
+                left: 0,
+                top: 0,
+                right: w,
+                bottom: h,
+            });
+            let _ = controller.NotifyParentWindowPositionChanged();
+        } else {
+            let _ = controller.SetBounds(RECT {
+                left: x,
+                top: y,
+                right: x.saturating_add(w),
+                bottom: y.saturating_add(h),
+            });
+            let _ = controller.NotifyParentWindowPositionChanged();
+        }
+    }
+}
+
+/// Applies physical pixel bounds directly via Win32/COM without Tauri/wry auto-resize fights.
+pub fn apply_direct_physical_bounds(
+    app: &tauri::AppHandle,
+    webview: &tauri::Webview,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use tauri::Manager;
+        let main_hwnd_raw = app
+            .get_window("main")
+            .and_then(|win| win.hwnd().ok())
+            .map(|h| h.0 as usize)
+            .unwrap_or(0);
+        webview
+            .with_webview(move |platform| {
+                // SAFETY: called on WebView2's owning UI STA thread inside `with_webview`.
+                unsafe {
+                    win32_bounds::apply_controller_bounds_direct(
+                        &platform.controller(),
+                        main_hwnd_raw as *mut std::ffi::c_void,
+                        x,
+                        y,
+                        width,
+                        height,
+                    );
+                }
+            })
+            .map_err(|_| "operation_failed".to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, webview, x, y, width, height);
+        Ok(())
+    }
+}
+
+/// Nudges `ICoreWebView2Controller3::SetRasterizationScale` (`scale + 1e-5` then `scale`) in the
+/// same message-loop turn and re-syncs physical bounds for all mounted preview webviews.
+/// Works around WebView2 stuck layout after minimize/restore and mixed-DPI `WM_DPICHANGED`
+/// (`WebView2Feedback#5834` / `wry#1979`).
+pub fn nudge_rasterization_scale_and_resync(app: &tauri::AppHandle) {
+    #[cfg(target_os = "windows")]
+    {
+        use tauri::Manager;
+        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller3;
+        use windows_core::Interface;
+
+        let main_hwnd_raw = app
+            .get_window("main")
+            .and_then(|win| win.hwnd().ok())
+            .map(|h| h.0 as usize)
+            .unwrap_or(0);
+        let bridge_state = app.try_state::<crate::webview2_bridge::WebView2BridgeState>();
+
+        for (label, webview) in app.webviews() {
+            if label != crate::preview::PREVIEW_WINDOW_LABEL
+                && !crate::preview_tabs::is_preview_tab_label(&label)
+            {
+                continue;
+            }
+            let saved_bounds = bridge_state.as_ref().and_then(|bridge| {
+                if bridge.is_target_swapped(&label) {
+                    None
+                } else {
+                    bridge.saved_target_bounds(&label)
+                }
+            });
+            let _ = webview.with_webview(move |platform| {
+                // SAFETY: called on WebView2's owning UI STA thread inside `with_webview`.
+                unsafe {
+                    let controller = platform.controller();
+                    if let Ok(controller3) = controller.cast::<ICoreWebView2Controller3>() {
+                        let mut scale = 0.0f64;
+                        if controller3.RasterizationScale(&mut scale).is_ok()
+                            && scale.is_finite()
+                            && scale > 0.0
+                        {
+                            let _ = controller3.SetRasterizationScale(scale + 1e-5);
+                            let _ = controller3.SetRasterizationScale(scale);
+                        }
+                    }
+                    if let Some((x, y, w, h)) = saved_bounds {
+                        win32_bounds::apply_controller_bounds_direct(
+                            &controller,
+                            main_hwnd_raw as *mut std::ffi::c_void,
+                            x,
+                            y,
+                            w,
+                            h,
+                        );
+                    } else {
+                        let _ = controller.NotifyParentWindowPositionChanged();
+                    }
+                }
+            });
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+
+    #[test]
+    fn lifecycle_detects_only_minimized_to_restored_transition() {
+        let state = PreviewWindowLifecycleState::new();
+        assert!(!state.record_minimized(false));
+        assert!(!state.record_minimized(true));
+        assert!(!state.record_minimized(true));
+        assert!(state.record_minimized(false));
+        assert!(!state.record_minimized(false));
+    }
+
+    #[test]
+    fn canvas_rgb_constants_match_design_tokens() {
+        assert_eq!(DARK_CANVAS_RGB, (17, 16, 14));
+        assert_eq!(LIGHT_CANVAS_RGB, (250, 248, 243));
+    }
+}
+
