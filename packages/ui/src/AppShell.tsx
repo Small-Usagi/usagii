@@ -11,6 +11,7 @@ import {
   Show,
   untrack,
 } from 'solid-js';
+import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
 import { SideChatDrawer } from './components/chat/SideChatDrawer';
 import { ThreadSidebar } from './components/chat/ThreadSidebar';
 import { Button, PrimitiveI18nProvider } from './components/primitives';
@@ -40,13 +41,14 @@ import { createAutomationSession } from './lib/automation-session';
 import { createBrowserSettings } from './lib/browser-settings';
 import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
-import { createChatSession } from './lib/chat-session';
+import { createChatSession, type NewSessionCheckout } from './lib/chat-session';
 import { createContextSession } from './lib/context-session';
 import {
   type DetachedPaneIpcPort,
   type DetachedTabPayload,
   serializeTabsForDetach,
 } from './lib/detached-pane';
+import { createDraftTarget } from './lib/draft-target';
 import type { ProjectSettingsIpc } from './lib/engine-ipc';
 import {
   AppearanceIpcError,
@@ -319,32 +321,73 @@ export function AppShell(props: AppShellProps): JSX.Element {
       return result;
     },
   };
+  // The open draft's branch and Local / New worktree choice (its project lives in chatSession).
+  const draftTarget = createDraftTarget();
   const chatSession = createChatSession(chatIpc, {
     ...(ahpClient ? { ahp: ahpClient } : {}),
     renderMode: () => (appearanceSession.state().settings.visualResponses ? 'auto' : 'text-only'),
-    // A project's new-session draft runs its first turn in that project's folder.
-    // Throwing stops the send: the first turn never runs outside the draft's project.
+    // A project's new-session draft runs its first turn in that project's folder, on the branch and
+    // checkout picked under the composer: a new worktree (from the picked branch), or the project
+    // folder checked out on the picked branch. Throwing stops the send: the first turn never runs
+    // outside the draft's project or on the wrong branch, and the draft stays to retry.
     onNewSessionThreadCreated: async (threadId, projectId) => {
-      if (!projectId) return;
+      // Read, not reset: if binding fails the draft stays, with the same picks, to retry.
+      const target = draftTarget.snapshot();
+      if (!projectId) return undefined;
       const project = workspaceSession.projects().find((p) => p.projectId === projectId);
       if (!project) throw new Error('project_removed');
-      await chatIpc.setThreadWorktree(threadId, project.rootPath);
+      let rootPath = project.rootPath;
+      let checkout: NewSessionCheckout | undefined;
+      if (target.mode === 'worktree') {
+        try {
+          const created = await workspaceSession.createProjectWorktree(
+            projectId,
+            target.branch ?? undefined,
+          );
+          rootPath = created.worktreePath;
+          checkout = { branch: created.branch, worktree: true };
+        } catch (err) {
+          spawnToast('error', i18n.t('chat.draftTarget.worktreeFailed'));
+          throw err;
+        }
+      } else if (target.branch) {
+        // Check out the picked branch in the project folder itself (Git refuses over local changes).
+        if (
+          workspaceSession.activeProjectId() !== projectId ||
+          workspaceSession.activeWorktreePath() !== project.rootPath
+        ) {
+          await workspaceSession.selectProject(projectId, project.rootPath);
+        }
+        const current = workspaceSession.gitStatus()?.branch ?? null;
+        if (current !== target.branch && !(await workspaceSession.checkoutBranch(target.branch))) {
+          spawnToast('error', i18n.t('chat.draftTarget.checkoutFailed', { branch: target.branch }));
+          throw new Error('checkout_failed');
+        }
+      }
+      await chatIpc.setThreadWorktree(threadId, rootPath);
       // Git, explorer and terminal follow the new session's checkout, unless another session
       // took over the selection meanwhile.
       const owner = chatSession.activeThreadId();
       const stillOwns = owner === null || owner === threadId;
       const sameCheckout =
         workspaceSession.activeProjectId() === projectId &&
-        workspaceSession.activeWorktreePath() === project.rootPath;
+        workspaceSession.activeWorktreePath() === rootPath;
       if (stillOwns && !sameCheckout) {
         try {
-          await workspaceSession.selectProject(projectId, project.rootPath);
+          await workspaceSession.selectProject(projectId, rootPath);
         } catch {
           // The thread is bound; only the side panels failed to follow.
         }
       }
+      return checkout;
     },
   });
+  // A branch belongs to its project and a pick to its draft: any other draft, project or open
+  // session starts back on the project's current branch, in the project folder.
+  createEffect(
+    () => [chatSession.activeThreadId(), chatSession.newSessionProjectId?.() ?? null] as const,
+    () => draftTarget.reset(),
+  );
   createEffect(
     () => undefined,
     () => {
@@ -1400,6 +1443,20 @@ export function AppShell(props: AppShellProps): JSX.Element {
     untitled: i18n.t('shell.view.browser'),
   }));
 
+  // The open project draft's branch plan for the Inspector; null when it runs as the folder is now.
+  const draftNote = createMemo((): string | null => {
+    if (chatSession.activeThreadId() !== null) return null;
+    if ((chatSession.newSessionProjectId?.() ?? null) === null) return null;
+    const branch = draftTarget.branch() ?? workspaceSession.gitStatus()?.branch ?? null;
+    if (draftTarget.mode() === 'worktree') {
+      return branch
+        ? i18n.t('chat.draftTarget.startsInWorktree', { branch })
+        : i18n.t('chat.draftTarget.worktree');
+    }
+    const picked = draftTarget.branch();
+    return picked ? i18n.t('chat.draftTarget.startsOn', { branch: picked }) : null;
+  });
+
   const renderMainChatWorkspace = (): JSX.Element => (
     <div class="flex-1 min-w-0 min-h-0 flex overflow-hidden">
       <ChatWorkspace
@@ -1464,6 +1521,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onOpenProviders: () => openSettingsOn('providers'),
           onOpenHarnesses: () => openSettingsOn('harnesses'),
         }}
+        draftTargetBar={
+          <DraftTargetBar
+            session={chatSession}
+            workspaceSession={workspaceSession}
+            target={draftTarget}
+            pickDirectory={props.pickDirectory}
+            onError={(message) => spawnToast('error', message)}
+          />
+        }
+        draftNote={draftNote()}
       />
     </div>
   );

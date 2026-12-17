@@ -1,7 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import type { SubagentProfile, SubagentRunState } from '@usagii/shared';
+import { Show } from 'solid-js';
+import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { ChatSession } from '../../lib/chat-session';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { SectionCard } from '../../primitives/display';
+import { Archive2 } from '../../primitives/icon';
 import { ProjectDetailsCard } from './ProjectDetailsCard';
 import { type InspectorSubagentItem, SubagentsListCard } from './SubagentsListCard';
 
@@ -12,6 +16,8 @@ export interface InspectorContentProps {
   readonly workspaceSession?: WorkspaceSession;
   readonly onOpenGit?: () => void;
   readonly onOpenHistory?: () => void;
+  /** The new-session draft's branch plan (e.g. "New worktree from dev"), shown under the Project card. */
+  readonly draftNote?: string | null;
   readonly subagents?: readonly InspectorSubagentItem[];
   readonly onFocusSubagent?: (id: string) => void;
   readonly subagentRuns?: readonly SubagentRunState[];
@@ -24,14 +30,44 @@ export interface InspectorContentProps {
 
 /** The Inspector's two cards (Project, Subagents), shared by the docked column and the titlebar popover. */
 export function InspectorContent(props: InspectorContentProps): JSX.Element {
+  const t = usePrimitiveTranslate();
+  // A blank draft in the Workspace has no project: no Git, branch or file context to show, whatever
+  // project the side panels last followed.
+  const workspaceDraft = (): boolean =>
+    props.session.activeThreadId() === null &&
+    (props.session.newSessionProjectId?.() ?? null) === null;
   return (
     <div class="ura-ctx-cards">
-      <ProjectDetailsCard
-        session={props.session}
-        workspaceSession={props.workspaceSession}
-        onOpenGit={props.onOpenGit}
-        onOpenHistory={props.onOpenHistory}
-      />
+      <Show
+        when={!workspaceDraft()}
+        fallback={
+          <SectionCard
+            ariaLabel={t('chat.threads.projectGroup')}
+            title={
+              <span class="inline-flex items-center gap-2 min-w-0">
+                <Archive2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                <span class="truncate">{t('chat.threads.projectGroup')}</span>
+              </span>
+            }
+          >
+            <p class="ura-ctx-draft-note">{t('chat.draftTarget.workspaceCard')}</p>
+          </SectionCard>
+        }
+      >
+        <ProjectDetailsCard
+          session={props.session}
+          workspaceSession={props.workspaceSession}
+          onOpenGit={props.onOpenGit}
+          onOpenHistory={props.onOpenHistory}
+        />
+        <Show when={props.draftNote}>
+          {(note) => (
+            <p class="ura-ctx-draft-note" data-draft-note="true">
+              {note()}
+            </p>
+          )}
+        </Show>
+      </Show>
       <SubagentsListCard
         session={props.session}
         subagents={props.subagents}

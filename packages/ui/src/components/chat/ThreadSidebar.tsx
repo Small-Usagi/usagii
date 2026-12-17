@@ -628,6 +628,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       // Keep a folder the session was moved into since; a reopened pane replays this record.
       const folderId = untrack(folderState).threadFolders[created.threadId] ?? null;
       assignThreadProject(created.threadId, created.projectId, folderId);
+      // A draft started in a new worktree shows that worktree's branch, like New worktree does.
+      if (created.worktree && created.branch)
+        assignThreadWorktree(created.threadId, created.branch);
     },
   );
 

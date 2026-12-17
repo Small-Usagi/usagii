@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { ProjectRecord, SearchHitItem, ThreadFilter, ThreadListItem } from '@usagii/shared';
 import { createSignal, Show } from 'solid-js';
+import { DraftTargetBar } from '../../../components/chat/composer/DraftTargetBar';
 import {
   addGroup,
   moveProject,
@@ -10,6 +11,7 @@ import {
 import { ThreadSidebar } from '../../../components/chat/ThreadSidebar';
 import { type ChatSession, createChatSession } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
+import { createDraftTarget } from '../../../lib/draft-target';
 import { createEngineIpc } from '../../../lib/engine-ipc';
 import { createOrderedDraft } from '../../../lib/ordered-draft';
 import { createSyncedSignal } from '../../../lib/sync-signal';
@@ -587,4 +589,111 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
       'branch',
     ],
   },
+  {
+    id: 'draft-target-bar',
+    name: 'DraftTargetBar',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'The row under the composer on a blank new-session draft, saying where its first turn will run: Project ▾, Branch ▾ and a Local / New worktree toggle, as quiet 24px pill chips split by short hairlines. The project menu lists Workspace and your projects, then a separator and New project…, which opens the Add project flow and picks the project it adds. Picking a project carries what you typed over and moves Git, the explorer and the Inspector to it; picking Workspace hides the branch and mode chips, since a Workspace session has no project. The branch menu lists the project branches with the current one marked, then a separator and New branch…, which turns the chip into an inline name field (Enter creates and switches to it, Escape cancels). Local runs in the project folder (on the picked branch, checked out when you send); New worktree gives the session its own worktree started from the picked branch. Nothing happens until the first message is sent, and the picks reset on any other draft, project or session. The sample data lives in memory.',
+    importStatement: "import { DraftTargetBar } from '../components/chat/composer/DraftTargetBar';",
+    sourcePath: 'packages/ui/src/components/chat/composer/DraftTargetBar.tsx',
+    props: [
+      {
+        name: 'session',
+        type: 'ChatSession',
+        description:
+          'Supplies the open draft project (newSessionProjectId) and moves the draft with retargetNewSession.',
+      },
+      {
+        name: 'workspaceSession',
+        type: 'WorkspaceSession',
+        description:
+          'Supplies the projects, branches and current branch, and creates branches and follows the picked project.',
+      },
+      {
+        name: 'target',
+        type: 'DraftTarget',
+        description:
+          'The branch and Local / New worktree picks (createDraftTarget in lib/draft-target.ts), shared with the Inspector and the hook that starts the session.',
+      },
+      {
+        name: 'pickDirectory',
+        type: 'DirectoryPickerFn',
+        description: 'Optional. The system folder picker for New project….',
+      },
+      {
+        name: 'onError',
+        type: '(message: string) => void',
+        description:
+          'Optional. Reports a branch that could not be created (the app shows a toast).',
+      },
+    ],
+    guidelines: {
+      doUse: [
+        'Show it only while a blank draft is open (no active thread); the session keeps its checkout after the first message.',
+        'Apply the picks in the thread-creation hook, and throw there if a checkout fails so the draft stays to retry.',
+      ],
+      avoid: [
+        'Checking out a branch as soon as it is picked: the project folder only changes when the session starts.',
+        'Showing the branch or mode chips for the Workspace: it has no project, so there is nothing to check out.',
+      ],
+    },
+    playground: () => <DraftTargetDemo />,
+    keywords: ['composer', 'draft', 'new session', 'project', 'branch', 'worktree', 'local'],
+  },
 ];
+
+/** In-memory session and workspace with two projects and a few branches, for the draft row. */
+function DraftTargetDemo(): JSX.Element {
+  const projects = KIT_PROJECTS.slice(0, 2) as readonly ProjectRecord[];
+  const [projectId, setProjectId] = createSyncedSignal<string | null>(
+    projects[0]?.projectId ?? null,
+  );
+  const [branches, setBranches] = createSyncedSignal<readonly string[]>([
+    'main',
+    'dev',
+    'feat/sidebar-tidy',
+  ]);
+  const [current, setCurrent] = createSyncedSignal('dev');
+  const target = createDraftTarget();
+  const session = {
+    activeThreadId: () => null,
+    newSessionProjectId: projectId,
+    retargetNewSession: (id: string | null) => {
+      setProjectId(id);
+      target.reset();
+    },
+  } as unknown as ChatSession;
+  const workspace = {
+    projects: () => projects,
+    activeProjectId: projectId,
+    activeWorktreePath: () => null,
+    gitStatus: () => ({ branch: current() }),
+    branches,
+    loadBranches: async () => undefined,
+    selectProject: async () => true,
+    createBranch: async (name: string) => {
+      setBranches((list) => [...list, name]);
+      setCurrent(name);
+      return true;
+    },
+  } as unknown as WorkspaceSession;
+  return (
+    <div class="w-[560px] max-w-full flex flex-col gap-3">
+      <div class="rounded-panel border border-solid border-border-subtle bg-bg-canvas p-3">
+        <DraftTargetBar
+          session={session}
+          workspaceSession={workspace}
+          target={target}
+          onError={(message) => toast.error(message)}
+        />
+      </div>
+      <p class="text-caption text-fg-muted m-0">
+        {projectId() === null
+          ? 'Workspace: no branch or checkout.'
+          : `${target.mode() === 'worktree' ? 'New worktree from' : 'Runs on'} ${target.branch() ?? current()}`}
+      </p>
+    </div>
+  );
+}

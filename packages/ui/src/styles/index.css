@@ -5250,6 +5250,66 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   gap: var(--ura-space-3);
 }
 
+/* DraftTargetBar (components/chat/composer): the row under the composer on a blank new-session draft.
+   Quiet 24px pill chips (project, branch, Local / New worktree) separated by short hairlines. */
+.ura-draft-target {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: var(--ura-space-1_5) var(--ura-space-1) 0;
+}
+
+.ura-draft-target-chip {
+  max-inline-size: 220px;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-draft-target-chip:hover,
+.ura-draft-target-chip[aria-expanded="true"] {
+  color: var(--ura-fg-primary);
+}
+
+.ura-draft-target-sep {
+  inline-size: 0;
+  block-size: 12px;
+  margin-inline: var(--ura-space-1);
+  border-inline-start: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+/* Inspector: the Workspace draft's note, and a project draft's branch plan under its card. */
+.ura-ctx-draft-note {
+  margin: 0;
+  padding-inline: var(--ura-space-1);
+  font-size: var(--ura-type-caption);
+  line-height: 1.45;
+  color: var(--ura-fg-muted);
+}
+
+/* New branch…: the branch chip becomes an inline name field, same height and corners. */
+.ura-draft-target-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  block-size: 24px;
+  inline-size: 180px;
+  padding-inline: var(--ura-space-2);
+  border: var(--ura-hairline) solid var(--ura-border-strong);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-draft-target-field input {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-primary);
+}
+
 /* New session: icon and label start-aligned, like a list action, on the raised elevated fill. */
 .ura-sidebar-new-btn {
   justify-content: flex-start;
