@@ -587,19 +587,19 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     // Terminal bottom drawer is docked inside the Main Chat column, never under RightSplitHost.
     // Toggle terminal lives in the top bar (not the left rail) and the right-pane Preview button was removed.
     const topBar = container.querySelector('header[data-shell-topbar="true"]');
-    expect(topBar?.querySelector('button[aria-label="Toggle terminal"]')).not.toBeNull();
+    expect(topBar?.querySelector('button[aria-label="Open Terminal"]')).not.toBeNull();
     expect(topBar?.querySelector('button[aria-label="Preview"]')).toBeNull();
     expect(
       container
         .querySelector('[data-activity-rail="true"]')
-        ?.querySelector('button[aria-label="Toggle terminal"]'),
+        ?.querySelector('button[aria-label="Open Terminal"]'),
     ).toBeNull();
-    fireEvent.click(getByRole('button', { name: 'Toggle terminal' }));
+    fireEvent.click(getByRole('button', { name: 'Open Terminal' }));
     const chatPane = container.querySelector('[data-chat-pane="true"]');
     expect(chatPane?.querySelector('[data-bottom-drawer-host="true"]')).not.toBeNull();
 
     // Open side pane -> launcher offers Browser tab, Terminal, Side Chat, Git; spawn Browser tab -> unified single header row
-    fireEvent.click(getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(getByRole('button', { name: 'Open Split Pane' }));
     fireEvent.click(getByRole('button', { name: /^Browser tab\b/ }));
     const rightHost = container.querySelector('[data-right-split-host="true"]');
     expect(rightHost?.getAttribute('data-pane-count')).toBe('1');
@@ -646,13 +646,15 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     if (browserTabChip) fireEvent.click(browserTabChip);
 
     // Toggle side panes collapses/minimizes side panes while keeping Context panels (Inspector) visible
-    const toggleSidePanesBtn = getByRole('button', { name: 'Toggle side panes' });
+    const toggleSidePanesBtn = getByRole('button', { name: 'Close Split Pane' });
     expect(toggleSidePanesBtn.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(toggleSidePanesBtn);
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
     expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
-    expect(toggleSidePanesBtn.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(toggleSidePanesBtn);
+    expect(getByRole('button', { name: 'Open Split Pane' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    fireEvent.click(getByRole('button', { name: 'Open Split Pane' }));
     expect(
       container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
     ).toBe('1');
@@ -721,8 +723,8 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
     expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
 
-    // External close via Toggle side panes when 2 right panes are open hides both panes and restores Inspector
-    fireEvent.click(getByRole('button', { name: 'Toggle side panes' }));
+    // External close via Close Split Pane when 2 right panes are open hides both panes and restores Inspector
+    fireEvent.click(getByRole('button', { name: 'Open Split Pane' }));
     fireEvent.click(
       container.querySelector<HTMLButtonElement>(
         '[data-right-pane-id="primary"] [data-pane-more-trigger="true"]',
@@ -736,7 +738,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(
       container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
     ).toBe('2');
-    fireEvent.click(getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(getByRole('button', { name: 'Close Split Pane' }));
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
     expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
 

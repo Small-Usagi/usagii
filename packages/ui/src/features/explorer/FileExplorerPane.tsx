@@ -5,7 +5,16 @@ import type {
   ExternalAppEntry,
   ExternalAppId,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  flush,
+  onCleanup,
+  Show,
+  untrack,
+} from 'solid-js';
 import { Badge, Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { WorkspaceSession } from '../../lib/workspace-session';
@@ -24,7 +33,7 @@ import {
   FileText,
   FileTypeIcon,
   Folder,
-  FolderOpen,
+  FolderTypeIcon,
   GitBranch,
   History,
   ListCollapse,
@@ -33,7 +42,7 @@ import {
   TextWrap,
   X,
 } from '../../primitives/icon';
-import { ShimmerText } from '../../primitives/motion';
+import { isReducedMotion, motionAnimate, ShimmerText } from '../../primitives/motion';
 import { toast } from '../../primitives/overlay/GlassToastHost';
 import { createVirtualizer } from '../../primitives/virtual';
 import {
@@ -47,6 +56,28 @@ import {
 
 const EXPLORER_ROW_HEIGHT = 26;
 const EXPLORER_OVERSCAN = 12;
+/** How long after a folder opens its rows still enter animated (covers a lazy children load). */
+const ENTER_WINDOW_MS = 1500;
+/** Revealed rows stagger by index up to this many steps, so a long folder never waits long. */
+const ENTER_STAGGER_CAP = 10;
+/** Folder toggle glide: the accordion's open / close timings (seconds) on expo-out. */
+const FLIP_OPEN_S = 0.48;
+const FLIP_CLOSE_S = 0.36;
+const FLIP_EASE = [0.16, 1, 0.3, 1] as const;
+
+/** How many rows below `folderIndex` belong to that folder (deeper rows, up to the next sibling). */
+function countDescendantRows(rows: readonly ExplorerFlatRow[], folderIndex: number): number {
+  const folder = rows[folderIndex];
+  if (folder?.rowKind !== 'node') return 0;
+  let count = 0;
+  for (let i = folderIndex + 1; i < rows.length; i += 1) {
+    const row = rows[i];
+    const depth = row?.rowKind === 'node' ? row.node.depth : row?.depth;
+    if (depth === undefined || depth <= folder.node.depth) break;
+    count += 1;
+  }
+  return count;
+}
 const HOVER_PREFETCH_INTENT_MS = 50;
 const IDLE_WARM_BATCH = 6;
 const INITIAL_SEARCH_BATCH = 50;
@@ -136,6 +167,10 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
 
   const mode = () => props.mode ?? 'combined';
   const cache = createMemo(() => getDirectoryCacheForSession(props.session));
+  /** The virtual track, for measuring rows around a folder toggle (FLIP). */
+  let trackEl: HTMLDivElement | undefined;
+  /** When each folder was last opened (performance.now()), to tell revealed rows from scrolled ones. */
+  const openedAt = new Map<string, number>();
 
   const treeMode = (): boolean =>
     typeof props.session.listExplorerDirWithLookahead === 'function' ||
@@ -377,10 +412,176 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
       return;
     }
     const store = cache();
-    const wasExpanded = store.snapshot(root).expandedPaths.has(normalizeDirPath(relPath));
-    store.toggleDir(root, relPath, fetchDirectory);
+    const dirPath = normalizeDirPath(relPath);
+    const wasExpanded = store.snapshot(root).expandedPaths.has(dirPath);
+    const folderKey = (): string | undefined =>
+      flatTree().rows.find((r) => r.rowKind === 'node' && r.node.path === dirPath)?.key;
+    clearGhosts();
+    const key = folderKey();
+    const before = measureRows();
     if (!wasExpanded) {
+      // Opening: rows below glide down (FLIP) and the revealed children drop in (enteringIndex).
+      openedAt.set(dirPath, performance.now());
+      store.toggleDir(root, relPath, fetchDirectory);
+      flush();
+      playFlip(before, key, null);
       scheduleWarmSubdirs(root);
+      return;
+    }
+    // Closing, the opening in reverse: the children that were on screen stay behind as stand-ins in
+    // a box that shrinks from the bottom while the rows below glide up into the space.
+    openedAt.delete(dirPath);
+    const rows = flatTree().rows;
+    const folderIndex = rows.findIndex((r) => r.rowKind === 'node' && r.node.path === dirPath);
+    const removedPx =
+      folderIndex < 0 ? 0 : countDescendantRows(rows, folderIndex) * EXPLORER_ROW_HEIGHT;
+    const stand = isReducedMotion() ? [] : captureChildren(folderIndex, removedPx);
+    store.toggleDir(root, relPath, fetchDirectory);
+    flush();
+    playFlip(before, key, { removedPx, stand });
+  };
+
+  /** Removes the stand-ins of a close still playing (a new toggle starts from the live layout). */
+  const clearGhosts = (): void => {
+    for (const box of trackEl?.querySelectorAll('[data-explorer-ghosts]') ?? []) box.remove();
+  };
+
+  /** Copies of the closing folder's mounted children, with where each was on screen. */
+  const captureChildren = (
+    folderIndex: number,
+    removedPx: number,
+  ): readonly { readonly el: HTMLElement; readonly top: number }[] => {
+    if (!trackEl || folderIndex < 0 || removedPx <= 0) return [];
+    const last = folderIndex + removedPx / EXPLORER_ROW_HEIGHT;
+    const out: { el: HTMLElement; top: number }[] = [];
+    for (const el of trackEl.querySelectorAll<HTMLElement>('[data-row-key]')) {
+      const index = Number(el.dataset.index);
+      if (index <= folderIndex || index > last) continue;
+      const copy = el.cloneNode(true) as HTMLElement;
+      // A still picture: no row identity, no entrance replay, nothing to focus or announce.
+      for (const attr of ['data-row-key', 'data-index', 'data-row-y', 'data-entering']) {
+        copy.removeAttribute(attr);
+      }
+      for (const focusable of copy.querySelectorAll('[tabindex]')) {
+        focusable.setAttribute('tabindex', '-1');
+      }
+      out.push({ el: copy, top: el.getBoundingClientRect().top });
+    }
+    return out;
+  };
+
+  /** Each mounted row's on-screen top, by row key, including any glide still in flight. */
+  const measureRows = (): Map<string, number> => {
+    const tops = new Map<string, number>();
+    if (!trackEl) return tops;
+    for (const el of trackEl.querySelectorAll<HTMLElement>('[data-row-key]')) {
+      const key = el.dataset.rowKey;
+      if (key) tops.set(key, el.getBoundingClientRect().top);
+    }
+    return tops;
+  };
+
+  /**
+   * FLIP after a folder toggle: every mounted row animates `translate` from where it was on screen
+   * to its new place. New places come from the track's position plus the row's own offset, so a
+   * glide still running is ignored and the scroll snapping up (a shorter list at the bottom) is
+   * included. When closing, the rows below the folder move as one block, starting where the
+   * visible part of the folder ended (the screen's bottom edge for a folder taller than the
+   * screen), and a clipped box holding stand-ins of the children shrinks in step with them, so the
+   * children disappear from the bottom up and no gap or overlap ever shows. When opening, the
+   * revealed children keep their CSS entrance.
+   */
+  const playFlip = (
+    before: Map<string, number>,
+    folderKey: string | undefined,
+    close: {
+      readonly removedPx: number;
+      readonly stand: readonly { readonly el: HTMLElement; readonly top: number }[];
+    } | null,
+  ): void => {
+    if (!trackEl || before.size === 0) return;
+    const track = trackEl;
+    const trackTop = track.getBoundingClientRect().top;
+    const rowsNow = [...track.querySelectorAll<HTMLElement>('[data-row-key]')];
+    const rowY = (el: HTMLElement): number => Number(el.dataset.rowY ?? 0);
+    const folderEl = rowsNow.find((el) => el.dataset.rowKey === folderKey);
+    const folderBefore = folderKey === undefined ? undefined : before.get(folderKey);
+    const folderShift =
+      folderEl && folderBefore !== undefined ? folderBefore - (trackTop + rowY(folderEl)) : 0;
+    const folderIndex = folderEl ? Number(folderEl.dataset.index) : -1;
+    const motion = {
+      duration: close ? FLIP_CLOSE_S : FLIP_OPEN_S,
+      ease: FLIP_EASE,
+    };
+
+    // The gap the closing folder leaves on screen: its children's height, down to the screen edge.
+    let gapPx = 0;
+    if (close && folderEl && folderBefore !== undefined) {
+      const viewportBottom =
+        scrollEl()?.getBoundingClientRect().bottom ?? trackTop + FALLBACK_VIEWPORT_HEIGHT;
+      const childrenTop = folderBefore + EXPLORER_ROW_HEIGHT;
+      gapPx = Math.max(0, Math.min(close.removedPx, viewportBottom - childrenTop));
+    }
+
+    for (const el of rowsNow) {
+      const index = Number(el.dataset.index);
+      const old = before.get(el.dataset.rowKey ?? '');
+      let dy: number | null = null;
+      if (close && folderIndex >= 0 && index > folderIndex) {
+        dy = folderShift + gapPx;
+      } else if (old !== undefined) {
+        dy = old - (trackTop + rowY(el));
+      } else if (close) {
+        dy = folderShift;
+      }
+      if (dy === null || Math.abs(dy) < 0.5) continue;
+      void motionAnimate(el, { translate: [`0 ${dy}px`, '0 0'] }, motion);
+    }
+
+    if (!close || !folderEl || folderBefore === undefined || gapPx < 0.5) return;
+    if (close.stand.length === 0) return;
+    // The stand-ins' box sits under the folder and rides with it; its height closes from the gap
+    // to 0 on the same curve as the block below, whose top edge it always meets.
+    const childrenTop = folderBefore + EXPLORER_ROW_HEIGHT;
+    const box = document.createElement('div');
+    box.className = 'ura-explorer-ghosts';
+    box.setAttribute('data-explorer-ghosts', 'true');
+    box.setAttribute('aria-hidden', 'true');
+    box.inert = true;
+    box.style.setProperty('--ura-explorer-row-y', `${rowY(folderEl) + EXPLORER_ROW_HEIGHT}px`);
+    box.style.height = `${gapPx}px`;
+    for (const { el, top } of close.stand) {
+      el.style.setProperty('--ura-explorer-row-y', `${top - childrenTop}px`);
+      box.append(el);
+    }
+    track.append(box);
+    const shrink = motionAnimate(
+      box,
+      { height: [`${gapPx}px`, '0px'], translate: [`0 ${folderShift}px`, '0 0'] },
+      motion,
+    );
+    void shrink.finished.then(() => box.remove());
+  };
+
+  /**
+   * Stagger index for a row that is mounting because a folder above it was just opened (its
+   * children arriving now or after a lazy load), or null for rows that only scrolled into view.
+   */
+  const enteringIndex = (row: ExplorerFlatRow | undefined, index: number): number | null => {
+    if (!row || openedAt.size === 0) return null;
+    const parent = row.rowKind === 'node' ? row.node.parentPath : row.dirPath;
+    const now = performance.now();
+    for (let path = parent; ; ) {
+      const at = openedAt.get(path);
+      if (at !== undefined && now - at < ENTER_WINDOW_MS) {
+        const folderIndex = flatTree().rows.findIndex(
+          (r) => r.rowKind === 'node' && r.node.path === path,
+        );
+        return Math.min(ENTER_STAGGER_CAP, Math.max(0, index - folderIndex - 1));
+      }
+      if (path === '') return null;
+      const cut = path.lastIndexOf('/');
+      path = cut < 0 ? '' : path.slice(0, cut);
     }
   };
 
@@ -606,6 +807,10 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
       !isDir() &&
       normalizeDirPath(props.session.previewFile()?.relPath ?? '') === nodeAccessor().path;
     const isTabStop = () => tabStopPath() === nodeAccessor().path;
+    const tooltipPath = (): string => {
+      const root = props.session.activeWorktreePath() ?? '';
+      return root ? joinAbsolutePath(root, nodeAccessor().path) : nodeAccessor().path;
+    };
 
     return (
       <UnstyledButton
@@ -616,12 +821,11 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
         data-explorer-entry={nodeAccessor().path}
         data-kind={nodeAccessor().kind}
         data-git={nodeAccessor().gitStatus}
+        data-tooltip-single-line="true"
         aria-expanded={canNest() ? (isOpen() ? 'true' : 'false') : undefined}
         aria-pressed={isDir() ? undefined : selected() ? 'true' : 'false'}
         title={
-          isDir()
-            ? nodeAccessor().path
-            : `${nodeAccessor().path} · ${formatByteSize(nodeAccessor().sizeBytes)}`
+          isDir() ? tooltipPath() : `${tooltipPath()} · ${formatByteSize(nodeAccessor().sizeBytes)}`
         }
         style={{
           '--ura-explorer-depth': String(showParent ? 0 : nodeAccessor().depth),
@@ -656,20 +860,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
         <span class="ura-explorer-swap" data-nest={canNest() ? 'true' : undefined}>
           <Show when={isDir()} fallback={<FileTypeIcon path={nodeAccessor().name} />}>
             <span class="ura-explorer-swap-rest">
-              <Show
-                when={isOpen()}
-                fallback={
-                  <Folder
-                    class="ura-explorer-folder-icon stroke-icon size-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                }
-              >
-                <FolderOpen
-                  class="ura-explorer-folder-icon stroke-icon size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-              </Show>
+              <FolderTypeIcon path={nodeAccessor().name} open={isOpen()} />
             </span>
             <Show when={canNest()}>
               <span
@@ -738,7 +929,9 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
           }}
         />
       </Show>
-      <Show when={treeMode() && expandedCount() > 0}>
+      {/* In the sidebar, Collapse folders and Open in file manager sit in the drawer header
+          (`ExplorerHeaderActions`), so the search row keeps only the search. */}
+      <Show when={mode() !== 'sidebar' && treeMode() && expandedCount() > 0}>
         <IconButton
           ariaLabel={t('git.explorer.collapseAll')}
           dataTooltip={t('git.explorer.collapseAll')}
@@ -751,7 +944,9 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
           }}
         />
       </Show>
-      <Show when={props.session.openExternal ? fileManagerApp() : undefined}>
+      <Show
+        when={mode() !== 'sidebar' && props.session.openExternal ? fileManagerApp() : undefined}
+      >
         {(app) => (
           <IconButton
             ariaLabel={t('git.explorer.openInApp', { app: app().label })}
@@ -791,24 +986,45 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
           role="tree"
           aria-label={t('git.tabs.explorer')}
           class="ura-explorer-virtual-track"
+          ref={(el) => {
+            trackEl = el;
+          }}
           style={{ '--ura-explorer-track-h': `${virtualizer.getTotalSize()}px` }}
         >
-          <For each={virtualizer.getVirtualItems()}>
+          {/* Keyed by row key (the virtualizer's getItemKey), not by the item objects it rebuilds on
+              every change: a row stays the same element, so it glides to its new offset and its
+              chevron turns, instead of being re-created in place. */}
+          <For each={virtualizer.getVirtualItems()} keyed={(item) => item.key}>
             {(virtualRow) => {
-              const row = () => flatTree().rows[virtualRow.index];
+              const row = () => flatTree().rows[virtualRow().index];
+              // Decided once, when the row mounts: revealed by a folder that just opened, or not.
+              const enter = untrack(() => enteringIndex(row(), virtualRow().index));
               return (
                 <Show when={row()}>
                   {(resolved) => (
                     <div
                       role="presentation"
-                      data-index={virtualRow.index}
+                      data-index={virtualRow().index}
+                      data-row-key={String(virtualRow().key)}
+                      data-row-y={String(virtualRow().start)}
+                      data-entering={enter !== null ? 'true' : undefined}
                       class="ura-explorer-virtual-row"
-                      style={{ '--ura-explorer-row-y': `${virtualRow.start}px` }}
+                      style={{
+                        '--ura-explorer-row-y': `${virtualRow().start}px`,
+                        // Read only while data-entering is set.
+                        '--ura-explorer-enter-i': String(enter ?? 0),
+                      }}
+                      onAnimationEnd={(ev) => {
+                        // Once in, never again: a later DOM move must not replay the entrance.
+                        if (ev.target === ev.currentTarget) {
+                          ev.currentTarget.removeAttribute('data-entering');
+                        }
+                      }}
                     >
                       <Show when={resolved().rowKind === 'node'}>
                         {renderNodeRow(
                           () => (resolved() as Extract<ExplorerFlatRow, { rowKind: 'node' }>).node,
-                          () => virtualRow.index,
+                          () => virtualRow().index,
                         )}
                       </Show>
                       <Show when={resolved().rowKind === 'loading'}>
@@ -1071,7 +1287,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     <div
       data-file-explorer-pane="true"
       data-explorer-mode={mode()}
-      class="ura-explorer flex-1 min-h-0 flex flex-col"
+      class="ura-explorer h-full flex-1 min-h-0 flex flex-col"
     >
       <Show
         when={props.session.activeWorktreePath()}
@@ -1088,7 +1304,17 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
           fallback={
             <Show
               when={mode() === 'combined'}
-              fallback={<div class="flex-1 min-h-0 flex flex-col p-2">{renderTree()}</div>}
+              fallback={
+                <div
+                  class={
+                    mode() === 'sidebar'
+                      ? 'flex-1 min-h-0 flex flex-col px-3 pb-3'
+                      : 'flex-1 min-h-0 flex flex-col p-2'
+                  }
+                >
+                  {renderTree()}
+                </div>
+              }
             >
               <div class="flex-1 min-h-0 flex flex-col gap-3 p-2">
                 {renderTree()}

@@ -14,6 +14,8 @@ export interface InspectorProps {
   readonly workspaceSession?: WorkspaceSession;
   readonly open: boolean;
   readonly onOpenGit?: () => void;
+  /** The new-session draft's branch plan, shown on the Project card (see `InspectorContent`). */
+  readonly draftNote?: string | null;
   readonly subagents?: readonly InspectorSubagentItem[];
   readonly onFocusSubagent?: (id: string) => void;
   readonly subagentRuns?: readonly SubagentRunState[];
@@ -43,6 +45,7 @@ export function Inspector(props: InspectorProps): JSX.Element {
               session={props.session}
               workspaceSession={props.workspaceSession}
               onOpenGit={props.onOpenGit}
+              draftNote={props.draftNote}
               subagents={props.subagents}
               onFocusSubagent={props.onFocusSubagent}
               subagentRuns={props.subagentRuns}

@@ -10,6 +10,7 @@ import {
   FolderRemove,
   Folders,
   GitBranch,
+  PenLine,
   Plus,
 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
@@ -53,6 +54,11 @@ export interface ProjectThreadGroupProps {
   readonly onNewFolder?: () => void;
   /** The project's folders of sessions, shown above its other sessions. */
   readonly folders?: JSX.Element;
+  /**
+   * Whether the project holds any session or folder; without either it shows the dashed
+   * "New session in …" row. Defaults to `threads.length > 0`.
+   */
+  readonly hasContent?: boolean;
   readonly onSelectProject: () => void;
   readonly onCreateThread: (worktree: boolean) => void;
   readonly renderThreadRow: (item: ThreadListItem) => JSX.Element;
@@ -68,6 +74,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
   const projectGroupId = createUniqueId();
   const flipRef = createFlipList();
   let menuAnchorEl: HTMLButtonElement | undefined;
+  const hasContent = (): boolean => props.hasContent ?? props.threads.length > 0;
   const hasMenu = (): boolean =>
     props.moveTargets.length > 0 ||
     props.onRemoveProject !== undefined ||
@@ -245,6 +252,22 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           <ul class="ura-thread-list" ref={flipRef}>
             <For each={props.threads}>{(item) => props.renderThreadRow(item)}</For>
           </ul>
+          {/* An empty project offers its own first session instead of an empty gap. */}
+          <Show when={!hasContent() && props.canCreateThread}>
+            <button
+              type="button"
+              data-sidebar-new-row="true"
+              data-sb-nodrag
+              disabled={props.creatingProjectThread}
+              onClick={() => props.onCreateThread(false)}
+              class="ura-sidebar-new-row"
+            >
+              <PenLine class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span class="truncate">
+                {t('chat.threads.newInProject', { project: props.projectName })}
+              </span>
+            </button>
+          </Show>
         </div>
       </Collapse>
     </div>

@@ -129,6 +129,8 @@ export interface ComposerProps {
   readonly onRemoveQuotedReference?: (id: string) => void;
   /** Called with the exact reference IDs serialized into a send once that send is accepted. */
   readonly onConsumeQuotedReferences?: (ids: readonly string[]) => void;
+  /** Rendered right under the composer shell, in the same column (the new-session draft target row). */
+  readonly belowShell?: JSX.Element;
   /**
    * The plan docked on top of the composer. Unset, the composer shows the latest turn's plan while the turn
    * runs or any step is left; pass it to drive the dock yourself (approval, decline, adjust).
@@ -1633,6 +1635,10 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         </div>
       </div>
+      {/* A row right under the shell, inside the composer's own bottom padding (e.g. the draft target). */}
+      <Show when={props.belowShell}>
+        <div class="ura-chat-column">{props.belowShell}</div>
+      </Show>
     </section>
   );
 }

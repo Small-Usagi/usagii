@@ -44,6 +44,7 @@ function kitChatSession(approvals: () => readonly PendingApprovalItem[] = () => 
   );
   return {
     ...base,
+    activeThreadId: () => 'kit-thread',
     pendingApprovals: approvals,
     respondToApproval: async (_requestId, decision) => {
       toast.info(decision === 'allow_once' ? 'Allowed once' : 'Declined');

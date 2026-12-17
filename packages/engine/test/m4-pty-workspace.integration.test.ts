@@ -252,6 +252,34 @@ describe('M4 PtyTerminalManager, Migration v7, and WorkspaceService', () => {
         );
       }
 
+      // baseRef: the new worktree starts from that branch, not from the project's HEAD.
+      await defaultGitExec(['git', '-C', dir, 'switch', '-c', 'feature-base']);
+      writeFileSync(join(dir, 'BASE.md'), 'from feature-base\n', 'utf8');
+      await defaultGitExec(['git', '-C', dir, 'add', 'BASE.md']);
+      await defaultGitExec(['git', '-C', dir, 'commit', '-m', 'base']);
+      await defaultGitExec(['git', '-C', dir, 'switch', '-']);
+      expect(existsSync(join(dir, 'BASE.md'))).toBe(false);
+      const fromBase = await sendPipeRequest(
+        pipeName,
+        'project.worktree.create',
+        { projectId: imp.payload.activeProjectId, baseRef: 'feature-base' },
+        'worktree-create-base',
+      );
+      expect(fromBase.type).toBe('project.worktree.created');
+      if (fromBase.type === 'project.worktree.created') {
+        tempDirs.push(fromBase.payload.worktreePath);
+        expect(readFileSync(join(fromBase.payload.worktreePath, 'BASE.md'), 'utf8')).toContain(
+          'from feature-base',
+        );
+      }
+      const missingBase = await sendPipeRequest(
+        pipeName,
+        'project.worktree.create',
+        { projectId: imp.payload.activeProjectId, baseRef: 'no-such-branch' },
+        'worktree-create-missing-base',
+      );
+      expect(missingBase).toMatchObject({ type: 'error', payload: { code: 'invalid_worktree' } });
+
       const blankPath = join(dir, 'blank project');
       const blank = await sendPipeRequest(
         pipeName,

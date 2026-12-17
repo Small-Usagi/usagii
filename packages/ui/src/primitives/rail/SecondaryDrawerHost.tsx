@@ -98,14 +98,11 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
             aria-label={activeEntry()?.label ?? props.activeDrawerId ?? 'Drawer'}
             class="w-sidebar shrink-0 bg-bg-subtle flex flex-col min-h-0 overflow-hidden"
           >
-            <header
-              class={
-                props.hideCloseButton
-                  ? 'h-control-height pl-3 pr-10 ura-divider-b flex items-center justify-between gap-2 shrink-0 select-none'
-                  : 'h-control-height px-3 ura-divider-b flex items-center justify-between gap-2 shrink-0 select-none'
-              }
-            >
-              <span class="text-body font-heading leading-none text-fg-primary truncate">
+            {/* Same 12px inset both sides: header actions line up with the content's right edge
+                (the sidebar toggle lives in the title bar, so nothing overlays this corner). */}
+            <header class="h-control-height px-3 flex items-center justify-between gap-2 shrink-0 select-none">
+              {/* The sessions pane's title grammar (caption, label weight, secondary), no divider. */}
+              <span class="ura-sidebar-title leading-none truncate">
                 {activeEntry()?.label ?? props.activeDrawerId}
               </span>
               <div class="flex items-center gap-1 shrink-0">

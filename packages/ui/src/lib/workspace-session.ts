@@ -53,8 +53,10 @@ export interface WorkspaceSession {
   readonly openExternal?: (relPath?: string, appId?: ExternalAppId) => Promise<boolean>;
   readonly importProject: (rootPath: string, name?: string) => Promise<boolean>;
   readonly createProject: (input: PayloadOf<'project.create'>) => Promise<boolean>;
+  /** New worktree for a project, optionally started from an existing local branch (`baseRef`). */
   readonly createProjectWorktree: (
     projectId: string,
+    baseRef?: string,
   ) => Promise<PayloadOf<'project.worktree.created'>>;
   /**
    * Removes a project from the app's list. Its folder, files and sessions stay; the sessions show
@@ -407,9 +409,9 @@ export function createWorkspaceSession(
       return ipc.createProject(input);
     });
 
-  const createProjectWorktree = async (projectId: string) => {
+  const createProjectWorktree = async (projectId: string, baseRef?: string) => {
     if (!ipc.createProjectWorktree) throw new AppearanceIpcError('unavailable');
-    return ipc.createProjectWorktree(projectId);
+    return ipc.createProjectWorktree(projectId, baseRef);
   };
 
   // Engine directory watcher for the active worktree: one watch per visit, released on leave.

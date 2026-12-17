@@ -74,6 +74,22 @@ import {
 import { formatAnchoredPassageQuote, type PassageAnchor } from './passage-anchor';
 import { createSyncedSignal } from './sync-signal';
 
+/** What the host bound a new-session draft's first thread to, when that was not the project root. */
+export interface NewSessionCheckout {
+  /** The branch the thread runs on (the new worktree's own branch). */
+  readonly branch?: string;
+  /** True when the thread got its own new worktree. */
+  readonly worktree?: boolean;
+}
+
+/** The last thread a new-session draft created: its project, and its own branch / worktree if any. */
+export interface NewSessionThreadRecord {
+  readonly threadId: string;
+  readonly projectId: string | null;
+  readonly branch?: string;
+  readonly worktree?: boolean;
+}
+
 export interface HydratedToolCall {
   readonly toolCallId: string;
   readonly title: string;
@@ -244,7 +260,7 @@ export interface ChatSessionOptions {
   readonly onNewSessionThreadCreated?: (
     threadId: string,
     projectId: string | null,
-  ) => Promise<void> | void;
+  ) => Promise<NewSessionCheckout | undefined> | NewSessionCheckout | undefined;
 }
 
 const AHP_GATE_DECISION: Readonly<
@@ -935,6 +951,13 @@ export interface ChatSession {
   /** The project whose new-session draft is open while no thread is (null: the Workspace). */
   readonly newSessionProjectId?: () => string | null;
   /**
+   * Moves the open new-session draft to another project (null: the Workspace), carrying what is
+   * typed: picking a project under the composer must not swap in that project's saved draft. The
+   * target's own non-empty draft is never overwritten; it is kept and the typed one moves only if
+   * the target is empty. No-op while a thread is open. Optional for test doubles.
+   */
+  readonly retargetNewSession?: (projectId: string | null) => void;
+  /**
    * Called after a project is removed: its new-session draft can no longer start a turn there, so
    * if it is open the Workspace draft opens instead. The draft itself stays under the project's key
    * in memory (never moved or sent elsewhere), so it is back if the same folder is added again
@@ -943,10 +966,7 @@ export interface ChatSession {
    */
   readonly releaseProjectDraft?: (projectId: string) => 'kept' | 'empty';
   /** The last thread a new-session draft created, with the draft's project; null until one is. */
-  readonly lastNewSessionThread?: () => {
-    readonly threadId: string;
-    readonly projectId: string | null;
-  } | null;
+  readonly lastNewSessionThread?: () => NewSessionThreadRecord | null;
   readonly selectThread: (threadId: string) => Promise<void>;
   readonly archiveThread: (threadId: string, archived: boolean) => Promise<void>;
   /**
@@ -1281,10 +1301,8 @@ export function createChatSession(
 
   // The new-session drafts: one per project (and one for the Workspace), never shared.
   const [newSessionProjectId, setNewSessionProjectId] = createSyncedSignal<string | null>(null);
-  const [lastNewSessionThread, setLastNewSessionThread] = createSyncedSignal<{
-    readonly threadId: string;
-    readonly projectId: string | null;
-  } | null>(null);
+  const [lastNewSessionThread, setLastNewSessionThread] =
+    createSyncedSignal<NewSessionThreadRecord | null>(null);
   const blankDraftKey = (projectId: string | null): string =>
     projectId ? `${EMPTY_DRAFT_KEY}:${projectId}` : EMPTY_DRAFT_KEY;
   const draftKey = (): string => activeThreadId() ?? blankDraftKey(newSessionProjectId());
@@ -1864,6 +1882,23 @@ export function createChatSession(
     setPendingApprovals([]);
   };
 
+  const retargetNewSession = (projectId: string | null): void => {
+    if (activeThreadId() !== null) return;
+    const fromKey = blankDraftKey(newSessionProjectId());
+    const toKey = blankDraftKey(projectId);
+    if (fromKey !== toKey) {
+      const typed = drafts.get(fromKey);
+      const target = drafts.get(toKey);
+      // Carry the typed draft only onto an empty target; a target's own text is never lost.
+      if (typed && typed.parts.length > 0 && (!target || target.parts.length === 0)) {
+        drafts.set(toKey, typed);
+        drafts.set(fromKey, createOrderedDraft());
+        setDraftVersion((v) => v + 1);
+      }
+    }
+    setNewSessionProjectId(projectId);
+  };
+
   const releaseProjectDraft = (projectId: string): 'kept' | 'empty' => {
     if (activeThreadId() === null && newSessionProjectId() === projectId) startNewSession(null);
     const projectDraft = drafts.get(blankDraftKey(projectId));
@@ -2112,8 +2147,9 @@ export function createChatSession(
         targetThreadId = accepted.threadId;
         // Bind the thread to the draft's project before its first turn runs. If that fails, the
         // turn must not run somewhere else: drop the empty thread and keep the draft to retry.
+        let checkout: NewSessionCheckout | undefined;
         try {
-          await options.onNewSessionThreadCreated?.(targetThreadId, draftProjectId);
+          checkout = await options.onNewSessionThreadCreated?.(targetThreadId, draftProjectId);
         } catch (err) {
           captureError(err);
           try {
@@ -2124,7 +2160,13 @@ export function createChatSession(
           void refreshThreads();
           return 'rejected';
         }
-        setLastNewSessionThread({ threadId: targetThreadId, projectId: draftProjectId });
+        setLastNewSessionThread({
+          threadId: targetThreadId,
+          projectId: draftProjectId,
+          ...(checkout?.branch
+            ? { branch: checkout.branch, worktree: checkout.worktree === true }
+            : {}),
+        });
       }
       // What the model reads: the person's words plus any attached session's transcript.
       const modelPrompt = await withSessionContext(prompt, draft);
@@ -3595,6 +3637,7 @@ export function createChatSession(
     setFilter,
     createAndOpenThread,
     startNewSession,
+    retargetNewSession,
     newSessionProjectId,
     releaseProjectDraft,
     lastNewSessionThread,

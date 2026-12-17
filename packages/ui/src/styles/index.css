@@ -254,6 +254,17 @@
   white-space: nowrap;
 }
 
+/* An option's leading icon (`SegmentOption.icon`): 14px glyph, 6px before the label. */
+.ura-segmented-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-inline-end: var(--ura-space-1_5);
+  flex-shrink: 0;
+}
+
 .ura-segmented-track.ura-segmented-compact {
   box-sizing: border-box;
   height: 28px;
@@ -505,6 +516,11 @@ body,
   background: var(--ura-bg-canvas);
   color: var(--ura-fg-primary);
   font-family: var(--ura-font-ui);
+  /* Custom (Allo) style: its roundness axis (no other bundled font has ROND, so code fonts ignore
+     it) and its character options through the family-scoped names below. */
+  /* 85: the app's default roundness (`alloRoundness`); apply-theme writes the variable only when it differs. */
+  font-variation-settings: "ROND" var(--ura-font-ui-roundness, 85);
+  font-variant-alternates: var(--ura-font-ui-alternates, normal);
   -webkit-font-smoothing: antialiased;
   --ura-ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ura-ease-spring-tactile: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -512,6 +528,18 @@ body,
   --ura-ease-spring-expressive: cubic-bezier(0.22, 1.32, 0.36, 1);
   --ura-ease-snap-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ura-ease-whip: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+/* Allo's character options, named for Allo only: `font-variant-alternates: styleset(...)` resolves
+   these names per family, so JetBrains Mono (which has its own ss01-ss05) never picks them up.
+   Names match the setting values (`alloStylisticSets`); apply-theme writes the list. */
+@font-feature-values Allo {
+  @styleset {
+    ss01: 1;
+    ss02: 2;
+    ss03: 3;
+    ss05: 5;
+  }
 }
 
 @theme inline {
@@ -1694,6 +1722,13 @@ body,
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
+}
+
+/* Top-shell toolbar glyphs (sidebar / terminal / git changes / split pane): one slight step above
+   the 16px default glyph, inside the 32px ChromeIconButton md target. */
+.ura-shell-toolbar-icon {
+  inline-size: 18px;
+  block-size: 18px;
 }
 
 /* <ShellTitleBar /> (primitives/shell): brand lockup and the macOS traffic-light inset. */
@@ -3535,6 +3570,21 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
     box-shadow var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
+/* The Explorer drawer's filter matches the sessions pane's search field (.ura-sidebar-search):
+   36px, control radius, elevated fill, subtle hairline, strong edge on focus. */
+[data-explorer-mode="sidebar"] .ura-explorer-filter {
+  height: var(--ura-space-9);
+  padding-inline: var(--ura-space-3) var(--ura-space-1_5);
+  border-color: var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background-color: var(--ura-bg-elevated);
+}
+
+[data-explorer-mode="sidebar"] .ura-explorer-filter:focus-within {
+  border-color: var(--ura-border-strong);
+  box-shadow: none;
+}
+
 /* Same soft focus as the composer shell, not a solid accent border. */
 .ura-cmp-filter:focus-within {
   border-color: color-mix(in srgb, var(--ura-accent-fg) 40%, var(--ura-cmp-hairline-color));
@@ -5179,12 +5229,13 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   border-color: var(--ura-border-strong);
 }
 
+/* 26px: a comfortable hit area that still fits inside the 36px search field. */
 .ura-sidebar-filter-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: var(--ura-space-6);
-  block-size: var(--ura-space-6);
+  inline-size: calc(var(--ura-space-6) + 2px);
+  block-size: calc(var(--ura-space-6) + 2px);
   padding: 0;
   border: var(--ura-hairline) solid transparent;
   border-radius: var(--ura-radius-control);
@@ -5215,22 +5266,153 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   gap: 2px;
 }
 
-/* New project and New group side by side, New session full width under them. */
+/* New session full width under the search field (8px aside gap), then 12px to the tool row.
+   No divider: the gap separates the actions from the list. */
 .ura-sidebar-actions {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-1);
-  /* Breathing room under the search field: 8px aside gap + 8px = 16px. */
-  margin-block-start: var(--ura-space-2);
-  /* Hairline divider between the actions and the Active | Done switch: 12px above it, and
-     12px below (8px aside gap + the switch's 4px top padding). */
-  padding-block-end: var(--ura-space-3);
-  border-block-end: var(--ura-hairline) solid var(--ura-border-subtle);
+  gap: var(--ura-space-3);
 }
 
-.ura-sidebar-actions-row {
+/* DraftTargetBar (components/chat/composer): the row under the composer on a blank new-session draft.
+   Quiet 24px pill chips (project, branch, Local / New worktree) separated by short hairlines. */
+.ura-draft-target {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: var(--ura-space-1_5) var(--ura-space-1) 0;
+}
+
+.ura-draft-target-chip {
+  max-inline-size: 220px;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-draft-target-chip:hover,
+.ura-draft-target-chip[aria-expanded="true"] {
+  color: var(--ura-fg-primary);
+}
+
+.ura-draft-target-sep {
+  inline-size: 0;
+  block-size: 12px;
+  margin-inline: var(--ura-space-1);
+  border-inline-start: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+/* Inspector: the Workspace draft's note, and a project draft's branch plan under its card. */
+.ura-ctx-draft-note {
+  margin: 0;
+  padding-inline: var(--ura-space-1);
+  font-size: var(--ura-type-caption);
+  line-height: 1.45;
+  color: var(--ura-fg-muted);
+}
+
+/* New branch…: the branch chip becomes an inline name field, same height and corners. */
+.ura-draft-target-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  block-size: 24px;
+  inline-size: 180px;
+  padding-inline: var(--ura-space-2);
+  border: var(--ura-hairline) solid var(--ura-border-strong);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-draft-target-field input {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-primary);
+}
+
+/* New session: icon and label start-aligned, like a list action, on the raised elevated fill. */
+.ura-sidebar-new-btn {
+  justify-content: flex-start;
+  gap: var(--ura-space-2);
+  padding-inline: var(--ura-space-3) var(--ura-space-2);
+  background: var(--ura-bg-elevated);
+}
+
+/* The key hint (Ctrl N / ⌘ N) rides the button's right edge. */
+.ura-sidebar-new-btn > :last-child:has(> .ura-sidebar-kbd) {
+  margin-inline-start: auto;
+}
+
+.ura-sidebar-kbd {
+  padding: 0 5px;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: 5px;
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+}
+
+/* The Active | Done switch on the left; New project and New group as toolbar icons at the right. */
+.ura-sidebar-toolrow {
+  display: flex;
+  align-items: center;
   gap: var(--ura-space-1);
+  min-inline-size: 0;
+}
+
+.ura-sidebar-toolrow-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+/* An empty Workspace or project offers its first session: the dashed folder-empty grammar,
+   clickable. */
+.ura-sidebar-new-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  inline-size: 100%;
+  min-block-size: 30px;
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: var(--ura-hairline) dashed var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-new-row:hover {
+  background: var(--ura-element-fill-hover);
+  border-color: var(--ura-border-strong);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-new-row:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-sidebar-new-row:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 /* Active | Archive switch at the top of the list: full width, two equal halves, with the New
@@ -5313,18 +5495,16 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   gap: var(--ura-space-1);
 }
 
+/* The tool row's Active | Done switch: a pill track sized to its content, recessed onto the
+   canvas fill with a hairline edge. Track 32px - 2 x 2px padding - 2 x 1px border = 26px pill
+   and segments, 10px segment padding, caption labels. */
 .ura-sidebar-view {
-  padding-block: var(--ura-space-1) var(--ura-space-1);
+  min-inline-size: 0;
 }
 
-/* Styled like the secondary action buttons above it: clear fill with a subtle hairline edge,
-   the same 8px row radius and the New session button's 32px height and body text. Track 32px
-   - 2 x 2px padding - 2 x 1px border = 26px pill and segments. */
-.ura-sidebar-view .ura-segmented-track {
-  width: 100%;
+.ura-sidebar-view .ura-segmented-track.ura-segmented-compact {
   height: 32px;
-  border-radius: var(--ura-radius-control);
-  background: transparent;
+  background: var(--ura-bg-canvas);
 }
 
 .ura-sidebar-view .ura-segmented-compact > .ura-segmented-indicator {
@@ -5334,21 +5514,22 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-sidebar-view .ura-segmented-compact > .ura-segmented-btn {
   height: 26px;
   min-block-size: 26px;
-  font-size: var(--ura-type-body);
+  padding-inline: var(--ura-space-2_5);
+  font-size: var(--ura-type-caption);
 }
 
-.ura-sidebar-view .ura-segmented-indicator,
-.ura-sidebar-view .ura-segmented-btn {
-  border-radius: calc(var(--ura-radius-control) - 3px);
-}
-
-/* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. */
+/* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. Top-level
+   blocks sit 6px apart so each project reads as its own block; rows inside keep 2px. */
 .ura-sidebar-tree,
 .ura-sidebar-folder-list {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.ura-sidebar-tree {
+  gap: var(--ura-space-1_5);
 }
 
 .ura-sidebar-folder-empty {
@@ -5497,7 +5678,12 @@ aside[data-dragging] * {
     color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-sidebar-group-toggle:hover,
+/* The collapse arrow has no hover fill of its own: the header row's hover already marks it, and a
+   fill on the 24px button read as a stray circle behind the arrow. The actions keep theirs. */
+.ura-sidebar-group-toggle:hover {
+  color: var(--ura-fg-primary);
+}
+
 .ura-sidebar-group-action:hover {
   background: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
@@ -5639,9 +5825,9 @@ aside[data-dragging] * {
   color: var(--ura-fg-primary);
 }
 
+/* Selected: the amber active-row fill only, no outline. */
 .ura-thread-row.is-selected {
   background: var(--ura-cmp-active-row);
-  border-color: var(--ura-border-subtle);
 }
 
 /* The whole row shows the ring when its main button has keyboard focus. */
@@ -6348,6 +6534,27 @@ aside[data-dragging] * {
   flex-shrink: 0;
 }
 
+/* FileTypeIcon / FolderTypeIcon: a vendored Material Icon Theme SVG (solid, Catppuccin --ura-ctp-* colors). */
+.ura-file-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.ura-file-icon > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* The plain folder glyph standing in while the icon set loads. */
+.ura-file-icon-glyph {
+  inline-size: 16px;
+  block-size: 16px;
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+}
+
 .ura-file-ext-icon {
   display: inline-flex;
   align-items: center;
@@ -6497,6 +6704,28 @@ aside[data-dragging] * {
   gap: 1px;
 }
 
+/* ContextMenu `footer`: the rows scroll in the body, the footer stays pinned under them. */
+.ura-context-menu.ura-context-menu-has-footer {
+  overflow: hidden;
+}
+
+.ura-context-menu-body,
+.ura-context-menu-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-context-menu-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.ura-context-menu-footer {
+  flex: none;
+}
+
 .ura-context-menu-item {
   width: 100%;
   min-block-size: var(--ura-cmp-row-min-h);
@@ -6615,6 +6844,18 @@ aside[data-dragging] * {
   word-break: break-word;
   will-change: transform, opacity;
   backface-visibility: hidden;
+}
+
+/* `data-tooltip-single-line="true"` anchors (explorer rows): keep the long path on one line, ellipsized. */
+.ura-glass-tooltip:has(> .ura-glass-tooltip-single-line) {
+  white-space: nowrap;
+}
+
+.ura-glass-tooltip-single-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Project Inspector diff bars, inline commit graph, and Create PR pill */
@@ -10328,6 +10569,12 @@ span.ura-thinking-detail {
 .ura-prop-field-row > :first-child {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* A slider has no intrinsic width: in a list row's trailing slot it would shrink to its thumb. */
+.ura-prop-field-row:has(> .ura-range) {
+  inline-size: 240px;
+  max-inline-size: 100%;
 }
 
 .ura-prop-rows[data-layout="grid"] .ura-prop-field-row > .ura-prop-reset-btn {
@@ -20486,6 +20733,17 @@ line.ura-genui-radar-ring[data-active="true"] {
   contain: layout paint style;
 }
 
+/* Same placement as the chat session list (`.ura-sidebar-scroll`): the sidebar explorer's floating
+   scrollbar runs in the drawer's right padding instead of over the tree, without shrinking the rows. */
+[data-explorer-mode="sidebar"] .ura-explorer-tree > .ura-scrollbar-frame {
+  margin-inline-end: calc(-1 * var(--ura-space-3));
+  padding-inline-end: var(--ura-space-3);
+}
+
+[data-explorer-mode="sidebar"] .ura-explorer-tree > .ura-scrollbar-frame > .ura-scrollbar-track {
+  inset-inline-end: 1px;
+}
+
 .ura-explorer-tree {
   display: flex;
   flex-direction: column;
@@ -20537,6 +20795,37 @@ line.ura-genui-radar-ring[data-active="true"] {
   height: var(--ura-explorer-row-h);
   transform: translateY(var(--ura-explorer-row-y, 0px));
   contain: layout style;
+  /* Folder toggles glide through FLIP on `translate` (FileExplorerPane playFlip), never through a
+     transform transition: the transform is the row's place and changes with the scroll snap too. */
+}
+
+/* Folder close, the opening in reverse: stand-ins of the children that were on screen sit in this
+   box under the folder while it shrinks from the bottom, in step with the rows below gliding up
+   (FileExplorerPane playFlip), so they disappear bottom-up. Removed when the glide ends. */
+.ura-explorer-ghosts {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateY(var(--ura-explorer-row-y, 0px));
+}
+
+/* Rows a folder just revealed drop in from under it, staggered by their place in the folder. */
+.ura-explorer-virtual-row[data-entering="true"] {
+  animation: ura-explorer-row-enter 480ms var(--ura-ease-expo-out) both;
+  animation-delay: calc(var(--ura-explorer-enter-i, 0) * 18ms);
+}
+
+@keyframes ura-explorer-row-enter {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
 }
 
 .ura-explorer-item {
@@ -20636,14 +20925,6 @@ line.ura-genui-radar-ring[data-active="true"] {
 
 .ura-explorer-row:is(:hover, :focus-visible) .ura-explorer-swap .ura-explorer-swap-hover {
   opacity: 1;
-}
-
-.ura-explorer-folder-icon {
-  color: var(--ura-fg-muted);
-}
-
-.ura-explorer-row[aria-expanded="true"] .ura-explorer-folder-icon {
-  color: var(--ura-accent-fg);
 }
 
 .ura-explorer-name {
@@ -20831,17 +21112,27 @@ line.ura-genui-radar-ring[data-active="true"] {
 @media (prefers-reduced-motion: reduce) {
   .ura-explorer-row,
   .ura-explorer-chevron,
+  .ura-explorer-virtual-row,
   .ura-explorer-swap .ura-explorer-swap-rest,
   .ura-explorer-swap .ura-explorer-swap-hover {
     transition: none;
+  }
+
+  .ura-explorer-virtual-row[data-entering="true"] {
+    animation: none;
   }
 }
 
 [data-reduced-motion="true"] .ura-explorer-row,
 [data-reduced-motion="true"] .ura-explorer-chevron,
+[data-reduced-motion="true"] .ura-explorer-virtual-row,
 [data-reduced-motion="true"] .ura-explorer-swap .ura-explorer-swap-rest,
 [data-reduced-motion="true"] .ura-explorer-swap .ura-explorer-swap-hover {
   transition: none;
+}
+
+[data-reduced-motion="true"] .ura-explorer-virtual-row[data-entering="true"] {
+  animation: none;
 }
 
 /* ──────────────────────────────────────────────────────────────────────────

@@ -785,4 +785,29 @@ describe('live theme controller and root apply contract', () => {
     expect(root.style.getPropertyValue('--ura-terminal-font-size')).toBe('');
     expect(root.style.getPropertyValue('--ura-chat-column-width')).toBe('');
   });
+
+  test('Custom (Allo) style: roundness and character options apply only while Allo is the font', async () => {
+    const { startThemeController } = await loadApplyThemeModule();
+    const root = createTestRoot();
+    const port = createFakeMediaQueryPort();
+
+    const controller = startThemeController(root, makeState(), port);
+    activeControllers.push(controller);
+    // Allo is the default: the tokens.css stack, the CSS default roundness (85) and round dots.
+    expect(root.style.getPropertyValue('--ura-font-ui')).toBe('');
+    expect(root.style.getPropertyValue('--ura-font-ui-roundness')).toBe('');
+    expect(root.style.getPropertyValue('--ura-font-ui-alternates')).toBe('styleset(ss05)');
+
+    controller.update(makeState({ alloRoundness: 80, alloStylisticSets: ['ss03', 'ss01'] }));
+    expect(root.style.getPropertyValue('--ura-font-ui-roundness')).toBe('80');
+    expect(root.style.getPropertyValue('--ura-font-ui-alternates')).toBe('styleset(ss01, ss03)');
+
+    // Another font keeps the saved Allo style but stops applying it.
+    controller.update(
+      makeState({ interfaceFont: 'inter', alloRoundness: 80, alloStylisticSets: ['ss01'] }),
+    );
+    expect(root.style.getPropertyValue('--ura-font-ui')).toContain('Inter');
+    expect(root.style.getPropertyValue('--ura-font-ui-roundness')).toBe('');
+    expect(root.style.getPropertyValue('--ura-font-ui-alternates')).toBe('');
+  });
 });

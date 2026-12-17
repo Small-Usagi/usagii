@@ -5,6 +5,12 @@
  * - Zero imports from `features/*` or `adapters/*`; consumers import icons only through this barrel.
  * @consumers Features and components across `packages/ui`
  */
-export { FileTypeIcon, type FileTypeIconProps } from './FileTypeIcon';
+export {
+  FileTypeIcon,
+  type FileTypeIconProps,
+  FolderTypeIcon,
+  type FolderTypeIconProps,
+} from './FileTypeIcon';
+export { preloadFileIcons } from './file-icon-theme';
 export { Icon, type IconOpticalOffset, type IconProps } from './Icon';
 export * from './icons';

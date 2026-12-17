@@ -570,9 +570,9 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     // Git is off the left rail; open it from the right-pane launcher: empty project hint, no
     // cluttered Import project path input.
     expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
-    fireEvent.click(view.getByRole('button', { name: /^Git changes\b/ }));
+    fireEvent.click(view.getByRole('button', { name: /^Git changes\b.+/ }));
     await flush();
     // GitWorkspace is a lazy import: wait for its first paint instead of reading it one tick after the click.
     expect(

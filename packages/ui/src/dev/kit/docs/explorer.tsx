@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { ExplorerEntry, ExternalAppEntry, ExternalAppId } from '@usagii/shared';
 import { createSignal, Show } from 'solid-js';
+import { ExplorerHeaderActions } from '../../../features/explorer/ExplorerHeaderActions';
 import { FileExplorerPane } from '../../../features/explorer/FileExplorerPane';
 import { createSyncedSignal } from '../../../lib/sync-signal';
 import type { ExplorerPreviewFile, WorkspaceSession } from '../../../lib/workspace-session';
@@ -203,6 +204,18 @@ function ExplorerDemo(): JSX.Element {
   const [layout, setLayout] = createSignal<ExplorerLayout>('split');
   const [hasProject, setHasProject] = createSignal(true);
   const session = createKitExplorerSession({ hasProject, startFile: 'src/app.tsx' });
+  // Mirrors the real drawer: the title and ExplorerHeaderActions live above the sidebar pane.
+  const sidebar = () => (
+    <div class="w-sidebar shrink-0 flex flex-col ura-divider-r bg-bg-surface">
+      <div class="h-control-height px-3 flex items-center justify-between gap-2 shrink-0">
+        <span class="ura-sidebar-title leading-none truncate">Explorer</span>
+        <div class="flex items-center gap-1 shrink-0">
+          <ExplorerHeaderActions session={session} />
+        </div>
+      </div>
+      <FileExplorerPane session={session} mode="sidebar" />
+    </div>
+  );
   return (
     <div class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-4">
@@ -218,17 +231,19 @@ function ExplorerDemo(): JSX.Element {
       <Show
         when={layout() === 'split'}
         fallback={frame(
-          <FileExplorerPane
-            session={session}
-            mode={layout() as Exclude<ExplorerLayout, 'split'>}
-          />,
+          layout() === 'sidebar' ? (
+            sidebar()
+          ) : (
+            <FileExplorerPane
+              session={session}
+              mode={layout() as Exclude<ExplorerLayout, 'split' | 'sidebar'>}
+            />
+          ),
         )}
       >
         {frame(
           <>
-            <div class="w-sidebar shrink-0 flex flex-col ura-divider-r bg-bg-surface">
-              <FileExplorerPane session={session} mode="sidebar" />
-            </div>
+            {sidebar()}
             <div class="flex-1 min-w-0 flex flex-col">
               <FileExplorerPane session={session} mode="preview" />
             </div>

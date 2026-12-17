@@ -20,6 +20,11 @@ export interface ContextMenuProps {
   readonly onNavigateBack?: () => void;
   /** Layout classes only, as for `<GlassPopover />`. */
   readonly class?: string;
+  /**
+   * Rows pinned under the list behind a separator (a create action such as New branch…): the list
+   * scrolls on its own and the footer stays in view.
+   */
+  readonly footer?: JSX.Element;
   readonly children: JSX.Element;
 }
 
@@ -33,6 +38,7 @@ export interface ContextMenuProps {
  * - At least `--ura-context-menu-min-width` (216px) wide, so the longest everyday labels stay on one line.
  * - Rows are `<ContextMenuItem />`, groups are split by `<ContextMenuSeparator />` or headed by `<ContextMenuGroup />`,
  *   and `<ContextMenuSub />` opens a nested menu beside its row.
+ * - With `footer`, only the rows scroll: the footer sits pinned under them behind its own separator.
  * - Keyboard: ArrowUp/ArrowDown move between enabled rows (wrapping), Home/End jump to the ends, Enter and Space
  *   activate natively. While focus is still on the trigger that opened the menu, ArrowDown/Home focus the first row
  *   and ArrowUp/End the last, ArrowRight opens a nested menu and focuses its first row, ArrowLeft closes it again.
@@ -93,9 +99,13 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element {
       anchorEl={props.anchorEl}
       onPointerEnter={props.onPointerEnter}
       onPointerLeave={props.onPointerLeave}
-      class={cn('ura-context-menu', props.class)}
+      class={cn('ura-context-menu', props.footer && 'ura-context-menu-has-footer', props.class)}
     >
-      {props.children}
+      <Show when={props.footer} fallback={props.children}>
+        <div class="ura-context-menu-body scrollbar-ura smart-scroll">{props.children}</div>
+        <ContextMenuSeparator />
+        <div class="ura-context-menu-footer">{props.footer}</div>
+      </Show>
     </GlassPopover>
   );
 }

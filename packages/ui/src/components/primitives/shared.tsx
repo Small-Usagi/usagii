@@ -553,6 +553,7 @@ export function GlobalGlassTooltip(): JSX.Element {
     text: string;
     shortcut?: string;
     anchor: HTMLElement;
+    singleLine?: boolean;
   } | null>(null);
   let tooltipRef: HTMLDivElement | undefined;
 
@@ -596,6 +597,7 @@ export function GlobalGlassTooltip(): JSX.Element {
     }
 
     const parsed = splitTooltipAndShortcut(rawText, el.getAttribute('data-shortcut'));
+    const singleLine = el.getAttribute('data-tooltip-single-line') === 'true';
     const prev = active();
     if (prev && prev.anchor !== el) {
       restoreTitle(prev.anchor);
@@ -608,9 +610,15 @@ export function GlobalGlassTooltip(): JSX.Element {
       !prev ||
       prev.anchor !== el ||
       prev.text !== parsed.label ||
-      prev.shortcut !== parsed.shortcut
+      prev.shortcut !== parsed.shortcut ||
+      prev.singleLine !== singleLine
     ) {
-      setActive({ text: parsed.label, shortcut: parsed.shortcut, anchor: el });
+      setActive({
+        text: parsed.label,
+        shortcut: parsed.shortcut,
+        anchor: el,
+        singleLine,
+      });
     }
   };
 
@@ -806,7 +814,9 @@ export function GlobalGlassTooltip(): JSX.Element {
           aria-hidden="true"
           class="ura-glass-tooltip fixed pointer-events-none select-none px-3 py-1.5 rounded-row bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid border-border-subtle shadow-floating text-caption font-ui text-fg-primary inline-flex items-center gap-2 whitespace-normal"
         >
-          <span class="min-w-0">{current().text}</span>
+          <span class={`min-w-0${current().singleLine ? ' ura-glass-tooltip-single-line' : ''}`}>
+            {current().text}
+          </span>
           <Show when={current().shortcut}>
             {(shortcut) => (
               <span class="px-1 py-0 rounded-control bg-element-fill-rest font-code text-caption text-fg-muted shrink-0">

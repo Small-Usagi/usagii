@@ -439,10 +439,9 @@ export class WorkspaceService {
       }
 
       case 'project.worktree.create': {
-        const project = await this.worker.projectOp<ProjectRecord | null>(
-          'getProject',
-          msg.payload,
-        );
+        const project = await this.worker.projectOp<ProjectRecord | null>('getProject', {
+          projectId: msg.payload.projectId,
+        });
         if (!project) throw new WorkspaceServiceError('not_found', 'The project is unavailable.');
         const root = await runProjectGit(project.rootPath, ['rev-parse', '--show-prefix']);
         if (root?.exitCode !== 0 || root.stdout.trim() !== '') {
@@ -458,6 +457,23 @@ export class WorkspaceService {
             'Commit to the project before creating a worktree.',
           );
         }
+        // An optional start point: an existing local branch (the schema already rejects names
+        // that could read as options or ranges). Checked before any folder is reserved.
+        const baseRef = msg.payload.baseRef;
+        if (baseRef !== undefined) {
+          const base = await runProjectGit(project.rootPath, [
+            'rev-parse',
+            '--verify',
+            '--quiet',
+            `refs/heads/${baseRef}`,
+          ]);
+          if (base?.exitCode !== 0) {
+            throw new WorkspaceServiceError(
+              'invalid_worktree',
+              'The branch to start the worktree from does not exist.',
+            );
+          }
+        }
         const suffix = randomUUID();
         const branch = `usagii/${suffix}`;
         const worktreePath = join(dirname(project.rootPath), `usagii-worktree-${suffix}`);
@@ -466,7 +482,15 @@ export class WorkspaceService {
         await reserveDirectory(worktreePath);
         const result = await runProjectGit(
           project.rootPath,
-          ['worktree', 'add', '-b', branch, '--', gitPath],
+          [
+            'worktree',
+            'add',
+            '-b',
+            branch,
+            '--',
+            gitPath,
+            ...(baseRef !== undefined ? [`refs/heads/${baseRef}`] : []),
+          ],
           120_000,
         );
         if (result?.exitCode !== 0) {

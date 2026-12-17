@@ -187,11 +187,11 @@
   --ura-glass-floating-saturation: 120%;
   --ura-elevation-floating: 0 1px 4px #1f1b1814;
 
-  --ura-font-ui: "Inter", "Segoe UI Variable", system-ui, sans-serif;
+  --ura-font-ui: "Allo", "Inter", "Segoe UI Variable", system-ui, sans-serif;
   --ura-font-code: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
-  --ura-font-zh-hans: "Inter", "Microsoft YaHei UI", sans-serif;
-  --ura-font-zh-hant: "Inter", "Microsoft JhengHei UI", sans-serif;
-  --ura-font-ja: "Inter", "Yu Gothic UI", sans-serif;
+  --ura-font-zh-hans: "Allo", "Inter", "Microsoft YaHei UI", sans-serif;
+  --ura-font-zh-hant: "Allo", "Inter", "Microsoft JhengHei UI", sans-serif;
+  --ura-font-ja: "Allo", "Inter", "Yu Gothic UI", sans-serif;
 
   --ura-type-heading: var(--ura-heading-size);
   --ura-type-body: 14px;
@@ -893,6 +893,110 @@
   --ura-term-ansi-13: #f0d9ff;
   --ura-term-ansi-14: #b0f8ff;
   --ura-term-ansi-15: #ffffff;
+}
+
+/* File and folder icon palette (FileTypeIcon / FolderTypeIcon, vendored Material Icon Theme icons
+   recolored to Catppuccin): Latte on light themes, Mocha on dark and high contrast. The neutrals
+   (`text`, `overlay1`) follow the app's own foregrounds, so plain files read like the rest of the
+   UI. Folder bodies are a deeper shade so their light glyph stays legible in both themes. */
+:root,
+[data-mode="light"] {
+  --ura-ctp-rosewater: #dc8a78;
+  --ura-ctp-flamingo: #dd7878;
+  --ura-ctp-pink: #ea76cb;
+  --ura-ctp-mauve: #8839ef;
+  --ura-ctp-red: #d20f39;
+  --ura-ctp-maroon: #e64553;
+  --ura-ctp-peach: #fe640b;
+  --ura-ctp-yellow: #df8e1d;
+  --ura-ctp-green: #40a02b;
+  --ura-ctp-teal: #179299;
+  --ura-ctp-sky: #04a5e5;
+  --ura-ctp-sapphire: #209fb5;
+  --ura-ctp-blue: #1e66f5;
+  --ura-ctp-lavender: #7287fd;
+  --ura-ctp-text: var(--ura-fg-secondary);
+  --ura-ctp-overlay1: var(--ura-fg-muted);
+  --ura-ctp-folder-rosewater: #dc8a78;
+  --ura-ctp-folder-rosewater-glyph: #f5ded9;
+  --ura-ctp-folder-flamingo: #dd7878;
+  --ura-ctp-folder-flamingo-glyph: #f5d9d9;
+  --ura-ctp-folder-pink: #ea76cb;
+  --ura-ctp-folder-pink-glyph: #f9d9f0;
+  --ura-ctp-folder-mauve: #8839ef;
+  --ura-ctp-folder-mauve-glyph: #dec8fb;
+  --ura-ctp-folder-red: #d20f39;
+  --ura-ctp-folder-red-glyph: #f2bcc8;
+  --ura-ctp-folder-maroon: #e64553;
+  --ura-ctp-folder-maroon-glyph: #f8cbcf;
+  --ura-ctp-folder-peach: #fe640b;
+  --ura-ctp-folder-peach-glyph: #ffd4bb;
+  --ura-ctp-folder-yellow: #df8e1d;
+  --ura-ctp-folder-yellow-glyph: #f6dfc0;
+  --ura-ctp-folder-green: #40a02b;
+  --ura-ctp-folder-green-glyph: #cae4c4;
+  --ura-ctp-folder-teal: #179299;
+  --ura-ctp-folder-teal-glyph: #bee0e2;
+  --ura-ctp-folder-sky: #04a5e5;
+  --ura-ctp-folder-sky-glyph: #b9e6f8;
+  --ura-ctp-folder-sapphire: #209fb5;
+  --ura-ctp-folder-sapphire-glyph: #c1e4ea;
+  --ura-ctp-folder-blue: #1e66f5;
+  --ura-ctp-folder-blue-glyph: #c0d4fc;
+  --ura-ctp-folder-lavender: #7287fd;
+  --ura-ctp-folder-lavender-glyph: #d8ddfe;
+  --ura-ctp-folder-gray: #575049;
+  --ura-ctp-folder-gray-glyph: #d0cecc;
+}
+
+[data-mode="dark"],
+[data-mode="hc"] {
+  --ura-ctp-rosewater: #f5e0dc;
+  --ura-ctp-flamingo: #f2cdcd;
+  --ura-ctp-pink: #f5c2e7;
+  --ura-ctp-mauve: #cba6f7;
+  --ura-ctp-red: #f38ba8;
+  --ura-ctp-maroon: #eba0ac;
+  --ura-ctp-peach: #fab387;
+  --ura-ctp-yellow: #f9e2af;
+  --ura-ctp-green: #a6e3a1;
+  --ura-ctp-teal: #94e2d5;
+  --ura-ctp-sky: #89dceb;
+  --ura-ctp-sapphire: #74c7ec;
+  --ura-ctp-blue: #89b4fa;
+  --ura-ctp-lavender: #b4befe;
+  --ura-ctp-text: var(--ura-fg-secondary);
+  --ura-ctp-overlay1: var(--ura-fg-muted);
+  --ura-ctp-folder-rosewater: #94898e;
+  --ura-ctp-folder-rosewater-glyph: #fbf3f1;
+  --ura-ctp-folder-flamingo: #937e85;
+  --ura-ctp-folder-flamingo-glyph: #faebeb;
+  --ura-ctp-folder-pink: #947894;
+  --ura-ctp-folder-pink-glyph: #fbe7f5;
+  --ura-ctp-folder-mauve: #7d699d;
+  --ura-ctp-folder-mauve-glyph: #eadbfc;
+  --ura-ctp-folder-red: #935a71;
+  --ura-ctp-folder-red-glyph: #fad1dc;
+  --ura-ctp-folder-maroon: #8f6673;
+  --ura-ctp-folder-maroon-glyph: #f7d9de;
+  --ura-ctp-folder-peach: #97705f;
+  --ura-ctp-folder-peach-glyph: #fde1cf;
+  --ura-ctp-folder-yellow: #968a75;
+  --ura-ctp-folder-yellow-glyph: #fdf3df;
+  --ura-ctp-folder-green: #698a6d;
+  --ura-ctp-folder-green-glyph: #dbf4d9;
+  --ura-ctp-folder-teal: #5f8a8a;
+  --ura-ctp-folder-teal-glyph: #d4f3ee;
+  --ura-ctp-folder-sky: #598796;
+  --ura-ctp-folder-sky-glyph: #d0f1f7;
+  --ura-ctp-folder-sapphire: #4d7b97;
+  --ura-ctp-folder-sapphire-glyph: #c7e9f7;
+  --ura-ctp-folder-blue: #59719e;
+  --ura-ctp-folder-blue-glyph: #d0e1fd;
+  --ura-ctp-folder-lavender: #7176a0;
+  --ura-ctp-folder-lavender-glyph: #e1e5ff;
+  --ura-ctp-folder-gray: #6d696c;
+  --ura-ctp-folder-gray-glyph: #dad7d3;
 }
 
 @media (forced-colors: active) {

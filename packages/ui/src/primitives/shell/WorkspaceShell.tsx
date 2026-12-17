@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { canAnimate, motionAnimate } from '../motion/animate';
-import { anchorContent, leaseStyles, pinRemainder } from '../motion/presence';
+import { anchorContent, LAYOUT_ENTERING_ATTR, leaseStyles, pinRemainder } from '../motion/presence';
 
 /** Props for {@link WorkspaceShell}. */
 export interface WorkspaceShellProps {
@@ -167,10 +167,62 @@ function createSplitFocus(
 export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
   let canvasRef: HTMLDivElement | undefined;
   let drawerRef: HTMLDivElement | undefined;
+  const [canvasEl, setCanvasEl] = createSignal<HTMLDivElement>();
   const focused = createSplitFocus(
     () => Boolean(props.splitFocused),
     () => ({ canvas: canvasRef, drawer: drawerRef }),
   );
+
+  // Main Chat's flex-grow is Solid-owned; when it changes for a split open/close/split-column move, spring
+  // it so the canvas shrinks or grows in step with the right split's host and columns.
+  let previousCanvasGrow: number | undefined;
+  let previousCanvasOwned = false;
+  createEffect(
+    () => {
+      const raw = props.mainStyle ? props.mainStyle['flex-grow'] : undefined;
+      const numeric = typeof raw === 'number' ? raw : raw !== undefined ? Number(raw) : 1;
+      const target = Number.isFinite(numeric) ? numeric : 1;
+      const owned = raw !== undefined;
+      if (focused() || props.resizing) return { el: canvasEl(), grow: undefined, target, owned };
+      return { el: canvasEl(), grow: target, target, owned };
+    },
+    ({ el, grow, target, owned }) => {
+      if (!el) return;
+      if (grow === undefined) {
+        previousCanvasGrow = undefined;
+        if (owned) el.style.flexGrow = String(target);
+        return;
+      }
+      const previous = previousCanvasGrow;
+      const wasOwned = previousCanvasOwned;
+      previousCanvasGrow = grow;
+      previousCanvasOwned = owned;
+      if (previous === undefined || Math.abs(previous - grow) < 1e-4) return;
+      // First split open / last close: the right host's reveal presence measures its target against
+      // the canvas's final grow, so the canvas must jump there at once or the host slides short and snaps.
+      if (wasOwned !== owned) return;
+      // A host that just remounted (reopening a two-pane split) reports its shares over several
+      // updates; its slide owns the motion until it settles.
+      if (el.parentElement?.querySelector(`[${LAYOUT_ENTERING_ATTR}]`)) return;
+      if (el.closest('[data-resizing="true"]')) {
+        if (owned) el.style.flexGrow = String(grow);
+        return;
+      }
+      motionAnimate(
+        el,
+        { flexGrow: [previous, grow] },
+        {
+          spring: 'pane',
+          layout: true,
+          settle: (node) => {
+            if (owned) node.style.flexGrow = String(grow);
+            else node.style.removeProperty('flex-grow');
+          },
+        },
+      );
+    },
+  );
+
   return (
     <div
       data-workspace-shell="true"
@@ -190,7 +242,10 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
           class="relative flex-1 min-w-0 min-h-0 flex overflow-hidden"
         >
           <div
-            ref={canvasRef}
+            ref={(el) => {
+              canvasRef = el;
+              setCanvasEl(el);
+            }}
             data-workspace-canvas="true"
             style={props.mainStyle}
             class={cn(

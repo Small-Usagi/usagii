@@ -108,6 +108,7 @@ function applyScroll(root: HTMLElement, marks: readonly ScrollMark[]): void {
 export function createPresence(options: PresenceOptions): (el: HTMLElement) => void {
   let ghost: HTMLElement | null = null;
   let exitHandle: MotionHandle | undefined;
+  let generation = 0;
 
   const killGhost = (): DOMRect | null => {
     if (!ghost) return null;
@@ -133,6 +134,8 @@ export function createPresence(options: PresenceOptions): (el: HTMLElement) => v
     const { el, entering, didEnter } = mount;
     let enterHandle: MotionHandle | undefined;
     let cleanedUp = false;
+    generation += 1;
+    const attachGeneration = generation;
 
     const interruptedRect = killGhost();
     if (!entering || !options.enter) {
@@ -159,6 +162,11 @@ export function createPresence(options: PresenceOptions): (el: HTMLElement) => v
       resizeObserver?.disconnect();
       removalObserver?.disconnect();
       didEnter();
+      if (attachGeneration !== generation) {
+        // A newer element already mounted (it killed any ghost itself): no exit for this one.
+        enterHandle?.stop();
+        return;
+      }
       killGhost();
       if (!options.exit || !motionPossible(el) || !parent.isConnected) {
         enterHandle?.stop();
@@ -209,7 +217,7 @@ export function createPresence(options: PresenceOptions): (el: HTMLElement) => v
       removalObserver.observe(parent, { childList: true });
     }
 
-    return () => {
+    const finalize = (): void => {
       if (cleanedUp) return;
       cleanedUp = true;
       resizeObserver?.disconnect();
@@ -217,6 +225,23 @@ export function createPresence(options: PresenceOptions): (el: HTMLElement) => v
       didEnter();
       enterHandle?.stop();
       killGhost();
+    };
+    return () => {
+      if (cleanedUp) return;
+      // Torn down while still in the DOM: usually the owning component is being disposed together with
+      // its element (a `<For>` row such as a split column), and the removal lands right after this
+      // cleanup. MutationObserver records arrive in a later microtask, so keep listening until then
+      // instead of dropping the exit. A newer mount of this presence supersedes it.
+      if (removalObserver && el.isConnected && attachGeneration === generation) {
+        const mine = generation;
+        queueMicrotask(() => {
+          if (cleanedUp) return;
+          // Still attached to its parent = an ancestor was removed (no record for us) or nothing was.
+          if (el.isConnected || el.parentNode !== null || generation !== mine) finalize();
+        });
+        return;
+      }
+      finalize();
     };
   };
 
@@ -421,6 +446,12 @@ export function pinRemainder(el: HTMLElement, sizeExpr: string): () => void {
 }
 /** Marks an element whose box clips content mid-animation; native overlays inside must hide if clipped. */
 export const MOTION_CLIP_ATTR = 'data-motion-clip';
+/**
+ * Marks a docked host that just mounted and is still sliding in. Layout springs keyed off its shares
+ * (canvas / host / column `flex-grow`) must jump while it is set: the slide owns the motion and measures
+ * its target against the final shares.
+ */
+export const LAYOUT_ENTERING_ATTR = 'data-layout-entering';
 
 /** Main axis of `el`'s parent flex container. */
 function parentAxis(el: HTMLElement): Axis {
@@ -443,6 +474,9 @@ export interface FlexPresenceOptions {
   readonly inlineGrow?: () => number | undefined;
   /** Skip enter/exit (e.g. a column whose parent is itself animating). */
   readonly skip?: (el: HTMLElement) => boolean;
+  /** Skip only the enter motion (e.g. a new split column whose flex-grow springs instead). */
+  readonly skipEnter?: (el: HTMLElement) => boolean;
+  /** Use this physical spring instead of the duration/ease pane slide (both directions). */
   readonly spring?: SpringPresetName;
   /**
    * Drive the panel's size through a custom property on its parent instead of its own box, so siblings
@@ -581,7 +615,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
   };
   return createPresence({
     willEnter: (el) => {
-      if (!reveal || opts.skip?.(el)) return;
+      if (!reveal || opts.skip?.(el) || opts.skipEnter?.(el)) return;
       heldEnters.add(el);
       hold(1);
     },
@@ -589,7 +623,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       if (heldEnters.delete(el)) hold(-1);
     },
     enter: (el, { interruptedRect }) => {
-      if (opts.skip?.(el)) return;
+      if (opts.skip?.(el) || opts.skipEnter?.(el)) return;
       const axis = parentAxis(el);
       const measured = el.getBoundingClientRect()[axis];
       const target = interruptedRect && lastTarget > 0 ? lastTarget : measured;
@@ -618,7 +652,12 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
         const handle = motionAnimate(
           stage,
           { [reveal.varName]: [`${from}px`, `${target}px`] },
-          { duration: PANE_OPEN_DURATION_MS / 1000, ease: PANE_OPEN_EASE, layout: true },
+          {
+            ...(opts.spring
+              ? { spring: opts.spring }
+              : { duration: PANE_OPEN_DURATION_MS / 1000, ease: PANE_OPEN_EASE }),
+            layout: true,
+          },
         );
         void handle.finished.then(() => finish(el));
         return handle;
@@ -628,8 +667,9 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
         el,
         { flexBasis: [`${from}px`, `${target}px`] },
         {
-          duration: PANE_OPEN_DURATION_MS / 1000,
-          ease: PANE_OPEN_EASE,
+          ...(opts.spring
+            ? { spring: opts.spring }
+            : { duration: PANE_OPEN_DURATION_MS / 1000, ease: PANE_OPEN_EASE }),
           layout: true,
           settle: 'keep',
         },
@@ -658,7 +698,12 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
         handle = motionAnimate(
           ghost.parentElement,
           { [reveal.varName]: [`${size}px`, '0px'] },
-          { duration: PANE_CLOSE_DURATION_MS / 1000, ease: PANE_CLOSE_EASE, layout: true },
+          {
+            ...(opts.spring
+              ? { spring: opts.spring }
+              : { duration: PANE_CLOSE_DURATION_MS / 1000, ease: PANE_CLOSE_EASE }),
+            layout: true,
+          },
         );
         void handle.finished.then(() => hold(-1));
       } else {
@@ -667,8 +712,9 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
           ghost,
           { flexBasis: [`${size}px`, '0px'] },
           {
-            duration: PANE_CLOSE_DURATION_MS / 1000,
-            ease: PANE_CLOSE_EASE,
+            ...(opts.spring
+              ? { spring: opts.spring }
+              : { duration: PANE_CLOSE_DURATION_MS / 1000, ease: PANE_CLOSE_EASE }),
             layout: true,
             settle: 'keep',
           },

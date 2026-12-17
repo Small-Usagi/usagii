@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { Splitter } from '../../components/primitives/Splitter';
 import { cn } from '../../lib/cn';
 import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
 import { motionAnimate } from '../motion/animate';
-import { createPresence, flexPresence } from '../motion/presence';
+import { createPresence, flexPresence, LAYOUT_ENTERING_ATTR } from '../motion/presence';
 import type { PaneSpawnEntry } from '../tabs/PaneTabBar';
 import {
   AUXILIARY_PANE_POLICY,
@@ -169,21 +169,89 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
       const grow = containerStyle()?.['flex-grow'];
       return grow === undefined ? undefined : Number(grow);
     },
+    spring: 'pane',
     reveal: {
       varName: RIGHT_PANE_REVEAL_VAR,
-      onActiveChange: (active) => props.onRevealActiveChange?.(active),
+      onActiveChange: (active) => {
+        revealActive = active;
+        if (!active) hostEl()?.removeAttribute(LAYOUT_ENTERING_ATTR);
+        props.onRevealActiveChange?.(active);
+      },
     },
   });
+  let revealActive = false;
+  // A freshly mounted host is "entering" until its slide settles (or the next frame when nothing
+  // slides): the second-pane springs below, in PaneContainer and in WorkspaceShell stand down meanwhile.
+  const markEntering = (el: HTMLElement): void => {
+    el.setAttribute(LAYOUT_ENTERING_ATTR, 'true');
+    const clear = (): void => {
+      if (!revealActive) el.removeAttribute(LAYOUT_ENTERING_ATTR);
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(clear);
+    else queueMicrotask(clear);
+  };
   // A transform would re-parent the absolutely positioned overlay group.
   const overlayPresence = createPresence({
     enter: (el) => motionAnimate(el, { opacity: [0, 1] }, { spring: 'pane' }),
     exit: (ghost) => motionAnimate(ghost, { opacity: [1, 0] }, { spring: 'pane', settle: 'keep' }),
   });
 
+  const [hostEl, setHostEl] = createSignal<HTMLElement>();
+  let previousHostGrow: number | undefined;
+  let previousHostCount = 0;
+
+  // Adding/removing the second split column changes the right group's share: spring it in step with
+  // the canvas (WorkspaceShell) and the column springs so nothing snaps. First open / last close are
+  // the host presence's slide instead.
+  createEffect(
+    () => {
+      const count = visiblePanes().length;
+      if (props.overlay || props.expanded || props.containerFlexGrow === undefined) {
+        return { el: undefined, grow: undefined, count };
+      }
+      return { el: hostEl(), grow: Number(props.containerFlexGrow), count };
+    },
+    ({ el, grow, count }) => {
+      if (!el || grow === undefined) {
+        if (count === 0) {
+          previousHostCount = 0;
+          previousHostGrow = undefined;
+        }
+        return;
+      }
+      const prevCount = previousHostCount;
+      const prevGrow = previousHostGrow;
+      previousHostCount = count;
+      previousHostGrow = grow;
+      if (count === 0 || prevCount === 0 || prevGrow === undefined) return;
+      if (Math.abs(prevGrow - grow) < 1e-4) return;
+      if (el.hasAttribute(LAYOUT_ENTERING_ATTR)) return;
+      if (el.closest('[data-resizing="true"]')) {
+        el.style.flexGrow = String(grow);
+        return;
+      }
+      motionAnimate(
+        el,
+        { flexGrow: [prevGrow, grow] },
+        {
+          spring: 'pane',
+          layout: true,
+          settle: (node) => {
+            node.style.flexGrow = String(grow);
+          },
+        },
+      );
+    },
+  );
+
   return (
     <Show when={visiblePanes().length > 0}>
       <div
-        ref={(el) => (props.overlay ? overlayPresence : dockedPresence)(el)}
+        ref={(el) => {
+          markEntering(el);
+          setHostEl(el);
+          (props.overlay ? overlayPresence : dockedPresence)(el);
+        }}
         data-right-split-host="true"
         data-pane-count={visiblePanes().length}
         data-resizing={dragging() ? 'true' : undefined}

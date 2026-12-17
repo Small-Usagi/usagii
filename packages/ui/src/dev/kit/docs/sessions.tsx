@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { ProjectRecord, SearchHitItem, ThreadFilter, ThreadListItem } from '@usagii/shared';
 import { createSignal, Show } from 'solid-js';
+import { DraftTargetBar } from '../../../components/chat/composer/DraftTargetBar';
 import {
   addGroup,
   moveProject,
@@ -10,6 +11,7 @@ import {
 import { ThreadSidebar } from '../../../components/chat/ThreadSidebar';
 import { type ChatSession, createChatSession } from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
+import { createDraftTarget } from '../../../lib/draft-target';
 import { createEngineIpc } from '../../../lib/engine-ipc';
 import { createOrderedDraft } from '../../../lib/ordered-draft';
 import { createSyncedSignal } from '../../../lib/sync-signal';
@@ -454,7 +456,7 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      "The sessions pane on the left of the chat. The search field is 36px tall; 16px under it, New project and New group sit side by side above a full-width New session button, all three 32px. A hairline divider separates them from the Active and Done switch, which is styled like those buttons and heads the list: Active shows pinned sessions first, then Workspace (sessions with no project), then your groups and projects, and Done shows the sessions you marked as done, filed the same way. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree. Drag a session into or out of a folder in its own project, a project into or out of a group, or a group to a new place; a session never leaves its project, because its worktree and history belong there; everything springs into place, and the order is saved between visits. Click a project or group line to open or close it; its folder icon turns into the open arrow on hover. The ••• menus, which right-clicking also opens, are context menus: Attach session as context (when another session is open), Move to with a nested menu of the folders in the session's own project, and Archive and Delete last. Delete session and Remove project ask first in a dialog. New session opens the project's own blank draft, so each project keeps the half-written message you left there. The bottom row has an archive button, which opens the archived sessions pane in the sidebar's place, and an environment button whose icon shows Local or WSL and whose menu switches between them. In the app the canvas Toggle sidebar dock collapses the pane, and the header keeps its top-right corner free for it. The sample sessions live in memory, so pinning, archiving, deleting, new sessions, groups, dragging and search all work here.",
+      "The sessions pane on the left of the chat. Its header names the pane (Sessions) beside the Display mode button. The search field is 36px tall; under it sits a full-width 32px New session pill with its Ctrl N key hint at the right (a label for now; the shortcut itself is not bound yet), then 12px below, one tool row: the 32px Active and Done switch, each segment with its icon, and New project and New group as toolbar icons at the right. No divider: spacing separates the actions from the list. Active shows pinned sessions first, then Workspace (sessions with no project), then your groups and projects, and Done shows the sessions you marked as done, filed the same way. A row shows the session name and, under it, its branch, with the worktree icon when it runs in its own worktree. Drag a session into or out of a folder in its own project, a project into or out of a group, or a group to a new place; a session never leaves its project, because its worktree and history belong there; everything springs into place, and the order is saved between visits. Click a project or group line to open or close it; its folder icon turns into the open arrow on hover. An empty Workspace or project shows a dashed New session in … row that starts one there, and the Workspace header has the same hover + as a project, and the collapse arrow has no hover fill of its own. Show pinned lives in the Display mode menu, below its own separator. The selected session has the amber row fill and no outline; top-level projects and groups sit 6px apart. The ••• menus, which right-clicking also opens, are context menus: Attach session as context (when another session is open), Move to with a nested menu of the folders in the session's own project, and Archive and Delete last. Delete session and Remove project ask first in a dialog. New session opens the project's own blank draft, so each project keeps the half-written message you left there. The bottom row has an archive button, which opens the archived sessions pane in the sidebar's place, and an environment button whose icon shows Local or WSL and whose menu switches between them. In the app the title bar's sidebar toggle collapses the pane. The sample sessions live in memory, so pinning, archiving, deleting, new sessions, groups, dragging and search all work here.",
     importStatement: "import { ThreadSidebar } from '../components/chat/ThreadSidebar';",
     sourcePath: 'packages/ui/src/components/chat/ThreadSidebar.tsx',
     props: [
@@ -587,4 +589,111 @@ export const sessionsDocs: readonly ComponentDocEntry[] = [
       'branch',
     ],
   },
+  {
+    id: 'draft-target-bar',
+    name: 'DraftTargetBar',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'The row under the composer on a blank new-session draft, saying where its first turn will run: Project ▾, Branch ▾ and a Local / New worktree toggle, as quiet 24px pill chips split by short hairlines. The project menu lists Workspace and your projects, then a separator and New project…, which opens the Add project flow and picks the project it adds. Picking a project carries what you typed over and moves Git, the explorer and the Inspector to it; picking Workspace hides the branch and mode chips, since a Workspace session has no project. The branch menu lists the project branches with the current one marked, then a separator and New branch…, which turns the chip into an inline name field (Enter creates and switches to it, Escape cancels). Local runs in the project folder (on the picked branch, checked out when you send); New worktree gives the session its own worktree started from the picked branch. Nothing happens until the first message is sent, and the picks reset on any other draft, project or session. The sample data lives in memory.',
+    importStatement: "import { DraftTargetBar } from '../components/chat/composer/DraftTargetBar';",
+    sourcePath: 'packages/ui/src/components/chat/composer/DraftTargetBar.tsx',
+    props: [
+      {
+        name: 'session',
+        type: 'ChatSession',
+        description:
+          'Supplies the open draft project (newSessionProjectId) and moves the draft with retargetNewSession.',
+      },
+      {
+        name: 'workspaceSession',
+        type: 'WorkspaceSession',
+        description:
+          'Supplies the projects, branches and current branch, and creates branches and follows the picked project.',
+      },
+      {
+        name: 'target',
+        type: 'DraftTarget',
+        description:
+          'The branch and Local / New worktree picks (createDraftTarget in lib/draft-target.ts), shared with the Inspector and the hook that starts the session.',
+      },
+      {
+        name: 'pickDirectory',
+        type: 'DirectoryPickerFn',
+        description: 'Optional. The system folder picker for New project….',
+      },
+      {
+        name: 'onError',
+        type: '(message: string) => void',
+        description:
+          'Optional. Reports a branch that could not be created (the app shows a toast).',
+      },
+    ],
+    guidelines: {
+      doUse: [
+        'Show it only while a blank draft is open (no active thread); the session keeps its checkout after the first message.',
+        'Apply the picks in the thread-creation hook, and throw there if a checkout fails so the draft stays to retry.',
+      ],
+      avoid: [
+        'Checking out a branch as soon as it is picked: the project folder only changes when the session starts.',
+        'Showing the branch or mode chips for the Workspace: it has no project, so there is nothing to check out.',
+      ],
+    },
+    playground: () => <DraftTargetDemo />,
+    keywords: ['composer', 'draft', 'new session', 'project', 'branch', 'worktree', 'local'],
+  },
 ];
+
+/** In-memory session and workspace with two projects and a few branches, for the draft row. */
+function DraftTargetDemo(): JSX.Element {
+  const projects = KIT_PROJECTS.slice(0, 2) as readonly ProjectRecord[];
+  const [projectId, setProjectId] = createSyncedSignal<string | null>(
+    projects[0]?.projectId ?? null,
+  );
+  const [branches, setBranches] = createSyncedSignal<readonly string[]>([
+    'main',
+    'dev',
+    'feat/sidebar-tidy',
+  ]);
+  const [current, setCurrent] = createSyncedSignal('dev');
+  const target = createDraftTarget();
+  const session = {
+    activeThreadId: () => null,
+    newSessionProjectId: projectId,
+    retargetNewSession: (id: string | null) => {
+      setProjectId(id);
+      target.reset();
+    },
+  } as unknown as ChatSession;
+  const workspace = {
+    projects: () => projects,
+    activeProjectId: projectId,
+    activeWorktreePath: () => null,
+    gitStatus: () => ({ branch: current() }),
+    branches,
+    loadBranches: async () => undefined,
+    selectProject: async () => true,
+    createBranch: async (name: string) => {
+      setBranches((list) => [...list, name]);
+      setCurrent(name);
+      return true;
+    },
+  } as unknown as WorkspaceSession;
+  return (
+    <div class="w-full flex flex-col gap-3">
+      <div class="rounded-panel border border-solid border-border-subtle bg-bg-canvas p-3">
+        <DraftTargetBar
+          session={session}
+          workspaceSession={workspace}
+          target={target}
+          onError={(message) => toast.error(message)}
+        />
+      </div>
+      <p class="text-caption text-fg-muted m-0">
+        {projectId() === null
+          ? 'Workspace: no branch or checkout.'
+          : `${target.mode() === 'worktree' ? 'New worktree from' : 'Runs on'} ${target.branch() ?? current()}`}
+      </p>
+    </div>
+  );
+}

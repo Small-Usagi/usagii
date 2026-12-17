@@ -11,6 +11,7 @@ import {
   Show,
   untrack,
 } from 'solid-js';
+import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
 import { SideChatDrawer } from './components/chat/SideChatDrawer';
 import { ThreadSidebar } from './components/chat/ThreadSidebar';
 import { Button, PrimitiveI18nProvider } from './components/primitives';
@@ -18,6 +19,7 @@ import { GlobalGlassTooltip, spawnToast } from './components/primitives/shared';
 import { BrowserTabStrip } from './features/browser/BrowserTabStrip';
 import { registerDefaultChatInlineBlocks } from './features/chat/ChatInlineBlocks';
 import { bindComposerMentionProviders } from './features/composer/bind-mention-providers';
+import { ExplorerHeaderActions } from './features/explorer/ExplorerHeaderActions';
 import { registerGenUiInlineBlocks } from './features/genui';
 import {
   InspectorContent,
@@ -40,13 +42,14 @@ import { createAutomationSession } from './lib/automation-session';
 import { createBrowserSettings } from './lib/browser-settings';
 import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
-import { createChatSession } from './lib/chat-session';
+import { createChatSession, type NewSessionCheckout } from './lib/chat-session';
 import { createContextSession } from './lib/context-session';
 import {
   type DetachedPaneIpcPort,
   type DetachedTabPayload,
   serializeTabsForDetach,
 } from './lib/detached-pane';
+import { createDraftTarget } from './lib/draft-target';
 import type { ProjectSettingsIpc } from './lib/engine-ipc';
 import {
   AppearanceIpcError,
@@ -96,6 +99,7 @@ import { type SubagentPromptPort, sendSubagentPrompt } from './lib/subagent-prom
 import { createSubagentSession, type SubagentSessionIpcPort } from './lib/subagent-session';
 import { createSubagentSettings, type SubagentSettingsIpcPort } from './lib/subagent-settings';
 import { resolveSubagentSideChatPlacement } from './lib/subagent-side-chat';
+import { resolveThreadTitle } from './lib/thread-titles';
 import { createUsageRailSettings, type UsageRailSettingsIpcPort } from './lib/usage-rail-settings';
 import { syncNativeWindowBackground } from './lib/window-background';
 import {
@@ -193,12 +197,13 @@ import {
   Archive,
   Bot,
   Columns2,
-  FolderOpen,
+  Comment,
+  FolderTree,
   Gauge,
   GitBranch,
+  GitCompare,
   Globe,
   History,
-  Home,
   Layers,
   Maximize,
   MessageSquare,
@@ -318,32 +323,73 @@ export function AppShell(props: AppShellProps): JSX.Element {
       return result;
     },
   };
+  // The open draft's branch and Local / New worktree choice (its project lives in chatSession).
+  const draftTarget = createDraftTarget();
   const chatSession = createChatSession(chatIpc, {
     ...(ahpClient ? { ahp: ahpClient } : {}),
     renderMode: () => (appearanceSession.state().settings.visualResponses ? 'auto' : 'text-only'),
-    // A project's new-session draft runs its first turn in that project's folder.
-    // Throwing stops the send: the first turn never runs outside the draft's project.
+    // A project's new-session draft runs its first turn in that project's folder, on the branch and
+    // checkout picked under the composer: a new worktree (from the picked branch), or the project
+    // folder checked out on the picked branch. Throwing stops the send: the first turn never runs
+    // outside the draft's project or on the wrong branch, and the draft stays to retry.
     onNewSessionThreadCreated: async (threadId, projectId) => {
-      if (!projectId) return;
+      // Read, not reset: if binding fails the draft stays, with the same picks, to retry.
+      const target = draftTarget.snapshot();
+      if (!projectId) return undefined;
       const project = workspaceSession.projects().find((p) => p.projectId === projectId);
       if (!project) throw new Error('project_removed');
-      await chatIpc.setThreadWorktree(threadId, project.rootPath);
+      let rootPath = project.rootPath;
+      let checkout: NewSessionCheckout | undefined;
+      if (target.mode === 'worktree') {
+        try {
+          const created = await workspaceSession.createProjectWorktree(
+            projectId,
+            target.branch ?? undefined,
+          );
+          rootPath = created.worktreePath;
+          checkout = { branch: created.branch, worktree: true };
+        } catch (err) {
+          spawnToast('error', i18n.t('chat.draftTarget.worktreeFailed'));
+          throw err;
+        }
+      } else if (target.branch) {
+        // Check out the picked branch in the project folder itself (Git refuses over local changes).
+        if (
+          workspaceSession.activeProjectId() !== projectId ||
+          workspaceSession.activeWorktreePath() !== project.rootPath
+        ) {
+          await workspaceSession.selectProject(projectId, project.rootPath);
+        }
+        const current = workspaceSession.gitStatus()?.branch ?? null;
+        if (current !== target.branch && !(await workspaceSession.checkoutBranch(target.branch))) {
+          spawnToast('error', i18n.t('chat.draftTarget.checkoutFailed', { branch: target.branch }));
+          throw new Error('checkout_failed');
+        }
+      }
+      await chatIpc.setThreadWorktree(threadId, rootPath);
       // Git, explorer and terminal follow the new session's checkout, unless another session
       // took over the selection meanwhile.
       const owner = chatSession.activeThreadId();
       const stillOwns = owner === null || owner === threadId;
       const sameCheckout =
         workspaceSession.activeProjectId() === projectId &&
-        workspaceSession.activeWorktreePath() === project.rootPath;
+        workspaceSession.activeWorktreePath() === rootPath;
       if (stillOwns && !sameCheckout) {
         try {
-          await workspaceSession.selectProject(projectId, project.rootPath);
+          await workspaceSession.selectProject(projectId, rootPath);
         } catch {
           // The thread is bound; only the side panels failed to follow.
         }
       }
+      return checkout;
     },
   });
+  // A branch belongs to its project and a pick to its draft: any other draft, project or open
+  // session starts back on the project's current branch, in the project folder.
+  createEffect(
+    () => [chatSession.activeThreadId(), chatSession.newSessionProjectId?.() ?? null] as const,
+    () => draftTarget.reset(),
+  );
   createEffect(
     () => undefined,
     () => {
@@ -747,22 +793,42 @@ export function AppShell(props: AppShellProps): JSX.Element {
     return Math.min(3, 1 + rightCount);
   });
 
+  // Width available to Main Chat + the right split, excluding the open sidebar (the canvas reserves the
+  // sidebar's width through its flex-basis, so weights apply to what is left).
+  const splitContentWidthPx = (): number | undefined => {
+    const rect = splitRowRef?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return undefined;
+    const sidebarPx = sidebarOpen() ? leftWidthPx() : 0;
+    return Math.max(0, rect.width - sidebarPx);
+  };
+
+  const nextColumnWeights = (
+    prev: readonly number[],
+    count: number,
+    ratio: number,
+  ): readonly number[] => {
+    if (count <= 1) return [1];
+    if (count === 2) return normalizeColumnWeights([1 - ratio, ratio]);
+    if (prev.length === 3) return prev;
+    const base = prev.length === 2 ? prev : [1 - ratio, ratio];
+    return addColumnWeight(base, { stageWidthPx: splitContentWidthPx() });
+  };
   // Synchronize columnWeights whenever docked horizontal column count or persisted splitRatio changes.
   createEffect(
     () => ({ count: dockedHorizontalColumnCount(), ratio: layout.splitRatio() }),
     ({ count, ratio }) => {
-      const stageWidth = splitRowRef?.getBoundingClientRect().width;
-      setColumnWeights((prev) => {
-        if (count <= 1) return [1];
-        if (count === 2) {
-          return normalizeColumnWeights([1 - ratio, ratio]);
-        }
-        if (prev.length === 3) return prev;
-        const base = prev.length === 2 ? prev : [1 - ratio, ratio];
-        return addColumnWeight(base, { stageWidthPx: stageWidth });
-      });
+      setColumnWeights((prev) => nextColumnWeights(prev, count, ratio));
     },
   );
+  // The stored weights catch up one update after the column count changes; render from weights that
+  // already match the count so a reopening split never mounts with stale shares (its slide measures them).
+  const liveColumnWeights = createMemo((): readonly number[] => {
+    const weights = columnWeights();
+    const count = dockedHorizontalColumnCount();
+    return weights.length === count
+      ? weights
+      : nextColumnWeights(weights, count, layout.splitRatio());
+  });
 
   // The splitter value is the chat share so ArrowRight/drag right move the divider right; the store keeps the split share.
   const isSideBySideSplit = (): boolean => visibleRightPanes().length > 0 && !narrowWindow();
@@ -778,19 +844,26 @@ export function AppShell(props: AppShellProps): JSX.Element {
     },
   );
   const chatShare = (): number => {
-    const weights = columnWeights();
+    const weights = liveColumnWeights();
     if (weights.length > 1) return weights[0] ?? 1 - layout.splitRatio();
     return 1 - layout.splitRatio();
   };
   const rightContainerFlexGrow = (): number => {
-    const weights = columnWeights();
+    const weights = liveColumnWeights();
     if (weights.length > 1) {
       return weights.slice(1).reduce((sum, w) => sum + w, 0);
     }
     return layout.splitRatio();
   };
+  // The sidebar sits inside the canvas, so the canvas reserves its live width as flex-basis: the
+  // sidebar takes its own column and Main Chat + the right split share what remains.
   const chatStyle = (): JSX.CSSProperties =>
-    isSideBySideSplit() && !isSplitExpanded() ? { 'flex-grow': chatShare() } : {};
+    isSplitExpanded()
+      ? {}
+      : {
+          'flex-basis': 'var(--ura-sidebar-reveal, 0px)',
+          ...(isSideBySideSplit() ? { 'flex-grow': chatShare() } : {}),
+        };
   let splitRowRef: HTMLDivElement | undefined;
   const [stageEl, setStageEl] = createSignal<HTMLDivElement | undefined>(undefined);
   // Observed (not measured during render) so the drawer's 65% cap follows window resizes.
@@ -812,7 +885,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const chatShareAt = (clientX: number): number => {
     const rect = splitRowRef?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return chatShare();
-    return (clientX - rect.left) / rect.width;
+    const sidebarPx = sidebarOpen() ? leftWidthPx() : 0;
+    const contentWidth = Math.max(1, rect.width - sidebarPx);
+    return (clientX - rect.left - sidebarPx) / contentWidth;
   };
   const handleToggleTerminalButton = (): void => {
     bottomDrawer.toggleTerminalButton(mainStageHeightPx());
@@ -1132,6 +1207,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
       layout.openSplit('new-tab');
     }
   };
+  const gitChangesVisible = (): boolean =>
+    visibleRightPanes().some((pane) => {
+      const active = pane.tabs.find((tab) => tab.id === pane.activeTabId) ?? pane.tabs[0];
+      return active?.kind === 'git';
+    });
+  const showGitChangesPane = (): void => {
+    setRightPanesCollapsed(false);
+    layout.openSplit('git');
+  };
 
   // Session setters flush synchronously, so they run in the apply phase, never in a tracked callback.
   createEffect(
@@ -1194,8 +1278,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
       target instanceof Element && Boolean(target.closest('[data-split-tab="preview"]')),
   });
 
-  const activeSessionTitle = (): string =>
-    chatSession.activeThread()?.title ?? i18n.t('shell.view.chat');
+  // The open session's live title: a blank draft reads "New session"; otherwise the sidebar
+  // rename, else the thread list's title (it follows the engine's auto-title after the first
+  // message), else the title it was opened with.
+  const activeSessionTitle = (): string => {
+    const threadId = chatSession.activeThreadId();
+    if (threadId === null) return i18n.t('chat.threads.new');
+    const listed = chatSession.threads().find((t) => t.threadId === threadId)?.title;
+    const title = resolveThreadTitle(threadId, listed || chatSession.activeThread()?.title || '');
+    return title.trim() || i18n.t('shell.view.chat');
+  };
 
   const openDrawer = (panel: DrawerPanel): void => layout.openLeftPanel(panel);
 
@@ -1259,7 +1351,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       label: i18n.t('shell.view.chat'),
       order: 1,
       hideHeader: true,
-      icon: () => <Home class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Comment class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       component: () => (
         <ThreadSidebar
           session={chatSession}
@@ -1275,6 +1367,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
           onToggleArchive={() => openDrawer('archive')}
           onSelectSession={handleSidebarSessionClick}
+          onSessionStarted={() => showMainChat()}
           onSessionPointerDown={(sessionId, event) =>
             workspaceDrag.startPointerDrag({ type: 'session', sessionId }, event)
           }
@@ -1307,7 +1400,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       id: 'explorer',
       label: i18n.t('git.tabs.explorer'),
       order: 2,
-      icon: () => <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <FolderTree class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       onPreload: () => {
         void loadFileExplorerPane();
       },
@@ -1390,6 +1483,20 @@ export function AppShell(props: AppShellProps): JSX.Element {
     untitled: i18n.t('shell.view.browser'),
   }));
 
+  // The open project draft's branch plan for the Inspector; null when it runs as the folder is now.
+  const draftNote = createMemo((): string | null => {
+    if (chatSession.activeThreadId() !== null) return null;
+    if ((chatSession.newSessionProjectId?.() ?? null) === null) return null;
+    const branch = draftTarget.branch() ?? workspaceSession.gitStatus()?.branch ?? null;
+    if (draftTarget.mode() === 'worktree') {
+      return branch
+        ? i18n.t('chat.draftTarget.startsInWorktree', { branch })
+        : i18n.t('chat.draftTarget.worktree');
+    }
+    const picked = draftTarget.branch();
+    return picked ? i18n.t('chat.draftTarget.startsOn', { branch: picked }) : null;
+  });
+
   const renderMainChatWorkspace = (): JSX.Element => (
     <div class="flex-1 min-w-0 min-h-0 flex overflow-hidden">
       <ChatWorkspace
@@ -1454,6 +1561,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onOpenProviders: () => openSettingsOn('providers'),
           onOpenHarnesses: () => openSettingsOn('harnesses'),
         }}
+        draftTargetBar={
+          <DraftTargetBar
+            session={chatSession}
+            workspaceSession={workspaceSession}
+            target={draftTarget}
+            pickDirectory={props.pickDirectory}
+            onError={(message) => spawnToast('error', message)}
+          />
+        }
+        draftNote={draftNote()}
       />
     </div>
   );
@@ -1686,7 +1803,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         const idx = normalized.lastIndexOf('/');
         return idx === -1 ? normalized : normalized.slice(idx + 1);
       },
-      icon: () => <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <FolderTree class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: false,
       onPreload: () => {
         void loadFileExplorerPane();
@@ -3301,10 +3418,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
   };
 
   // Main holds the one live chat session, so opening a session (click or drop) always shows it there.
-  const selectThreadInMain = (threadId: string): void => {
+  // Brings Main's chat tab to the front, so a picked or newly started session is what shows.
+  const showMainChat = (): void => {
     const chatTab = mainTabs().find((t) => t.kind === 'chat');
     if (chatTab) setMainActiveTabId(chatTab.id);
     setActivePaneId('main');
+  };
+  const selectThreadInMain = (threadId: string): void => {
+    showMainChat();
     void chatSession.selectThread(threadId);
   };
   const handleSidebarSessionClick = (sessionId: string): void => selectThreadInMain(sessionId);
@@ -3371,20 +3492,45 @@ export function AppShell(props: AppShellProps): JSX.Element {
       <ChromeIconButton
         variant="toolbar"
         pressed={bottomDrawer.open()}
-        ariaLabel={i18n.t('shell.header.terminal')}
-        title={i18n.t('shell.shortcutHint.terminal')}
+        ariaLabel={i18n.t(
+          bottomDrawer.open() ? 'shell.header.terminalClose' : 'shell.header.terminalOpen',
+        )}
+        title={i18n.t(
+          bottomDrawer.open() ? 'shell.header.terminalClose' : 'shell.header.terminalOpen',
+        )}
+        shortcut="Ctrl+`"
         onPointerEnter={preloadHeavyPaneModules}
         onClick={handleToggleTerminalButton}
-        icon={() => <Terminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+        icon={() => (
+          <Terminal class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
+        )}
+      />
+      <ChromeIconButton
+        variant="toolbar"
+        pressed={gitChangesVisible()}
+        ariaLabel={i18n.t('shell.split.launcher.gitChanges')}
+        title={i18n.t('shell.split.launcher.gitChanges')}
+        onPointerEnter={preloadHeavyPaneModules}
+        onClick={showGitChangesPane}
+        icon={() => (
+          <GitCompare class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
+        )}
       />
       <ChromeIconButton
         variant="toolbar"
         pressed={visibleRightPanes().length > 0}
-        ariaLabel={i18n.t('shell.split.togglePanes')}
-        title={i18n.t('shell.shortcutHint.sidePanes')}
+        ariaLabel={i18n.t(
+          visibleRightPanes().length > 0 ? 'shell.split.paneClose' : 'shell.split.paneOpen',
+        )}
+        title={i18n.t(
+          visibleRightPanes().length > 0 ? 'shell.split.paneClose' : 'shell.split.paneOpen',
+        )}
+        shortcut="Ctrl+I"
         onPointerEnter={preloadHeavyPaneModules}
         onClick={toggleSidePanes}
-        icon={() => <PanelRight class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+        icon={() => (
+          <PanelRight class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
+        )}
       />
     </div>
   );
@@ -3406,10 +3552,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 variant="toolbar"
                 pressed={sidebarOpen()}
                 quietPressed
-                ariaLabel={i18n.t('shell.sidebar.toggle')}
-                title={i18n.t('shell.shortcutHint.sidebar')}
+                ariaLabel={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
+                title={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
+                shortcut="Ctrl+B"
                 onClick={() => layout.setLeftOpen(!sidebarOpen())}
-                icon={() => <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                icon={() => (
+                  <PanelLeft
+                    class="stroke-icon ura-shell-toolbar-icon shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
               />
             }
             trailing={renderTopRightControls()}
@@ -3488,25 +3640,32 @@ export function AppShell(props: AppShellProps): JSX.Element {
             registry={shellDrawerRegistry}
             widthPx={leftWidthPx()}
             hideCloseButton
-            closeLabel={i18n.t('shell.sidebar.toggle')}
-            closeTitle={i18n.t('shell.shortcutHint.sidebar')}
+            closeLabel={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
+            closeTitle={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
             closeIcon={() => <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
             resizeLabel={i18n.t('shell.layout.resizeLeft')}
             headerActions={
-              <Show when={drawerPanel() === 'git'}>
-                <ChromeIconButton
-                  variant="toolbar"
-                  ariaLabel={i18n.t('shell.split.open')}
-                  title={i18n.t('shell.split.open')}
-                  onClick={() => {
-                    if (drawerPanel() === 'git') {
-                      setRightPanesCollapsed(false);
-                      layout.promoteLeftToSplit('git');
-                    }
-                  }}
-                  icon={() => <Columns2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-                />
-              </Show>
+              <>
+                <Show when={drawerPanel() === 'explorer'}>
+                  <ExplorerHeaderActions session={workspaceSession} />
+                </Show>
+                <Show when={drawerPanel() === 'git'}>
+                  <ChromeIconButton
+                    variant="toolbar"
+                    ariaLabel={i18n.t('shell.split.open')}
+                    title={i18n.t('shell.split.open')}
+                    onClick={() => {
+                      if (drawerPanel() === 'git') {
+                        setRightPanesCollapsed(false);
+                        layout.promoteLeftToSplit('git');
+                      }
+                    }}
+                    icon={() => (
+                      <Columns2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                    )}
+                  />
+                </Show>
+              </>
             }
             onClose={() => layout.setLeftOpen(false)}
             onResizeWidth={(next, commit) => layout.setLeftWidthPx(next, commit)}
@@ -3618,11 +3777,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               step: 0.02,
               shiftStep: 0.1,
               onChange: (next, commit) => {
-                const weights = resizeMainColumn(
-                  columnWeights(),
-                  next,
-                  splitRowRef?.getBoundingClientRect().width,
-                );
+                const weights = resizeMainColumn(liveColumnWeights(), next, splitContentWidthPx());
                 setColumnWeights(weights);
                 layout.setSplitRatio(1 - (weights[0] ?? next), commit);
               },

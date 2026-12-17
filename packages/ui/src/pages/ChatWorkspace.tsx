@@ -44,6 +44,10 @@ export interface ChatWorkspaceProps {
   readonly onAbortSubagent?: (run: SubagentRunState) => void;
   readonly onRetrySubagent?: (run: SubagentRunState) => void;
   readonly composerModels?: ComposerModelSource;
+  /** Shown under the composer while a blank new-session draft is open (its project / branch row). */
+  readonly draftTargetBar?: JSX.Element;
+  /** The draft's branch plan for the Inspector (e.g. "New worktree from dev"); null when nothing differs. */
+  readonly draftNote?: string | null;
   readonly followStreaming?: boolean;
   readonly collapseLongUserMessages?: boolean;
   readonly stickyUserHeader?: boolean;
@@ -383,6 +387,11 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
               const consumed = new Set(ids);
               setQuotedGenUiRefs((prev) => prev.filter((item) => !consumed.has(item.id)));
             }}
+            belowShell={
+              isBlankSession() && props.session.activeThreadId() === null
+                ? props.draftTargetBar
+                : undefined
+            }
           />
         </div>
         <Show when={isBlankSession()}>
@@ -395,6 +404,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         workspaceSession={props.workspaceSession}
         open={props.inspectorOpen}
         onOpenGit={props.onOpenGit}
+        draftNote={props.draftNote}
         subagents={props.subagents}
         onFocusSubagent={props.onFocusSubagent}
         subagentRuns={props.subagentRuns}

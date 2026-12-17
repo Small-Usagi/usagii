@@ -22,6 +22,7 @@ import {
   TagChipInput,
   toast,
 } from '../../../primitives';
+import { CircleCheck, Pulse } from '../../../primitives/icon';
 import {
   CornersCompare,
   type CornersMode,
@@ -394,10 +395,12 @@ export const formDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Use it for two to five modes that switch a view or a setting at once.',
         'Keep labels short, one or two words.',
+        'Give every option an icon or none: a 14px glyph before each label (the sessions pane’s Active / Done).',
       ],
       avoid: [
         'More than five segments; use Select.',
         'Using it for navigation between pages; use Tabs.',
+        'Icon-only segments: the label is the accessible name, so keep it.',
       ],
     },
     importStatement: "import { SegmentedControl } from '../primitives';",
@@ -406,7 +409,8 @@ export const formDocs: readonly ComponentDocEntry[] = [
       {
         name: 'options',
         type: 'readonly SegmentOption<T>[]',
-        description: '{ value, label, disabled? }.',
+        description:
+          '{ value, label, icon?, disabled? }. icon is a () => JSX.Element glyph shown before the label in .ura-segmented-icon (14px, aria-hidden).',
       },
       {
         name: 'variant',
@@ -424,6 +428,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
     playground: () => {
       const [view, setView] = createSignal<'split' | 'unified' | 'preview'>('split');
       const [variant, setVariant] = createSignal<'neutral' | 'accent'>('neutral');
+      const [sessionView, setSessionView] = createSignal<'active' | 'done'>('active');
       return (
         <div class="flex flex-col gap-3">
           <SegmentedControl
@@ -445,6 +450,25 @@ export const formDocs: readonly ComponentDocEntry[] = [
             options={[
               { value: 'neutral', label: 'neutral' },
               { value: 'accent', label: 'accent' },
+            ]}
+          />
+          <SegmentedControl
+            ariaLabel="Session view (with icons)"
+            compact
+            variant={variant()}
+            value={sessionView()}
+            onChange={setSessionView}
+            options={[
+              {
+                value: 'active',
+                label: 'Active',
+                icon: () => <Pulse class="stroke-icon w-3.5 h-3.5 shrink-0" />,
+              },
+              {
+                value: 'done',
+                label: 'Done',
+                icon: () => <CircleCheck class="stroke-icon w-3.5 h-3.5 shrink-0" />,
+              },
             ]}
           />
         </div>

@@ -8,6 +8,7 @@ import { motionAnimate } from '../motion/animate';
 import {
   createDeferredAfterLayoutMotion,
   flexPresence,
+  LAYOUT_ENTERING_ATTR,
   liveSiblingCount,
 } from '../motion/presence';
 import { type PaneSpawnEntry, PaneTabBar, type PaneTabItem } from '../tabs/PaneTabBar';
@@ -338,7 +339,55 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
       Boolean(props.overlay) ||
       liveSiblingCount(el, '[data-right-pane-id]') <=
         (el.hasAttribute('data-motion-ghost') ? 0 : 1),
+    // Enter is a flex-grow spring below (a new second column grows from 0); exit still uses the
+    // presence ghost to collapse the closing column in step with the host.
+    skipEnter: () => true,
+    spring: 'pane',
   });
+
+  const [columnEl, setColumnEl] = createSignal<HTMLElement>();
+  let previousColumnFlex: number | undefined;
+
+  createEffect(
+    () => {
+      if (policy().role !== 'auxiliary' || props.overlay) return undefined;
+      return {
+        el: columnEl(),
+        target: props.flexGrow ?? props.pane.flexGrow ?? 1,
+      };
+    },
+    (result) => {
+      if (!result) return;
+      const { el, target } = result;
+      if (!el) return;
+      const previous = previousColumnFlex;
+      previousColumnFlex = target;
+      const hasSibling = liveSiblingCount(el, '[data-right-pane-id]') > 1;
+      if (previous === undefined && !hasSibling) {
+        el.style.removeProperty('flex-grow');
+        return;
+      }
+      if (previous !== undefined && Math.abs(previous - target) < 1e-4) return;
+      if (
+        !hasSibling ||
+        el.closest('[data-resizing="true"]') ||
+        el.closest(`[${LAYOUT_ENTERING_ATTR}]`)
+      ) {
+        el.style.removeProperty('flex-grow');
+        return;
+      }
+      const from = previous ?? 0;
+      motionAnimate(
+        el,
+        { flexGrow: [from, target] },
+        {
+          spring: 'pane',
+          layout: true,
+          settle: (node) => node.style.removeProperty('flex-grow'),
+        },
+      );
+    },
+  );
 
   const containerStyle = (): JSX.CSSProperties | undefined => {
     if (policy().role !== 'auxiliary' || props.overlay) return undefined;
@@ -348,7 +397,10 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
   return (
     <Show when={shouldRenderContainer()}>
       <aside
-        ref={presence}
+        ref={(el) => {
+          setColumnEl(el);
+          presence(el);
+        }}
         data-pane-id={props.pane.id}
         data-pane-role={policy().role}
         data-pane-focused={props.focused ? 'true' : undefined}

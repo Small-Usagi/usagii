@@ -1716,7 +1716,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(view.queryByRole('group', { name: 'Usage' })).toBeNull();
     expect(view.queryByRole('button', { name: /usage/i })).toBeNull();
 
-    fireEvent.click(view.getByRole('button', { name: 'Toggle terminal' }));
+    fireEvent.click(view.getByRole('button', { name: 'Open Terminal' }));
     await flush();
     // The drawer shows the terminal pane with its header actions in the shared tab bar.
     expect(view.container.querySelector('[data-terminal-view]')).toBeTruthy();
@@ -1731,9 +1731,9 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       ),
     ).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Show key row' }));
-    fireEvent.click(view.getByRole('button', { name: 'Toggle terminal' }));
+    fireEvent.click(view.getByRole('button', { name: 'Close Terminal' }));
 
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
     fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
     await flush();
@@ -1746,7 +1746,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('menuitem', { name: 'Side Chat' }));
     await flush();
     expect(view.getByRole('region', { name: 'Side Chat' })).toBeTruthy();
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
     await flush();
 
     fireEvent.click(view.getByRole('button', { name: 'New session' }));
@@ -1999,10 +1999,9 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       await flush();
       expect(view.queryByRole('button', { name: 'Inspector' })).toBeNull();
       expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
-      const toggleBtn = view.getByRole('button', { name: 'Toggle side panes' });
-      fireEvent.click(toggleBtn);
+      fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
       await flush();
-      fireEvent.click(toggleBtn);
+      fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
       await flush();
     } finally {
       window.matchMedia = origMatchMedia;

@@ -841,6 +841,7 @@ describe('typography, CJK locale stacks and zero bundled fonts (R8)', () => {
     );
 
     expect(parseFontFamilyList(rootVars.get('--ura-font-ui') ?? '')).toEqual([
+      'Allo',
       'Inter',
       'Segoe UI Variable',
       'system-ui',
@@ -853,16 +854,19 @@ describe('typography, CJK locale stacks and zero bundled fonts (R8)', () => {
       'monospace',
     ]);
     expect(parseFontFamilyList(rootVars.get('--ura-font-zh-hans') ?? '')).toEqual([
+      'Allo',
       'Inter',
       'Microsoft YaHei UI',
       'sans-serif',
     ]);
     expect(parseFontFamilyList(rootVars.get('--ura-font-zh-hant') ?? '')).toEqual([
+      'Allo',
       'Inter',
       'Microsoft JhengHei UI',
       'sans-serif',
     ]);
     expect(parseFontFamilyList(rootVars.get('--ura-font-ja') ?? '')).toEqual([
+      'Allo',
       'Inter',
       'Yu Gothic UI',
       'sans-serif',

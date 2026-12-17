@@ -157,14 +157,21 @@ const projectCreate = m4Envelope(
   ]),
 );
 
+const branchName = utf8Bytes(1, 128).refine(
+  (s) => !s.startsWith('-') && !s.includes('\0') && !/[\s~^:?*[\\]/.test(s) && !s.includes('..'),
+  'invalid branch name',
+);
+
 /**
  * @primitive `project.worktree.create` / `project.worktree.created` workspace request and reply.
  * @invariants A persisted project identifies the source; the reply contains a checked-out path and its branch.
- * @consumers Chat sidebar, composer, Rust pipe bridge, and WorkspaceService.
+ * Optional `baseRef` names an existing local branch the new worktree's branch starts from (default:
+ * the project's `HEAD`); it is validated as a branch name and must resolve to `refs/heads/<baseRef>`.
+ * @consumers Chat sidebar, composer (new-session draft target), Rust pipe bridge, and WorkspaceService.
  */
 const projectWorktreeCreate = m4Envelope(
   'project.worktree.create',
-  z.strictObject({ projectId: z.string().regex(IDENT_RE) }),
+  z.strictObject({ projectId: z.string().regex(IDENT_RE), baseRef: branchName.optional() }),
 );
 const projectWorktreeCreated = m4Envelope(
   'project.worktree.created',
@@ -347,11 +354,6 @@ const gitHunkApply = m4Envelope(
         });
       }
     }),
-);
-
-const branchName = utf8Bytes(1, 128).refine(
-  (s) => !s.startsWith('-') && !s.includes('\0') && !/[\s~^:?*[\\]/.test(s) && !s.includes('..'),
-  'invalid branch name',
 );
 
 const gitBranches = m4Envelope(
