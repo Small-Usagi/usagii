@@ -4,11 +4,15 @@ import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { UiCapabilityTier } from '@usagii/shared';
 import { flush } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
-import { type GenUiBlockPayload, registerGenUiInlineBlocks } from '../src/features/genui';
+import {
+  type GenUiBlockPayload,
+  registerGenUiInlineBlocks,
+  sanitizeMediaSrc,
+} from '../src/features/genui';
 import { createI18n } from '../src/i18n/catalog';
 import type { GenUiBlockState } from '../src/lib/genui-store';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
-import { InlineBlockHost, sanitizeMediaSrc } from '../src/primitives';
+import { InlineBlockHost } from '../src/primitives';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 
 afterEach(cleanup);
@@ -265,6 +269,62 @@ describe('Slice 4 GenUI components', () => {
     expect(donut.getByText('4 regions · 100%')).toBeTruthy();
     cleanup();
 
+    const radar = renderBlock({
+      type: 'Chart',
+      props: {
+        title: 'Embedded cards vs legacy',
+        kind: 'radar',
+        labels: ['Speed', 'Contrast', 'Density'],
+        series: [
+          { name: 'Embedded', values: [88, 96, 50], tone: 'accent' },
+          { name: 'Legacy', values: [64, 78, 58], tone: 'info' },
+        ],
+        caption: 'Embedded redesign vs legacy cards',
+        max: 100,
+        scaleLabel: '0–100 score',
+      },
+    });
+    const speedRow = radar.container.querySelector('.ura-genui-radar-row');
+    expect(speedRow?.textContent).toBe('Speed88 vs 64');
+    expect(speedRow?.querySelector('.ura-genui-radar-val[data-tone="accent"]')?.textContent).toBe(
+      '88',
+    );
+    expect(radar.getByText('Embedded redesign vs legacy cards')).toBeTruthy();
+    expect(radar.getByText('3 axes · 0–100 score')).toBeTruthy();
+    // Only the lead series marks its points, and it draws last so it sits on top.
+    const polys = radar.container.querySelectorAll('.ura-genui-radar-poly');
+    expect(polys[polys.length - 1]?.getAttribute('data-lead')).toBe('true');
+    expect(radar.container.querySelectorAll('.ura-genui-radar-dot')).toHaveLength(3);
+    // With max 100, a score of 50 sits halfway out along its spoke: 74 * 0.5 = 37.
+    const [cx, cy] = [120, 108];
+    const density = radar.container.querySelectorAll('.ura-genui-radar-dot')[2];
+    const dx = Number(density?.getAttribute('cx')) - cx;
+    const dy = Number(density?.getAttribute('cy')) - cy;
+    expect(Math.round(Math.hypot(dx, dy))).toBe(37);
+    // The radar names its series in the caption and rows, so it shows no header legend.
+    expect(radar.container.querySelector('.ura-genui-chart-legend')).toBeNull();
+    fireEvent.pointerEnter(speedRow as Element);
+    expect(speedRow?.getAttribute('data-active')).toBe('true');
+    expect(
+      radar.container.querySelector('.ura-genui-radar-axis[data-active="true"]')?.textContent,
+    ).toBe('Speed');
+    cleanup();
+
+    // Without a caption, the footer names the series so the rows still say whose value is whose.
+    const uncaptioned = renderBlock({
+      type: 'Chart',
+      props: {
+        kind: 'radar',
+        labels: ['Speed', 'Contrast', 'Density'],
+        series: [
+          { name: 'Alice', values: [88, 96, 50] },
+          { name: 'Bob', values: [64, 78, 58] },
+        ],
+      },
+    });
+    expect(uncaptioned.getByText('Alice vs Bob')).toBeTruthy();
+    cleanup();
+
     const grid = renderBlock({
       type: 'InfoCardGrid',
       props: {
@@ -305,10 +365,31 @@ describe('Slice 4 GenUI components', () => {
       props: {
         title: 'Snapshots',
         layout: 'stack',
-        items: [{ variant: 'split', title: 'Dark Mode', src: '/assets/dark.png', chips: ['Dark'] }],
+        items: [
+          { variant: 'split', title: 'Dark Mode', src: '/assets/dark.png', chips: ['Dark'] },
+          {
+            variant: 'split',
+            title: 'Remote Shot',
+            src: 'https://evil.example/shot.png',
+            badge: '1440 × 900',
+          },
+          { variant: 'overlay', title: 'Linked', href: 'javascript:alert(1)' },
+          { variant: 'overlay', title: 'Docs', href: 'https://example.com/docs' },
+        ],
       },
     });
     expect(media.getByText('Dark Mode')).toBeTruthy();
+    expect(media.container.querySelector('.ura-media-chip')?.textContent).toBe('Dark');
+    // A blocked source shows the placeholder glyph instead of loading the remote image.
+    const remote = media.getByText('Remote Shot').closest('article');
+    expect(remote?.querySelector('img')).toBeNull();
+    expect(remote?.querySelector('.ura-media-placeholder svg')).toBeTruthy();
+    expect(remote?.querySelector('.ura-media-badge')?.textContent).toBe('1440 × 900');
+    // Only an http(s) link gets the overlay arrow.
+    expect(media.getByText('Linked').closest('article')?.querySelector('a')).toBeNull();
+    expect(
+      media.getByText('Docs').closest('article')?.querySelector('a')?.getAttribute('href'),
+    ).toBe('https://example.com/docs');
     cleanup();
 
     const code = renderBlock({

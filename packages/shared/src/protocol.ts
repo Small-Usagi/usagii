@@ -11,7 +11,12 @@ import { ContextTokenBreakdownSchema, HandoffRecordSchema } from './context';
 import { CONTEXT_MESSAGE_TYPES, contextMessageSchema } from './context-protocol';
 import { ProtocolError } from './errors';
 import { queuedFollowUpItemSchema } from './extensions';
-import { UiActionResultAgentEventSchema, UiSpecPatchAgentEventSchema } from './generative-ui';
+import {
+  MOCK_PREVIEW_BASE_URL_RE,
+  OpenMockPreviewAgentEventSchema,
+  UiActionResultAgentEventSchema,
+  UiSpecPatchAgentEventSchema,
+} from './generative-ui';
 import { checkpointCreatedFieldsSchema, checkpointRewoundFieldsSchema } from './git';
 import { M4_MESSAGE_TYPES, m4MessageSchema } from './m4-protocol';
 import { M6_MESSAGE_TYPES, m6MessageSchema } from './m6-protocol';
@@ -90,6 +95,7 @@ export const messageSchema = z.discriminatedUnion('type', [
       engineVersion: z.string().min(1).max(32),
       pid: z.int().positive(),
       buildStamp: z.string().optional(),
+      mockPreviewBaseUrl: z.string().min(1).max(128).regex(MOCK_PREVIEW_BASE_URL_RE).optional(),
     }),
   ),
   envelope('engine.status.get', z.strictObject({})),
@@ -328,6 +334,7 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
   }),
   UiSpecPatchAgentEventSchema,
   UiActionResultAgentEventSchema,
+  OpenMockPreviewAgentEventSchema,
   z.strictObject({
     v: z.literal(AGENT_EVENT_VERSION),
     kind: z.literal('context_handoff'),

@@ -369,7 +369,24 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
         })?;
         self.guard_cdp_request(method, &params)?;
 
-        let result_json = self.backend.call_method(method, params_json)?;
+        // Automation-driven `Page.navigate` is an explicit (app-side) navigation,
+        // so arm the mock-page navigation guard for it like `preview_navigate` does.
+        let armed_navigation = if method == "Page.navigate" {
+            params.get("url").and_then(Value::as_str).inspect(|url| {
+                crate::preview::note_explicit_preview_navigation(&self.target_id, url);
+            })
+        } else {
+            None
+        };
+        let result_json = match self.backend.call_method(method, params_json) {
+            Ok(json) => json,
+            Err(err) => {
+                if armed_navigation.is_some() {
+                    crate::preview::clear_explicit_preview_navigation(&self.target_id);
+                }
+                return Err(err);
+            }
+        };
         if method == "Target.getTargets" {
             return self.filter_target_list(&result_json);
         }

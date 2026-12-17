@@ -45,9 +45,10 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
     // Frozen static prefix must be byte-for-byte identical.
     expect(afterPrefix).toBe(basePrefix);
     expect(afterPrefix).not.toContain('MockCanvas');
+    expect(afterPrefix).not.toContain('MockHtmlView');
     expect(afterPrefix).not.toContain('<genui_edit_mode');
 
-    // Dynamic turn tails carry editMode and Mock* catalog respectively.
+    // Dynamic turn tails carry editMode and two-tier mock routing respectively.
     expect(editPlan.editTarget?.blockId).toBe('genui-t1-1');
     expect(editPlan.dynamicTail).toContain('<genui_edit_mode target_block_id="genui-t1-1">');
     expect(editPlan.dynamicTail).toContain(existingChart);
@@ -55,7 +56,9 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
 
     expect(mockPlan.includeMockCatalog).toBe(true);
     expect(mockPlan.dynamicTail).toContain('<genui_mock_catalog>');
-    expect(mockPlan.dynamicTail).toContain('MockCanvas');
+    expect(mockPlan.dynamicTail).toContain('MockHtmlView');
+    expect(mockPlan.dynamicTail).toContain('.usagii/mocks/');
+    expect(mockPlan.dynamicTail).toContain('open_mock_preview');
   });
 
   test('denies editMode and Mock* catalog in subagents', () => {
@@ -109,10 +112,12 @@ describe('GenUI editMode, dynamic tail, and streaming mergeStatements', () => {
     expect(detectMockIntent('Create a mock server for our API tests')).toBe(false);
     expect(detectMockIntent('/mock settings page')).toBe(true);
     expect(detectMockIntent('Design an interactive wireframe for a pricing page')).toBe(true);
+    expect(detectMockIntent('Create a mockup of a component')).toBe(true);
+    expect(detectMockIntent('Create a mockup of a component for the unit test')).toBe(false);
     expect(
       detectMockIntent(
         'Change the accent color',
-        'root = MockCanvas("Billing", "dark", "#2563eb", null, null, "md", "sans", "comfortable", "desktop", [])',
+        'root = MockHtmlView("Billing", mockHtml, mockCss, mockJs)',
       ),
     ).toBe(true);
   });

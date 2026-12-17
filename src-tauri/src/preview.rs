@@ -5,8 +5,11 @@
 //! `ICoreWebView2::CallDevToolsProtocolMethod`.
 
 use serde_json::Value;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 /// Window label reserved for the untrusted preview WebView2 environment.
 pub const PREVIEW_WINDOW_LABEL: &str = "preview";
@@ -103,7 +106,8 @@ pub fn verify_safe_ephemeral_delete(base_dir: &Path, target: &Path) -> Result<()
         return Err("path_traversal".to_string());
     }
     if profiles_root.exists() && target.exists() {
-        let canon_root = fs::canonicalize(&profiles_root).map_err(|_| "path_traversal".to_string())?;
+        let canon_root =
+            fs::canonicalize(&profiles_root).map_err(|_| "path_traversal".to_string())?;
         let canon_target = fs::canonicalize(target).map_err(|_| "path_traversal".to_string())?;
         if canon_target == canon_root || !canon_target.starts_with(&canon_root) {
             return Err("path_traversal".to_string());
@@ -351,6 +355,335 @@ pub fn is_allowed_preview_url(raw: &str) -> bool {
     true
 }
 
+/// How long an explicit app-initiated navigation stays armed before it is discarded.
+const EXPLICIT_NAVIGATION_TTL: Duration = Duration::from_secs(10);
+/// How long a history back/forward allowance stays armed before it is discarded.
+const ALLOW_NEXT_NAVIGATION_TTL: Duration = Duration::from_secs(2);
+/// Maximum number of visited document URLs remembered per preview webview label.
+const MAX_DOCUMENT_HISTORY: usize = 32;
+
+#[derive(Default)]
+struct PreviewNavigationState {
+    /// Loopback origin of the engine mock preview server, learned from `mock_preview.server.ready`.
+    mock_origin: Option<String>,
+    /// Last allowed document URL per preview webview label.
+    current_urls: HashMap<String, String>,
+    /// Small per-label history of registered/allowed document URLs (for history moves).
+    document_history: HashMap<String, Vec<String>>,
+    /// Explicit app-initiated navigations waiting for their `on_navigation` callback.
+    explicit_targets: Vec<(String, String, Instant)>,
+    /// Labels whose next navigation is a history move, with the arming time.
+    allow_next: HashMap<String, Instant>,
+}
+
+fn preview_navigation_state() -> &'static Mutex<PreviewNavigationState> {
+    static STATE: OnceLock<Mutex<PreviewNavigationState>> = OnceLock::new();
+    STATE.get_or_init(|| Mutex::new(PreviewNavigationState::default()))
+}
+
+fn normalize_url(raw: &str) -> Option<String> {
+    tauri::Url::parse(raw).ok().map(|url| url.to_string())
+}
+
+fn same_origin(a: &tauri::Url, b: &tauri::Url) -> bool {
+    a.scheme() == b.scheme()
+        && a.host_str().map(str::to_ascii_lowercase) == b.host_str().map(str::to_ascii_lowercase)
+        && a.port_or_known_default() == b.port_or_known_default()
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    matches!(
+        host.to_ascii_lowercase().as_str(),
+        "127.0.0.1" | "localhost" | "[::1]" | "::1"
+    )
+}
+
+/// Records the engine mock preview server origin from a `mock_preview.server.ready` frame.
+/// Only loopback HTTP origins are accepted; anything else is ignored.
+pub fn note_mock_preview_base_url(base_url: &str) {
+    let Ok(parsed) = tauri::Url::parse(base_url) else {
+        return;
+    };
+    if parsed.scheme() != "http" {
+        return;
+    }
+    let Some(host) = parsed.host_str() else {
+        return;
+    };
+    if !is_loopback_host(host) {
+        return;
+    }
+    let Some(port) = parsed.port() else {
+        return;
+    };
+    let origin = format!("http://{}:{port}", host.to_ascii_lowercase());
+    let mut state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    state.mock_origin = Some(origin);
+}
+
+/// Returns the learned mock preview origin, if any.
+pub fn mock_preview_origin() -> Option<String> {
+    preview_navigation_state()
+        .lock()
+        .ok()
+        .and_then(|state| state.mock_origin.clone())
+}
+
+/// Clears the learned mock preview origin (engine connection lost or replaced). The next
+/// `mock_preview.server.ready` frame re-learns it.
+pub fn clear_mock_preview_origin() {
+    let mut state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    state.mock_origin = None;
+}
+
+/// Matches the 24-char lowercase hex id produced by `getMockPreviewWorktreeId` in
+/// `packages/engine/src/mocks/mock-preview-server.ts`.
+fn is_mock_worktree_id(segment: &str) -> bool {
+    segment.len() == 24
+        && segment
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Exact engine mock URL path shapes: `/__usagii/frame` and `/w/<worktree-id>/...`.
+fn is_engine_mock_path(path: &str) -> bool {
+    if path == "/__usagii/frame" {
+        return true;
+    }
+    let Some(rest) = path.strip_prefix("/w/") else {
+        return false;
+    };
+    let Some((id, _tail)) = rest.split_once('/') else {
+        return false;
+    };
+    is_mock_worktree_id(id)
+}
+
+/// True when `raw` is a document served by the engine's mock preview server: its origin equals
+/// the learned mock origin, or (with no learned origin) it is a loopback URL with an exact
+/// engine mock path shape (`/__usagii/frame` or `/w/<24-hex-id>/...`).
+pub fn is_mock_preview_document(raw: &str, mock_origin: Option<&str>) -> bool {
+    let Ok(url) = tauri::Url::parse(raw) else {
+        return false;
+    };
+    if url.scheme() != "http" {
+        return false;
+    }
+    if let Some(origin) = mock_origin {
+        let Ok(origin_url) = tauri::Url::parse(origin) else {
+            return false;
+        };
+        return same_origin(&url, &origin_url);
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    if !is_loopback_host(host) {
+        return false;
+    }
+    is_engine_mock_path(url.path())
+}
+
+/// Decides whether a preview webview may navigate from `current_url` to `target_url`.
+/// Explicit app-initiated navigations (address bar, `navigateTo`, history) are allowed for any
+/// allowed preview URL. Page-initiated navigations from a mock preview document must stay on
+/// that document's origin so generated mock scripts cannot exfiltrate data to another host.
+pub fn is_preview_navigation_allowed(
+    current_url: Option<&str>,
+    target_url: &str,
+    mock_origin: Option<&str>,
+    explicit: bool,
+) -> bool {
+    if !is_allowed_preview_url(target_url) {
+        return false;
+    }
+    if explicit {
+        return true;
+    }
+    let Some(current) = current_url else {
+        return true;
+    };
+    if !is_mock_preview_document(current, mock_origin) {
+        return true;
+    }
+    let (Ok(current), Ok(target)) = (tauri::Url::parse(current), tauri::Url::parse(target_url))
+    else {
+        return false;
+    };
+    same_origin(&current, &target)
+}
+
+/// Registers the document a preview webview is about to load (initial URL).
+pub fn register_preview_document(label: &str, url: &str) {
+    let Some(normalized) = normalize_url(url) else {
+        return;
+    };
+    let mut state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    state
+        .current_urls
+        .insert(label.to_string(), normalized.clone());
+    state
+        .document_history
+        .insert(label.to_string(), vec![normalized]);
+    state.explicit_targets.retain(|(l, _, _)| l != label);
+    state.allow_next.remove(label);
+}
+
+/// Arms an explicit app-initiated navigation (address bar / `navigateTo` command) so the
+/// webview's `on_navigation` handler allows leaving a mock page for another origin.
+pub fn note_explicit_preview_navigation(label: &str, url: &str) {
+    let Some(normalized) = normalize_url(url) else {
+        return;
+    };
+    let now = Instant::now();
+    let mut state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    state
+        .explicit_targets
+        .retain(|(_, _, at)| now.duration_since(*at) < EXPLICIT_NAVIGATION_TTL);
+    state
+        .explicit_targets
+        .push((label.to_string(), normalized, now));
+}
+
+/// Arms the next navigation of `label` as a history move (back/forward).
+pub fn allow_next_preview_navigation(label: &str) {
+    let mut state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    state.allow_next.insert(label.to_string(), Instant::now());
+}
+
+/// Removes any armed explicit navigation for `label` (e.g. when the command failed).
+pub fn clear_explicit_preview_navigation(label: &str) {
+    let mut state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    state.explicit_targets.retain(|(l, _, _)| l != label);
+}
+
+/// Removes a one-shot next-navigation allowance for `label`.
+pub fn clear_next_preview_navigation(label: &str) {
+    let mut state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    state.allow_next.remove(label);
+}
+
+/// Read-only check of whether `label`'s current document may navigate to `target_url`
+/// (used for page-initiated new-window requests and `validate_preview_navigation`). Does not
+/// update tracked state. History allowances (`allow_next`) are not honoured here: a history
+/// move never opens a new window.
+pub fn preview_navigation_permitted(label: &str, target_url: &str) -> bool {
+    let Ok(target) = tauri::Url::parse(target_url) else {
+        return false;
+    };
+    let normalized = target.to_string();
+    let now = Instant::now();
+    let state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let explicit = state.explicit_targets.iter().any(|(l, u, at)| {
+        l == label && u == &normalized && now.duration_since(*at) < EXPLICIT_NAVIGATION_TTL
+    });
+    let current = state.current_urls.get(label).cloned();
+    let mock_origin = state.mock_origin.clone();
+    is_preview_navigation_allowed(
+        current.as_deref(),
+        &normalized,
+        mock_origin.as_deref(),
+        explicit,
+    )
+}
+
+/// `on_navigation` predicate for a preview webview label. Updates the tracked document URL
+/// when a navigation is allowed.
+pub fn preview_navigation_allowed(label: &str, target_url: &str) -> bool {
+    let Ok(target) = tauri::Url::parse(target_url) else {
+        return false;
+    };
+    let normalized = target.to_string();
+    let now = Instant::now();
+    let mut state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    state
+        .explicit_targets
+        .retain(|(_, _, at)| now.duration_since(*at) < EXPLICIT_NAVIGATION_TTL);
+    let explicit = if let Some(pos) = state
+        .explicit_targets
+        .iter()
+        .position(|(l, u, _)| l == label && u == &normalized)
+    {
+        state.explicit_targets.remove(pos);
+        true
+    } else if let Some(armed_at) = state.allow_next.get(label).copied() {
+        if now.duration_since(armed_at) >= ALLOW_NEXT_NAVIGATION_TTL {
+            state.allow_next.remove(label);
+            false
+        } else if state
+            .document_history
+            .get(label)
+            .is_some_and(|urls| urls.iter().any(|u| same_origin_str(u, &normalized)))
+        {
+            state.allow_next.remove(label);
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    let current = state.current_urls.get(label).cloned();
+    let mock_origin = state.mock_origin.clone();
+    let allowed = is_preview_navigation_allowed(
+        current.as_deref(),
+        &normalized,
+        mock_origin.as_deref(),
+        explicit,
+    );
+    if allowed {
+        state
+            .current_urls
+            .insert(label.to_string(), normalized.clone());
+        let history = state.document_history.entry(label.to_string()).or_default();
+        if !history.iter().any(|u| u == &normalized) {
+            history.push(normalized);
+            if history.len() > MAX_DOCUMENT_HISTORY {
+                history.remove(0);
+            }
+        }
+    }
+    allowed
+}
+
+fn same_origin_str(a: &str, b: &str) -> bool {
+    let (Ok(a), Ok(b)) = (tauri::Url::parse(a), tauri::Url::parse(b)) else {
+        return false;
+    };
+    same_origin(&a, &b)
+}
+
+/// Serializes tests that touch the process-global preview navigation state.
+#[cfg(test)]
+pub(crate) static PREVIEW_NAV_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+/// Clears all preview navigation guard state (tests only).
+#[cfg(test)]
+pub fn reset_preview_navigation_state() {
+    let mut state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    *state = PreviewNavigationState::default();
+}
+
 /// Declarative proof flags required before preview automation can unlock.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IsolationProof {
@@ -473,13 +806,15 @@ pub fn ensure_isolated_preview_window(
         .get_window("main")
         .ok_or_else(|| "main window unavailable".to_string())?;
     let parsed_url = tauri::Url::parse(&url).map_err(|_| "forbidden_target".to_string())?;
+    register_preview_document(PREVIEW_WINDOW_LABEL, &url);
     let builder = tauri::WebviewBuilder::new(
         PREVIEW_WINDOW_LABEL,
         tauri::WebviewUrl::External(parsed_url),
     )
     .data_directory(preview_dir)
     .additional_browser_args(&args)
-    .devtools(false);
+    .devtools(false)
+    .on_navigation(|target| preview_navigation_allowed(PREVIEW_WINDOW_LABEL, target.as_str()));
     let resolved = bounds.unwrap_or(PreviewBounds {
         x: 600.0,
         y: 120.0,
@@ -1050,7 +1385,11 @@ mod tests {
         fs::write(eph.join(EPHEMERAL_PROFILE_SENTINEL), b"1").unwrap();
 
         assert!(verify_safe_ephemeral_delete(&base, &eph).is_ok());
-        assert!(verify_safe_ephemeral_delete(&base, &preview_data_directory(&base).join("profiles")).is_err());
+        assert!(verify_safe_ephemeral_delete(
+            &base,
+            &preview_data_directory(&base).join("profiles")
+        )
+        .is_err());
         assert!(verify_safe_ephemeral_delete(&base, Path::new("/etc")).is_err());
 
         // An orphan left by a process that no longer exists.
@@ -1072,8 +1411,380 @@ mod tests {
     }
 
     #[test]
+    fn mock_preview_document_detection_uses_origin_and_exact_engine_path_shapes() {
+        let id = "0123456789abcdef01234567";
+        let origin = Some("http://127.0.0.1:4567");
+        assert!(is_mock_preview_document(
+            &format!("http://127.0.0.1:4567/w/{id}/card.html"),
+            origin
+        ));
+        assert!(is_mock_preview_document(
+            "http://127.0.0.1:4567/__usagii/frame?r=1",
+            origin
+        ));
+        assert!(is_mock_preview_document(
+            "http://127.0.0.1:4567/events",
+            origin
+        ));
+        // Learned origin marks any path on that origin as a mock document.
+        assert!(is_mock_preview_document(
+            "http://127.0.0.1:4567/anything",
+            origin
+        ));
+        // With a learned origin, another loopback port is not a mock document.
+        assert!(!is_mock_preview_document(
+            &format!("http://127.0.0.1:9999/w/{id}/card.html"),
+            origin
+        ));
+        // No learned origin: only the exact engine shapes are mock documents.
+        assert!(is_mock_preview_document(
+            "http://127.0.0.1:9999/__usagii/frame",
+            None
+        ));
+        assert!(is_mock_preview_document(
+            "http://127.0.0.1:9999/__usagii/frame?r=2",
+            None
+        ));
+        assert!(is_mock_preview_document(
+            &format!("http://127.0.0.1:9999/w/{id}/card.html"),
+            None
+        ));
+        assert!(is_mock_preview_document(
+            &format!("http://localhost:9999/w/{id}/events"),
+            None
+        ));
+        // Old/broader shapes and user dev servers are not mock documents.
+        assert!(!is_mock_preview_document(
+            "http://127.0.0.1:9999/mocks/a.html",
+            None
+        ));
+        assert!(!is_mock_preview_document(
+            "http://127.0.0.1:9999/__usagii/tw.js",
+            None
+        ));
+        assert!(!is_mock_preview_document(
+            "http://127.0.0.1:5173/w/foo",
+            None
+        ));
+        assert!(!is_mock_preview_document(
+            "http://127.0.0.1:9999/w/not-a-24-hex-id/card.html",
+            None
+        ));
+        assert!(!is_mock_preview_document(
+            "http://127.0.0.1:9999/w/0123456789ABCDEF01234567/card.html",
+            None
+        ));
+        assert!(!is_mock_preview_document(
+            &format!("http://127.0.0.1:9999/w/{id}"),
+            None
+        ));
+        // Ordinary browsing is not a mock document.
+        assert!(!is_mock_preview_document(
+            "http://localhost:3000/dashboard",
+            None
+        ));
+        assert!(!is_mock_preview_document("http://127.0.0.1:4173/", None));
+        assert!(!is_mock_preview_document(
+            "https://example.com/__usagii/frame",
+            None
+        ));
+        assert!(!is_mock_preview_document("not a url", origin));
+    }
+
+    #[test]
+    fn mock_origin_clears_on_engine_loss_and_relearns() {
+        let _guard = PREVIEW_NAV_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        reset_preview_navigation_state();
+        note_mock_preview_base_url("http://127.0.0.1:4567");
+        assert_eq!(
+            mock_preview_origin().as_deref(),
+            Some("http://127.0.0.1:4567")
+        );
+        clear_mock_preview_origin();
+        assert_eq!(mock_preview_origin(), None);
+        // With the origin cleared, only exact engine shapes are still recognized.
+        assert!(is_mock_preview_document(
+            "http://127.0.0.1:4567/__usagii/frame",
+            mock_preview_origin().as_deref()
+        ));
+        assert!(!is_mock_preview_document(
+            "http://127.0.0.1:4567/anything",
+            mock_preview_origin().as_deref()
+        ));
+        // A fresh ready frame re-learns the new port.
+        note_mock_preview_base_url("http://127.0.0.1:5678");
+        assert_eq!(
+            mock_preview_origin().as_deref(),
+            Some("http://127.0.0.1:5678")
+        );
+        assert!(is_mock_preview_document(
+            "http://127.0.0.1:5678/anything",
+            mock_preview_origin().as_deref()
+        ));
+        reset_preview_navigation_state();
+    }
+
+    #[test]
+    fn history_allowance_is_scoped_to_known_origins_and_expires() {
+        let _guard = PREVIEW_NAV_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        reset_preview_navigation_state();
+        note_mock_preview_base_url("http://127.0.0.1:4567");
+        let id = "0123456789abcdef01234567";
+        let mock_a = format!("http://127.0.0.1:4567/w/{id}/a.html");
+        let mock_b = format!("http://127.0.0.1:4567/w/{id}/b.html");
+        let external = "https://example.com/app";
+        register_preview_document("preview-0", &mock_a);
+        // Visit external explicitly so it is part of the tab's history.
+        note_explicit_preview_navigation("preview-0", external);
+        assert!(preview_navigation_allowed("preview-0", external));
+        assert!(preview_navigation_allowed("preview-0", &mock_b));
+        // History allowance must not let a mock page navigate to an unknown origin.
+        allow_next_preview_navigation("preview-0");
+        assert!(!preview_navigation_allowed(
+            "preview-0",
+            "https://evil.example/"
+        ));
+        // The real history target (same origin as a previously visited URL) is allowed once.
+        assert!(preview_navigation_allowed("preview-0", external));
+        // Allowance was consumed: returning to mock then page-initiated external is blocked.
+        assert!(preview_navigation_allowed("preview-0", &mock_b));
+        assert!(!preview_navigation_allowed("preview-0", external));
+        // Expired allowance is ignored.
+        allow_next_preview_navigation("preview-0");
+        {
+            let mut state = preview_navigation_state()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            state.allow_next.insert(
+                "preview-0".to_string(),
+                Instant::now() - ALLOW_NEXT_NAVIGATION_TTL - Duration::from_millis(10),
+            );
+        }
+        assert!(!preview_navigation_allowed("preview-0", external));
+        reset_preview_navigation_state();
+    }
+
+    #[test]
+    fn permitted_ignores_history_allowance() {
+        let _guard = PREVIEW_NAV_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        reset_preview_navigation_state();
+        note_mock_preview_base_url("http://127.0.0.1:4567");
+        let id = "0123456789abcdef01234567";
+        let mock_a = format!("http://127.0.0.1:4567/w/{id}/a.html");
+        register_preview_document("preview-0", &mock_a);
+        note_explicit_preview_navigation("preview-0", "https://example.com/app");
+        assert!(preview_navigation_allowed(
+            "preview-0",
+            "https://example.com/app"
+        ));
+        assert!(preview_navigation_allowed("preview-0", &mock_a));
+        allow_next_preview_navigation("preview-0");
+        // New-window / validate checks must not honour the history allowance.
+        assert!(!preview_navigation_permitted(
+            "preview-0",
+            "https://example.com/app"
+        ));
+        assert!(!preview_navigation_permitted(
+            "preview-0",
+            "https://evil.example/"
+        ));
+        assert!(preview_navigation_permitted("preview-0", &mock_a));
+        // The allowance is still available to the actual on_navigation history move.
+        assert!(preview_navigation_allowed(
+            "preview-0",
+            "https://example.com/app"
+        ));
+        reset_preview_navigation_state();
+    }
+
+    #[test]
+    fn mock_page_navigation_stays_on_origin_unless_explicit() {
+        let origin = Some("http://127.0.0.1:4567");
+        let mock = "http://127.0.0.1:4567/mocks/card.html";
+        // Page-initiated navigation to another origin is blocked.
+        assert!(!is_preview_navigation_allowed(
+            Some(mock),
+            "https://evil.example/?d=secret",
+            origin,
+            false
+        ));
+        assert!(!is_preview_navigation_allowed(
+            Some(mock),
+            "http://127.0.0.1:9999/other",
+            origin,
+            false
+        ));
+        // Same-origin mock assets, /events and live reload keep working.
+        assert!(is_preview_navigation_allowed(
+            Some(mock),
+            "http://127.0.0.1:4567/mocks/other.html",
+            origin,
+            false
+        ));
+        assert!(is_preview_navigation_allowed(
+            Some(mock),
+            "http://127.0.0.1:4567/__usagii/frame?r=2",
+            origin,
+            false
+        ));
+        assert!(is_preview_navigation_allowed(
+            Some(mock),
+            "http://127.0.0.1:4567/events",
+            origin,
+            false
+        ));
+        assert!(is_preview_navigation_allowed(
+            Some(mock),
+            mock,
+            origin,
+            false
+        ));
+        // Explicit app-initiated navigation may leave the mock origin.
+        assert!(is_preview_navigation_allowed(
+            Some(mock),
+            "https://example.com/app",
+            origin,
+            true
+        ));
+        // Normal browsing from a non-mock page is unrestricted.
+        assert!(is_preview_navigation_allowed(
+            Some("https://example.com/"),
+            "https://other.example/",
+            origin,
+            false
+        ));
+        // No tracked current document: allow any allowed preview URL.
+        assert!(is_preview_navigation_allowed(
+            None,
+            "https://example.com/",
+            origin,
+            false
+        ));
+        // Forbidden targets stay forbidden even for explicit navigation.
+        assert!(!is_preview_navigation_allowed(
+            Some(mock),
+            "http://tauri.localhost/",
+            origin,
+            true
+        ));
+        assert!(!is_preview_navigation_allowed(
+            Some(mock),
+            "file:///C:/Windows/win.ini",
+            origin,
+            true
+        ));
+    }
+
+    #[test]
+    fn mock_origin_is_learned_from_ready_frames_and_guards_navigation() {
+        let _guard = PREVIEW_NAV_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        reset_preview_navigation_state();
+        let id = "0123456789abcdef01234567";
+        let mock_a = format!("http://127.0.0.1:4567/w/{id}/a.html");
+        let mock_b = format!("http://127.0.0.1:4567/w/{id}/b.html");
+
+        note_mock_preview_base_url("http://127.0.0.1:4567");
+        assert_eq!(
+            mock_preview_origin().as_deref(),
+            Some("http://127.0.0.1:4567")
+        );
+        // Non-loopback or non-http base URLs are ignored.
+        note_mock_preview_base_url("https://evil.example");
+        note_mock_preview_base_url("http://127.0.0.1:4567");
+        assert_eq!(
+            mock_preview_origin().as_deref(),
+            Some("http://127.0.0.1:4567")
+        );
+
+        register_preview_document("preview", &mock_a);
+        // Page-initiated navigation away from the mock origin is blocked.
+        assert!(!preview_navigation_allowed(
+            "preview",
+            "https://evil.example/?d=secret"
+        ));
+        // Same-origin navigation is allowed and updates the tracked document.
+        assert!(preview_navigation_allowed("preview", &mock_b));
+        // Explicit app navigation away from the mock page is allowed.
+        note_explicit_preview_navigation("preview", "https://example.com/app");
+        assert!(preview_navigation_allowed(
+            "preview",
+            "https://example.com/app"
+        ));
+        // Once on the external page, normal page-initiated browsing works.
+        assert!(preview_navigation_allowed(
+            "preview",
+            "https://other.example/"
+        ));
+        // History moves are armed as explicit and must target a previously visited origin.
+        register_preview_document("preview", &mock_a);
+        note_explicit_preview_navigation("preview", "https://example.com/app");
+        assert!(preview_navigation_allowed(
+            "preview",
+            "https://example.com/app"
+        ));
+        assert!(preview_navigation_allowed("preview", &mock_b));
+        allow_next_preview_navigation("preview");
+        assert!(!preview_navigation_allowed(
+            "preview",
+            "https://evil.example/"
+        ));
+        assert!(preview_navigation_allowed(
+            "preview",
+            "https://example.com/app"
+        ));
+        // New-window requests from a mock page are checked without mutating state.
+        register_preview_document("preview", &mock_a);
+        assert!(!preview_navigation_permitted(
+            "preview",
+            "https://evil.example/"
+        ));
+        assert!(preview_navigation_permitted("preview", &mock_b));
+
+        // Explicit tab navigation: validate (permitted) sees the armed target without
+        // consuming it, then on_navigation consumes it.
+        register_preview_document("preview-0", &mock_a);
+        note_explicit_preview_navigation("preview-0", "https://example.com/app");
+        assert!(preview_navigation_permitted(
+            "preview-0",
+            "https://example.com/app"
+        ));
+        assert!(preview_navigation_allowed(
+            "preview-0",
+            "https://example.com/app"
+        ));
+        // A failed command clears its armed target.
+        register_preview_document("preview-0", &mock_a);
+        note_explicit_preview_navigation("preview-0", "https://example.com/app");
+        clear_explicit_preview_navigation("preview-0");
+        assert!(!preview_navigation_permitted(
+            "preview-0",
+            "https://example.com/app"
+        ));
+        // History moves arm the next navigation once.
+        allow_next_preview_navigation("preview-0");
+        clear_next_preview_navigation("preview-0");
+        assert!(!preview_navigation_allowed(
+            "preview-0",
+            "https://example.com/app"
+        ));
+
+        reset_preview_navigation_state();
+    }
+
+    #[test]
     fn ephemeral_profile_owner_pid_parses_from_the_right() {
-        assert_eq!(ephemeral_profile_owner_pid("anon-ephemeral-1234-7"), Some(1234));
+        assert_eq!(
+            ephemeral_profile_owner_pid("anon-ephemeral-1234-7"),
+            Some(1234)
+        );
         assert_eq!(
             ephemeral_profile_owner_pid("work-profile-1-ephemeral-42-99"),
             Some(42)

@@ -579,6 +579,8 @@ impl TabWindowManager {
             .ok_or_else(|| "main window unavailable".to_string())?;
         let page_load_app = self.app.clone();
         let title_app = self.app.clone();
+        crate::preview::register_preview_document(label, url);
+        let nav_label = label.to_string();
         // Fresh per creation; preview_com rotates it on every top-level navigation.
         let relay_token = crate::preview_events::mint_relay_token(label)
             .ok_or_else(|| "forbidden_target".to_string())?;
@@ -587,7 +589,9 @@ impl TabWindowManager {
             .additional_browser_args(&crate::preview::production_preview_browser_args())
             .devtools(false)
             .initialization_script(crate::preview_events::key_relay_script(&relay_token))
-            .on_navigation(|target| crate::preview::is_allowed_preview_url(target.as_str()))
+            .on_navigation(move |target| {
+                crate::preview::preview_navigation_allowed(&nav_label, target.as_str())
+            })
             .on_page_load(move |webview, payload| {
                 if let Some(state) = page_load_app.try_state::<TabEventState>() {
                     tab_event_hook(state.inner())(

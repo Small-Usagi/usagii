@@ -1,21 +1,29 @@
 /**
- * @primitive Neutral Mock* OpenUI App Primitives
+ * @primitive Neutral Mock* OpenUI App Primitives (render-only legacy compatibility)
  * @invariants
+ * - Kept registered in `usagiiOpenUiLibrary` so saved OpenUI programs written against the retired
+ *   `MockCanvas(...)` + `Mock*` vocabulary still render. New generation uses `MockHtmlView`; the
+ *   engine catalog/prompt never advertises these names.
  * - Layer 3 unbranded, composable app-preview primitives styled strictly via `--mock-*` variables
  *   and `.mock-*` classes inside `.mock-canvas-scope` (zero `--ura-*` chrome).
  * - Local-only interactivity: every interactive control (`MockNav`, `MockSidebar`, `MockTabs`,
  *   `MockForm`, `MockInput`, `MockSelect`, `MockToggle`, `MockButton`) updates local SolidJS
  *   preview state only and NEVER calls `dispatchAction`, `triggerAction`, or `interaction-coordinator`.
+ * - `MockCanvas` children render inside `<OpenUiLocalActionScope>` so generated live components
+ *   can only change preview-local state.
  * - Defensive streaming safety: filters literal `null` entries from all array props, avoids
  *   destructuring SolidJS props, and uses `<For>` / `<Show>` exclusively.
- * @consumers `openui-library.tsx`, `MockCanvas.tsx`, `packages/ui/test/`
+ * @consumers `openui-library.tsx`, `packages/ui/test/`
  */
 import type { JSX } from '@solidjs/web';
+import { Dynamic } from '@solidjs/web';
 import { createEffect, createSignal, For, Show, useContext } from 'solid-js';
 import { z } from 'zod';
+import { Badge, SegmentedControl } from '../../components/primitives';
+import { DeviceViewport } from '../../primitives/display';
 import { defineComponent, OpenUiLocalActionScope } from '../../primitives/genui/openui-solid';
-import { filterNonNull } from './css-sanitizer';
-import { MockCanvas } from './MockCanvas';
+import { EmbeddedSection } from '../../primitives/inline-block/EmbeddedSection';
+import { applyScopedCssVars, filterNonNull, sanitizeCssColor } from './css-sanitizer';
 import { GenUiOpenUiHostContext } from './openui-host-context';
 
 const MockToneSchema = z.enum(['neutral', 'accent', 'success', 'warning', 'error']);
@@ -29,6 +37,106 @@ function gapClass(gap: z.infer<typeof MockGapSchema> | undefined): string {
 
 function padClass(padding: z.infer<typeof MockPaddingSchema> | undefined): string {
   return padding ? `mock-pad-${padding}` : '';
+}
+
+const MANAGED_MOCK_VARS = ['--mock-accent', '--mock-bg', '--mock-surface'] as const;
+
+const LEGACY_VIEWPORT_OPTIONS = [
+  { value: 'desktop', label: 'Desktop' },
+  { value: 'mobile', label: 'Mobile' },
+] as const;
+
+interface LegacyMockCanvasProps {
+  readonly title?: string;
+  readonly mode?: 'light' | 'dark';
+  readonly accent?: string;
+  readonly canvas?: string;
+  readonly surface?: string;
+  readonly radius?: 'none' | 'sm' | 'md' | 'lg' | 'full';
+  readonly font?: 'sans' | 'serif' | 'mono';
+  readonly density?: 'compact' | 'comfortable' | 'spacious';
+  readonly viewport?: 'desktop' | 'mobile';
+  readonly onQuote?: (anchorEl: HTMLButtonElement) => void;
+  readonly children: JSX.Element;
+}
+
+/** Render-only host for saved `MockCanvas(...)` programs; new mocks use `MockHtmlView`. */
+function LegacyMockCanvas(props: LegacyMockCanvasProps): JSX.Element {
+  const [viewport, setViewport] = createSignal<'desktop' | 'mobile'>('desktop');
+  const [scopeEl, setScopeEl] = createSignal<HTMLDivElement | null>(null);
+
+  createEffect(
+    () => props.viewport,
+    (nextViewport) => {
+      if (nextViewport === 'desktop' || nextViewport === 'mobile') {
+        setViewport(nextViewport);
+      }
+    },
+  );
+
+  createEffect(
+    () => ({
+      el: scopeEl(),
+      accent: sanitizeCssColor(props.accent),
+      canvas: sanitizeCssColor(props.canvas),
+      surface: sanitizeCssColor(props.surface),
+    }),
+    ({ el, accent, canvas, surface }) => {
+      if (!el) return;
+      applyScopedCssVars(
+        el,
+        {
+          '--mock-accent': accent,
+          '--mock-bg': canvas,
+          '--mock-surface': surface,
+        },
+        MANAGED_MOCK_VARS,
+      );
+    },
+  );
+
+  const resolvedTitle = (): string => props.title?.trim() || 'App Preview';
+
+  return (
+    <EmbeddedSection
+      ariaLabel={`App mock preview: ${resolvedTitle()}`}
+      title={resolvedTitle()}
+      badge={
+        <Badge tone="neutral" size="xs" showIcon={false}>
+          Mock
+        </Badge>
+      }
+      actions={
+        <SegmentedControl
+          ariaLabel="Preview viewport"
+          compact
+          value={viewport()}
+          options={[...LEGACY_VIEWPORT_OPTIONS]}
+          onChange={(next) => {
+            if (next === 'desktop' || next === 'mobile') {
+              setViewport(next);
+            }
+          }}
+        />
+      }
+      onQuote={props.onQuote}
+    >
+      <div class="ura-mock-host-stage" data-mock-canvas="true">
+        <DeviceViewport mode={viewport()}>
+          <div
+            ref={setScopeEl}
+            class="mock-canvas-scope"
+            data-mock-mode={props.mode ?? 'light'}
+            data-mock-radius={props.radius ?? 'md'}
+            data-mock-font={props.font ?? 'sans'}
+            data-mock-density={props.density ?? 'comfortable'}
+          >
+            {props.children}
+          </div>
+        </DeviceViewport>
+      </div>
+    </EmbeddedSection>
+  );
 }
 
 export const OpenUiMockCanvasComponent = defineComponent({
@@ -49,7 +157,7 @@ export const OpenUiMockCanvasComponent = defineComponent({
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
     return (
-      <MockCanvas
+      <LegacyMockCanvas
         title={ctx.props.title}
         mode={ctx.props.mode}
         accent={ctx.props.accent}
@@ -65,7 +173,7 @@ export const OpenUiMockCanvasComponent = defineComponent({
         <OpenUiLocalActionScope>
           {ctx.renderNode(filterNonNull(ctx.props.children))}
         </OpenUiLocalActionScope>
-      </MockCanvas>
+      </LegacyMockCanvas>
     );
   },
 });
@@ -116,20 +224,22 @@ export const OpenUiMockNavComponent = defineComponent({
         <div class="mock-nav-items">
           <For each={items()}>
             {(item) => (
-              <button
+              <Dynamic
+                component="button"
                 type="button"
                 class="mock-nav-link"
                 data-active={activeItem() === item ? 'true' : 'false'}
                 onClick={() => setActiveItem(item)}
               >
                 {item}
-              </button>
+              </Dynamic>
             )}
           </For>
         </div>
         <Show when={ctx.props.actionLabel}>
           {(label) => (
-            <button
+            <Dynamic
+              component="button"
               type="button"
               class="mock-btn"
               data-variant="primary"
@@ -137,7 +247,7 @@ export const OpenUiMockNavComponent = defineComponent({
               onClick={() => setActionClicked((v) => !v)}
             >
               {actionClicked() ? `${label()} ✓` : label()}
-            </button>
+            </Dynamic>
           )}
         </Show>
       </nav>
@@ -171,14 +281,15 @@ export const OpenUiMockSidebarComponent = defineComponent({
         </Show>
         <For each={items()}>
           {(item) => (
-            <button
+            <Dynamic
+              component="button"
               type="button"
               class="mock-sidebar-item"
               data-active={activeItem() === item ? 'true' : 'false'}
               onClick={() => setActiveItem(item)}
             >
               {item}
-            </button>
+            </Dynamic>
           )}
         </For>
       </aside>
@@ -293,7 +404,8 @@ export const OpenUiMockTabsComponent = defineComponent({
         <div class="mock-tabs-list" role="tablist">
           <For each={items()}>
             {(item, idx) => (
-              <button
+              <Dynamic
+                component="button"
                 type="button"
                 role="tab"
                 class="mock-tab-btn"
@@ -302,7 +414,7 @@ export const OpenUiMockTabsComponent = defineComponent({
                 onClick={() => setSelectedIndex(idx())}
               >
                 {item.label}
-              </button>
+              </Dynamic>
             )}
           </For>
         </div>
@@ -455,9 +567,9 @@ export const OpenUiMockFormComponent = defineComponent({
       >
         <Show when={ctx.props.title}>{(title) => <h5 class="mock-card-title">{title()}</h5>}</Show>
         {ctx.renderNode(filterNonNull(ctx.props.children))}
-        <button type="submit" class="mock-btn" data-variant="primary">
+        <Dynamic component="button" type="submit" class="mock-btn" data-variant="primary">
           {ctx.props.submitLabel ?? 'Submit'}
-        </button>
+        </Dynamic>
         <Show when={submittedCount() > 0}>
           <p class="mock-form-feedback" role="status">
             Preview submitted locally ({submittedCount()}×) — no chat turn sent.
@@ -492,16 +604,17 @@ export const OpenUiMockInputComponent = defineComponent({
     );
 
     return (
-      <label class="mock-field">
+      <div class="mock-field">
         <span class="mock-field-label">{ctx.props.label ?? ''}</span>
-        <input
+        <Dynamic
+          component="input"
           class="mock-input"
           type={ctx.props.type ?? 'text'}
           placeholder={ctx.props.placeholder}
           value={value()}
           onInput={(event) => setValue(event.currentTarget.value)}
         />
-      </label>
+      </div>
     );
   },
 });
@@ -530,16 +643,17 @@ export const OpenUiMockSelectComponent = defineComponent({
     );
 
     return (
-      <label class="mock-field">
+      <div class="mock-field">
         <span class="mock-field-label">{ctx.props.label ?? ''}</span>
-        <select
+        <Dynamic
+          component="select"
           class="mock-select"
           value={selected()}
           onChange={(event) => setSelected(event.currentTarget.value)}
         >
           <For each={options()}>{(opt) => <option value={opt}>{opt}</option>}</For>
-        </select>
-      </label>
+        </Dynamic>
+      </div>
     );
   },
 });
@@ -574,7 +688,8 @@ export const OpenUiMockToggleComponent = defineComponent({
             {(desc) => <div class="mock-list-subtitle">{desc()}</div>}
           </Show>
         </div>
-        <button
+        <Dynamic
+          component="button"
           type="button"
           role="switch"
           class="mock-toggle-btn"
@@ -583,7 +698,7 @@ export const OpenUiMockToggleComponent = defineComponent({
           onClick={() => setChecked((v) => !v)}
         >
           <span class="mock-toggle-thumb" />
-        </button>
+        </Dynamic>
       </div>
     );
   },
@@ -602,7 +717,8 @@ export const OpenUiMockButtonComponent = defineComponent({
   component: (ctx): JSX.Element => {
     const [clicks, setClicks] = createSignal(0);
     return (
-      <button
+      <Dynamic
+        component="button"
         type="button"
         class="mock-btn"
         data-variant={ctx.props.variant ?? 'secondary'}
@@ -615,13 +731,13 @@ export const OpenUiMockButtonComponent = defineComponent({
         <Show when={clicks() > 0}>
           <span data-mock-click-feedback="true">({clicks()})</span>
         </Show>
-      </button>
+      </Dynamic>
     );
   },
 });
 
-/** All neutral `Mock*` app-preview OpenUI components registered into `usagiiOpenUiLibrary`. */
-export const MOCK_OPENUI_COMPONENTS = [
+/** Render-only legacy `Mock*` components kept registered so saved `MockCanvas(...)` programs still render. */
+export const LEGACY_MOCK_OPENUI_COMPONENTS = [
   OpenUiMockCanvasComponent,
   OpenUiMockScreenComponent,
   OpenUiMockNavComponent,
