@@ -1,4 +1,5 @@
 import { isIMECompositionEvent } from './ime';
+import { isMacPlatform } from './platform';
 import type { createPreviewTabSession } from './preview-tab-session';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
@@ -79,10 +80,6 @@ const RELAY_SCRIPT = `(() => {
     });
   }, true);
 })();`;
-
-function isMacPlatform(): boolean {
-  return typeof navigator !== 'undefined' && /mac/i.test(navigator.platform ?? '');
-}
 
 function defaultIsEditableTarget(target: EventTarget | null): boolean {
   if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;

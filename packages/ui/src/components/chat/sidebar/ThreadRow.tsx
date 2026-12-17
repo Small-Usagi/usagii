@@ -59,6 +59,10 @@ export interface ThreadRowProps {
   readonly onMove?: (projectId: string | null, folderId?: string | null) => void;
   readonly status: ThreadReviewStatus;
   readonly selected: boolean;
+  /** True when this session is open in another visible docked pane (secondary visual indicator). */
+  readonly secondaryOpen?: boolean;
+  /** Pointer-down handler for dragging this session into a workspace pane via WorkspaceDragController. */
+  readonly onSessionPointerDown?: (sessionId: string, event: PointerEvent) => void;
   readonly menuOpen: boolean;
   readonly renaming: boolean;
   readonly renameDraft: string;
@@ -119,8 +123,10 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
       data-status={props.status}
       data-menu-open={props.menuOpen ? 'true' : undefined}
       data-done={props.done ? 'true' : undefined}
+      data-open-secondary={props.secondaryOpen ? 'true' : undefined}
       class={cn('ura-thread-row', {
         'is-selected': props.selected,
+        'is-open-secondary': Boolean(props.secondaryOpen && !props.selected),
       })}
       onContextMenu={(ev) => {
         if (props.renaming) return;
@@ -134,6 +140,10 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
           <button
             type="button"
             aria-current={props.selected ? 'true' : undefined}
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              props.onSessionPointerDown?.(props.item.threadId, event);
+            }}
             onClick={() => props.onSelect()}
             class="ura-thread-row-main"
           >

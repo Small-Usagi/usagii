@@ -42,6 +42,11 @@ import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
 import { createChatSession } from './lib/chat-session';
 import { createContextSession } from './lib/context-session';
+import {
+  type DetachedPaneIpcPort,
+  type DetachedTabPayload,
+  serializeTabsForDetach,
+} from './lib/detached-pane';
 import type { ProjectSettingsIpc } from './lib/engine-ipc';
 import {
   AppearanceIpcError,
@@ -96,6 +101,7 @@ import { syncNativeWindowBackground } from './lib/window-background';
 import {
   createLocalStorageLayoutPort,
   createWorkspaceLayout,
+  isSplitPanelId,
   type LayoutStoragePort,
   type LeftPanelId,
   SPLIT_RATIO_MAX,
@@ -104,6 +110,16 @@ import {
   TERMINAL_HEIGHT_MAX_PX,
   TERMINAL_HEIGHT_MIN_PX,
 } from './lib/workspace-layout';
+import {
+  collectSecondaryOpenSessionIds,
+  createBottomDrawerController,
+  MAIN_PANE_UNSUPPORTED_KINDS,
+  PANE_BOUND_KINDS,
+  planWorkspaceDrop,
+  reorderTabList,
+  resolveReattachTargetPaneId,
+  SPAWN_MENU_HIDDEN_KINDS,
+} from './lib/workspace-panes';
 import { createWorkspaceSession } from './lib/workspace-session';
 import { AppearancePanel } from './pages/AppearancePanel';
 import { AutomationPanel } from './pages/AutomationPanel';
@@ -145,21 +161,31 @@ function preloadHeavyPaneModules(): void {
 
 import {
   ActivityRail,
+  AppLogo,
+  addColumnWeight,
   BottomDrawerHost,
-  type BottomDrawerTabState,
   ChromeIconButton,
+  createWorkspaceDragController,
   GlassToastHost,
   type IndexLeaveGuardApi,
   IndexTabsHost,
   isModalOverlayActive,
   MAX_RIGHT_PANES,
   ModalHost,
+  normalizeColumnWeights,
+  type PaneColumnState,
+  PaneContainer,
   PaneLauncher,
+  type PaneTabState,
+  PRIMARY_PANE_POLICY,
   type RightPaneColumnState,
   type RightPaneTabState,
   RightSplitHost,
+  resizeMainColumn,
   SecondaryDrawerHost,
+  ShellTitleBar,
   WindowControls,
+  WorkspaceDragOverlay,
   WorkspaceShell,
 } from './primitives';
 import {
@@ -193,10 +219,11 @@ import {
   createBottomPaneRegistry,
   createDrawerRegistry,
   createModalRegistry,
-  createRightPaneRegistry,
+  createPaneRegistry,
   createSettingsRegistry,
   inlineBlockRegistry,
   mentionProviderRegistry,
+  type PaneKind,
   type RightPaneKind,
   slashCommandRegistry,
   usageMeterRegistry,
@@ -234,6 +261,8 @@ export interface AppShellProps {
   readonly layoutStorage?: LayoutStoragePort;
   /** Reopen the side pane at launch if it was open last time. Default false: the app starts with it closed. */
   readonly restoreSidePaneOnLaunch?: boolean;
+  /** Optional Tauri v2 IPC port for detaching panes to secondary windows and ack-before-close re-attach. */
+  readonly detachedPaneIpc?: DetachedPaneIpcPort;
 }
 
 type DrawerPanel = LeftPanelId;
@@ -652,14 +681,36 @@ export function AppShell(props: AppShellProps): JSX.Element {
       if (allClosed) setPrimaryPaneKey('primary');
     },
   );
-  const [rightSplitDirection, setRightSplitDirection] = createSignal<'horizontal' | 'vertical'>(
-    'horizontal',
-  );
-  const [bottomTabs, setBottomTabs] = createSignal<readonly BottomDrawerTabState[]>([
-    { id: 'terminal-main', kind: 'terminal', title: i18n.t('git.terminal.toggle') },
+  const [activePaneId, setActivePaneId] = createSignal<string>('main');
+  const [mainTabs, setMainTabs] = createSignal<readonly PaneTabState[]>([
+    { id: 'main-chat-root', kind: 'chat', closable: false, keepAlive: true },
   ]);
-  const [bottomActiveTabId, setBottomActiveTabId] = createSignal<string>('terminal-main');
+  const [mainActiveTabId, setMainActiveTabId] = createSignal<string>('main-chat-root');
+  const mainPaneState = createMemo<PaneColumnState>(() => ({
+    id: 'main',
+    activeTabId: mainActiveTabId(),
+    tabs: mainTabs(),
+  }));
+
+  const bottomDrawer = createBottomDrawerController({
+    initialHeightPx: layout.terminalHeightPx(),
+    onPersistHeight: (heightPx) => layout.setTerminalHeightPx(heightPx, true),
+    terminalTitle: () => i18n.t('git.terminal.toggle'),
+  });
+  // Keep bottomDrawer.open in sync when layout.terminalOpen changes externally (e.g. persisted snapshot / project switch).
+  createEffect(
+    () => layout.terminalOpen(),
+    (isOpen) => {
+      queueMicrotask(() => {
+        if (isOpen !== bottomDrawer.open()) {
+          bottomDrawer.setOpen(isOpen);
+        }
+      });
+    },
+  );
   let nextPaneTabSeq = 0;
+
+  const [columnWeights, setColumnWeights] = createSignal<readonly number[]>([1]);
 
   const rightPanes = createMemo<readonly RightPaneColumnState[]>(() => {
     const panes: RightPaneColumnState[] = [];
@@ -689,6 +740,30 @@ export function AppShell(props: AppShellProps): JSX.Element {
     rightPanesCollapsed() ? [] : rightPanes(),
   );
 
+  // Proportional docked 1D horizontal column count (1 Main + up to 2 Right columns = 3 columns max).
+  const dockedHorizontalColumnCount = createMemo(() => {
+    const rightCount = visibleRightPanes().length;
+    if (rightCount === 0 || narrowWindow()) return 1;
+    return Math.min(3, 1 + rightCount);
+  });
+
+  // Synchronize columnWeights whenever docked horizontal column count or persisted splitRatio changes.
+  createEffect(
+    () => ({ count: dockedHorizontalColumnCount(), ratio: layout.splitRatio() }),
+    ({ count, ratio }) => {
+      const stageWidth = splitRowRef?.getBoundingClientRect().width;
+      setColumnWeights((prev) => {
+        if (count <= 1) return [1];
+        if (count === 2) {
+          return normalizeColumnWeights([1 - ratio, ratio]);
+        }
+        if (prev.length === 3) return prev;
+        const base = prev.length === 2 ? prev : [1 - ratio, ratio];
+        return addColumnWeight(base, { stageWidthPx: stageWidth });
+      });
+    },
+  );
+
   // The splitter value is the chat share so ArrowRight/drag right move the divider right; the store keeps the split share.
   const isSideBySideSplit = (): boolean => visibleRightPanes().length > 0 && !narrowWindow();
   const isSplitExpanded = (): boolean => isSideBySideSplit() && splitExpanded();
@@ -702,14 +777,46 @@ export function AppShell(props: AppShellProps): JSX.Element {
       if (count === 0) setSplitExpanded(false);
     },
   );
-  const chatShare = (): number => 1 - layout.splitRatio();
+  const chatShare = (): number => {
+    const weights = columnWeights();
+    if (weights.length > 1) return weights[0] ?? 1 - layout.splitRatio();
+    return 1 - layout.splitRatio();
+  };
+  const rightContainerFlexGrow = (): number => {
+    const weights = columnWeights();
+    if (weights.length > 1) {
+      return weights.slice(1).reduce((sum, w) => sum + w, 0);
+    }
+    return layout.splitRatio();
+  };
   const chatStyle = (): JSX.CSSProperties =>
     isSideBySideSplit() && !isSplitExpanded() ? { 'flex-grow': chatShare() } : {};
   let splitRowRef: HTMLDivElement | undefined;
+  const [stageEl, setStageEl] = createSignal<HTMLDivElement | undefined>(undefined);
+  // Observed (not measured during render) so the drawer's 65% cap follows window resizes.
+  const [stageHeightPx, setStageHeightPx] = createSignal<number | undefined>(undefined);
+  createEffect(
+    () => stageEl(),
+    (el) => {
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      setStageHeightPx(el.getBoundingClientRect().height || undefined);
+      const observer = new ResizeObserver(() => {
+        setStageHeightPx(el.getBoundingClientRect().height || undefined);
+      });
+      observer.observe(el);
+      return () => observer.disconnect();
+    },
+  );
+  const mainStageHeightPx = (): number | undefined =>
+    stageHeightPx() ?? (splitRowRef?.getBoundingClientRect().height || undefined);
   const chatShareAt = (clientX: number): number => {
     const rect = splitRowRef?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return chatShare();
     return (clientX - rect.left) / rect.width;
+  };
+  const handleToggleTerminalButton = (): void => {
+    bottomDrawer.toggleTerminalButton(mainStageHeightPx());
+    layout.setTerminalOpen(bottomDrawer.open());
   };
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [pendingProviderId, setPendingProviderId] = createSignal<string | null>(null);
@@ -723,7 +830,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const runHarnessCommandInTerminal = (command: string): void => {
     leaveSettings(() => {
       setSettingsOpen(false);
-      if (!layout.terminalOpen()) layout.toggleTerminal();
+      if (!bottomDrawer.open()) handleToggleTerminalButton();
       void (async () => {
         if (!terminalSessions.active()) {
           await terminalSessions.create();
@@ -1050,7 +1157,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       } else {
         setPrimaryExtraTabs([]);
         setExtraRightPane(null);
-        setRightSplitDirection('horizontal');
         setRightPanesCollapsed(false);
       }
     },
@@ -1074,7 +1180,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     },
     layout: {
       toggleLeft: () => layout.toggleLeft(),
-      toggleTerminal: () => layout.toggleTerminal(),
+      toggleTerminal: () => handleToggleTerminalButton(),
       toggleInspector: toggleSidePanes,
       toggleSplit: () => {
         setRightPanesCollapsed(false);
@@ -1168,6 +1274,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
           envKind={envKind()}
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
           onToggleArchive={() => openDrawer('archive')}
+          onSelectSession={handleSidebarSessionClick}
+          onSessionPointerDown={(sessionId, event) =>
+            workspaceDrag.startPointerDrag({ type: 'session', sessionId }, event)
+          }
+          secondaryOpenSessionIds={secondaryOpenSessionIds}
         />
       ),
     },
@@ -1279,7 +1390,131 @@ export function AppShell(props: AppShellProps): JSX.Element {
     untitled: i18n.t('shell.view.browser'),
   }));
 
-  const shellRightPaneRegistry = createRightPaneRegistry([
+  const renderMainChatWorkspace = (): JSX.Element => (
+    <div class="flex-1 min-w-0 min-h-0 flex overflow-hidden">
+      <ChatWorkspace
+        session={chatSession}
+        contextSession={contextSession}
+        workspaceSession={workspaceSession}
+        pickFile={props.pickFile}
+        sessionTitle={activeSessionTitle()}
+        hideHeader
+        inspectorOpen={visibleRightPanes().length === 0 || rightPaneRevealing()}
+        activeTurnSendMode={appearanceSession.state().settings.activeTurnSendMode}
+        queuedFollowUps={chatSession.queuedItems()}
+        onSendMidStream={chatSession.sendMidStream}
+        onPromoteQueuedToSteer={chatSession.promoteQueued}
+        onCancelQueued={chatSession.cancelQueued}
+        onRewindTurn={(turnId, threadId) => chatSession.rewindTurn(turnId, undefined, threadId)}
+        confirmRewind={confirmRewind}
+        checkpointTurnIds={checkpointTurnIds()}
+        followStreaming={appearanceSession.state().settings.followStreaming}
+        collapseLongUserMessages={appearanceSession.state().settings.collapseLongUserMessages}
+        stickyUserHeader={appearanceSession.state().settings.stickyUserHeader}
+        promptNavigator={appearanceSession.state().settings.promptNavigator}
+        inlineAssistantActions={appearanceSession.state().settings.inlineAssistantActions}
+        timeFormat={appearanceSession.state().settings.timeFormat}
+        onOpenGit={() => {
+          setRightPanesCollapsed(false);
+          layout.openSplit('git');
+        }}
+        onOpenFile={(relPath) => {
+          void workspaceSession.openExplorerFile(relPath).then((ok) => {
+            if (!ok) {
+              spawnToast('error', i18n.t('git.explorer.previewFailed'));
+              return;
+            }
+            setRightPanesCollapsed(false);
+            layout.openSplit('file-explorer');
+            setPrimaryActiveTabId('primary-root');
+          });
+        }}
+        onOpenParallel={() => openDrawer('threads')}
+        subagents={sessionSubagents()}
+        onFocusSubagent={() => openDrawer('threads')}
+        subagentRuns={activeSubagentRuns()}
+        subagentProfiles={subagentSettings.settings().profiles}
+        activeSubagentSideChatId={activeSubagentSideChatId()}
+        onOpenSubagentSideChat={openSubagentSideChat}
+        onAbortSubagent={handleAbortSubagent}
+        onRetrySubagent={handleRetrySubagent}
+        mockPreviewBaseUrl={mockPreviewController.baseUrl()}
+        mockPreviewReceiptsForTurn={(turnId) => {
+          const tid = chatSession.activeThreadId();
+          return tid ? mockPreviewController.receiptsForTurn(tid, turnId) : [];
+        }}
+        onOpenMockPreview={openMockPreviewInRightSplit}
+        composerModels={{
+          registry: providerSession.models,
+          providers: providerSession.providers,
+          toggleRegistryFavorite: (routeId) => {
+            void providerSession.toggleFavorite(routeId);
+          },
+          onAddProvider: () => openSettingsOn('providers'),
+          onOpenProviders: () => openSettingsOn('providers'),
+          onOpenHarnesses: () => openSettingsOn('harnesses'),
+        }}
+      />
+    </div>
+  );
+
+  const shellPaneRegistry = createPaneRegistry([
+    {
+      kind: 'chat',
+      get label() {
+        return activeSessionTitle();
+      },
+      icon: () => <MessageSquare class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      allowMultiple: true,
+      heavy: false,
+      component: (paneProps) => (
+        <Show
+          when={paneProps.paneId === 'main'}
+          fallback={<SideChatDrawer session={chatSession} embedded />}
+        >
+          {renderMainChatWorkspace()}
+        </Show>
+      ),
+    },
+    {
+      kind: 'browser',
+      get label() {
+        return i18n.t('shell.view.browser');
+      },
+      icon: () => <Globe class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      allowMultiple: true,
+      heavy: true,
+      component: (paneProps) => {
+        const paneId = () => paneProps.paneId;
+        return (
+          <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
+            <LazyBrowserPreviewPanel
+              session={previewSession}
+              locale={i18n.locale()}
+              hidden={paneProps.hidden}
+              coveredBySheet={isModalOverlayActive() || narrowWindow() || resizing()}
+              layoutSyncKey={`${layout.leftOpen()}:${layout.leftWidthPx()}:${layout.splitRatio()}:${visibleRightPanes().length}:${splitExpanded()}`}
+              chrome={{
+                session: previewSessionForPane(paneId()),
+                history: previewHistory,
+                get findOpen() {
+                  return previewFindOpen();
+                },
+                get hideTabStrip() {
+                  return hasSingleEmbeddedPreviewHeaderForPane(paneId());
+                },
+                hideNewTabButton: true,
+                onOpenFind: () => setPreviewFindOpen(true),
+                onCloseFind: () => setPreviewFindOpen(false),
+                onReady: (api) => {
+                  focusPreviewAddress = api.focusAddress;
+                },
+              }}
+            />
+          </Loading>
+        );
+      },
+    },
     {
       kind: 'preview',
       get label() {
@@ -1296,7 +1531,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               locale={i18n.locale()}
               hidden={paneProps.hidden}
               coveredBySheet={isModalOverlayActive() || narrowWindow() || resizing()}
-              layoutSyncKey={`${layout.leftOpen()}:${layout.leftWidthPx()}:${layout.splitRatio()}:${visibleRightPanes().length}:${rightSplitDirection()}:${splitExpanded()}`}
+              layoutSyncKey={`${layout.leftOpen()}:${layout.leftWidthPx()}:${layout.splitRatio()}:${visibleRightPanes().length}:${splitExpanded()}`}
               chrome={{
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
@@ -1323,6 +1558,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       label: i18n.t('git.terminal.toggle'),
       icon: () => <SquareTerminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: true,
+      heavy: true,
       component: (paneProps) => {
         const sideSessions = createTerminalSessions({
           ipc: terminalDemo ? createDemoTerminalIpc() : workspaceIpc,
@@ -1562,13 +1798,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
     },
   ]);
 
+  const shellRightPaneRegistry = shellPaneRegistry;
+  // Isolated bottom utility tray registry: only bottom tray views (currently 'terminal') may open here.
   const shellBottomPaneRegistry = createBottomPaneRegistry([
     {
       kind: 'terminal',
       label: i18n.t('git.terminal.toggle'),
       icon: () => <SquareTerminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      // Sessions live inside the one terminal pane (vertical list), not as extra drawer tabs.
+      // One shared `terminalSessions` set backs the tray; its own tab strip holds extra shells.
       allowMultiple: false,
+      heavy: true,
       component: (paneProps) => (
         <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
           <LazyTerminalView
@@ -2040,8 +2279,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                   setPrimaryActiveTabId('primary-root');
                   return;
                 }
-                // Split Right always adds a column, even after a vertical split was closed.
-                setRightSplitDirection('horizontal');
                 nextPaneTabSeq += 1;
                 const tabId = `split-tab-${nextPaneTabSeq}`;
                 setExtraRightPane({
@@ -2051,7 +2288,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                   flexGrow: 1,
                 });
               },
-              onToggleBottomTerminal: () => layout.toggleTerminal(),
+              onToggleBottomTerminal: () => handleToggleTerminalButton(),
               onOpenSettings: () => setSettingsOpen(true),
               onToggleTheme: () => {
                 const current = appearanceSession.state().settings;
@@ -2424,13 +2661,18 @@ export function AppShell(props: AppShellProps): JSX.Element {
     );
   };
 
-  const handleSplitRightPane = (
-    fromPaneId?: string,
-    direction: 'horizontal' | 'vertical' = 'horizontal',
-  ): void => {
+  const handleSplitRightPane = (fromPaneId?: string): void => {
     if (rightPanes().length >= MAX_RIGHT_PANES) return;
     setRightPanesCollapsed(false);
-    setRightSplitDirection(direction);
+    // The first right column is always the persisted split, never a lone `extraRightPane` (which a later split or
+    // edge drop would overwrite).
+    if (!layout.splitOpen()) {
+      layout.openSplit('new-tab');
+      setPrimaryExtraTabs([]);
+      setPrimaryActiveTabId('primary-root');
+      setActivePaneId(primaryPaneKey());
+      return;
+    }
     const sourceId = fromPaneId ?? primaryPaneKey();
     const sourcePane = rightPanes().find((p) => p.id === sourceId);
     if (sourcePane && sourcePane.tabs.length > 1) {
@@ -2721,6 +2963,393 @@ export function AppShell(props: AppShellProps): JSX.Element {
     secondaryPreviewTabSession.dispose();
   });
 
+  const allVisibleDockedPanes = createMemo<readonly PaneColumnState[]>(() => [
+    mainPaneState(),
+    ...visibleRightPanes(),
+  ]);
+
+  const secondaryOpenSessionIds = createMemo<ReadonlySet<string>>(() =>
+    collectSecondaryOpenSessionIds({
+      visiblePanes: allVisibleDockedPanes(),
+      activePaneId: activePaneId(),
+      mainActiveThreadId: chatSession.activeThreadId(),
+    }),
+  );
+
+  const handleSelectMainTab = (_paneId: string, tabId: string): void => {
+    setMainActiveTabId(tabId);
+    setActivePaneId('main');
+    const tab = mainTabs().find((t) => t.id === tabId);
+    if (tab?.kind === 'chat' && typeof tab.meta?.threadId === 'string') {
+      void chatSession.selectThread(tab.meta.threadId);
+    }
+  };
+
+  const resetMainToFreshChatTab = (): void => {
+    nextPaneTabSeq += 1;
+    const freshId = `main-chat-${nextPaneTabSeq}`;
+    setMainTabs([{ id: freshId, kind: 'chat', closable: false, keepAlive: true }]);
+    setMainActiveTabId(freshId);
+  };
+
+  const handleCloseMainTab = (_paneId: string, tabId: string): void => {
+    const remaining = mainTabs().filter((t) => t.id !== tabId);
+    if (remaining.length === 0) {
+      resetMainToFreshChatTab();
+      return;
+    }
+    // Main owns the one live chat session and `+` never offers 'chat', so Main always keeps a chat tab: one that
+    // leaves (e.g. detached to a window) is replaced in place.
+    if (!remaining.some((t) => t.kind === 'chat')) {
+      nextPaneTabSeq += 1;
+      const freshId = `main-chat-${nextPaneTabSeq}`;
+      const closedIdx = mainTabs().findIndex((t) => t.id === tabId);
+      const next = [...remaining];
+      next.splice(Math.max(0, closedIdx), 0, {
+        id: freshId,
+        kind: 'chat',
+        closable: false,
+        keepAlive: true,
+      });
+      setMainTabs(next);
+      if (mainActiveTabId() === tabId) setMainActiveTabId(freshId);
+      return;
+    }
+    setMainTabs(remaining);
+    if (mainActiveTabId() === tabId) {
+      setMainActiveTabId(remaining[0]?.id ?? 'main-chat-root');
+    }
+  };
+
+  const handleSpawnMainTab = (_paneId: string, kind: PaneKind): void => {
+    nextPaneTabSeq += 1;
+    const id = `main-tab-${nextPaneTabSeq}`;
+    setMainTabs((prev) => [...prev, { id, kind, closable: true }]);
+    setMainActiveTabId(id);
+    setActivePaneId('main');
+  };
+
+  const appendTabsToDockedPane = (
+    targetPaneId: string,
+    incoming: readonly PaneTabState[],
+    activateTabId: string | null,
+  ): void => {
+    if (incoming.length === 0) return;
+    if (targetPaneId === 'main') {
+      setMainTabs((prev) => [...prev, ...incoming]);
+      setMainActiveTabId(activateTabId ?? incoming[0]?.id ?? mainActiveTabId());
+      setActivePaneId('main');
+      return;
+    }
+    if (isPrimaryPane(targetPaneId)) {
+      setRightPanesCollapsed(false);
+      setPrimaryExtraTabs((prev) => [...prev, ...incoming]);
+      setPrimaryActiveTabId(activateTabId ?? incoming[0]?.id ?? primaryActiveTabId());
+      setActivePaneId(targetPaneId);
+      return;
+    }
+    setExtraRightPane((prev) => {
+      if (!prev || prev.id !== targetPaneId) return prev;
+      return {
+        ...prev,
+        tabs: [...prev.tabs, ...incoming],
+        activeTabId: activateTabId ?? incoming[0]?.id ?? prev.activeTabId,
+      };
+    });
+    setActivePaneId(targetPaneId);
+  };
+
+  const findPaneTab = (paneId: string, tabId: string): PaneTabState | undefined => {
+    if (paneId === 'main') return mainTabs().find((t) => t.id === tabId);
+    if (paneId === 'bottom') return bottomDrawer.tabs().find((t) => t.id === tabId);
+    return rightPanes()
+      .find((p) => p.id === paneId)
+      ?.tabs.find((t) => t.id === tabId);
+  };
+
+  const reorderTabInPane = (paneId: string, tabId: string, insertIndex: number): void => {
+    if (paneId === 'main') {
+      setMainTabs((prev) => reorderTabList(prev, tabId, insertIndex));
+      return;
+    }
+    if (paneId === 'bottom') {
+      bottomDrawer.reorderTab(tabId, insertIndex);
+      return;
+    }
+    if (isPrimaryPane(paneId)) {
+      // The root tab is derived from the persisted split tab and always sits first; only the extras move.
+      if (tabId === 'primary-root') return;
+      setPrimaryExtraTabs((prev) => reorderTabList(prev, tabId, Math.max(0, insertIndex - 1)));
+      return;
+    }
+    setExtraRightPane((prev) =>
+      prev && prev.id === paneId
+        ? { ...prev, tabs: reorderTabList(prev.tabs, tabId, insertIndex) }
+        : prev,
+    );
+  };
+
+  const removeTabFromSourcePane = (sourcePaneId: string, tabId: string): PaneTabState | null => {
+    if (sourcePaneId === 'main') {
+      const found = mainTabs().find((t) => t.id === tabId) ?? null;
+      if (found) handleCloseMainTab('main', tabId);
+      return found;
+    }
+    if (sourcePaneId === 'bottom') {
+      const found = bottomDrawer.tabs().find((t) => t.id === tabId) ?? null;
+      if (found) {
+        bottomDrawer.closeTab(tabId);
+        layout.setTerminalOpen(bottomDrawer.open());
+      }
+      return found;
+    }
+    const pane = rightPanes().find((p) => p.id === sourcePaneId);
+    const found = pane?.tabs.find((t) => t.id === tabId) ?? null;
+    if (found) handleCloseRightTab(sourcePaneId, tabId);
+    return found;
+  };
+
+  const enrichTabMetaForDetach = (paneId: string, tab: PaneTabState): PaneTabState => {
+    if (tab.kind === 'chat' || tab.kind === 'side-chat') {
+      const threadId =
+        typeof tab.meta?.threadId === 'string'
+          ? tab.meta.threadId
+          : (chatSession.activeThreadId() ?? undefined);
+      return threadId ? { ...tab, meta: { ...tab.meta, threadId } } : tab;
+    }
+    if (tab.kind === 'terminal') {
+      const activeTerm = terminalSessions.active();
+      const ptyId =
+        typeof tab.meta?.ptyId === 'string' ? tab.meta.ptyId : (activeTerm?.id ?? undefined);
+      return ptyId ? { ...tab, meta: { ...tab.meta, ptyId } } : tab;
+    }
+    if (tab.kind === 'browser' || tab.kind === 'preview') {
+      const pSession = previewSessionForPane(paneId);
+      const activePreview = pSession.activeTab();
+      const url = typeof tab.meta?.url === 'string' ? tab.meta.url : activePreview?.url;
+      const title =
+        typeof tab.meta?.title === 'string' ? tab.meta.title : (activePreview?.title ?? tab.title);
+      return {
+        ...tab,
+        title: title ?? tab.title,
+        meta: { ...tab.meta, ...(url ? { url } : {}), ...(title ? { title } : {}) },
+      };
+    }
+    return tab;
+  };
+
+  // Detach is offered only with a detached-pane IPC port (`detachEnabled`). The window is spawned first; the
+  // tabs leave their pane only once it exists, so a failed or missing spawn never loses a tab.
+  const detachEnabled = (): boolean => Boolean(props.detachedPaneIpc);
+
+  const handleDetachTab = (paneId: string, tabId: string): void => {
+    const ipc = props.detachedPaneIpc;
+    const tab = findPaneTab(paneId, tabId);
+    if (!ipc || !tab) return;
+    const enriched = enrichTabMetaForDetach(paneId, tab);
+    ipc
+      .spawnDetachedWindow({
+        tabs: serializeTabsForDetach([enriched]),
+        activeTabId: enriched.id,
+        title: enriched.title,
+      })
+      .then(
+        () => {
+          removeTabFromSourcePane(paneId, tabId);
+        },
+        () => spawnToast('error', i18n.t('shell.split.detachFailed')),
+      );
+  };
+
+  const handleDetachPane = (paneId: string): void => {
+    const ipc = props.detachedPaneIpc;
+    if (!ipc) return;
+    let sourceTabs: readonly PaneTabState[] = [];
+    let sourceActiveId: string | null = null;
+    if (paneId === 'main') {
+      sourceTabs = mainTabs();
+      sourceActiveId = mainActiveTabId();
+    } else if (paneId === 'bottom') {
+      sourceTabs = bottomDrawer.tabs();
+      sourceActiveId = bottomDrawer.activeTabId();
+    } else {
+      const pane = rightPanes().find((p) => p.id === paneId);
+      if (!pane) return;
+      sourceTabs = pane.tabs;
+      sourceActiveId = pane.activeTabId;
+    }
+    if (sourceTabs.length === 0) return;
+    const enriched = sourceTabs.map((t) => enrichTabMetaForDetach(paneId, t));
+    ipc
+      .spawnDetachedWindow({
+        tabs: serializeTabsForDetach(enriched),
+        activeTabId: sourceActiveId ?? enriched[0]?.id ?? null,
+        title: enriched[0]?.title,
+      })
+      .then(
+        () => {
+          if (paneId === 'main') {
+            resetMainToFreshChatTab();
+          } else if (paneId === 'bottom') {
+            bottomDrawer.removeTabs(new Set(sourceTabs.map((t) => t.id)));
+            layout.setTerminalOpen(bottomDrawer.open());
+          } else {
+            closeRightPane(paneId);
+          }
+        },
+        () => spawnToast('error', i18n.t('shell.split.detachFailed')),
+      );
+  };
+
+  // Listen for Ack-Before-Close re-attach requests from detached OS windows.
+  createEffect(
+    () => props.detachedPaneIpc,
+    (ipc) => {
+      if (!ipc) return;
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      // A window whose ack was lost stays open and may retry (possibly with tabs added since): take each of its
+      // tabs only once, so a retry adds just the new ones instead of duplicating the rest.
+      const appliedTabsByWindow = new Map<string, Set<string>>();
+      void ipc
+        .listenReattachRequest((req) => {
+          if (disposed) return;
+          const dockedIds = allVisibleDockedPanes().map((p) => p.id);
+          const targetPaneId = resolveReattachTargetPaneId(activePaneId(), dockedIds);
+          const applied = appliedTabsByWindow.get(req.windowLabel) ?? new Set<string>();
+          appliedTabsByWindow.set(req.windowLabel, applied);
+          let activateTabId: string | null = null;
+          const incomingTabs: PaneTabState[] = [];
+          for (const t of req.tabs as readonly DetachedTabPayload[]) {
+            if (applied.has(t.id)) continue;
+            applied.add(t.id);
+            // Main owns the only live chat session: a returning chat tab re-selects its thread there.
+            if (t.kind === 'chat') {
+              if (typeof t.meta?.threadId === 'string') selectThreadInMain(t.meta.threadId);
+              continue;
+            }
+            // Fresh ids: the window's ids can collide with tabs created here since it detached.
+            nextPaneTabSeq += 1;
+            const id = `reattached-tab-${nextPaneTabSeq}`;
+            if (t.id === req.activeTabId) activateTabId = id;
+            incomingTabs.push({ id, kind: t.kind, title: t.title, meta: t.meta, closable: true });
+          }
+          appendTabsToDockedPane(targetPaneId, incomingTabs, activateTabId);
+          void ipc.acknowledgeReattach({
+            requestId: req.requestId,
+            windowLabel: req.windowLabel,
+            ok: true,
+            targetPaneId,
+          });
+        })
+        .then((off) => {
+          if (disposed) off();
+          else unlisten = off;
+        });
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+  );
+
+  // Main's "Split right" moves Main's active tab into a new right column; Main's chat (and pane-bound kinds, whose
+  // state would not survive the move) stay, and a launcher column opens instead.
+  const handleSplitMainRight = (): void => {
+    if (rightPanes().length >= MAX_RIGHT_PANES) return;
+    const active = mainTabs().find((t) => t.id === mainActiveTabId());
+    if (!active || active.kind === 'chat' || PANE_BOUND_KINDS.has(active.kind)) {
+      handleSplitRightPane();
+      return;
+    }
+    const removed = removeTabFromSourcePane('main', active.id);
+    if (!removed) return;
+    nextPaneTabSeq += 1;
+    placeTabInNewRightColumn({ ...removed, id: `moved-tab-${nextPaneTabSeq}` });
+  };
+
+  /** Opens `movedTab` in a new right column: the persisted split when none is open, else the extra column. */
+  const placeTabInNewRightColumn = (movedTab: PaneTabState): void => {
+    setRightPanesCollapsed(false);
+    if (!layout.splitOpen()) {
+      if (isSplitPanelId(movedTab.kind)) {
+        layout.openSplit(movedTab.kind);
+        setPrimaryExtraTabs([]);
+        setPrimaryActiveTabId('primary-root');
+      } else {
+        // Kinds that cannot be the persisted root tab (e.g. 'browser') ride along after a launcher root.
+        layout.openSplit('new-tab');
+        setPrimaryExtraTabs([movedTab]);
+        setPrimaryActiveTabId(movedTab.id);
+      }
+      setActivePaneId(primaryPaneKey());
+      return;
+    }
+    const extra = extraRightPane();
+    if (extra) {
+      // Unreachable while callers respect MAX_RIGHT_PANES; never drop a tab that already left its source.
+      appendTabsToDockedPane(extra.id, [movedTab], movedTab.id);
+      return;
+    }
+    setExtraRightPane({
+      id: secondaryPaneKey(),
+      activeTabId: movedTab.id,
+      tabs: [movedTab],
+      flexGrow: 1,
+    });
+    setActivePaneId(secondaryPaneKey());
+  };
+
+  // Main holds the one live chat session, so opening a session (click or drop) always shows it there.
+  const selectThreadInMain = (threadId: string): void => {
+    const chatTab = mainTabs().find((t) => t.kind === 'chat');
+    if (chatTab) setMainActiveTabId(chatTab.id);
+    setActivePaneId('main');
+    void chatSession.selectThread(threadId);
+  };
+  const handleSidebarSessionClick = (sessionId: string): void => selectThreadInMain(sessionId);
+
+  const workspaceDrag = createWorkspaceDragController({
+    dockedRightPaneCount: () => visibleRightPanes().length,
+    onDrop: (payload, target) => {
+      const plan = planWorkspaceDrop({
+        payload,
+        target,
+        movedKind:
+          payload.type === 'tab'
+            ? findPaneTab(payload.sourcePaneId, payload.tabId)?.kind
+            : undefined,
+        rightPaneCount: rightPanes().length,
+        maxRightPanes: MAX_RIGHT_PANES,
+      });
+      if (plan.kind === 'select-thread') {
+        selectThreadInMain(plan.threadId);
+        return;
+      }
+      if (plan.kind === 'reject' || payload.type !== 'tab') return;
+      if (plan.kind === 'reorder') {
+        reorderTabInPane(plan.paneId, payload.tabId, plan.insertIndex);
+        return;
+      }
+
+      // The plan is valid, so the tab can leave its source now. It takes a fresh id: ids like 'primary-root' or
+      // 'terminal-main' carry meaning in their source pane and must not appear twice.
+      const removed = removeTabFromSourcePane(payload.sourcePaneId, payload.tabId);
+      if (!removed) return;
+      nextPaneTabSeq += 1;
+      const movedTab: PaneTabState = { ...removed, id: `moved-tab-${nextPaneTabSeq}` };
+
+      if (plan.destination === 'pane') {
+        appendTabsToDockedPane(plan.paneId, [movedTab], movedTab.id);
+        return;
+      }
+
+      // Checked after the removal: moving a right pane's last tab may have closed that pane.
+      placeTabInNewRightColumn(movedTab);
+    },
+  });
+  onCleanup(() => workspaceDrag.dispose());
+
   const renderTopRightControls = (): JSX.Element => (
     <div class="flex items-center gap-1 shrink-0">
       <InspectorTitlebarButton
@@ -2741,11 +3370,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
       />
       <ChromeIconButton
         variant="toolbar"
-        pressed={layout.terminalOpen()}
+        pressed={bottomDrawer.open()}
         ariaLabel={i18n.t('shell.header.terminal')}
         title={i18n.t('shell.shortcutHint.terminal')}
         onPointerEnter={preloadHeavyPaneModules}
-        onClick={() => layout.toggleTerminal()}
+        onClick={handleToggleTerminalButton}
         icon={() => <Terminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
       />
       <ChromeIconButton
@@ -2760,50 +3389,41 @@ export function AppShell(props: AppShellProps): JSX.Element {
     </div>
   );
 
-  const renderRightControls = (): JSX.Element => (
-    <div class="flex items-center gap-1 shrink-0">
-      {renderTopRightControls()}
-      <div aria-hidden="true" class="w-0 h-4 mx-1 shrink-0 ura-divider-l" />
-      <WindowControls
-        labels={{
-          minimize: i18n.t('shell.window.minimize'),
-          maximize: i18n.t('shell.window.maximize'),
-          restore: i18n.t('shell.window.restore'),
-          close: i18n.t('shell.window.close'),
-        }}
-      />
-    </div>
-  );
-
   return (
     <PrimitiveI18nProvider i18n={i18n}>
       <WorkspaceShell
         canvasClass="rounded-panel"
         drawerRevealPx={sidebarOpen() ? leftWidthPx() : 0}
-        sidebarToggle={
-          <ChromeIconButton
-            variant="toolbar"
-            pressed={sidebarOpen()}
-            quietPressed
-            ariaLabel={i18n.t('shell.sidebar.toggle')}
-            title={i18n.t('shell.shortcutHint.sidebar')}
-            onClick={() => layout.setLeftOpen(!sidebarOpen())}
-            class="pointer-events-auto"
-            icon={() => <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-          />
-        }
         stageRef={(el) => {
           splitRowRef = el;
+          setStageEl(el);
         }}
         topBar={
-          <header
-            data-tauri-drag-region
-            data-shell-topbar="true"
-            class="h-control-height pl-2 pr-2 flex items-center justify-between gap-2 shrink-0 bg-bg-surface"
-          >
-            <div data-tauri-drag-region class="flex-1 min-w-0 self-stretch" />
-            {renderRightControls()}
-          </header>
+          <ShellTitleBar
+            brand={<AppLogo label={i18n.t('shell.appTitle')} />}
+            leading={
+              <ChromeIconButton
+                variant="toolbar"
+                pressed={sidebarOpen()}
+                quietPressed
+                ariaLabel={i18n.t('shell.sidebar.toggle')}
+                title={i18n.t('shell.shortcutHint.sidebar')}
+                onClick={() => layout.setLeftOpen(!sidebarOpen())}
+                icon={() => <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              />
+            }
+            trailing={renderTopRightControls()}
+            windowControls={
+              <WindowControls
+                labels={{
+                  minimize: i18n.t('shell.window.minimize'),
+                  maximize: i18n.t('shell.window.maximize'),
+                  restore: i18n.t('shell.window.restore'),
+                  close: i18n.t('shell.window.close'),
+                }}
+              />
+            }
+          />
         }
         mainDataChatPane
         splitFocused={isSplitExpanded()}
@@ -2896,115 +3516,76 @@ export function AppShell(props: AppShellProps): JSX.Element {
         }
         main={
           <>
-            <div class="flex-1 min-w-0 min-h-0 flex overflow-hidden">
-              <ChatWorkspace
-                session={chatSession}
-                contextSession={contextSession}
-                workspaceSession={workspaceSession}
-                pickFile={props.pickFile}
-                sessionTitle={activeSessionTitle()}
-                hideHeader
-                inspectorOpen={visibleRightPanes().length === 0 || rightPaneRevealing()}
-                activeTurnSendMode={appearanceSession.state().settings.activeTurnSendMode}
-                queuedFollowUps={chatSession.queuedItems()}
-                onSendMidStream={chatSession.sendMidStream}
-                onPromoteQueuedToSteer={chatSession.promoteQueued}
-                onCancelQueued={chatSession.cancelQueued}
-                onRewindTurn={(turnId, threadId) =>
-                  chatSession.rewindTurn(turnId, undefined, threadId)
-                }
-                confirmRewind={confirmRewind}
-                checkpointTurnIds={checkpointTurnIds()}
-                followStreaming={appearanceSession.state().settings.followStreaming}
-                collapseLongUserMessages={
-                  appearanceSession.state().settings.collapseLongUserMessages
-                }
-                stickyUserHeader={appearanceSession.state().settings.stickyUserHeader}
-                promptNavigator={appearanceSession.state().settings.promptNavigator}
-                inlineAssistantActions={appearanceSession.state().settings.inlineAssistantActions}
-                timeFormat={appearanceSession.state().settings.timeFormat}
-                onOpenGit={() => {
-                  setRightPanesCollapsed(false);
-                  layout.openSplit('git');
-                }}
-                onOpenFile={(relPath) => {
-                  void workspaceSession.openExplorerFile(relPath).then((ok) => {
-                    if (!ok) {
-                      spawnToast('error', i18n.t('git.explorer.previewFailed'));
-                      return;
-                    }
-                    setRightPanesCollapsed(false);
-                    layout.openSplit('file-explorer');
-                    setPrimaryActiveTabId('primary-root');
-                  });
-                }}
-                onOpenParallel={() => openDrawer('threads')}
-                subagents={sessionSubagents()}
-                onFocusSubagent={() => openDrawer('threads')}
-                subagentRuns={activeSubagentRuns()}
-                subagentProfiles={subagentSettings.settings().profiles}
-                activeSubagentSideChatId={activeSubagentSideChatId()}
-                onOpenSubagentSideChat={openSubagentSideChat}
-                onAbortSubagent={handleAbortSubagent}
-                onRetrySubagent={handleRetrySubagent}
-                mockPreviewBaseUrl={mockPreviewController.baseUrl()}
-                mockPreviewReceiptsForTurn={(turnId) => {
-                  const tid = chatSession.activeThreadId();
-                  return tid ? mockPreviewController.receiptsForTurn(tid, turnId) : [];
-                }}
-                onOpenMockPreview={openMockPreviewInRightSplit}
-                composerModels={{
-                  registry: providerSession.models,
-                  providers: providerSession.providers,
-                  toggleRegistryFavorite: (routeId) => {
-                    void providerSession.toggleFavorite(routeId);
-                  },
-                  onAddProvider: () => openSettingsOn('providers'),
-                  onOpenProviders: () => openSettingsOn('providers'),
-                  onOpenHarnesses: () => openSettingsOn('harnesses'),
-                }}
-              />
-            </div>
+            <PaneContainer
+              pane={mainPaneState()}
+              registry={shellPaneRegistry}
+              policy={{
+                ...PRIMARY_PANE_POLICY,
+                canSplit: visibleRightPanes().length < MAX_RIGHT_PANES,
+              }}
+              focused={activePaneId() === 'main'}
+              ariaLabel={i18n.t('shell.view.chat')}
+              closeTabLabel={i18n.t('primitive.close')}
+              moreLabel={i18n.t('shell.split.more')}
+              detachTabLabel={i18n.t('shell.split.detachTab')}
+              detachPaneLabel={i18n.t('shell.split.detachPane')}
+              resolveSpawnEntries={(_pane, _tab, defaults) =>
+                defaults.filter(
+                  (entry) =>
+                    !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind) &&
+                    !MAIN_PANE_UNSUPPORTED_KINDS.has(entry.kind),
+                )
+              }
+              onSelectTab={handleSelectMainTab}
+              onCloseTab={handleCloseMainTab}
+              onSpawnTab={handleSpawnMainTab}
+              onSplitRight={handleSplitMainRight}
+              onDetachTab={detachEnabled() ? handleDetachTab : undefined}
+              onDetachPane={detachEnabled() ? handleDetachPane : undefined}
+              onFocusPane={setActivePaneId}
+              onTabPointerDown={(paneId, tabId, event) =>
+                workspaceDrag.startPointerDrag({ type: 'tab', tabId, sourcePaneId: paneId }, event)
+              }
+            />
 
             <BottomDrawerHost
-              open={layout.terminalOpen()}
-              tabs={bottomTabs()}
-              activeTabId={bottomActiveTabId()}
-              heightPx={layout.terminalHeightPx()}
+              open={bottomDrawer.open()}
+              tabs={bottomDrawer.tabs()}
+              activeTabId={bottomDrawer.activeTabId()}
+              heightPx={bottomDrawer.heightPx()}
               minHeightPx={TERMINAL_HEIGHT_MIN_PX}
-              maxHeightPx={TERMINAL_HEIGHT_MAX_PX}
+              maxHeightPx={(() => {
+                const h = mainStageHeightPx();
+                return h
+                  ? Math.max(TERMINAL_HEIGHT_MIN_PX, Math.round(h * 0.65))
+                  : TERMINAL_HEIGHT_MAX_PX;
+              })()}
               registry={shellBottomPaneRegistry}
+              focused={activePaneId() === 'bottom'}
+              contentInert={resizing()}
               ariaLabel={i18n.t('git.terminal.toggle')}
               resizeLabel={i18n.t('shell.layout.resizeTerminal')}
               closeTabLabel={i18n.t('primitive.close')}
-              onSelectTab={setBottomActiveTabId}
+              onSelectTab={(tabId) => {
+                bottomDrawer.selectTab(tabId);
+                setActivePaneId('bottom');
+              }}
               onCloseTab={(tabId) => {
-                const remaining = bottomTabs().filter((t) => t.id !== tabId);
-                if (remaining.length === 0) {
-                  setBottomTabs([
-                    {
-                      id: 'terminal-main',
-                      kind: 'terminal',
-                      title: i18n.t('git.terminal.toggle'),
-                    },
-                  ]);
-                  setBottomActiveTabId('terminal-main');
-                  layout.setTerminalOpen(false);
-                } else {
-                  setBottomTabs(remaining);
-                  if (bottomActiveTabId() === tabId) {
-                    setBottomActiveTabId(remaining[0]?.id ?? 'terminal-main');
-                  }
-                }
+                bottomDrawer.closeTab(tabId);
+                layout.setTerminalOpen(bottomDrawer.open());
               }}
               onSpawnTab={(kind) => {
-                nextPaneTabSeq += 1;
-                const id = `bottom-tab-${nextPaneTabSeq}`;
-                setBottomTabs((prev) => [...prev, { id, kind }]);
-                setBottomActiveTabId(id);
+                bottomDrawer.spawnTab(kind);
+                setActivePaneId('bottom');
               }}
-              onResizeHeight={(next, commit) => layout.setTerminalHeightPx(next, commit)}
-              onResetHeight={() => layout.resetTerminalHeight()}
+              onFocusPane={setActivePaneId}
+              onTabPointerDown={(paneId, tabId, event) =>
+                workspaceDrag.startPointerDrag({ type: 'tab', tabId, sourcePaneId: paneId }, event)
+              }
+              onResizeHeight={(next, commit) =>
+                bottomDrawer.resizeHeight(next, commit, mainStageHeightPx())
+              }
+              onResetHeight={() => bottomDrawer.resetHeight()}
               onDragStateChange={setResizing}
             />
           </>
@@ -3013,11 +3594,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
           <RightSplitHost
             panes={browserLabeledPanes()}
             registry={shellRightPaneRegistry}
+            activePaneId={activePaneId()}
             contentInert={resizing()}
             overlay={narrowWindow()}
             expanded={splitExpanded()}
-            containerFlexGrow={layout.splitRatio()}
-            splitDirection={rightSplitDirection()}
+            containerFlexGrow={rightContainerFlexGrow()}
             onRevealActiveChange={setRightPaneRevealing}
             paneAriaLabel={i18n.t('shell.split.label')}
             paneClass="rounded-panel border border-solid border-border-subtle bg-bg-canvas"
@@ -3028,7 +3609,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
             }
             closeTabLabel={i18n.t('primitive.close')}
             moreLabel={i18n.t('shell.split.more')}
-            splitBottomLabel={i18n.t('shell.split.splitBottom')}
             closePaneLabel={i18n.t('shell.split.closePane')}
             primarySplitter={{
               ariaLabel: i18n.t('shell.layout.resizeSplit'),
@@ -3037,22 +3617,40 @@ export function AppShell(props: AppShellProps): JSX.Element {
               max: CHAT_SHARE_MAX,
               step: 0.02,
               shiftStep: 0.1,
-              onChange: (next, commit) => layout.setSplitRatio(1 - next, commit),
-              onReset: () => layout.resetSplitRatio(),
+              onChange: (next, commit) => {
+                const weights = resizeMainColumn(
+                  columnWeights(),
+                  next,
+                  splitRowRef?.getBoundingClientRect().width,
+                );
+                setColumnWeights(weights);
+                layout.setSplitRatio(1 - (weights[0] ?? next), commit);
+              },
+              onReset: () => {
+                setColumnWeights((prev) => normalizeColumnWeights(prev.map(() => 1)));
+                layout.resetSplitRatio();
+              },
               resolvePointerValue: (clientX) => chatShareAt(clientX),
             }}
-            onSelectTab={handleSelectRightTab}
+            onSelectTab={(paneId, tabId) => {
+              setActivePaneId(paneId);
+              handleSelectRightTab(paneId, tabId);
+            }}
             onCloseTab={handleCloseRightTab}
             onClosePane={closeRightPane}
             onSpawnTab={handleSpawnRightTab}
-            onSplitRight={(fromPaneId) => handleSplitRightPane(fromPaneId, 'horizontal')}
-            onSplitBottom={(fromPaneId) => handleSplitRightPane(fromPaneId, 'vertical')}
+            onSplitRight={(fromPaneId) => handleSplitRightPane(fromPaneId)}
+            detachTabLabel={i18n.t('shell.split.detachTab')}
+            detachPaneLabel={i18n.t('shell.split.detachPane')}
+            onDetachTab={detachEnabled() ? handleDetachTab : undefined}
+            onDetachPane={detachEnabled() ? handleDetachPane : undefined}
+            onFocusPane={setActivePaneId}
+            onTabPointerDown={(paneId, tabId, event) =>
+              workspaceDrag.startPointerDrag({ type: 'tab', tabId, sourcePaneId: paneId }, event)
+            }
             resolveSpawnEntries={(_pane, activeTab, defaults) => {
               const visibleDefaults = defaults.filter(
-                (entry) =>
-                  entry.kind !== 'new-tab' &&
-                  entry.kind !== 'file-explorer' &&
-                  entry.kind !== 'context-inspector',
+                (entry) => !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind),
               );
               if (activeTab?.kind === 'preview') {
                 return visibleDefaults.map((entry) =>
@@ -3170,6 +3768,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             />
             <GlassToastHost />
             <GlobalGlassTooltip />
+            <WorkspaceDragOverlay state={workspaceDrag.state()} />
           </>
         }
       />

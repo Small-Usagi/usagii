@@ -2,23 +2,27 @@ import type { JSX } from '@solidjs/web';
 import { type Component, createSignal } from 'solid-js';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 
-/** Built-in and plugin-extensible bottom drawer pane kinds. */
+/** Built-in and plugin-extensible bottom drawer utility kinds (`'terminal'`, `'verify-output'`, `'code-mode'`). */
 export type BottomPaneKind = 'terminal' | 'verify-output' | 'code-mode' | (string & {});
 
-/** Props passed to every view mounted inside a bottom drawer tab. */
+/** Props passed to every view mounted inside a bottom drawer tab. `paneId` is always supplied by the host. */
 export interface BottomPaneComponentProps {
+  readonly paneId?: string;
   readonly tabId: string;
   readonly kind: BottomPaneKind;
+  readonly meta?: Readonly<Record<string, unknown>>;
   readonly hidden?: () => boolean;
   readonly onClose: () => void;
 }
 
-/** Registration descriptor for one bottom drawer pane kind. */
+/** Registration descriptor for one bottom drawer utility view. */
 export interface BottomPaneRegistration {
   readonly kind: BottomPaneKind;
   readonly label: string;
   readonly icon?: () => JSX.Element;
   readonly allowMultiple: boolean;
+  readonly heavy?: boolean;
+  readonly onPreload?: () => void;
   readonly component: Component<BottomPaneComponentProps>;
   /**
    * Actions for the active view, rendered by the host in the shared `<PaneTabBar />` trailing slot (the view
@@ -31,7 +35,7 @@ export interface BottomPaneRegistration {
   readonly floatingAccessory?: Component<BottomPaneComponentProps>;
 }
 
-/** Reactive registry API for bottom drawer views. */
+/** Reactive registry API for dedicated bottom drawer utility views. */
 export interface BottomPaneRegistry {
   register(entry: BottomPaneRegistration): () => void;
   unregister(kind: BottomPaneKind): void;
@@ -44,9 +48,14 @@ export interface BottomPaneRegistry {
 /**
  * @primitive BottomPaneRegistry
  * @invariants
- * - Maps `BottomPaneKind` to `{ label, icon, allowMultiple, component, headerActions?, floatingAccessory? }` cleanly without feature imports.
- * - Reactive signal backing keeps `<BottomDrawerHost />` and `<PaneTabBar />` `+` spawn menus in sync.
- * @consumers `<BottomDrawerHost />`, `<PaneTabBar />`, terminal, verify-output, code-mode playground
+ * - Isolated reactive registry for dedicated bottom utility tray views (`'terminal'`, `'verify-output'`,
+ *   `'code-mode'`, and plugin bottom-tray kinds), strictly separate from the workspace `PaneRegistry` so
+ *   general workspace tabs (`'chat'`, `'browser'`, `'git'`, `'file-explorer'`, etc.) never register or spawn here.
+ * - Imperative registry-owned signal state uses `EXTERNAL_STORE_SIGNAL` and settles synchronously via `syncFlush()`.
+ * - Preserves `headerActions?` and `floatingAccessory?` so `'terminal'` keeps its `<PaneTabBar />` trailing
+ *   actions and floating key-row accessory when hosted in `<BottomDrawerHost />`.
+ * - Zero `features/*` imports.
+ * @consumers `<BottomDrawerHost />`, `<PaneContainer />`, `<PaneTabBar />`, terminal, verify-output, code-mode playground
  */
 export function createBottomPaneRegistry(
   initialEntries: readonly BottomPaneRegistration[] = [],
@@ -98,7 +107,7 @@ export function createBottomPaneRegistry(
 /**
  * @primitive bottomPaneRegistry
  * @invariants
- * - Default singleton registry for Main-Chat-docked bottom drawer views.
+ * - Default singleton isolated registry for Main-Chat-docked bottom utility tray views.
  * @consumers `<BottomDrawerHost />`, terminal/verify/code-mode adapters
  */
 export const bottomPaneRegistry: BottomPaneRegistry = createBottomPaneRegistry();

@@ -3,7 +3,7 @@ import { createSignal, For, Show } from 'solid-js';
 import { POPOVER_ITEM_BASE_CLASS } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
 import { MiddleTruncate } from '../controls/MiddleTruncate';
-import { ChevronDown, Columns2, Plus, Rows2, X } from '../icon';
+import { ChevronDown, Columns2, CornerDownLeft, ExternalLink, Plus, X } from '../icon';
 import { createFlipList } from '../motion';
 import { GlassPopover } from '../overlay/GlassPopover';
 
@@ -37,16 +37,22 @@ export interface PaneTabBarProps {
   readonly onCloseTab: (tabId: string) => void;
   readonly onSpawn: (kind: string) => void;
   readonly onSplitRight?: () => void;
-  readonly onSplitBottom?: () => void;
   readonly onClosePane?: () => void;
+  readonly onDetachTab?: (tabId: string) => void;
+  readonly onDetachPane?: () => void;
+  readonly onReattachWindow?: () => void;
+  readonly onTabPointerDown?: (tabId: string, event: PointerEvent) => void;
   readonly canSplitRight?: boolean;
-  readonly canSplitBottom?: boolean;
+  readonly canDetach?: boolean;
+  readonly isDetached?: boolean;
   readonly addLabel?: string;
   readonly splitRightLabel?: string;
-  readonly splitBottomLabel?: string;
   readonly closeTabLabel?: string;
   readonly moreLabel?: string;
   readonly closePaneLabel?: string;
+  readonly detachTabLabel?: string;
+  readonly detachPaneLabel?: string;
+  readonly reattachLabel?: string;
   readonly trailing?: JSX.Element;
   readonly dataSplitHeader?: boolean;
   readonly tauriDragRegion?: boolean;
@@ -75,19 +81,27 @@ const ACTION_ICON_BTN_CLASS =
  * - Closable tabs overlay a separately focusable close button on the fixed icon slot and support middle-click dismissal.
  * - Clicking `+` spawns immediately when `spawnEntries.length === 1`; otherwise opens an origin-blooming `<GlassPopover />` driven by `spawnEntries`.
  * - Pointer entry on a tab, an enabled spawn menu row, or the single-entry `+` calls that item's `onPreload`.
- * - Pane-level actions (`Split right`, `Split bottom`, `Close Pane`) live inside the trailing `More` (`ChevronDown`) `<GlassPopover />` menu; split actions are disabled when `canSplitRight === false` (`MAX_RIGHT_PANES = 2`).
- * @consumers `<RightSplitHost />`, `<PaneContainer />`, `<BottomDrawerHost />`
+ * - Pane-level actions (`Split right`, `Detach Pane to Window`, `Re-attach to Main Window`, `Close Pane`) live inside the trailing `More` (`ChevronDown`) `<GlassPopover />` menu; `Split right` is disabled when `canSplitRight === false` (`MAX_RIGHT_PANES = 2`), and detached windows expose an explicit Re-attach action.
+ * - Tab context menus (right-click on a tab) expose explicit `Detach Tab to Window` (when `canDetach` is true) and `Close`; dragging a tab fires `onTabPointerDown` for pointer-event `WorkspaceDragController` without accidental drag tear-off.
+ * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, detached pane windows
  */
 export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
   const flipRef = createFlipList();
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [moreOpen, setMoreOpen] = createSignal(false);
+  const [tabMenuState, setTabMenuState] = createSignal<{
+    readonly tabId: string;
+    readonly anchorEl: HTMLElement;
+  } | null>(null);
   let addBtnEl: HTMLButtonElement | undefined;
   let moreBtnEl: HTMLButtonElement | undefined;
 
   const showTabList = (): boolean => !(props.hideSingleTab && props.tabs.length <= 1);
+  const canShowDetachPane = (): boolean => Boolean(props.canDetach && props.onDetachPane);
+  const canShowDetachTab = (): boolean => Boolean(props.canDetach && props.onDetachTab);
+  const canShowReattach = (): boolean => Boolean(props.isDetached && props.onReattachWindow);
   const hasMoreMenu = (): boolean =>
-    Boolean(props.onSplitRight || props.onSplitBottom || props.onClosePane);
+    Boolean(props.onSplitRight || canShowDetachPane() || canShowReattach() || props.onClosePane);
 
   const handleAddClick = (): void => {
     const enabledEntries = props.spawnEntries.filter((entry) => !entry.disabled);
@@ -158,6 +172,17 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                         role="tab"
                         aria-selected={isActive() ? 'true' : 'false'}
                         onPointerEnter={() => tab.onPreload?.()}
+                        onPointerDown={(event) => {
+                          if (event.button !== 0) return;
+                          props.onTabPointerDown?.(tab.id, event);
+                        }}
+                        onContextMenu={(event) => {
+                          if (!canShowDetachTab() && !closable()) return;
+                          event.preventDefault();
+                          setMenuOpen(false);
+                          setMoreOpen(false);
+                          setTabMenuState({ tabId: tab.id, anchorEl: event.currentTarget });
+                        }}
                         onClick={() => props.onSelectTab(tab.id)}
                         class="ura-tab-select flex h-full min-w-0 flex-1 items-center gap-1.5 border-0 bg-transparent text-caption font-label leading-none text-inherit cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"
                       >
@@ -276,6 +301,19 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
 
         {props.trailing}
 
+        <Show when={canShowReattach()}>
+          <button
+            type="button"
+            data-reattach-window-trigger="true"
+            aria-label={props.reattachLabel ?? 'Re-attach to Main Window'}
+            title={props.reattachLabel ?? 'Re-attach to Main Window'}
+            onClick={() => props.onReattachWindow?.()}
+            class={ACTION_ICON_BTN_CLASS}
+          >
+            <CornerDownLeft class="w-4 h-4 stroke-icon shrink-0" aria-hidden="true" />
+          </button>
+        </Show>
+
         <Show when={hasMoreMenu()}>
           <div class="relative inline-flex items-center">
             <button
@@ -333,33 +371,56 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                   </span>
                 </button>
               </Show>
-              <Show when={props.onSplitBottom}>
+              <Show when={canShowDetachPane()}>
                 <button
                   type="button"
                   role="menuitem"
-                  data-split-bottom-trigger="true"
-                  disabled={props.canSplitBottom === false}
-                  aria-disabled={props.canSplitBottom === false ? 'true' : undefined}
+                  data-detach-pane-trigger="true"
                   onClick={() => {
-                    if (props.canSplitBottom === false) return;
                     setMoreOpen(false);
-                    props.onSplitBottom?.();
+                    props.onDetachPane?.();
                   }}
                   class={cn(
                     'ura-cascade-row',
                     POPOVER_ITEM_BASE_CLASS,
-                    props.canSplitBottom !== false
-                      ? 'text-fg-primary bg-transparent hover:bg-element-fill-hover active:bg-element-fill-selected'
-                      : 'text-fg-disabled bg-transparent cursor-not-allowed',
+                    'text-fg-primary bg-transparent hover:bg-element-fill-hover active:bg-element-fill-selected',
                   )}
                 >
                   <span class="inline-flex items-center gap-2 min-w-0">
-                    <Rows2 class="w-4 h-4 stroke-icon shrink-0" aria-hidden="true" />
-                    <span class="truncate">{props.splitBottomLabel ?? 'Split bottom'}</span>
+                    <ExternalLink class="w-4 h-4 stroke-icon shrink-0" aria-hidden="true" />
+                    <span class="truncate">{props.detachPaneLabel ?? 'Detach Pane to Window'}</span>
                   </span>
                 </button>
               </Show>
-              <Show when={(props.onSplitRight || props.onSplitBottom) && props.onClosePane}>
+              <Show when={canShowReattach()}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-reattach-menu-trigger="true"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    props.onReattachWindow?.();
+                  }}
+                  class={cn(
+                    'ura-cascade-row',
+                    POPOVER_ITEM_BASE_CLASS,
+                    'text-fg-primary bg-transparent hover:bg-element-fill-hover active:bg-element-fill-selected',
+                  )}
+                >
+                  <span class="inline-flex items-center gap-2 min-w-0">
+                    <CornerDownLeft class="w-4 h-4 stroke-icon shrink-0" aria-hidden="true" />
+                    <span class="truncate">
+                      {props.reattachLabel ?? 'Re-attach to Main Window'}
+                    </span>
+                  </span>
+                </button>
+              </Show>
+              <Show
+                when={
+                  (props.onSplitRight || canShowDetachPane() || canShowReattach()) &&
+                  props.onClosePane
+                }
+              >
                 <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
               </Show>
               <Show when={props.onClosePane}>
@@ -387,6 +448,70 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
           </div>
         </Show>
       </div>
+
+      <Show when={tabMenuState()}>
+        {(state) => {
+          const targetTab = () => props.tabs.find((t) => t.id === state().tabId);
+          const targetClosable = () => targetTab()?.closable !== false;
+          return (
+            <GlassPopover
+              open={true}
+              onClose={() => setTabMenuState(null)}
+              role="menu"
+              ariaLabel={targetTab()?.label ?? 'Tab options'}
+              placement="down"
+              align="start"
+              originBloom
+              anchorEl={() => state().anchorEl}
+            >
+              <Show when={canShowDetachTab()}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-detach-tab-trigger="true"
+                  onClick={() => {
+                    const id = state().tabId;
+                    setTabMenuState(null);
+                    props.onDetachTab?.(id);
+                  }}
+                  class={cn(
+                    'ura-cascade-row',
+                    POPOVER_ITEM_BASE_CLASS,
+                    'text-fg-primary bg-transparent hover:bg-element-fill-hover active:bg-element-fill-selected',
+                  )}
+                >
+                  <span class="inline-flex items-center gap-2 min-w-0">
+                    <ExternalLink class="w-4 h-4 stroke-icon shrink-0" aria-hidden="true" />
+                    <span class="truncate">{props.detachTabLabel ?? 'Detach Tab to Window'}</span>
+                  </span>
+                </button>
+              </Show>
+              <Show when={targetClosable()}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-context-close-tab-trigger="true"
+                  onClick={() => {
+                    const id = state().tabId;
+                    setTabMenuState(null);
+                    props.onCloseTab(id);
+                  }}
+                  class={cn(
+                    'ura-cascade-row',
+                    POPOVER_ITEM_BASE_CLASS,
+                    'ura-danger-item bg-transparent text-safety-error-fg hover:bg-element-fill-hover',
+                  )}
+                >
+                  <span class="inline-flex items-center gap-2 min-w-0">
+                    <X class="w-4 h-4 stroke-icon shrink-0" aria-hidden="true" />
+                    <span class="truncate">{props.closeTabLabel ?? 'Close'}</span>
+                  </span>
+                </button>
+              </Show>
+            </GlassPopover>
+          );
+        }}
+      </Show>
     </header>
   );
 }

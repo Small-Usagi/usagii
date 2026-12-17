@@ -600,6 +600,15 @@ export function getSurfaceIntersection(
   return { active: false, mode: null, intersectingIds, cutouts };
 }
 
+/** Returns `true` when at least one native WebView2 surface is registered with a non-empty viewport rect. */
+export function hasVisibleNativeSurface(): boolean {
+  for (const getRect of surfaces.values()) {
+    const rect = getRect();
+    if (rect && rect.width > 0 && rect.height > 0) return true;
+  }
+  return false;
+}
+
 /** Clears registry state (intended strictly for unit test isolation). */
 export function resetOverlayBoundsRegistry(): void {
   overlays.clear();

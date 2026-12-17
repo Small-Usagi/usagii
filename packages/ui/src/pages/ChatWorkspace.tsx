@@ -315,7 +315,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         <Show when={props.hideHeader}>
           <div
             data-chat-title-bar="true"
-            class="h-control-height pr-4 ura-topbar-title-shift flex items-center justify-start shrink-0 bg-bg-canvas"
+            class="h-control-height px-4 flex items-center justify-start shrink-0 bg-bg-canvas"
           >
             <span class="text-body font-heading leading-none text-fg-primary truncate">
               {props.sessionTitle?.trim() ||

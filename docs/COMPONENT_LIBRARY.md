@@ -110,7 +110,9 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 
 | Primitive | Import / Path | Key Props & Constants | Invariants & Role |
 |---|---|---|---|
-| `WorkspaceShell` | `primitives/shell/WorkspaceShell.tsx` | `rail`, `drawer`, `sidebarToggle`, `drawerRevealPx`, `topBar`, `main`, `rightSplit`, `overlays`, `splitFocused` | Root recessed shell (`--ura-bg-surface`, `56px` rail) framing elevated `--ura-bg-canvas` (`16px` radius). |
+| `WorkspaceShell` | `primitives/shell/WorkspaceShell.tsx` | `rail`, `drawer`, `drawerRevealPx`, `topBar`, `main`, `rightSplit`, `overlays`, `splitFocused` | Root recessed shell (`--ura-bg-surface`, `56px` rail) framing elevated `--ura-bg-canvas` (`16px` radius). |
+| `ShellTitleBar` | `primitives/shell/ShellTitleBar.tsx` | `brand`, `leading`, `trailing`, `windowControls`, `platform?` | The `topBar`: logo + sidebar toggle on the left and window controls on the right; on macOS traffic lights + toggle on the left and the logo on the right. |
+| `AppLogo` | `primitives/shell/AppLogo.tsx` | `label`, `class?` | usagii lockup SVG filled from `--ura-accent-solid` / `--ura-fg-primary`, so it follows the theme. |
 | `WindowControls` | `primitives/shell/WindowControls.tsx` | `labels`, minimize/maximize/close handlers | Native-style titlebar window buttons. |
 | `ActivityRail` | `primitives/rail/ActivityRail.tsx` | `items: ActivityRailActionItem[]`, active state | `56px` vertical icon rail driving `SecondaryDrawerHost`. |
 | `ActivityRailItem` | `primitives/rail/ActivityRailItem.tsx` | `entry: ActivityRailItemEntry` | Single rail slot (internal to rail; not in top barrel). |

@@ -1696,20 +1696,60 @@ body,
   initial-value: 0px;
 }
 
-/* Single gliding sidebar toggle that rides the drawer's right edge and docks at left: 8px in the topbar. */
-.ura-sidebar-toggle-dock {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: max(var(--ura-space-2), calc(var(--ura-sidebar-reveal) - 36px));
-  block-size: var(--ura-control-height);
+/* <ShellTitleBar /> (primitives/shell): brand lockup and the macOS traffic-light inset. */
+.ura-titlebar-brand {
   display: flex;
   align-items: center;
-  z-index: 5;
+  align-self: stretch;
+  padding-inline: var(--ura-space-1);
+  flex: none;
+}
+
+/* Windows/Linux: the bar starts with `pl-2`; shift the logo so the rabbit's centre lines up with the
+   activity rail's icon column below it. */
+[data-shell-topbar][data-platform="default"] > .ura-titlebar-brand:first-child {
+  padding-inline-start: 0;
+  margin-inline-start: max(
+    0px,
+    calc(
+      var(--ura-rail-width) /
+      2 -
+      var(--ura-space-2) -
+      var(--ura-app-logo-height) *
+      var(--ura-app-logo-emblem-center)
+    )
+  );
+}
+
+/* Native close / minimize / zoom (Overlay title bar) sit here; the strip stays a drag region. */
+.ura-titlebar-traffic-inset {
+  inline-size: 76px;
+  align-self: stretch;
+  flex: none;
+}
+
+/* <AppLogo />: theme-driven fills, so the lockup follows light, dark and high-contrast themes. */
+:root {
+  --ura-app-logo-height: calc(var(--ura-control-height) * 0.6);
+  /* Horizontal centre of the moon-and-rabbit emblem (x 87..397, so 242 - viewBox x 78 = 164) as a share of
+     the logo's height (388 viewBox units). */
+  --ura-app-logo-emblem-center: 0.423;
+}
+
+.ura-app-logo {
+  display: block;
+  block-size: var(--ura-app-logo-height);
+  inline-size: auto;
+  aspect-ratio: 1306 / 388;
   pointer-events: none;
 }
 
-.ura-topbar-title-shift {
-  padding-inline-start: max(var(--ura-space-4), calc(44px - var(--ura-sidebar-reveal)));
+.ura-app-logo-accent {
+  fill: var(--ura-accent-solid);
+}
+
+.ura-app-logo-ink {
+  fill: var(--ura-fg-primary);
 }
 
 /*
@@ -5113,10 +5153,6 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-sidebar-header {
   block-size: var(--ura-control-height);
   min-block-size: var(--ura-control-height);
-  /* Reserve the drawer's top-right corner for the canvas sidebar-toggle dock
-     (`.ura-sidebar-toggle-dock`: 28px button ending 8px before the drawer edge). With the
-     aside's 12px end padding, 28px more keeps header buttons 4px clear of the toggle. */
-  padding-inline-end: var(--ura-space-7);
 }
 
 .ura-sidebar-title {
@@ -21216,4 +21252,21 @@ line.ura-genui-radar-ring[data-active="true"] {
 .ura-mock-receipt-path {
   font-family: var(--ura-font-code);
   color: var(--ura-fg-muted);
+}
+
+/* <WorkspaceDragOverlay /> (primitives/split-pane): translucent half-area drop-zone highlight */
+.ura-drop-zone-overlay {
+  position: fixed;
+  z-index: 60;
+  left: calc(var(--ura-drop-x, 0) * 1px);
+  top: calc(var(--ura-drop-y, 0) * 1px);
+  width: calc(var(--ura-drop-w, 0) * 1px);
+  height: calc(var(--ura-drop-h, 0) * 1px);
+  background: color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
+  backdrop-filter: blur(8px) saturate(120%);
+  transition:
+    left var(--ura-motion-fast) var(--ura-ease-expo-out),
+    top var(--ura-motion-fast) var(--ura-ease-expo-out),
+    width var(--ura-motion-fast) var(--ura-ease-expo-out),
+    height var(--ura-motion-fast) var(--ura-ease-expo-out);
 }

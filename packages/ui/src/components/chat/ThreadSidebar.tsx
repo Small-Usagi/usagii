@@ -120,6 +120,12 @@ export interface ThreadSidebarProps {
   readonly mode?: 'sessions' | 'archive';
   /** Shows the archive button in the bottom row; it opens the archived pane, or goes back from it. */
   readonly onToggleArchive?: () => void;
+  /** Optional click interceptor for multi-pane session focus/routing (defaults to `session.selectThread`). */
+  readonly onSelectSession?: (sessionId: string) => void;
+  /** Optional pointer-down drag starter for opening a synchronized side-by-side session view. */
+  readonly onSessionPointerDown?: (sessionId: string, event: PointerEvent) => void;
+  /** Sessions currently open in another visible docked pane (renders subtle secondary indicator). */
+  readonly secondaryOpenSessionIds?: () => ReadonlySet<string>;
 }
 
 const localStore = (): Storage | undefined => {
@@ -870,10 +876,18 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       }
       status={threadReviewStatus(item)}
       selected={props.session.activeThreadId() === item.threadId}
+      secondaryOpen={props.secondaryOpenSessionIds?.().has(item.threadId) ?? false}
+      onSessionPointerDown={props.onSessionPointerDown}
       menuOpen={openMenuThreadId() === item.threadId}
       renaming={renamingThreadId() === item.threadId}
       renameDraft={renameDraft()}
-      onSelect={() => void props.session.selectThread(item.threadId)}
+      onSelect={() => {
+        if (props.onSelectSession) {
+          props.onSelectSession(item.threadId);
+        } else {
+          void props.session.selectThread(item.threadId);
+        }
+      }}
       onToggleMenu={() =>
         setOpenMenuThreadId((prev) => (prev === item.threadId ? null : item.threadId))
       }

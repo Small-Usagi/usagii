@@ -245,6 +245,52 @@ describe('PaneContainer settlement gate & LRU keep-alive', () => {
     }
   });
 
+  test('never evicts keepAlive tabs and does not count them toward PANE_KEEP_ALIVE_MAX', async () => {
+    let chatMounts = 0;
+    const registry = createRightPaneRegistry([
+      {
+        kind: 'browser',
+        label: 'Browser',
+        allowMultiple: true,
+        component: (props) => {
+          if (props.tabId === 'chat') chatMounts += 1;
+          return <div data-testid={`tab-${props.tabId}`} />;
+        },
+      },
+    ]);
+    const tabs = [
+      { id: 'chat', kind: 'browser' as const, keepAlive: true },
+      ...['t1', 't2', 't3', 't4', 't5'].map((id) => ({ id, kind: 'browser' as const })),
+    ];
+    const [activeId, setActiveId] = createSignal('chat');
+    const view = render(() => (
+      <PaneContainer
+        pane={{ id: 'p1', activeTabId: activeId(), tabs }}
+        registry={registry}
+        canSplitRight={false}
+        onSelectTab={(_p, id) => setActiveId(id)}
+        onCloseTab={() => {}}
+        onSpawnTab={() => {}}
+      />
+    ));
+    try {
+      await flush();
+      for (const id of ['t1', 't2', 't3', 't4', 't5']) {
+        setActiveId(id);
+        await flush();
+      }
+      // The pinned tab plus the 4 most recent others stay mounted; t1 is the one evicted.
+      expect(view.container.querySelectorAll('[data-pane-keepalive-tab]').length).toBe(5);
+      expect(view.getByTestId('tab-chat')).toBeTruthy();
+      expect(view.queryByTestId('tab-t1')).toBeNull();
+      setActiveId('chat');
+      await flush();
+      expect(chatMounts).toBe(1);
+    } finally {
+      view.unmount();
+    }
+  });
+
   test('createDeferredAfterLayoutMotion resolves synchronously when instant motion is enabled', async () => {
     document.documentElement.setAttribute('data-instant-motion', 'true');
     let ready = false;
