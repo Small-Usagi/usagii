@@ -172,7 +172,7 @@ describe('ThreadSidebar redesign', () => {
     const actions = container.querySelector('.ura-sidebar-actions');
     expect(actions).not.toBeNull();
     const newSession = getByRole('button', { name: 'New session' });
-    expect(actions?.firstElementChild).toBe(newSession);
+    expect(actions?.firstElementChild?.firstElementChild).toBe(newSession);
     const toolRow = actions?.querySelector('.ura-sidebar-toolrow');
     expect(toolRow).not.toBeNull();
     expect(toolRow?.contains(newSession)).toBe(false);
@@ -762,6 +762,9 @@ describe('ThreadSidebar sort menu and new session', () => {
       view.getByRole('menuitemradio', { name: 'Descending' }).getAttribute('aria-checked'),
     ).toBe('true');
     expect(window.localStorage.getItem('usagii.threadSort')).toBe('za');
+    expect(view.queryByRole('menuitemcheckbox', { name: 'Pinned' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Display mode' }));
+    await waitFor(() => view.getByRole('menu', { name: 'Display mode' }));
     expect(
       view.getByRole('menuitemcheckbox', { name: 'Pinned' }).getAttribute('aria-checked'),
     ).toBe('true');

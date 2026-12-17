@@ -93,7 +93,10 @@ test('Inspector uncommitted changes open the changes pane instead of listing fil
   ];
   let opened = 0;
   const view = render(() => {
-    const session = createChatSession(createNoopChatIpc());
+    const session = {
+      ...createChatSession(createNoopChatIpc()),
+      activeThreadId: () => 't-1',
+    };
     const workspaceSession = {
       ...createWorkspaceSession(createNoopWorkspaceIpc()),
       diffFiles: () => files,
@@ -194,7 +197,7 @@ test('ThreadSidebar collapses pinned and active rows without listing standalone 
     [/^Workspace/, 'Active thread'],
   ] as const) {
     // Group toggles carry aria-expanded; thread-row buttons do not (and may share a prefix).
-    const trigger = view.getByRole('button', { name: group, expanded: true });
+    const trigger = view.getAllByRole('button', { name: group, expanded: true })[0] as HTMLElement;
     const row = view.getByText(text);
     const name = new RegExp(`^${text}`);
     expect(view.getByRole('button', { name }).contains(row)).toBe(true);

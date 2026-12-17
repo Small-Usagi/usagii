@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { ExternalAppEntry, ExternalAppId } from '@usagii/shared';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
+import { ExplorerHeaderActions } from '../src/features/explorer/ExplorerHeaderActions';
 import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
 import { createI18n } from '../src/i18n/catalog';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
@@ -49,6 +50,7 @@ function renderPane(session: WorkspaceSession, mode: 'preview' | 'sidebar') {
   const i18n = createI18n('en');
   return render(() => (
     <PrimitiveI18nProvider i18n={i18n}>
+      {mode === 'sidebar' ? <ExplorerHeaderActions session={session} /> : null}
       <FileExplorerPane mode={mode} session={session} />
     </PrimitiveI18nProvider>
   ));
