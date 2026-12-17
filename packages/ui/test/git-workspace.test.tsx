@@ -572,7 +572,7 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
-    fireEvent.click(view.getByRole('button', { name: /^Git changes\b/ }));
+    fireEvent.click(view.getByRole('button', { name: /^Git changes\b.+/ }));
     await flush();
     // GitWorkspace is a lazy import: wait for its first paint instead of reading it one tick after the click.
     expect(

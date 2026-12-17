@@ -465,7 +465,9 @@ describe('AppShell views', () => {
     const topBar = view.container.querySelector('header[data-shell-topbar="true"]');
     const chatTitleBar = view.container.querySelector('[data-chat-title-bar="true"]');
     expect(topBar?.hasAttribute('data-tauri-drag-region')).toBe(true);
-    expect(chatTitleBar?.textContent).toContain('Chat');
+    // The title bar shows the active session's title (or "Chat" without one); the split keeps it.
+    const chatTitle = chatTitleBar?.textContent?.trim() ?? '';
+    expect(chatTitle).not.toBe('');
     // Plain selectors: role queries over the whole shell are slow under full-suite load.
     for (const name of ['Minimize', 'Maximize', 'Close window']) {
       expect(topBar?.querySelector(`button[aria-label="${name}"]`)).not.toBeNull();
@@ -482,7 +484,7 @@ describe('AppShell views', () => {
       expect(topBar?.querySelector(`button[aria-label="${name}"]`)).not.toBeNull();
       expect(splitHeader?.querySelector(`button[aria-label="${name}"]`)).toBeNull();
     }
-    expect(chatTitleBar?.textContent).toContain('Chat');
+    expect(chatTitleBar?.textContent?.trim()).toBe(chatTitle);
 
     const expandBtn = splitHeader?.querySelector('button[aria-label="Expand panel"]');
     expect(expandBtn).not.toBeNull();

@@ -354,7 +354,12 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const [renamingThreadId, setRenamingThreadId] = createSignal<string | null>(null);
   const [renameDraft, setRenameDraft] = createSignal('');
   // Renames are shared with the chat header (lib/thread-titles); re-read them as the pane mounts.
-  reloadThreadTitleOverrides();
+  // From an effect apply, not the body: the synced write flushes other effects, and those must not
+  // run inside this component's owned scope (REACTIVE_WRITE_IN_OWNED_SCOPE in dev builds).
+  createEffect(
+    () => undefined,
+    () => reloadThreadTitleOverrides(),
+  );
   const titleOverrides = threadTitleOverrides;
   const [threadProjects, setThreadProjects] = createSignal<Record<string, string>>(
     readStoredMap('usagii.threadProjects'),

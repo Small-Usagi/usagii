@@ -8,6 +8,7 @@ import { motionAnimate } from '../motion/animate';
 import {
   createDeferredAfterLayoutMotion,
   flexPresence,
+  LAYOUT_ENTERING_ATTR,
   liveSiblingCount,
 } from '../motion/presence';
 import { type PaneSpawnEntry, PaneTabBar, type PaneTabItem } from '../tabs/PaneTabBar';
@@ -367,7 +368,11 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
         return;
       }
       if (previous !== undefined && Math.abs(previous - target) < 1e-4) return;
-      if (!hasSibling || el.closest('[data-resizing="true"]')) {
+      if (
+        !hasSibling ||
+        el.closest('[data-resizing="true"]') ||
+        el.closest(`[${LAYOUT_ENTERING_ATTR}]`)
+      ) {
         el.style.removeProperty('flex-grow');
         return;
       }

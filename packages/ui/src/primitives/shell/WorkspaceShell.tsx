@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { canAnimate, motionAnimate } from '../motion/animate';
-import { anchorContent, leaseStyles, pinRemainder } from '../motion/presence';
+import { anchorContent, LAYOUT_ENTERING_ATTR, leaseStyles, pinRemainder } from '../motion/presence';
 
 /** Props for {@link WorkspaceShell}. */
 export interface WorkspaceShellProps {
@@ -201,6 +201,9 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
       // First split open / last close: the right host's reveal presence measures its target against
       // the canvas's final grow, so the canvas must jump there at once or the host slides short and snaps.
       if (wasOwned !== owned) return;
+      // A host that just remounted (reopening a two-pane split) reports its shares over several
+      // updates; its slide owns the motion until it settles.
+      if (el.parentElement?.querySelector(`[${LAYOUT_ENTERING_ATTR}]`)) return;
       if (el.closest('[data-resizing="true"]')) {
         if (owned) el.style.flexGrow = String(grow);
         return;

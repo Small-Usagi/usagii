@@ -802,22 +802,33 @@ export function AppShell(props: AppShellProps): JSX.Element {
     return Math.max(0, rect.width - sidebarPx);
   };
 
+  const nextColumnWeights = (
+    prev: readonly number[],
+    count: number,
+    ratio: number,
+  ): readonly number[] => {
+    if (count <= 1) return [1];
+    if (count === 2) return normalizeColumnWeights([1 - ratio, ratio]);
+    if (prev.length === 3) return prev;
+    const base = prev.length === 2 ? prev : [1 - ratio, ratio];
+    return addColumnWeight(base, { stageWidthPx: splitContentWidthPx() });
+  };
   // Synchronize columnWeights whenever docked horizontal column count or persisted splitRatio changes.
   createEffect(
     () => ({ count: dockedHorizontalColumnCount(), ratio: layout.splitRatio() }),
     ({ count, ratio }) => {
-      const stageWidth = splitContentWidthPx();
-      setColumnWeights((prev) => {
-        if (count <= 1) return [1];
-        if (count === 2) {
-          return normalizeColumnWeights([1 - ratio, ratio]);
-        }
-        if (prev.length === 3) return prev;
-        const base = prev.length === 2 ? prev : [1 - ratio, ratio];
-        return addColumnWeight(base, { stageWidthPx: stageWidth });
-      });
+      setColumnWeights((prev) => nextColumnWeights(prev, count, ratio));
     },
   );
+  // The stored weights catch up one update after the column count changes; render from weights that
+  // already match the count so a reopening split never mounts with stale shares (its slide measures them).
+  const liveColumnWeights = createMemo((): readonly number[] => {
+    const weights = columnWeights();
+    const count = dockedHorizontalColumnCount();
+    return weights.length === count
+      ? weights
+      : nextColumnWeights(weights, count, layout.splitRatio());
+  });
 
   // The splitter value is the chat share so ArrowRight/drag right move the divider right; the store keeps the split share.
   const isSideBySideSplit = (): boolean => visibleRightPanes().length > 0 && !narrowWindow();
@@ -833,12 +844,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
     },
   );
   const chatShare = (): number => {
-    const weights = columnWeights();
+    const weights = liveColumnWeights();
     if (weights.length > 1) return weights[0] ?? 1 - layout.splitRatio();
     return 1 - layout.splitRatio();
   };
   const rightContainerFlexGrow = (): number => {
-    const weights = columnWeights();
+    const weights = liveColumnWeights();
     if (weights.length > 1) {
       return weights.slice(1).reduce((sum, w) => sum + w, 0);
     }
@@ -3766,7 +3777,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               step: 0.02,
               shiftStep: 0.1,
               onChange: (next, commit) => {
-                const weights = resizeMainColumn(columnWeights(), next, splitContentWidthPx());
+                const weights = resizeMainColumn(liveColumnWeights(), next, splitContentWidthPx());
                 setColumnWeights(weights);
                 layout.setSplitRatio(1 - (weights[0] ?? next), commit);
               },

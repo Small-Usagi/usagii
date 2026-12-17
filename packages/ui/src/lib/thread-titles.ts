@@ -28,7 +28,9 @@ export const threadTitleOverrides = overrides;
 
 /** Re-reads the stored renames (a pane mounting after storage changed, or a test reset). */
 export function reloadThreadTitleOverrides(): void {
-  setOverrides(readStoredTitles());
+  const next = readStoredTitles();
+  if (JSON.stringify(next) === JSON.stringify(overrides())) return;
+  setOverrides(next);
 }
 
 /** Renames a session everywhere it is shown, and keeps the name across restarts. */

@@ -190,7 +190,7 @@ test('Git round-trips between docks with the same panel session', async () => {
 
   // Git is off the rail: open it from the right-pane launcher, then dock it left and back.
   click('Open Split Pane');
-  fireEvent.click(view.getByRole('button', { name: /^Git changes\b/ }));
+  fireEvent.click(view.getByRole('button', { name: /^Git changes\b.+/ }));
   await view.findByRole('button', { name: 'More options' });
   selectProject(view, 'b');
   await waitFor(() => {
