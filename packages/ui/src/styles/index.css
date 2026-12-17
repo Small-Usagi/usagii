@@ -20745,7 +20745,29 @@ line.ura-genui-radar-ring[data-active="true"] {
   transform: translateY(var(--ura-explorer-row-y, 0px));
   contain: layout style;
   /* Folder close: rows below glide back up on the accordion's close timing. */
-  transition: transform 360ms var(--ura-ease-expo-out);
+  transition:
+    transform 360ms var(--ura-ease-expo-out),
+    opacity 120ms var(--ura-ease-expo-out);
+}
+
+/* A closing folder's children fade out (LEAVE_MS in FileExplorerPane) before it collapses. */
+.ura-explorer-virtual-row[data-leaving="true"] {
+  opacity: 0;
+}
+
+/* Rows mounting just after a collapse start as far down as the rows already gliding up, so the
+   block below the folder moves as one. `translate` stacks on the row's own transform. */
+.ura-explorer-virtual-row[data-joining="true"] {
+  animation: ura-explorer-row-join 360ms var(--ura-ease-expo-out) both;
+}
+
+@keyframes ura-explorer-row-join {
+  from {
+    translate: 0 var(--ura-explorer-join-shift, 0px);
+  }
+  to {
+    translate: 0 0;
+  }
 }
 
 /* Folder open: rows below glide down on the accordion's open timing. */
@@ -21068,7 +21090,8 @@ line.ura-genui-radar-ring[data-active="true"] {
     transition: none;
   }
 
-  .ura-explorer-virtual-row[data-entering="true"] {
+  .ura-explorer-virtual-row[data-entering="true"],
+  .ura-explorer-virtual-row[data-joining="true"] {
     animation: none;
   }
 }
@@ -21081,7 +21104,8 @@ line.ura-genui-radar-ring[data-active="true"] {
   transition: none;
 }
 
-[data-reduced-motion="true"] .ura-explorer-virtual-row[data-entering="true"] {
+[data-reduced-motion="true"] .ura-explorer-virtual-row[data-entering="true"],
+[data-reduced-motion="true"] .ura-explorer-virtual-row[data-joining="true"] {
   animation: none;
 }
 
