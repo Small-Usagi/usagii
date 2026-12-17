@@ -36,6 +36,7 @@ import {
   ClockFadingIcon,
   CodeIcon,
   CommandLineIcon,
+  Comment02Icon,
   CompassIcon,
   ComputerIcon,
   ComputerTerminal01Icon,
@@ -257,6 +258,8 @@ export const Pencil = makeIcon(PencilEdit01Icon);
 export const PencilLine = makeIcon(PencilLineIcon);
 export const PenLine = makeIcon(PencilEdit02Icon);
 export const Pin = makeIcon(PinIcon);
+/** @primitive Comment @invariants Thin-stroke semantic Hugeicons glyph wrapper (a speech bubble). @consumers `AppShell` activity rail (Chat / sessions). */
+export const Comment = makeIcon(Comment02Icon);
 /** @primitive Pulse @invariants Thin-stroke semantic Hugeicons glyph wrapper (a bare pulse line). @consumers `ThreadSidebar` (Active view). */
 export const Pulse = makeIcon(Pulse01Icon);
 export const Plug = makeIcon(Plug01Icon);

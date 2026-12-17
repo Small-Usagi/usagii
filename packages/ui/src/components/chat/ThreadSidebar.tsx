@@ -19,6 +19,11 @@ import type { DirectoryPickerFn } from '../../lib/file-picker';
 import { attachForgeRef } from '../../lib/ordered-draft';
 import type { ParallelSession } from '../../lib/parallel-session';
 import { isMacPlatform } from '../../lib/platform';
+import {
+  reloadThreadTitleOverrides,
+  setThreadTitleOverride,
+  threadTitleOverrides,
+} from '../../lib/thread-titles';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Button } from '../../primitives/controls/Button';
 import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
@@ -38,10 +43,11 @@ import {
   History,
   ListSetting,
   PanelLeftOpen,
+  PenLine,
   Pin,
+  Plus,
   Pulse,
   Search,
-  SquarePen,
   X,
 } from '../../primitives/icon';
 import {
@@ -125,6 +131,8 @@ export interface ThreadSidebarProps {
   readonly onToggleArchive?: () => void;
   /** Optional click interceptor for multi-pane session focus/routing (defaults to `session.selectThread`). */
   readonly onSelectSession?: (sessionId: string) => void;
+  /** Called after any New session action starts a session, so the host can bring the chat to the front. */
+  readonly onSessionStarted?: () => void;
   /** Optional pointer-down drag starter for opening a synchronized side-by-side session view. */
   readonly onSessionPointerDown?: (sessionId: string, event: PointerEvent) => void;
   /** Sessions currently open in another visible docked pane (renders subtle secondary indicator). */
@@ -345,9 +353,9 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const [openMenuThreadId, setOpenMenuThreadId] = createSignal<string | null>(null);
   const [renamingThreadId, setRenamingThreadId] = createSignal<string | null>(null);
   const [renameDraft, setRenameDraft] = createSignal('');
-  const [titleOverrides, setTitleOverrides] = createSignal<Record<string, string>>(
-    readStoredMap('usagii.threadTitles'),
-  );
+  // Renames are shared with the chat header (lib/thread-titles); re-read them as the pane mounts.
+  reloadThreadTitleOverrides();
+  const titleOverrides = threadTitleOverrides;
   const [threadProjects, setThreadProjects] = createSignal<Record<string, string>>(
     readStoredMap('usagii.threadProjects'),
   );
@@ -532,11 +540,13 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       // A plain new session is the project's own draft: it comes back as it was left, and its
       // thread is made (and joins this project) when the first message is sent.
       props.session.startNewSession(projectId);
+      props.onSessionStarted?.();
       if (projectId !== activeProjectId()) void props.workspaceSession?.selectProject(projectId);
       return;
     }
     const created = await props.onCreateProjectThread?.(projectId, worktree);
     if (!created) return;
+    props.onSessionStarted?.();
     assignThreadProject(created.threadId, projectId);
     if (created.branch) assignThreadWorktree(created.threadId, created.branch);
   };
@@ -549,15 +559,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     const next = renameDraft().trim();
     setRenamingThreadId(null);
     if (!next) return;
-    setTitleOverrides((prev) => {
-      const updated = { ...prev, [threadId]: next };
-      try {
-        window.localStorage.setItem('usagii.threadTitles', JSON.stringify(updated));
-      } catch {
-        // Ignore storage quota errors.
-      }
-      return updated;
-    });
+    setThreadTitleOverride(threadId, next);
   };
 
   const canAddProject = (): boolean =>
@@ -609,6 +611,13 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   // Workspace's.
   const handleNewThread = (): void => {
     props.session.startNewSession(segmented() ? segmentProjectId() || null : null);
+    props.onSessionStarted?.();
+  };
+
+  /** New session in the Workspace (sessions in no project), from its header + or empty row. */
+  const handleNewWorkspaceThread = (): void => {
+    props.session.startNewSession(null);
+    props.onSessionStarted?.();
   };
 
   // A draft's first message made its thread: file it under the draft's project.
@@ -935,6 +944,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           showActive
           threads={projectLooseThreads(projectId)}
           folders={renderFolders(projectId)}
+          hasContent={
+            projectThreads(projectId).length > 0 ||
+            foldersOfProject(folderState(), projectId).length > 0
+          }
           onNewFolder={showActive() ? () => handleNewFolder(projectId) : undefined}
           canCreateThread={showActive() && Boolean(props.onCreateProjectThread)}
           creatingProjectThread={props.creatingProjectThread}
@@ -1163,7 +1176,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             fullWidth
             class="ura-sidebar-new-btn"
             onClick={handleNewThread}
-            leadingIcon={<SquarePen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            leadingIcon={<PenLine class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
             trailingIcon={<kbd class="ura-sidebar-kbd">{NEW_SESSION_SHORTCUT}</kbd>}
           >
             {t('chat.threads.new')}
@@ -1280,26 +1293,75 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                     }
                   >
                     <div class="ura-sidebar-group" data-sb-loose>
-                      <button
-                        type="button"
-                        aria-expanded={groupOpen() ? 'true' : 'false'}
-                        aria-controls={groupId}
-                        onClick={() => setGroupOpen((prev) => !prev)}
-                        class="ura-sidebar-group-header"
-                      >
-                        <span class="inline-flex items-center gap-1.5 min-w-0">
-                          <span class="ura-sidebar-swap" aria-hidden="true">
-                            <Archive2 class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
-                            <ChevronRight
-                              class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
-                              data-open={groupOpen() ? 'true' : undefined}
-                            />
-                          </span>
+                      {/* Same header grammar as a project: the collapse arrow only when there are
+                          sessions to fold, and a hover + that starts a Workspace session. */}
+                      <div class="ura-sidebar-group-header ura-sidebar-project-header">
+                        <Show
+                          when={workspaceThreads().length > 0}
+                          fallback={
+                            <span class="ura-sidebar-group-toggle" aria-hidden="true">
+                              <Archive2 class="stroke-icon w-3.5 h-3.5 shrink-0 text-fg-muted" />
+                            </span>
+                          }
+                        >
+                          <button
+                            type="button"
+                            aria-label={t('chat.threads.projectGroup')}
+                            aria-expanded={groupOpen() ? 'true' : 'false'}
+                            aria-controls={groupId}
+                            data-icon-size="14"
+                            onClick={() => setGroupOpen((prev) => !prev)}
+                            class="ura-sidebar-group-toggle ura-icon-pressable"
+                          >
+                            <span class="ura-sidebar-swap" aria-hidden="true">
+                              <Archive2 class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+                              <ChevronRight
+                                class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
+                                data-open={groupOpen() ? 'true' : undefined}
+                              />
+                            </span>
+                          </button>
+                        </Show>
+                        <button
+                          type="button"
+                          aria-expanded={
+                            workspaceThreads().length > 0
+                              ? groupOpen()
+                                ? 'true'
+                                : 'false'
+                              : undefined
+                          }
+                          aria-controls={workspaceThreads().length > 0 ? groupId : undefined}
+                          onClick={() => {
+                            if (workspaceThreads().length > 0) setGroupOpen((prev) => !prev);
+                          }}
+                          class="flex-1 min-w-0 inline-flex items-center border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
+                        >
                           <span class="truncate">{t('chat.threads.projectGroup')}</span>
-                        </span>
-                      </button>
+                        </button>
+                        <Show when={showActive()}>
+                          <div class="ura-sidebar-group-trail">
+                            <div class="ura-sidebar-project-actions">
+                              <button
+                                type="button"
+                                aria-label={t('chat.threads.newInProject', {
+                                  project: t('chat.threads.projectGroup'),
+                                })}
+                                title={t('chat.threads.newInProject', {
+                                  project: t('chat.threads.projectGroup'),
+                                })}
+                                data-icon-size="14"
+                                onClick={handleNewWorkspaceThread}
+                                class="ura-sidebar-group-action ura-icon-pressable"
+                              >
+                                <Plus class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        </Show>
+                      </div>
 
-                      <Collapse id={groupId} open={groupOpen()}>
+                      <Collapse id={groupId} open={groupOpen() || workspaceThreads().length === 0}>
                         <div class="ura-sidebar-group-body">
                           <Show
                             when={workspaceThreads().length > 0}
@@ -1308,10 +1370,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                                 type="button"
                                 data-sidebar-new-row="true"
                                 title={t('chat.threads.empty')}
-                                onClick={handleNewThread}
+                                onClick={handleNewWorkspaceThread}
                                 class="ura-sidebar-new-row"
                               >
-                                <SquarePen
+                                <PenLine
                                   class="stroke-icon w-3.5 h-3.5 shrink-0"
                                   aria-hidden="true"
                                 />

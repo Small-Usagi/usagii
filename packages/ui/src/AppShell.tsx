@@ -96,6 +96,7 @@ import { type SubagentPromptPort, sendSubagentPrompt } from './lib/subagent-prom
 import { createSubagentSession, type SubagentSessionIpcPort } from './lib/subagent-session';
 import { createSubagentSettings, type SubagentSettingsIpcPort } from './lib/subagent-settings';
 import { resolveSubagentSideChatPlacement } from './lib/subagent-side-chat';
+import { resolveThreadTitle } from './lib/thread-titles';
 import { createUsageRailSettings, type UsageRailSettingsIpcPort } from './lib/usage-rail-settings';
 import { syncNativeWindowBackground } from './lib/window-background';
 import {
@@ -193,12 +194,12 @@ import {
   Archive,
   Bot,
   Columns2,
+  Comment,
   FolderOpen,
   Gauge,
   GitBranch,
   Globe,
   History,
-  Home,
   Layers,
   Maximize,
   MessageSquare,
@@ -1194,8 +1195,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
       target instanceof Element && Boolean(target.closest('[data-split-tab="preview"]')),
   });
 
-  const activeSessionTitle = (): string =>
-    chatSession.activeThread()?.title ?? i18n.t('shell.view.chat');
+  // The open session's live title: a blank draft reads "New session"; otherwise the sidebar
+  // rename, else the thread list's title (it follows the engine's auto-title after the first
+  // message), else the title it was opened with.
+  const activeSessionTitle = (): string => {
+    const threadId = chatSession.activeThreadId();
+    if (threadId === null) return i18n.t('chat.threads.new');
+    const listed = chatSession.threads().find((t) => t.threadId === threadId)?.title;
+    const title = resolveThreadTitle(threadId, listed || chatSession.activeThread()?.title || '');
+    return title.trim() || i18n.t('shell.view.chat');
+  };
 
   const openDrawer = (panel: DrawerPanel): void => layout.openLeftPanel(panel);
 
@@ -1259,7 +1268,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       label: i18n.t('shell.view.chat'),
       order: 1,
       hideHeader: true,
-      icon: () => <Home class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Comment class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       component: () => (
         <ThreadSidebar
           session={chatSession}
@@ -1275,6 +1284,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onToggleEnv={() => setEnvKind((prev) => (prev === 'local' ? 'wsl' : 'local'))}
           onToggleArchive={() => openDrawer('archive')}
           onSelectSession={handleSidebarSessionClick}
+          onSessionStarted={() => showMainChat()}
           onSessionPointerDown={(sessionId, event) =>
             workspaceDrag.startPointerDrag({ type: 'session', sessionId }, event)
           }
@@ -3301,10 +3311,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
   };
 
   // Main holds the one live chat session, so opening a session (click or drop) always shows it there.
-  const selectThreadInMain = (threadId: string): void => {
+  // Brings Main's chat tab to the front, so a picked or newly started session is what shows.
+  const showMainChat = (): void => {
     const chatTab = mainTabs().find((t) => t.kind === 'chat');
     if (chatTab) setMainActiveTabId(chatTab.id);
     setActivePaneId('main');
+  };
+  const selectThreadInMain = (threadId: string): void => {
+    showMainChat();
     void chatSession.selectThread(threadId);
   };
   const handleSidebarSessionClick = (sessionId: string): void => selectThreadInMain(sessionId);

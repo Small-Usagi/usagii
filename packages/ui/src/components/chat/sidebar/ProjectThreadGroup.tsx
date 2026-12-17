@@ -10,8 +10,8 @@ import {
   FolderRemove,
   Folders,
   GitBranch,
+  PenLine,
   Plus,
-  SquarePen,
 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
 import {
@@ -54,6 +54,12 @@ export interface ProjectThreadGroupProps {
   readonly onNewFolder?: () => void;
   /** The project's folders of sessions, shown above its other sessions. */
   readonly folders?: JSX.Element;
+  /**
+   * Whether the project holds any session or folder. Without content there is nothing to fold:
+   * the header shows its plain folder icon (no collapse arrow) and the body stays open on the
+   * "New session in …" row. Defaults to `threads.length > 0`.
+   */
+  readonly hasContent?: boolean;
   readonly onSelectProject: () => void;
   readonly onCreateThread: (worktree: boolean) => void;
   readonly renderThreadRow: (item: ThreadListItem) => JSX.Element;
@@ -69,6 +75,9 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
   const projectGroupId = createUniqueId();
   const flipRef = createFlipList();
   let menuAnchorEl: HTMLButtonElement | undefined;
+  const hasContent = (): boolean => props.hasContent ?? props.threads.length > 0;
+  /** The collapse toggle exists only when there is something to collapse. */
+  const collapsible = (): boolean => props.showActive && hasContent();
   const hasMenu = (): boolean =>
     props.moveTargets.length > 0 ||
     props.onRemoveProject !== undefined ||
@@ -101,7 +110,12 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           if (!props.menuOpen) props.onToggleMenu();
         }}
       >
-        <Show when={props.showActive}>
+        <Show when={props.showActive && !collapsible()}>
+          <span class="ura-sidebar-group-toggle" aria-hidden="true">
+            <Folder class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" />
+          </span>
+        </Show>
+        <Show when={collapsible()}>
           <button
             type="button"
             aria-label={t('chat.threads.projectThreads', { project: props.projectName })}
@@ -122,11 +136,11 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
         </Show>
         <button
           type="button"
-          aria-expanded={props.showActive ? (props.open ? 'true' : 'false') : undefined}
-          aria-controls={props.showActive ? projectGroupId : undefined}
+          aria-expanded={collapsible() ? (props.open ? 'true' : 'false') : undefined}
+          aria-controls={collapsible() ? projectGroupId : undefined}
           onClick={() => {
             props.onSelectProject();
-            if (props.showActive) props.onToggleOpen();
+            if (collapsible()) props.onToggleOpen();
           }}
           class="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
         >
@@ -240,14 +254,14 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           </Show>
         </ContextMenu>
       </div>
-      <Collapse id={projectGroupId} open={props.showActive && props.open}>
+      <Collapse id={projectGroupId} open={props.showActive && (props.open || !hasContent())}>
         <div class="ura-sidebar-group-body">
           {props.folders}
           <ul class="ura-thread-list" ref={flipRef}>
             <For each={props.threads}>{(item) => props.renderThreadRow(item)}</For>
           </ul>
           {/* An empty project offers its own first session instead of an empty gap. */}
-          <Show when={props.threads.length === 0 && props.canCreateThread}>
+          <Show when={!hasContent() && props.canCreateThread}>
             <button
               type="button"
               data-sidebar-new-row="true"
@@ -256,7 +270,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
               onClick={() => props.onCreateThread(false)}
               class="ura-sidebar-new-row"
             >
-              <SquarePen class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <PenLine class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span class="truncate">
                 {t('chat.threads.newInProject', { project: props.projectName })}
               </span>
