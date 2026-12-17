@@ -18,6 +18,7 @@ import type { ChatSession } from '../../lib/chat-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
 import { attachForgeRef } from '../../lib/ordered-draft';
 import type { ParallelSession } from '../../lib/parallel-session';
+import { isMacPlatform } from '../../lib/platform';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { Button } from '../../primitives/controls/Button';
 import { ChromeIconButton } from '../../primitives/controls/ChromeIconButton';
@@ -27,6 +28,7 @@ import {
   ArrowUp,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   Clock,
   ClockFading,
   FilterHorizontal,
@@ -37,6 +39,7 @@ import {
   ListSetting,
   PanelLeftOpen,
   Pin,
+  Pulse,
   Search,
   SquarePen,
   X,
@@ -152,6 +155,9 @@ const newFolderId = (): string =>
 
 /** How the session lists are ordered. */
 export type ThreadSortMode = 'newest' | 'oldest' | 'created' | 'az' | 'za';
+
+/** The New session button's key hint. A label only for now: the chord is bound in the upcoming shortcuts work. */
+const NEW_SESSION_SHORTCUT = isMacPlatform() ? '⌘ N' : 'Ctrl N';
 
 const SORT_STORAGE_KEY = 'usagii.threadSort';
 
@@ -1001,8 +1007,11 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       aria-label={t('chat.threads.heading')}
       class="w-sidebar shrink-0 h-full min-h-0 flex flex-col gap-2 px-3 pb-3 pt-0 bg-bg-subtle overflow-hidden"
     >
-      {/* Keeps the titlebar row clear for the sidebar toggle; the collapse button sits at its right. */}
+      {/* The pane's title, then Display mode (and collapse, when docked) at the right. */}
       <div class="ura-sidebar-header shrink-0 flex items-center justify-end gap-1">
+        <Show when={!archiveMode()}>
+          <h2 class="ura-sidebar-title m-0 flex-1 min-w-0 truncate">{t('chat.threads.heading')}</h2>
+        </Show>
         <Show when={archiveMode()}>
           <div class="ura-sidebar-pane-title flex-1 min-w-0 flex items-center gap-1">
             <Show when={props.onToggleArchive}>
@@ -1149,22 +1158,61 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
 
       <Show when={!archiveMode()}>
         <div class="ura-sidebar-actions shrink-0">
-          <div class="ura-sidebar-actions-row">
-            <div class="flex-1 min-w-0">
-              <Button
+          <Button
+            variant="secondary"
+            fullWidth
+            class="ura-sidebar-new-btn"
+            onClick={handleNewThread}
+            leadingIcon={<SquarePen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            trailingIcon={<kbd class="ura-sidebar-kbd">{NEW_SESSION_SHORTCUT}</kbd>}
+          >
+            {t('chat.threads.new')}
+          </Button>
+          {/* One tool row: the Active | Done switch, then New project and New group at the right. */}
+          <div class="ura-sidebar-toolrow">
+            <Show when={props.session.searchQuery().trim().length === 0}>
+              <div class="ura-sidebar-view">
+                <SegmentedControl
+                  ariaLabel={t('chat.threads.viewLabel')}
+                  compact
+                  value={view()}
+                  onChange={setView}
+                  options={[
+                    {
+                      value: 'active',
+                      label: t('chat.threads.viewActive'),
+                      icon: () => <Pulse class="stroke-icon w-3.5 h-3.5 shrink-0" />,
+                    },
+                    {
+                      value: 'done',
+                      label: t('chat.threads.done'),
+                      icon: () => <CircleCheck class="stroke-icon w-3.5 h-3.5 shrink-0" />,
+                    },
+                  ]}
+                />
+              </div>
+            </Show>
+            <div class="ura-sidebar-toolrow-actions">
+              <ChromeIconButton
                 ref={(el) => {
                   addProjectAnchorEl = el;
                 }}
-                variant="secondary"
-                radius="row"
-                fullWidth
+                variant="toolbar"
                 ariaLabel={t('chat.threads.newProject')}
-                dataTooltip={t('chat.threads.newProject')}
+                title={t('chat.threads.newProject')}
                 ariaHasPopup="menu"
                 ariaExpanded={addProjectOpen()}
                 disabled={addingProject() || !canAddProject()}
                 onClick={() => setAddProjectOpen((prev) => !prev)}
-                leadingIcon={<FolderPlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                icon={() => <FolderPlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              />
+              <ChromeIconButton
+                variant="toolbar"
+                ariaLabel={t('chat.threads.newGroup')}
+                title={t('chat.threads.newGroup')}
+                disabled={showDone() || segmented()}
+                onClick={handleNewGroup}
+                icon={() => <Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
               />
             </div>
             <Show when={canAddProject()}>
@@ -1181,28 +1229,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                 onClose={() => setAddProjectOpen(false)}
               />
             </Show>
-            <div class="flex-1 min-w-0">
-              <Button
-                variant="secondary"
-                radius="row"
-                fullWidth
-                ariaLabel={t('chat.threads.newGroup')}
-                dataTooltip={t('chat.threads.newGroup')}
-                disabled={showDone() || segmented()}
-                onClick={handleNewGroup}
-                leadingIcon={<Folders class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-              />
-            </div>
           </div>
-          <Button
-            variant="secondary"
-            radius="row"
-            fullWidth
-            onClick={handleNewThread}
-            leadingIcon={<SquarePen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-          >
-            {t('chat.threads.new')}
-          </Button>
         </div>
       </Show>
 
@@ -1215,20 +1242,6 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             when={props.session.searchQuery().trim().length > 0}
             fallback={
               <div class="flex flex-col gap-1">
-                <Show when={!archiveMode()}>
-                  <div class="ura-sidebar-view shrink-0">
-                    <SegmentedControl
-                      ariaLabel={t('chat.threads.viewLabel')}
-                      compact
-                      value={view()}
-                      onChange={setView}
-                      options={[
-                        { value: 'active', label: t('chat.threads.viewActive') },
-                        { value: 'done', label: t('chat.threads.done') },
-                      ]}
-                    />
-                  </div>
-                </Show>
                 <div ref={swapEl} class="flex flex-col gap-1">
                   <Show when={showActive() && showPinned() && pinnedThreads().length > 0}>
                     <div class="ura-sidebar-group">
@@ -1291,9 +1304,23 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                           <Show
                             when={workspaceThreads().length > 0}
                             fallback={
-                              <p class="m-0 px-2 py-1.5 text-caption text-fg-muted">
-                                {t('chat.threads.empty')}
-                              </p>
+                              <button
+                                type="button"
+                                data-sidebar-new-row="true"
+                                title={t('chat.threads.empty')}
+                                onClick={handleNewThread}
+                                class="ura-sidebar-new-row"
+                              >
+                                <SquarePen
+                                  class="stroke-icon w-3.5 h-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span class="truncate">
+                                  {t('chat.threads.newInProject', {
+                                    project: t('chat.threads.projectGroup'),
+                                  })}
+                                </span>
+                              </button>
                             }
                           >
                             <ul class="ura-thread-list" ref={looseFlipRef}>

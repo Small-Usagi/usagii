@@ -11,6 +11,7 @@ import {
   Folders,
   GitBranch,
   Plus,
+  SquarePen,
 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
 import {
@@ -245,6 +246,22 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           <ul class="ura-thread-list" ref={flipRef}>
             <For each={props.threads}>{(item) => props.renderThreadRow(item)}</For>
           </ul>
+          {/* An empty project offers its own first session instead of an empty gap. */}
+          <Show when={props.threads.length === 0 && props.canCreateThread}>
+            <button
+              type="button"
+              data-sidebar-new-row="true"
+              data-sb-nodrag
+              disabled={props.creatingProjectThread}
+              onClick={() => props.onCreateThread(false)}
+              class="ura-sidebar-new-row"
+            >
+              <SquarePen class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span class="truncate">
+                {t('chat.threads.newInProject', { project: props.projectName })}
+              </span>
+            </button>
+          </Show>
         </div>
       </Collapse>
     </div>

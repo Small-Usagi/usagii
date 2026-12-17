@@ -99,6 +99,7 @@ import {
   PencilLineIcon,
   PinIcon,
   Plug01Icon,
+  Pulse01Icon,
   PuzzleIcon,
   QuoteDownIcon,
   RefreshCwIcon,
@@ -256,6 +257,8 @@ export const Pencil = makeIcon(PencilEdit01Icon);
 export const PencilLine = makeIcon(PencilLineIcon);
 export const PenLine = makeIcon(PencilEdit02Icon);
 export const Pin = makeIcon(PinIcon);
+/** @primitive Pulse @invariants Thin-stroke semantic Hugeicons glyph wrapper (a bare pulse line). @consumers `ThreadSidebar` (Active view). */
+export const Pulse = makeIcon(Pulse01Icon);
 export const Plug = makeIcon(Plug01Icon);
 export const Plus = makeIcon(Add01Icon);
 export const Puzzle = makeIcon(PuzzleIcon);

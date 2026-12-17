@@ -254,6 +254,17 @@
   white-space: nowrap;
 }
 
+/* An option's leading icon (`SegmentOption.icon`): 14px glyph, 6px before the label. */
+.ura-segmented-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-inline-end: var(--ura-space-1_5);
+  flex-shrink: 0;
+}
+
 .ura-segmented-track.ura-segmented-compact {
   box-sizing: border-box;
   height: 28px;
@@ -5179,12 +5190,13 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   border-color: var(--ura-border-strong);
 }
 
+/* 26px: a comfortable hit area that still fits inside the 36px search field. */
 .ura-sidebar-filter-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: var(--ura-space-6);
-  block-size: var(--ura-space-6);
+  inline-size: calc(var(--ura-space-6) + 2px);
+  block-size: calc(var(--ura-space-6) + 2px);
   padding: 0;
   border: var(--ura-hairline) solid transparent;
   border-radius: var(--ura-radius-control);
@@ -5215,22 +5227,93 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   gap: 2px;
 }
 
-/* New project and New group side by side, New session full width under them. */
+/* New session full width under the search field (8px aside gap), then 12px to the tool row.
+   No divider: the gap separates the actions from the list. */
 .ura-sidebar-actions {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-1);
-  /* Breathing room under the search field: 8px aside gap + 8px = 16px. */
-  margin-block-start: var(--ura-space-2);
-  /* Hairline divider between the actions and the Active | Done switch: 12px above it, and
-     12px below (8px aside gap + the switch's 4px top padding). */
-  padding-block-end: var(--ura-space-3);
-  border-block-end: var(--ura-hairline) solid var(--ura-border-subtle);
+  gap: var(--ura-space-3);
 }
 
-.ura-sidebar-actions-row {
+/* New session: icon and label start-aligned, like a list action, on the raised elevated fill. */
+.ura-sidebar-new-btn {
+  justify-content: flex-start;
+  gap: var(--ura-space-2);
+  padding-inline: var(--ura-space-3) var(--ura-space-2);
+  background: var(--ura-bg-elevated);
+}
+
+/* The key hint (Ctrl N / ⌘ N) rides the button's right edge. */
+.ura-sidebar-new-btn > :last-child:has(> .ura-sidebar-kbd) {
+  margin-inline-start: auto;
+}
+
+.ura-sidebar-kbd {
+  padding: 0 5px;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: 5px;
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+}
+
+/* The Active | Done switch on the left; New project and New group as toolbar icons at the right. */
+.ura-sidebar-toolrow {
   display: flex;
+  align-items: center;
   gap: var(--ura-space-1);
+  min-inline-size: 0;
+}
+
+.ura-sidebar-toolrow-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+/* An empty Workspace or project offers its first session: the dashed folder-empty grammar,
+   clickable. */
+.ura-sidebar-new-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  inline-size: 100%;
+  min-block-size: 30px;
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: var(--ura-hairline) dashed var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-new-row:hover {
+  background: var(--ura-element-fill-hover);
+  border-color: var(--ura-border-strong);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-new-row:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-sidebar-new-row:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 /* Active | Archive switch at the top of the list: full width, two equal halves, with the New
@@ -5313,18 +5396,16 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   gap: var(--ura-space-1);
 }
 
+/* The tool row's Active | Done switch: a pill track sized to its content, recessed onto the
+   canvas fill with a hairline edge. Track 32px - 2 x 2px padding - 2 x 1px border = 26px pill
+   and segments, 10px segment padding, caption labels. */
 .ura-sidebar-view {
-  padding-block: var(--ura-space-1) var(--ura-space-1);
+  min-inline-size: 0;
 }
 
-/* Styled like the secondary action buttons above it: clear fill with a subtle hairline edge,
-   the same 8px row radius and the New session button's 32px height and body text. Track 32px
-   - 2 x 2px padding - 2 x 1px border = 26px pill and segments. */
-.ura-sidebar-view .ura-segmented-track {
-  width: 100%;
+.ura-sidebar-view .ura-segmented-track.ura-segmented-compact {
   height: 32px;
-  border-radius: var(--ura-radius-control);
-  background: transparent;
+  background: var(--ura-bg-canvas);
 }
 
 .ura-sidebar-view .ura-segmented-compact > .ura-segmented-indicator {
@@ -5334,21 +5415,22 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-sidebar-view .ura-segmented-compact > .ura-segmented-btn {
   height: 26px;
   min-block-size: 26px;
-  font-size: var(--ura-type-body);
+  padding-inline: var(--ura-space-2_5);
+  font-size: var(--ura-type-caption);
 }
 
-.ura-sidebar-view .ura-segmented-indicator,
-.ura-sidebar-view .ura-segmented-btn {
-  border-radius: calc(var(--ura-radius-control) - 3px);
-}
-
-/* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. */
+/* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. Top-level
+   blocks sit 6px apart so each project reads as its own block; rows inside keep 2px. */
 .ura-sidebar-tree,
 .ura-sidebar-folder-list {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.ura-sidebar-tree {
+  gap: var(--ura-space-1_5);
 }
 
 .ura-sidebar-folder-empty {
@@ -5639,9 +5721,9 @@ aside[data-dragging] * {
   color: var(--ura-fg-primary);
 }
 
+/* Selected: the amber active-row fill only, no outline. */
 .ura-thread-row.is-selected {
   background: var(--ura-cmp-active-row);
-  border-color: var(--ura-border-subtle);
 }
 
 /* The whole row shows the ring when its main button has keyboard focus. */
