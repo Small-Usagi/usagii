@@ -3546,6 +3546,21 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
     box-shadow var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
+/* The Explorer drawer's filter matches the sessions pane's search field (.ura-sidebar-search):
+   36px, control radius, elevated fill, subtle hairline, strong edge on focus. */
+[data-explorer-mode="sidebar"] .ura-explorer-filter {
+  height: var(--ura-space-9);
+  padding-inline: var(--ura-space-3) var(--ura-space-1_5);
+  border-color: var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background-color: var(--ura-bg-elevated);
+}
+
+[data-explorer-mode="sidebar"] .ura-explorer-filter:focus-within {
+  border-color: var(--ura-border-strong);
+  box-shadow: none;
+}
+
 /* Same soft focus as the composer shell, not a solid accent border. */
 .ura-cmp-filter:focus-within {
   border-color: color-mix(in srgb, var(--ura-accent-fg) 40%, var(--ura-cmp-hairline-color));
@@ -5579,7 +5594,12 @@ aside[data-dragging] * {
     color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-sidebar-group-toggle:hover,
+/* The collapse arrow has no hover fill of its own: the header row's hover already marks it, and a
+   fill on the 24px button read as a stray circle behind the arrow. The actions keep theirs. */
+.ura-sidebar-group-toggle:hover {
+  color: var(--ura-fg-primary);
+}
+
 .ura-sidebar-group-action:hover {
   background: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);

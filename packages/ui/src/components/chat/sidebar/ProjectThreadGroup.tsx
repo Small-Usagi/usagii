@@ -55,8 +55,7 @@ export interface ProjectThreadGroupProps {
   /** The project's folders of sessions, shown above its other sessions. */
   readonly folders?: JSX.Element;
   /**
-   * Whether the project holds any session or folder. Without content there is nothing to fold:
-   * the header shows its plain folder icon (no collapse arrow) and the body stays open on the
+   * Whether the project holds any session or folder; without either it shows the dashed
    * "New session in …" row. Defaults to `threads.length > 0`.
    */
   readonly hasContent?: boolean;
@@ -76,8 +75,6 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
   const flipRef = createFlipList();
   let menuAnchorEl: HTMLButtonElement | undefined;
   const hasContent = (): boolean => props.hasContent ?? props.threads.length > 0;
-  /** The collapse toggle exists only when there is something to collapse. */
-  const collapsible = (): boolean => props.showActive && hasContent();
   const hasMenu = (): boolean =>
     props.moveTargets.length > 0 ||
     props.onRemoveProject !== undefined ||
@@ -110,12 +107,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           if (!props.menuOpen) props.onToggleMenu();
         }}
       >
-        <Show when={props.showActive && !collapsible()}>
-          <span class="ura-sidebar-group-toggle" aria-hidden="true">
-            <Folder class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" />
-          </span>
-        </Show>
-        <Show when={collapsible()}>
+        <Show when={props.showActive}>
           <button
             type="button"
             aria-label={t('chat.threads.projectThreads', { project: props.projectName })}
@@ -136,11 +128,11 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
         </Show>
         <button
           type="button"
-          aria-expanded={collapsible() ? (props.open ? 'true' : 'false') : undefined}
-          aria-controls={collapsible() ? projectGroupId : undefined}
+          aria-expanded={props.showActive ? (props.open ? 'true' : 'false') : undefined}
+          aria-controls={props.showActive ? projectGroupId : undefined}
           onClick={() => {
             props.onSelectProject();
-            if (collapsible()) props.onToggleOpen();
+            if (props.showActive) props.onToggleOpen();
           }}
           class="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
         >
@@ -254,7 +246,7 @@ export function ProjectThreadGroup(props: ProjectThreadGroupProps): JSX.Element 
           </Show>
         </ContextMenu>
       </div>
-      <Collapse id={projectGroupId} open={props.showActive && (props.open || !hasContent())}>
+      <Collapse id={projectGroupId} open={props.showActive && props.open}>
         <div class="ura-sidebar-group-body">
           {props.folders}
           <ul class="ura-thread-list" ref={flipRef}>

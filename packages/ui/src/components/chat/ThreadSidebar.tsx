@@ -1081,6 +1081,16 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
               {t('chat.threads.displayMode.segmented')}
             </ContextMenuItem>
           </ContextMenuGroup>
+          {/* What the list shows, apart from how it is grouped. */}
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            kind="checkbox"
+            checked={showPinned()}
+            icon={<Pin class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            onSelect={() => setShowPinned((prev) => !prev)}
+          >
+            {t('chat.threads.filter.pinned')}
+          </ContextMenuItem>
         </ContextMenu>
         <Show when={props.onCollapse}>
           {(onCollapse) => (
@@ -1129,7 +1139,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           aria-expanded={filterMenuOpen() ? 'true' : 'false'}
           title={t('chat.threads.filterLabel')}
           data-icon-size="14"
-          data-active={sortMode() !== 'newest' || !showPinned() ? 'true' : undefined}
+          data-active={sortMode() !== 'newest' ? 'true' : undefined}
           onClick={() => setFilterMenuOpen((prev) => !prev)}
           class="ura-sidebar-filter-btn ura-icon-pressable"
         >
@@ -1157,15 +1167,6 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
               )}
             </For>
           </ContextMenuGroup>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            kind="checkbox"
-            checked={showPinned()}
-            icon={<Pin class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-            onSelect={() => setShowPinned((prev) => !prev)}
-          >
-            {t('chat.threads.filter.pinned')}
-          </ContextMenuItem>
         </ContextMenu>
       </div>
 
@@ -1293,48 +1294,31 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                     }
                   >
                     <div class="ura-sidebar-group" data-sb-loose>
-                      {/* Same header grammar as a project: the collapse arrow only when there are
-                          sessions to fold, and a hover + that starts a Workspace session. */}
+                      {/* Same header grammar as a project, with a hover + that starts a Workspace
+                          session. */}
                       <div class="ura-sidebar-group-header ura-sidebar-project-header">
-                        <Show
-                          when={workspaceThreads().length > 0}
-                          fallback={
-                            <span class="ura-sidebar-group-toggle" aria-hidden="true">
-                              <Archive2 class="stroke-icon w-3.5 h-3.5 shrink-0 text-fg-muted" />
-                            </span>
-                          }
-                        >
-                          <button
-                            type="button"
-                            aria-label={t('chat.threads.projectGroup')}
-                            aria-expanded={groupOpen() ? 'true' : 'false'}
-                            aria-controls={groupId}
-                            data-icon-size="14"
-                            onClick={() => setGroupOpen((prev) => !prev)}
-                            class="ura-sidebar-group-toggle ura-icon-pressable"
-                          >
-                            <span class="ura-sidebar-swap" aria-hidden="true">
-                              <Archive2 class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
-                              <ChevronRight
-                                class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
-                                data-open={groupOpen() ? 'true' : undefined}
-                              />
-                            </span>
-                          </button>
-                        </Show>
                         <button
                           type="button"
-                          aria-expanded={
-                            workspaceThreads().length > 0
-                              ? groupOpen()
-                                ? 'true'
-                                : 'false'
-                              : undefined
-                          }
-                          aria-controls={workspaceThreads().length > 0 ? groupId : undefined}
-                          onClick={() => {
-                            if (workspaceThreads().length > 0) setGroupOpen((prev) => !prev);
-                          }}
+                          aria-label={t('chat.threads.projectGroup')}
+                          aria-expanded={groupOpen() ? 'true' : 'false'}
+                          aria-controls={groupId}
+                          data-icon-size="14"
+                          onClick={() => setGroupOpen((prev) => !prev)}
+                          class="ura-sidebar-group-toggle ura-icon-pressable"
+                        >
+                          <span class="ura-sidebar-swap" aria-hidden="true">
+                            <Archive2 class="ura-sidebar-swap-rest stroke-icon w-3.5 h-3.5 shrink-0" />
+                            <ChevronRight
+                              class="ura-sidebar-swap-hover ura-chevron ura-sidebar-group-chev stroke-icon w-3 h-3 shrink-0"
+                              data-open={groupOpen() ? 'true' : undefined}
+                            />
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-expanded={groupOpen() ? 'true' : 'false'}
+                          aria-controls={groupId}
+                          onClick={() => setGroupOpen((prev) => !prev)}
                           class="flex-1 min-w-0 inline-flex items-center border-0 bg-transparent p-0 text-left text-caption font-label text-fg-primary cursor-pointer"
                         >
                           <span class="truncate">{t('chat.threads.projectGroup')}</span>
@@ -1361,7 +1345,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
                         </Show>
                       </div>
 
-                      <Collapse id={groupId} open={groupOpen() || workspaceThreads().length === 0}>
+                      <Collapse id={groupId} open={groupOpen()}>
                         <div class="ura-sidebar-group-body">
                           <Show
                             when={workspaceThreads().length > 0}

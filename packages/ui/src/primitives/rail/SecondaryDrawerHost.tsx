@@ -101,11 +101,12 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
             <header
               class={
                 props.hideCloseButton
-                  ? 'h-control-height pl-3 pr-10 ura-divider-b flex items-center justify-between gap-2 shrink-0 select-none'
-                  : 'h-control-height px-3 ura-divider-b flex items-center justify-between gap-2 shrink-0 select-none'
+                  ? 'h-control-height pl-3 pr-10 flex items-center justify-between gap-2 shrink-0 select-none'
+                  : 'h-control-height px-3 flex items-center justify-between gap-2 shrink-0 select-none'
               }
             >
-              <span class="text-body font-heading leading-none text-fg-primary truncate">
+              {/* The sessions pane's title grammar (caption, label weight, secondary), no divider. */}
+              <span class="ura-sidebar-title leading-none truncate">
                 {activeEntry()?.label ?? props.activeDrawerId}
               </span>
               <div class="flex items-center gap-1 shrink-0">

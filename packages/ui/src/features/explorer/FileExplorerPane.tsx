@@ -1088,7 +1088,17 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
           fallback={
             <Show
               when={mode() === 'combined'}
-              fallback={<div class="flex-1 min-h-0 flex flex-col p-2">{renderTree()}</div>}
+              fallback={
+                <div
+                  class={
+                    mode() === 'sidebar'
+                      ? 'flex-1 min-h-0 flex flex-col px-3 pb-3'
+                      : 'flex-1 min-h-0 flex flex-col p-2'
+                  }
+                >
+                  {renderTree()}
+                </div>
+              }
             >
               <div class="flex-1 min-h-0 flex flex-col gap-3 p-2">
                 {renderTree()}
