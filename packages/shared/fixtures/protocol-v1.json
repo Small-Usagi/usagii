@@ -257,7 +257,16 @@
     "skills.list",
     "skills.list.result",
     "projects.importExternal",
-    "projects.importExternal.result"
+    "projects.importExternal.result",
+    "devserver:list",
+    "devserver:list.result",
+    "devserver:launch",
+    "devserver:launch.result",
+    "devserver:stop",
+    "devserver:stop.result",
+    "dev_server_detected",
+    "dev_server_ready",
+    "dev_server_stopped"
   ],
   "cases": [
     {

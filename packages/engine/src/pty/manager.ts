@@ -44,8 +44,24 @@ export type PtySpawnFn = (
   },
 ) => PtyProcessHandle;
 
+export interface PtyOutputEvent {
+  readonly terminalId: string;
+  readonly worktreeRoot?: string;
+  readonly threadId?: string;
+  readonly text: string;
+}
+
+export interface PtyExitEvent {
+  readonly terminalId: string;
+  readonly worktreeRoot?: string;
+  readonly threadId?: string;
+  readonly exitCode: number | null;
+}
+
 interface TerminalSession {
   readonly terminalId: string;
+  readonly worktreeRoot?: string;
+  readonly threadId?: string;
   readonly envKind: 'windows' | 'wsl';
   readonly proc: PtyProcessHandle;
   readonly terminal: PtyHandle;
@@ -105,6 +121,8 @@ export class PtyTerminalManager {
   private readonly baseEnv: Readonly<Record<string, string | undefined>>;
   private readonly sessions = new Map<string, TerminalSession>();
   private readonly probe: ShellProbe;
+  private readonly outputListeners = new Set<(event: PtyOutputEvent) => void>();
+  private readonly exitListeners = new Set<(event: PtyExitEvent) => void>();
 
   constructor(
     options: {
@@ -116,6 +134,22 @@ export class PtyTerminalManager {
     this.spawnImpl = options.spawnImpl ?? defaultPtySpawn;
     this.baseEnv = options.baseEnv ?? process.env;
     this.probe = options.probe ?? defaultShellProbe(this.baseEnv);
+  }
+
+  /** Subscribes to passive PTY output chunks (zero polling). Returns an unsubscribe function. */
+  onData(listener: (event: PtyOutputEvent) => void): () => void {
+    this.outputListeners.add(listener);
+    return () => {
+      this.outputListeners.delete(listener);
+    };
+  }
+
+  /** Subscribes to PTY process exit notifications. Returns an unsubscribe function. */
+  onExit(listener: (event: PtyExitEvent) => void): () => void {
+    this.exitListeners.add(listener);
+    return () => {
+      this.exitListeners.delete(listener);
+    };
   }
 
   /** The user's home folder: where a terminal starts when no project is open. */
@@ -133,6 +167,7 @@ export class PtyTerminalManager {
   open(input: {
     /** Omitted = no project open: start in the user's home folder (never a WSL distro). */
     readonly worktreeRoot?: string;
+    readonly threadId?: string;
     readonly cols: number;
     readonly rows: number;
     readonly distro?: string;
@@ -209,6 +244,22 @@ export class PtyTerminalManager {
             sessionRef.buffer = combined;
           }
           sessionRef.nextByte += bytes.length;
+          if (this.outputListeners.size > 0) {
+            const text = typeof chunk === 'string' ? chunk : bytes.toString('utf8');
+            const evt: PtyOutputEvent = {
+              terminalId: sessionRef.terminalId,
+              ...(sessionRef.worktreeRoot ? { worktreeRoot: sessionRef.worktreeRoot } : {}),
+              ...(sessionRef.threadId ? { threadId: sessionRef.threadId } : {}),
+              text,
+            };
+            for (const listener of this.outputListeners) {
+              try {
+                listener(evt);
+              } catch {
+                // Passive tap listeners must never disrupt PTY buffering.
+              }
+            }
+          }
         },
       },
     });
@@ -221,6 +272,8 @@ export class PtyTerminalManager {
     const guard = typeof proc.pid === 'number' ? attachProcessTreeGuard(proc.pid) : null;
     const session: TerminalSession = {
       terminalId,
+      ...(input.worktreeRoot ? { worktreeRoot: input.worktreeRoot } : {}),
+      ...(input.threadId ? { threadId: input.threadId } : {}),
       envKind: spec.kind,
       proc,
       terminal: proc.terminal,
@@ -235,14 +288,33 @@ export class PtyTerminalManager {
     sessionRef = session;
     this.sessions.set(terminalId, session);
 
+    const notifyExit = (code: number | null): void => {
+      if (this.exitListeners.size === 0) return;
+      const evt: PtyExitEvent = {
+        terminalId: session.terminalId,
+        ...(session.worktreeRoot ? { worktreeRoot: session.worktreeRoot } : {}),
+        ...(session.threadId ? { threadId: session.threadId } : {}),
+        exitCode: code,
+      };
+      for (const listener of this.exitListeners) {
+        try {
+          listener(evt);
+        } catch {
+          // Passive tap listeners must never disrupt PTY exit handling.
+        }
+      }
+    };
+
     void proc.exited
       .then((code) => {
         session.exited = true;
         session.exitCode = code;
+        notifyExit(code);
       })
       .catch(() => {
         session.exited = true;
         session.exitCode = 1;
+        notifyExit(1);
       });
 
     return { terminalId, envKind: spec.kind, cols, rows, profile };

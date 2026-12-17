@@ -1,4 +1,5 @@
 import {
+  type DevServerAgentEvent,
   decodeMessage,
   encodeMessage,
   type Message,
@@ -228,6 +229,16 @@ export interface WorkspaceSessionIpc {
   openExternal?(
     input: PayloadOf<'workspace.openExternal'>,
   ): Promise<PayloadOf<'workspace.openExternal.result'>>;
+  /** Lists detected or configured dev server targets for a worktree. */
+  listDevServers?(input: PayloadOf<'devserver:list'>): Promise<PayloadOf<'devserver:list.result'>>;
+  /** Launches a dev server target inside a managed PTY session. */
+  launchDevServer?(
+    input: PayloadOf<'devserver:launch'>,
+  ): Promise<PayloadOf<'devserver:launch.result'>>;
+  /** Cleanly stops a managed dev server target. */
+  stopDevServer?(input: PayloadOf<'devserver:stop'>): Promise<PayloadOf<'devserver:stop.result'>>;
+  /** Subscribes to unsolicited dev_server_detected / dev_server_ready / dev_server_stopped frames. */
+  subscribeDevServerEvents?(listener: (event: DevServerAgentEvent) => void): () => void;
 }
 
 export interface ProviderSessionIpc {
@@ -1056,6 +1067,62 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       input: PayloadOf<'workspace.openExternal'>,
     ): Promise<PayloadOf<'workspace.openExternal.result'>> {
       return request('workspace.openExternal', input, 'workspace.openExternal.result');
+    },
+
+    listDevServers(
+      input: PayloadOf<'devserver:list'>,
+    ): Promise<PayloadOf<'devserver:list.result'>> {
+      return request('devserver:list', input, 'devserver:list.result');
+    },
+
+    launchDevServer(
+      input: PayloadOf<'devserver:launch'>,
+    ): Promise<PayloadOf<'devserver:launch.result'>> {
+      return request('devserver:launch', input, 'devserver:launch.result');
+    },
+
+    stopDevServer(input: PayloadOf<'devserver:stop'>): Promise<PayloadOf<'devserver:stop.result'>> {
+      return request('devserver:stop', input, 'devserver:stop.result');
+    },
+
+    subscribeDevServerEvents(listener: (event: DevServerAgentEvent) => void): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      const seen = createRecentIdSet(MOCK_PREVIEW_DEDUPE_WINDOW);
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (
+            msg.type === 'dev_server_detected' ||
+            msg.type === 'dev_server_ready' ||
+            msg.type === 'dev_server_stopped'
+          ) {
+            if (!seen.add(msg.id)) return;
+            listener({
+              v: 1,
+              kind: msg.type,
+              ...msg.payload,
+            } as DevServerAgentEvent);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
     },
 
     getProviderRoster(): Promise<PayloadOf<'provider.roster'>> {

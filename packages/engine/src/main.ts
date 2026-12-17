@@ -12,6 +12,7 @@ import { parseEngineArgs } from './cli-args';
 import { ContextService } from './context/service';
 import { createWorkerSubagentStore } from './db/subagent-store';
 import { SqliteWorkerClient } from './db/worker-client';
+import { DevServerManager } from './devserver/dev-server-manager';
 import { ENGINE_VERSION } from './hello';
 import { PrivateKeyPipeServer } from './ipc/private-key-server';
 import { SkillsImportService } from './ipc/skills-import-service';
@@ -28,6 +29,7 @@ import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
 import { ProviderRegistryService } from './providers/service';
+import { PtyTerminalManager } from './pty/manager';
 import { createAppearanceService } from './theme/appearance-service';
 import { prepareProfilePath, resolveProfilePath } from './theme/profile-path';
 import { OptionalToolsService } from './tools/service';
@@ -83,6 +85,7 @@ async function main(): Promise<void> {
   let chat: DurableChatService | undefined;
   let subagentOrchestrator: SubagentOrchestrator | undefined;
   let workspace: WorkspaceService | undefined;
+  let devServer: DevServerManager | undefined;
   let extensibility: ExtensibilityService | undefined;
   let shutdown: Promise<never> | undefined;
   const closeAndExit = async (code: number): Promise<never> => {
@@ -95,6 +98,7 @@ async function main(): Promise<void> {
         await chat?.abortAll();
         await chat?.disposeMockPreviewServer();
         await extensibility?.abortAll('shutdown');
+        await devServer?.dispose();
         await workspace?.disposeAll();
       } finally {
         chat?.clearAllKeys();
@@ -174,10 +178,13 @@ async function main(): Promise<void> {
     });
     await chat.recover();
     const chatService = chat;
+    const pty = new PtyTerminalManager();
     workspace = new WorkspaceService({
       worker,
+      pty,
       onHunkReverted: (input) => chatService.recordHunkReverted(input),
     });
+    devServer = new DevServerManager({ pty });
     const providers = new ProviderRegistryService({ worker, registry, keyStore, localCache });
     const context = new ContextService({ worker, localCache, chatDelegate: chat });
     const parallel = new ParallelFusionService({ worker });
@@ -236,6 +243,7 @@ async function main(): Promise<void> {
       context,
       optionalTools,
       skillsImport,
+      devServer,
       onQuit: () => {
         void stop(0);
       },

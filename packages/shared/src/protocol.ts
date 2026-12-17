@@ -9,6 +9,13 @@ import {
 } from './appearance';
 import { ContextTokenBreakdownSchema, HandoffRecordSchema } from './context';
 import { CONTEXT_MESSAGE_TYPES, contextMessageSchema } from './context-protocol';
+import {
+  DEVSERVER_MESSAGE_TYPES,
+  DevServerDetectedAgentEventSchema,
+  DevServerReadyAgentEventSchema,
+  DevServerStoppedAgentEventSchema,
+  devServerMessageSchema,
+} from './devserver';
 import { ProtocolError } from './errors';
 import { queuedFollowUpItemSchema } from './extensions';
 import {
@@ -156,6 +163,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...contextMessageSchema.options,
   ...optionalToolsMessageSchema.options,
   ...skillsImportMessageSchema.options,
+  ...devServerMessageSchema.options,
 ]);
 
 /** A validated v1 message. */
@@ -196,6 +204,7 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...CONTEXT_MESSAGE_TYPES,
   ...OPTIONAL_TOOLS_MESSAGE_TYPES,
   ...SKILLS_IMPORT_MESSAGE_TYPES,
+  ...DEVSERVER_MESSAGE_TYPES,
 ];
 
 /** Parses (if a string) and validates one wire message. Throws ProtocolError on rejection. */
@@ -399,6 +408,9 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
     turnId: nonEmptyId,
     ...checkpointRewoundFieldsSchema.shape,
   }),
+  DevServerDetectedAgentEventSchema,
+  DevServerReadyAgentEventSchema,
+  DevServerStoppedAgentEventSchema,
 ]);
 
 /** Normalized downstream execution event union. */
