@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 257] = [
+pub const MESSAGE_TYPES: [&str; 266] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -270,6 +270,15 @@ pub const MESSAGE_TYPES: [&str; 257] = [
     "skills.list.result",
     "projects.importExternal",
     "projects.importExternal.result",
+    "devserver:list",
+    "devserver:list.result",
+    "devserver:launch",
+    "devserver:launch.result",
+    "devserver:stop",
+    "devserver:stop.result",
+    "dev_server_detected",
+    "dev_server_ready",
+    "dev_server_stopped",
 ];
 
 const MAX_ID_CHARS: usize = 64;
@@ -3943,7 +3952,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 257);
+        assert_eq!(MESSAGE_TYPES.len(), 266);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {
