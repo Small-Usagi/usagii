@@ -113,6 +113,8 @@ import {
 import {
   collectSecondaryOpenSessionIds,
   createBottomDrawerController,
+  MAIN_PANE_UNSUPPORTED_KINDS,
+  PANE_BOUND_KINDS,
   planWorkspaceDrop,
   reorderTabList,
   resolveReattachTargetPaneId,
@@ -179,7 +181,7 @@ import {
   type RightPaneColumnState,
   type RightPaneTabState,
   RightSplitHost,
-  resizeAdjacentColumns,
+  resizeMainColumn,
   SecondaryDrawerHost,
   ShellTitleBar,
   WindowControls,
@@ -681,7 +683,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   );
   const [activePaneId, setActivePaneId] = createSignal<string>('main');
   const [mainTabs, setMainTabs] = createSignal<readonly PaneTabState[]>([
-    { id: 'main-chat-root', kind: 'chat', closable: true },
+    { id: 'main-chat-root', kind: 'chat', closable: false, keepAlive: true },
   ]);
   const [mainActiveTabId, setMainActiveTabId] = createSignal<string>('main-chat-root');
   const mainPaneState = createMemo<PaneColumnState>(() => ({
@@ -1803,7 +1805,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
       kind: 'terminal',
       label: i18n.t('git.terminal.toggle'),
       icon: () => <SquareTerminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      allowMultiple: true,
+      // One shared `terminalSessions` set backs the tray; its own tab strip holds extra shells.
+      allowMultiple: false,
       heavy: true,
       component: (paneProps) => (
         <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
@@ -2285,7 +2288,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                   flexGrow: 1,
                 });
               },
-              onToggleBottomTerminal: () => layout.toggleTerminal(),
+              onToggleBottomTerminal: () => handleToggleTerminalButton(),
               onOpenSettings: () => setSettingsOpen(true),
               onToggleTheme: () => {
                 const current = appearanceSession.state().settings;
@@ -2661,6 +2664,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const handleSplitRightPane = (fromPaneId?: string): void => {
     if (rightPanes().length >= MAX_RIGHT_PANES) return;
     setRightPanesCollapsed(false);
+    // The first right column is always the persisted split, never a lone `extraRightPane` (which a later split or
+    // edge drop would overwrite).
+    if (!layout.splitOpen()) {
+      layout.openSplit('new-tab');
+      setPrimaryExtraTabs([]);
+      setPrimaryActiveTabId('primary-root');
+      setActivePaneId(primaryPaneKey());
+      return;
+    }
     const sourceId = fromPaneId ?? primaryPaneKey();
     const sourcePane = rightPanes().find((p) => p.id === sourceId);
     if (sourcePane && sourcePane.tabs.length > 1) {
@@ -2976,7 +2988,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const resetMainToFreshChatTab = (): void => {
     nextPaneTabSeq += 1;
     const freshId = `main-chat-${nextPaneTabSeq}`;
-    setMainTabs([{ id: freshId, kind: 'chat', closable: true }]);
+    setMainTabs([{ id: freshId, kind: 'chat', closable: false, keepAlive: true }]);
     setMainActiveTabId(freshId);
   };
 
@@ -2984,6 +2996,23 @@ export function AppShell(props: AppShellProps): JSX.Element {
     const remaining = mainTabs().filter((t) => t.id !== tabId);
     if (remaining.length === 0) {
       resetMainToFreshChatTab();
+      return;
+    }
+    // Main owns the one live chat session and `+` never offers 'chat', so Main always keeps a chat tab: one that
+    // leaves (e.g. detached to a window) is replaced in place.
+    if (!remaining.some((t) => t.kind === 'chat')) {
+      nextPaneTabSeq += 1;
+      const freshId = `main-chat-${nextPaneTabSeq}`;
+      const closedIdx = mainTabs().findIndex((t) => t.id === tabId);
+      const next = [...remaining];
+      next.splice(Math.max(0, closedIdx), 0, {
+        id: freshId,
+        kind: 'chat',
+        closable: false,
+        keepAlive: true,
+      });
+      setMainTabs(next);
+      if (mainActiveTabId() === tabId) setMainActiveTabId(freshId);
       return;
     }
     setMainTabs(remaining);
@@ -3224,6 +3253,53 @@ export function AppShell(props: AppShellProps): JSX.Element {
     },
   );
 
+  // Main's "Split right" moves Main's active tab into a new right column; Main's chat (and pane-bound kinds, whose
+  // state would not survive the move) stay, and a launcher column opens instead.
+  const handleSplitMainRight = (): void => {
+    if (rightPanes().length >= MAX_RIGHT_PANES) return;
+    const active = mainTabs().find((t) => t.id === mainActiveTabId());
+    if (!active || active.kind === 'chat' || PANE_BOUND_KINDS.has(active.kind)) {
+      handleSplitRightPane();
+      return;
+    }
+    const removed = removeTabFromSourcePane('main', active.id);
+    if (!removed) return;
+    nextPaneTabSeq += 1;
+    placeTabInNewRightColumn({ ...removed, id: `moved-tab-${nextPaneTabSeq}` });
+  };
+
+  /** Opens `movedTab` in a new right column: the persisted split when none is open, else the extra column. */
+  const placeTabInNewRightColumn = (movedTab: PaneTabState): void => {
+    setRightPanesCollapsed(false);
+    if (!layout.splitOpen()) {
+      if (isSplitPanelId(movedTab.kind)) {
+        layout.openSplit(movedTab.kind);
+        setPrimaryExtraTabs([]);
+        setPrimaryActiveTabId('primary-root');
+      } else {
+        // Kinds that cannot be the persisted root tab (e.g. 'browser') ride along after a launcher root.
+        layout.openSplit('new-tab');
+        setPrimaryExtraTabs([movedTab]);
+        setPrimaryActiveTabId(movedTab.id);
+      }
+      setActivePaneId(primaryPaneKey());
+      return;
+    }
+    const extra = extraRightPane();
+    if (extra) {
+      // Unreachable while callers respect MAX_RIGHT_PANES; never drop a tab that already left its source.
+      appendTabsToDockedPane(extra.id, [movedTab], movedTab.id);
+      return;
+    }
+    setExtraRightPane({
+      id: secondaryPaneKey(),
+      activeTabId: movedTab.id,
+      tabs: [movedTab],
+      flexGrow: 1,
+    });
+    setActivePaneId(secondaryPaneKey());
+  };
+
   // Main holds the one live chat session, so opening a session (click or drop) always shows it there.
   const selectThreadInMain = (threadId: string): void => {
     const chatTab = mainTabs().find((t) => t.kind === 'chat');
@@ -3268,29 +3344,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
         return;
       }
 
-      setRightPanesCollapsed(false);
-      // Counted after the removal: moving a right pane's last tab may have closed that pane.
-      if (rightPanes().length === 0) {
-        if (isSplitPanelId(movedTab.kind)) {
-          layout.openSplit(movedTab.kind);
-          setPrimaryExtraTabs([]);
-          setPrimaryActiveTabId('primary-root');
-        } else {
-          // Kinds that cannot be the persisted root tab (e.g. 'browser') ride along after a launcher root.
-          layout.openSplit('new-tab');
-          setPrimaryExtraTabs([movedTab]);
-          setPrimaryActiveTabId(movedTab.id);
-        }
-        setActivePaneId(primaryPaneKey());
-        return;
-      }
-      setExtraRightPane({
-        id: secondaryPaneKey(),
-        activeTabId: movedTab.id,
-        tabs: [movedTab],
-        flexGrow: 1,
-      });
-      setActivePaneId(secondaryPaneKey());
+      // Checked after the removal: moving a right pane's last tab may have closed that pane.
+      placeTabInNewRightColumn(movedTab);
     },
   });
   onCleanup(() => workspaceDrag.dispose());
@@ -3475,12 +3530,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
               detachTabLabel={i18n.t('shell.split.detachTab')}
               detachPaneLabel={i18n.t('shell.split.detachPane')}
               resolveSpawnEntries={(_pane, _tab, defaults) =>
-                defaults.filter((entry) => !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind))
+                defaults.filter(
+                  (entry) =>
+                    !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind) &&
+                    !MAIN_PANE_UNSUPPORTED_KINDS.has(entry.kind),
+                )
               }
               onSelectTab={handleSelectMainTab}
               onCloseTab={handleCloseMainTab}
               onSpawnTab={handleSpawnMainTab}
-              onSplitRight={() => handleSplitRightPane()}
+              onSplitRight={handleSplitMainRight}
               onDetachTab={detachEnabled() ? handleDetachTab : undefined}
               onDetachPane={detachEnabled() ? handleDetachPane : undefined}
               onFocusPane={setActivePaneId}
@@ -3559,10 +3618,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
               step: 0.02,
               shiftStep: 0.1,
               onChange: (next, commit) => {
-                setColumnWeights((prev) =>
-                  resizeAdjacentColumns(prev, 0, next, splitRowRef?.getBoundingClientRect().width),
+                const weights = resizeMainColumn(
+                  columnWeights(),
+                  next,
+                  splitRowRef?.getBoundingClientRect().width,
                 );
-                layout.setSplitRatio(1 - next, commit);
+                setColumnWeights(weights);
+                layout.setSplitRatio(1 - (weights[0] ?? next), commit);
               },
               onReset: () => {
                 setColumnWeights((prev) => normalizeColumnWeights(prev.map(() => 1)));

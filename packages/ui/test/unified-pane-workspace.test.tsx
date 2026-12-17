@@ -11,6 +11,8 @@ import {
 import {
   collectSecondaryOpenSessionIds,
   createBottomDrawerController,
+  MAIN_PANE_UNSUPPORTED_KINDS,
+  PANE_BOUND_KINDS,
   planWorkspaceDrop,
   reorderTabList,
   resolveReattachTargetPaneId,
@@ -34,6 +36,7 @@ import {
   removeColumnWeight,
   resetWebViewDragFreeze,
   resizeAdjacentColumns,
+  resizeMainColumn,
   resolveWorkspaceDropTarget,
 } from '../src/primitives';
 import { createPaneRegistry } from '../src/registries/paneRegistry';
@@ -115,6 +118,21 @@ describe('unified pane workspace', () => {
 
       const backTo1 = removeColumnWeight(backTo2, 1, stageWidth);
       expect(backTo1).toEqual([1]);
+    });
+
+    it('resizes Main against the whole right group, keeping the right columns proportional', () => {
+      const stageWidth = 2000;
+      const grown = resizeMainColumn([1 / 3, 1 / 3, 1 / 3], 0.9, stageWidth);
+      // Main can grow until both right columns sit at their 260px minimum, not just the first one.
+      expect(grown[0]).toBeCloseTo(1 - (2 * RIGHT_COLUMN_MIN_WIDTH_PX) / stageWidth, 3);
+      expect(grown[1]).toBeCloseTo(grown[2] ?? 0, 3);
+      const shrunk = resizeMainColumn([0.5, 0.3, 0.2], 0.4, stageWidth);
+      expect(shrunk[0]).toBeCloseTo(0.4, 3);
+      expect((shrunk[1] ?? 0) / (shrunk[2] ?? 1)).toBeCloseTo(1.5, 2);
+      expect(resizeMainColumn([0.5, 0.5], 0.01, stageWidth)[0]).toBeCloseTo(
+        MAIN_COLUMN_MIN_WIDTH_PX / stageWidth,
+        3,
+      );
     });
 
     it('clamps Main to 380px and Right columns to 260px minimum widths', () => {
@@ -642,6 +660,29 @@ describe('unified pane workspace', () => {
         }),
       ).toEqual({ kind: 'move', destination: 'pane', paneId: 'main' });
     });
+
+    it('keeps pane-bound kinds (terminal, browser) in their own pane so their live state survives', () => {
+      expect([...PANE_BOUND_KINDS].sort()).toEqual(['browser', 'preview', 'terminal']);
+      for (const movedKind of ['terminal', 'preview', 'browser'] as const) {
+        for (const target of [
+          { paneId: 'main', zone: 'center' as const },
+          { paneId: 'secondary', zone: 'tab-bar' as const, insertIndex: 0 },
+          { paneId: 'primary', zone: 'split-right' as const },
+        ]) {
+          expect(
+            planWorkspaceDrop({ ...base, payload: tab('primary'), target, movedKind }),
+          ).toEqual({ kind: 'reject' });
+        }
+        expect(
+          planWorkspaceDrop({
+            ...base,
+            payload: tab('primary'),
+            target: { paneId: 'primary', zone: 'tab-bar', insertIndex: 0 },
+            movedKind,
+          }),
+        ).toEqual({ kind: 'reorder', paneId: 'primary', insertIndex: 0 });
+      }
+    });
   });
 
   describe('reorderTabList and spawn menu filtering', () => {
@@ -659,6 +700,10 @@ describe('unified pane workspace', () => {
       expect(SPAWN_MENU_HIDDEN_KINDS.has('browser')).toBe(true);
       expect(SPAWN_MENU_HIDDEN_KINDS.has('preview')).toBe(false);
       expect(SPAWN_MENU_HIDDEN_KINDS.has('terminal')).toBe(false);
+      // Main has no browser tab session, so it never offers browser views.
+      expect(MAIN_PANE_UNSUPPORTED_KINDS.has('preview')).toBe(true);
+      expect(MAIN_PANE_UNSUPPORTED_KINDS.has('browser')).toBe(true);
+      expect(MAIN_PANE_UNSUPPORTED_KINDS.has('terminal')).toBe(false);
     });
 
     it('bottom drawer controller reorders its terminal tabs', () => {

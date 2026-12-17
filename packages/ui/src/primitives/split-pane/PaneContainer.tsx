@@ -65,6 +65,11 @@ export interface PaneTabState {
   readonly kind: PaneKind;
   readonly title?: string;
   readonly closable?: boolean;
+  /**
+   * Never evicted from the LRU keep-alive cache once opened (it does not count toward `PANE_KEEP_ALIVE_MAX`), for a
+   * view whose mounted state must survive any number of tab switches (e.g. Main's chat workspace).
+   */
+  readonly keepAlive?: boolean;
   /** Optional per-tab serialized metadata (e.g. `{ threadId }`, `{ url }`, `{ ptyId }`). */
   readonly meta?: Readonly<Record<string, unknown>>;
 }
@@ -183,17 +188,23 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
     () => ({
       ready: isHydrationReady(),
       validIds: new Set(props.pane.tabs.map((tab) => tab.id)),
+      pinnedIds: new Set(props.pane.tabs.filter((tab) => tab.keepAlive).map((tab) => tab.id)),
       current: activeTab(),
     }),
-    ({ ready, validIds, current }) => {
+    ({ ready, validIds, pinnedIds, current }) => {
       setAliveTabIds((prev) => {
         const pruned = prev.filter((id) => validIds.has(id));
         if (!ready || !current) return pruned;
         const withoutCurrent = pruned.filter((id) => id !== current.id);
         const next = [...withoutCurrent, current.id];
-        return next.length > PANE_KEEP_ALIVE_MAX
-          ? next.slice(next.length - PANE_KEEP_ALIVE_MAX)
-          : next;
+        // Evict the least recently used tabs that are not `keepAlive` until the evictable ones fit the cap.
+        let evictable = next.filter((id) => !pinnedIds.has(id)).length;
+        if (evictable <= PANE_KEEP_ALIVE_MAX) return next;
+        return next.filter((id) => {
+          if (pinnedIds.has(id) || evictable <= PANE_KEEP_ALIVE_MAX) return true;
+          evictable -= 1;
+          return false;
+        });
       });
     },
   );

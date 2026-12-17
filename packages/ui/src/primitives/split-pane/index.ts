@@ -7,6 +7,7 @@ export {
   RIGHT_COLUMN_MIN_WIDTH_PX,
   removeColumnWeight,
   resizeAdjacentColumns,
+  resizeMainColumn,
   resolveColumnMinShares,
 } from './column-weights';
 export {

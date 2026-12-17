@@ -162,3 +162,31 @@ export function resizeAdjacentColumns(
   next[dividerIndex + 1] = clampedRight;
   return normalizeColumnWeights(next);
 }
+
+/**
+ * Resizes the Main column (index 0) against the whole right group: Main clamps between its own minimum and
+ * `1 - sum(right minimums)`, and the right columns share the rest in their current proportions, so the primary
+ * divider can travel as far as every right column allows (not just the first one).
+ */
+export function resizeMainColumn(
+  weights: readonly number[],
+  nextMainWeight: number,
+  stageWidthPx?: number,
+): number[] {
+  const current = normalizeColumnWeights(weights);
+  if (current.length <= 1) return current;
+  const mins = resolveColumnMinShares(current.length, stageWidthPx);
+  const mainMin = mins[0] ?? MIN_WEIGHT_FLOOR;
+  const rightMinSum = mins.slice(1).reduce((sum, w) => sum + w, 0);
+  if (mainMin + rightMinSum >= 1) return current;
+  const target = Number.isFinite(nextMainWeight) ? nextMainWeight : (current[0] ?? mainMin);
+  const main = Math.min(1 - rightMinSum, Math.max(mainMin, target));
+  const rightTotal = current.slice(1).reduce((sum, w) => sum + w, 0);
+  const rightShare = 1 - main;
+  const right = current
+    .slice(1)
+    .map((w) =>
+      rightTotal > 0 ? (w / rightTotal) * rightShare : rightShare / (current.length - 1),
+    );
+  return clampColumnWeightsToMinWidths([main, ...right], stageWidthPx);
+}

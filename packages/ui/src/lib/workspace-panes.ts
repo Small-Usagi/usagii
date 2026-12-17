@@ -229,6 +229,23 @@ export const SPAWN_MENU_HIDDEN_KINDS: ReadonlySet<PaneKind> = new Set<PaneKind>(
   'context-inspector',
 ]);
 
+/**
+ * Kinds whose live state belongs to the pane that hosts them: a terminal tab owns its shell sessions and a browser
+ * tab is backed by its right pane's browser tab session. Moving one would remount it in the new pane and drop that
+ * state, so they only reorder within their own pane.
+ */
+export const PANE_BOUND_KINDS: ReadonlySet<PaneKind> = new Set<PaneKind>([
+  'terminal',
+  'preview',
+  'browser',
+]);
+
+/** Kinds Main cannot host: browser views read a per-right-pane tab session, which Main has none of. */
+export const MAIN_PANE_UNSUPPORTED_KINDS: ReadonlySet<PaneKind> = new Set<PaneKind>([
+  'preview',
+  'browser',
+]);
+
 /** Decision for one finished workspace drag, made before any tab leaves its source pane. */
 export type WorkspaceDropPlan =
   | { readonly kind: 'reject' }
@@ -246,7 +263,7 @@ export type WorkspaceDropPlan =
  * - Bottom drawer (`'bottom'`) is strictly isolated: only intra-bar tab reordering within `'bottom'` is allowed;
  *   workspace tabs cannot drop into `'bottom'`, and `'bottom'` tabs cannot escape into Main or Right panes.
  * - Same pane: a tab-bar drop reorders, anything else is a no-op.
- * - `'chat'` tabs never leave Main.
+ * - `'chat'` tabs never leave Main, and {@link PANE_BOUND_KINDS} never leave their own pane.
  * - `split-right` requires fewer than `MAX_RIGHT_PANES` horizontal right columns.
  */
 export function planWorkspaceDrop(input: {
@@ -292,6 +309,7 @@ export function planWorkspaceDrop(input: {
         : { kind: 'reject' };
     }
     if (movedKind === 'chat' && target.paneId !== 'main') return { kind: 'reject' };
+    if (PANE_BOUND_KINDS.has(movedKind)) return { kind: 'reject' };
     return {
       kind: 'move',
       destination: 'pane',
@@ -300,7 +318,7 @@ export function planWorkspaceDrop(input: {
   }
 
   // Right-edge horizontal split creates or fills a non-Main column.
-  if (movedKind === 'chat') return { kind: 'reject' };
+  if (movedKind === 'chat' || PANE_BOUND_KINDS.has(movedKind)) return { kind: 'reject' };
   return rightPaneCount < maxRightPanes
     ? { kind: 'move', destination: 'split-right', paneId: target.paneId }
     : { kind: 'reject' };
