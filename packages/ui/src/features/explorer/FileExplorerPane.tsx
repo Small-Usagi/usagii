@@ -5,7 +5,7 @@ import type {
   ExternalAppEntry,
   ExternalAppId,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import { Badge, Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { WorkspaceSession } from '../../lib/workspace-session';
@@ -47,6 +47,10 @@ import {
 
 const EXPLORER_ROW_HEIGHT = 26;
 const EXPLORER_OVERSCAN = 12;
+/** How long after a folder opens its rows still enter animated (covers a lazy children load). */
+const ENTER_WINDOW_MS = 1500;
+/** Revealed rows stagger by index up to this many steps, so a long folder never waits long. */
+const ENTER_STAGGER_CAP = 10;
 const HOVER_PREFETCH_INTENT_MS = 50;
 const IDLE_WARM_BATCH = 6;
 const INITIAL_SEARCH_BATCH = 50;
@@ -136,6 +140,10 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
 
   const mode = () => props.mode ?? 'combined';
   const cache = createMemo(() => getDirectoryCacheForSession(props.session));
+  /** The last folder toggle's direction, for the rows' glide timing (`data-motion` on the track). */
+  const [treeMotion, setTreeMotion] = createSignal<'open' | 'close'>('open');
+  /** When each folder was last opened (performance.now()), to tell revealed rows from scrolled ones. */
+  const openedAt = new Map<string, number>();
 
   const treeMode = (): boolean =>
     typeof props.session.listExplorerDirWithLookahead === 'function' ||
@@ -377,10 +385,38 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
       return;
     }
     const store = cache();
-    const wasExpanded = store.snapshot(root).expandedPaths.has(normalizeDirPath(relPath));
+    const dirPath = normalizeDirPath(relPath);
+    const wasExpanded = store.snapshot(root).expandedPaths.has(dirPath);
+    // Motion: opening glides the rows below down on the accordion's open timing and lets the
+    // revealed children enter; closing glides them back up on the close timing.
+    setTreeMotion(wasExpanded ? 'close' : 'open');
+    if (!wasExpanded) openedAt.set(dirPath, performance.now());
+    else openedAt.delete(dirPath);
     store.toggleDir(root, relPath, fetchDirectory);
     if (!wasExpanded) {
       scheduleWarmSubdirs(root);
+    }
+  };
+
+  /**
+   * Stagger index for a row that is mounting because a folder above it was just opened (its
+   * children arriving now or after a lazy load), or null for rows that only scrolled into view.
+   */
+  const enteringIndex = (row: ExplorerFlatRow | undefined, index: number): number | null => {
+    if (!row || openedAt.size === 0) return null;
+    const parent = row.rowKind === 'node' ? row.node.parentPath : row.dirPath;
+    const now = performance.now();
+    for (let path = parent; ; ) {
+      const at = openedAt.get(path);
+      if (at !== undefined && now - at < ENTER_WINDOW_MS) {
+        const folderIndex = flatTree().rows.findIndex(
+          (r) => r.rowKind === 'node' && r.node.path === path,
+        );
+        return Math.min(ENTER_STAGGER_CAP, Math.max(0, index - folderIndex - 1));
+      }
+      if (path === '') return null;
+      const cut = path.lastIndexOf('/');
+      path = cut < 0 ? '' : path.slice(0, cut);
     }
   };
 
@@ -795,24 +831,40 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
           role="tree"
           aria-label={t('git.tabs.explorer')}
           class="ura-explorer-virtual-track"
+          data-motion={treeMotion()}
           style={{ '--ura-explorer-track-h': `${virtualizer.getTotalSize()}px` }}
         >
-          <For each={virtualizer.getVirtualItems()}>
+          {/* Keyed by row key (the virtualizer's getItemKey), not by the item objects it rebuilds on
+              every change: a row stays the same element, so it glides to its new offset and its
+              chevron turns, instead of being re-created in place. */}
+          <For each={virtualizer.getVirtualItems()} keyed={(item) => item.key}>
             {(virtualRow) => {
-              const row = () => flatTree().rows[virtualRow.index];
+              const row = () => flatTree().rows[virtualRow().index];
+              // Decided once, when the row mounts: revealed by a folder that just opened, or not.
+              const enter = untrack(() => enteringIndex(row(), virtualRow().index));
               return (
                 <Show when={row()}>
                   {(resolved) => (
                     <div
                       role="presentation"
-                      data-index={virtualRow.index}
+                      data-index={virtualRow().index}
+                      data-entering={enter !== null ? 'true' : undefined}
                       class="ura-explorer-virtual-row"
-                      style={{ '--ura-explorer-row-y': `${virtualRow.start}px` }}
+                      style={{
+                        '--ura-explorer-row-y': `${virtualRow().start}px`,
+                        ...(enter !== null ? { '--ura-explorer-enter-i': String(enter) } : {}),
+                      }}
+                      onAnimationEnd={(ev) => {
+                        // Once in, never again: a later DOM move must not replay the entrance.
+                        if (ev.target === ev.currentTarget) {
+                          ev.currentTarget.removeAttribute('data-entering');
+                        }
+                      }}
                     >
                       <Show when={resolved().rowKind === 'node'}>
                         {renderNodeRow(
                           () => (resolved() as Extract<ExplorerFlatRow, { rowKind: 'node' }>).node,
-                          () => virtualRow.index,
+                          () => virtualRow().index,
                         )}
                       </Show>
                       <Show when={resolved().rowKind === 'loading'}>
