@@ -387,11 +387,12 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
               const consumed = new Set(ids);
               setQuotedGenUiRefs((prev) => prev.filter((item) => !consumed.has(item.id)));
             }}
+            belowShell={
+              isBlankSession() && props.session.activeThreadId() === null
+                ? props.draftTargetBar
+                : undefined
+            }
           />
-          <Show when={isBlankSession() && props.session.activeThreadId() === null}>
-            {/* Same centred column as the composer shell, so the row lines up under its edge. */}
-            <div class="ura-chat-column">{props.draftTargetBar}</div>
-          </Show>
         </div>
         <Show when={isBlankSession()}>
           <div class="ura-chat-blank-spacer is-after" aria-hidden="true" />
