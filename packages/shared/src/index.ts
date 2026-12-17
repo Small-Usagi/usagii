@@ -138,6 +138,7 @@ export {
   resolveOpaqueCanvas,
   wcagContrastRatio,
 } from './contrast';
+export * from './devserver';
 export { ProtocolError, type ProtocolErrorCode } from './errors';
 export {
   type ExtensionContextBlock,

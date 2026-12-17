@@ -24,6 +24,8 @@ import { AppShellHotkeys } from './components/shell/AppShellHotkeys';
 import { BrowserTabStrip } from './features/browser/BrowserTabStrip';
 import { registerDefaultChatInlineBlocks } from './features/chat/ChatInlineBlocks';
 import { bindComposerMentionProviders } from './features/composer/bind-mention-providers';
+import { DevServerPill } from './features/devserver/DevServerPill';
+import { useDevServerStore } from './features/devserver/useDevServerStore';
 import { ExplorerHeaderActions } from './features/explorer/ExplorerHeaderActions';
 import { registerGenUiInlineBlocks } from './features/genui';
 import {
@@ -2961,6 +2963,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
     tabId: string,
     options?: { readonly disposeStore?: boolean },
   ): void => {
+    const closingPane = rightPanes().find((p) => p.id === paneId);
+    const closingTab = closingPane?.tabs.find((t) => t.id === tabId);
+    if (closingTab?.kind === 'preview') {
+      const tid = chatSession.activeThreadId() ?? 'default';
+      for (const target of devServerStore.activeTargets()) {
+        if (target.kind === 'web' && target.detectedPort !== undefined) {
+          devServerStore.recordPreviewDismissed(tid, target.detectedPort);
+        }
+      }
+    }
     if (options?.disposeStore !== false) {
       sideChatLifecycle.disposeSideChatStore(tabId);
     }
@@ -3279,6 +3291,38 @@ export function AppShell(props: AppShellProps): JSX.Element {
     getActiveThreadId: () => chatSession.activeThreadId(),
     onOpenInRightSplit: openMockPreviewInRightSplit,
   });
+
+  const devServerStore = useDevServerStore({
+    ipc: workspaceIpc,
+    getActiveWorktreePath: () => workspaceSession.activeWorktreePath() ?? null,
+    getActiveThreadId: () => chatSession.activeThreadId(),
+    onOpenBrowserPreview: (url, opts) => {
+      const prevFocused =
+        opts.preserveFocus && typeof document !== 'undefined'
+          ? (document.activeElement as HTMLElement | null)
+          : null;
+      openMockPreviewInRightSplit(url, 'Preview');
+      if (prevFocused?.isConnected) {
+        queueMicrotask(() => {
+          if (prevFocused.isConnected) prevFocused.focus?.();
+        });
+      }
+    },
+    onFocusTerminal: (_ptyId) => {
+      if (!layout.terminalOpen()) layout.toggleTerminal();
+      setBottomActiveTabId('terminal-main');
+    },
+  });
+
+  createEffect(
+    () => [appearanceSession.ready(), workspaceSession.activeWorktreePath()] as const,
+    ([ready, worktreePath]) => {
+      if (ready && worktreePath) {
+        void devServerStore.refresh(worktreePath);
+      }
+    },
+  );
+
   // On UI reload the controller starts with baseUrl=null and no server.ready replays, so ask once
   // the engine connection is ready; the controller's subscription still handles later updates.
   createEffect(
@@ -3290,11 +3334,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const unsubscribeEngineReconnected = (props.ipc as Partial<EngineIpc>).onEngineReconnected?.(
     () => {
       void mockPreviewController.requestServerBaseUrl();
+      const wt = workspaceSession.activeWorktreePath();
+      if (wt) void devServerStore.refresh(wt);
     },
   );
   onCleanup(() => {
     unsubscribeEngineReconnected?.();
     mockPreviewController.dispose();
+    devServerStore.dispose();
   });
 
   const handleAbortSubagent = (run: SubagentRunState): void => {
@@ -3867,6 +3914,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
 
   const renderTopRightControls = (): JSX.Element => (
     <div class="flex items-center gap-1 shrink-0">
+      <DevServerPill store={devServerStore} />
       <InspectorTitlebarButton
         session={chatSession}
         workspaceSession={workspaceSession}

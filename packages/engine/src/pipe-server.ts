@@ -2,6 +2,7 @@ import net from 'node:net';
 import {
   type AppearanceSettings,
   type AppearanceState,
+  type DevServerAgentEvent,
   decodeMessage,
   encodeMessage,
   type Message,
@@ -12,6 +13,10 @@ import {
 import type { AdapterContract } from './adapters/contract';
 import { createFakeAdapter } from './adapters/fake/adapter';
 import { CONTEXT_INBOUND_TYPES, type ContextInboundMessage } from './context/service';
+import {
+  DEVSERVER_INBOUND_TYPES,
+  type DevServerInboundMessage,
+} from './devserver/dev-server-manager';
 import { helloAck } from './hello';
 import { secureListeningPipe } from './ipc/pipe-dacl';
 import {
@@ -142,6 +147,12 @@ export interface EnginePipeShellPort {
   readonly subscribePush?: (listener: (msg: Message) => void) => () => void;
 }
 
+/** Injectable dev-server port accepted by {@link EnginePipeServer}. */
+export interface EnginePipeDevServerPort {
+  readonly handleCommand: (msg: DevServerInboundMessage) => Promise<Message>;
+  readonly subscribe?: (listener: (event: DevServerAgentEvent) => void) => () => void;
+}
+
 /** Configuration options for {@link EnginePipeServer}. */
 export interface EnginePipeServerOptions {
   readonly pipeName: string;
@@ -173,6 +184,8 @@ export interface EnginePipeServerOptions {
   readonly skillsImport?: EnginePipeSkillsImportPort;
   /** Optional inline shell runner port (`shell:*` frames and `shell:event` pushes). */
   readonly shell?: EnginePipeShellPort;
+  /** Optional project-aware dev-server manager. */
+  readonly devServer?: EnginePipeDevServerPort;
 }
 
 interface ActiveStream {
@@ -209,6 +222,7 @@ export class EnginePipeServer {
   private readonly optionalTools?: EnginePipeOptionalToolsPort;
   private readonly skillsImport?: EnginePipeSkillsImportPort;
   private readonly shell?: EnginePipeShellPort;
+  private readonly devServer?: EnginePipeDevServerPort;
   private readonly server: net.Server;
   private readonly sockets = new Set<net.Socket>();
   /** Per-connection close signal (aborted on `close`/`error`); weakly held, no cleanup needed. */
@@ -220,6 +234,7 @@ export class EnginePipeServer {
   private unsubscribeGenUi?: () => void;
   private unsubscribeWorkspacePush?: () => void;
   private unsubscribeShellPush?: () => void;
+  private unsubscribeDevServer?: () => void;
 
   constructor(options: EnginePipeServerOptions) {
     this.pipeName = options.pipeName;
@@ -237,6 +252,7 @@ export class EnginePipeServer {
     this.optionalTools = options.optionalTools;
     this.skillsImport = options.skillsImport;
     this.shell = options.shell;
+    this.devServer = options.devServer;
     this.server = net.createServer((socket) => this.handleConnection(socket));
   }
 
@@ -256,6 +272,16 @@ export class EnginePipeServer {
             this.broadcast(msg),
           );
           this.unsubscribeShellPush = this.shell?.subscribePush?.((msg) => this.broadcast(msg));
+          this.unsubscribeDevServer = this.devServer?.subscribe?.((event) => {
+            const { v: _v, kind, ...payload } = event;
+            const id = `ds-${++this.seqCounter}`;
+            this.broadcast({
+              v: PROTOCOL_VERSION,
+              id,
+              type: kind,
+              payload,
+            } as Message);
+          });
           resolve();
         } catch (error) {
           this.server.close();
@@ -277,6 +303,8 @@ export class EnginePipeServer {
     this.unsubscribeWorkspacePush = undefined;
     this.unsubscribeShellPush?.();
     this.unsubscribeShellPush = undefined;
+    this.unsubscribeDevServer?.();
+    this.unsubscribeDevServer = undefined;
     await this.abortAll();
     for (const sock of this.sockets) {
       sock.end();
@@ -608,6 +636,32 @@ export class EnginePipeServer {
               id: msg.id,
               type: 'error',
               payload: { code: 'worker_failed', message: 'skills or import operation failed' },
+            });
+          }
+          return;
+        }
+        if (DEVSERVER_INBOUND_TYPES.has(msg.type)) {
+          if (this.devServer === undefined) {
+            this.send(socket, {
+              v: PROTOCOL_VERSION,
+              id: msg.id,
+              type: 'error',
+              payload: {
+                code: 'devserver_unavailable',
+                message: 'Dev server service is unavailable.',
+              },
+            });
+            return;
+          }
+          try {
+            const reply = await this.devServer.handleCommand(msg as DevServerInboundMessage);
+            this.send(socket, reply);
+          } catch {
+            this.send(socket, {
+              v: PROTOCOL_VERSION,
+              id: msg.id,
+              type: 'error',
+              payload: { code: 'worker_failed', message: 'dev server operation failed' },
             });
           }
           return;
