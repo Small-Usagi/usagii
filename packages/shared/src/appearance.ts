@@ -52,8 +52,15 @@ export const appearanceModeSchema = z.enum(['system', 'light', 'dark']);
 /** Two-state accessibility override (`system` or `on`). */
 export const accessibilityOverrideSchema = z.enum(['system', 'on']);
 
-/** Interface UI font preset identifiers. */
-export const interfaceFontSchema = z.enum(['inter', 'system', 'segoe']);
+/** Interface UI font preset identifiers (`allo`: the bundled Allo, shown as "Custom (Allo)", the default). */
+export const interfaceFontSchema = z.enum(['allo', 'inter', 'system', 'segoe']);
+
+/**
+ * Allo character options (OpenType stylistic sets), applied only while the interface font is Allo:
+ * `ss01` single-story a, `ss02` disambiguation (serifed I, tailed l, footed 1, slashed zero),
+ * `ss03` open figures, `ss05` round dots.
+ */
+export const alloStylisticSetSchema = z.enum(['ss01', 'ss02', 'ss03', 'ss05']);
 
 /** Code and terminal monospace font preset identifiers. */
 export const codeFontSchema = z.enum(['jetbrains-mono', 'cascadia-code', 'consolas']);
@@ -123,7 +130,15 @@ export const appearanceSettingsSchema = z.strictObject({
   reduceMotion: accessibilityOverrideSchema,
   highContrast: accessibilityOverrideSchema,
   reduceTransparency: z.boolean(),
-  interfaceFont: interfaceFontSchema.default('inter'),
+  interfaceFont: interfaceFontSchema.default('allo'),
+  /** Allo's roundness axis (`ROND`): 0 sharp, 50 friendly (the font's default), 100 round. */
+  alloRoundness: z.number().int().min(0).max(100).default(50),
+  /** Allo character options that are on; unique, in any order. */
+  alloStylisticSets: z
+    .array(alloStylisticSetSchema)
+    .max(4)
+    .refine((sets) => new Set(sets).size === sets.length, 'duplicate stylistic set')
+    .default([]),
   codeFont: codeFontSchema.default('jetbrains-mono'),
   interfaceFontSize: z.number().int().min(80).max(150).default(100),
   chatFontSize: z.number().int().min(80).max(150).default(100),
@@ -193,6 +208,7 @@ export type AppearanceSettingsInput = z.input<typeof appearanceSettingsSchema>;
 
 /** Interface UI font preset. */
 export type InterfaceFont = z.infer<typeof interfaceFontSchema>;
+export type AlloStylisticSet = z.infer<typeof alloStylisticSetSchema>;
 
 /** Code/terminal monospace font preset. */
 export type CodeFont = z.infer<typeof codeFontSchema>;
@@ -223,7 +239,9 @@ export const DEFAULT_APPEARANCE_SETTINGS: Readonly<AppearanceSettings> = Object.
   reduceMotion: 'system',
   highContrast: 'system',
   reduceTransparency: false,
-  interfaceFont: 'inter',
+  interfaceFont: 'allo',
+  alloRoundness: 50,
+  alloStylisticSets: [],
   codeFont: 'jetbrains-mono',
   interfaceFontSize: 100,
   chatFontSize: 100,

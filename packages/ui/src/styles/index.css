@@ -516,6 +516,10 @@ body,
   background: var(--ura-bg-canvas);
   color: var(--ura-fg-primary);
   font-family: var(--ura-font-ui);
+  /* Custom (Allo) style: its roundness axis (no other bundled font has ROND, so code fonts ignore
+     it) and its character options through the family-scoped names below. */
+  font-variation-settings: "ROND" var(--ura-font-ui-roundness, 50);
+  font-variant-alternates: var(--ura-font-ui-alternates, normal);
   -webkit-font-smoothing: antialiased;
   --ura-ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ura-ease-spring-tactile: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -523,6 +527,18 @@ body,
   --ura-ease-spring-expressive: cubic-bezier(0.22, 1.32, 0.36, 1);
   --ura-ease-snap-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ura-ease-whip: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+/* Allo's character options, named for Allo only: `font-variant-alternates: styleset(...)` resolves
+   these names per family, so JetBrains Mono (which has its own ss01-ss05) never picks them up.
+   Names match the setting values (`alloStylisticSets`); apply-theme writes the list. */
+@font-feature-values Allo {
+  @styleset {
+    ss01: 1;
+    ss02: 2;
+    ss03: 3;
+    ss05: 5;
+  }
 }
 
 @theme inline {

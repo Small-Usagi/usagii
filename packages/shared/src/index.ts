@@ -71,9 +71,11 @@ export {
   AhpTurnStatusPayloadSchema,
 } from './ahp/envelope';
 export {
+  type AlloStylisticSet,
   type AppearanceSettings,
   type AppearanceSettingsInput,
   type AppearanceState,
+  alloStylisticSetSchema,
   appearanceLocaleSchema,
   appearanceSettingsSchema,
   appearanceStateSchema,

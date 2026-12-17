@@ -22,10 +22,11 @@ Fonts are bundled locally via `@fontsource/inter` and `@fontsource/jetbrains-mon
 
 - **Base Grid:** `4px` (`--ura-space-1: 4px`, `--ura-space-1_5: 6px`, `--ura-space-2: 8px`, `--ura-space-2_5: 10px`, `--ura-space-3: 12px`, `--ura-space-3_5: 14px`, `--ura-space-4: 16px`, ..., `--ura-space-10: 40px`).
 - **Optical Weight Balance:** Pill buttons with a leading icon pull the icon edge tighter (`pl-2.5 pr-3.5` for `xs`/`sm`, `pl-3 pr-4` for `md`/`lg`, `gap-1.5`, `leading-none`); trailing-icon pills use the inverse (`pl-3.5 pr-2.5` / `pl-4 pr-3`); text-only pills stay symmetric (`px-3.5` / `px-4`); icon-only buttons (`<IconButton />` / `iconOnly`) enforce `w === h` and `p-0`. Directional or bottom-heavy glyphs (`ShieldCheck`, `Chevron*`, `ArrowUp`) carry `0.5px` optical nudges via `<Icon opticalOffset />` (`--ura-icon-nudge-x`/`-y`). Compact `28px` composer dock circles use unified `1px` borders and even-pixel hover scaling (`scale(1.07)` → `30px`) so border and glyph expand concentrically.
-- **UI Controls (`--ura-font-ui`):** `Inter`, `"Segoe UI Variable"`, `system-ui`, `sans-serif` — `12px–13px` weight `500` (`--ura-label-weight`), line-height `1.25`.
+- **UI Controls (`--ura-font-ui`):** `Allo` (bundled from `allo-font`, SIL OFL 1.1; the default, shown as **Custom (Allo)**), `Inter`, `"Segoe UI Variable"`, `system-ui`, `sans-serif` — `12px–13px` weight `500` (`--ura-label-weight`), line-height `1.25`.
 - **Chat & Prose:** `13.5px` weight `400` (`--ura-chat-body-size`), line-height `1.65`–`1.7`.
 - **Monospace Meta & Code (`--ura-font-code`):** `"JetBrains Mono"`, `"Cascadia Code"`, `"Consolas"`, `monospace`, `tabular-nums`.
-- **CJK Bindings:** `:lang(zh-Hans)` (`Microsoft YaHei UI`), `:lang(zh-Hant)` (`Microsoft JhengHei UI`), `:lang(ja)` (`Yu Gothic UI`) paired with `Inter` Latin glyphs.
+- **CJK Bindings:** `:lang(zh-Hans)` (`Microsoft YaHei UI`), `:lang(zh-Hant)` (`Microsoft JhengHei UI`), `:lang(ja)` (`Yu Gothic UI`) paired with `Allo` (then `Inter`) Latin glyphs.
+- **Custom (Allo) Style:** while Allo is the interface font, Appearance shows a Custom (Allo) style group: Roundness (`ROND` axis, 0 Sharp to 50 Friendly to 100 Round, step 5, default 50) and four character switches (`ss01` single-story a, `ss02` clearer look-alikes, `ss03` open figures, `ss05` round dots). `apply-theme.ts` writes `--ura-font-ui-roundness` and `--ura-font-ui-alternates`; the body reads them as `font-variation-settings: "ROND" …` and `font-variant-alternates: styleset(…)`. The style sets are named in `@font-feature-values Allo`, so they never reach the code font (JetBrains Mono has its own `ss01`–`ss05`). Weight stays on the Regular / Balanced / Strong presets.
 
 ---
 

@@ -187,11 +187,11 @@
   --ura-glass-floating-saturation: 120%;
   --ura-elevation-floating: 0 1px 4px #1f1b1814;
 
-  --ura-font-ui: "Inter", "Segoe UI Variable", system-ui, sans-serif;
+  --ura-font-ui: "Allo", "Inter", "Segoe UI Variable", system-ui, sans-serif;
   --ura-font-code: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
-  --ura-font-zh-hans: "Inter", "Microsoft YaHei UI", sans-serif;
-  --ura-font-zh-hant: "Inter", "Microsoft JhengHei UI", sans-serif;
-  --ura-font-ja: "Inter", "Yu Gothic UI", sans-serif;
+  --ura-font-zh-hans: "Allo", "Inter", "Microsoft YaHei UI", sans-serif;
+  --ura-font-zh-hant: "Allo", "Inter", "Microsoft JhengHei UI", sans-serif;
+  --ura-font-ja: "Allo", "Inter", "Yu Gothic UI", sans-serif;
 
   --ura-type-heading: var(--ura-heading-size);
   --ura-type-body: 14px;
