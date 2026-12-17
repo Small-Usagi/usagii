@@ -5,7 +5,16 @@ import type {
   ExternalAppEntry,
   ExternalAppId,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  flush,
+  onCleanup,
+  Show,
+  untrack,
+} from 'solid-js';
 import { Badge, Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { WorkspaceSession } from '../../lib/workspace-session';
@@ -33,7 +42,7 @@ import {
   TextWrap,
   X,
 } from '../../primitives/icon';
-import { isReducedMotion, ShimmerText } from '../../primitives/motion';
+import { isReducedMotion, motionAnimate, ShimmerText } from '../../primitives/motion';
 import { toast } from '../../primitives/overlay/GlassToastHost';
 import { createVirtualizer } from '../../primitives/virtual';
 import {
@@ -53,8 +62,10 @@ const ENTER_WINDOW_MS = 1500;
 const ENTER_STAGGER_CAP = 10;
 /** How long a closing folder's children fade before it collapses (matches the CSS). */
 const LEAVE_MS = 120;
-/** Rows mounting this soon after a collapse join its glide (a little over its 360ms). */
-const CLOSE_WINDOW_MS = 400;
+/** Folder toggle glide: the accordion's open / close timings (seconds) on expo-out. */
+const FLIP_OPEN_S = 0.48;
+const FLIP_CLOSE_S = 0.36;
+const FLIP_EASE = [0.16, 1, 0.3, 1] as const;
 
 /** How many rows below `folderIndex` belong to that folder (deeper rows, up to the next sibling). */
 function countDescendantRows(rows: readonly ExplorerFlatRow[], folderIndex: number): number {
@@ -158,16 +169,14 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
 
   const mode = () => props.mode ?? 'combined';
   const cache = createMemo(() => getDirectoryCacheForSession(props.session));
-  /** The last folder toggle's direction, for the rows' glide timing (`data-motion` on the track). */
-  const [treeMotion, setTreeMotion] = createSignal<'open' | 'close'>('open');
+  /** The virtual track, for measuring rows around a folder toggle (FLIP). */
+  let trackEl: HTMLDivElement | undefined;
   /** When each folder was last opened (performance.now()), to tell revealed rows from scrolled ones. */
   const openedAt = new Map<string, number>();
   /** The folder whose children are fading out before it collapses. */
   const [leavingDir, setLeavingDir] = createSignal<string | null>(null);
   /** Bumped on every toggle, so a pending collapse yields to a newer click. */
   let toggleToken = 0;
-  /** The last collapse: where it was, how far the rows below glide, and when. */
-  let closing: { folderIndex: number; shiftPx: number; at: number } | null = null;
 
   const treeMode = (): boolean =>
     typeof props.session.listExplorerDirWithLookahead === 'function' ||
@@ -412,35 +421,33 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     const dirPath = normalizeDirPath(relPath);
     const wasExpanded = store.snapshot(root).expandedPaths.has(dirPath);
     const token = ++toggleToken;
+    const folderKey = (): string | undefined =>
+      flatTree().rows.find((r) => r.rowKind === 'node' && r.node.path === dirPath)?.key;
     if (!wasExpanded) {
-      // Opening: the rows below glide down on the accordion's open timing, and the revealed
-      // children drop in (see enteringIndex).
-      closing = null;
+      // Opening: rows below glide down (FLIP) and the revealed children drop in (enteringIndex).
       setLeavingDir(null);
-      setTreeMotion('open');
       openedAt.set(dirPath, performance.now());
+      const key = folderKey();
+      const before = measureRows();
       store.toggleDir(root, relPath, fetchDirectory);
+      flush();
+      playFlip(before, key, 'open', 0);
       scheduleWarmSubdirs(root);
       return;
     }
     openedAt.delete(dirPath);
     const collapse = (): void => {
       if (token !== toggleToken) return;
-      // Rows that mount because of the collapse start as far down as the rows already on screen,
-      // so the whole block glides up together; capped at the viewport, beyond which no row was
-      // on screen to stay in step with.
       const rows = flatTree().rows;
       const folderIndex = rows.findIndex((r) => r.rowKind === 'node' && r.node.path === dirPath);
-      const removed = folderIndex < 0 ? 0 : countDescendantRows(rows, folderIndex);
-      const viewport = scrollEl()?.clientHeight ?? FALLBACK_VIEWPORT_HEIGHT;
-      closing = {
-        folderIndex,
-        shiftPx: Math.min(removed * EXPLORER_ROW_HEIGHT, viewport),
-        at: performance.now(),
-      };
+      const removedPx =
+        folderIndex < 0 ? 0 : countDescendantRows(rows, folderIndex) * EXPLORER_ROW_HEIGHT;
+      const key = folderKey();
+      const before = measureRows();
       setLeavingDir(null);
-      setTreeMotion('close');
       store.toggleDir(root, relPath, fetchDirectory);
+      flush();
+      playFlip(before, key, 'close', removedPx);
     };
     if (isReducedMotion()) {
       collapse();
@@ -451,14 +458,57 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     setTimeout(collapse, LEAVE_MS);
   };
 
+  /** Each mounted row's on-screen top, by row key, including any glide still in flight. */
+  const measureRows = (): Map<string, number> => {
+    const tops = new Map<string, number>();
+    if (!trackEl) return tops;
+    for (const el of trackEl.querySelectorAll<HTMLElement>('[data-row-key]')) {
+      const key = el.dataset.rowKey;
+      if (key) tops.set(key, el.getBoundingClientRect().top);
+    }
+    return tops;
+  };
+
   /**
-   * Rows (re)mounting right after a collapse, below the folder: the offset the rows on screen are
-   * gliding up from, so they join the same motion instead of appearing at their final place.
+   * FLIP after a folder toggle: every mounted row animates `translate` from where it was on screen
+   * to its new place. New places come from the track's position plus the row's own offset, so a
+   * glide still running is ignored and the scroll snapping up (a shorter list at the bottom) is
+   * included. Rows that had no place before: when closing, the rows below the folder come up by the
+   * folder's own shift plus the removed height (capped at the viewport, so a huge folder never
+   * sends rows flying in), and the rows above by the folder's shift; when opening, the revealed
+   * children keep their CSS entrance.
    */
-  const closingShift = (index: number): number | null => {
-    const c = closing;
-    if (!c || c.shiftPx <= 0 || performance.now() - c.at > CLOSE_WINDOW_MS) return null;
-    return index > c.folderIndex ? c.shiftPx : null;
+  const playFlip = (
+    before: Map<string, number>,
+    folderKey: string | undefined,
+    kind: 'open' | 'close',
+    removedPx: number,
+  ): void => {
+    if (!trackEl || before.size === 0) return;
+    const trackTop = trackEl.getBoundingClientRect().top;
+    const rowsNow = [...trackEl.querySelectorAll<HTMLElement>('[data-row-key]')];
+    const newTop = (el: HTMLElement): number => trackTop + Number(el.dataset.rowY ?? 0);
+    const folderEl = rowsNow.find((el) => el.dataset.rowKey === folderKey);
+    const folderBefore = folderKey === undefined ? undefined : before.get(folderKey);
+    const folderShift =
+      folderEl && folderBefore !== undefined ? folderBefore - newTop(folderEl) : 0;
+    const folderIndex = folderEl ? Number(folderEl.dataset.index) : -1;
+    const cap = scrollEl()?.clientHeight ?? FALLBACK_VIEWPORT_HEIGHT;
+    const duration = kind === 'open' ? FLIP_OPEN_S : FLIP_CLOSE_S;
+    for (const el of rowsNow) {
+      const old = before.get(el.dataset.rowKey ?? '');
+      let dy: number | null = null;
+      if (old !== undefined) {
+        dy = old - newTop(el);
+      } else if (kind === 'close') {
+        dy =
+          Number(el.dataset.index) > folderIndex
+            ? Math.min(folderShift + removedPx, cap)
+            : folderShift;
+      }
+      if (dy === null || Math.abs(dy) < 0.5) continue;
+      void motionAnimate(el, { translate: [`0 ${dy}px`, '0 0'] }, { duration, ease: FLIP_EASE });
+    }
   };
 
   /** Whether a row sits inside the folder that is fading out before it collapses. */
@@ -902,7 +952,9 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
           role="tree"
           aria-label={t('git.tabs.explorer')}
           class="ura-explorer-virtual-track"
-          data-motion={treeMotion()}
+          ref={(el) => {
+            trackEl = el;
+          }}
           style={{ '--ura-explorer-track-h': `${virtualizer.getTotalSize()}px` }}
         >
           {/* Keyed by row key (the virtualizer's getItemKey), not by the item objects it rebuilds on
@@ -911,31 +963,27 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
           <For each={virtualizer.getVirtualItems()} keyed={(item) => item.key}>
             {(virtualRow) => {
               const row = () => flatTree().rows[virtualRow().index];
-              // Decided once, when the row mounts: joining a collapse's glide (mounted just after
-              // it, below the folder), revealed by a folder that just opened, or neither.
-              const shift = untrack(() => closingShift(virtualRow().index));
-              const enter =
-                shift === null ? untrack(() => enteringIndex(row(), virtualRow().index)) : null;
+              // Decided once, when the row mounts: revealed by a folder that just opened, or not.
+              const enter = untrack(() => enteringIndex(row(), virtualRow().index));
               return (
                 <Show when={row()}>
                   {(resolved) => (
                     <div
                       role="presentation"
                       data-index={virtualRow().index}
+                      data-row-key={String(virtualRow().key)}
+                      data-row-y={String(virtualRow().start)}
                       data-entering={enter !== null ? 'true' : undefined}
-                      data-joining={shift !== null ? 'true' : undefined}
                       data-leaving={isLeaving(resolved()) ? 'true' : undefined}
                       class="ura-explorer-virtual-row"
                       style={{
                         '--ura-explorer-row-y': `${virtualRow().start}px`,
                         ...(enter !== null ? { '--ura-explorer-enter-i': String(enter) } : {}),
-                        ...(shift !== null ? { '--ura-explorer-join-shift': `${shift}px` } : {}),
                       }}
                       onAnimationEnd={(ev) => {
-                        // Once in, never again: a later DOM move must not replay the motion.
+                        // Once in, never again: a later DOM move must not replay the entrance.
                         if (ev.target === ev.currentTarget) {
                           ev.currentTarget.removeAttribute('data-entering');
-                          ev.currentTarget.removeAttribute('data-joining');
                         }
                       }}
                     >
