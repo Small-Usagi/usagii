@@ -738,7 +738,9 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
           }}
         />
       </Show>
-      <Show when={treeMode() && expandedCount() > 0}>
+      {/* In the sidebar, Collapse folders and Open in file manager sit in the drawer header
+          (`ExplorerHeaderActions`), so the search row keeps only the search. */}
+      <Show when={mode() !== 'sidebar' && treeMode() && expandedCount() > 0}>
         <IconButton
           ariaLabel={t('git.explorer.collapseAll')}
           dataTooltip={t('git.explorer.collapseAll')}
@@ -751,7 +753,9 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
           }}
         />
       </Show>
-      <Show when={props.session.openExternal ? fileManagerApp() : undefined}>
+      <Show
+        when={mode() !== 'sidebar' && props.session.openExternal ? fileManagerApp() : undefined}
+      >
         {(app) => (
           <IconButton
             ariaLabel={t('git.explorer.openInApp', { app: app().label })}

@@ -19,6 +19,7 @@ import { GlobalGlassTooltip, spawnToast } from './components/primitives/shared';
 import { BrowserTabStrip } from './features/browser/BrowserTabStrip';
 import { registerDefaultChatInlineBlocks } from './features/chat/ChatInlineBlocks';
 import { bindComposerMentionProviders } from './features/composer/bind-mention-providers';
+import { ExplorerHeaderActions } from './features/explorer/ExplorerHeaderActions';
 import { registerGenUiInlineBlocks } from './features/genui';
 import {
   InspectorContent,
@@ -3574,20 +3575,27 @@ export function AppShell(props: AppShellProps): JSX.Element {
             closeIcon={() => <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
             resizeLabel={i18n.t('shell.layout.resizeLeft')}
             headerActions={
-              <Show when={drawerPanel() === 'git'}>
-                <ChromeIconButton
-                  variant="toolbar"
-                  ariaLabel={i18n.t('shell.split.open')}
-                  title={i18n.t('shell.split.open')}
-                  onClick={() => {
-                    if (drawerPanel() === 'git') {
-                      setRightPanesCollapsed(false);
-                      layout.promoteLeftToSplit('git');
-                    }
-                  }}
-                  icon={() => <Columns2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-                />
-              </Show>
+              <>
+                <Show when={drawerPanel() === 'explorer'}>
+                  <ExplorerHeaderActions session={workspaceSession} />
+                </Show>
+                <Show when={drawerPanel() === 'git'}>
+                  <ChromeIconButton
+                    variant="toolbar"
+                    ariaLabel={i18n.t('shell.split.open')}
+                    title={i18n.t('shell.split.open')}
+                    onClick={() => {
+                      if (drawerPanel() === 'git') {
+                        setRightPanesCollapsed(false);
+                        layout.promoteLeftToSplit('git');
+                      }
+                    }}
+                    icon={() => (
+                      <Columns2 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                    )}
+                  />
+                </Show>
+              </>
             }
             onClose={() => layout.setLeftOpen(false)}
             onResizeWidth={(next, commit) => layout.setLeftWidthPx(next, commit)}
