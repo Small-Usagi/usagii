@@ -6659,6 +6659,28 @@ aside[data-dragging] * {
   gap: 1px;
 }
 
+/* ContextMenu `footer`: the rows scroll in the body, the footer stays pinned under them. */
+.ura-context-menu.ura-context-menu-has-footer {
+  overflow: hidden;
+}
+
+.ura-context-menu-body,
+.ura-context-menu-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-context-menu-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.ura-context-menu-footer {
+  flex: none;
+}
+
 .ura-context-menu-item {
   width: 100%;
   min-block-size: var(--ura-cmp-row-min-h);

@@ -15,12 +15,7 @@ import {
   Laptop,
   Plus,
 } from '../../../primitives/icon';
-import {
-  ContextMenu,
-  ContextMenuGroup,
-  ContextMenuItem,
-  ContextMenuSeparator,
-} from '../../../primitives/overlay';
+import { ContextMenu, ContextMenuGroup, ContextMenuItem } from '../../../primitives/overlay';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../../primitives/shared';
 import { AddProjectPopover } from '../sidebar/AddProjectPopover';
 
@@ -147,6 +142,14 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
         placement="up"
         align="start"
         anchorEl={() => projectEl}
+        footer={
+          <ContextMenuItem
+            icon={<FolderPlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+            onSelect={openAddProject}
+          >
+            {t('chat.draftTarget.newProject')}
+          </ContextMenuItem>
+        }
       >
         <ContextMenuGroup heading={t('chat.draftTarget.project')}>
           <ContextMenuItem
@@ -171,13 +174,6 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
             )}
           </For>
         </ContextMenuGroup>
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          icon={<FolderPlus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-          onSelect={openAddProject}
-        >
-          {t('chat.draftTarget.newProject')}
-        </ContextMenuItem>
       </ContextMenu>
       <AddProjectPopover
         open={addOpen()}
@@ -244,6 +240,17 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
           placement="up"
           align="start"
           anchorEl={() => branchEl}
+          footer={
+            <ContextMenuItem
+              icon={<Plus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              onSelect={() => {
+                setMenu(null);
+                setNaming(true);
+              }}
+            >
+              {t('chat.draftTarget.newBranch')}
+            </ContextMenuItem>
+          }
         >
           <ContextMenuGroup heading={t('chat.draftTarget.branch')}>
             <For each={branches()}>
@@ -260,16 +267,6 @@ export function DraftTargetBar(props: DraftTargetBarProps): JSX.Element {
               )}
             </For>
           </ContextMenuGroup>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            icon={<Plus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-            onSelect={() => {
-              setMenu(null);
-              setNaming(true);
-            }}
-          >
-            {t('chat.draftTarget.newBranch')}
-          </ContextMenuItem>
         </ContextMenu>
 
         <span class="ura-draft-target-sep" aria-hidden="true" />
