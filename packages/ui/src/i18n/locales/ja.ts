@@ -71,7 +71,6 @@ export const JA_CATALOG = {
   'shell.split.closePane': 'ペインを閉じる',
   'shell.split.togglePanes': 'サイドペインを切り替え',
   'shell.split.browserTab': 'ブラウザータブ',
-  'shell.split.splitBottom': '下に分割',
   'shell.split.detachTab': 'タブを別ウィンドウに切り離す',
   'shell.split.detachPane': 'ペインを別ウィンドウに切り離す',
   'shell.split.detachFailed': 'このペインのウィンドウを開けませんでした。',

@@ -895,7 +895,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(tabs[0]?.textContent).not.toContain('Browser');
   });
 
-  test('Split bottom creates fused vertical split panes in RightSplitHost and renders PaneLauncher rows', () => {
+  test('Split right creates a horizontal secondary column in RightSplitHost with PaneLauncher and no Split bottom menu item', () => {
     const layoutStorage = createMemoryLayoutStorage({
       version: 1,
       splitOpen: true,
@@ -939,26 +939,24 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
       '[data-right-pane-id="primary"] [data-pane-more-trigger="true"]',
     );
     fireEvent.click(moreBtn as HTMLButtonElement);
-    const splitBottomBtn = container.querySelector<HTMLButtonElement>(
-      '[data-split-bottom-trigger="true"]',
+    expect(container.querySelector('[data-split-bottom-trigger="true"]')).toBeNull();
+    const splitRightBtn = container.querySelector<HTMLButtonElement>(
+      '[data-split-right-trigger="true"]',
     );
-    expect(splitBottomBtn?.disabled).toBe(false);
-    fireEvent.click(splitBottomBtn as HTMLButtonElement);
+    expect(splitRightBtn?.disabled).toBe(false);
+    fireEvent.click(splitRightBtn as HTMLButtonElement);
 
     const group = container.querySelector<HTMLElement>('[data-right-pane-group="true"]');
-    expect(group?.getAttribute('data-split-direction')).toBe('vertical');
+    expect(group?.className).toContain('flex-row');
     const secondary = container.querySelector<HTMLElement>('[data-right-pane-id="secondary"]');
     expect(secondary?.querySelector('[data-pane-launcher="true"]')).not.toBeNull();
     expect(secondary?.textContent).toContain('Browser tab');
     expect(secondary?.textContent).toContain('Git');
 
-    // Both Split right and Split bottom are disabled at MAX_RIGHT_PANES = 2
+    // Split right is disabled at MAX_RIGHT_PANES = 2
     fireEvent.click(moreBtn as HTMLButtonElement);
     expect(
       container.querySelector<HTMLButtonElement>('[data-split-right-trigger="true"]')?.disabled,
-    ).toBe(true);
-    expect(
-      container.querySelector<HTMLButtonElement>('[data-split-bottom-trigger="true"]')?.disabled,
     ).toBe(true);
   });
 

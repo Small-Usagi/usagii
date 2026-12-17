@@ -67,7 +67,6 @@ export const EN_CATALOG = {
   'shell.split.closePane': 'Close Pane',
   'shell.split.togglePanes': 'Toggle side panes',
   'shell.split.browserTab': 'Browser tab',
-  'shell.split.splitBottom': 'Split bottom',
   'shell.split.detachTab': 'Detach tab to window',
   'shell.split.detachPane': 'Detach pane to window',
   'shell.split.detachFailed': 'Could not open a window for this pane.',

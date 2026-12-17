@@ -67,7 +67,6 @@ export const ZH_HANS_CATALOG = {
   'shell.split.closePane': '关闭面板',
   'shell.split.togglePanes': '切换侧边面板',
   'shell.split.browserTab': '浏览器标签页',
-  'shell.split.splitBottom': '向下拆分',
   'shell.split.detachTab': '将标签页分离到新窗口',
   'shell.split.detachPane': '将窗格分离到新窗口',
   'shell.split.detachFailed': '无法为此窗格打开窗口。',

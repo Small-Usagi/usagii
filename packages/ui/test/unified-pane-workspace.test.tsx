@@ -132,7 +132,7 @@ describe('unified pane workspace', () => {
     });
   });
 
-  describe('strict MAX_RIGHT_PANES = 2 and drop-zone enforcement', () => {
+  describe('strict MAX_RIGHT_PANES = 2, 1D horizontal drop zones, and bottom-tray isolation', () => {
     const mainCandidate: DropPaneCandidate = {
       paneId: 'main',
       role: 'primary',
@@ -145,8 +145,18 @@ describe('unified pane workspace', () => {
       rect: { left: 600, top: 0, width: 400, height: 800 },
       tabBarRect: { left: 600, top: 0, width: 400, height: 36 },
     };
+    const bottomCandidate: DropPaneCandidate = {
+      paneId: 'bottom',
+      role: 'bottom',
+      rect: { left: 0, top: 560, width: 600, height: 240 },
+      tabBarRect: { left: 0, top: 560, width: 600, height: 36 },
+      tabRects: [
+        { id: 'terminal-main', rect: { left: 0, top: 560, width: 120, height: 36 } },
+        { id: 'bottom-tab-2', rect: { left: 120, top: 560, width: 120, height: 36 } },
+      ],
+    };
 
-    it('allows right split when dockedRightPaneCount < 2 and vertical right split when === 1', () => {
+    it('allows right-edge horizontal split when dockedRightPaneCount < 2 and produces NO bottom-split drop zones', () => {
       // Right 25% of Main when 0 right panes -> split-right
       const mainRight = resolveWorkspaceDropTarget({
         clientX: 560,
@@ -157,27 +167,82 @@ describe('unified pane workspace', () => {
       expect(mainRight?.zone).toBe('split-right');
       expect(mainRight?.highlightRect.width).toBe(300);
 
-      // Bottom 25% of Main -> split-bottom-main
+      // Bottom 25% of Main (not right edge) -> center only (NO bottom-split drop zone)
       const mainBottom = resolveWorkspaceDropTarget({
         clientX: 300,
         clientY: 750,
         panes: [mainCandidate],
         dockedRightPaneCount: 0,
+        payload: { type: 'tab', tabId: 'g1', sourcePaneId: 'primary' },
       });
-      expect(mainBottom?.zone).toBe('split-bottom-main');
-      expect(mainBottom?.highlightRect.height).toBe(400);
+      expect(mainBottom?.zone).toBe('center');
 
-      // Bottom 25% of Right Pane when 1 right pane -> split-bottom-right
+      // Bottom 25% of Right Pane when 1 right pane -> center only (NO vertical right split)
       const rightBottom = resolveWorkspaceDropTarget({
         clientX: 700,
         clientY: 750,
         panes: [mainCandidate, right1Candidate],
         dockedRightPaneCount: 1,
+        payload: { type: 'session', sessionId: 'thread-2' },
       });
-      expect(rightBottom?.zone).toBe('split-bottom-right');
+      expect(rightBottom?.zone).toBe('center');
     });
 
-    it('disables edge-split zones when 2 right panes are already docked so no 4th pane can spawn', () => {
+    it('blocks workspace tabs and sidebar sessions from dropping into BottomDrawerHost', () => {
+      const workspaceTabOverBottom = resolveWorkspaceDropTarget({
+        clientX: 200,
+        clientY: 650,
+        panes: [mainCandidate, bottomCandidate],
+        dockedRightPaneCount: 0,
+        payload: { type: 'tab', tabId: 'g1', sourcePaneId: 'primary' },
+      });
+      expect(workspaceTabOverBottom).toBeNull();
+
+      const sessionOverBottom = resolveWorkspaceDropTarget({
+        clientX: 200,
+        clientY: 575,
+        panes: [mainCandidate, bottomCandidate],
+        dockedRightPaneCount: 0,
+        payload: { type: 'session', sessionId: 'thread-5' },
+      });
+      expect(sessionOverBottom).toBeNull();
+    });
+
+    it('confines bottom-tray terminal tab drags to intra-bar reordering (cannot escape into Main or Right panes)', () => {
+      // Hovering inside bottom tray tab bar -> tab-bar reorder target
+      const reorderTarget = resolveWorkspaceDropTarget({
+        clientX: 220,
+        clientY: 575,
+        panes: [mainCandidate, right1Candidate, bottomCandidate],
+        dockedRightPaneCount: 1,
+        payload: { type: 'tab', tabId: 'terminal-main', sourcePaneId: 'bottom' },
+      });
+      expect(reorderTarget?.paneId).toBe('bottom');
+      expect(reorderTarget?.role).toBe('bottom');
+      expect(reorderTarget?.zone).toBe('tab-bar');
+      expect(reorderTarget?.insertIndex).toBe(2);
+
+      // Hovering over Main or Right pane while dragging a bottom terminal tab -> null (no escape)
+      const overMain = resolveWorkspaceDropTarget({
+        clientX: 300,
+        clientY: 200,
+        panes: [mainCandidate, right1Candidate, bottomCandidate],
+        dockedRightPaneCount: 1,
+        payload: { type: 'tab', tabId: 'terminal-main', sourcePaneId: 'bottom' },
+      });
+      expect(overMain).toBeNull();
+
+      const overRight = resolveWorkspaceDropTarget({
+        clientX: 800,
+        clientY: 200,
+        panes: [mainCandidate, right1Candidate, bottomCandidate],
+        dockedRightPaneCount: 1,
+        payload: { type: 'tab', tabId: 'terminal-main', sourcePaneId: 'bottom' },
+      });
+      expect(overRight).toBeNull();
+    });
+
+    it('disables right-edge split when 2 right panes are already docked so no 4th pane can spawn', () => {
       const rightEdgeAtCap = resolveWorkspaceDropTarget({
         clientX: 980,
         clientY: 400,
@@ -185,14 +250,6 @@ describe('unified pane workspace', () => {
         dockedRightPaneCount: 2,
       });
       expect(rightEdgeAtCap?.zone).toBe('center');
-
-      const bottomEdgeAtCap = resolveWorkspaceDropTarget({
-        clientX: 700,
-        clientY: 760,
-        panes: [mainCandidate, right1Candidate],
-        dockedRightPaneCount: 2,
-      });
-      expect(bottomEdgeAtCap?.zone).toBe('center');
 
       // Tab-bar drops remain enabled at cap.
       const tabBarAtCap = resolveWorkspaceDropTarget({
@@ -361,46 +418,47 @@ describe('unified pane workspace', () => {
     });
   });
 
-  describe('top app-shell Terminal button state machine & savedTerminalHeight isolation', () => {
-    it('isolates savedTerminalHeight from dragged non-terminal splits and follows 3-branch toggle', () => {
+  describe('dedicated bottom terminal tray single-height toggle', () => {
+    it('toggles open/closed cleanly using its single persisted height while keeping terminal tabs warm', () => {
       const persisted: number[] = [];
       const ctrl = createBottomDrawerController({
-        initialSavedTerminalHeightPx: 230,
-        onPersistTerminalHeight: (px) => persisted.push(px),
+        initialHeightPx: 230,
+        onPersistHeight: (px) => persisted.push(px),
       });
 
-      // 1. Closed -> drag-to-bottom-edge opens at 50% height (400px of 800px), NOT touching savedTerminalHeight.
-      ctrl.openFromDragToBottomEdge({ id: 'browser-1', kind: 'browser', title: 'Docs' }, 800);
-      expect(ctrl.open()).toBe(true);
-      expect(ctrl.currentHeightPx()).toBe(400);
-      expect(ctrl.savedTerminalHeightPx()).toBe(230);
+      expect(ctrl.open()).toBe(false);
+      expect(ctrl.heightPx()).toBe(230);
 
-      // 2. Manual drag-resize while Browser tab is active updates currentHeight ONLY (never savedTerminalHeight).
-      ctrl.resizeHeight(480, true, 800);
-      expect(ctrl.currentHeightPx()).toBe(480);
-      expect(ctrl.savedTerminalHeightPx()).toBe(230);
-      expect(persisted).toEqual([]);
-
-      // 3. Top Terminal button while open on Browser tab focuses terminal WITHOUT resizing (stays 480px).
+      // 1. Closed -> open at single persisted height, revealing kept-alive terminal tab.
       ctrl.toggleTerminalButton(800);
       expect(ctrl.open()).toBe(true);
+      expect(ctrl.heightPx()).toBe(230);
       expect(ctrl.activeTab()?.kind).toBe('terminal');
-      expect(ctrl.currentHeightPx()).toBe(480);
 
-      // 4. Top Terminal button while open on Terminal tab collapses cleanly while keeping terminal warm.
+      // 2. Manual drag-resize updates and persists the single height.
+      ctrl.resizeHeight(310, true, 800);
+      expect(ctrl.heightPx()).toBe(310);
+      expect(persisted).toEqual([310]);
+
+      // 3. Toggle while open collapses cleanly while keeping terminal tab warm in keep-alive.
       ctrl.toggleTerminalButton(800);
       expect(ctrl.open()).toBe(false);
       expect(ctrl.tabs().some((t) => t.kind === 'terminal')).toBe(true);
 
-      // 5. Top Terminal button from closed re-opens at savedTerminalHeight (230px, NOT 480px or 50%).
+      // 4. Toggle again re-opens at the single persisted height (310px).
       ctrl.toggleTerminalButton(800);
       expect(ctrl.open()).toBe(true);
-      expect(ctrl.currentHeightPx()).toBe(230);
+      expect(ctrl.heightPx()).toBe(310);
 
-      // 6. Manual drag-resize while Terminal tab is active updates savedTerminalHeight.
-      ctrl.resizeHeight(270, true, 800);
-      expect(ctrl.savedTerminalHeightPx()).toBe(270);
-      expect(persisted).toEqual([270]);
+      // 5. Closing the last tab collapses; toggling open spawns a fresh terminal tab at persisted height.
+      ctrl.closeTab('terminal-main');
+      expect(ctrl.open()).toBe(false);
+      expect(ctrl.tabs().length).toBe(0);
+      ctrl.toggleTerminalButton(800);
+      expect(ctrl.open()).toBe(true);
+      expect(ctrl.tabs().length).toBe(1);
+      expect(ctrl.activeTab()?.kind).toBe('terminal');
+      expect(ctrl.heightPx()).toBe(310);
     });
   });
 
@@ -464,7 +522,7 @@ describe('unified pane workspace', () => {
     const tab = (sourcePaneId: string) => ({ type: 'tab', tabId: 't1', sourcePaneId }) as const;
     const base = { rightPaneCount: 0, maxRightPanes: 2 } as const;
 
-    it('rejects edge splits past the right-pane cap instead of dropping the tab', () => {
+    it('rejects right-edge splits past the right-pane cap instead of dropping the tab', () => {
       expect(
         planWorkspaceDrop({
           ...base,
@@ -477,29 +535,20 @@ describe('unified pane workspace', () => {
       expect(
         planWorkspaceDrop({
           ...base,
-          rightPaneCount: 2,
-          payload: tab('main'),
-          target: { paneId: 'primary', zone: 'split-bottom-right' },
-          movedKind: 'terminal',
-        }),
-      ).toEqual({ kind: 'reject' });
-      expect(
-        planWorkspaceDrop({
-          ...base,
           rightPaneCount: 1,
           payload: tab('main'),
-          target: { paneId: 'primary', zone: 'split-bottom-right' },
+          target: { paneId: 'primary', zone: 'split-right' },
           movedKind: 'git',
         }),
-      ).toEqual({ kind: 'move', destination: 'split-bottom-right', paneId: 'primary' });
+      ).toEqual({ kind: 'move', destination: 'split-right', paneId: 'primary' });
     });
 
-    it('keeps chat tabs in Main and turns a session drop into a thread switch', () => {
+    it('keeps chat tabs in Main and turns a workspace session drop into a thread switch', () => {
       expect(
         planWorkspaceDrop({
           ...base,
           payload: tab('main'),
-          target: { paneId: 'bottom', zone: 'center' },
+          target: { paneId: 'primary', zone: 'center' },
           movedKind: 'chat',
         }),
       ).toEqual({ kind: 'reject' });
@@ -521,7 +570,8 @@ describe('unified pane workspace', () => {
       ).toEqual({ kind: 'select-thread', threadId: 'thread-9' });
     });
 
-    it('reorders on a same-pane tab-bar drop, ignores same-pane center drops and vanished tabs', () => {
+    it('isolates the bottom terminal tray: intra-bar reorder works, entering or escaping is rejected', () => {
+      // Intra-bar reorder inside bottom tray -> allowed
       expect(
         planWorkspaceDrop({
           ...base,
@@ -530,6 +580,43 @@ describe('unified pane workspace', () => {
           movedKind: 'terminal',
         }),
       ).toEqual({ kind: 'reorder', paneId: 'bottom', insertIndex: 0 });
+      // Bottom terminal tab trying to escape to Main or Right pane -> rejected
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('bottom'),
+          target: { paneId: 'main', zone: 'center' },
+          movedKind: 'terminal',
+        }),
+      ).toEqual({ kind: 'reject' });
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('bottom'),
+          target: { paneId: 'primary', zone: 'split-right' },
+          movedKind: 'terminal',
+        }),
+      ).toEqual({ kind: 'reject' });
+      // Workspace tab or sidebar session trying to enter bottom tray -> rejected
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: tab('primary'),
+          target: { paneId: 'bottom', zone: 'center' },
+          movedKind: 'git',
+        }),
+      ).toEqual({ kind: 'reject' });
+      expect(
+        planWorkspaceDrop({
+          ...base,
+          payload: { type: 'session', sessionId: 'thread-9' },
+          target: { paneId: 'bottom', zone: 'center' },
+          movedKind: undefined,
+        }),
+      ).toEqual({ kind: 'reject' });
+    });
+
+    it('ignores same-pane center drops and vanished tabs, and routes cross-pane drops between workspace panes', () => {
       expect(
         planWorkspaceDrop({
           ...base,
@@ -549,30 +636,11 @@ describe('unified pane workspace', () => {
       expect(
         planWorkspaceDrop({
           ...base,
-          payload: tab('bottom'),
-          target: { paneId: 'main', zone: 'split-bottom-main' },
-          movedKind: 'terminal',
-        }),
-      ).toEqual({ kind: 'reject' });
-    });
-
-    it('routes cross-pane drops to the target pane or the bottom drawer', () => {
-      expect(
-        planWorkspaceDrop({
-          ...base,
           payload: tab('primary'),
           target: { paneId: 'main', zone: 'center' },
           movedKind: 'git',
         }),
       ).toEqual({ kind: 'move', destination: 'pane', paneId: 'main' });
-      expect(
-        planWorkspaceDrop({
-          ...base,
-          payload: tab('main'),
-          target: { paneId: 'main', zone: 'split-bottom-main' },
-          movedKind: 'git',
-        }),
-      ).toEqual({ kind: 'move', destination: 'bottom', paneId: 'bottom' });
     });
   });
 
@@ -593,11 +661,11 @@ describe('unified pane workspace', () => {
       expect(SPAWN_MENU_HIDDEN_KINDS.has('terminal')).toBe(false);
     });
 
-    it('bottom drawer controller reorders its tabs', () => {
+    it('bottom drawer controller reorders its terminal tabs', () => {
       const ctrl = createBottomDrawerController();
-      ctrl.spawnTab('git');
+      const secondId = ctrl.spawnTab('terminal', 'Terminal 2');
       ctrl.reorderTab('terminal-main', 2);
-      expect(ctrl.tabs().map((t) => t.kind)).toEqual(['git', 'terminal']);
+      expect(ctrl.tabs().map((t) => t.id)).toEqual([secondId, 'terminal-main']);
     });
   });
 

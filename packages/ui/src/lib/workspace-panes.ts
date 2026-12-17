@@ -5,12 +5,13 @@ import {
   BOTTOM_DRAWER_MIN_HEIGHT_PX,
 } from '../primitives/bottom-drawer/BottomDrawerHost';
 import type { PaneColumnState, PaneTabState } from '../primitives/split-pane/PaneContainer';
+import type { BottomPaneKind } from '../registries/bottomPaneRegistry';
 import type { PaneKind } from '../registries/paneRegistry';
 import { EXTERNAL_STORE_SIGNAL, syncFlush } from './sync-signal';
 
 export interface BottomDrawerControllerOptions {
-  readonly initialSavedTerminalHeightPx?: number;
-  readonly onPersistTerminalHeight?: (heightPx: number) => void;
+  readonly initialHeightPx?: number;
+  readonly onPersistHeight?: (heightPx: number) => void;
   readonly terminalTitle?: () => string;
 }
 
@@ -18,22 +19,19 @@ export interface BottomDrawerController {
   readonly open: () => boolean;
   readonly tabs: () => readonly PaneTabState[];
   readonly activeTabId: () => string | null;
-  readonly currentHeightPx: () => number;
-  readonly savedTerminalHeightPx: () => number;
+  readonly heightPx: () => number;
   readonly activeTab: () => PaneTabState | undefined;
   readonly setOpen: (open: boolean) => void;
   readonly selectTab: (tabId: string) => void;
   readonly closeTab: (tabId: string) => void;
   readonly spawnTab: (
-    kind: PaneKind,
+    kind: BottomPaneKind,
     title?: string,
     meta?: Readonly<Record<string, unknown>>,
   ) => string;
-  /** Top app-shell Terminal button & `Ctrl+\`` state machine. */
+  /** Top app-shell Terminal button & `Ctrl+\`` toggle (open at persisted height, or collapse keeping tabs warm). */
   readonly toggleTerminalButton: (containerHeightPx?: number) => void;
-  /** Drag-to-bottom-edge of Main Pane: opens at 50% (clamped to 65%) if closed, without clobbering `savedTerminalHeight`. */
-  readonly openFromDragToBottomEdge: (tab: PaneTabState, containerHeightPx?: number) => void;
-  /** Manual drag-resize: updates `currentHeight`; updates `savedTerminalHeight` ONLY when active tab is `'terminal'`. */
+  /** Manual drag-resize: updates the single persisted height and commits on pointer release. */
   readonly resizeHeight: (nextPx: number, commit: boolean, containerHeightPx?: number) => void;
   readonly resetHeight: () => void;
   readonly removeTabs: (tabIds: ReadonlySet<string>) => void;
@@ -54,27 +52,18 @@ function clampHeight(px: number, containerHeightPx?: number): number {
 }
 
 /**
- * Dual-height bottom drawer controller enforcing:
- * - Isolated `savedTerminalHeight` vs active `currentHeight` (zero clobbering).
- * - Top Terminal button / `Ctrl+\`` 3-branch state machine:
- *   1. Closed -> open at `savedTerminalHeight`, reveal kept-alive `'terminal'` tab or spawn one.
- *   2. Open on non-terminal tab -> keep `currentHeight`, focus existing `'terminal'` tab or spawn one.
- *   3. Open on `'terminal'` tab -> collapse cleanly while keeping `'terminal'` tab in keep-alive.
- * - Drag-to-bottom-edge from closed opens at 50% container height (clamped to 65% max).
- * - Manual resize updates `savedTerminalHeight` ONLY when active tab kind is `'terminal'`.
+ * Dedicated bottom terminal tray controller enforcing:
+ * - Single persisted pixel height updated whenever the user drags its top `<Splitter />` handle.
+ * - Top Terminal button / `Ctrl+\`` simple toggle:
+ *   1. Closed -> open at the persisted height, revealing its kept-alive `'terminal'` tab or spawning one.
+ *   2. Open -> collapse cleanly while keeping open terminal tabs warm in keep-alive.
  */
 export function createBottomDrawerController(
   options: BottomDrawerControllerOptions = {},
 ): BottomDrawerController {
-  const initialSaved = clampHeight(
-    options.initialSavedTerminalHeightPx ?? BOTTOM_DRAWER_DEFAULT_HEIGHT_PX,
-  );
+  const initialHeight = clampHeight(options.initialHeightPx ?? BOTTOM_DRAWER_DEFAULT_HEIGHT_PX);
   const [open, rawSetOpen] = createSignal(false, EXTERNAL_STORE_SIGNAL);
-  const [savedTerminalHeight, rawSetSavedTerminalHeight] = createSignal(
-    initialSaved,
-    EXTERNAL_STORE_SIGNAL,
-  );
-  const [currentHeight, rawSetCurrentHeight] = createSignal(initialSaved, EXTERNAL_STORE_SIGNAL);
+  const [heightPx, rawSetHeightPx] = createSignal(initialHeight, EXTERNAL_STORE_SIGNAL);
   const [tabs, rawSetTabs] = createSignal<readonly PaneTabState[]>(
     [
       {
@@ -92,10 +81,7 @@ export function createBottomDrawerController(
   );
 
   const setOpen: typeof rawSetOpen = (next) => syncFlush(() => rawSetOpen(next));
-  const setSavedTerminalHeight: typeof rawSetSavedTerminalHeight = (next) =>
-    syncFlush(() => rawSetSavedTerminalHeight(next));
-  const setCurrentHeight: typeof rawSetCurrentHeight = (next) =>
-    syncFlush(() => rawSetCurrentHeight(next));
+  const setHeightPx: typeof rawSetHeightPx = (next) => syncFlush(() => rawSetHeightPx(next));
   const setTabs: typeof rawSetTabs = (next) => syncFlush(() => rawSetTabs(next));
   const setActiveTabId: typeof rawSetActiveTabId = (next) =>
     syncFlush(() => rawSetActiveTabId(next));
@@ -109,7 +95,7 @@ export function createBottomDrawerController(
   };
 
   const spawnTab = (
-    kind: PaneKind,
+    kind: BottomPaneKind,
     title?: string,
     meta?: Readonly<Record<string, unknown>>,
   ): string => {
@@ -131,74 +117,34 @@ export function createBottomDrawerController(
   };
 
   const toggleTerminalButton = (containerHeightPx?: number): void => {
-    const existingTerminal = tabs().find((t) => t.kind === 'terminal');
-    if (!open()) {
-      setCurrentHeight(clampHeight(savedTerminalHeight(), containerHeightPx));
-      if (existingTerminal) {
-        setActiveTabId(existingTerminal.id);
-      } else {
-        spawnTab('terminal');
-      }
-      setOpen(true);
-      return;
-    }
-
-    const current = activeTab();
-    if (current?.kind === 'terminal') {
-      // Toggle closed while keeping the terminal tab warm in keep-alive.
+    if (open()) {
+      // Collapse cleanly while keeping open terminal tabs warm in keep-alive.
       setOpen(false);
       return;
     }
 
-    // Already open on a non-terminal tab: do NOT resize; focus or spawn terminal at currentHeight.
+    setHeightPx(clampHeight(heightPx(), containerHeightPx));
+    const existingTerminal = tabs().find((t) => t.kind === 'terminal');
     if (existingTerminal) {
       setActiveTabId(existingTerminal.id);
     } else {
       spawnTab('terminal');
     }
-  };
-
-  const openFromDragToBottomEdge = (tab: PaneTabState, containerHeightPx?: number): void => {
-    const existing = tabs().find((t) => t.id === tab.id);
-    if (!open()) {
-      const fiftyPercent =
-        containerHeightPx && Number.isFinite(containerHeightPx) && containerHeightPx > 0
-          ? Math.round(containerHeightPx * 0.5)
-          : 360;
-      setCurrentHeight(clampHeight(fiftyPercent, containerHeightPx));
-      if (!existing) {
-        setTabs((prev) => [...prev, { ...tab, closable: tab.closable ?? true }]);
-      }
-      setActiveTabId(tab.id);
-      setOpen(true);
-      return;
-    }
-
-    // Already open: append/focus at currentHeight without resizing.
-    if (!existing) {
-      setTabs((prev) => [...prev, { ...tab, closable: tab.closable ?? true }]);
-    }
-    setActiveTabId(tab.id);
+    setOpen(true);
   };
 
   const resizeHeight = (nextPx: number, commit: boolean, containerHeightPx?: number): void => {
     const clamped = clampHeight(nextPx, containerHeightPx);
-    setCurrentHeight(clamped);
-    if (activeTab()?.kind === 'terminal') {
-      setSavedTerminalHeight(clamped);
-      if (commit) {
-        options.onPersistTerminalHeight?.(clamped);
-      }
+    setHeightPx(clamped);
+    if (commit) {
+      options.onPersistHeight?.(clamped);
     }
   };
 
   const resetHeight = (): void => {
     const def = BOTTOM_DRAWER_DEFAULT_HEIGHT_PX;
-    setCurrentHeight(def);
-    if (activeTab()?.kind === 'terminal') {
-      setSavedTerminalHeight(def);
-      options.onPersistTerminalHeight?.(def);
-    }
+    setHeightPx(def);
+    options.onPersistHeight?.(def);
   };
 
   const closeTab = (tabId: string): void => {
@@ -233,15 +179,13 @@ export function createBottomDrawerController(
     open,
     tabs,
     activeTabId,
-    currentHeightPx: currentHeight,
-    savedTerminalHeightPx: savedTerminalHeight,
+    heightPx,
     activeTab,
     setOpen,
     selectTab: (tabId) => setActiveTabId(tabId),
     closeTab,
     spawnTab,
     toggleTerminalButton,
-    openFromDragToBottomEdge,
     resizeHeight,
     resetHeight,
     removeTabs,
@@ -292,16 +236,18 @@ export type WorkspaceDropPlan =
   | { readonly kind: 'reorder'; readonly paneId: string; readonly insertIndex: number }
   | {
       readonly kind: 'move';
-      readonly destination: 'bottom' | 'split-right' | 'split-bottom-right' | 'pane';
+      readonly destination: 'split-right' | 'pane';
       readonly paneId: string;
     };
 
 /**
  * Decides what a finished drag does. Pure, so every rejection happens before the source pane loses the tab:
- * - A session drop selects that thread in Main (the only live chat).
+ * - A session drop selects that thread in Main (never drops into the bottom terminal tray).
+ * - Bottom drawer (`'bottom'`) is strictly isolated: only intra-bar tab reordering within `'bottom'` is allowed;
+ *   workspace tabs cannot drop into `'bottom'`, and `'bottom'` tabs cannot escape into Main or Right panes.
  * - Same pane: a tab-bar drop reorders, anything else is a no-op.
  * - `'chat'` tabs never leave Main.
- * - `split-right` needs fewer than `MAX_RIGHT_PANES` right panes; `split-bottom-right` needs exactly one.
+ * - `split-right` requires fewer than `MAX_RIGHT_PANES` horizontal right columns.
  */
 export function planWorkspaceDrop(input: {
   readonly payload:
@@ -309,12 +255,7 @@ export function planWorkspaceDrop(input: {
     | { readonly type: 'session'; readonly sessionId: string };
   readonly target: {
     readonly paneId: string;
-    readonly zone:
-      | 'tab-bar'
-      | 'center'
-      | 'split-right'
-      | 'split-bottom-main'
-      | 'split-bottom-right';
+    readonly zone: 'tab-bar' | 'center' | 'split-right';
     readonly insertIndex?: number;
   };
   /** Kind of the dragged tab as it is now, or `undefined` when the tab no longer exists. */
@@ -324,10 +265,26 @@ export function planWorkspaceDrop(input: {
   readonly maxRightPanes: number;
 }): WorkspaceDropPlan {
   const { payload, target, movedKind, rightPaneCount, maxRightPanes } = input;
-  if (payload.type === 'session') return { kind: 'select-thread', threadId: payload.sessionId };
+  if (payload.type === 'session') {
+    if (target.paneId === 'bottom') return { kind: 'reject' };
+    return { kind: 'select-thread', threadId: payload.sessionId };
+  }
   if (movedKind === undefined) return { kind: 'reject' };
 
   const source = payload.sourcePaneId;
+  // Bottom tray isolation: allow intra-bar reorder only; block entering or leaving `'bottom'`.
+  if (source === 'bottom' || target.paneId === 'bottom') {
+    if (
+      source === 'bottom' &&
+      target.paneId === 'bottom' &&
+      target.zone === 'tab-bar' &&
+      target.insertIndex !== undefined
+    ) {
+      return { kind: 'reorder', paneId: 'bottom', insertIndex: target.insertIndex };
+    }
+    return { kind: 'reject' };
+  }
+
   if (target.zone === 'tab-bar' || target.zone === 'center') {
     if (target.paneId === source) {
       return target.zone === 'tab-bar' && target.insertIndex !== undefined
@@ -337,25 +294,15 @@ export function planWorkspaceDrop(input: {
     if (movedKind === 'chat' && target.paneId !== 'main') return { kind: 'reject' };
     return {
       kind: 'move',
-      destination: target.paneId === 'bottom' ? 'bottom' : 'pane',
+      destination: 'pane',
       paneId: target.paneId,
     };
   }
 
-  // Every edge split creates or fills a non-Main pane.
+  // Right-edge horizontal split creates or fills a non-Main column.
   if (movedKind === 'chat') return { kind: 'reject' };
-  if (target.zone === 'split-bottom-main') {
-    return source === 'bottom'
-      ? { kind: 'reject' }
-      : { kind: 'move', destination: 'bottom', paneId: 'bottom' };
-  }
-  if (target.zone === 'split-right') {
-    return rightPaneCount < maxRightPanes
-      ? { kind: 'move', destination: 'split-right', paneId: target.paneId }
-      : { kind: 'reject' };
-  }
-  return rightPaneCount === 1
-    ? { kind: 'move', destination: 'split-bottom-right', paneId: target.paneId }
+  return rightPaneCount < maxRightPanes
+    ? { kind: 'move', destination: 'split-right', paneId: target.paneId }
     : { kind: 'reject' };
 }
 

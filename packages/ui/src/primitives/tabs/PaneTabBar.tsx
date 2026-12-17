@@ -3,7 +3,7 @@ import { createSignal, For, Show } from 'solid-js';
 import { POPOVER_ITEM_BASE_CLASS } from '../../components/primitives/shared';
 import { cn } from '../../lib/cn';
 import { MiddleTruncate } from '../controls/MiddleTruncate';
-import { ChevronDown, Columns2, CornerDownLeft, ExternalLink, Plus, Rows2, X } from '../icon';
+import { ChevronDown, Columns2, CornerDownLeft, ExternalLink, Plus, X } from '../icon';
 import { createFlipList } from '../motion';
 import { GlassPopover } from '../overlay/GlassPopover';
 
@@ -37,19 +37,16 @@ export interface PaneTabBarProps {
   readonly onCloseTab: (tabId: string) => void;
   readonly onSpawn: (kind: string) => void;
   readonly onSplitRight?: () => void;
-  readonly onSplitBottom?: () => void;
   readonly onClosePane?: () => void;
   readonly onDetachTab?: (tabId: string) => void;
   readonly onDetachPane?: () => void;
   readonly onReattachWindow?: () => void;
   readonly onTabPointerDown?: (tabId: string, event: PointerEvent) => void;
   readonly canSplitRight?: boolean;
-  readonly canSplitBottom?: boolean;
   readonly canDetach?: boolean;
   readonly isDetached?: boolean;
   readonly addLabel?: string;
   readonly splitRightLabel?: string;
-  readonly splitBottomLabel?: string;
   readonly closeTabLabel?: string;
   readonly moreLabel?: string;
   readonly closePaneLabel?: string;
@@ -84,7 +81,7 @@ const ACTION_ICON_BTN_CLASS =
  * - Closable tabs overlay a separately focusable close button on the fixed icon slot and support middle-click dismissal.
  * - Clicking `+` spawns immediately when `spawnEntries.length === 1`; otherwise opens an origin-blooming `<GlassPopover />` driven by `spawnEntries`.
  * - Pointer entry on a tab, an enabled spawn menu row, or the single-entry `+` calls that item's `onPreload`.
- * - Pane-level actions (`Split right`, `Split bottom`, `Detach Pane to Window`, `Re-attach to Main Window`, `Close Pane`) live inside the trailing `More` (`ChevronDown`) `<GlassPopover />` menu; split actions are disabled when `canSplitRight === false` (`MAX_RIGHT_PANES = 2`), and detached windows expose an explicit Re-attach action.
+ * - Pane-level actions (`Split right`, `Detach Pane to Window`, `Re-attach to Main Window`, `Close Pane`) live inside the trailing `More` (`ChevronDown`) `<GlassPopover />` menu; `Split right` is disabled when `canSplitRight === false` (`MAX_RIGHT_PANES = 2`), and detached windows expose an explicit Re-attach action.
  * - Tab context menus (right-click on a tab) expose explicit `Detach Tab to Window` (when `canDetach` is true) and `Close`; dragging a tab fires `onTabPointerDown` for pointer-event `WorkspaceDragController` without accidental drag tear-off.
  * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, detached pane windows
  */
@@ -104,13 +101,7 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
   const canShowDetachTab = (): boolean => Boolean(props.canDetach && props.onDetachTab);
   const canShowReattach = (): boolean => Boolean(props.isDetached && props.onReattachWindow);
   const hasMoreMenu = (): boolean =>
-    Boolean(
-      props.onSplitRight ||
-        props.onSplitBottom ||
-        canShowDetachPane() ||
-        canShowReattach() ||
-        props.onClosePane,
-    );
+    Boolean(props.onSplitRight || canShowDetachPane() || canShowReattach() || props.onClosePane);
 
   const handleAddClick = (): void => {
     const enabledEntries = props.spawnEntries.filter((entry) => !entry.disabled);
@@ -380,32 +371,6 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                   </span>
                 </button>
               </Show>
-              <Show when={props.onSplitBottom}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-split-bottom-trigger="true"
-                  disabled={props.canSplitBottom === false}
-                  aria-disabled={props.canSplitBottom === false ? 'true' : undefined}
-                  onClick={() => {
-                    if (props.canSplitBottom === false) return;
-                    setMoreOpen(false);
-                    props.onSplitBottom?.();
-                  }}
-                  class={cn(
-                    'ura-cascade-row',
-                    POPOVER_ITEM_BASE_CLASS,
-                    props.canSplitBottom !== false
-                      ? 'text-fg-primary bg-transparent hover:bg-element-fill-hover active:bg-element-fill-selected'
-                      : 'text-fg-disabled bg-transparent cursor-not-allowed',
-                  )}
-                >
-                  <span class="inline-flex items-center gap-2 min-w-0">
-                    <Rows2 class="w-4 h-4 stroke-icon shrink-0" aria-hidden="true" />
-                    <span class="truncate">{props.splitBottomLabel ?? 'Split bottom'}</span>
-                  </span>
-                </button>
-              </Show>
               <Show when={canShowDetachPane()}>
                 <button
                   type="button"
@@ -452,10 +417,7 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
               </Show>
               <Show
                 when={
-                  (props.onSplitRight ||
-                    props.onSplitBottom ||
-                    canShowDetachPane() ||
-                    canShowReattach()) &&
+                  (props.onSplitRight || canShowDetachPane() || canShowReattach()) &&
                   props.onClosePane
                 }
               >

@@ -2,7 +2,8 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, Show } from 'solid-js';
 import { Splitter } from '../../components/primitives/Splitter';
 import { isIMECompositionEvent } from '../../lib/ime';
-import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
+import type { BottomPaneKind, BottomPaneRegistry } from '../../registries/bottomPaneRegistry';
+import type { PaneRegistry } from '../../registries/paneRegistry';
 import { sizePresence } from '../motion/presence';
 import {
   BOTTOM_PANE_POLICY,
@@ -30,13 +31,11 @@ export interface BottomDrawerHostProps {
   readonly heightPx?: number;
   readonly minHeightPx?: number;
   readonly maxHeightPx?: number;
-  readonly registry: PaneRegistry;
+  readonly registry: BottomPaneRegistry;
   readonly ariaLabel?: string;
   readonly resizeLabel?: string;
   readonly addLabel?: string;
   readonly closeTabLabel?: string;
-  readonly detachTabLabel?: string;
-  readonly detachPaneLabel?: string;
   readonly hideTabBar?: boolean;
   readonly focused?: boolean;
   readonly contentInert?: boolean;
@@ -47,9 +46,7 @@ export interface BottomDrawerHostProps {
   ) => readonly PaneSpawnEntry[];
   readonly onSelectTab: (tabId: string) => void;
   readonly onCloseTab: (tabId: string) => void;
-  readonly onSpawnTab: (kind: PaneKind) => void;
-  readonly onDetachTab?: (tabId: string) => void;
-  readonly onDetachPane?: () => void;
+  readonly onSpawnTab: (kind: BottomPaneKind) => void;
   readonly onFocusPane?: (paneId: string) => void;
   readonly onTabPointerDown?: (paneId: string, tabId: string, event: PointerEvent) => void;
   readonly onResizeHeight?: (heightPx: number, commit: boolean) => void;
@@ -66,12 +63,25 @@ function clampDrawerHeight(px: number | undefined, minPx: number, maxPx: number)
 /**
  * @primitive BottomDrawerHost
  * @invariants
- * - Docks strictly inside the Main Chat column (`min-h: 140px`, `max-h: 65%`, `Ctrl+\``), inset `px-2` + `mb-2` with its own `rounded-panel` bordered card (`[data-bottom-drawer-host="true"]`: `bg-bg-surface`, `border-border-subtle`, `shadow-floating`) so it never touches canvas edges; `sizePresence` attaches directly to `[data-bottom-drawer-frame="true"]` inside Main Chat.
- * - Backed by the unified `<PaneContainer />` (`role: 'bottom'`, `canSplit: false`, `collapseWhenEmpty: true`) and `PaneRegistry` so any registered pane kind can be hosted without stacking a second bottom split above it.
- * - Its `<PaneTabBar />` header is `bg-bg-subtle`; the card sets `--ura-tab-active-bg: var(--ura-bg-surface)` so the active bottom-flush tab merges into the drawer body.
- * - Auto-collapses whenever `open === false` or `tabs.length === 0`; open/close springs its height on the outer frame (`sizePresence`, `pane` spring in both directions) with an inert ghost on close.
- * - The active view's `headerActions` render in the tab bar's trailing slot and optional `floatingAccessory` floats above the drawer's top-right edge; `+` hides when nothing can spawn.
- * @consumers Main Chat column (`AppShell.tsx`), `PaneRegistry` views (`Terminal`, dragged `Chat`/`Browser`/`Git`, future `Auto-Verify Logs`, `Code Mode Playground`)
+ * - Dedicated terminal/utility bottom tray docked strictly inside the Main Chat column (`min-h: 140px`,
+ *   `max-h: 65%`, `Ctrl+\``), inset `px-2` + `mb-2` with its own `rounded-panel` bordered card
+ *   (`[data-bottom-drawer-host="true"]`: `bg-bg-surface`, `border-border-subtle`, `shadow-floating`) so it
+ *   never touches canvas edges or spans underneath Right Split Panes; `sizePresence` attaches directly to
+ *   `[data-bottom-drawer-frame="true"]` inside Main Chat.
+ * - Backed by the unified `<PaneContainer />` (`role: 'bottom'`, `canSplit: false`, `canDetach: false`,
+ *   `collapseWhenEmpty: true`) and the isolated `BottomPaneRegistry` (`'terminal'`, future `'verify-output'` /
+ *   `'code-mode'`) so general workspace tabs (`'chat'`, `'browser'`, `'git'`, `'file-explorer'`, etc.) cannot
+ *   be opened in or dropped into `<BottomDrawerHost />`.
+ * - Single persisted pixel height updated normally via its top `<Splitter />` handle; top Terminal button /
+ *   `Ctrl+\`` toggles open/closed while keeping terminal tabs warm in keep-alive.
+ * - Its `<PaneTabBar />` header is `bg-bg-subtle`; the card sets `--ura-tab-active-bg: var(--ura-bg-surface)`
+ *   so the active bottom-flush tab merges into the drawer body. Clicking `+` spawns directly when `'terminal'`
+ *   is the only registered bottom entry, and hides when nothing can spawn.
+ * - Auto-collapses whenever `open === false` or `tabs.length === 0`; open/close springs its height on the outer
+ *   frame (`sizePresence`, `pane` spring in both directions) with an inert ghost on close.
+ * - The active view's `headerActions` render in the tab bar's trailing slot and optional `floatingAccessory`
+ *   floats above the drawer's top-right edge; intra-bar tab reordering stays confined to the bottom tray.
+ * @consumers Main Chat column (`AppShell.tsx`), `BottomPaneRegistry` views (`Terminal`, future `Auto-Verify Logs`, `Code Mode Playground`)
  */
 export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
   const paneId = (): string => props.paneId ?? 'bottom';
@@ -97,10 +107,7 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
     tabs: props.tabs,
   }));
 
-  const drawerPolicy = createMemo<PaneSlotPolicy>(() => ({
-    ...BOTTOM_PANE_POLICY,
-    canDetach: Boolean(props.onDetachTab || props.onDetachPane),
-  }));
+  const drawerPolicy = createMemo<PaneSlotPolicy>(() => BOTTOM_PANE_POLICY);
 
   createEffect(
     () => undefined,
@@ -172,13 +179,11 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
         >
           <PaneContainer
             pane={paneColumn()}
-            registry={props.registry}
+            registry={props.registry as PaneRegistry}
             policy={drawerPolicy()}
             ariaLabel={props.ariaLabel ?? 'Bottom drawer tabs'}
             addLabel={props.addLabel}
             closeTabLabel={props.closeTabLabel}
-            detachTabLabel={props.detachTabLabel}
-            detachPaneLabel={props.detachPaneLabel}
             hideTabBar={props.hideTabBar}
             focused={props.focused}
             contentInert={props.contentInert}
@@ -192,10 +197,6 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
             onSelectTab={(_pid, tabId) => props.onSelectTab(tabId)}
             onCloseTab={(_pid, tabId) => props.onCloseTab(tabId)}
             onSpawnTab={(_pid, kind) => props.onSpawnTab(kind)}
-            onDetachTab={
-              props.onDetachTab ? (_pid, tabId) => props.onDetachTab?.(tabId) : undefined
-            }
-            onDetachPane={props.onDetachPane ? () => props.onDetachPane?.() : undefined}
             onFocusPane={props.onFocusPane}
             onTabPointerDown={props.onTabPointerDown}
           />

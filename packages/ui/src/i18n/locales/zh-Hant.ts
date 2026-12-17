@@ -67,7 +67,6 @@ export const ZH_HANT_CATALOG = {
   'shell.split.closePane': '關閉面板',
   'shell.split.togglePanes': '切換側邊面板',
   'shell.split.browserTab': '瀏覽器分頁',
-  'shell.split.splitBottom': '向下分割',
   'shell.split.detachTab': '將分頁分離到新視窗',
   'shell.split.detachPane': '將窗格分離到新視窗',
   'shell.split.detachFailed': '無法為此窗格開啟視窗。',

@@ -48,7 +48,7 @@ export const BOTTOM_PANE_POLICY: PaneSlotPolicy = {
   hideTabBarWhenSingle: false,
   collapseWhenEmpty: true,
   canSplit: false,
-  canDetach: true,
+  canDetach: false,
 };
 
 export const DETACHED_PANE_POLICY: PaneSlotPolicy = {
@@ -90,14 +90,13 @@ export interface PaneContainerProps {
   /** Asymmetric slot policy; defaults to `AUXILIARY_PANE_POLICY` modulated by `canSplitRight`. */
   readonly policy?: PaneSlotPolicy;
   readonly canSplitRight?: boolean;
-  readonly canSplitBottom?: boolean;
   readonly flexGrow?: number;
   readonly contentInert?: boolean;
   readonly overlay?: boolean;
   readonly expanded?: boolean;
   readonly fused?: boolean;
   readonly focused?: boolean;
-  readonly seamEdge?: 'left' | 'top';
+  readonly seamEdge?: 'left';
   readonly dataSplitHeader?: boolean;
   readonly ariaLabel?: string;
   readonly paneClass?: string;
@@ -105,7 +104,6 @@ export interface PaneContainerProps {
   readonly hideTabBar?: boolean;
   readonly addLabel?: string;
   readonly splitRightLabel?: string;
-  readonly splitBottomLabel?: string;
   readonly closeTabLabel?: string;
   readonly moreLabel?: string;
   readonly closePaneLabel?: string;
@@ -125,7 +123,6 @@ export interface PaneContainerProps {
   readonly onClosePane?: (paneId: string) => void;
   readonly onSpawnTab: (paneId: string, kind: PaneKind) => void;
   readonly onSplitRight?: (paneId: string) => void;
-  readonly onSplitBottom?: (paneId: string) => void;
   readonly onDetachTab?: (paneId: string, tabId: string) => void;
   readonly onDetachPane?: (paneId: string) => void;
   readonly onReattachWindow?: () => void;
@@ -139,9 +136,9 @@ export interface PaneContainerProps {
  * - Unified native Solid 2.0 pane container hosting `<PaneTabBar />` and registry-resolved views inside `<ErrorBoundaryCard />`
  *   across all four workspace roles (`primary`, `auxiliary`, `bottom`, `detached`) governed by `PaneSlotPolicy`.
  * - Zero `features/*` imports; passes `pointer-events-none` during splitter drag so native WebView2 overlays do not capture pointers.
- * - `primary`: `hideTabBarWhenSingle: true` hides the 36px `<PaneTabBar />` when only 1 `'chat'` tab is open and reveals it when a 2nd or non-chat tab opens; `collapseWhenEmpty: false` keeps the primary column mounted even if emptied.
- * - `bottom`: `canSplit: false`, `collapseWhenEmpty: true`, renders active view's `headerActions` in `<PaneTabBar />` trailing slot and optional `floatingAccessory` above the top-right edge.
- * - `auxiliary`: enforces `MAX_RIGHT_PANES = 2` via `policy.canSplit` / `canSplitRight`, animates split column flex-basis with `flexPresence`, and publishes `concentric-panel` on framed cards.
+ * - `primary`: `hideTabBarWhenSingle: true` hides the 36px `<PaneTabBar />` when only 1 `'chat'` tab is open and reveals it when a 2nd or non-chat tab opens; `collapseWhenEmpty: false` keeps the primary column mounted even if emptied; horizontal `Split right` only.
+ * - `bottom`: dedicated bottom utility tray (`canSplit: false`, `canDetach: false`, `collapseWhenEmpty: true`), renders active view's `headerActions` in `<PaneTabBar />` trailing slot and optional `floatingAccessory` above the top-right edge.
+ * - `auxiliary`: strictly 1D horizontal column enforcing `MAX_RIGHT_PANES = 2` via `policy.canSplit` / `canSplitRight`, animates split column flex-basis with `flexPresence`, and publishes `concentric-panel` on framed cards.
  * - `detached`: `canSplit: false`, `canDetach: false`, `collapseWhenEmpty: true`, exposes explicit Re-attach action in `<PaneTabBar />`, and supports `Ctrl+W` active tab dismissal.
  * - Gates heavy initial pane-body mounting behind post-slide settlement (`ura:layoutmotionend` + 1 rAF via `createDeferredAfterLayoutMotion`), cancelling pending hydration if closed mid-slide.
  * - Maintains an LRU keep-alive cache (`PANE_KEEP_ALIVE_MAX = 4`) of opened tabs, hiding inactive tabs (`hidden` + `visibility: hidden`) and passing `hidden()` so views suspend background work without unmounting.
@@ -276,9 +273,6 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
 
   const effectiveCanSplitRight = (): boolean => policy().canSplit && props.canSplitRight !== false;
 
-  const effectiveCanSplitBottom = (): boolean =>
-    policy().canSplit && props.canSplitBottom !== false;
-
   const effectiveCanDetach = (): boolean => policy().canDetach;
 
   const leadingSlot = (): JSX.Element | undefined => props.leading?.(props.pane, activeTab());
@@ -315,8 +309,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
       if (props.paneClass) classes.push(props.paneClass);
     } else if (fused) {
       classes.push('bg-bg-canvas');
-      if (props.seamEdge === 'top') classes.push('ura-divider-t');
-      else if (props.seamEdge === 'left') classes.push('ura-divider-l');
+      if (props.seamEdge === 'left') classes.push('ura-divider-l');
     } else {
       classes.push(props.paneClass ?? 'bg-bg-canvas ura-divider-l');
       // A card pane (host-supplied radius) publishes its corner for `rounded-concentric` children.
@@ -365,12 +358,10 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
             activeTabId={activeTab()?.id ?? null}
             spawnEntries={spawnEntries()}
             canSplitRight={effectiveCanSplitRight()}
-            canSplitBottom={effectiveCanSplitBottom()}
             canDetach={effectiveCanDetach()}
             isDetached={policy().role === 'detached'}
             addLabel={props.addLabel}
             splitRightLabel={props.splitRightLabel}
-            splitBottomLabel={props.splitBottomLabel}
             closeTabLabel={props.closeTabLabel}
             moreLabel={props.moreLabel}
             closePaneLabel={props.closePaneLabel}
@@ -395,11 +386,6 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
             onSplitRight={
               policy().role !== 'detached' && policy().role !== 'bottom' && props.onSplitRight
                 ? () => props.onSplitRight?.(props.pane.id)
-                : undefined
-            }
-            onSplitBottom={
-              policy().role !== 'detached' && policy().role !== 'bottom' && props.onSplitBottom
-                ? () => props.onSplitBottom?.(props.pane.id)
                 : undefined
             }
             onDetachTab={

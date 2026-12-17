@@ -12,12 +12,7 @@ export type WorkspaceDragPayload =
   | { readonly type: 'session'; readonly sessionId: string };
 
 /** Valid drop zones across the main app shell and detached pane windows. */
-export type WorkspaceDropZone =
-  | 'tab-bar'
-  | 'center'
-  | 'split-right'
-  | 'split-bottom-main'
-  | 'split-bottom-right';
+export type WorkspaceDropZone = 'tab-bar' | 'center' | 'split-right';
 
 /** Viewport-space rectangle for the translucent half-area drop highlight overlay. */
 export interface WorkspaceDropRect {
@@ -59,6 +54,8 @@ export interface ResolveDropTargetInput {
   readonly clientY: number;
   readonly panes: readonly DropPaneCandidate[];
   readonly dockedRightPaneCount: number;
+  /** Optional drag payload used to enforce bottom-tray isolation during hit-testing. */
+  readonly payload?: WorkspaceDragPayload;
   /** Viewport bounds; pointers outside cancel cleanly without detaching. */
   readonly viewport?: { readonly width: number; readonly height: number };
 }
@@ -97,21 +94,42 @@ function resolveTabInsertIndex(
  * Invariants:
  * - Points outside the viewport or outside any registered pane return `null` (cancel cleanly; never detach).
  * - Detached windows (`role: 'detached'`) only allow `tab-bar` / `center` (never edge-split zones).
- * - Bottom drawer (`role: 'bottom'`) only allows `tab-bar` / `center` (never a second nested bottom split).
- * - Right 25% edge split requires `dockedRightPaneCount < MAX_RIGHT_PANES`.
- * - Bottom 25% edge of a right pane requires `dockedRightPaneCount === 1` (50/50 vertical right split).
- * - When `dockedRightPaneCount >= MAX_RIGHT_PANES`, all edge-split zones on right panes are disabled so
- *   a 4th docked pane can never spawn (tab-bar/center drops remain enabled).
+ * - Dedicated bottom terminal tray (`role: 'bottom'`) is strictly isolated: workspace tabs and sidebar
+ *   sessions can never drop into `role: 'bottom'`, and tabs dragged from `'bottom'` can only reorder within
+ *   the `'bottom'` tab bar (`zone: 'tab-bar'`) and cannot escape into Main or Right panes.
+ * - Strictly 1D horizontal column splits: only right 25% edge split (`split-right`) is supported on Main
+ *   and Right panes when `dockedRightPaneCount < MAX_RIGHT_PANES`; no bottom-25% edge drop zones exist.
+ * - When `dockedRightPaneCount >= MAX_RIGHT_PANES`, `split-right` is disabled so a 4th docked column can
+ *   never spawn (tab-bar/center drops remain enabled).
  */
 export function resolveWorkspaceDropTarget(
   input: ResolveDropTargetInput,
 ): WorkspaceDropTarget | null {
-  const { clientX, clientY, panes, dockedRightPaneCount, viewport } = input;
+  const { clientX, clientY, panes, dockedRightPaneCount, payload, viewport } = input;
   if (
     viewport &&
     (clientX < 0 || clientY < 0 || clientX > viewport.width || clientY > viewport.height)
   ) {
     return null;
+  }
+
+  const isBottomSource = payload?.type === 'tab' && payload.sourcePaneId === 'bottom';
+
+  // Bottom-tray tabs may only reorder inside the bottom tray's tab bar (never escape into workspace panes).
+  if (isBottomSource) {
+    const bottomPane = panes.find(
+      (pane) => pane.role === 'bottom' && pointInRect(clientX, clientY, pane.rect),
+    );
+    if (!bottomPane?.tabBarRect || !pointInRect(clientX, clientY, bottomPane.tabBarRect)) {
+      return null;
+    }
+    return {
+      paneId: bottomPane.paneId,
+      role: 'bottom',
+      zone: 'tab-bar',
+      insertIndex: resolveTabInsertIndex(clientX, bottomPane.tabRects),
+      highlightRect: bottomPane.tabBarRect,
+    };
   }
 
   // Prefer the most specific (smallest area) matching pane when containers overlap (e.g. bottom inside main).
@@ -127,6 +145,9 @@ export function resolveWorkspaceDropTarget(
   }
   if (!matched) return null;
 
+  // Workspace tabs and sidebar sessions cannot drop into the dedicated bottom terminal tray.
+  if (matched.role === 'bottom') return null;
+
   const { paneId, role, rect, tabBarRect, tabRects } = matched;
 
   if (tabBarRect && pointInRect(clientX, clientY, tabBarRect)) {
@@ -139,7 +160,7 @@ export function resolveWorkspaceDropTarget(
     };
   }
 
-  if (role === 'detached' || role === 'bottom') {
+  if (role === 'detached') {
     return {
       paneId,
       role,
@@ -149,9 +170,8 @@ export function resolveWorkspaceDropTarget(
   }
 
   const relX = (clientX - rect.left) / rect.width;
-  const relY = (clientY - rect.top) / rect.height;
 
-  // Right 25% edge (Main Shell only, when docked right panes < MAX_RIGHT_PANES).
+  // Right 25% edge (Main Shell only, when docked right columns < MAX_RIGHT_PANES).
   if (relX >= 1 - EDGE_ZONE_RATIO && dockedRightPaneCount < MAX_RIGHT_PANES) {
     const halfWidth = rect.width / 2;
     return {
@@ -163,38 +183,6 @@ export function resolveWorkspaceDropTarget(
         top: rect.top,
         width: halfWidth,
         height: rect.height,
-      },
-    };
-  }
-
-  // Bottom 25% edge of Main Pane -> opens/adds to BottomDrawerHost.
-  if (role === 'primary' && relY >= 1 - EDGE_ZONE_RATIO) {
-    const halfHeight = rect.height / 2;
-    return {
-      paneId,
-      role,
-      zone: 'split-bottom-main',
-      highlightRect: {
-        left: rect.left,
-        top: rect.top + halfHeight,
-        width: rect.width,
-        height: halfHeight,
-      },
-    };
-  }
-
-  // Bottom 25% edge of a Right Pane (when docked right panes === 1) -> 50/50 vertical split inside RightSplitHost.
-  if (role === 'auxiliary' && dockedRightPaneCount === 1 && relY >= 1 - EDGE_ZONE_RATIO) {
-    const halfHeight = rect.height / 2;
-    return {
-      paneId,
-      role,
-      zone: 'split-bottom-right',
-      highlightRect: {
-        left: rect.left,
-        top: rect.top + halfHeight,
-        width: rect.width,
-        height: halfHeight,
       },
     };
   }
@@ -287,7 +275,10 @@ export interface WorkspaceDragController {
  * - Never detaches a window on outside drop: pointers outside valid drop zones or `Escape` cancel cleanly.
  * - Freezes visible `<WebView2Surface />` panes once on drag activation via monotonic `dragGeneration`
  *   (`beginWebViewDragFreeze` / `endWebViewDragFreeze`) with zero `OverlayBoundsRegistry` or `SetWindowRgn` thrashing.
- * - Enforces `MAX_RIGHT_PANES = 2` on edge-split drop zones across Main and Right panes.
+ * - Strictly 1D horizontal column splits (`tab-bar`, `center`, right-25% `split-right` only) enforcing
+ *   `MAX_RIGHT_PANES = 2`; zero bottom-edge drop zones.
+ * - Enforces bottom-tray isolation: workspace tabs and sidebar sessions cannot drop into `<BottomDrawerHost />`,
+ *   and bottom-tray terminal tabs only reorder inside the bottom tray's tab bar without escaping.
  * @consumers `<PaneContainer />`, `<PaneTabBar />`, `<RightSplitHost />`, `<BottomDrawerHost />`, `<ThreadSidebar />`, `AppShell.tsx`
  */
 export function createWorkspaceDragController(
@@ -347,6 +338,7 @@ export function createWorkspaceDragController(
         clientY,
         panes,
         dockedRightPaneCount: options.dockedRightPaneCount(),
+        payload,
         viewport,
       });
     };

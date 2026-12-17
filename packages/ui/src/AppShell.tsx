@@ -213,6 +213,7 @@ import {
 } from './primitives/icon';
 import { isInstantMotion } from './primitives/motion';
 import {
+  createBottomPaneRegistry,
   createDrawerRegistry,
   createModalRegistry,
   createPaneRegistry,
@@ -677,9 +678,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       if (allClosed) setPrimaryPaneKey('primary');
     },
   );
-  const [rightSplitDirection, setRightSplitDirection] = createSignal<'horizontal' | 'vertical'>(
-    'horizontal',
-  );
   const [activePaneId, setActivePaneId] = createSignal<string>('main');
   const [mainTabs, setMainTabs] = createSignal<readonly PaneTabState[]>([
     { id: 'main-chat-root', kind: 'chat', closable: true },
@@ -692,8 +690,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
   }));
 
   const bottomDrawer = createBottomDrawerController({
-    initialSavedTerminalHeightPx: layout.terminalHeightPx(),
-    onPersistTerminalHeight: (heightPx) => layout.setTerminalHeightPx(heightPx, true),
+    initialHeightPx: layout.terminalHeightPx(),
+    onPersistHeight: (heightPx) => layout.setTerminalHeightPx(heightPx, true),
     terminalTitle: () => i18n.t('git.terminal.toggle'),
   });
   // Keep bottomDrawer.open in sync when layout.terminalOpen changes externally (e.g. persisted snapshot / project switch).
@@ -739,11 +737,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
     rightPanesCollapsed() ? [] : rightPanes(),
   );
 
-  // Proportional docked column count (1 Main + up to 2 horizontal Right columns; vertical split counts as 1 right column).
+  // Proportional docked 1D horizontal column count (1 Main + up to 2 Right columns = 3 columns max).
   const dockedHorizontalColumnCount = createMemo(() => {
     const rightCount = visibleRightPanes().length;
     if (rightCount === 0 || narrowWindow()) return 1;
-    return rightSplitDirection() === 'vertical' ? 2 : Math.min(3, 1 + rightCount);
+    return Math.min(3, 1 + rightCount);
   });
 
   // Synchronize columnWeights whenever docked horizontal column count or persisted splitRatio changes.
@@ -1156,7 +1154,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       } else {
         setPrimaryExtraTabs([]);
         setExtraRightPane(null);
-        setRightSplitDirection('horizontal');
         setRightPanesCollapsed(false);
       }
     },
@@ -1487,7 +1484,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               locale={i18n.locale()}
               hidden={paneProps.hidden}
               coveredBySheet={isModalOverlayActive() || narrowWindow() || resizing()}
-              layoutSyncKey={`${layout.leftOpen()}:${layout.leftWidthPx()}:${layout.splitRatio()}:${visibleRightPanes().length}:${rightSplitDirection()}:${splitExpanded()}`}
+              layoutSyncKey={`${layout.leftOpen()}:${layout.leftWidthPx()}:${layout.splitRatio()}:${visibleRightPanes().length}:${splitExpanded()}`}
               chrome={{
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
@@ -1525,7 +1522,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               locale={i18n.locale()}
               hidden={paneProps.hidden}
               coveredBySheet={isModalOverlayActive() || narrowWindow() || resizing()}
-              layoutSyncKey={`${layout.leftOpen()}:${layout.leftWidthPx()}:${layout.splitRatio()}:${visibleRightPanes().length}:${rightSplitDirection()}:${splitExpanded()}`}
+              layoutSyncKey={`${layout.leftOpen()}:${layout.leftWidthPx()}:${layout.splitRatio()}:${visibleRightPanes().length}:${splitExpanded()}`}
               chrome={{
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
@@ -1554,63 +1551,35 @@ export function AppShell(props: AppShellProps): JSX.Element {
       allowMultiple: true,
       heavy: true,
       component: (paneProps) => {
-        const SideTerminalPane = (): JSX.Element => {
-          const sideSessions = createTerminalSessions({
-            ipc: terminalDemo ? createDemoTerminalIpc() : workspaceIpc,
-            available: () =>
-              terminalDemo || Boolean(props.workspaceIpc) || 'listProjects' in props.ipc,
-            cwd: workspaceSession.activeWorktreePath,
-            distro: () =>
-              workspaceSession
-                .projects()
-                .find((p) => p.projectId === workspaceSession.activeProjectId())?.distro ??
-              undefined,
-            openLink: (url) => {
-              if (/^https?:\/\//i.test(url)) void previewIpc.openExternal?.(url);
-            },
-            onEmpty: () => paneProps.onClose(),
-            storage: null,
-          });
-          onCleanup(() => sideSessions.dispose());
-          return (
-            <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
-              <LazyTerminalView
-                sessions={sideSessions}
-                profiles={terminalProfiles}
-                t={terminalT}
-                singleSession
-                hideKeyRow
-                hidden={paneProps.hidden}
-              />
-            </Loading>
-          );
-        };
+        const sideSessions = createTerminalSessions({
+          ipc: terminalDemo ? createDemoTerminalIpc() : workspaceIpc,
+          available: () =>
+            terminalDemo || Boolean(props.workspaceIpc) || 'listProjects' in props.ipc,
+          cwd: workspaceSession.activeWorktreePath,
+          distro: () =>
+            workspaceSession
+              .projects()
+              .find((p) => p.projectId === workspaceSession.activeProjectId())?.distro ?? undefined,
+          openLink: (url) => {
+            if (/^https?:\/\//i.test(url)) void previewIpc.openExternal?.(url);
+          },
+          onEmpty: () => paneProps.onClose(),
+          storage: null,
+        });
+        onCleanup(() => sideSessions.dispose());
         return (
-          <Show when={paneProps.paneId === 'bottom'} fallback={<SideTerminalPane />}>
-            <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
-              <LazyTerminalView
-                sessions={terminalSessions}
-                profiles={terminalProfiles}
-                t={terminalT}
-                hideKeyRow
-                hidden={paneProps.hidden}
-              />
-            </Loading>
-          </Show>
+          <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
+            <LazyTerminalView
+              sessions={sideSessions}
+              profiles={terminalProfiles}
+              t={terminalT}
+              singleSession
+              hideKeyRow
+              hidden={paneProps.hidden}
+            />
+          </Loading>
         );
       },
-      headerActions: (paneProps) =>
-        paneProps.paneId === 'bottom' ? (
-          <TerminalHeaderActions
-            sessions={terminalSessions}
-            profiles={terminalProfiles}
-            t={terminalT}
-          />
-        ) : null,
-      floatingAccessory: (paneProps) =>
-        paneProps.paneId === 'bottom' ? (
-          <TerminalKeyRow sessions={terminalSessions} profiles={terminalProfiles} t={terminalT} />
-        ) : null,
     },
     {
       kind: 'side-chat',
@@ -1820,9 +1789,38 @@ export function AppShell(props: AppShellProps): JSX.Element {
     },
   ]);
 
-  // Unified registry alias: both Main/Right and Bottom drawer resolve through `shellPaneRegistry`.
   const shellRightPaneRegistry = shellPaneRegistry;
-  const shellBottomPaneRegistry = shellPaneRegistry;
+  // Isolated bottom utility tray registry: only bottom tray views (currently 'terminal') may open here.
+  const shellBottomPaneRegistry = createBottomPaneRegistry([
+    {
+      kind: 'terminal',
+      label: i18n.t('git.terminal.toggle'),
+      icon: () => <SquareTerminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      allowMultiple: true,
+      heavy: true,
+      component: (paneProps) => (
+        <Loading fallback={<div class="flex-1 min-h-0 bg-bg-surface" />}>
+          <LazyTerminalView
+            sessions={terminalSessions}
+            profiles={terminalProfiles}
+            t={terminalT}
+            hideKeyRow
+            hidden={paneProps.hidden}
+          />
+        </Loading>
+      ),
+      headerActions: () => (
+        <TerminalHeaderActions
+          sessions={terminalSessions}
+          profiles={terminalProfiles}
+          t={terminalT}
+        />
+      ),
+      floatingAccessory: () => (
+        <TerminalKeyRow sessions={terminalSessions} profiles={terminalProfiles} t={terminalT} />
+      ),
+    },
+  ]);
   // Registration order is navigation order; groups appear in first-seen order. Getters keep text locale-reactive.
   const settingsGroups = {
     app: {
@@ -2271,8 +2269,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                   setPrimaryActiveTabId('primary-root');
                   return;
                 }
-                // Split Right always adds a column, even after a vertical split was closed.
-                setRightSplitDirection('horizontal');
                 nextPaneTabSeq += 1;
                 const tabId = `split-tab-${nextPaneTabSeq}`;
                 setExtraRightPane({
@@ -2655,13 +2651,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
     );
   };
 
-  const handleSplitRightPane = (
-    fromPaneId?: string,
-    direction: 'horizontal' | 'vertical' = 'horizontal',
-  ): void => {
+  const handleSplitRightPane = (fromPaneId?: string): void => {
     if (rightPanes().length >= MAX_RIGHT_PANES) return;
     setRightPanesCollapsed(false);
-    setRightSplitDirection(direction);
     const sourceId = fromPaneId ?? primaryPaneKey();
     const sourcePane = rightPanes().find((p) => p.id === sourceId);
     if (sourcePane && sourcePane.tabs.length > 1) {
@@ -2893,17 +2885,10 @@ export function AppShell(props: AppShellProps): JSX.Element {
     secondaryPreviewTabSession.dispose();
   });
 
-  const allVisibleDockedPanes = createMemo<readonly PaneColumnState[]>(() => {
-    const list: PaneColumnState[] = [mainPaneState(), ...visibleRightPanes()];
-    if (bottomDrawer.open() && bottomDrawer.tabs().length > 0) {
-      list.push({
-        id: 'bottom',
-        activeTabId: bottomDrawer.activeTabId(),
-        tabs: bottomDrawer.tabs(),
-      });
-    }
-    return list;
-  });
+  const allVisibleDockedPanes = createMemo<readonly PaneColumnState[]>(() => [
+    mainPaneState(),
+    ...visibleRightPanes(),
+  ]);
 
   const secondaryOpenSessionIds = createMemo<ReadonlySet<string>>(() =>
     collectSecondaryOpenSessionIds({
@@ -2955,15 +2940,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
     activateTabId: string | null,
   ): void => {
     if (incoming.length === 0) return;
-    if (targetPaneId === 'bottom') {
-      for (const tab of incoming) {
-        bottomDrawer.openFromDragToBottomEdge(tab, mainStageHeightPx());
-      }
-      if (activateTabId) bottomDrawer.selectTab(activateTabId);
-      layout.setTerminalOpen(bottomDrawer.open());
-      setActivePaneId('bottom');
-      return;
-    }
     if (targetPaneId === 'main') {
       setMainTabs((prev) => [...prev, ...incoming]);
       setMainActiveTabId(activateTabId ?? incoming[0]?.id ?? mainActiveTabId());
@@ -3221,13 +3197,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       nextPaneTabSeq += 1;
       const movedTab: PaneTabState = { ...removed, id: `moved-tab-${nextPaneTabSeq}` };
 
-      if (plan.destination === 'bottom') {
-        bottomDrawer.openFromDragToBottomEdge(movedTab, mainStageHeightPx());
-        layout.setTerminalOpen(bottomDrawer.open());
-        setActivePaneId('bottom');
-        return;
-      }
-
       if (plan.destination === 'pane') {
         appendTabsToDockedPane(plan.paneId, [movedTab], movedTab.id);
         return;
@@ -3236,7 +3205,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       setRightPanesCollapsed(false);
       // Counted after the removal: moving a right pane's last tab may have closed that pane.
       if (rightPanes().length === 0) {
-        setRightSplitDirection('horizontal');
         if (isSplitPanelId(movedTab.kind)) {
           layout.openSplit(movedTab.kind);
           setPrimaryExtraTabs([]);
@@ -3250,7 +3218,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
         setActivePaneId(primaryPaneKey());
         return;
       }
-      setRightSplitDirection(plan.destination === 'split-bottom-right' ? 'vertical' : 'horizontal');
       setExtraRightPane({
         id: secondaryPaneKey(),
         activeTabId: movedTab.id,
@@ -3282,7 +3249,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       />
       <ChromeIconButton
         variant="toolbar"
-        pressed={bottomDrawer.open() && bottomDrawer.activeTab()?.kind === 'terminal'}
+        pressed={bottomDrawer.open()}
         ariaLabel={i18n.t('shell.header.terminal')}
         title={i18n.t('shell.shortcutHint.terminal')}
         onPointerEnter={preloadHeavyPaneModules}
@@ -3439,7 +3406,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
               ariaLabel={i18n.t('shell.view.chat')}
               closeTabLabel={i18n.t('primitive.close')}
               moreLabel={i18n.t('shell.split.more')}
-              splitBottomLabel={i18n.t('shell.split.splitBottom')}
               detachTabLabel={i18n.t('shell.split.detachTab')}
               detachPaneLabel={i18n.t('shell.split.detachPane')}
               resolveSpawnEntries={(_pane, _tab, defaults) =>
@@ -3448,7 +3414,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               onSelectTab={handleSelectMainTab}
               onCloseTab={handleCloseMainTab}
               onSpawnTab={handleSpawnMainTab}
-              onSplitRight={() => handleSplitRightPane(undefined, 'horizontal')}
+              onSplitRight={() => handleSplitRightPane()}
               onDetachTab={detachEnabled() ? handleDetachTab : undefined}
               onDetachPane={detachEnabled() ? handleDetachPane : undefined}
               onFocusPane={setActivePaneId}
@@ -3461,7 +3427,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               open={bottomDrawer.open()}
               tabs={bottomDrawer.tabs()}
               activeTabId={bottomDrawer.activeTabId()}
-              heightPx={bottomDrawer.currentHeightPx()}
+              heightPx={bottomDrawer.heightPx()}
               minHeightPx={TERMINAL_HEIGHT_MIN_PX}
               maxHeightPx={(() => {
                 const h = mainStageHeightPx();
@@ -3475,11 +3441,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
               ariaLabel={i18n.t('git.terminal.toggle')}
               resizeLabel={i18n.t('shell.layout.resizeTerminal')}
               closeTabLabel={i18n.t('primitive.close')}
-              detachTabLabel={i18n.t('shell.split.detachTab')}
-              detachPaneLabel={i18n.t('shell.split.detachPane')}
-              resolveSpawnEntries={(_pane, _tab, defaults) =>
-                defaults.filter((entry) => !SPAWN_MENU_HIDDEN_KINDS.has(entry.kind))
-              }
               onSelectTab={(tabId) => {
                 bottomDrawer.selectTab(tabId);
                 setActivePaneId('bottom');
@@ -3492,10 +3453,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 bottomDrawer.spawnTab(kind);
                 setActivePaneId('bottom');
               }}
-              onDetachTab={
-                detachEnabled() ? (tabId) => handleDetachTab('bottom', tabId) : undefined
-              }
-              onDetachPane={detachEnabled() ? () => handleDetachPane('bottom') : undefined}
               onFocusPane={setActivePaneId}
               onTabPointerDown={(paneId, tabId, event) =>
                 workspaceDrag.startPointerDrag({ type: 'tab', tabId, sourcePaneId: paneId }, event)
@@ -3517,7 +3474,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
             overlay={narrowWindow()}
             expanded={splitExpanded()}
             containerFlexGrow={rightContainerFlexGrow()}
-            splitDirection={rightSplitDirection()}
             onRevealActiveChange={setRightPaneRevealing}
             paneAriaLabel={i18n.t('shell.split.label')}
             paneClass="rounded-panel border border-solid border-border-subtle bg-bg-canvas"
@@ -3528,7 +3484,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
             }
             closeTabLabel={i18n.t('primitive.close')}
             moreLabel={i18n.t('shell.split.more')}
-            splitBottomLabel={i18n.t('shell.split.splitBottom')}
             closePaneLabel={i18n.t('shell.split.closePane')}
             primarySplitter={{
               ariaLabel: i18n.t('shell.layout.resizeSplit'),
@@ -3556,8 +3511,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             onCloseTab={handleCloseRightTab}
             onClosePane={closeRightPane}
             onSpawnTab={handleSpawnRightTab}
-            onSplitRight={(fromPaneId) => handleSplitRightPane(fromPaneId, 'horizontal')}
-            onSplitBottom={(fromPaneId) => handleSplitRightPane(fromPaneId, 'vertical')}
+            onSplitRight={(fromPaneId) => handleSplitRightPane(fromPaneId)}
             detachTabLabel={i18n.t('shell.split.detachTab')}
             detachPaneLabel={i18n.t('shell.split.detachPane')}
             onDetachTab={detachEnabled() ? handleDetachTab : undefined}
