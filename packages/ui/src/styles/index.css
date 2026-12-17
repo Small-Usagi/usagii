@@ -20714,6 +20714,17 @@ line.ura-genui-radar-ring[data-active="true"] {
   contain: layout paint style;
 }
 
+/* Same placement as the chat session list (`.ura-sidebar-scroll`): the sidebar explorer's floating
+   scrollbar runs in the drawer's right padding instead of over the tree, without shrinking the rows. */
+[data-explorer-mode="sidebar"] .ura-explorer-tree > .ura-scrollbar-frame {
+  margin-inline-end: calc(-1 * var(--ura-space-3));
+  padding-inline-end: var(--ura-space-3);
+}
+
+[data-explorer-mode="sidebar"] .ura-explorer-tree > .ura-scrollbar-frame > .ura-scrollbar-track {
+  inset-inline-end: 1px;
+}
+
 .ura-explorer-tree {
   display: flex;
   flex-direction: column;
