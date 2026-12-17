@@ -1112,8 +1112,12 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "project.worktree.create" => {
-            require_only(obj, &["projectId"])?;
+            require_only(obj, &["projectId", "baseRef"])?;
             if !is_identifier(require_str(obj, "projectId")?) {
+                return Err(durable_rejected());
+            }
+            // Optional start point for the new worktree: the same branch-name rules as git.branch.action.
+            if obj.contains_key("baseRef") && !is_safe_branch_name(require_str(obj, "baseRef")?) {
                 return Err(durable_rejected());
             }
             Ok(())
@@ -1278,14 +1282,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                 "checkout" | "create" => {}
                 _ => return Err(durable_rejected()),
             }
-            let branch = require_str(obj, "branch")?;
-            if !bounded_text(Some(&Value::String(branch.to_string())), 1, 128)
-                || branch.starts_with('-')
-                || branch.contains("..")
-                || branch
-                    .chars()
-                    .any(|c| c.is_whitespace() || matches!(c, '\0' | '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
-            {
+            if !is_safe_branch_name(require_str(obj, "branch")?) {
                 return Err(durable_rejected());
             }
             if obj.contains_key("distro") && !bounded_text(obj.get("distro"), 1, 64) {
@@ -2403,6 +2400,17 @@ fn is_relative_worktree_path(path: &str) -> bool {
 
 /// Optional worktree-relative path field: absent or `""` (the worktree root), else
 /// `is_relative_worktree_path`.
+/// A branch name Git cannot read as an option, a range or a revision expression (mirrors the
+/// shared `branchName` schema in `packages/shared/src/m4-protocol.ts`).
+fn is_safe_branch_name(branch: &str) -> bool {
+    bounded_text(Some(&Value::String(branch.to_string())), 1, 128)
+        && !branch.starts_with('-')
+        && !branch.contains("..")
+        && !branch
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '\0' | '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
+}
+
 fn optional_relative_worktree_path(val: Option<&Value>) -> bool {
     match val {
         None => true,

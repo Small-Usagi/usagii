@@ -184,7 +184,11 @@ export interface ChatSessionIpc {
 export interface WorkspaceSessionIpc {
   importProject(rootPath: string, name?: string): Promise<PayloadOf<'project.list.result'>>;
   createProject?(input: PayloadOf<'project.create'>): Promise<PayloadOf<'project.list.result'>>;
-  createProjectWorktree?(projectId: string): Promise<PayloadOf<'project.worktree.created'>>;
+  /** New worktree for a project; `baseRef` names an existing local branch to start from (default HEAD). */
+  createProjectWorktree?(
+    projectId: string,
+    baseRef?: string,
+  ): Promise<PayloadOf<'project.worktree.created'>>;
   /** Forgets a project; its folder and sessions stay. Optional for test doubles. */
   removeProject?(projectId: string): Promise<PayloadOf<'project.list.result'>>;
   listProjects(): Promise<PayloadOf<'project.list.result'>>;
@@ -912,8 +916,15 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('project.create', input, 'project.list.result');
     },
 
-    createProjectWorktree(projectId: string): Promise<PayloadOf<'project.worktree.created'>> {
-      return request('project.worktree.create', { projectId }, 'project.worktree.created');
+    createProjectWorktree(
+      projectId: string,
+      baseRef?: string,
+    ): Promise<PayloadOf<'project.worktree.created'>> {
+      return request(
+        'project.worktree.create',
+        baseRef === undefined ? { projectId } : { projectId, baseRef },
+        'project.worktree.created',
+      );
     },
 
     removeProject(projectId: string): Promise<PayloadOf<'project.list.result'>> {

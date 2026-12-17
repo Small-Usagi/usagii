@@ -345,8 +345,13 @@ session used by Git Workspace and Inspector.
   returns `project.list.result`. The explicit destination must be an unused
   supported absolute path; clone accepts HTTPS or SSH URLs with no inline password,
   HTTPS username, query, or fragment. `project.worktree.create` accepts
-  `{ projectId }` and returns `project.worktree.created` with
-  `{ worktreePath, branch }` after checkout. The shell binds that path through
+  `{ projectId, baseRef? }` and returns `project.worktree.created` with
+  `{ worktreePath, branch }` after checkout. `baseRef` is optional: an existing
+  local branch the new `usagii/<uuid>` branch starts from (default: the project's
+  `HEAD`). It is validated as a branch name on both sides (shared `branchName`,
+  Rust `is_safe_branch_name`, the same rules as `git.branch.action`), the engine
+  checks `refs/heads/<baseRef>` before reserving a folder, and an unknown branch is
+  refused with `invalid_worktree`. The shell binds that path through
   the existing `thread.worktree.set` request before committing workspace selection.
   Consumers: `packages/ui/src/lib/engine-ipc.ts`, the workspace session, and the Rust
   pipe bridge. The v1 requests are additive; `project.import` and
