@@ -807,60 +807,26 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
       !isDir() &&
       normalizeDirPath(props.session.previewFile()?.relPath ?? '') === nodeAccessor().path;
     const isTabStop = () => tabStopPath() === nodeAccessor().path;
-    const [rowEl, setRowEl] = createSignal<HTMLButtonElement>();
-    const [nameEl, setNameEl] = createSignal<HTMLSpanElement>();
-    const [parentEl, setParentEl] = createSignal<HTMLSpanElement>();
-
-    // The row's tooltip is only useful when its one-line label is actually clipped; otherwise the
-    // full path is already on screen (and a hover tooltip is just noise).
-    createEffect(
-      () => ({
-        row: rowEl(),
-        name: nameEl(),
-        parent: parentEl(),
-        node: nodeAccessor(),
-      }),
-      ({ row, name, parent }) => {
-        if (!row || !name) return;
-        const syncTooltip = (): void => {
-          const node = nodeAccessor();
-          const clipped =
-            name.scrollWidth > name.clientWidth + 1 ||
-            (parent !== undefined && parent.scrollWidth > parent.clientWidth + 1);
-          if (clipped) {
-            row.setAttribute(
-              'title',
-              node.kind === 'dir' ? node.path : `${node.path} · ${formatByteSize(node.sizeBytes)}`,
-            );
-          } else {
-            row.removeAttribute('title');
-          }
-        };
-        syncTooltip();
-        const observer =
-          typeof ResizeObserver === 'function' ? new ResizeObserver(syncTooltip) : undefined;
-        observer?.observe(name);
-        if (parent) observer?.observe(parent);
-        window.addEventListener('resize', syncTooltip);
-        return () => {
-          observer?.disconnect();
-          window.removeEventListener('resize', syncTooltip);
-        };
-      },
-    );
+    const tooltipPath = (): string => {
+      const root = props.session.activeWorktreePath() ?? '';
+      return root ? joinAbsolutePath(root, nodeAccessor().path) : nodeAccessor().path;
+    };
 
     return (
       <UnstyledButton
         variant="tree-row"
-        ref={(el) => setRowEl(el)}
         role={showParent ? undefined : 'treeitem'}
         aria-level={showParent ? undefined : nodeAccessor().depth + 1}
         tabindex={showParent ? 0 : isTabStop() ? 0 : -1}
         data-explorer-entry={nodeAccessor().path}
         data-kind={nodeAccessor().kind}
         data-git={nodeAccessor().gitStatus}
+        data-tooltip-single-line="true"
         aria-expanded={canNest() ? (isOpen() ? 'true' : 'false') : undefined}
         aria-pressed={isDir() ? undefined : selected() ? 'true' : 'false'}
+        title={
+          isDir() ? tooltipPath() : `${tooltipPath()} · ${formatByteSize(nodeAccessor().sizeBytes)}`
+        }
         style={{
           '--ura-explorer-depth': String(showParent ? 0 : nodeAccessor().depth),
         }}
@@ -906,15 +872,9 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
             </Show>
           </Show>
         </span>
-        <span class="ura-explorer-name" ref={(el) => setNameEl(el)}>
-          {nodeAccessor().name}
-        </span>
+        <span class="ura-explorer-name">{nodeAccessor().name}</span>
         <Show when={showParent && nodeAccessor().parentPath}>
-          {(dir) => (
-            <span class="ura-explorer-parent" ref={(el) => setParentEl(el)}>
-              {dir()}
-            </span>
-          )}
+          {(dir) => <span class="ura-explorer-parent">{dir()}</span>}
         </Show>
         <Show when={nodeAccessor().gitStatus}>
           {(code) => (

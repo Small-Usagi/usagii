@@ -438,7 +438,7 @@ describe('AppShell views', () => {
       });
       fireEvent.click(settingsButton);
 
-      fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+      fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
       fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
       const host = view.container.querySelector('[data-right-split-host="true"]') as HTMLElement;
       expect(await within(host).findByRole('tab', { name: 'example.test' })).toBeTruthy();
@@ -471,7 +471,7 @@ describe('AppShell views', () => {
       expect(topBar?.querySelector(`button[aria-label="${name}"]`)).not.toBeNull();
     }
 
-    const panesBtn = view.container.querySelector('button[aria-label="Toggle side panes"]');
+    const panesBtn = view.container.querySelector('button[aria-label="Open Split Pane"]');
     expect(panesBtn).not.toBeNull();
     if (panesBtn) fireEvent.click(panesBtn);
     await flush();
@@ -515,23 +515,23 @@ describe('AppShell views', () => {
     expect(view.queryByText('Usagii')).toBeNull();
     expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
     expect(view.getByLabelText('Message composer')).toBeTruthy();
-    expect(isPressed(view.getByRole('button', { name: 'Toggle sidebar' }))).toBe(true);
+    expect(isPressed(view.getByRole('button', { name: 'Close Sidebar' }))).toBe(true);
     expect(view.getByPlaceholderText('Search sessions and turns')).toBeTruthy();
-    expect(isPressed(view.getByRole('button', { name: 'Toggle side panes' }))).toBe(false);
-    fireEvent.click(view.getByRole('button', { name: 'Toggle sidebar' }));
+    expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
+    fireEvent.click(view.getByRole('button', { name: 'Close Sidebar' }));
     expect(view.queryByPlaceholderText('Search sessions and turns')).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Toggle sidebar' }));
+    fireEvent.click(view.getByRole('button', { name: 'Open Sidebar' }));
     expect(view.getByPlaceholderText('Search sessions and turns')).toBeTruthy();
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
-    expect(isPressed(view.getByRole('button', { name: 'Toggle side panes' }))).toBe(true);
+    fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
+    expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
-    expect(isPressed(view.getByRole('button', { name: 'Toggle side panes' }))).toBe(false);
+    fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
+    expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
     expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
     expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
     expect(view.queryByRole('button', { name: 'Parallel' })).toBeNull();
     expect(view.queryByRole('button', { name: 'Preview' })).toBeNull();
-    expect(isPressed(view.getByRole('button', { name: 'Toggle terminal' }))).toBe(false);
+    expect(isPressed(view.getByRole('button', { name: 'Open Terminal' }))).toBe(false);
     expect(isPressed(view.getByRole('button', { name: 'Settings' }))).toBe(false);
     expect(view.queryByRole('button', { name: 'Diagnostics' })).toBeNull();
     expect(server.counts.attach).toBe(1);
@@ -542,17 +542,17 @@ describe('AppShell views', () => {
     fireEvent.click(view.getByRole('button', { name: 'New project' }));
     expect(view.getByLabelText('Message composer')).toBeTruthy();
 
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
     fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
     await flush();
-    expect(isPressed(view.getByRole('button', { name: 'Toggle side panes' }))).toBe(true);
+    expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
     expect(view.getByLabelText('Isolated Browser Preview')).toBeTruthy();
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
     expect(view.getByLabelText('Message composer')).toBeTruthy();
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
     await flush();
-    expect(isPressed(view.getByRole('button', { name: 'Toggle side panes' }))).toBe(false);
+    expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
     expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
 
     fireEvent.click(view.getByRole('button', { name: 'Extensions' }));
@@ -589,13 +589,13 @@ describe('AppShell views', () => {
       previewIpc: createFakePreviewIpc(),
     });
     expect(isPressed(view.getByRole('button', { name: 'Chat' }))).toBe(true);
-    const panesBtn = view.container.querySelector('button[aria-label="Toggle side panes"]');
+    const panesBtn = view.container.querySelector('button[aria-label="Open Split Pane"]');
     expect(panesBtn).not.toBeNull();
     if (panesBtn) fireEvent.click(panesBtn);
     await flush();
     fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
     await flush();
-    expect(isPressed(view.getByRole('button', { name: 'Toggle side panes' }))).toBe(true);
+    expect(isPressed(view.getByRole('button', { name: 'Close Split Pane' }))).toBe(true);
     expect(view.getByLabelText('Isolated Browser Preview')).toBeTruthy();
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
 

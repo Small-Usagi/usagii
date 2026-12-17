@@ -198,9 +198,10 @@ import {
   Bot,
   Columns2,
   Comment,
-  FolderOpen,
+  FolderTree,
   Gauge,
   GitBranch,
+  GitCompare,
   Globe,
   History,
   Layers,
@@ -792,11 +793,20 @@ export function AppShell(props: AppShellProps): JSX.Element {
     return Math.min(3, 1 + rightCount);
   });
 
+  // Width available to Main Chat + the right split, excluding the open sidebar (the canvas reserves the
+  // sidebar's width through its flex-basis, so weights apply to what is left).
+  const splitContentWidthPx = (): number | undefined => {
+    const rect = splitRowRef?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return undefined;
+    const sidebarPx = sidebarOpen() ? leftWidthPx() : 0;
+    return Math.max(0, rect.width - sidebarPx);
+  };
+
   // Synchronize columnWeights whenever docked horizontal column count or persisted splitRatio changes.
   createEffect(
     () => ({ count: dockedHorizontalColumnCount(), ratio: layout.splitRatio() }),
     ({ count, ratio }) => {
-      const stageWidth = splitRowRef?.getBoundingClientRect().width;
+      const stageWidth = splitContentWidthPx();
       setColumnWeights((prev) => {
         if (count <= 1) return [1];
         if (count === 2) {
@@ -834,8 +844,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
     return layout.splitRatio();
   };
+  // The sidebar sits inside the canvas, so the canvas reserves its live width as flex-basis: the
+  // sidebar takes its own column and Main Chat + the right split share what remains.
   const chatStyle = (): JSX.CSSProperties =>
-    isSideBySideSplit() && !isSplitExpanded() ? { 'flex-grow': chatShare() } : {};
+    isSplitExpanded()
+      ? {}
+      : {
+          'flex-basis': 'var(--ura-sidebar-reveal, 0px)',
+          ...(isSideBySideSplit() ? { 'flex-grow': chatShare() } : {}),
+        };
   let splitRowRef: HTMLDivElement | undefined;
   const [stageEl, setStageEl] = createSignal<HTMLDivElement | undefined>(undefined);
   // Observed (not measured during render) so the drawer's 65% cap follows window resizes.
@@ -857,7 +874,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const chatShareAt = (clientX: number): number => {
     const rect = splitRowRef?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return chatShare();
-    return (clientX - rect.left) / rect.width;
+    const sidebarPx = sidebarOpen() ? leftWidthPx() : 0;
+    const contentWidth = Math.max(1, rect.width - sidebarPx);
+    return (clientX - rect.left - sidebarPx) / contentWidth;
   };
   const handleToggleTerminalButton = (): void => {
     bottomDrawer.toggleTerminalButton(mainStageHeightPx());
@@ -1177,6 +1196,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
       layout.openSplit('new-tab');
     }
   };
+  const gitChangesVisible = (): boolean =>
+    visibleRightPanes().some((pane) => {
+      const active = pane.tabs.find((tab) => tab.id === pane.activeTabId) ?? pane.tabs[0];
+      return active?.kind === 'git';
+    });
+  const showGitChangesPane = (): void => {
+    setRightPanesCollapsed(false);
+    layout.openSplit('git');
+  };
 
   // Session setters flush synchronously, so they run in the apply phase, never in a tracked callback.
   createEffect(
@@ -1361,7 +1389,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       id: 'explorer',
       label: i18n.t('git.tabs.explorer'),
       order: 2,
-      icon: () => <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <FolderTree class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       onPreload: () => {
         void loadFileExplorerPane();
       },
@@ -1764,7 +1792,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         const idx = normalized.lastIndexOf('/');
         return idx === -1 ? normalized : normalized.slice(idx + 1);
       },
-      icon: () => <FolderOpen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <FolderTree class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: false,
       onPreload: () => {
         void loadFileExplorerPane();
@@ -3453,20 +3481,45 @@ export function AppShell(props: AppShellProps): JSX.Element {
       <ChromeIconButton
         variant="toolbar"
         pressed={bottomDrawer.open()}
-        ariaLabel={i18n.t('shell.header.terminal')}
-        title={i18n.t('shell.shortcutHint.terminal')}
+        ariaLabel={i18n.t(
+          bottomDrawer.open() ? 'shell.header.terminalClose' : 'shell.header.terminalOpen',
+        )}
+        title={i18n.t(
+          bottomDrawer.open() ? 'shell.header.terminalClose' : 'shell.header.terminalOpen',
+        )}
+        shortcut="Ctrl+`"
         onPointerEnter={preloadHeavyPaneModules}
         onClick={handleToggleTerminalButton}
-        icon={() => <Terminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+        icon={() => (
+          <Terminal class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
+        )}
+      />
+      <ChromeIconButton
+        variant="toolbar"
+        pressed={gitChangesVisible()}
+        ariaLabel={i18n.t('shell.split.launcher.gitChanges')}
+        title={i18n.t('shell.split.launcher.gitChanges')}
+        onPointerEnter={preloadHeavyPaneModules}
+        onClick={showGitChangesPane}
+        icon={() => (
+          <GitCompare class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
+        )}
       />
       <ChromeIconButton
         variant="toolbar"
         pressed={visibleRightPanes().length > 0}
-        ariaLabel={i18n.t('shell.split.togglePanes')}
-        title={i18n.t('shell.shortcutHint.sidePanes')}
+        ariaLabel={i18n.t(
+          visibleRightPanes().length > 0 ? 'shell.split.paneClose' : 'shell.split.paneOpen',
+        )}
+        title={i18n.t(
+          visibleRightPanes().length > 0 ? 'shell.split.paneClose' : 'shell.split.paneOpen',
+        )}
+        shortcut="Ctrl+I"
         onPointerEnter={preloadHeavyPaneModules}
         onClick={toggleSidePanes}
-        icon={() => <PanelRight class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+        icon={() => (
+          <PanelRight class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
+        )}
       />
     </div>
   );
@@ -3488,10 +3541,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 variant="toolbar"
                 pressed={sidebarOpen()}
                 quietPressed
-                ariaLabel={i18n.t('shell.sidebar.toggle')}
-                title={i18n.t('shell.shortcutHint.sidebar')}
+                ariaLabel={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
+                title={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
+                shortcut="Ctrl+B"
                 onClick={() => layout.setLeftOpen(!sidebarOpen())}
-                icon={() => <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                icon={() => (
+                  <PanelLeft
+                    class="stroke-icon ura-shell-toolbar-icon shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
               />
             }
             trailing={renderTopRightControls()}
@@ -3570,8 +3629,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
             registry={shellDrawerRegistry}
             widthPx={leftWidthPx()}
             hideCloseButton
-            closeLabel={i18n.t('shell.sidebar.toggle')}
-            closeTitle={i18n.t('shell.shortcutHint.sidebar')}
+            closeLabel={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
+            closeTitle={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
             closeIcon={() => <PanelLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
             resizeLabel={i18n.t('shell.layout.resizeLeft')}
             headerActions={
@@ -3707,11 +3766,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               step: 0.02,
               shiftStep: 0.1,
               onChange: (next, commit) => {
-                const weights = resizeMainColumn(
-                  columnWeights(),
-                  next,
-                  splitRowRef?.getBoundingClientRect().width,
-                );
+                const weights = resizeMainColumn(columnWeights(), next, splitContentWidthPx());
                 setColumnWeights(weights);
                 layout.setSplitRatio(1 - (weights[0] ?? next), commit);
               },

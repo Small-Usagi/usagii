@@ -1724,6 +1724,13 @@ body,
   initial-value: 0px;
 }
 
+/* Top-shell toolbar glyphs (sidebar / terminal / git changes / split pane): one slight step above
+   the 16px default glyph, inside the 32px ChromeIconButton md target. */
+.ura-shell-toolbar-icon {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
 /* <ShellTitleBar /> (primitives/shell): brand lockup and the macOS traffic-light inset. */
 .ura-titlebar-brand {
   display: flex;
@@ -6837,6 +6844,18 @@ aside[data-dragging] * {
   word-break: break-word;
   will-change: transform, opacity;
   backface-visibility: hidden;
+}
+
+/* `data-tooltip-single-line="true"` anchors (explorer rows): keep the long path on one line, ellipsized. */
+.ura-glass-tooltip:has(> .ura-glass-tooltip-single-line) {
+  white-space: nowrap;
+}
+
+.ura-glass-tooltip-single-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Project Inspector diff bars, inline commit graph, and Create PR pill */

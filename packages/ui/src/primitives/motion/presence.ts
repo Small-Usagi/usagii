@@ -443,6 +443,9 @@ export interface FlexPresenceOptions {
   readonly inlineGrow?: () => number | undefined;
   /** Skip enter/exit (e.g. a column whose parent is itself animating). */
   readonly skip?: (el: HTMLElement) => boolean;
+  /** Skip only the enter motion (e.g. a new split column whose flex-grow springs instead). */
+  readonly skipEnter?: (el: HTMLElement) => boolean;
+  /** Use this physical spring instead of the duration/ease pane slide (both directions). */
   readonly spring?: SpringPresetName;
   /**
    * Drive the panel's size through a custom property on its parent instead of its own box, so siblings
@@ -581,7 +584,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
   };
   return createPresence({
     willEnter: (el) => {
-      if (!reveal || opts.skip?.(el)) return;
+      if (!reveal || opts.skip?.(el) || opts.skipEnter?.(el)) return;
       heldEnters.add(el);
       hold(1);
     },
@@ -589,7 +592,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       if (heldEnters.delete(el)) hold(-1);
     },
     enter: (el, { interruptedRect }) => {
-      if (opts.skip?.(el)) return;
+      if (opts.skip?.(el) || opts.skipEnter?.(el)) return;
       const axis = parentAxis(el);
       const measured = el.getBoundingClientRect()[axis];
       const target = interruptedRect && lastTarget > 0 ? lastTarget : measured;
@@ -618,7 +621,12 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
         const handle = motionAnimate(
           stage,
           { [reveal.varName]: [`${from}px`, `${target}px`] },
-          { duration: PANE_OPEN_DURATION_MS / 1000, ease: PANE_OPEN_EASE, layout: true },
+          {
+            ...(opts.spring
+              ? { spring: opts.spring }
+              : { duration: PANE_OPEN_DURATION_MS / 1000, ease: PANE_OPEN_EASE }),
+            layout: true,
+          },
         );
         void handle.finished.then(() => finish(el));
         return handle;
@@ -628,8 +636,9 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
         el,
         { flexBasis: [`${from}px`, `${target}px`] },
         {
-          duration: PANE_OPEN_DURATION_MS / 1000,
-          ease: PANE_OPEN_EASE,
+          ...(opts.spring
+            ? { spring: opts.spring }
+            : { duration: PANE_OPEN_DURATION_MS / 1000, ease: PANE_OPEN_EASE }),
           layout: true,
           settle: 'keep',
         },
@@ -658,7 +667,12 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
         handle = motionAnimate(
           ghost.parentElement,
           { [reveal.varName]: [`${size}px`, '0px'] },
-          { duration: PANE_CLOSE_DURATION_MS / 1000, ease: PANE_CLOSE_EASE, layout: true },
+          {
+            ...(opts.spring
+              ? { spring: opts.spring }
+              : { duration: PANE_CLOSE_DURATION_MS / 1000, ease: PANE_CLOSE_EASE }),
+            layout: true,
+          },
         );
         void handle.finished.then(() => hold(-1));
       } else {
@@ -667,8 +681,9 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
           ghost,
           { flexBasis: [`${size}px`, '0px'] },
           {
-            duration: PANE_CLOSE_DURATION_MS / 1000,
-            ease: PANE_CLOSE_EASE,
+            ...(opts.spring
+              ? { spring: opts.spring }
+              : { duration: PANE_CLOSE_DURATION_MS / 1000, ease: PANE_CLOSE_EASE }),
             layout: true,
             settle: 'keep',
           },

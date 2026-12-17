@@ -312,8 +312,8 @@ describe('AppShell layout persistence', () => {
     const { view, dispose } = await mountShell(storage);
     expect(pressed(view, 'Chat')).toBe('true');
     expect(view.queryByRole('button', { name: 'Preview' })).toBeNull();
-    expect(pressed(view, 'Toggle side panes')).toBe('false');
-    expect(pressed(view, 'Toggle terminal')).toBe('false');
+    expect(pressed(view, 'Open Split Pane')).toBe('false');
+    expect(pressed(view, 'Open Terminal')).toBe('false');
     expect(view.queryAllByLabelText('Split workspace')).toHaveLength(0);
     expect(storage.saveCount()).toBe(0);
     dispose();
@@ -335,34 +335,34 @@ describe('AppShell layout persistence', () => {
     const storage = createMemoryLayoutStorage();
     const first = await mountShell(storage);
     fireEvent.click(first.view.getByRole('button', { name: 'Explorer' }));
-    fireEvent.click(first.view.getByRole('button', { name: 'Toggle terminal' }));
-    fireEvent.click(first.view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(first.view.getByRole('button', { name: 'Open Terminal' }));
+    fireEvent.click(first.view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
     expect(storage.saveCount()).toBe(3);
-    expect(pressed(first.view, 'Toggle side panes')).toBe('true');
+    expect(pressed(first.view, 'Close Split Pane')).toBe('true');
     expect(first.view.queryAllByLabelText('Split workspace').length).toBeGreaterThan(0);
     first.dispose();
 
     const second = await mountShell(storage);
     expect(pressed(second.view, 'Explorer')).toBe('true');
     expect(pressed(second.view, 'Chat')).toBe('false');
-    expect(pressed(second.view, 'Toggle terminal')).toBe('true');
-    expect(pressed(second.view, 'Toggle side panes')).toBe('true');
+    expect(pressed(second.view, 'Close Terminal')).toBe('true');
+    expect(pressed(second.view, 'Close Split Pane')).toBe('true');
     expect(second.view.queryAllByLabelText('Split workspace').length).toBeGreaterThan(0);
 
-    fireEvent.click(second.view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(second.view.getByRole('button', { name: 'Close Split Pane' }));
     await flush();
-    expect(pressed(second.view, 'Toggle side panes')).toBe('false');
+    expect(pressed(second.view, 'Open Split Pane')).toBe('false');
     expect(second.view.queryAllByLabelText('Split workspace')).toHaveLength(0);
-    fireEvent.click(second.view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(second.view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
-    expect(pressed(second.view, 'Toggle side panes')).toBe('true');
+    expect(pressed(second.view, 'Close Split Pane')).toBe('true');
 
     fireEvent.click(second.view.getByRole('button', { name: /^Browser tab\b/ }));
     await flush();
-    fireEvent.click(second.view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(second.view.getByRole('button', { name: 'Close Split Pane' }));
     await flush();
-    expect(pressed(second.view, 'Toggle side panes')).toBe('false');
+    expect(pressed(second.view, 'Open Split Pane')).toBe('false');
     expect(savedSnapshot(storage)).toMatchObject({ splitTab: 'preview' });
     second.dispose();
   });
@@ -387,7 +387,7 @@ describe('AppShell layout persistence', () => {
       ).not.toBeNull();
       expect(chatPane().style.flexGrow).toBe('');
 
-      fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+      fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
       await flush();
       expect(chatPane().style.flexGrow).toBe('0.5');
 
@@ -399,7 +399,7 @@ describe('AppShell layout persistence', () => {
       await flush();
       expect(chatPane().style.flexGrow).toBe('0.5');
 
-      fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+      fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
       await flush();
       expect(chatPane().style.flexGrow).toBe('');
       dispose();
