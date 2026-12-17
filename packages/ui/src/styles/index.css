@@ -20746,12 +20746,18 @@ line.ura-genui-radar-ring[data-active="true"] {
   contain: layout style;
   /* Folder toggles glide through FLIP on `translate` (FileExplorerPane playFlip), never through a
      transform transition: the transform is the row's place and changes with the scroll snap too. */
-  transition: opacity 120ms var(--ura-ease-expo-out);
 }
 
-/* A closing folder's children fade out (LEAVE_MS in FileExplorerPane) before it collapses. */
-.ura-explorer-virtual-row[data-leaving="true"] {
-  opacity: 0;
+/* Folder close, the opening in reverse: stand-ins of the children that were on screen sit in this
+   box under the folder while it shrinks from the bottom, in step with the rows below gliding up
+   (FileExplorerPane playFlip), so they disappear bottom-up. Removed when the glide ends. */
+.ura-explorer-ghosts {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateY(var(--ura-explorer-row-y, 0px));
 }
 
 /* Rows a folder just revealed drop in from under it, staggered by their place in the folder. */

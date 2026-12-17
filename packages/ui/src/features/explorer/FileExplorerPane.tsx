@@ -60,8 +60,6 @@ const EXPLORER_OVERSCAN = 12;
 const ENTER_WINDOW_MS = 1500;
 /** Revealed rows stagger by index up to this many steps, so a long folder never waits long. */
 const ENTER_STAGGER_CAP = 10;
-/** How long a closing folder's children fade before it collapses (matches the CSS). */
-const LEAVE_MS = 120;
 /** Folder toggle glide: the accordion's open / close timings (seconds) on expo-out. */
 const FLIP_OPEN_S = 0.48;
 const FLIP_CLOSE_S = 0.36;
@@ -173,10 +171,6 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
   let trackEl: HTMLDivElement | undefined;
   /** When each folder was last opened (performance.now()), to tell revealed rows from scrolled ones. */
   const openedAt = new Map<string, number>();
-  /** The folder whose children are fading out before it collapses. */
-  const [leavingDir, setLeavingDir] = createSignal<string | null>(null);
-  /** Bumped on every toggle, so a pending collapse yields to a newer click. */
-  let toggleToken = 0;
 
   const treeMode = (): boolean =>
     typeof props.session.listExplorerDirWithLookahead === 'function' ||
@@ -420,42 +414,60 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
     const store = cache();
     const dirPath = normalizeDirPath(relPath);
     const wasExpanded = store.snapshot(root).expandedPaths.has(dirPath);
-    const token = ++toggleToken;
     const folderKey = (): string | undefined =>
       flatTree().rows.find((r) => r.rowKind === 'node' && r.node.path === dirPath)?.key;
+    clearGhosts();
+    const key = folderKey();
+    const before = measureRows();
     if (!wasExpanded) {
       // Opening: rows below glide down (FLIP) and the revealed children drop in (enteringIndex).
-      setLeavingDir(null);
       openedAt.set(dirPath, performance.now());
-      const key = folderKey();
-      const before = measureRows();
       store.toggleDir(root, relPath, fetchDirectory);
       flush();
-      playFlip(before, key, 'open', 0);
+      playFlip(before, key, null);
       scheduleWarmSubdirs(root);
       return;
     }
+    // Closing, the opening in reverse: the children that were on screen stay behind as stand-ins in
+    // a box that shrinks from the bottom while the rows below glide up into the space.
     openedAt.delete(dirPath);
-    const collapse = (): void => {
-      if (token !== toggleToken) return;
-      const rows = flatTree().rows;
-      const folderIndex = rows.findIndex((r) => r.rowKind === 'node' && r.node.path === dirPath);
-      const removedPx =
-        folderIndex < 0 ? 0 : countDescendantRows(rows, folderIndex) * EXPLORER_ROW_HEIGHT;
-      const key = folderKey();
-      const before = measureRows();
-      setLeavingDir(null);
-      store.toggleDir(root, relPath, fetchDirectory);
-      flush();
-      playFlip(before, key, 'close', removedPx);
-    };
-    if (isReducedMotion()) {
-      collapse();
-      return;
+    const rows = flatTree().rows;
+    const folderIndex = rows.findIndex((r) => r.rowKind === 'node' && r.node.path === dirPath);
+    const removedPx =
+      folderIndex < 0 ? 0 : countDescendantRows(rows, folderIndex) * EXPLORER_ROW_HEIGHT;
+    const stand = isReducedMotion() ? [] : captureChildren(folderIndex, removedPx);
+    store.toggleDir(root, relPath, fetchDirectory);
+    flush();
+    playFlip(before, key, { removedPx, stand });
+  };
+
+  /** Removes the stand-ins of a close still playing (a new toggle starts from the live layout). */
+  const clearGhosts = (): void => {
+    for (const box of trackEl?.querySelectorAll('[data-explorer-ghosts]') ?? []) box.remove();
+  };
+
+  /** Copies of the closing folder's mounted children, with where each was on screen. */
+  const captureChildren = (
+    folderIndex: number,
+    removedPx: number,
+  ): readonly { readonly el: HTMLElement; readonly top: number }[] => {
+    if (!trackEl || folderIndex < 0 || removedPx <= 0) return [];
+    const last = folderIndex + removedPx / EXPLORER_ROW_HEIGHT;
+    const out: { el: HTMLElement; top: number }[] = [];
+    for (const el of trackEl.querySelectorAll<HTMLElement>('[data-row-key]')) {
+      const index = Number(el.dataset.index);
+      if (index <= folderIndex || index > last) continue;
+      const copy = el.cloneNode(true) as HTMLElement;
+      // A still picture: no row identity, no entrance replay, nothing to focus or announce.
+      for (const attr of ['data-row-key', 'data-index', 'data-row-y', 'data-entering']) {
+        copy.removeAttribute(attr);
+      }
+      for (const focusable of copy.querySelectorAll('[tabindex]')) {
+        focusable.setAttribute('tabindex', '-1');
+      }
+      out.push({ el: copy, top: el.getBoundingClientRect().top });
     }
-    // Closing: the folder's children fade out first, then it collapses and the rows below glide up.
-    setLeavingDir(dirPath);
-    setTimeout(collapse, LEAVE_MS);
+    return out;
   };
 
   /** Each mounted row's on-screen top, by row key, including any glide still in flight. */
@@ -473,50 +485,82 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
    * FLIP after a folder toggle: every mounted row animates `translate` from where it was on screen
    * to its new place. New places come from the track's position plus the row's own offset, so a
    * glide still running is ignored and the scroll snapping up (a shorter list at the bottom) is
-   * included. Rows that had no place before: when closing, the rows below the folder come up by the
-   * folder's own shift plus the removed height (capped at the viewport, so a huge folder never
-   * sends rows flying in), and the rows above by the folder's shift; when opening, the revealed
-   * children keep their CSS entrance.
+   * included. When closing, the rows below the folder move as one block, starting where the
+   * visible part of the folder ended (the screen's bottom edge for a folder taller than the
+   * screen), and a clipped box holding stand-ins of the children shrinks in step with them, so the
+   * children disappear from the bottom up and no gap or overlap ever shows. When opening, the
+   * revealed children keep their CSS entrance.
    */
   const playFlip = (
     before: Map<string, number>,
     folderKey: string | undefined,
-    kind: 'open' | 'close',
-    removedPx: number,
+    close: {
+      readonly removedPx: number;
+      readonly stand: readonly { readonly el: HTMLElement; readonly top: number }[];
+    } | null,
   ): void => {
     if (!trackEl || before.size === 0) return;
-    const trackTop = trackEl.getBoundingClientRect().top;
-    const rowsNow = [...trackEl.querySelectorAll<HTMLElement>('[data-row-key]')];
-    const newTop = (el: HTMLElement): number => trackTop + Number(el.dataset.rowY ?? 0);
+    const track = trackEl;
+    const trackTop = track.getBoundingClientRect().top;
+    const rowsNow = [...track.querySelectorAll<HTMLElement>('[data-row-key]')];
+    const rowY = (el: HTMLElement): number => Number(el.dataset.rowY ?? 0);
     const folderEl = rowsNow.find((el) => el.dataset.rowKey === folderKey);
     const folderBefore = folderKey === undefined ? undefined : before.get(folderKey);
     const folderShift =
-      folderEl && folderBefore !== undefined ? folderBefore - newTop(folderEl) : 0;
+      folderEl && folderBefore !== undefined ? folderBefore - (trackTop + rowY(folderEl)) : 0;
     const folderIndex = folderEl ? Number(folderEl.dataset.index) : -1;
-    const cap = scrollEl()?.clientHeight ?? FALLBACK_VIEWPORT_HEIGHT;
-    const duration = kind === 'open' ? FLIP_OPEN_S : FLIP_CLOSE_S;
+    const motion = {
+      duration: close ? FLIP_CLOSE_S : FLIP_OPEN_S,
+      ease: FLIP_EASE,
+    };
+
+    // The gap the closing folder leaves on screen: its children's height, down to the screen edge.
+    let gapPx = 0;
+    if (close && folderEl && folderBefore !== undefined) {
+      const viewportBottom =
+        scrollEl()?.getBoundingClientRect().bottom ?? trackTop + FALLBACK_VIEWPORT_HEIGHT;
+      const childrenTop = folderBefore + EXPLORER_ROW_HEIGHT;
+      gapPx = Math.max(0, Math.min(close.removedPx, viewportBottom - childrenTop));
+    }
+
     for (const el of rowsNow) {
+      const index = Number(el.dataset.index);
       const old = before.get(el.dataset.rowKey ?? '');
       let dy: number | null = null;
-      if (old !== undefined) {
-        dy = old - newTop(el);
-      } else if (kind === 'close') {
-        dy =
-          Number(el.dataset.index) > folderIndex
-            ? Math.min(folderShift + removedPx, cap)
-            : folderShift;
+      if (close && folderIndex >= 0 && index > folderIndex) {
+        dy = folderShift + gapPx;
+      } else if (old !== undefined) {
+        dy = old - (trackTop + rowY(el));
+      } else if (close) {
+        dy = folderShift;
       }
       if (dy === null || Math.abs(dy) < 0.5) continue;
-      void motionAnimate(el, { translate: [`0 ${dy}px`, '0 0'] }, { duration, ease: FLIP_EASE });
+      void motionAnimate(el, { translate: [`0 ${dy}px`, '0 0'] }, motion);
     }
-  };
 
-  /** Whether a row sits inside the folder that is fading out before it collapses. */
-  const isLeaving = (row: ExplorerFlatRow | undefined): boolean => {
-    const dir = leavingDir();
-    if (dir === null || !row) return false;
-    const parent = row.rowKind === 'node' ? row.node.parentPath : row.dirPath;
-    return parent === dir || parent.startsWith(`${dir}/`);
+    if (!close || !folderEl || folderBefore === undefined || gapPx < 0.5) return;
+    if (close.stand.length === 0) return;
+    // The stand-ins' box sits under the folder and rides with it; its height closes from the gap
+    // to 0 on the same curve as the block below, whose top edge it always meets.
+    const childrenTop = folderBefore + EXPLORER_ROW_HEIGHT;
+    const box = document.createElement('div');
+    box.className = 'ura-explorer-ghosts';
+    box.setAttribute('data-explorer-ghosts', 'true');
+    box.setAttribute('aria-hidden', 'true');
+    box.inert = true;
+    box.style.setProperty('--ura-explorer-row-y', `${rowY(folderEl) + EXPLORER_ROW_HEIGHT}px`);
+    box.style.height = `${gapPx}px`;
+    for (const { el, top } of close.stand) {
+      el.style.setProperty('--ura-explorer-row-y', `${top - childrenTop}px`);
+      box.append(el);
+    }
+    track.append(box);
+    const shrink = motionAnimate(
+      box,
+      { height: [`${gapPx}px`, '0px'], translate: [`0 ${folderShift}px`, '0 0'] },
+      motion,
+    );
+    void shrink.finished.then(() => box.remove());
   };
 
   /**
@@ -974,7 +1018,6 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
                       data-row-key={String(virtualRow().key)}
                       data-row-y={String(virtualRow().start)}
                       data-entering={enter !== null ? 'true' : undefined}
-                      data-leaving={isLeaving(resolved()) ? 'true' : undefined}
                       class="ura-explorer-virtual-row"
                       style={{
                         '--ura-explorer-row-y': `${virtualRow().start}px`,
