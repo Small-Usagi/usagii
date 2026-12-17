@@ -131,14 +131,14 @@ export const appearanceSettingsSchema = z.strictObject({
   highContrast: accessibilityOverrideSchema,
   reduceTransparency: z.boolean(),
   interfaceFont: interfaceFontSchema.default('allo'),
-  /** Allo's roundness axis (`ROND`): 0 sharp, 50 friendly (the font's default), 100 round. */
-  alloRoundness: z.number().int().min(0).max(100).default(50),
-  /** Allo character options that are on; unique, in any order. */
+  /** Allo's roundness axis (`ROND`): 0 sharp, 50 friendly (the font's own default), 100 round; the app defaults to 85. */
+  alloRoundness: z.number().int().min(0).max(100).default(85),
+  /** Allo character options that are on; unique, in any order (default: round dots). */
   alloStylisticSets: z
     .array(alloStylisticSetSchema)
     .max(4)
     .refine((sets) => new Set(sets).size === sets.length, 'duplicate stylistic set')
-    .default([]),
+    .default(['ss05']),
   codeFont: codeFontSchema.default('jetbrains-mono'),
   interfaceFontSize: z.number().int().min(80).max(150).default(100),
   chatFontSize: z.number().int().min(80).max(150).default(100),
@@ -240,8 +240,8 @@ export const DEFAULT_APPEARANCE_SETTINGS: Readonly<AppearanceSettings> = Object.
   highContrast: 'system',
   reduceTransparency: false,
   interfaceFont: 'allo',
-  alloRoundness: 50,
-  alloStylisticSets: [],
+  alloRoundness: 85,
+  alloStylisticSets: ['ss05'] satisfies AlloStylisticSet[],
   codeFont: 'jetbrains-mono',
   interfaceFontSize: 100,
   chatFontSize: 100,

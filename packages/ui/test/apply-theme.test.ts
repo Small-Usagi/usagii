@@ -793,10 +793,10 @@ describe('live theme controller and root apply contract', () => {
 
     const controller = startThemeController(root, makeState(), port);
     activeControllers.push(controller);
-    // Allo is the default: the tokens.css stack, with the font's own roundness and no alternates.
+    // Allo is the default: the tokens.css stack, the CSS default roundness (85) and round dots.
     expect(root.style.getPropertyValue('--ura-font-ui')).toBe('');
     expect(root.style.getPropertyValue('--ura-font-ui-roundness')).toBe('');
-    expect(root.style.getPropertyValue('--ura-font-ui-alternates')).toBe('');
+    expect(root.style.getPropertyValue('--ura-font-ui-alternates')).toBe('styleset(ss05)');
 
     controller.update(makeState({ alloRoundness: 80, alloStylisticSets: ['ss03', 'ss01'] }));
     expect(root.style.getPropertyValue('--ura-font-ui-roundness')).toBe('80');

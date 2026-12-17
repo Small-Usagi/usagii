@@ -518,7 +518,8 @@ body,
   font-family: var(--ura-font-ui);
   /* Custom (Allo) style: its roundness axis (no other bundled font has ROND, so code fonts ignore
      it) and its character options through the family-scoped names below. */
-  font-variation-settings: "ROND" var(--ura-font-ui-roundness, 50);
+  /* 85: the app's default roundness (`alloRoundness`); apply-theme writes the variable only when it differs. */
+  font-variation-settings: "ROND" var(--ura-font-ui-roundness, 85);
   font-variant-alternates: var(--ura-font-ui-alternates, normal);
   -webkit-font-smoothing: antialiased;
   --ura-ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -10528,6 +10529,12 @@ span.ura-thinking-detail {
 .ura-prop-field-row > :first-child {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* A slider has no intrinsic width: in a list row's trailing slot it would shrink to its thumb. */
+.ura-prop-field-row:has(> .ura-range) {
+  inline-size: 240px;
+  max-inline-size: 100%;
 }
 
 .ura-prop-rows[data-layout="grid"] .ura-prop-field-row > .ura-prop-reset-btn {
