@@ -230,6 +230,7 @@ export default defineConfig({
     '**/.tsbuild/**',
     'src-tauri/**',
     'packages/engine/src/genui/baml_client/**',
+    'packages/ui/src/primitives/icon/catppuccin/icons.generated.ts',
     'packages/engine/test/fixtures/**',
     'docs/**',
     '.openchamber/**',

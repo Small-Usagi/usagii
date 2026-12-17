@@ -1,7 +1,8 @@
 import type { JSX } from '@solidjs/web';
-import { Show } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { File } from './icons';
+import { fileIconSvg, folderIconSvg } from './file-icon-theme';
+import { File, Folder, FolderOpen } from './icons';
 
 export interface FileTypeIconProps {
   /** Filename or workspace-relative file path whose extension determines the emblem. */
@@ -64,14 +65,8 @@ function resolveExtensionBadge(path: string): ExtensionBadge | null {
   }
 }
 
-/**
- * @primitive FileTypeIcon
- * @invariants
- * - Maps common file extensions to a crisp `16×16px` theme-tokenized micro-emblem (`.ura-file-ext-icon`) using strictly `--ura-*` semantic tokens (zero hardcoded hex colors); falls back to Hugeicons `<File />` for unknown extensions.
- * - Purely decorative (`aria-hidden="true"`), zero imports from `features/*`, `adapters/*`, or domain schemas.
- * @consumers `ThinkingBlock`, `InlineDiffBlock` (`ChatInlineBlocks.tsx`), `GenUiCodeSnippet`
- */
-export function FileTypeIcon(props: FileTypeIconProps): JSX.Element {
+/** Today's extension badge: the stand-in while the icon set loads (and where it cannot). */
+function ExtensionBadgeIcon(props: FileTypeIconProps): JSX.Element {
   const badge = () => resolveExtensionBadge(props.path);
   return (
     <Show
@@ -84,6 +79,67 @@ export function FileTypeIcon(props: FileTypeIconProps): JSX.Element {
         <span class={cn('ura-file-ext-icon', props.class)} data-tone={b().tone} aria-hidden="true">
           {b().label}
         </span>
+      )}
+    </Show>
+  );
+}
+
+/**
+ * @primitive FileTypeIcon
+ * @invariants
+ * - Draws the file's icon from the vendored Catppuccin set (`catppuccin/icons.generated.ts`, MIT): exact file
+ *   name first, then the longest dotted extension, then the plain file icon. `16×16px`, stroked, colored only
+ *   through `--ura-ctp-*` (Latte on light themes, Mocha on dark / high contrast, `styles/tokens.css`).
+ * - The set loads lazily on first use; until then the extension badge (`.ura-file-ext-icon`) stands in.
+ * - Purely decorative (`aria-hidden="true"`), zero imports from `features/*`, `adapters/*`, or domain schemas.
+ * @consumers `FileExplorerPane`, `ThinkingBlock`, `InlineDiffBlock` (`ChatInlineBlocks.tsx`), `GenUiCodeSnippet`
+ */
+export function FileTypeIcon(props: FileTypeIconProps): JSX.Element {
+  // innerHTML is safe here: the markup is the vendored, generated icon set, never names or user input
+  // (the path only picks a key into it).
+  const svg = createMemo(() => fileIconSvg(props.path));
+  return (
+    <Show when={svg()} fallback={<ExtensionBadgeIcon path={props.path} class={props.class} />}>
+      {(markup) => (
+        <span class={cn('ura-file-icon', props.class)} aria-hidden="true" innerHTML={markup()} />
+      )}
+    </Show>
+  );
+}
+
+export interface FolderTypeIconProps {
+  /** Folder name or workspace-relative path; its last segment picks the icon. */
+  readonly path: string;
+  /** Draws the open folder (expanded in a tree). */
+  readonly open?: boolean;
+  readonly class?: string;
+}
+
+/**
+ * @primitive FolderTypeIcon
+ * @invariants
+ * - Known folder names (`src`, `docs`, `tests`, `.github`, ...) get their own Catppuccin folder, open or closed;
+ *   any other folder the plain one. Same `16×16px` size and `--ura-ctp-*` colors as `<FileTypeIcon />`.
+ * - Until the set loads, the plain `<Folder />` / `<FolderOpen />` glyph stands in.
+ * - Purely decorative (`aria-hidden="true"`), zero imports from `features/*`, `adapters/*`, or domain schemas.
+ * @consumers `FileExplorerPane`
+ */
+export function FolderTypeIcon(props: FolderTypeIconProps): JSX.Element {
+  const svg = createMemo(() => folderIconSvg(props.path, props.open === true));
+  return (
+    <Show
+      when={svg()}
+      fallback={
+        <Show
+          when={props.open}
+          fallback={<Folder class={cn('ura-file-icon-glyph', props.class)} aria-hidden="true" />}
+        >
+          <FolderOpen class={cn('ura-file-icon-glyph', props.class)} aria-hidden="true" />
+        </Show>
+      }
+    >
+      {(markup) => (
+        <span class={cn('ura-file-icon', props.class)} aria-hidden="true" innerHTML={markup()} />
       )}
     </Show>
   );

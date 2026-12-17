@@ -895,6 +895,49 @@
   --ura-term-ansi-15: #ffffff;
 }
 
+/* File and folder icon palette (FileTypeIcon / FolderTypeIcon, vendored Catppuccin icons): Latte on
+   light themes, Mocha on dark and high contrast. The neutral strokes (`text`, `overlay1`) follow the
+   app's own foregrounds, so plain files and folders read like the rest of the UI. */
+:root,
+[data-mode="light"] {
+  --ura-ctp-rosewater: #dc8a78;
+  --ura-ctp-flamingo: #dd7878;
+  --ura-ctp-pink: #ea76cb;
+  --ura-ctp-mauve: #8839ef;
+  --ura-ctp-red: #d20f39;
+  --ura-ctp-maroon: #e64553;
+  --ura-ctp-peach: #fe640b;
+  --ura-ctp-yellow: #df8e1d;
+  --ura-ctp-green: #40a02b;
+  --ura-ctp-teal: #179299;
+  --ura-ctp-sky: #04a5e5;
+  --ura-ctp-sapphire: #209fb5;
+  --ura-ctp-blue: #1e66f5;
+  --ura-ctp-lavender: #7287fd;
+  --ura-ctp-text: var(--ura-fg-secondary);
+  --ura-ctp-overlay1: var(--ura-fg-muted);
+}
+
+[data-mode="dark"],
+[data-mode="hc"] {
+  --ura-ctp-rosewater: #f5e0dc;
+  --ura-ctp-flamingo: #f2cdcd;
+  --ura-ctp-pink: #f5c2e7;
+  --ura-ctp-mauve: #cba6f7;
+  --ura-ctp-red: #f38ba8;
+  --ura-ctp-maroon: #eba0ac;
+  --ura-ctp-peach: #fab387;
+  --ura-ctp-yellow: #f9e2af;
+  --ura-ctp-green: #a6e3a1;
+  --ura-ctp-teal: #94e2d5;
+  --ura-ctp-sky: #89dceb;
+  --ura-ctp-sapphire: #74c7ec;
+  --ura-ctp-blue: #89b4fa;
+  --ura-ctp-lavender: #b4befe;
+  --ura-ctp-text: var(--ura-fg-secondary);
+  --ura-ctp-overlay1: var(--ura-fg-muted);
+}
+
 @media (forced-colors: active) {
   :root,
   [data-mode="light"],

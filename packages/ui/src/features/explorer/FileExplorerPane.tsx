@@ -33,7 +33,7 @@ import {
   FileText,
   FileTypeIcon,
   Folder,
-  FolderOpen,
+  FolderTypeIcon,
   GitBranch,
   History,
   ListCollapse,
@@ -857,20 +857,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
         <span class="ura-explorer-swap" data-nest={canNest() ? 'true' : undefined}>
           <Show when={isDir()} fallback={<FileTypeIcon path={nodeAccessor().name} />}>
             <span class="ura-explorer-swap-rest">
-              <Show
-                when={isOpen()}
-                fallback={
-                  <Folder
-                    class="ura-explorer-folder-icon stroke-icon size-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                }
-              >
-                <FolderOpen
-                  class="ura-explorer-folder-icon stroke-icon size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-              </Show>
+              <FolderTypeIcon path={nodeAccessor().name} open={isOpen()} />
             </span>
             <Show when={canNest()}>
               <span
@@ -1021,7 +1008,8 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
                       class="ura-explorer-virtual-row"
                       style={{
                         '--ura-explorer-row-y': `${virtualRow().start}px`,
-                        ...(enter !== null ? { '--ura-explorer-enter-i': String(enter) } : {}),
+                        // Read only while data-entering is set.
+                        '--ura-explorer-enter-i': String(enter ?? 0),
                       }}
                       onAnimationEnd={(ev) => {
                         // Once in, never again: a later DOM move must not replay the entrance.

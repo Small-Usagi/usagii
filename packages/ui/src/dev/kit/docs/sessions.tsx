@@ -680,7 +680,7 @@ function DraftTargetDemo(): JSX.Element {
     },
   } as unknown as WorkspaceSession;
   return (
-    <div class="w-[560px] max-w-full flex flex-col gap-3">
+    <div class="w-full flex flex-col gap-3">
       <div class="rounded-panel border border-solid border-border-subtle bg-bg-canvas p-3">
         <DraftTargetBar
           session={session}

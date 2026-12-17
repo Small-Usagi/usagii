@@ -6527,6 +6527,27 @@ aside[data-dragging] * {
   flex-shrink: 0;
 }
 
+/* FileTypeIcon / FolderTypeIcon: a vendored Catppuccin SVG (16x16, stroked, --ura-ctp-* colors). */
+.ura-file-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.ura-file-icon > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* The plain folder glyph standing in while the icon set loads. */
+.ura-file-icon-glyph {
+  inline-size: 16px;
+  block-size: 16px;
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+}
+
 .ura-file-ext-icon {
   display: inline-flex;
   align-items: center;
@@ -20874,14 +20895,6 @@ line.ura-genui-radar-ring[data-active="true"] {
 
 .ura-explorer-row:is(:hover, :focus-visible) .ura-explorer-swap .ura-explorer-swap-hover {
   opacity: 1;
-}
-
-.ura-explorer-folder-icon {
-  color: var(--ura-fg-muted);
-}
-
-.ura-explorer-row[aria-expanded="true"] .ura-explorer-folder-icon {
-  color: var(--ura-accent-fg);
 }
 
 .ura-explorer-name {
