@@ -87,9 +87,10 @@ function ExtensionBadgeIcon(props: FileTypeIconProps): JSX.Element {
 /**
  * @primitive FileTypeIcon
  * @invariants
- * - Draws the file's icon from the vendored Catppuccin set (`catppuccin/icons.generated.ts`, MIT): exact file
- *   name first, then the longest dotted extension, then the plain file icon. `16×16px`, stroked, colored only
- *   through `--ura-ctp-*` (Latte on light themes, Mocha on dark / high contrast, `styles/tokens.css`).
+ * - Draws the file's icon from the vendored Material Icon Theme set (`material/icons.generated.ts`, MIT),
+ *   recolored to Catppuccin: exact file name first, then the longest dotted extension, then the plain file
+ *   icon. `16×16px`, solid shapes colored only through `--ura-ctp-*` (Latte on light themes, Mocha on dark /
+ *   high contrast, `styles/tokens.css`).
  * - The set loads lazily on first use; until then the extension badge (`.ura-file-ext-icon`) stands in.
  * - Purely decorative (`aria-hidden="true"`), zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers `FileExplorerPane`, `ThinkingBlock`, `InlineDiffBlock` (`ChatInlineBlocks.tsx`), `GenUiCodeSnippet`
@@ -110,7 +111,7 @@ export function FileTypeIcon(props: FileTypeIconProps): JSX.Element {
 export interface FolderTypeIconProps {
   /** Folder name or workspace-relative path; its last segment picks the icon. */
   readonly path: string;
-  /** Draws the open folder (expanded in a tree). */
+  /** Draws the open folder variant when one is vendored (the plain folder); expanded in a tree. */
   readonly open?: boolean;
   readonly class?: string;
 }
@@ -118,8 +119,9 @@ export interface FolderTypeIconProps {
 /**
  * @primitive FolderTypeIcon
  * @invariants
- * - Known folder names (`src`, `docs`, `tests`, `.github`, ...) get their own Catppuccin folder, open or closed;
- *   any other folder the plain one. Same `16×16px` size and `--ura-ctp-*` colors as `<FileTypeIcon />`.
+ * - Known folder names (`src`, `docs`, `tests`, `.github`, ...) get their own solid Material folder; any
+ *   other folder the plain one (with an open variant when `open`). Same `16×16px` size and `--ura-ctp-*`
+ *   colors as `<FileTypeIcon />` (`--ura-ctp-folder-*` for the body and glyph).
  * - Until the set loads, the plain `<Folder />` / `<FolderOpen />` glyph stands in.
  * - Purely decorative (`aria-hidden="true"`), zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers `FileExplorerPane`

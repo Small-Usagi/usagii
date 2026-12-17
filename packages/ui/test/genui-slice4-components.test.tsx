@@ -406,7 +406,7 @@ describe('Slice 4 GenUI components', () => {
     expect(head?.querySelector('[data-middle-truncate="true"]')?.getAttribute('title')).toBe(
       'EmbeddedSection.tsx',
     );
-    // The Catppuccin icon once the set has loaded, its extension badge until then.
+    // The vendored Material icon once the set has loaded, its extension badge until then.
     const icon = head?.querySelector('.ura-file-icon, .ura-file-ext-icon');
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
     if (icon?.classList.contains('ura-file-ext-icon')) expect(icon.textContent).toBe('TX');

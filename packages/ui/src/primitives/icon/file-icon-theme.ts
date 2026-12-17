@@ -1,15 +1,15 @@
 import { createSyncedSignal } from '../../lib/sync-signal';
 
-type IconModule = typeof import('./catppuccin/icons.generated');
+type IconModule = typeof import('./material/icons.generated');
 
-/** The vendored icon set, loaded on first use (it is ~0.5 MB of SVG markup, kept out of startup). */
+/** The vendored icon set, loaded on first use (it is ~1 MB of SVG markup, kept out of startup). */
 const [iconModule, setIconModule] = createSyncedSignal<IconModule | null>(null);
 let loading: Promise<void> | null = null;
 
 /** Starts loading the icon set once; a failed load can retry on the next request. */
 export function preloadFileIcons(): void {
-  if (loading || iconModule()) return;
-  loading = import('./catppuccin/icons.generated')
+  if (iconModule() || loading) return;
+  loading = import('./material/icons.generated')
     .then((mod) => {
       setIconModule(mod);
     })
@@ -32,19 +32,20 @@ export function fileIconSvg(path: string): string | null {
     return null;
   }
   const name = baseName(path);
-  const byName = mod.CATPPUCCIN_FILE_NAMES[name];
-  if (byName) return mod.CATPPUCCIN_SVGS[byName] ?? null;
+  const byName = mod.MATERIAL_FILE_NAMES[name];
+  if (byName) return mod.MATERIAL_SVGS[byName] ?? null;
   for (let dot = name.indexOf('.'); dot >= 0; dot = name.indexOf('.', dot + 1)) {
-    const icon = mod.CATPPUCCIN_FILE_EXTENSIONS[name.slice(dot + 1)];
-    if (icon) return mod.CATPPUCCIN_SVGS[icon] ?? null;
+    const icon = mod.MATERIAL_FILE_EXTENSIONS[name.slice(dot + 1)];
+    if (icon) return mod.MATERIAL_SVGS[icon] ?? null;
   }
-  return mod.CATPPUCCIN_SVGS._file ?? null;
+  return mod.MATERIAL_SVGS.file ?? null;
 }
 
 /**
- * Inline SVG markup for a folder (open or closed), or null while the set is still loading. Known
- * folder names (`src`, `docs`, `tests`, `.github`, ...) get their own icon; everything else the
- * plain folder. An open variant falls back to the closed one when the set has none.
+ * Inline SVG markup for a folder, or null while the set is still loading. Known folder names
+ * (`src`, `docs`, `tests`, `.github`, ...) get their own icon; everything else the plain folder,
+ * which is the one folder with an open variant (`folder-open`). An open variant falls back to the
+ * closed icon when the set has none (specific folders have no open version).
  */
 export function folderIconSvg(path: string, open: boolean): string | null {
   const mod = iconModule();
@@ -52,8 +53,11 @@ export function folderIconSvg(path: string, open: boolean): string | null {
     preloadFileIcons();
     return null;
   }
-  const icon = mod.CATPPUCCIN_FOLDER_NAMES[baseName(path)] ?? '_folder';
-  return (
-    (open ? mod.CATPPUCCIN_SVGS[`${icon}_open`] : undefined) ?? mod.CATPPUCCIN_SVGS[icon] ?? null
-  );
+  const icon = mod.MATERIAL_FOLDER_NAMES[baseName(path)] ?? 'folder';
+  const closed = mod.MATERIAL_SVGS[icon];
+  if (open) {
+    const opened = mod.MATERIAL_SVGS[`${icon}-open`];
+    if (opened) return opened;
+  }
+  return closed ?? null;
 }

@@ -6527,7 +6527,7 @@ aside[data-dragging] * {
   flex-shrink: 0;
 }
 
-/* FileTypeIcon / FolderTypeIcon: a vendored Catppuccin SVG (16x16, stroked, --ura-ctp-* colors). */
+/* FileTypeIcon / FolderTypeIcon: a vendored Material Icon Theme SVG (solid, Catppuccin --ura-ctp-* colors). */
 .ura-file-icon {
   display: inline-flex;
   flex-shrink: 0;
