@@ -176,6 +176,7 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
   // Main Chat's flex-grow is Solid-owned; when it changes for a split open/close/split-column move, spring
   // it so the canvas shrinks or grows in step with the right split's host and columns.
   let previousCanvasGrow: number | undefined;
+  let previousCanvasOwned = false;
   createEffect(
     () => {
       const raw = props.mainStyle ? props.mainStyle['flex-grow'] : undefined;
@@ -193,8 +194,13 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
         return;
       }
       const previous = previousCanvasGrow;
+      const wasOwned = previousCanvasOwned;
       previousCanvasGrow = grow;
+      previousCanvasOwned = owned;
       if (previous === undefined || Math.abs(previous - grow) < 1e-4) return;
+      // First split open / last close: the right host's reveal presence measures its target against
+      // the canvas's final grow, so the canvas must jump there at once or the host slides short and snaps.
+      if (wasOwned !== owned) return;
       if (el.closest('[data-resizing="true"]')) {
         if (owned) el.style.flexGrow = String(grow);
         return;
