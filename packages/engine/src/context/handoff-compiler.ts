@@ -3,6 +3,8 @@ import {
   type ChecklistItem,
   type ContextPin,
   type ContextTokenBreakdown,
+  type EnvelopePillInput,
+  type InlineShellRun,
   type McpServerRecord,
   parseUserTurnEnvelope,
   resolveProviderCachePolicy,
@@ -32,6 +34,7 @@ import {
 import { defaultGitExec, type GitExecFn } from '../git/service';
 import { resolveGit, toProcessArgv } from '../git/which-git';
 import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
+import type { InlineShellRunner } from '../shell/inline-shell-runner';
 import type { AstWorkingSetLedger } from './ast-ledger';
 import { buildHarnessKey, type HarnessPool, type WarmHarnessSession } from './harness-pool';
 import { type GateMcpServersResult, gateMcpServersForTurn } from './mcp-gate';
@@ -394,6 +397,30 @@ export class HandoffCompiler {
 
   private cacheStateKey(threadId: string, endpoint: RouteEndpointIdentity): string {
     return `${threadId}::${buildHarnessKey(endpoint)}`;
+  }
+
+  /**
+   * Compiles the next user turn envelope with any pending `includeInNextPrompt === true` inline
+   * shell runs serialized as `<user_terminal_run>` blocks. Strictly injects into the USER turn
+   * envelope (never mutates the frozen static system prompt prefix) and marks those runs consumed
+   * by `turnId` so subsequent turns never re-inject them.
+   */
+  compileUserTurnWithTerminalRuns(input: {
+    readonly inlineShellRunner: InlineShellRunner;
+    readonly threadId: string;
+    readonly turnId: string;
+    readonly prompt: string;
+    readonly pills?: readonly EnvelopePillInput[];
+  }): {
+    readonly text: string;
+    readonly attachedRuns: readonly InlineShellRun[];
+  } {
+    return input.inlineShellRunner.compileUserTurnEnvelope({
+      threadId: input.threadId,
+      turnId: input.turnId,
+      prompt: input.prompt,
+      pills: input.pills,
+    });
   }
 
   /**

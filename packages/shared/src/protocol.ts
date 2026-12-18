@@ -42,6 +42,13 @@ import {
   ProfileSwitchedAgentEventSchema,
   profilesMessageSchema,
 } from './profiles';
+import {
+  InlineShellChunkAgentEventSchema,
+  InlineShellCompletedAgentEventSchema,
+  InlineShellStartedAgentEventSchema,
+  SHELL_MESSAGE_TYPES,
+  shellMessageSchema,
+} from './shell';
 import { SKILLS_IMPORT_MESSAGE_TYPES, skillsImportMessageSchema } from './skills-import-protocol';
 import { STATE_MESSAGE_TYPES, stateMessageSchema } from './state';
 import { OPTIONAL_TOOLS_MESSAGE_TYPES, optionalToolsMessageSchema } from './tools';
@@ -165,6 +172,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...skillsImportMessageSchema.options,
   ...profilesMessageSchema.options,
   ...stateMessageSchema.options,
+  ...shellMessageSchema.options,
 ]);
 
 /** A validated v1 message. */
@@ -207,6 +215,7 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...SKILLS_IMPORT_MESSAGE_TYPES,
   ...PROFILES_MESSAGE_TYPES,
   ...STATE_MESSAGE_TYPES,
+  ...SHELL_MESSAGE_TYPES,
 ];
 
 /** Parses (if a string) and validates one wire message. Throws ProtocolError on rejection. */
@@ -412,6 +421,9 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
   }),
   ProfileSwitchedAgentEventSchema,
   ProfileHandoffAgentEventSchema,
+  InlineShellStartedAgentEventSchema,
+  InlineShellChunkAgentEventSchema,
+  InlineShellCompletedAgentEventSchema,
 ]);
 
 /** Normalized downstream execution event union. */

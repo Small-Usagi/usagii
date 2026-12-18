@@ -506,6 +506,7 @@ export {
   PROTOCOL_VERSION,
 } from './protocol';
 export * from './providers';
+export * from './shell';
 export {
   MAX_LISTED_SKILLS,
   MAX_SKILL_SOURCES,

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { type QueuedFollowUpItem, queuedFollowUpItemSchema } from './extensions';
+import { serializeUserTerminalRunBlock, type UserTerminalRunEnvelopeInput } from './shell';
 
 /**
  * @primitive ComposerTriggerGrammar (5-trigger composer input grammar)
@@ -633,6 +634,7 @@ function renderPill(pill: EnvelopePillInput): string {
 export function serializeUserTurnEnvelope(input: {
   readonly prompt: string;
   readonly pills: readonly EnvelopePillInput[];
+  readonly terminalRuns?: readonly UserTerminalRunEnvelopeInput[];
 }): string {
   const bySlot = new Map<UserTurnEnvelopeSlot, EnvelopePillInput[]>();
   const seen = new Set<string>();
@@ -650,6 +652,11 @@ export function serializeUserTurnEnvelope(input: {
     if (!pills?.length) continue;
     const tag = ENVELOPE_TAG[slot];
     blocks.push(`<${tag}>\n${pills.map(renderPill).join('\n')}\n</${tag}>`);
+  }
+  if (input.terminalRuns && input.terminalRuns.length > 0) {
+    for (const run of input.terminalRuns) {
+      blocks.push(serializeUserTerminalRunBlock(run));
+    }
   }
   if (blocks.length === 0) {
     // A plain prompt that itself starts like an envelope (a pasted example) gets an empty
@@ -697,9 +704,11 @@ export function fitEnvelopeToBytes(
   inputs: readonly EnvelopePillInput[],
   maxBytes: number,
   countTokens?: (text: string) => number,
+  terminalRuns?: readonly UserTerminalRunEnvelopeInput[],
 ): EnvelopePillInput[] {
   const out = [...inputs];
-  const size = (): number => utf8Bytes(serializeUserTurnEnvelope({ prompt, pills: out }));
+  const size = (): number =>
+    utf8Bytes(serializeUserTurnEnvelope({ prompt, pills: out, terminalRuns }));
   for (let guard = 0; guard < out.length * 2 + 2; guard += 1) {
     const overflow = size() - maxBytes;
     if (overflow <= 0) break;
@@ -756,8 +765,8 @@ export interface ParsedEnvelopeRef {
 
 const ENVELOPE_SLOTS = ['attached_context', 'active_skill', 'delegation_target'] as const;
 
-function isLowerAscii(code: number): boolean {
-  return code >= 97 && code <= 122;
+function isAttrNameChar(code: number): boolean {
+  return (code >= 97 && code <= 122) || code === 95;
 }
 
 /** `name="value"` attributes, scanned linearly (no backtracking regex over client text). */
@@ -768,7 +777,7 @@ function parseEnvelopeAttrs(source: string): Record<string, string> {
     const eq = source.indexOf('="', i);
     if (eq < 0) break;
     let nameStart = eq;
-    while (nameStart > i && isLowerAscii(source.charCodeAt(nameStart - 1))) nameStart -= 1;
+    while (nameStart > i && isAttrNameChar(source.charCodeAt(nameStart - 1))) nameStart -= 1;
     const close = source.indexOf('"', eq + 2);
     if (close < 0) break;
     if (nameStart < eq)
@@ -808,12 +817,39 @@ function parseEnvelopeEntries(
   return out;
 }
 
+/** A `<user_terminal_run>` block parsed back out of an envelope. */
+export interface ParsedEnvelopeTerminalRun {
+  readonly command: string;
+  readonly cwd: string;
+  readonly exitCode: number | null;
+  readonly output: string;
+  readonly artifactId?: string;
+}
+
+/**
+ * Maps parsed `<user_terminal_run>` blocks back to serializer input, so an envelope rewrite
+ * (mention expansion, sanitizing) keeps the shell results and their artifact ids.
+ */
+export function terminalRunsToEnvelopeInputs(
+  runs: readonly ParsedEnvelopeTerminalRun[] | undefined,
+): UserTerminalRunEnvelopeInput[] {
+  return (runs ?? []).map((run) => ({
+    command: run.command,
+    cwd: run.cwd,
+    exitCode: run.exitCode,
+    output: run.output,
+    ...(run.artifactId ? { spilledArtifactId: run.artifactId } : {}),
+  }));
+}
+
 /** Parses envelope blocks at the head of a user turn back into refs plus the bare prompt. */
 export function parseUserTurnEnvelope(text: string): {
   readonly refs: readonly ParsedEnvelopeRef[];
   readonly prompt: string;
+  readonly terminalRuns?: readonly ParsedEnvelopeTerminalRun[];
 } {
   const refs: ParsedEnvelopeRef[] = [];
+  const terminalRuns: ParsedEnvelopeTerminalRun[] = [];
   let lastEnd = 0;
   let consumed = false;
   // Envelope blocks are contiguous at the head of the turn, joined by exactly one newline; the
@@ -827,6 +863,33 @@ export function parseUserTurnEnvelope(text: string): {
     } else {
       if (text.charAt(lastEnd) !== '\n') break;
       start = lastEnd + 1;
+    }
+    if (text.startsWith('<user_terminal_run ', start)) {
+      const gt = text.indexOf('>', start + '<user_terminal_run '.length);
+      if (gt < 0) break;
+      const head = text.slice(start + '<user_terminal_run '.length, gt);
+      const attrs = parseEnvelopeAttrs(head);
+      if (!attrs.command || !attrs.cwd) break;
+      const closeTag = '</user_terminal_run>';
+      const close = text.indexOf(closeTag, gt + 1);
+      if (close < 0) break;
+      const rawBody = text.slice(gt + 1, close);
+      const output =
+        rawBody.startsWith('\n') && rawBody.endsWith('\n') ? rawBody.slice(1, -1) : rawBody;
+      const parsedExit =
+        attrs.exit_code === undefined || attrs.exit_code === 'null'
+          ? null
+          : Number.parseInt(attrs.exit_code, 10);
+      terminalRuns.push({
+        command: attrs.command,
+        cwd: attrs.cwd,
+        exitCode: parsedExit !== null && Number.isFinite(parsedExit) ? parsedExit : null,
+        output,
+        ...(attrs.artifact_id ? { artifactId: attrs.artifact_id } : {}),
+      });
+      lastEnd = close + closeTag.length;
+      consumed = true;
+      continue;
     }
     const slot = ENVELOPE_SLOTS.find((s) => text.startsWith(`<${s}>\n`, start));
     if (!slot) break;
@@ -855,5 +918,5 @@ export function parseUserTurnEnvelope(text: string): {
     consumed = true;
   }
   const prompt = consumed ? text.slice(lastEnd).replace(/^\n+/, '') : text;
-  return { refs, prompt };
+  return terminalRuns.length > 0 ? { refs, prompt, terminalRuns } : { refs, prompt };
 }

@@ -68,7 +68,8 @@ export interface ManagedChildHandle {
   readonly process: ChildProcess;
   readonly identity: ManagedProcessIdentity | null;
   readonly job: ProcessTreeGuard | null;
-  requestStop(): Promise<void>;
+  /** Kills the process tree; resolves `exited: false` when a survivor outlived the kill. */
+  requestStop(): Promise<{ readonly exited: boolean }>;
 }
 
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -279,12 +280,21 @@ export class ProcessRunner {
   }
 
   spawnManaged(input: ProcessRunnerSpawnInput): ManagedChildHandle {
-    const spec = buildWorktreeSpawnSpec({
-      worktreeRoot: input.worktreeRoot,
-      command: input.command,
-      args: input.args,
-      distro: input.distro,
-    });
+    const isNativePosix =
+      this.platform !== 'win32' && !input.distro && input.worktreeRoot.startsWith('/');
+    const spec = isNativePosix
+      ? ({
+          kind: 'posix' as const,
+          command: input.command,
+          args: [...input.args],
+          cwd: input.worktreeRoot,
+        } as const)
+      : buildWorktreeSpawnSpec({
+          worktreeRoot: input.worktreeRoot,
+          command: input.command,
+          args: input.args,
+          distro: input.distro,
+        });
 
     const isWinCmdShim =
       this.platform === 'win32' && spec.kind === 'windows' && /\.(cmd|bat)$/i.test(spec.command);
@@ -324,8 +334,8 @@ export class ProcessRunner {
       });
     }
 
-    let stopPromise: Promise<void> | undefined;
-    const requestStop = async (): Promise<void> => {
+    let stopPromise: Promise<{ readonly exited: boolean }> | undefined;
+    const requestStop = async (): Promise<{ readonly exited: boolean }> => {
       if (stopPromise) return stopPromise;
       stopPromise = (async () => {
         const result = await killAndReapProcess(proc, {
@@ -337,6 +347,7 @@ export class ProcessRunner {
         if (identity && result.exited) {
           this.ledger?.unregister(identity.pid, identity.processStartTime);
         }
+        return { exited: result.exited };
       })();
       return stopPromise;
     };
