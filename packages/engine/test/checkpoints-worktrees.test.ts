@@ -5,7 +5,6 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -14,7 +13,6 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { agentEventSchema, CHECKPOINT_REF_PREFIX } from '@usagii/shared';
 import { HarnessRegistry } from '../src/acp/registry';
@@ -53,36 +51,29 @@ import {
 } from '../src/git/worktree-key';
 import { WorktreeManager } from '../src/git/worktree-manager';
 import { DurableChatService } from '../src/turns/durable-chat';
-import { isolatedNativeGitExec, runIsolatedGit } from './helpers/isolated-git';
+import { memoryDb } from './helpers/db';
+import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
+import { isolatedNativeGitExec } from './helpers/isolated-git';
+import { createTempDirTracker } from './helpers/temp-dir';
 
-const dirs: string[] = [];
+const temps = createTempDirTracker({ realpath: true });
+const { dirs, make: tempDir } = temps;
 
 afterEach(() => {
-  while (dirs.length > 0) {
-    const dir = dirs.pop();
-    if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
-const git = runIsolatedGit;
-
-function tempDir(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-  dirs.push(dir);
-  return dir;
-}
-
 function makeRepo(): string {
-  const repo = tempDir('usagii-ckpt-');
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'user.email', 'test@example.invalid');
-  git(repo, 'config', 'user.name', 'test');
-  git(repo, 'config', 'core.autocrlf', 'false');
-  writeFileSync(join(repo, 'a.txt'), 'a\nb\nc\n');
-  writeFileSync(join(repo, '.gitignore'), 'ignored.log\n');
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-qm', 'init');
-  return repo;
+  return createGitRepo({
+    prefix: 'usagii-ckpt-',
+    realpath: true,
+    tracker: temps,
+    branch: 'main',
+    files: {
+      'a.txt': 'a\nb\nc\n',
+      '.gitignore': 'ignored.log\n',
+    },
+  });
 }
 
 /** Native git argv runner honouring `env` and `stdin` (the production runner does the same on Windows). */
@@ -96,9 +87,7 @@ function setup(): {
   readonly manager: CheckpointManager;
   readonly events: CheckpointManagerEvent[];
 } {
-  const db = new Database(':memory:', { strict: true });
-  db.run('PRAGMA foreign_keys = ON');
-  runMigrations(db, MIGRATIONS);
+  const db = memoryDb({ foreignKeys: true });
   let tick = 1_000;
   const store = createCheckpointStore(db, () => {
     tick += 1;

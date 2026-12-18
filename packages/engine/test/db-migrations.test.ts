@@ -11,12 +11,9 @@ import { m0002AppearanceAndThemes } from '../src/db/migrations/0002-appearance-a
 import { m0003EventJournal } from '../src/db/migrations/0003-event-journal';
 import { m0004DurableTurns } from '../src/db/migrations/0004-durable-turns';
 import { MIGRATIONS } from '../src/db/migrations/index';
+import { rawMemoryDb as memoryDb } from './helpers/db';
 
 const V2_MIGRATIONS = [m0001Initial, m0002AppearanceAndThemes];
-
-function memoryDb(): Database {
-  return new Database(':memory:', { strict: true });
-}
 
 function tableExists(db: Database, name: string): boolean {
   const row = db

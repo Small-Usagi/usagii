@@ -1,7 +1,6 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
-import type { PendingApprovalItem } from '@usagii/shared';
 import { Timeline } from '../src/components/chat/Timeline';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { registerDefaultChatInlineBlocks } from '../src/features/chat/ChatInlineBlocks';
@@ -9,7 +8,6 @@ import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
 import { InspectorContent, type InspectorSubagentItem } from '../src/features/inspector';
 import { registerJitInstallBlock } from '../src/features/tools/JitInstallCard';
 import { createI18n } from '../src/i18n/catalog';
-import type { ChatSession, HydratedTurn } from '../src/lib/chat-session';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
 import {
@@ -23,109 +21,7 @@ import {
 import { createBottomPaneRegistry } from '../src/registries/bottomPaneRegistry';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 import { createRightPaneRegistry } from '../src/registries/rightPaneRegistry';
-
-function makeTurn(index: number, overrides: Partial<HydratedTurn> = {}): HydratedTurn {
-  return {
-    turnId: `turn-${index}`,
-    presetId: 'builder',
-    presetVersion: 1,
-    route: 'acp',
-    harnessId: 'opencode',
-    model: 'sonnet',
-    effort: 'default',
-    permission: 'ask',
-    prompt: `User prompt ${index}`,
-    parts: [{ ordinal: 0, kind: 'text', text: `User prompt ${index}` }],
-    assistantText: `Assistant response number ${index}`,
-    thoughtText: '',
-    tools: [],
-    activity: [],
-    plan: [],
-    approvals: [],
-    handoffs: [],
-    unknownVariants: [],
-    status: 'completed',
-    reason: 'done',
-    needsReview: false,
-    lastSeq: '1',
-    byteEnd: 0,
-    startedAt: 1_700_000_000_000 + index * 1000,
-    endedAt: 1_700_000_000_500 + index * 1000,
-    ...overrides,
-  };
-}
-
-function makeFakeChatSession(options: {
-  turns: readonly HydratedTurn[];
-  pendingApprovals?: readonly PendingApprovalItem[];
-  onRespondApproval?: (requestId: string, decision: string) => void;
-}): ChatSession {
-  const noop = () => {};
-  const asyncNoop = async () => {};
-  return {
-    harnesses: () => [
-      {
-        harnessId: 'opencode',
-        displayName: 'OpenCode',
-        availability: 'available',
-        blocker: null,
-        verifiedVersion: '2.1.0',
-        enforceableReadOnly: true,
-        isCustom: false,
-        supportsModel: false,
-        supportsEffort: false,
-        customEndpointStyles: [],
-      },
-    ],
-    modelsByHarness: () => ({}),
-    threads: () => [],
-    threadFilter: () => 'active',
-    activeThreadId: () => 'thread-1',
-    activeThread: () => ({
-      threadId: 'thread-1',
-      title: 'Test Thread',
-      archived: false,
-      pinned: false,
-      turns: options.turns,
-    }),
-    streamingTextByTurn: () => ({}),
-    pendingApprovals: () => options.pendingApprovals ?? [],
-    checklistItems: () => [],
-    checklistStale: () => false,
-    highlightedAnchor: () => null,
-    savedNotes: () => [],
-    sideChat: () => [],
-    thumbsUp: () => ({}),
-    setThreadFilter: asyncNoop,
-    createThread: async () => 'thread-1',
-    openThread: asyncNoop,
-    setThreadArchived: asyncNoop,
-    setThreadPinned: asyncNoop,
-    sendTurn: async () => null,
-    stopTurn: asyncNoop,
-    retryTurn: asyncNoop,
-    respondToApproval: async (requestId: string, decision: string) => {
-      options.onRespondApproval?.(requestId, decision);
-    },
-    toggleChecklistItem: asyncNoop,
-    refreshChecklist: asyncNoop,
-    commentOnPassage: noop,
-    openSideChat: noop,
-    addPassageToNotes: noop,
-    togglePassageThumbsUp: noop,
-    highlightAnchor: noop,
-    splitFromTurn: asyncNoop,
-    promoteSideChat: asyncNoop,
-    discardSideChat: noop,
-    clearError: noop,
-    error: () => null,
-    directRouteConfigured: () => false,
-    setOpenRouterKey: async () => false,
-    removeOpenRouterKey: asyncNoop,
-    setPreset: noop,
-    selectedPreset: () => 'builder',
-  } as unknown as ChatSession;
-}
+import { makeFakeChatSession, makeHydratedTurn as makeTurn } from './helpers/chat-session';
 
 describe('UI Primitive & Registry Alignment', () => {
   afterEach(() => {

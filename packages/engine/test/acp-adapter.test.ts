@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -32,16 +32,15 @@ import {
 } from '../src/adapters/acp/acp-adapter';
 import type { AdapterEvent } from '../src/adapters/contract';
 import { classifyTurnError } from '../src/turns/durable-chat';
+import { createTempDirTracker } from './helpers/temp-dir';
+import { settle as settleMs } from './helpers/timing';
 
 const PEER_SCRIPT = resolve(import.meta.dir, 'fixtures/mock-acp-peer.ts');
-const tempDirs: string[] = [];
+const temps = createTempDirTracker();
+const { dirs: tempDirs, make: tempDir } = temps;
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    if (existsSync(dir)) {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
+  temps.cleanup();
 });
 
 function makeMockLaunch(harnessId = 'custom:mock'): LaunchResolution {
@@ -586,12 +585,6 @@ describe('ACP dialects, normalization, errors, and JSON-RPC peer edge paths', ()
 });
 
 describe('AcpAdapter permission paths, hook lifecycles, and terminal/create approvals', () => {
-  function tempDir(prefix: string): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
-    tempDirs.push(dir);
-    return dir;
-  }
-
   function deferred() {
     let resolve!: () => void;
     const promise = new Promise<void>((r) => {
@@ -621,7 +614,7 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
   const rule = (decision: ToolPermissionRule['decision'], matcher: string): ToolPermissionRule =>
     ToolPermissionRuleSchema.parse({ id: matcher, scope: 'user', decision, matcher });
 
-  const settle = () => new Promise<void>((r) => setTimeout(r, 15));
+  const settle = () => settleMs(15);
 
   test('AcpAdapter commits the release synchronously (a pending release promise never delays the reply)', async () => {
     const root = tempDir('usagii-r4-adapter-');

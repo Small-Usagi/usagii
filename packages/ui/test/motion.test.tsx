@@ -29,6 +29,7 @@ import {
   springCss,
   springTransition,
 } from '../src/primitives/motion/springs';
+import { flushMicrotasks } from './helpers/timing';
 
 test('motion pacing enforces expressive popovers and slower smooth accordions', () => {
   expect(BLOOM_OPEN_DURATION_MS).toBeLessThanOrEqual(400);
@@ -148,9 +149,7 @@ function installFakeWaapi(): void {
   });
 }
 
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 4; i++) await Promise.resolve();
-};
+const flush = (): Promise<void> => flushMicrotasks(4);
 
 const live = (): FakeAnimation[] => animations.filter((a) => !a.cancelled && a.onfinish);
 

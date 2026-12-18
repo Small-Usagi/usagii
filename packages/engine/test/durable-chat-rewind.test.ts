@@ -1,15 +1,5 @@
-import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DEFAULT_SUBAGENT_PROFILES, type SubagentProfile } from '@usagii/shared';
@@ -26,8 +16,6 @@ import {
   type CheckpointStore,
   createCheckpointStore,
 } from '../src/db/checkpoint-store';
-import { runMigrations } from '../src/db/migrations';
-import { MIGRATIONS } from '../src/db/migrations/index';
 import type { SqliteWorkerClient } from '../src/db/worker-client';
 import { CheckpointManager, type CheckpointRewindResult } from '../src/git/checkpoint-manager';
 import type { GitExecFn } from '../src/git/service';
@@ -35,6 +23,10 @@ import type { GitRoute } from '../src/git/which-git';
 import { canonicalWorktreeKey } from '../src/git/worktree-key';
 import type { TurnQueue } from '../src/orchestrator/turn-queue';
 import { DurableChatService, subagentProfileRunsHookCommands } from '../src/turns/durable-chat';
+import { memoryDb } from './helpers/db';
+import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
+import { isolatedNativeGitExec } from './helpers/isolated-git';
+import { createTempDirTracker } from './helpers/temp-dir';
 
 describe('DurableChatService rewind without a known worktree root', () => {
   function makeChat(): DurableChatService {
@@ -93,59 +85,28 @@ describe('DurableChatService rewind without a known worktree root', () => {
   });
 });
 
-const dirs: string[] = [];
+const temps = createTempDirTracker({ realpath: true });
+const tempDir = temps.make;
 afterEach(() => {
-  while (dirs.length > 0) {
-    const dir = dirs.pop();
-    if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
-function tempDir(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-  dirs.push(dir);
-  return dir;
-}
-
-function git(cwd: string, ...args: string[]): string {
-  const res = Bun.spawnSync(['git', '-C', cwd, ...args], { stdout: 'pipe', stderr: 'pipe' });
-  if (res.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${res.stderr.toString()}`);
-  return res.stdout.toString();
-}
-
 function makeRepo(files: Record<string, string>): string {
-  const repo = tempDir('usagii-r4-repo-');
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'user.email', 'test@example.invalid');
-  git(repo, 'config', 'user.name', 'test');
-  git(repo, 'config', 'core.autocrlf', 'false');
-  for (const [name, body] of Object.entries(files)) writeFileSync(join(repo, name), body);
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-qm', 'init');
-  return repo;
+  return createGitRepo({
+    prefix: 'usagii-r4-repo-',
+    realpath: true,
+    tracker: temps,
+    branch: 'main',
+    files,
+    commit: true,
+  });
 }
 
-const nativeExec: GitExecFn = async (argv, options = {}) => {
-  const proc = Bun.spawn([...argv], {
-    stdin: options.stdin !== undefined ? new TextEncoder().encode(options.stdin) : 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: { ...process.env, ...options.env },
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { exitCode, stdout, stderr };
-};
+const nativeExec: GitExecFn = isolatedNativeGitExec;
 const nativeRoute = (root: string): GitRoute => ({ env: 'windows', command: ['git', '-C', root] });
 
 function freshStore(): CheckpointStore {
-  const db = new Database(':memory:', { strict: true });
-  db.run('PRAGMA foreign_keys = ON');
-  runMigrations(db, MIGRATIONS);
-  return createCheckpointStore(db);
+  return createCheckpointStore(memoryDb({ foreignKeys: true }));
 }
 
 function managerOverAsync(store: AsyncCheckpointStore): CheckpointManager {

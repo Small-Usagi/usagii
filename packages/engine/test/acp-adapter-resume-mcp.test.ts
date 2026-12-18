@@ -1,39 +1,23 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { type SpawnOptions, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { AcpAdapter } from '../src/acp/adapter';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { OPENCODE_ACP_DIALECT } from '../src/acp/dialects';
-import { HarnessRegistry, type LaunchResolution } from '../src/acp/registry';
+import type { LaunchResolution } from '../src/acp/registry';
+import { makeRecorderLaunch } from './helpers/launch';
+import { cleanupTempDirs } from './helpers/temp-dir';
 
-const PEER_SCRIPT = resolve(import.meta.dir, 'fixtures/mock-acp-session-recorder.ts');
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-  }
+  cleanupTempDirs(tempDirs);
 });
 
 function makeLaunch(): LaunchResolution {
-  const registry = new HarnessRegistry();
-  registry.upsertCustomHarness({
-    harnessId: 'custom:rec',
-    displayName: 'Recorder ACP',
-    command: process.execPath,
-    args: ['run', PEER_SCRIPT],
-    envAllowlist: ['MOCK_ACP_RECORD_FILE', 'MOCK_ACP_RESUME'],
-  });
-  registry.setCertification('custom:rec', {
-    state: 'available',
-    blocker: null,
-    verifiedVersion: '2.1.0',
-    capabilityTestDate: '2026-12-03',
-  });
-  const base = registry.resolveLaunchable('custom:rec');
-  return { ...base, manifest: { ...base.manifest, harnessId: 'opencode' } };
+  return makeRecorderLaunch({ envAllowlist: ['MOCK_ACP_RECORD_FILE', 'MOCK_ACP_RESUME'] });
 }
 
 function bridgeEntry(token: string) {

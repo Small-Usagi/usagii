@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ProcessLedgerStore,
   ProcessRunner,
   queryProcessStartTime,
 } from '../src/process/process-runner';
+import { createTempDirTracker } from './helpers/temp-dir';
 
 // Starts a real child process and measures stop latency against a wall-clock budget, so it runs
 // in the serial integration suite (AGENTS.md section 7): under the parallel core suite the
@@ -20,13 +20,8 @@ if (TREE_EXIT_WAIT_MS * 2 > FIXTURE_LIFETIME_MS) {
   throw new Error('TREE_EXIT_WAIT_MS must stay well below FIXTURE_LIFETIME_MS');
 }
 
-const tempDirs: string[] = [];
-
-function makeTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
+const temps = createTempDirTracker();
+const makeTempDir = temps.make;
 
 /** OS liveness probe: signal 0 throws once the pid no longer exists. */
 function isAlive(pid: number): boolean {
@@ -50,10 +45,7 @@ async function waitUntil(condition: () => boolean, timeoutMs: number): Promise<b
 }
 
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
 describe('ProcessRunner stop latency (integration)', () => {

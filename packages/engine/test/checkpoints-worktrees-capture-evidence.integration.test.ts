@@ -10,15 +10,12 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   type AsyncCheckpointStore,
@@ -38,44 +35,32 @@ import {
 } from '../src/git/checkpoint-manager';
 import type { GitExecFn } from '../src/git/service';
 import type { GitRoute } from '../src/git/which-git';
-import { isolatedNativeGitExec, runIsolatedGit } from './helpers/isolated-git';
+import { memoryDb } from './helpers/db';
+import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
+import { isolatedNativeGitExec } from './helpers/isolated-git';
+import { createTempDirTracker } from './helpers/temp-dir';
 
-const dirs: string[] = [];
+const temps = createTempDirTracker({ realpath: 'native' });
 afterEach(() => {
-  while (dirs.length > 0) {
-    const dir = dirs.pop();
-    if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
-function tempDir(prefix: string): string {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
-  dirs.push(dir);
-  return dir;
-}
-
-const git = runIsolatedGit;
-
 function makeRepo(files: Record<string, string>): string {
-  const repo = tempDir('usagii-ev-repo-');
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'user.email', 'test@example.invalid');
-  git(repo, 'config', 'user.name', 'test');
-  git(repo, 'config', 'core.autocrlf', 'false');
-  for (const [name, body] of Object.entries(files)) writeFileSync(join(repo, name), body);
-  git(repo, 'add', '.');
-  git(repo, 'commit', '--no-gpg-sign', '-qm', 'init');
-  return repo;
+  return createGitRepo({
+    prefix: 'usagii-ev-repo-',
+    realpath: 'native',
+    tracker: temps,
+    branch: 'main',
+    files,
+    commit: true,
+  });
 }
 
 const nativeExec: GitExecFn = isolatedNativeGitExec;
 const nativeRoute = (root: string): GitRoute => ({ env: 'windows', command: ['git', '-C', root] });
 
 function freshStore(): CheckpointStore {
-  const db = new Database(':memory:', { strict: true });
-  db.run('PRAGMA foreign_keys = ON');
-  runMigrations(db, MIGRATIONS);
-  return createCheckpointStore(db);
+  return createCheckpointStore(memoryDb({ foreignKeys: true }));
 }
 
 function managerOver(store: CheckpointStore, execGit: GitExecFn = nativeExec): CheckpointManager {

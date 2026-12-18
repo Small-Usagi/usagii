@@ -1,13 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Message } from '@usagii/shared';
@@ -23,6 +16,8 @@ import {
   DurableChatService,
   type DurableInboundMessage,
 } from '../src/turns/durable-chat';
+import { createTempDirTracker } from './helpers/temp-dir';
+import { waitFor as waitForCondition } from './helpers/timing';
 
 /** End-to-end wiring of extension hooks, rewind capture and durable queued follow-ups. */
 
@@ -97,13 +92,8 @@ function accepted(msg: Message): { threadId: string; turnId: string | null } {
   return msg.payload as { threadId: string; turnId: string | null };
 }
 
-async function waitFor(cond: () => boolean, label: string): Promise<void> {
-  const start = Date.now();
-  while (!cond()) {
-    if (Date.now() - start > 5_000) throw new Error(`timed out: ${label}`);
-    await Bun.sleep(10);
-  }
-}
+const waitFor = (cond: () => boolean, label: string): Promise<void> =>
+  waitForCondition(cond, { label });
 
 function idle(chat: DurableChatService): boolean {
   return (chat as unknown as { activeTurns: Map<string, unknown> }).activeTurns.size === 0;
@@ -868,19 +858,11 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
 });
 
 describe('DurableChatService replay, queue dispatch & admission regressions', () => {
-  const dirs: string[] = [];
+  const temps = createTempDirTracker({ realpath: true });
+  const tempDir = temps.make;
   afterEach(() => {
-    while (dirs.length > 0) {
-      const dir = dirs.pop();
-      if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-    }
+    temps.cleanup();
   });
-
-  function tempDir(prefix: string): string {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-    dirs.push(dir);
-    return dir;
-  }
 
   const THREAD = '11111111-1111-4111-8111-111111111111';
   const THREAD_B = '11111111-1111-4111-8111-111111111112';

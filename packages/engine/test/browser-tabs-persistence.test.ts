@@ -24,17 +24,12 @@ import { MIGRATIONS } from '../src/db/migrations/index';
 import { SqliteWorkerClient } from '../src/db/worker-client';
 import { EnginePipeServer } from '../src/pipe-server';
 import { BrowserTabsService } from '../src/preview/browser-tabs-service';
+import { memoryDb } from './helpers/db';
 
 const scratchRoot = join(import.meta.dir, '..', '.tmp-test');
 mkdirSync(scratchRoot, { recursive: true });
 const tempDir = mkdtempSync(join(scratchRoot, 'browser-tabs-'));
 afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
-
-function memoryDb(): Database {
-  const db = new Database(':memory:', { strict: true });
-  runMigrations(db, MIGRATIONS);
-  return db;
-}
 
 function uniquePipeName(): string {
   return `\\\\.\\pipe\\usagii-browser-tabs-${randomUUID()}`;

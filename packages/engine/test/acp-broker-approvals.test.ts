@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -18,13 +17,13 @@ import {
   WorktreeBroker,
   WorktreeBrokerError,
 } from '../src/acp/worktree-broker';
+import { createTempDirTracker } from './helpers/temp-dir';
 
-const tempDirs: string[] = [];
+const temps = createTempDirTracker();
+const { dirs: tempDirs, make: tempDir } = temps;
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
 describe('Slice 2 & 3: Worktree Path Guard & Broker (R9)', () => {
@@ -341,12 +340,6 @@ describe('Slice 3: ApprovalPolicyEngine Deny/Ask/Allow & Single-Resolution Latch
 
 describe('WorktreeBroker write hooks, CRLF size cap, and terminal teardown/survivors', () => {
   const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-  function tempDir(prefix: string): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
-    tempDirs.push(dir);
-    return dir;
-  }
 
   function fakeTerminal(broker: WorktreeBroker, survive: boolean) {
     const proc = new EventEmitter() as EventEmitter & {
