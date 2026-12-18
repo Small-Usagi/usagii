@@ -3962,7 +3962,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   --ura-cmp-pin-fade: linear-gradient(
     to bottom,
     transparent 0,
-    transparent calc(var(--ura-space-1) + var(--ura-cmp-pin-h, 24px) * 0.7),
+    transparent calc(var(--ura-space-1) + var(--ura-cmp-pin-h, 24px)),
     #000 calc(var(--ura-space-1) + var(--ura-cmp-pin-end, 40px))
   );
   /* Two layers: the fade over the rows, and a solid strip over the scrollbar's gutter, so the
@@ -3991,7 +3991,15 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   /* Reserve the scrollbar's room so rows don't jump when it comes and goes. */
   scrollbar-gutter: stable;
   overflow-y: auto;
-  padding-block: var(--ura-space-1);
+  /* The fade mask's layer can sit half a pixel low at fractional display scaling, leaving the
+     first pixel row of the list unmasked; a transparent border keeps scrolled rows out of it.
+     The padding gives that pixel back to the top gap. */
+  border-top: 1px solid transparent;
+  padding-block: calc(var(--ura-space-1) - 1px) var(--ura-space-1);
+}
+
+.ura-cmp-list:focus {
+  outline: none;
 }
 
 /* While the list grows or shrinks to fit its rows, the scrollbar would flash in and out; its gutter
@@ -4048,6 +4056,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   position: relative;
   display: flex;
   align-items: center;
+  height: var(--ura-cmp-row-min-h);
   border-radius: var(--ura-cmp-row-radius);
 }
 
@@ -4236,6 +4245,12 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 /* Group headings draw their star and provider mark in the heading's own text colour. */
 .ura-cmp-head-star {
   fill: currentColor;
+}
+
+/* Stands in for model picker rows that are not mounted (long groups window their rows), so the
+   list keeps its real height and the scrollbar its real length. */
+.ura-cmp-model-spacer {
+  pointer-events: none;
 }
 
 .ura-cmp-empty {
