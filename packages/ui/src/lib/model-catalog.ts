@@ -92,7 +92,7 @@ function endpointModels(
   const openRouterRoutes = new Map(
     models
       ?.filter((model) => model.providerId === 'openrouter' && !model.retired)
-      .map((model) => [model.modelId, model]),
+      .map((model) => [model.modelId.toLowerCase(), model]),
   );
   for (const provider of providers ?? []) {
     const isUsableBuiltin =
@@ -117,18 +117,19 @@ function endpointModels(
     }
     const isRouter = provider.kind === 'builtin' && provider.providerId === 'openrouter';
     const seenIds = new Set<string>();
+    const dedupeKey = (id: string) => (isRouter ? id.toLowerCase() : id);
     for (const model of provider.models) {
-      const route =
-        provider.providerId === 'openrouter'
-          ? (openRouterRoutes.get(openRouterModelSlug(model.modelId) ?? model.modelId) ??
-            openRouterRoutes.get(model.modelId))
-          : models?.find(
-              (r) =>
-                r.providerId === provider.providerId && r.modelId === model.modelId && !r.retired,
-            );
-      seenIds.add(model.modelId);
-      // An OpenRouter model stored as `vendor/model` matches its catalog route by slug.
-      if (isRouter) seenIds.add(openRouterModelSlug(model.modelId) ?? model.modelId);
+      const routerSlug = isRouter ? (openRouterModelSlug(model.modelId) ?? model.modelId) : null;
+      const route = isRouter
+        ? (openRouterRoutes.get((routerSlug ?? model.modelId).toLowerCase()) ??
+          openRouterRoutes.get(model.modelId.toLowerCase()))
+        : models?.find(
+            (r) =>
+              r.providerId === provider.providerId && r.modelId === model.modelId && !r.retired,
+          );
+      seenIds.add(dedupeKey(model.modelId));
+      // An OpenRouter model stored as `vendor/model` matches its catalog route by slug (case-insensitively).
+      if (routerSlug) seenIds.add(routerSlug.toLowerCase());
       rows.push({
         modelId: model.modelId,
         displayName: model.displayName ?? model.modelId,
@@ -144,15 +145,16 @@ function endpointModels(
     // included: its fetched catalog lives in routes, not in `provider.models`.
     if ((isBuiltinNonRouter || isRouter) && (provider.hasKey || provider.accessMode === 'local')) {
       for (const route of models ?? []) {
+        const routeKey = dedupeKey(route.modelId);
         if (
           route.providerId !== provider.providerId ||
           route.retired ||
           route.hidden ||
-          seenIds.has(route.modelId)
+          seenIds.has(routeKey)
         ) {
           continue;
         }
-        seenIds.add(route.modelId);
+        seenIds.add(routeKey);
         rows.push({
           modelId: route.modelId,
           displayName: route.displayName,

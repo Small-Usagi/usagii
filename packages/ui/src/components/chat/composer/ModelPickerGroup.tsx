@@ -43,15 +43,16 @@ interface ModelPickerGroupProps {
   levelsArrow?: HTMLButtonElement;
   /**
    * The scrolling list and where it is scrolled. Given, a long group mounts only the rows near the
-   * visible part; spacers keep the full height, so the scrollbar stays true. `tick` changes whenever
-   * the list redraws, so a group whose position moved recomputes its rows.
+   * visible part; spacers keep the full height, so the scrollbar stays true. A fresh snapshot object
+   * is published on every redraw so a group whose position moved recomputes its window.
    */
   viewport?: () => {
     readonly root: HTMLElement | undefined;
     readonly top: number;
     readonly height: number;
-    readonly tick: number;
   };
+  /** Starting index of this group's first row in the picker's flat list of expanded rows. */
+  flatStart?: number;
 }
 
 /** Groups shorter than this mount every row; windowing only pays off for long lists. */
@@ -60,6 +61,8 @@ const WINDOW_MIN_ROWS = 60;
 const WINDOW_OVERSCAN_ROWS = 12;
 /** List height assumed before it has been measured (and in layout-free test DOMs). */
 const WINDOW_FALLBACK_HEIGHT_PX = 480;
+/** Fallback row height before a real row has been laid out (or in layout-free test DOMs). */
+const DEFAULT_ROW_HEIGHT_PX = 30;
 
 /** Only the first rows cascade in; long lists (OpenRouter has hundreds) appear at once. */
 const CASCADE_ROWS = 12;
@@ -92,6 +95,13 @@ function cascade(index: number): {
   };
 }
 
+/** Read a pixel fallback from `--ura-cmp-row-min-h`, ignoring non-px units such as `rem` or `calc()`. */
+export function fallbackRowHeight(element: Element): number {
+  const raw = getComputedStyle(element).getPropertyValue('--ura-cmp-row-min-h').trim();
+  const fromToken = raw.endsWith('px') ? Number.parseFloat(raw) : Number.NaN;
+  return Number.isFinite(fromToken) && fromToken > 0 ? fromToken : DEFAULT_ROW_HEIGHT_PX;
+}
+
 export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const id = createUniqueId();
@@ -102,23 +112,29 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
     model.modelId === props.selectedModelId && model.providerId === props.selectedProviderId;
 
   const [listEl, setListEl] = createSignal<HTMLDivElement | undefined>(undefined);
-  let rowHeight = 0;
-  /** Rows are a fixed `--ura-cmp-row-min-h` tall (no gap), so one number places every row. */
-  const measureRow = (): number => {
-    if (rowHeight > 0) return rowHeight;
-    const fromToken = parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue('--ura-cmp-row-min-h'),
-    );
-    rowHeight = Number.isFinite(fromToken) && fromToken > 0 ? fromToken : 30;
-    return rowHeight;
+  let measuredRowHeight = 0;
+  /**
+   * Measure a real mounted row once layout is available so spacers match the rendered row height
+   * regardless of CSS token units. Before layout, fall back to a `px` token or default without
+   * caching it, so the first real measurement takes over.
+   */
+  const measureRow = (el: HTMLDivElement | undefined): number => {
+    const sample = el?.querySelector<HTMLElement>('.ura-cmp-model-row');
+    const measured = sample ? sample.offsetHeight || sample.getBoundingClientRect().height : 0;
+    if (measured > 0) {
+      measuredRowHeight = measured;
+      return measured;
+    }
+    if (measuredRowHeight > 0) return measuredRowHeight;
+    return fallbackRowHeight(el ?? document.documentElement);
   };
   /** The slice of rows to mount: all of a short group, or the rows around the visible part. */
   const range = createMemo(() => {
     const total = props.models.length;
     const view = props.viewport?.();
     if (!view || total < WINDOW_MIN_ROWS) return { start: 0, end: total, row: 0 };
-    const row = measureRow();
     const el = listEl();
+    const row = measureRow(el);
     // Before the list is placed (the first render), mount one screenful from the top.
     if (!view.root || !el) {
       const end = Math.min(
@@ -128,8 +144,10 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
       return { start: 0, end, row };
     }
     // Where this group's rows begin inside the scrolled content.
-    const offset =
-      el.getBoundingClientRect().top - view.root.getBoundingClientRect().top + view.top;
+    const elRect = el.getBoundingClientRect();
+    const rootRect = view.root.getBoundingClientRect();
+    const hasLayout = elRect.height > 0 || rootRect.height > 0;
+    const offset = hasLayout ? elRect.top - rootRect.top + view.top : 0;
     const height = view.height > 0 ? view.height : WINDOW_FALLBACK_HEIGHT_PX;
     const first = Math.floor((view.top - offset) / row) - WINDOW_OVERSCAN_ROWS;
     const last = Math.ceil((view.top + height - offset) / row) + WINDOW_OVERSCAN_ROWS;
@@ -168,6 +186,7 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
           role="listbox"
           aria-labelledby={`${id}-head`}
           class="ura-cmp-model-list"
+          data-flat-start={props.flatStart}
         >
           <Show when={range().start > 0}>
             <div
@@ -191,6 +210,9 @@ export function ModelPickerGroup(props: ModelPickerGroupProps): JSX.Element {
                     type="button"
                     role="option"
                     class="ura-cmp-option ura-cmp-model"
+                    data-flat-index={
+                      props.flatStart !== undefined ? props.flatStart + position() : undefined
+                    }
                     aria-label={model.displayName}
                     aria-description={
                       [

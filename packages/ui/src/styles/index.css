@@ -3872,6 +3872,10 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   padding-block: calc(var(--ura-space-1) - 1px) var(--ura-space-1);
 }
 
+.ura-cmp-list:focus {
+  outline: none;
+}
+
 /* While the list grows or shrinks to fit its rows, the scrollbar would flash in and out; its gutter
    is kept, so rows don't move. */
 .ura-cmp-list[data-resizing="true"] {
@@ -3926,6 +3930,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   position: relative;
   display: flex;
   align-items: center;
+  height: var(--ura-cmp-row-min-h);
   border-radius: var(--ura-cmp-row-radius);
 }
 

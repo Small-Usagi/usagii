@@ -9,6 +9,7 @@ import {
   ModelPicker,
   type ModelPickerProps,
 } from '../src/components/chat/composer/ModelPicker';
+import { fallbackRowHeight } from '../src/components/chat/composer/ModelPickerGroup';
 import { createChatSession } from '../src/lib/chat-session';
 import { createLocalStorageComposerPort } from '../src/lib/composer-preferences';
 import { createEngineIpc } from '../src/lib/engine-ipc';
@@ -822,4 +823,269 @@ test('a long provider list windows its rows behind a full-height spacer, and the
   fireEvent.input(filter as HTMLInputElement, { target: { value: 'Model 299' } });
   expect([...rows()].map((row) => row.getAttribute('aria-label'))).toEqual(['Model 299']);
   expect(doc.querySelector('.ura-cmp-picker .ura-cmp-model-spacer')).toBeNull();
+});
+
+/**
+ * Simulates real vertical layout for `.ura-cmp-list`, `.ura-cmp-model-list`, and `.ura-cmp-model-row`
+ * so windowing math, measured row heights, scrolling, and group collapse/expand run against non-zero
+ * geometry.
+ */
+function mockWindowedLayout(options: {
+  rowHeight: number;
+  viewportHeight: number;
+  headHeight?: number;
+}) {
+  const { rowHeight, viewportHeight, headHeight = 24 } = options;
+  const proto = HTMLElement.prototype;
+  const realRect = proto.getBoundingClientRect;
+  const realOffsetHeight = Object.getOwnPropertyDescriptor(proto, 'offsetHeight');
+  const realClientHeight = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
+  const realScrollHeight = Object.getOwnPropertyDescriptor(proto, 'scrollHeight');
+
+  const rect = (top: number, height: number): DOMRect =>
+    ({
+      top,
+      bottom: top + height,
+      left: 0,
+      right: 300,
+      width: 300,
+      height,
+      x: 0,
+      y: top,
+      toJSON() {},
+    }) as DOMRect;
+
+  const groupHeight = (groupList: HTMLElement): number => {
+    let total = 0;
+    for (const child of Array.from(groupList.children) as HTMLElement[]) {
+      if (child.classList.contains('ura-cmp-model-spacer')) {
+        total += Number.parseFloat(child.style.height) || 0;
+      } else if (child.classList.contains('ura-cmp-model-row')) {
+        total += rowHeight;
+      }
+    }
+    return total;
+  };
+
+  Object.defineProperty(proto, 'offsetHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.classList.contains('ura-cmp-model-row')) return rowHeight;
+      if (this.classList.contains('ura-cmp-group-head')) return headHeight;
+      return realOffsetHeight?.get ? realOffsetHeight.get.call(this) : 0;
+    },
+  });
+  Object.defineProperty(proto, 'clientHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.classList.contains('ura-cmp-list')) return viewportHeight;
+      return realClientHeight?.get ? realClientHeight.get.call(this) : 0;
+    },
+  });
+  Object.defineProperty(proto, 'scrollHeight', {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.classList.contains('ura-cmp-list')) {
+        let total = 0;
+        for (const group of Array.from(this.children) as HTMLElement[]) {
+          total += headHeight;
+          const body = group.querySelector<HTMLElement>('.ura-cmp-model-list');
+          if (body) total += groupHeight(body);
+        }
+        return total;
+      }
+      return realScrollHeight?.get ? realScrollHeight.get.call(this) : 0;
+    },
+  });
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    if (this.classList.contains('ura-cmp-list')) return rect(0, viewportHeight);
+    if (this.classList.contains('ura-cmp-model-row')) return rect(0, rowHeight);
+    if (this.classList.contains('ura-cmp-model-list')) {
+      const list = this.closest<HTMLElement>('.ura-cmp-list');
+      if (list) {
+        let y = 0;
+        for (const group of Array.from(list.children) as HTMLElement[]) {
+          y += headHeight;
+          const body = group.querySelector<HTMLElement>('.ura-cmp-model-list');
+          if (body === this) return rect(y - list.scrollTop, groupHeight(body));
+          if (body) y += groupHeight(body);
+        }
+      }
+    }
+    return realRect.call(this);
+  };
+
+  return {
+    restore() {
+      proto.getBoundingClientRect = realRect;
+      if (realOffsetHeight) Object.defineProperty(proto, 'offsetHeight', realOffsetHeight);
+      if (realClientHeight) Object.defineProperty(proto, 'clientHeight', realClientHeight);
+      if (realScrollHeight) Object.defineProperty(proto, 'scrollHeight', realScrollHeight);
+    },
+  };
+}
+
+test('windowing measures real mounted row height and ignores non-px token fallbacks', async () => {
+  const layout = mockWindowedLayout({ rowHeight: 36, viewportHeight: 360 });
+  const prevToken = document.documentElement.style.getPropertyValue('--ura-cmp-row-min-h');
+  try {
+    // Non-px tokens like rem or calc() must not be mis-parsed as tiny pixel numbers.
+    document.documentElement.style.setProperty('--ura-cmp-row-min-h', '1.875rem');
+    expect(fallbackRowHeight(document.documentElement)).toBe(30);
+    document.documentElement.style.setProperty('--ura-cmp-row-min-h', 'calc(2rem + 2px)');
+    expect(fallbackRowHeight(document.documentElement)).toBe(30);
+    document.documentElement.style.setProperty('--ura-cmp-row-min-h', '34px');
+    expect(fallbackRowHeight(document.documentElement)).toBe(34);
+
+    const many = Array.from({ length: 200 }, (_, i) => ({
+      modelId: `vendor/model-${i}`,
+      displayName: `Model ${i}`,
+      provider: 'OpenRouter',
+      providerId: 'openrouter',
+    }));
+    const { ui } = picker({ models: many });
+    await settle();
+    const doc = ui.container.ownerDocument;
+    const mounted = doc.querySelectorAll('.ura-cmp-picker [role="option"]').length;
+    expect(mounted).toBeGreaterThan(0);
+    expect(mounted).toBeLessThan(200);
+    // The spacer uses the measured 36px offsetHeight, not the 30px default or 34px token.
+    const spacer = doc.querySelector<HTMLElement>('.ura-cmp-picker .ura-cmp-model-spacer');
+    expect(spacer?.style.height).toBe(`${(200 - mounted) * 36}px`);
+  } finally {
+    if (prevToken) document.documentElement.style.setProperty('--ura-cmp-row-min-h', prevToken);
+    else document.documentElement.style.removeProperty('--ura-cmp-row-min-h');
+    layout.restore();
+  }
+});
+
+test('keyboard navigation arrows past the window edge, wraps to real ends, and supports Home/End', async () => {
+  const layout = mockWindowedLayout({ rowHeight: 30, viewportHeight: 300 });
+  try {
+    const many = Array.from({ length: 300 }, (_, i) => ({
+      modelId: `vendor/model-${i}`,
+      displayName: `Model ${i}`,
+      provider: 'OpenRouter',
+      providerId: 'openrouter',
+    }));
+    const { ui } = picker({ models: many });
+    await settle();
+    const doc = ui.container.ownerDocument;
+    const filter = doc.querySelector<HTMLInputElement>(
+      '.ura-cmp-picker .ura-cmp-filter-input',
+    ) as HTMLInputElement;
+
+    // ArrowUp from the filter jumps to the real last row (Model 299), not the last mounted row.
+    fireEvent.keyDown(filter, { key: 'ArrowUp' });
+    expect(doc.activeElement?.getAttribute('aria-label')).toBe('Model 299');
+
+    // ArrowDown from the real last row wraps to Model 0.
+    fireEvent.keyDown(doc.activeElement as HTMLElement, { key: 'ArrowDown' });
+    expect(doc.activeElement?.getAttribute('aria-label')).toBe('Model 0');
+
+    // ArrowUp from Model 0 wraps back to Model 299.
+    fireEvent.keyDown(doc.activeElement as HTMLElement, { key: 'ArrowUp' });
+    expect(doc.activeElement?.getAttribute('aria-label')).toBe('Model 299');
+
+    // Home returns to Model 0; End returns to Model 299.
+    fireEvent.keyDown(doc.activeElement as HTMLElement, { key: 'Home' });
+    expect(doc.activeElement?.getAttribute('aria-label')).toBe('Model 0');
+    fireEvent.keyDown(doc.activeElement as HTMLElement, { key: 'End' });
+    expect(doc.activeElement?.getAttribute('aria-label')).toBe('Model 299');
+
+    // Arrowing down past the initial mounted window edge advances smoothly without wrapping early.
+    fireEvent.keyDown(doc.activeElement as HTMLElement, { key: 'Home' });
+    const initialMounted = doc.querySelectorAll('.ura-cmp-picker [role="option"]').length;
+    const stepsPastEdge = initialMounted + 10;
+    for (let i = 0; i < stepsPastEdge; i += 1) {
+      fireEvent.keyDown(doc.activeElement as HTMLElement, { key: 'ArrowDown' });
+    }
+    expect(doc.activeElement?.getAttribute('aria-label')).toBe(`Model ${stepsPastEdge}`);
+  } finally {
+    layout.restore();
+  }
+});
+
+test('wheel-scrolling a focused row out of the window keeps focus inside the list and settles animations', async () => {
+  const layout = mockWindowedLayout({ rowHeight: 30, viewportHeight: 300 });
+  try {
+    const many = Array.from({ length: 300 }, (_, i) => ({
+      modelId: `vendor/model-${i}`,
+      displayName: `Model ${i}`,
+      provider: 'OpenRouter',
+      providerId: 'openrouter',
+    }));
+    const { ui } = picker({ models: many });
+    await settle();
+    const doc = ui.container.ownerDocument;
+    const list = doc.querySelector<HTMLElement>('.ura-cmp-picker .ura-cmp-list') as HTMLElement;
+    const first = doc.querySelector<HTMLButtonElement>(
+      '.ura-cmp-picker [role="option"]',
+    ) as HTMLButtonElement;
+    first.focus();
+    expect(doc.activeElement).toBe(first);
+
+    // Simulate wheel-scrolling far down so the focused row unmounts.
+    list.scrollTop = 3000;
+    fireEvent.scroll(list);
+    await new Promise((resolve) => setTimeout(resolve, 32));
+    expect(first.isConnected).toBe(false);
+    expect(list.dataset.settled).toBe('true');
+    expect(doc.activeElement).toBe(list);
+
+    // Pressing ArrowDown from the list resumes keyboard navigation on a mounted row.
+    fireEvent.keyDown(list, { key: 'ArrowDown' });
+    expect(doc.activeElement?.getAttribute('role')).toBe('option');
+    expect(Number(doc.activeElement?.getAttribute('aria-posinset'))).toBeGreaterThan(50);
+  } finally {
+    layout.restore();
+  }
+});
+
+test('collapsing and expanding a group above a windowed group recomputes its window while scrolled', async () => {
+  const layout = mockWindowedLayout({ rowHeight: 30, viewportHeight: 300, headHeight: 24 });
+  try {
+    const alpha = Array.from({ length: 10 }, (_, i) => ({
+      modelId: `alpha-${i}`,
+      displayName: `Alpha ${i}`,
+      provider: 'Alpha',
+      providerId: 'alpha',
+    }));
+    const openRouter = Array.from({ length: 200 }, (_, i) => ({
+      modelId: `vendor/model-${i}`,
+      displayName: `Model ${i}`,
+      provider: 'OpenRouter',
+      providerId: 'openrouter',
+    }));
+    const { ui } = picker({ models: [...alpha, ...openRouter] });
+    await settle();
+    const doc = ui.container.ownerDocument;
+    const list = doc.querySelector<HTMLElement>('.ura-cmp-picker .ura-cmp-list') as HTMLElement;
+    const firstOpenRouterPos = () => {
+      const lists = doc.querySelectorAll('.ura-cmp-picker .ura-cmp-model-list');
+      const orList = lists[lists.length - 1];
+      return Number(orList?.querySelector('[role="option"]')?.getAttribute('aria-posinset') ?? 0);
+    };
+
+    // Scroll deep into OpenRouter (below Alpha's 10 rows = 300px).
+    list.scrollTop = 1200;
+    fireEvent.scroll(list);
+    await new Promise((resolve) => setTimeout(resolve, 32));
+    const beforeCollapse = firstOpenRouterPos();
+    expect(beforeCollapse).toBeGreaterThan(10);
+
+    // Collapsing Alpha shifts OpenRouter up by 300px (10 rows), so the window advances by ~10 rows.
+    const alphaHead = ui.getByRole('button', { name: 'Alpha' });
+    fireEvent.click(alphaHead);
+    await settle();
+    const afterCollapse = firstOpenRouterPos();
+    expect(afterCollapse).toBeGreaterThan(beforeCollapse);
+
+    // Expanding Alpha shifts OpenRouter back down to the original window.
+    fireEvent.click(alphaHead);
+    await settle();
+    expect(firstOpenRouterPos()).toBe(beforeCollapse);
+  } finally {
+    layout.restore();
+  }
 });
