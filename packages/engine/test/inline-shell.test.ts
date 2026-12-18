@@ -451,6 +451,44 @@ describe('InlineShellRunner', () => {
     }
   });
 
+  test('a private-key tail without its BEGIN line never reaches live output', async () => {
+    const bodyLines = Array.from(
+      { length: 10 },
+      (_, i) => `MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC${String(i).padStart(2, '0')}`,
+    );
+    const chunks = [
+      Buffer.from('tail follows\n'),
+      ...bodyLines.map((line) => Buffer.from(`${line}\n`)),
+      Buffer.from('-----END PRIVATE KEY-----\n'),
+      Buffer.from('after-tail-ok\n'),
+      Buffer.from('QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=\n'),
+      Buffer.from('plain-after-base64\n'),
+    ];
+    const events: InlineShellAgentEvent[] = [];
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({ chunks }),
+      getWorktreePath: () => tmpdir(),
+      onEvent: (ev) => events.push(ev),
+    });
+    try {
+      const run = await runner.runInline({ threadId: 't-pem-tail', command: 'emit' });
+      const live = events
+        .filter((e) => e.kind === 'inline_shell_chunk')
+        .map((e) => (e.kind === 'inline_shell_chunk' ? e.chunk : ''))
+        .join('');
+      expect(live).toContain('tail follows');
+      expect(live).toContain('[REDACTED PRIVATE KEY]');
+      expect(live).toContain('after-tail-ok');
+      expect(live).not.toContain('MIIEvQIBADANBgkq');
+      expect(run.output).not.toContain('MIIEvQIBADANBgkq');
+      // Base64 not followed by an END line is ordinary output and is released.
+      expect(live).toContain('QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=');
+      expect(live).toContain('plain-after-base64');
+    } finally {
+      runner.dispose();
+    }
+  });
+
   test('settles a run whose spawn throws as failed, and ignores a relative cwd', async () => {
     const root = makeTempDir('usagii-inline-shell-spawnfail-');
     const events: InlineShellAgentEvent[] = [];

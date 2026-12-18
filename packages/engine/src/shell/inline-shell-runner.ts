@@ -256,6 +256,10 @@ const SENSITIVE_ENV_KEY_RE =
 const MAX_CAPTURE_BYTES = 8 * 1024 * 1024;
 const PRIVATE_KEY_BEGIN_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 const PRIVATE_KEY_END_RE = /-----END [A-Z ]*PRIVATE KEY-----/;
+/** A line that could be part of a PEM body (base64, optionally padded). */
+const PRIVATE_KEY_BODY_LINE_RE = /^[A-Za-z0-9+/]{16,}={0,2}\r?\n?$/;
+/** Held possible key-body lines are released once they exceed this; no PEM key is this large. */
+const LIVE_HELD_BODY_MAX_CHARS = 64 * 1024;
 /** Already-sent text kept per stream as masking context for the next live chunk. */
 const LIVE_CONTEXT_CHARS = 1024;
 /** Each kept head / tail line of a spill excerpt is cut to this many characters. */
@@ -963,6 +967,10 @@ export class InlineShellRunner {
     };
 
     const liveInPrivateKey = { stdout: false, stderr: false };
+    // Base64 lines seen outside a BEGIN…END block are held back: if an END line follows (a key
+    // tail printed without its BEGIN, e.g. `tail` of a key file), they were key body and never
+    // stream; any other line releases them as ordinary output.
+    const liveHeldBody = { stdout: '', stderr: '' };
 
     // Masks `clean` as the whole stream would: with the stream's already-sent context in front,
     // dropping the context's own (already sent) masked form. If the context's masking changed
@@ -985,8 +993,7 @@ export class InlineShellRunner {
       return out;
     };
 
-    const emitLive = (stream: 'stdout' | 'stderr', text: string): void => {
-      if (!text) return;
+    const emitLive = (stream: 'stdout' | 'stderr', text: string, final: boolean): void => {
       const clean = stripAnsi(text);
       let out = '';
       let plain = '';
@@ -994,9 +1001,13 @@ export class InlineShellRunner {
         if (plain) out += maskWithContext(stream, plain);
         plain = '';
       };
+      const releaseHeld = (): void => {
+        plain += liveHeldBody[stream];
+        liveHeldBody[stream] = '';
+      };
       // A private-key block can outrun any context window, so it is tracked explicitly: from its
       // BEGIN line through its END line nothing of it streams live but one marker line.
-      for (const line of clean.split(/(?<=\n)/)) {
+      for (const line of clean ? clean.split(/(?<=\n)/) : []) {
         if (liveInPrivateKey[stream]) {
           if (PRIVATE_KEY_END_RE.test(line)) {
             liveInPrivateKey[stream] = false;
@@ -1006,6 +1017,7 @@ export class InlineShellRunner {
         }
         const begin = PRIVATE_KEY_BEGIN_RE.exec(line);
         if (begin) {
+          releaseHeld();
           plain += line.slice(0, begin.index);
           flushPlain();
           out += '[REDACTED PRIVATE KEY]\n';
@@ -1013,8 +1025,26 @@ export class InlineShellRunner {
           liveContext[stream] = '';
           continue;
         }
+        const end = PRIVATE_KEY_END_RE.exec(line);
+        if (end) {
+          // A key tail without its BEGIN: the held body lines and the END line never stream.
+          const before = line.slice(0, end.index);
+          liveHeldBody[stream] = '';
+          if (before && !PRIVATE_KEY_BODY_LINE_RE.test(before)) plain += before;
+          flushPlain();
+          out += '[REDACTED PRIVATE KEY]\n';
+          liveContext[stream] = '';
+          continue;
+        }
+        if (PRIVATE_KEY_BODY_LINE_RE.test(line)) {
+          liveHeldBody[stream] += line;
+          if (liveHeldBody[stream].length > LIVE_HELD_BODY_MAX_CHARS) releaseHeld();
+          continue;
+        }
+        releaseHeld();
         plain += line;
       }
+      if (final) releaseHeld();
       flushPlain();
       if (out) batcher.push(`${runId}:${stream}`, out);
     };
@@ -1025,7 +1055,7 @@ export class InlineShellRunner {
       let pending = livePending[stream] + text;
       if (final) {
         livePending[stream] = '';
-        emitLive(stream, pending);
+        emitLive(stream, pending, true);
         return;
       }
       // Only line breaks (`\n`, or the `\r` progress bars redraw with) release live text: any cut
@@ -1033,7 +1063,7 @@ export class InlineShellRunner {
       // without a break waits for one or for close; the capture cap still bounds it.
       const cut = Math.max(pending.lastIndexOf('\n'), pending.lastIndexOf('\r')) + 1;
       if (cut > 0) {
-        emitLive(stream, pending.slice(0, cut));
+        emitLive(stream, pending.slice(0, cut), false);
         pending = pending.slice(cut);
       }
       livePending[stream] = pending;
