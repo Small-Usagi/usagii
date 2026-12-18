@@ -150,8 +150,7 @@ export function createRenderWorkerClient(
   return {
     highlight: (code, lang) => enqueue<string>((id) => ({ id, kind: 'highlight', code, lang })),
     renderMarkdown: (source) => enqueue<string>((id) => ({ id, kind: 'markdown', source })),
-    formatJson: (raw, indent) =>
-      enqueue<string>((id) => ({ id, kind: 'formatJson', raw, indent })),
+    formatJson: (raw, indent) => enqueue<string>((id) => ({ id, kind: 'formatJson', raw, indent })),
     tokenizeDiff: (lines, lang) =>
       enqueue<readonly string[]>((id) => ({ id, kind: 'tokenizeDiff', lines, lang })),
     isOffThread: () => ensureWorker() !== null,

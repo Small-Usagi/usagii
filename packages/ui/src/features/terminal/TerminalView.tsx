@@ -115,6 +115,8 @@ export function TerminalView(props: TerminalViewProps): JSX.Element {
     fitRaf = undefined;
     focusRaf = undefined;
     resizeRaf = undefined;
+    // Sessions can outlive this view; release their WebGL contexts while nothing shows them.
+    for (const session of untrack(() => s.sessions())) session.screen.setVisible?.(false);
   });
 
   createEffect(
@@ -135,14 +137,12 @@ export function TerminalView(props: TerminalViewProps): JSX.Element {
       sessions: s.sessions(),
     }),
     ({ isVisible, activeId, sessions }) => {
+      // No per-run teardown: hiding every screen before each re-run would dispose and recreate the
+      // active WebGL context whenever the session list changes. `setVisible` is idempotent, and a
+      // closed session's `screen.dispose()` releases its own context.
       for (const session of sessions) {
         session.screen.setVisible?.(isVisible && session.id === activeId);
       }
-      return () => {
-        for (const session of sessions) {
-          session.screen.setVisible?.(false);
-        }
-      };
     },
   );
 

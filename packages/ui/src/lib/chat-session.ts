@@ -55,6 +55,7 @@ import {
   mergeGenUiBlocks,
   readBlockStateAt,
 } from './genui-store';
+import { trimMarkdownHighlightCache } from './markdown';
 import {
   jsonByteLength,
   MAX_OPS_PER_BATCH,
@@ -72,7 +73,6 @@ import {
   toWireParts,
 } from './ordered-draft';
 import { formatAnchoredPassageQuote, type PassageAnchor } from './passage-anchor';
-import { trimMarkdownHighlightCache } from './markdown';
 import { createSyncedSignal } from './sync-signal';
 
 /** What the host bound a new-session draft's first thread to, when that was not the project root. */
@@ -1543,6 +1543,14 @@ export function createChatSession(
       if (warm && !disposed) {
         hotThreads.delete(threadId);
         hotThreads.set(threadId, warm);
+        if (activeThreadId() !== threadId) {
+          // Approvals and the checklist belong to the thread being left; never show them (or let
+          // them be answered) under the warm thread before its own copies arrive below.
+          setPendingApprovals([]);
+          setChecklistTurnId(null);
+          setChecklistItems([]);
+          setChecklistStale(false);
+        }
         setActiveThreadId(threadId);
         setActiveThread(warm);
       }
@@ -1669,7 +1677,18 @@ export function createChatSession(
       const prevApprovals = pendingApprovals();
       const approvalsChanged =
         prevApprovals.length !== approvals.length ||
-        approvals.some((a, i) => prevApprovals[i]?.approvalId !== a.approvalId);
+        approvals.some((a, i) => {
+          const prev = prevApprovals[i];
+          return (
+            !prev ||
+            prev.requestId !== a.requestId ||
+            prev.turnId !== a.turnId ||
+            prev.toolCallId !== a.toolCallId ||
+            prev.toolKey !== a.toolKey ||
+            prev.title !== a.title ||
+            prev.toolKind !== a.toolKind
+          );
+        });
       if (approvalsChanged) {
         setPendingApprovals(approvals);
       }
@@ -2042,6 +2061,7 @@ export function createChatSession(
       setErrorCode(null);
       await ipc.deleteThread(threadId);
       drafts.delete(threadId);
+      hotThreads.delete(threadId);
       // The open session went away: show its own project's new-session draft instead.
       if (activeThreadId() === threadId) startNewSession(homeProjectId ?? null);
       await refreshThreads();

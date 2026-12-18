@@ -6,7 +6,11 @@
  * response (`RenderWorkerBatchResponse`) so the WebView2 main thread only performs fine-grained
  * Solid 2.0 DOM updates at 120Hz.
  */
-import { highlightCodeBlock, renderMarkdown } from '../../lib/markdown';
+import {
+  getCachedHighlight,
+  highlightCodeToLineHtml,
+  renderSafeMarkdown,
+} from '../../lib/markdown';
 
 export type RenderWorkerTask =
   | {
@@ -58,14 +62,14 @@ export function executeRenderWorkerTask(task: RenderWorkerTask): RenderWorkerRes
         return {
           id: task.id,
           ok: true,
-          output: highlightCodeBlock(task.code, task.lang),
+          output: getCachedHighlight(task.code, task.lang),
         };
       }
       case 'markdown': {
         return {
           id: task.id,
           ok: true,
-          output: renderMarkdown(task.source),
+          output: renderSafeMarkdown(task.source),
         };
       }
       case 'formatJson': {
@@ -77,12 +81,12 @@ export function executeRenderWorkerTask(task: RenderWorkerTask): RenderWorkerRes
         };
       }
       case 'tokenizeDiff': {
-        const joined = task.lines.join('\n');
-        const highlighted = highlightCodeBlock(joined, task.lang);
+        // One line of escaped, highlighted HTML per input line (multi-line tokens such as block
+        // comments stay correct because the whole hunk is tokenized together).
         return {
           id: task.id,
           ok: true,
-          output: highlighted.split('\n'),
+          output: highlightCodeToLineHtml(task.lines.join('\n'), task.lang),
         };
       }
     }
@@ -105,7 +109,10 @@ const workerScope = globalThis as unknown as {
   document?: unknown;
 };
 
-if (typeof workerScope.document === 'undefined' && typeof workerScope.addEventListener === 'function') {
+if (
+  typeof workerScope.document === 'undefined' &&
+  typeof workerScope.addEventListener === 'function'
+) {
   workerScope.addEventListener('message', (event) => {
     const req = event.data;
     if (!req || !Array.isArray(req.tasks)) return;

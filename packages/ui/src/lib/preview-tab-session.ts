@@ -308,6 +308,12 @@ export function createPreviewTabSession({
         setSnapshotUrl(dataUrl);
         return dataUrl;
       }
+      // A binary capture becomes a `blob:` URL that only the snapshot signal owns and revokes; one
+      // that arrives after dispose or a tab switch would leak, so release it here.
+      if (dataUrl?.startsWith('blob:')) {
+        if (typeof URL !== 'undefined' && URL.revokeObjectURL) URL.revokeObjectURL(dataUrl);
+        return null;
+      }
       return dataUrl || null;
     } catch {
       return null;

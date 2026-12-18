@@ -303,7 +303,7 @@ impl TabRegistry {
 // ---- S11.13 command core (testable, no WebView2) -------------------------
 
 /// A preview tab's state exposed to the main webview.
-#[derive(serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewTabSnapshot {
     tab_id: String,
@@ -338,6 +338,16 @@ fn tab_snapshot(record: &TabRecord) -> PreviewTabSnapshot {
 pub struct TabList {
     tabs: Vec<PreviewTabSnapshot>,
     active_tab_id: Option<String>,
+}
+
+impl TabRegistry {
+    /// Ordered snapshots of every registered tab (no caller check: callers gate access).
+    pub fn snapshots(&self) -> Vec<PreviewTabSnapshot> {
+        self.order
+            .iter()
+            .filter_map(|id| self.tabs.get(id).map(tab_snapshot))
+            .collect()
+    }
 }
 
 /// Returns the main webview's current view of the tab registry.

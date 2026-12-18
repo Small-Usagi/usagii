@@ -137,8 +137,9 @@ export const createXtermScreen: ScreenFactory = async (options) => {
   const ensureWebgl = (): void => {
     if (disposed || !opened || !visible || webglAddon || webglUnavailable) return;
     const gen = ++webglMountGen;
-    const specifier = '@xterm/addon-webgl';
-    void import(/* @vite-ignore */ specifier)
+    // A literal specifier so Vite emits the addon as its own lazy chunk (a `@vite-ignore`d bare
+    // specifier is left unresolved in the bundle and always fails to load).
+    void import('@xterm/addon-webgl')
       .then((mod: { WebglAddon?: new () => DisposableAddon }) => {
         if (disposed || !opened || !visible || gen !== webglMountGen || webglAddon) return;
         const WebglAddonCtor = mod.WebglAddon;

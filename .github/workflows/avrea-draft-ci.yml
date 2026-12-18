@@ -10,9 +10,9 @@ on:
     branches: [dev, main]
     types: [opened, synchronize, reopened, converted_to_draft]
     paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.vscode/**'
+      - "**.md"
+      - "docs/**"
+      - ".vscode/**"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

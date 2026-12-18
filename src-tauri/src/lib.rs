@@ -226,7 +226,7 @@ impl ShellGate {
 #[serde(rename_all = "camelCase")]
 struct BootstrapSnapshot {
     engine_link_status: &'static str,
-    preview_tabs: Vec<preview_tabs::TabSnapshot>,
+    preview_tabs: Vec<preview_tabs::PreviewTabSnapshot>,
     active_preview_tab_id: Option<String>,
     eager_pty_count: usize,
     max_boot_preview_webviews: usize,
@@ -241,7 +241,7 @@ fn bootstrap_snapshot(
 ) -> Result<BootstrapSnapshot, String> {
     require_main_caller(&webview)?;
     let (preview_tabs, active_preview_tab_id) = match tab_state.registry.lock() {
-        Ok(reg) => (reg.list(), reg.active().map(str::to_string)),
+        Ok(reg) => (reg.snapshots(), reg.active().map(str::to_string)),
         Err(_) => (Vec::new(), None),
     };
     Ok(BootstrapSnapshot {
@@ -2487,6 +2487,22 @@ pub fn run() {
         ])
         .on_window_event(move |window, event| {
             if detached_pane::is_detached_window_label(window.label()) {
+                // Focus moving from the main window to a detached pane keeps the app in the
+                // foreground: feed it to memory governance so the trim scheduled by the main
+                // window's blur is cancelled (and a blur here schedules one, as for main).
+                if let WindowEvent::Focused(focused) = event {
+                    if let Some(gov) = window
+                        .app_handle()
+                        .try_state::<memory_governance::MemoryGovernanceState>()
+                    {
+                        let action = gov.on_focus_change(*focused);
+                        memory_governance::handle_governance_action(
+                            window.app_handle(),
+                            gov.inner(),
+                            action,
+                        );
+                    }
+                }
                 if matches!(event, WindowEvent::Destroyed) {
                     if let Some(detached) =
                         window.app_handle().try_state::<detached_pane::DetachedPaneState>()

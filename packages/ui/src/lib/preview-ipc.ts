@@ -310,7 +310,9 @@ export function createTauriPreviewIpc(
       const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
       if (bytes.byteLength === 0) return '';
       if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
-        return URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+        return URL.createObjectURL(
+          new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }),
+        );
       }
       return '';
     },
