@@ -4,8 +4,12 @@ import { spring } from 'motion';
 import { createSignal, Show } from 'solid-js';
 import { EffortSlider } from '../src/components/chat/composer/EffortSlider';
 import {
+  ACCORDION_CLOSE_DURATION_MS,
+  ACCORDION_OPEN_DURATION_MS,
   animateOriginBloom,
+  BLOOM_CLOSE_DURATION_MS,
   BLOOM_FROM_SCALE,
+  BLOOM_OPEN_DURATION_MS,
   bloomOrigin,
   canAnimate,
   createDeferredAfterLayoutMotion,
@@ -25,6 +29,15 @@ import {
   springCss,
   springTransition,
 } from '../src/primitives/motion/springs';
+
+test('motion pacing enforces expressive popovers and slower smooth accordions', () => {
+  expect(BLOOM_OPEN_DURATION_MS).toBeLessThanOrEqual(400);
+  expect(BLOOM_CLOSE_DURATION_MS).toBeLessThan(BLOOM_OPEN_DURATION_MS);
+  expect(BLOOM_FROM_SCALE).toBeLessThanOrEqual(0.9);
+  expect(ACCORDION_OPEN_DURATION_MS).toBeGreaterThanOrEqual(380);
+  expect(ACCORDION_CLOSE_DURATION_MS).toBeLessThan(ACCORDION_OPEN_DURATION_MS);
+  expect(BLOOM_OPEN_DURATION_MS).toBeLessThan(ACCORDION_OPEN_DURATION_MS);
+});
 
 test('spring token boot publishes the same easing and duration as JS transitions', () => {
   const root = document.createElement('div');

@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "bun run scripts/dev-server.ts",
-    "build": "bun run check:ui-tokens && bun run check:motion-boundaries && tsc -b && bun run --filter @usagii/ui build",
+    "build": "bun run check:ui-tokens && bun run check:motion-boundaries && tsc -b && bun run --filter @usagii/ui build && bun run check:css-build",
     "tauri": "tauri",
     "tauri:dev:isolated": "bun run scripts/tauri-dev-isolated.ts",
     "lint": "biome ci .",
@@ -26,6 +26,7 @@
     "test:all": "bun run scripts/run-all.ts test test:integration",
     "check:ui-tokens": "bun run scripts/check-ui-tokens.ts",
     "check:motion-boundaries": "bun run scripts/check-motion-boundaries.ts",
+    "check:css-build": "bun run packages/ui/scripts/check-css-build.ts",
     "version:check": "bun run scripts/version.ts check",
     "version:bump": "bun run scripts/version.ts bump",
     "verify:ci": "bun run check:ui-tokens && bun run check:motion-boundaries && oxlint --type-aware && bunx biome check . && tsc -b && bun run test:ui",
