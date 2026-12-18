@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 291] = [
+pub const MESSAGE_TYPES: [&str; 292] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -304,6 +304,7 @@ pub const MESSAGE_TYPES: [&str; 291] = [
     "shell:abortInline.result",
     "shell:setIncludeInPrompt",
     "shell:setIncludeInPrompt.result",
+    "shell:event",
 ];
 
 const MAX_ID_CHARS: usize = 64;

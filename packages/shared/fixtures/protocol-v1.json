@@ -291,7 +291,8 @@
     "shell:abortInline",
     "shell:abortInline.result",
     "shell:setIncludeInPrompt",
-    "shell:setIncludeInPrompt.result"
+    "shell:setIncludeInPrompt.result",
+    "shell:event"
   ],
   "cases": [
     {

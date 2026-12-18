@@ -168,6 +168,17 @@ export const shellMessageSchema = z.discriminatedUnion('type', [
       includeInNextPrompt: z.boolean(),
     }),
   ),
+  // Unsolicited engine push carrying one live inline shell agent event to every connection.
+  envelope(
+    'shell:event',
+    z.strictObject({
+      event: z.discriminatedUnion('kind', [
+        InlineShellStartedAgentEventSchema,
+        InlineShellChunkAgentEventSchema,
+        InlineShellCompletedAgentEventSchema,
+      ]),
+    }),
+  ),
 ]);
 
 export type ShellMessage = z.infer<typeof shellMessageSchema>;
@@ -180,6 +191,7 @@ export const SHELL_MESSAGE_TYPES: readonly ShellMessageType[] = [
   'shell:abortInline.result',
   'shell:setIncludeInPrompt',
   'shell:setIncludeInPrompt.result',
+  'shell:event',
 ];
 
 function escapeXmlAttr(value: string): string {

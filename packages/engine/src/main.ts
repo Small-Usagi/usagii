@@ -28,6 +28,8 @@ import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
 import { ProviderRegistryService } from './providers/service';
+import { InlineShellRunner } from './shell/inline-shell-runner';
+import { InlineShellService } from './shell/service';
 import { createAppearanceService } from './theme/appearance-service';
 import { prepareProfilePath, resolveProfilePath } from './theme/profile-path';
 import { OptionalToolsService } from './tools/service';
@@ -84,6 +86,7 @@ async function main(): Promise<void> {
   let subagentOrchestrator: SubagentOrchestrator | undefined;
   let workspace: WorkspaceService | undefined;
   let extensibility: ExtensibilityService | undefined;
+  let inlineShell: InlineShellRunner | undefined;
   let shutdown: Promise<never> | undefined;
   const closeAndExit = async (code: number): Promise<never> => {
     try {
@@ -99,6 +102,7 @@ async function main(): Promise<void> {
       } finally {
         chat?.clearAllKeys();
         extensibility?.dispose();
+        inlineShell?.dispose();
         await worker?.close();
       }
     } catch (error) {
@@ -200,6 +204,12 @@ async function main(): Promise<void> {
       },
     });
     const optionalTools = new OptionalToolsService({ worker });
+    let shellService: InlineShellService | undefined;
+    inlineShell = new InlineShellRunner({
+      processRunner,
+      onEvent: (event) => shellService?.publish(event),
+    });
+    shellService = new InlineShellService(inlineShell);
 
     privateServer = new PrivateKeyPipeServer({
       pipeName,
@@ -236,6 +246,7 @@ async function main(): Promise<void> {
       context,
       optionalTools,
       skillsImport,
+      shell: shellService,
       onQuit: () => {
         void stop(0);
       },
