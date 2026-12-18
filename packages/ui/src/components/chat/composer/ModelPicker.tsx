@@ -5,6 +5,7 @@ import {
   createSignal,
   createUniqueId,
   For,
+  flush,
   onCleanup,
   Show,
 } from 'solid-js';
@@ -59,9 +60,6 @@ const PROVIDER_MENU_EXIT_MS = 140;
 const FLIP_WAIT_MS = 1000;
 /** Long enough for the opening row cascade to finish. */
 const SETTLE_MS = 900;
-/** Rows mounted when the picker opens, and how many more mount each time the list's end nears. */
-const INITIAL_ROWS = 40;
-const MORE_ROWS = 60;
 
 /** How long the levels panel waits before closing, so the pointer can cross from arrow to panel. */
 const LEVELS_GRACE_MS = 220;
@@ -401,6 +399,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       ? new ResizeObserver(() => {
           if (!resizing && drawnHeight !== undefined)
             drawnHeight = list.getBoundingClientRect().height;
+          // A taller or shorter list shows more or fewer rows of each windowed group.
+          scheduleViewport();
         })
       : undefined;
   onCleanup(() => heightWatch?.disconnect());
@@ -488,52 +488,42 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   });
 
   /**
-   * How many rows are mounted. A provider like OpenRouter brings hundreds of models; mounting them all
-   * at once stalls the open. The first rows mount with the picker and more follow as the end of the
-   * list scrolls near. Filtering still searches every model; only the mounted rows are capped.
+   * Where the list is scrolled, for the groups' row windows. A provider like OpenRouter brings hundreds
+   * of models; each long group mounts only the rows near the visible part, with spacers for the rest,
+   * so opening stays fast and the scrollbar keeps the list's real length. `tick` moves on every redraw
+   * so groups re-place their windows when rows above them changed.
    */
-  const [rowBudget, setRowBudget] = createSignal(INITIAL_ROWS);
-  createEffect(
-    () => [query(), providerFilter(), props.activeHarnessId] as const,
-    () => {
-      setRowBudget(INITIAL_ROWS);
-    },
-  );
-  /** `groups()` cut to the row budget, in order; folded groups take no rows. */
-  const shownGroups = createMemo(() => {
-    let left = rowBudget();
-    let hidden = 0;
-    const shown = new Map<string | symbol, PickerModel[]>();
-    const folded = collapsed();
-    for (const [key, models] of groups()) {
-      if (folded.has(key)) {
-        shown.set(key, models);
-        continue;
-      }
-      const take = Math.min(left, models.length);
-      left -= take;
-      hidden += models.length - take;
-      shown.set(key, take === models.length ? models : models.slice(0, take));
+  const [viewport, setViewport] = createSignal<{
+    readonly root: HTMLElement | undefined;
+    readonly top: number;
+    readonly height: number;
+    readonly tick: number;
+  }>({ root: undefined, top: 0, height: 0, tick: 0 });
+  let viewportFrame: number | undefined;
+  function readViewport() {
+    viewportFrame = undefined;
+    if (!list) return;
+    setViewport((prev) => ({
+      root: list,
+      top: list.scrollTop,
+      height: list.clientHeight,
+      tick: prev.tick + 1,
+    }));
+  }
+  /** At most one viewport read per frame while scrolling. */
+  function scheduleViewport() {
+    if (viewportFrame !== undefined) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      readViewport();
+      return;
     }
-    return { shown, hidden };
+    viewportFrame = requestAnimationFrame(readViewport);
+  }
+  onCleanup(() => {
+    if (viewportFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(viewportFrame);
+    }
   });
-  const [moreSentinel, setMoreSentinel] = createSignal<HTMLDivElement | undefined>(undefined);
-  createEffect(
-    () => ({ el: moreSentinel(), hasMore: shownGroups().hidden > 0 }),
-    ({ el, hasMore }) => {
-      if (!el || !hasMore || typeof IntersectionObserver === 'undefined') return;
-      const observer = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) {
-            setRowBudget((budget) => budget + MORE_ROWS);
-          }
-        },
-        { root: list, rootMargin: '240px' },
-      );
-      observer.observe(el);
-      return () => observer.disconnect();
-    },
-  );
 
   /** Every provider of the current harness, with how many models it has, for the filter menu. */
   const providers = createMemo(() => {
@@ -656,6 +646,12 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   }
 
   function moveRow(event: KeyboardEvent) {
+    // Long groups mount only the rows near view: Home and End scroll to the real ends first.
+    if ((event.key === 'Home' || event.key === 'End') && event.target !== filter) {
+      list.scrollTop = event.key === 'Home' ? 0 : list.scrollHeight;
+      readViewport();
+      flush();
+    }
     const rows = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="option"]'));
     if (rows.length === 0) return;
     const current = rows.indexOf(event.target as HTMLButtonElement);
@@ -684,11 +680,12 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   }
 
   createEffect(
-    () => [shownGroups(), collapsed(), activeUnavailable(), noAvailableHarnesses()],
+    () => [groups(), collapsed(), activeUnavailable(), noAvailableHarnesses()],
     () => {
       // A collapsed group's chevron turns, so drop old copies before drawing again.
       copies.clear();
       queueMicrotask(() => {
+        readViewport();
         syncPin();
         playFlip();
         playResize();
@@ -819,6 +816,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
           class="ura-cmp-list"
           data-settled={settled() ? 'true' : undefined}
           onScroll={() => {
+            scheduleViewport();
             syncPin();
             if (levels()) closeLevels();
           }}
@@ -867,7 +865,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                   }
                   favorite={key === FAVORITES}
                   providerId={key === FAVORITES ? undefined : groups().get(key)?.[0]?.providerId}
-                  models={shownGroups().shown.get(key) ?? []}
+                  models={groups().get(key) ?? []}
+                  viewport={viewport}
                   collapsed={collapsed().has(key)}
                   onCollapse={() => toggle(key)}
                   selectedModelId={props.selectedModelId}
@@ -890,9 +889,6 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                 />
               )}
             </For>
-            <Show when={shownGroups().hidden > 0}>
-              <div ref={setMoreSentinel} class="ura-cmp-more" aria-hidden="true" />
-            </Show>
           </Show>
         </div>
       </div>

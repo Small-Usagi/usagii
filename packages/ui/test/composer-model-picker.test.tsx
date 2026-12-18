@@ -114,9 +114,10 @@ test('only the first rows of a long list run the enter animation', () => {
     provider: 'OpenRouter',
   }));
   const { ui } = picker({ models });
-  // Only the first batch is mounted (more mount as the list's end scrolls near).
+  // A long group mounts only the rows around the visible part.
   const rows = ui.container.querySelectorAll('.ura-cmp-model-row');
-  expect(rows).toHaveLength(40);
+  expect(rows.length).toBeGreaterThan(12);
+  expect(rows.length).toBeLessThan(256);
   const animated = ui.container.querySelectorAll('.ura-cmp-model-row.ura-cmp-row-in');
   expect(animated.length).toBeGreaterThan(0);
   expect(animated.length).toBeLessThanOrEqual(12);
@@ -787,7 +788,7 @@ test('switching harness grows or shrinks the picker to the new list', async () =
   }
 });
 
-test('a long provider list mounts its first rows only, and the filter still searches every model', () => {
+test('a long provider list windows its rows behind a full-height spacer, and the filter still searches every model', () => {
   const many = Array.from({ length: 300 }, (_, i) => ({
     modelId: `vendor/model-${i}`,
     displayName: `Model ${i}`,
@@ -795,14 +796,19 @@ test('a long provider list mounts its first rows only, and the filter still sear
     providerId: 'openrouter',
   }));
   const { ui } = picker({ models: many });
-  const rows = () => ui.container.ownerDocument.querySelectorAll('.ura-cmp-picker [role="option"]');
-  expect(rows().length).toBe(40);
-  expect(ui.container.ownerDocument.querySelector('.ura-cmp-picker .ura-cmp-more')).not.toBeNull();
+  const doc = ui.container.ownerDocument;
+  const rows = () => doc.querySelectorAll('.ura-cmp-picker [role="option"]');
+  const mounted = rows().length;
+  expect(mounted).toBeGreaterThan(0);
+  expect(mounted).toBeLessThan(300);
+  expect(rows()[0]?.getAttribute('aria-posinset')).toBe('1');
+  expect(rows()[0]?.getAttribute('aria-setsize')).toBe('300');
+  // The rows not mounted keep their height, so the scrollbar spans all 300.
+  const spacer = doc.querySelector<HTMLElement>('.ura-cmp-picker .ura-cmp-model-spacer');
+  expect(spacer?.style.height).toBe(`${(300 - mounted) * 30}px`);
 
-  const filter = ui.container.ownerDocument.querySelector<HTMLInputElement>(
-    '.ura-cmp-picker .ura-cmp-filter-input',
-  );
+  const filter = doc.querySelector<HTMLInputElement>('.ura-cmp-picker .ura-cmp-filter-input');
   fireEvent.input(filter as HTMLInputElement, { target: { value: 'Model 299' } });
   expect([...rows()].map((row) => row.getAttribute('aria-label'))).toEqual(['Model 299']);
-  expect(ui.container.ownerDocument.querySelector('.ura-cmp-picker .ura-cmp-more')).toBeNull();
+  expect(doc.querySelector('.ura-cmp-picker .ura-cmp-model-spacer')).toBeNull();
 });
