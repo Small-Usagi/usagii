@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import type { InlineShellRun } from '@usagii/shared';
+import { INLINE_SHELL_MAX_UI_OUTPUT_BYTES, type InlineShellRun } from '@usagii/shared';
 import { flush } from 'solid-js';
 import {
   commandFromFence,
@@ -135,6 +135,112 @@ describe('Run on shell code fences', () => {
     expect(fake.includes).toEqual([{ threadId: 'thread-1', runId, includeInNextPrompt: false }]);
     expect(include?.getAttribute('aria-pressed')).toBe('false');
     view.unmount();
+    shell.dispose();
+  });
+
+  test('historical non-terminal runs hydrate as terminal failures', () => {
+    const fake = fakeIpc();
+    const shell = createInlineShellSession(fake.ipc);
+    const base = {
+      threadId: 'thread-1',
+      command: 'sleep 1',
+      cwd: '/workspace/app',
+      shellTarget: 'bash',
+      exitCode: null,
+      output: '',
+      outputTruncated: false,
+      spilledArtifactId: null,
+      tokenCount: 0,
+      maskedSecretCount: 0,
+      includeInNextPrompt: true,
+      attachedToTurnId: null,
+      durationMs: 0,
+      startedAt: 1,
+      completedAt: null,
+    } as const;
+    shell.hydrate([
+      { ...base, runId: 'cb:t:0:a', status: 'running' },
+      { ...base, runId: 'cb:t:1:a', status: 'pending_approval' },
+    ] as unknown as InlineShellRun[]);
+    flush();
+    const running = shell.latest('cb:t:0:');
+    expect(running?.status).toBe('failed');
+    expect(running?.live).toBe(false);
+    expect(running?.errorMessage).toBeTruthy();
+    expect(shell.latest('cb:t:1:')?.status).toBe('failed');
+    shell.dispose();
+  });
+
+  test('live output is capped at the UI output budget and later chunks are ignored', async () => {
+    const fake = fakeIpc();
+    const shell = createInlineShellSession(fake.ipc);
+    const pending = shell.run({ threadId: 'thread-1', command: 'cat huge', runId: 'cb:t:2:a' });
+    const chunk = 'x'.repeat(200_000);
+    fake.emit({
+      v: 1,
+      kind: 'inline_shell_chunk',
+      threadId: 'thread-1',
+      runId: 'cb:t:2:a',
+      seq: 0,
+      stream: 'stdout',
+      chunk,
+    });
+    fake.emit({
+      v: 1,
+      kind: 'inline_shell_chunk',
+      threadId: 'thread-1',
+      runId: 'cb:t:2:a',
+      seq: 1,
+      stream: 'stdout',
+      chunk,
+    });
+    fake.emit({
+      v: 1,
+      kind: 'inline_shell_chunk',
+      threadId: 'thread-1',
+      runId: 'cb:t:2:a',
+      seq: 2,
+      stream: 'stdout',
+      chunk: 'tail',
+    });
+    flush();
+    expect(shell.latest('cb:t:2:')?.output.length).toBe(INLINE_SHELL_MAX_UI_OUTPUT_BYTES);
+    fake.finish({
+      runId: 'cb:t:2:a',
+      threadId: 'thread-1',
+      command: 'cat huge',
+      cwd: '/workspace/app',
+      shellTarget: 'bash',
+      status: 'completed',
+      exitCode: 0,
+      output: 'final',
+      outputTruncated: true,
+      spilledArtifactId: null,
+      tokenCount: 1,
+      maskedSecretCount: 0,
+      includeInNextPrompt: true,
+      attachedToTurnId: null,
+      durationMs: 10,
+      startedAt: 1,
+      completedAt: 11,
+    } as InlineShellRun);
+    await pending;
+    flush();
+    expect(shell.latest('cb:t:2:')?.output).toBe('final');
+    shell.dispose();
+  });
+
+  test('a link without runInlineShell reports unavailable and records a failed row', async () => {
+    const shell = createInlineShellSession({
+      subscribeInlineShell: () => () => {},
+    } as unknown as Parameters<typeof createInlineShellSession>[0]);
+    expect(shell.available()).toBe(false);
+    await shell.run({ threadId: 'thread-1', command: 'echo hi', runId: 'cb:t:3:a' });
+    flush();
+    const view = shell.latest('cb:t:3:');
+    expect(view?.status).toBe('failed');
+    expect(view?.live).toBe(false);
+    expect(view?.errorMessage).toBeTruthy();
     shell.dispose();
   });
 });

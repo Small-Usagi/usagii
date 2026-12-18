@@ -20,7 +20,9 @@ export type ShellInboundMessage = Extract<
  *   `InlineShellRunner` and answers with the matching `.result` frame. Runner errors (a reused or
  *   live `runId`) propagate as throws, which `EnginePipeServer` maps to `worker_failed`.
  * - `publish` wraps every runner event in an unsolicited `shell:event` frame for `subscribePush`
- *   listeners (the pipe server broadcasts them to every connection).
+ *   listeners (the pipe server broadcasts them to every connection; the owner-only engine pipe is
+ *   single-tenant, so every connection is the same user's UI, and consumers filter by the event's
+ *   `threadId`).
  * @consumers `main.ts`, `EnginePipeServer`, `packages/engine/test/pipe-server-shell.integration.test.ts`
  */
 export class InlineShellService {
@@ -29,8 +31,8 @@ export class InlineShellService {
 
   /**
    * @param prepare Resolves a thread's run context (worktree, distro, rules) before
-   *   `shell:runInline`, so the runner's synchronous getters read fresh values. A failure is
-   *   ignored: the run falls back to the runner defaults.
+   *   `shell:runInline`, so the runner's synchronous getters read fresh values. A failure rejects
+   *   the command (`worker_failed`) instead of running in the runner's default directory.
    */
   constructor(
     private readonly runner: InlineShellRunner,
@@ -59,7 +61,7 @@ export class InlineShellService {
     switch (msg.type) {
       case 'shell:runInline': {
         const { threadId, command, cwd, runId, approved } = msg.payload;
-        await this.prepare?.(threadId).catch(() => undefined);
+        await this.prepare?.(threadId);
         const run = await this.runner.runInline({
           threadId,
           command,

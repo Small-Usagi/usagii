@@ -132,7 +132,9 @@ export interface EnginePipeSkillsImportPort {
  * - Dispatches `SHELL_INBOUND_TYPES` (`shell:runInline`, `shell:abortInline`,
  *   `shell:setIncludeInPrompt`). An absent port answers `shell_unavailable`; a thrown handler
  *   answers `worker_failed` without leaking exception messages.
- * - `subscribePush` frames (`shell:event`) are broadcast to every connection.
+ * - `subscribePush` frames (`shell:event`) are broadcast to every connection. The owner-only pipe
+ *   is single-tenant (every connection is the same user's UI), like GenUI and workspace pushes;
+ *   `shell:event` carries the run's `threadId` so clients scope output to their own threads.
  * @consumers `EnginePipeServer`, `main.ts`, `InlineShellService`
  */
 export interface EnginePipeShellPort {

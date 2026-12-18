@@ -1,4 +1,8 @@
-import type { InlineShellRun, InlineShellStatus } from '@usagii/shared';
+import {
+  INLINE_SHELL_MAX_UI_OUTPUT_BYTES,
+  type InlineShellRun,
+  type InlineShellStatus,
+} from '@usagii/shared';
 import type { ChatSessionIpc } from './engine-ipc';
 import { createSyncedSignal } from './sync-signal';
 
@@ -69,33 +73,72 @@ function fromRun(run: InlineShellRun, live: boolean): CodeRunView {
   };
 }
 
+/** A run loaded from history the engine no longer holds: non-terminal states become failed. */
+function fromHistory(run: InlineShellRun): CodeRunView {
+  const view = fromRun(run, false);
+  if (run.status !== 'running' && run.status !== 'pending_approval') return view;
+  return {
+    ...view,
+    status: 'failed',
+    exitCode: null,
+    errorMessage: view.errorMessage ?? 'The run was interrupted before it finished.',
+  };
+}
+
+const outputEncoder = new TextEncoder();
+const outputDecoder = new TextDecoder();
+
+/**
+ * Bounds live output to the engine's UI cap. Encoding is skipped while even the worst-case UTF-8
+ * expansion of the code units fits (`<= 3` bytes per code unit); past it the head is kept, like the
+ * engine's final run output.
+ */
+function capOutput(text: string): { readonly text: string; readonly capped: boolean } {
+  if (text.length <= INLINE_SHELL_MAX_UI_OUTPUT_BYTES / 3) return { text, capped: false };
+  const bytes = outputEncoder.encode(text);
+  if (bytes.length <= INLINE_SHELL_MAX_UI_OUTPUT_BYTES) return { text, capped: false };
+  let end = INLINE_SHELL_MAX_UI_OUTPUT_BYTES;
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
+  return { text: outputDecoder.decode(bytes.subarray(0, end)), capped: true };
+}
+
 /**
  * @primitive InlineShellSession (`lib/inline-shell-session.ts`)
  * @invariants
- * - One store of inline shell runs keyed by `runId`, fed by `shell:event` pushes (live output),
- *   `shell:runInline.result` (final record) and thread snapshots (`hydrate`).
- * - Live state always wins over hydrated history for the same `runId`.
+ * - One mutable map of inline shell runs keyed by `runId`, paired with a synced revision signal,
+ *   fed by `shell:event` pushes (live output), `shell:runInline.result` (final record) and thread
+ *   snapshots (`hydrate`). Output updates mutate the entry and bump the revision, never copying
+ *   the run map per chunk.
+ * - Live output is capped at `INLINE_SHELL_MAX_UI_OUTPUT_BYTES`; chunks past the cap are ignored
+ *   until the engine's final bounded run replaces the live string.
+ * - Live state always wins over hydrated history for the same `runId`; a historical
+ *   `running` / `pending_approval` run (engine restarted mid-run) hydrates as terminal `failed`.
+ * - A link without `runInlineShell` reports `available() === false`; `run` records a failed row
+ *   instead of returning silently.
  * - Controller-owned state: writes go through `createSyncedSignal`.
  * @consumers `AppShell` (creates it), `Timeline` → `MarkdownReplyBody` → `CodeBlockRun`
  */
 export function createInlineShellSession(ipc: InlineShellSessionIpc): InlineShellSession {
-  const [runs, setRuns] = createSyncedSignal<ReadonlyMap<string, CodeRunView>>(new Map());
+  const runMap = new Map<string, CodeRunView>();
+  const [revision, setRevision] = createSyncedSignal(0);
   const liveIds = new Set<string>();
+  const cappedIds = new Set<string>();
+  const bump = () => {
+    setRevision((n) => n + 1);
+  };
 
   const put = (runId: string, next: (prev: CodeRunView | undefined) => CodeRunView | undefined) => {
-    setRuns((prev) => {
-      const value = next(prev.get(runId));
-      if (!value) return prev;
-      const copy = new Map(prev);
-      copy.set(runId, value);
-      return copy;
-    });
+    const value = next(runMap.get(runId));
+    if (!value) return;
+    runMap.set(runId, value);
+    bump();
   };
 
   const unsubscribe =
     ipc.subscribeInlineShell?.((event) => {
       liveIds.add(event.runId);
       if (event.kind === 'inline_shell_started') {
+        cappedIds.delete(event.runId);
         put(event.runId, (prev) => ({
           runId: event.runId,
           threadId: event.threadId,
@@ -112,9 +155,13 @@ export function createInlineShellSession(ipc: InlineShellSessionIpc): InlineShel
           live: true,
         }));
       } else if (event.kind === 'inline_shell_chunk') {
-        put(event.runId, (prev) =>
-          prev && prev.status === 'running' ? { ...prev, output: prev.output + event.chunk } : prev,
-        );
+        if (cappedIds.has(event.runId)) return;
+        put(event.runId, (prev) => {
+          if (!prev || prev.status !== 'running') return prev;
+          const next = capOutput(prev.output + event.chunk);
+          if (next.capped) cappedIds.add(event.runId);
+          return next.text === prev.output ? prev : { ...prev, output: next.text };
+        });
       } else {
         put(event.runId, (prev) =>
           prev
@@ -136,15 +183,35 @@ export function createInlineShellSession(ipc: InlineShellSessionIpc): InlineShel
   return {
     available: () => typeof ipc.runInlineShell === 'function',
     latest(prefix) {
+      revision();
       let best: CodeRunView | undefined;
-      for (const view of runs().values()) {
+      for (const view of runMap.values()) {
         if (!view.runId.startsWith(prefix)) continue;
         if (!best || view.startedAt >= best.startedAt) best = view;
       }
       return best;
     },
     async run({ threadId, command, runId }) {
-      if (!ipc.runInlineShell) return;
+      if (!ipc.runInlineShell) {
+        liveIds.add(runId);
+        put(runId, () => ({
+          runId,
+          threadId,
+          command,
+          status: 'failed',
+          exitCode: null,
+          output: '',
+          startedAt: Date.now(),
+          durationMs: 0,
+          maskedSecretCount: 0,
+          spilledArtifactId: null,
+          includeInNextPrompt: false,
+          attachedToTurnId: null,
+          errorMessage: 'Inline shell runs are unavailable.',
+          live: false,
+        }));
+        return;
+      }
       liveIds.add(runId);
       // Optimistic row so the block shows "Running" before the first push arrives.
       put(
@@ -197,16 +264,13 @@ export function createInlineShellSession(ipc: InlineShellSessionIpc): InlineShel
       }
     },
     hydrate(history) {
-      if (history.length === 0) return;
-      setRuns((prev) => {
-        let copy: Map<string, CodeRunView> | undefined;
-        for (const run of history) {
-          if (liveIds.has(run.runId)) continue;
-          copy ??= new Map(prev);
-          copy.set(run.runId, fromRun(run, false));
-        }
-        return copy ?? prev;
-      });
+      let changed = false;
+      for (const run of history) {
+        if (liveIds.has(run.runId)) continue;
+        runMap.set(run.runId, fromHistory(run));
+        changed = true;
+      }
+      if (changed) bump();
     },
     dispose() {
       unsubscribe();

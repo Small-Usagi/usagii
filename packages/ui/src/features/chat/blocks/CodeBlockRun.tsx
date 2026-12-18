@@ -314,7 +314,7 @@ export function createCodeBlockRunAddon(
   options: CodeBlockRunOptions,
 ): (ctx: MarkdownCodeBlockContext) => MarkdownCodeBlockAddon | null {
   return (ctx) => {
-    if (!RUNNABLE_CODE_LANGS.has(ctx.lang().toLowerCase())) return null;
+    const runnable = RUNNABLE_CODE_LANGS.has(ctx.lang().toLowerCase());
     const prefix = codeBlockRunPrefix(options.turnId, ctx.index);
     const view = () => options.shell.latest(prefix);
     const canRun = () =>
@@ -322,14 +322,24 @@ export function createCodeBlockRunAddon(
       options.shell.available() &&
       options.threadId() !== null &&
       commandFromFence(ctx.code()).trim().length > 0;
+    /** One click starts one run; a second click before the row redraws joins it, not another. */
+    let starting = false;
     const run = () => {
       const threadId = options.threadId();
-      if (!threadId || !canRun()) return;
-      void options.shell.run({
-        threadId,
-        command: commandFromFence(ctx.code()),
-        runId: newCodeBlockRunId(options.turnId, ctx.index),
-      });
+      const current = view();
+      if (!threadId || !canRun() || starting) return;
+      if (current && (current.status === 'running' || current.status === 'pending_approval'))
+        return;
+      starting = true;
+      void options.shell
+        .run({
+          threadId,
+          command: commandFromFence(ctx.code()),
+          runId: newCodeBlockRunId(options.turnId, ctx.index),
+        })
+        .finally(() => {
+          starting = false;
+        });
     };
     const stop = () => {
       const current = view();
@@ -338,24 +348,28 @@ export function createCodeBlockRunAddon(
     const openTerminal = options.onOpenTerminal;
     return {
       actions: (
-        <CodeRunActions
-          view={view}
-          canRun={canRun}
-          onRun={run}
-          onStop={stop}
-          {...(openTerminal ? { onOpenTerminal: () => openTerminal() } : {})}
-          t={options.t}
-        />
+        <Show when={runnable}>
+          <CodeRunActions
+            view={view}
+            canRun={canRun}
+            onRun={run}
+            onStop={stop}
+            {...(openTerminal ? { onOpenTerminal: () => openTerminal() } : {})}
+            t={options.t}
+          />
+        </Show>
       ),
       footer: (
-        <CodeRunFooter
-          view={view}
-          t={options.t}
-          onToggleInclude={(include) => {
-            const current = view();
-            if (current) void options.shell.setInclude(current.threadId, current.runId, include);
-          }}
-        />
+        <Show when={runnable}>
+          <CodeRunFooter
+            view={view}
+            t={options.t}
+            onToggleInclude={(include) => {
+              const current = view();
+              if (current) void options.shell.setInclude(current.threadId, current.runId, include);
+            }}
+          />
+        </Show>
       ),
     };
   };

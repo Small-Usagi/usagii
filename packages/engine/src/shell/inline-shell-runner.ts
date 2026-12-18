@@ -232,7 +232,7 @@ export interface InlineShellRunnerOptions {
   readonly onEvent?: (event: InlineShellAgentEvent) => void;
   /**
    * Durable sink for each finished (masked) run, called once per run after `recordFinalRun`.
-   * Failures are swallowed: persistence never fails a run. Used when no `EventStoreRouter` exists.
+   * A failure is logged and never fails the run. Used when no `EventStoreRouter` exists.
    */
   readonly persistRun?: (run: InlineShellRun) => void | Promise<void>;
   readonly batchIntervalMs?: number;
@@ -1358,10 +1358,18 @@ export class InlineShellRunner {
       });
     }
     if (this.persistRun) {
+      const logPersistFailure = (error: unknown): void => {
+        console.error(
+          `usagii-engine: inline shell run "${run.runId}" could not be persisted: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      };
       try {
-        void Promise.resolve(this.persistRun(run)).catch(() => undefined);
-      } catch {
-        // Persistence never fails a run.
+        void Promise.resolve(this.persistRun(run)).catch(logPersistFailure);
+      } catch (error) {
+        // Persistence never fails a run, but a dropped run must not be silent.
+        logPersistFailure(error);
       }
     }
   }

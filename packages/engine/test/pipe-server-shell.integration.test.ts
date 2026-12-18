@@ -2,7 +2,12 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { encodeMessage, type InlineShellRun, type Message } from '@usagii/shared';
+import {
+  encodeMessage,
+  type InlineShellRun,
+  type Message,
+  type ToolPermissionRule,
+} from '@usagii/shared';
 import { EnginePipeServer } from '../src/pipe-server';
 import { InlineShellRunner } from '../src/shell/inline-shell-runner';
 import { InlineShellService } from '../src/shell/service';
@@ -204,6 +209,127 @@ describe('EnginePipeServer shell port', () => {
     runner.markRunsAttached('thread-9', ['cb:t:0:p1', 'unknown'], 'turn-2');
     expect(runner.getPendingPromptRuns('thread-9')).toHaveLength(0);
     expect(runner.getRun('cb:t:0:p1')?.attachedToTurnId).toBe('turn-2');
+  }, 30_000);
+
+  test('a fresh approved:true does not bypass ask rules and deny still wins', async () => {
+    const pipeName = `\\\\.\\pipe\\usagii-shell-test-${randomUUID()}`;
+    const rules = new Map<string, readonly ToolPermissionRule[]>([
+      [
+        'ask-thread',
+        [{ id: 'ask-echo', scope: 'project', decision: 'ask', matcher: 'Bash(echo *)' }],
+      ],
+      [
+        'deny-thread',
+        [
+          { id: 'deny-rm', scope: 'user', decision: 'deny', matcher: 'Bash(rm -rf *)' },
+          { id: 'allow-rm', scope: 'project', decision: 'allow', matcher: 'Bash(rm -rf *)' },
+        ],
+      ],
+    ]);
+    let service: InlineShellService | undefined;
+    const runner = new InlineShellRunner({
+      getWorktreePath: () => tmpdir(),
+      getPermissionRules: (threadId) => rules.get(threadId) ?? [],
+      onEvent: (event) => service?.publish(event),
+    });
+    service = new InlineShellService(runner);
+    const server = new EnginePipeServer({ pipeName, shell: service });
+    await server.listen();
+    const client = await connect(pipeName);
+    cleanups.push(async () => {
+      client.close();
+      await server.close();
+      runner.dispose();
+    });
+
+    const askPayload = {
+      threadId: 'ask-thread',
+      command: 'echo ask-ok',
+      runId: 'ask-1',
+      approved: true,
+    };
+    client.send({ v: 1, id: 'ask-fresh', type: 'shell:runInline', payload: askPayload });
+    const first = await client.waitFor((m) => m.id === 'ask-fresh');
+    expect(first.type).toBe('shell:runInline.result');
+    const paused = (first as Extract<Message, { type: 'shell:runInline.result' }>).payload.run;
+    expect(paused.status).toBe('pending_approval');
+    expect(paused.exitCode).toBeNull();
+    // Not executed yet: the fresh `approved: true` did not bypass the `ask` rule.
+    expect(
+      client.frames.filter(
+        (m) =>
+          m.type === 'shell:event' &&
+          (m as Extract<Message, { type: 'shell:event' }>).payload.event.runId === 'ask-1',
+      ),
+    ).toHaveLength(0);
+
+    // Continuing the same paused run with `approved: true` runs it.
+    client.send({ v: 1, id: 'ask-approve', type: 'shell:runInline', payload: askPayload });
+    const second = await client.waitFor((m) => m.id === 'ask-approve');
+    const approved = (second as Extract<Message, { type: 'shell:runInline.result' }>).payload.run;
+    expect(approved.status).toBe('completed');
+    expect(approved.output).toContain('ask-ok');
+
+    // A `deny` rule wins even when `approved: true` is sent.
+    client.send({
+      v: 1,
+      id: 'deny-1',
+      type: 'shell:runInline',
+      payload: {
+        threadId: 'deny-thread',
+        command: 'rm -rf no-such-usagii-dir',
+        runId: 'deny-1',
+        approved: true,
+      },
+    });
+    const deniedReply = await client.waitFor((m) => m.id === 'deny-1');
+    const denied = (deniedReply as Extract<Message, { type: 'shell:runInline.result' }>).payload
+      .run;
+    expect(denied.status).toBe('denied');
+    expect(denied.ruleDecision).toBe('deny');
+  }, 30_000);
+
+  test('a prepare failure rejects the run instead of falling back to the default cwd', async () => {
+    const pipeName = `\\\\.\\pipe\\usagii-shell-test-${randomUUID()}`;
+    const persisted: InlineShellRun[] = [];
+    let service: InlineShellService | undefined;
+    const runner = new InlineShellRunner({
+      getWorktreePath: () => tmpdir(),
+      onEvent: (event) => service?.publish(event),
+      persistRun: (run) => {
+        persisted.push(run);
+      },
+    });
+    service = new InlineShellService(runner, async () => {
+      throw new Error('worktree binding lookup failed');
+    });
+    const server = new EnginePipeServer({ pipeName, shell: service });
+    await server.listen();
+    const client = await connect(pipeName);
+    cleanups.push(async () => {
+      client.close();
+      await server.close();
+      runner.dispose();
+    });
+
+    client.send({
+      v: 1,
+      id: 'prep-fail',
+      type: 'shell:runInline',
+      payload: { threadId: 'thread-1', command: 'echo should-not-run', runId: 'prep-1' },
+    });
+    const reply = await client.waitFor((m) => m.id === 'prep-fail');
+    expect(reply.type).toBe('error');
+    expect((reply as Extract<Message, { type: 'error' }>).payload.code).toBe('worker_failed');
+    expect(persisted).toHaveLength(0);
+    expect(
+      client.frames.filter(
+        (m) =>
+          m.type === 'shell:event' &&
+          (m as Extract<Message, { type: 'shell:event' }>).payload.event.kind ===
+            'inline_shell_started',
+      ),
+    ).toHaveLength(0);
   }, 30_000);
 
   test('answers shell_unavailable without a shell port', async () => {

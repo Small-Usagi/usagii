@@ -1796,7 +1796,6 @@ export class DurableChatService implements ContextChatDelegate {
     return recovered;
   }
 
-  /** Stores (or replaces) one provider's key in memory only. */
   /** Lets `thread.send` put a thread's pending inline shell runs into the next user turn. */
   attachInlineShellPrompts(source: InlineShellPromptSource): void {
     this.inlineShellPrompts = source;
@@ -1812,9 +1811,9 @@ export class DurableChatService implements ContextChatDelegate {
     readonly wslDistro: string | undefined;
     readonly permissionRules: readonly ToolPermissionRule[];
   }> {
-    const binding = await this.worker
-      .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
-      .catch(() => null);
+    const binding = await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', {
+      threadId,
+    });
     const worktreePath = binding?.rootPath ?? this.defaultWorktreeRoot ?? null;
     return {
       worktreePath,
@@ -1833,6 +1832,7 @@ export class DurableChatService implements ContextChatDelegate {
     });
   }
 
+  /** Stores (or replaces) one provider's key in memory only. */
   installProviderKey(providerId: string, keyBytes: Uint8Array): boolean {
     return this.keyStore.set(providerId, keyBytes);
   }
@@ -4770,6 +4770,12 @@ export class DurableChatService implements ContextChatDelegate {
         }
         // Inline shell runs the user marked "In next prompt" join this user turn's envelope. They
         // are only marked consumed once a new turn starts (below), so a refused send keeps them.
+        // A queued follow-up (queueMode while a turn is active) never picks them up: it is
+        // dispatched later as its own `thread.send`, which picks up whatever is pending then.
+        // The pending read and the attach happen around admission; in the rare race where two
+        // sends on one thread both read the same runs, `markRunsAttached` marks them for the first
+        // started turn and skips the already attached ones (the second prompt still carries the
+        // text, so a run can join two prompts in that window).
         const pendingShellRuns =
           msg.payload.queueMode && this.isTurnActive(msg.payload.threadId)
             ? []
@@ -4941,6 +4947,9 @@ export class DurableChatService implements ContextChatDelegate {
             // their retained prompts can never launch.
             this.evictRetainedTurnsOfThread(threadId, msg.id);
           }
+          // Only a new start consumes the runs serialized into the prompt. A replayed frame
+          // repeats its original admission (its stored prompt is the original one), so the runs
+          // that were pending for it stay available for the next fresh send.
           if (!started.replayed && pendingShellRuns.length > 0) {
             this.inlineShellPrompts?.markRunsAttached(
               threadId,
