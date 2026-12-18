@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -106,10 +106,13 @@ describe('InlineShellRunner', () => {
 
       const pwdRun = await runner.runInline({
         threadId: profileThread.id,
-        command: 'pwd',
+        // `pwd` is a PowerShell alias for Get-Location (table output) on Windows, so ask
+        // node for the process cwd and compare canonical paths (Windows temp dirs can be
+        // 8.3 short names such as `RUNNER~1`).
+        command: 'node -e "process.stdout.write(process.cwd())"',
       });
       expect(pwdRun.status).toBe('completed');
-      expect(pwdRun.output.trim()).toBe(subDir);
+      expect(realpathSync.native(pwdRun.output.trim())).toBe(realpathSync.native(subDir));
     } finally {
       runner.dispose();
       profileStore.close();
