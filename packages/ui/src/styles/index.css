@@ -4112,6 +4112,11 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   fill: currentColor;
 }
 
+/* End-of-list marker in the model picker: entering view mounts the next batch of rows. */
+.ura-cmp-more {
+  block-size: 1px;
+}
+
 .ura-cmp-empty {
   padding: var(--ura-space-4) var(--ura-space-3);
   color: var(--ura-fg-muted);

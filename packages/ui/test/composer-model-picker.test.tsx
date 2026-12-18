@@ -114,8 +114,9 @@ test('only the first rows of a long list run the enter animation', () => {
     provider: 'OpenRouter',
   }));
   const { ui } = picker({ models });
+  // Only the first batch is mounted (more mount as the list's end scrolls near).
   const rows = ui.container.querySelectorAll('.ura-cmp-model-row');
-  expect(rows).toHaveLength(256);
+  expect(rows).toHaveLength(40);
   const animated = ui.container.querySelectorAll('.ura-cmp-model-row.ura-cmp-row-in');
   expect(animated.length).toBeGreaterThan(0);
   expect(animated.length).toBeLessThanOrEqual(12);
@@ -784,4 +785,24 @@ test('switching harness grows or shrinks the picker to the new list', async () =
   } finally {
     measure.restore();
   }
+});
+
+test('a long provider list mounts its first rows only, and the filter still searches every model', () => {
+  const many = Array.from({ length: 300 }, (_, i) => ({
+    modelId: `vendor/model-${i}`,
+    displayName: `Model ${i}`,
+    provider: 'OpenRouter',
+    providerId: 'openrouter',
+  }));
+  const { ui } = picker({ models: many });
+  const rows = () => ui.container.ownerDocument.querySelectorAll('.ura-cmp-picker [role="option"]');
+  expect(rows().length).toBe(40);
+  expect(ui.container.ownerDocument.querySelector('.ura-cmp-picker .ura-cmp-more')).not.toBeNull();
+
+  const filter = ui.container.ownerDocument.querySelector<HTMLInputElement>(
+    '.ura-cmp-picker .ura-cmp-filter-input',
+  );
+  fireEvent.input(filter as HTMLInputElement, { target: { value: 'Model 299' } });
+  expect([...rows()].map((row) => row.getAttribute('aria-label'))).toEqual(['Model 299']);
+  expect(ui.container.ownerDocument.querySelector('.ura-cmp-picker .ura-cmp-more')).toBeNull();
 });

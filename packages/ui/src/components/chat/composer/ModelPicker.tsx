@@ -59,6 +59,9 @@ const PROVIDER_MENU_EXIT_MS = 140;
 const FLIP_WAIT_MS = 1000;
 /** Long enough for the opening row cascade to finish. */
 const SETTLE_MS = 900;
+/** Rows mounted when the picker opens, and how many more mount each time the list's end nears. */
+const INITIAL_ROWS = 40;
+const MORE_ROWS = 60;
 
 /** How long the levels panel waits before closing, so the pointer can cross from arrow to panel. */
 const LEVELS_GRACE_MS = 220;
@@ -484,6 +487,54 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     return favorites.length > 0 ? new Map([[FAVORITES, favorites], ...map]) : map;
   });
 
+  /**
+   * How many rows are mounted. A provider like OpenRouter brings hundreds of models; mounting them all
+   * at once stalls the open. The first rows mount with the picker and more follow as the end of the
+   * list scrolls near. Filtering still searches every model; only the mounted rows are capped.
+   */
+  const [rowBudget, setRowBudget] = createSignal(INITIAL_ROWS);
+  createEffect(
+    () => [query(), providerFilter(), props.activeHarnessId] as const,
+    () => {
+      setRowBudget(INITIAL_ROWS);
+    },
+  );
+  /** `groups()` cut to the row budget, in order; folded groups take no rows. */
+  const shownGroups = createMemo(() => {
+    let left = rowBudget();
+    let hidden = 0;
+    const shown = new Map<string | symbol, PickerModel[]>();
+    const folded = collapsed();
+    for (const [key, models] of groups()) {
+      if (folded.has(key)) {
+        shown.set(key, models);
+        continue;
+      }
+      const take = Math.min(left, models.length);
+      left -= take;
+      hidden += models.length - take;
+      shown.set(key, take === models.length ? models : models.slice(0, take));
+    }
+    return { shown, hidden };
+  });
+  const [moreSentinel, setMoreSentinel] = createSignal<HTMLDivElement | undefined>(undefined);
+  createEffect(
+    () => ({ el: moreSentinel(), hasMore: shownGroups().hidden > 0 }),
+    ({ el, hasMore }) => {
+      if (!el || !hasMore || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            setRowBudget((budget) => budget + MORE_ROWS);
+          }
+        },
+        { root: list, rootMargin: '240px' },
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    },
+  );
+
   /** Every provider of the current harness, with how many models it has, for the filter menu. */
   const providers = createMemo(() => {
     const map = new Map<
@@ -633,7 +684,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   }
 
   createEffect(
-    () => [groups(), collapsed(), activeUnavailable(), noAvailableHarnesses()],
+    () => [shownGroups(), collapsed(), activeUnavailable(), noAvailableHarnesses()],
     () => {
       // A collapsed group's chevron turns, so drop old copies before drawing again.
       copies.clear();
@@ -816,7 +867,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                   }
                   favorite={key === FAVORITES}
                   providerId={key === FAVORITES ? undefined : groups().get(key)?.[0]?.providerId}
-                  models={groups().get(key) ?? []}
+                  models={shownGroups().shown.get(key) ?? []}
                   collapsed={collapsed().has(key)}
                   onCollapse={() => toggle(key)}
                   selectedModelId={props.selectedModelId}
@@ -839,6 +890,9 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                 />
               )}
             </For>
+            <Show when={shownGroups().hidden > 0}>
+              <div ref={setMoreSentinel} class="ura-cmp-more" aria-hidden="true" />
+            </Show>
           </Show>
         </div>
       </div>
