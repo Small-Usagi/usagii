@@ -356,4 +356,32 @@ describe('Canonical SQLite Session & Workspace State Persistence', () => {
       pm.close();
     }
   });
+  test('4. One out-of-range stored row (long disabled model id, over-long title) is clipped instead of failing bootstrap', () => {
+    const root = createTempRoot('oversize');
+    const pm = new ProfileManager({ dataRoot: root });
+    try {
+      const thread = pm.router.createThread({
+        id: 'thread-long',
+        projectId: null,
+        title: 'T'.repeat(400),
+        scope: 'profile',
+      });
+      const longModel = `vendor/${'m'.repeat(190)}`;
+      const state = new StateService(pm, { isModelEnabled: () => false });
+      state.setThreadModelConfig(thread.id, {
+        harnessId: 'openrouter',
+        providerId: 'openrouter',
+        modelId: longModel,
+        reasoningEffort: null,
+        approvalMode: null,
+      });
+      const snap = state.getBootstrapSnapshot();
+      const restored = snap.threads.find((t) => t.id === 'thread-long');
+      expect(restored?.title.length).toBeLessThanOrEqual(256);
+      expect(restored?.modelConfig.modelId).toBe(longModel);
+      expect(restored?.modelConfig.fallbackWarning?.length).toBeLessThanOrEqual(256);
+    } finally {
+      pm.close();
+    }
+  });
 });

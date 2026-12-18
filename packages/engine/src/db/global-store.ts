@@ -99,8 +99,44 @@ export interface SecretFreeTemplateRow {
   readonly updatedAt: number;
 }
 
-const FORBIDDEN_TEMPLATE_KEY_RE =
-  /(?:api[_-]?key|secret|token|password|passwd|authorization|cookie|credential)/i;
+/** Key segments that mark a secret anywhere in a template key (`clientSecret`, `password_hash`). */
+const FORBIDDEN_TEMPLATE_KEY_SEGMENTS = new Set([
+  'apikey',
+  'secret',
+  'secrets',
+  'password',
+  'passwd',
+  'authorization',
+  'cookie',
+  'cookies',
+  'credential',
+  'credentials',
+]);
+
+/** Splits `maxOutputTokens` / `api_key` / `x-auth-token` into lowercase word segments. */
+function templateKeySegments(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((s) => s.toLowerCase());
+}
+
+/**
+ * Whether a template key names a secret. Matches whole segments, so counts such as `maxTokens`,
+ * `contextTokens` or `tokenLimit` pass while `apiKey`, `accessToken` and `clientSecret` do not.
+ * `token` counts only as the last segment (`authToken`), never as a qualifier (`tokenLimit`).
+ */
+function isSecretTemplateKey(key: string): boolean {
+  const segs = templateKeySegments(key);
+  for (let i = 0; i < segs.length; i += 1) {
+    const seg = segs[i] as string;
+    if (FORBIDDEN_TEMPLATE_KEY_SEGMENTS.has(seg)) return true;
+    if (seg === 'api' && segs[i + 1] === 'key') return true;
+  }
+  return segs[segs.length - 1] === 'token';
+}
 
 const NON_SHAREABLE_SET = new Set<string>(NON_SHAREABLE_RESOURCE_KINDS);
 
@@ -113,7 +149,7 @@ function assertNoSecretKeys(value: unknown, path = ''): void {
   }
   if (value && typeof value === 'object') {
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (FORBIDDEN_TEMPLATE_KEY_RE.test(k)) {
+      if (isSecretTemplateKey(k)) {
         throw new Error(
           `Global template cannot contain secret-bearing field "${path ? `${path}.${k}` : k}".`,
         );
@@ -138,6 +174,8 @@ export class GlobalStore {
   }
 
   private initSchema(): void {
+    // The Rust secret vault writes profile.db too; wait for a peer's write lock instead of failing.
+    this.db.exec('PRAGMA busy_timeout = 5000');
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;

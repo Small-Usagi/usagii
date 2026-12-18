@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs';
 import {
   type BootstrapProjectSummary,
+  BootstrapProjectSummarySchema,
   type BootstrapSnapshot,
   BootstrapSnapshotSchema,
   type BootstrapThreadSummary,
+  BootstrapThreadSummarySchema,
   DEFAULT_UI_STATE_SNAPSHOT,
   MAX_RIGHT_PANES,
   type PersistedPane,
@@ -12,6 +14,7 @@ import {
   type ThreadDraft,
   ThreadDraftSchema,
   type ThreadModelConfig,
+  ThreadModelConfigSchema,
   type UiStateSnapshot,
   UiStateSnapshotSchema,
   type WorkspaceLayoutSnapshot,
@@ -255,6 +258,31 @@ function readUiState(profileManager: ProfileManager): UiStateSnapshot {
   return parsed.success ? parsed.data : { ...DEFAULT_UI_STATE_SNAPSHOT };
 }
 
+/** Bootstrap list caps, mirroring `BootstrapSnapshotSchema` so one oversized store never fails it. */
+const MAX_BOOTSTRAP_PROJECTS = 2048;
+const MAX_BOOTSTRAP_THREADS = 4096;
+const MAX_FALLBACK_WARNING_CHARS = 256;
+
+function clip(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
+/** Builds the non-destructive disabled-model warning, always within the schema's 256-char cap. */
+function buildFallbackWarning(providerId: string, modelId: string): string {
+  return clip(
+    `Saved model "${clip(modelId, 80)}" (${clip(providerId, 40)}) is currently disabled; using profile default until re-enabled.`,
+    MAX_FALLBACK_WARNING_CHARS,
+  );
+}
+
+const NULL_MODEL_CONFIG: ThreadModelConfig = {
+  harnessId: null,
+  providerId: null,
+  modelId: null,
+  reasoningEffort: null,
+  approvalMode: null,
+};
+
 export function buildBootstrapSnapshot(
   profileManager: ProfileManager,
   options: BuildBootstrapOptions = {},
@@ -267,47 +295,59 @@ export function buildBootstrapSnapshot(
   const profileStore = profileManager.getActiveProfileStore();
   const fileExists = options.fileExists ?? existsSync;
 
-  const projectIds = new Set(visibleProjects.map((p) => p.id));
-  const threadIds = new Set(visibleThreads.map((t) => t.id));
+  // Self-heal row by row: a single out-of-range stored row (an over-long title, an odd model
+  // id) is clipped or dropped instead of failing the whole `app:bootstrap` parse.
+  const projects: BootstrapProjectSummary[] = [];
+  for (const p of visibleProjects) {
+    if (projects.length >= MAX_BOOTSTRAP_PROJECTS) break;
+    const parsed = BootstrapProjectSummarySchema.safeParse({
+      id: p.id,
+      name: clip(p.name.trim() || p.id, 128),
+      rootPath: p.rootPath,
+      scope: p.scope,
+      updatedAt: p.updatedAt,
+    });
+    if (parsed.success) projects.push(parsed.data);
+  }
 
-  const projects: BootstrapProjectSummary[] = visibleProjects.map((p) => ({
-    id: p.id,
-    name: p.name,
-    rootPath: p.rootPath,
-    scope: p.scope,
-    updatedAt: p.updatedAt,
-  }));
-
-  const threads: BootstrapThreadSummary[] = visibleThreads.map((t) => {
+  const threads: BootstrapThreadSummary[] = [];
+  for (const t of visibleThreads) {
+    if (threads.length >= MAX_BOOTSTRAP_THREADS) break;
     const rawCfg =
       t.scope === 'global'
         ? profileManager.globalStore.getThreadModelConfig(t.id)
         : profileStore.getThreadModelConfig(t.id);
-    const modelConfig: ThreadModelConfig = {
+    const parsedCfg = ThreadModelConfigSchema.safeParse({
       harnessId: rawCfg.harnessId,
       providerId: rawCfg.providerId,
       modelId: rawCfg.modelId,
       reasoningEffort: rawCfg.reasoningEffort,
       approvalMode: rawCfg.approvalMode,
-      ...(rawCfg.providerId &&
-      rawCfg.modelId &&
+    });
+    const baseCfg = parsedCfg.success ? parsedCfg.data : NULL_MODEL_CONFIG;
+    const modelConfig: ThreadModelConfig = {
+      ...baseCfg,
+      ...(baseCfg.providerId &&
+      baseCfg.modelId &&
       options.isModelEnabled &&
-      !options.isModelEnabled(rawCfg.providerId, rawCfg.modelId)
-        ? {
-            fallbackWarning: `Saved model "${rawCfg.modelId}" (${rawCfg.providerId}) is currently disabled; using profile default until re-enabled.`,
-          }
+      !options.isModelEnabled(baseCfg.providerId, baseCfg.modelId)
+        ? { fallbackWarning: buildFallbackWarning(baseCfg.providerId, baseCfg.modelId) }
         : {}),
     };
-    return {
+    const parsed = BootstrapThreadSummarySchema.safeParse({
       id: t.id,
       projectId: t.projectId,
-      title: t.title,
+      title: clip(t.title.trim() || 'Untitled thread', 256),
       scope: t.scope,
       lastActiveProfileId: t.lastActiveProfileId,
       modelConfig,
       updatedAt: t.updatedAt,
-    };
-  });
+    });
+    if (parsed.success) threads.push(parsed.data);
+  }
+
+  const projectIds = new Set(projects.map((p) => p.id));
+  const threadIds = new Set(threads.map((t) => t.id));
 
   const rawUiState = readUiState(profileManager);
   const activeWorkspaceId =

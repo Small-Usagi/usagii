@@ -10,7 +10,8 @@
 //!   + `showCmd` on Windows when available).
 //! - On restore, validates `normalBounds` against `available_monitors()` work areas, clamps to
 //!   `>= min_width x min_height`, falls back to centered on primary monitor if completely off-screen,
-//!   re-applies `maximize()` when `maximized == true`, and calls `window.show()`.
+//!   and re-applies `maximize()` just before the `ShellGate` reveal shows the window
+//!   (`restore_bounds` never calls `show()` itself).
 //! - Writes atomically via `window-state.json.tmp` -> `window-state.json` (debounced 300 ms on
 //!   move/resize) and flushes synchronously on `WindowEvent::CloseRequested` after emitting
 //!   `app:before-close` with a hard `150 ms` timeout.
@@ -190,18 +191,24 @@ pub struct WindowStateManager {
     debounce_gen: AtomicU64,
     closing: AtomicBool,
     close_flush_notify: Arc<tokio::sync::Notify>,
+    has_saved_state: bool,
+    pending_maximize: AtomicBool,
 }
 
 impl WindowStateManager {
     pub fn new(app_data_dir: PathBuf) -> Self {
         let file_path = app_data_dir.join("window-state.json");
-        let loaded = load_from_disk(&file_path).unwrap_or_default();
+        let loaded = load_from_disk(&file_path);
+        let has_saved_state = loaded.is_some();
+        let loaded = loaded.unwrap_or_default();
         Self {
             file_path,
             state: Mutex::new(loaded),
             debounce_gen: AtomicU64::new(0),
             closing: AtomicBool::new(false),
             close_flush_notify: Arc::new(tokio::sync::Notify::new()),
+            has_saved_state,
+            pending_maximize: AtomicBool::new(false),
         }
     }
 
@@ -303,31 +310,42 @@ impl WindowStateManager {
         )
     }
 
-    /// Restores saved bounds onto `main`, clamps to available monitors, re-applies `maximize()` if
-    /// needed, and calls `window.show()` so the window appears directly at its saved location.
-    pub fn restore_and_show(&self, window: &WebviewWindow) {
-        if window.label() != "main" {
+    /// Restores saved bounds onto the still-hidden `main` window and clamps them to the available
+    /// monitors. It never calls `show()`: `ShellGate` reveals `main` once the engine and UI are both
+    /// ready, and calls [`Self::apply_pending_maximize`] just before it does.
+    /// With no saved `window-state.json`, the logical size from `tauri.conf.json` is kept untouched.
+    pub fn restore_bounds(&self, window: &WebviewWindow) {
+        if window.label() != "main" || !self.has_saved_state {
             return;
         }
         let persisted = self.snapshot();
         let monitors = collect_monitor_work_areas(window);
-        let restored = resolve_restored_bounds(
-            persisted.normal_bounds,
-            &monitors,
-            MIN_WINDOW_WIDTH,
-            MIN_WINDOW_HEIGHT,
-        );
+        // Saved bounds are physical pixels on the monitor they were captured on; scale the
+        // logical minimums to match so HiDPI displays are not clamped to a too-small size.
+        let scale = if persisted.monitor_scale.is_finite() && persisted.monitor_scale > 0.0 {
+            persisted.monitor_scale
+        } else {
+            1.0
+        };
+        let min_w = (f64::from(MIN_WINDOW_WIDTH) * scale).round() as u32;
+        let min_h = (f64::from(MIN_WINDOW_HEIGHT) * scale).round() as u32;
+        let restored = resolve_restored_bounds(persisted.normal_bounds, &monitors, min_w, min_h);
         let _ = window.set_size(PhysicalSize::new(restored.width, restored.height));
         let _ = window.set_position(PhysicalPosition::new(restored.x, restored.y));
-        if persisted.maximized {
+        self.pending_maximize
+            .store(persisted.maximized, Ordering::SeqCst);
+    }
+
+    /// Re-applies a saved maximized state once, right before `main` is first shown.
+    pub fn apply_pending_maximize(&self, window: &tauri::Window) {
+        if window.label() == "main" && self.pending_maximize.swap(false, Ordering::SeqCst) {
             let _ = window.maximize();
         }
-        let _ = window.show();
     }
 
     /// Acknowledges UI/engine flush completion during `CloseRequested`.
     pub fn notify_close_flush_ack(&self) {
-        self.close_flush_notify.notify_waiters();
+        self.close_flush_notify.notify_one();
     }
 
     /// Handles `WindowEvent::CloseRequested` for `"main"` with a bounded `150 ms` UI flush wait.

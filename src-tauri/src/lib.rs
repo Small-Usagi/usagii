@@ -2090,6 +2090,9 @@ async fn open_external(webview: tauri::Webview, url: String) -> Result<(), Strin
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_window("main") {
         let _ = window.unminimize();
+        if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>() {
+            win_state.apply_pending_maximize(&window);
+        }
         let _ = window.show();
         let _ = window.set_focus();
     }
@@ -2212,7 +2215,7 @@ pub fn run() {
                 .unwrap_or_else(|_| std::env::temp_dir().join("usagii"));
             let win_state = std::sync::Arc::new(window_state::WindowStateManager::new(state_dir));
             if let Some(window) = app.get_webview_window("main") {
-                win_state.restore_and_show(&window);
+                win_state.restore_bounds(&window);
             }
             app.manage(win_state);
             build_tray(app, tray_supervisor.clone())?;

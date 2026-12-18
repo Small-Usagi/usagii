@@ -368,6 +368,22 @@ describe('3-Tier Workspace Profiles, Dual-Store Router & CLI Env Isolation', () 
       });
       expect(tpl.kind).toBe('provider');
 
+      // Token counts are not secrets; whole-segment matching still rejects real credentials
+      expect(
+        pm.globalStore.upsertSecretFreeTemplate('custom-2', 'provider', {
+          baseUrl: 'https://api.example.com/v1',
+          maxTokens: 8192,
+          contextTokens: 200000,
+          tokenLimit: 4096,
+          maxOutputTokens: 1024,
+        }).kind,
+      ).toBe('provider');
+      for (const key of ['accessToken', 'auth_token', 'clientSecret', 'API_KEY', 'password']) {
+        expect(() =>
+          pm.globalStore.upsertSecretFreeTemplate('custom-3', 'provider', { [key]: 'x' }),
+        ).toThrow();
+      }
+
       // ProfileSchema rejects invalid IDs and Windows reserved device names
       expect(ProfileSchema.safeParse({ id: '../bad', name: 'Bad', createdAt: 1 }).success).toBe(
         false,
@@ -514,5 +530,29 @@ describe('3-Tier Workspace Profiles, Dual-Store Router & CLI Env Isolation', () 
       '/home/dev/.usagii/profiles/work/cli-home',
     );
     expect(wslEnv.CLAUDE_CONFIG_DIR).toBe('/home/dev/.usagii/profiles/work/cli-home/claude');
+    // `wsl.exe` only forwards Windows-side vars listed in WSLENV
+    expect(wslEnv.WSLENV?.split(':')).toContain('CLAUDE_CONFIG_DIR/u');
+    // `~` is never expanded inside env values, so a relative WSL home is refused
+    expect(() => resolveWslCliHomeDir('work', '~')).toThrow();
+    expect(() =>
+      buildCliProfileEnv({
+        profileId: 'work',
+        harnessId: 'claude-code',
+        route: 'OfficialBinaryRoute',
+        baseEnv,
+        runtime: 'wsl',
+      }),
+    ).toThrow();
+
+    // A repo `.env` cannot redirect the home dirs CLIs derive config paths from
+    const homeHijack = buildCliProfileEnv({
+      profileId: DEFAULT_PROFILE_ID,
+      harnessId: 'claude-code',
+      route: 'OfficialBinaryRoute',
+      baseEnv,
+      workspaceDotEnv: { HOME: '/tmp/x', USERPROFILE: 'C:\\repo\\.fake', LOCALAPPDATA: 'C:\\x' },
+    });
+    expect(homeHijack.HOME).toBe('/home/realuser');
+    expect(homeHijack.USERPROFILE).toBe(baseEnv.USERPROFILE);
   });
 });

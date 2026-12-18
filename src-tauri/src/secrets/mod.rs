@@ -221,7 +221,12 @@ impl<B: MasterKeyBackend> ProfileSecretVault<B> {
         let mut generated = Zeroizing::new([0u8; 32]);
         getrandom::fill(&mut *generated).map_err(|_| SecretVaultError::CryptoFailed)?;
         self.backend.set_master_key(&generated)?;
-        Ok(generated)
+        // Another app process may have raced us to first use; whichever key the keychain kept
+        // is the one every process must encrypt with, so read it back instead of trusting ours.
+        match self.backend.get_master_key()? {
+            Some(stored) => Ok(stored),
+            None => Ok(generated),
+        }
     }
 
     fn open_profile_db(&self, profile_id: &str) -> Result<Connection, SecretVaultError> {
@@ -230,6 +235,10 @@ impl<B: MasterKeyBackend> ProfileSecretVault<B> {
             fs::create_dir_all(parent).map_err(|_| SecretVaultError::StorageFailed)?;
         }
         let conn = Connection::open(&db_path).map_err(|_| SecretVaultError::StorageFailed)?;
+        // The engine (`bun:sqlite`) writes this same file; wait for its write lock instead of
+        // failing at once with SQLITE_BUSY.
+        conn.busy_timeout(std::time::Duration::from_millis(5_000))
+            .map_err(|_| SecretVaultError::StorageFailed)?;
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA secure_delete = ON;

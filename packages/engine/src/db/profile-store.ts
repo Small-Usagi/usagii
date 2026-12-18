@@ -67,6 +67,8 @@ export class ProfileStore {
   }
 
   private initSchema(): void {
+    // The Rust secret vault writes profile.db too; wait for a peer's write lock instead of failing.
+    this.db.exec('PRAGMA busy_timeout = 5000');
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;

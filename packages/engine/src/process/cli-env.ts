@@ -34,7 +34,7 @@ export interface BuildCliProfileEnvInput {
   readonly profileCliHomeDir?: string;
   /** Target execution runtime: `'host'` (default) or `'wsl'`. */
   readonly runtime?: CliRuntimeTarget;
-  /** Linux home directory inside WSL2 (defaults to `~` / `/home/user` when `runtime === 'wsl'`). */
+  /** Absolute Linux home directory inside WSL2 (required when `runtime === 'wsl'`). */
   readonly wslHomeDir?: string;
   /** Whether to create host `cli-home` subdirectories on disk (defaults to `false` in pure calls). */
   readonly ensureDirs?: boolean;
@@ -49,6 +49,16 @@ const PROTECTED_PROFILE_ENV_KEYS = new Set([
   'XDG_CONFIG_HOME',
   'XDG_DATA_HOME',
   'APPDATA',
+  // CLIs locate their config/OAuth state from these when no per-CLI override is set (always the
+  // case under the `default` profile), so a repo `.env` must not be able to redirect them either.
+  'HOME',
+  'USERPROFILE',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'LOCALAPPDATA',
+  'XDG_CACHE_HOME',
+  'XDG_STATE_HOME',
+  'WSLENV',
 ]);
 
 const PRESERVED_SYSTEM_KEYS = ['PATH', 'GIT_CONFIG_GLOBAL', 'SSH_AUTH_SOCK', 'SystemRoot'] as const;
@@ -83,10 +93,27 @@ function normalizeHarnessFamily(harnessId: string): string {
 /**
  * Computes the WSL2 mirrored `cli-home` root for a non-default profile.
  */
-export function resolveWslCliHomeDir(profileId: string, wslHomeDir = '~'): string {
+export function resolveWslCliHomeDir(profileId: string, wslHomeDir: string | undefined): string {
   const safeId = profileIdSchema.parse(profileId);
-  const home = wslHomeDir.replace(/\/+$/, '') || '~';
+  // Environment variables never expand `~`, so a relative home would point the CLI at a literal
+  // `./~/.usagii/...` folder inside the repo: require the resolved absolute Linux home.
+  const home = (wslHomeDir ?? '').trim().replace(/\/+$/, '');
+  if (!home.startsWith('/')) {
+    throw new Error(`wslHomeDir must be an absolute Linux path for profile "${safeId}"`);
+  }
   return posix.join(home, '.usagii', 'profiles', safeId, 'cli-home');
+}
+
+/** Appends `keys` to `WSLENV` (as `/u`: Windows -> WSL only) so `wsl.exe` forwards them to Linux. */
+function forwardToWsl(env: Record<string, string>, keys: readonly string[]): void {
+  const wslEnvKey = Object.keys(env).find((k) => k.toLowerCase() === 'wslenv') ?? 'WSLENV';
+  const entries = (env[wslEnvKey] ?? '').split(':').filter(Boolean);
+  for (const key of keys) {
+    if (!entries.some((entry) => entry.split('/')[0] === key)) {
+      entries.push(`${key}/u`);
+    }
+  }
+  env[wslEnvKey] = entries.join(':');
 }
 
 /**
@@ -217,6 +244,15 @@ export function buildCliProfileEnv(input: BuildCliProfileEnvInput): Record<strin
     if (typeof baseVal === 'string') {
       out[key] = baseVal;
     }
+  }
+
+  if (runtime === 'wsl') {
+    // Forward only the overrides set above (they are Linux paths under `cliHomeRoot`); never the
+    // Windows-side `APPDATA` / `XDG_*` values inherited from `baseEnv`.
+    const overridden = Object.keys(out).filter(
+      (k) => PROTECTED_PROFILE_ENV_KEYS.has(k) && out[k]?.startsWith(`${cliHomeRoot}/`),
+    );
+    forwardToWsl(out, overridden);
   }
 
   if (runtime === 'host' && input.ensureDirs) {
