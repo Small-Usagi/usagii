@@ -60,6 +60,11 @@ import {
 import { usePrimitiveTranslate } from '../primitives/shared';
 import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
+import {
+  CompactionDivider,
+  HarnessSwitchDivider,
+  harnessSwitchBetween,
+} from './timeline/ContextDividers';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
@@ -153,6 +158,8 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const harnessName = (turn: HydratedTurn) =>
     props.session.harnesses().find((entry) => entry.harnessId === turn.harnessId)?.displayName ??
     turn.harnessId;
+  const harnessLabel = (id: string): string =>
+    props.session.harnesses().find((entry) => entry.harnessId === id)?.displayName ?? id;
   const duration = (elapsed: number) =>
     t('chat.timeline.duration', { seconds: (elapsed / 1000).toFixed(1) });
 
@@ -632,6 +639,22 @@ export function Timeline(props: TimelineProps): JSX.Element {
                               data-highlighted={isHighlighted() ? 'true' : 'false'}
                               class="flex flex-col gap-6 w-full"
                             >
+                              <Show
+                                when={harnessSwitchBetween(
+                                  rendered.turns[virtualRow.index - 1],
+                                  currentTurn,
+                                )}
+                              >
+                                {(change) => (
+                                  <HarnessSwitchDivider
+                                    fromId={change().fromId}
+                                    fromLabel={harnessLabel(change().fromId)}
+                                    toId={change().toId}
+                                    toLabel={harnessLabel(change().toId)}
+                                    handoff={change().handoff}
+                                  />
+                                )}
+                              </Show>
                               <UserPromptBubble
                                 turn={currentTurn}
                                 stickyHeader={isStickyUserHeader()}
@@ -1222,6 +1245,9 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   </div>
                                 </footer>
                               </div>
+                              <Show when={currentTurn.compaction}>
+                                {(compaction) => <CompactionDivider compaction={compaction()} />}
+                              </Show>
                             </article>
                           </div>
                         );

@@ -522,6 +522,21 @@ export const JA_CATALOG = {
   'chat.thinking.hideFullOutput': '完全な出力を非表示',
   'chat.thinking.loadingFullOutput': '完全な出力を読み込み中…',
   'chat.thinking.fullOutputFailed': '完全な出力を取得できません — 再試行',
+  'chat.divider.harness.aria': '{from} から {to} に切り替えました。{note}',
+  'chat.divider.harness.context.cache':
+    '同じプロバイダーのため、キャッシュ済みのコンテキストを引き継ぎました',
+  'chat.divider.harness.context.cacheSaved':
+    '同じプロバイダーのため、キャッシュを引き継ぎました（約 {tokens} トークン節約）',
+  'chat.divider.harness.context.lean':
+    'これまでの会話を約 {tokens} トークンの要約として送信しました',
+  'chat.divider.harness.context.warm': '以前のセッションを再開し、その後の変更を送信しました',
+  'chat.divider.harness.context.replayed': '会話履歴を新しいハーネスに渡しました',
+  'chat.divider.compacted.title': 'コンテキストを圧縮しました',
+  'chat.divider.compacted.summarised': '以前のメッセージを要約',
+  'chat.divider.compacted.tokens': '{tokens} トークン',
+  'chat.divider.compacted.pinned': 'プランとピンはそのまま保持',
+  'chat.divider.compacted.aria':
+    'コンテキストを圧縮しました。以前のメッセージを {from} から {to} トークンに要約しました。',
   'chat.timeline.duration': '{seconds}秒',
   'chat.timeline.tps': '約{tps}トークン/秒',
   'chat.timeline.status.live': '生成中',

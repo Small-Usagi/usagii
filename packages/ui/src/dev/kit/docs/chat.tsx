@@ -8,8 +8,16 @@ import { ComposerSendButton } from '../../../components/chat/composer/ComposerSe
 import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
 import { ModelEffortCapsule } from '../../../components/chat/composer/ModelEffortCapsule';
 import type { PickerModel } from '../../../components/chat/composer/ModelPickerGroup';
+import {
+  CompactionDivider,
+  HarnessSwitchDivider,
+} from '../../../components/chat/timeline/ContextDividers';
 import type { GenUiQuotedReference } from '../../../features/genui/GenUiQuotePopover';
-import { createChatSession, type HydratedPlanEntry } from '../../../lib/chat-session';
+import {
+  createChatSession,
+  type HydratedContextHandoff,
+  type HydratedPlanEntry,
+} from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
 import {
@@ -348,6 +356,42 @@ function PlanDockDemo(props: { readonly withComposer?: boolean }): JSX.Element {
     </div>
   );
 }
+
+type HandoffDemo = HydratedContextHandoff['strategy'] | 'none';
+
+const HANDOFF_DEMOS: readonly { value: HandoffDemo; label: string }[] = [
+  { value: 'lean-snapshot-replay', label: 'Summary' },
+  { value: 'cache-prefix-reuse', label: 'Cache' },
+  { value: 'warm-session-delta', label: 'Warm' },
+  { value: 'none', label: 'Unknown' },
+];
+
+const DIVIDER_HARNESSES = [
+  { id: 'claude-code', name: 'Claude Code' },
+  { id: 'codex', name: 'Codex' },
+] as const;
+
+const demoHandoff = (strategy: HandoffDemo): HydratedContextHandoff | undefined =>
+  strategy === 'none'
+    ? undefined
+    : {
+        fromHarness: 'claude-code',
+        toHarness: 'codex',
+        fromModel: null,
+        toModel: null,
+        strategy,
+        snapshotTokens: 1840,
+        savedTokensEstimate: strategy === 'cache-prefix-reuse' ? 12_400 : 0,
+      };
+
+/** A slice of chat with the divider between two short turns, at timeline width. */
+const DividerScene = (props: { readonly children: JSX.Element }): JSX.Element => (
+  <div class="flex w-full flex-col gap-4">
+    <p class="text-body text-fg-secondary">Earlier turn: the refactor plan is done.</p>
+    {props.children}
+    <p class="text-body text-fg-secondary">Next turn: carry on with step 2.</p>
+  </div>
+);
 
 export const chatDocs: readonly ComponentDocEntry[] = [
   {
@@ -777,5 +821,154 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       );
     },
     keywords: ['attach', 'attachment', 'session', 'chip', 'composer', 'inline', 'editor'],
+  },
+  {
+    id: 'timeline-harness-divider',
+    name: 'HarnessSwitchDivider',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'A wavy line in the chat above the first turn that ran on another harness. It reads "Claude Code → Codex" with each harness icon, and one line under it says what the new harness got of the chat: a short summary, the cached history, or its own earlier session plus changes.',
+    guidelines: {
+      doUse: [
+        'Let the timeline place it: it draws one wherever two turns in a row ran on different harnesses.',
+        'Word the note from the handoff the engine recorded, so it says what actually happened to the context.',
+      ],
+      avoid: [
+        'Drawing it for a model change inside the same harness; that is not a switch.',
+        'Using the wavy line for anything else, so it keeps meaning "the harness changed here".',
+      ],
+    },
+    importStatement:
+      "import { HarnessSwitchDivider } from '../components/chat/timeline/ContextDividers';",
+    sourcePath: 'packages/ui/src/components/chat/timeline/ContextDividers.tsx',
+    props: [
+      { name: 'fromId / toId', type: 'string', description: 'Harness ids, for the icons.' },
+      {
+        name: 'fromLabel / toLabel',
+        type: 'string',
+        description: 'Harness names shown either side of the arrow.',
+      },
+      {
+        name: 'handoff',
+        type: 'HydratedContextHandoff',
+        description:
+          'The recorded handoff. Its strategy picks the note; absent says the history was passed on.',
+      },
+    ],
+    playground: () => {
+      const [strategy, setStrategy] = createSignal<HandoffDemo>('lean-snapshot-replay');
+      return (
+        <div class="flex w-full flex-col items-center gap-6">
+          <SegmentedControl
+            ariaLabel="What happened to the context"
+            compact
+            value={strategy()}
+            onChange={setStrategy}
+            options={HANDOFF_DEMOS}
+          />
+          <DividerScene>
+            <HarnessSwitchDivider
+              fromId={DIVIDER_HARNESSES[0].id}
+              fromLabel={DIVIDER_HARNESSES[0].name}
+              toId={DIVIDER_HARNESSES[1].id}
+              toLabel={DIVIDER_HARNESSES[1].name}
+              handoff={demoHandoff(strategy())}
+            />
+          </DividerScene>
+        </div>
+      );
+    },
+    examples: [
+      {
+        title: 'Every context note',
+        render: () => (
+          <div class="flex w-full flex-col gap-4">
+            <For each={HANDOFF_DEMOS}>
+              {(demo) => (
+                <HarnessSwitchDivider
+                  fromId="claude-code"
+                  fromLabel="Claude Code"
+                  toId="codex"
+                  toLabel="Codex"
+                  handoff={demoHandoff(demo.value)}
+                />
+              )}
+            </For>
+          </div>
+        ),
+      },
+    ],
+    keywords: [
+      'harness',
+      'switch',
+      'handoff',
+      'divider',
+      'timeline',
+      'context',
+      'wavy',
+      'squiggle',
+    ],
+  },
+  {
+    id: 'timeline-compaction-divider',
+    name: 'CompactionDivider',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'A dashed line in the chat under the last turn that compaction summarised. It says the earlier messages were summarised, how far the context shrank (48.2k → 6.0k tokens), and that plans and pins were kept word for word when there were any.',
+    guidelines: {
+      doUse: [
+        'Let the timeline place it after the turn the compaction cut at, so everything above it is the summarised part.',
+        'Show it for compaction you start from the Compact button and for compaction that runs on its own.',
+      ],
+      avoid: ['Hiding it after a while; it is the only mark of where the context was cut.'],
+    },
+    importStatement:
+      "import { CompactionDivider } from '../components/chat/timeline/ContextDividers';",
+    sourcePath: 'packages/ui/src/components/chat/timeline/ContextDividers.tsx',
+    props: [
+      {
+        name: 'compaction',
+        type: '{ sourceTokens, keptTokens, pinnedTokens }',
+        description: 'Tokens before, tokens kept, and how many of those were pinned.',
+      },
+    ],
+    playground: () => {
+      const [pinned, setPinned] = createSignal(true);
+      return (
+        <div class="flex w-full flex-col items-center gap-6">
+          <SegmentedControl
+            ariaLabel="Pinned items"
+            compact
+            value={pinned() ? 'pinned' : 'none'}
+            onChange={(value) => setPinned(value === 'pinned')}
+            options={[
+              { value: 'pinned', label: 'With pins' },
+              { value: 'none', label: 'No pins' },
+            ]}
+          />
+          <DividerScene>
+            <CompactionDivider
+              compaction={{
+                sourceTokens: 48_200,
+                keptTokens: 6_000,
+                pinnedTokens: pinned() ? 400 : 0,
+              }}
+            />
+          </DividerScene>
+        </div>
+      );
+    },
+    keywords: [
+      'compact',
+      'compaction',
+      'compacting',
+      'summary',
+      'divider',
+      'timeline',
+      'context',
+      'tokens',
+    ],
   },
 ];

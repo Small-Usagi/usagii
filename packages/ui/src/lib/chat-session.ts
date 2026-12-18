@@ -143,6 +143,27 @@ export interface HydratedApprovalEvent {
   readonly reason?: string;
 }
 
+/** The handoff the engine recorded when the thread moved to another harness (`context_handoff`). */
+export interface HydratedContextHandoff {
+  readonly fromHarness: string | null;
+  readonly toHarness: string | null;
+  readonly fromModel: string | null;
+  readonly toModel: string | null;
+  readonly strategy: 'cache-prefix-reuse' | 'lean-snapshot-replay' | 'warm-session-delta';
+  readonly snapshotTokens: number;
+  readonly savedTokensEstimate: number;
+}
+
+/** A compaction checkpoint whose cut sits at the end of this turn (`context_compacted`). */
+export interface HydratedCompaction {
+  /** Tokens of history before the cut. */
+  readonly sourceTokens: number;
+  /** Tokens the compacted context keeps (system + pinned + tools + history). */
+  readonly keptTokens: number;
+  /** Tokens kept word for word because they are pinned (plans, user pins). */
+  readonly pinnedTokens: number;
+}
+
 export interface HydratedHandoffNotice {
   readonly packetId: string;
   readonly digest: string;
@@ -187,6 +208,10 @@ export interface HydratedTurn {
   /** `Stop` Auto-Verify receipts, one per verification attempt (absent on older turns). */
   readonly autoVerify?: readonly HydratedAutoVerifyReceipt[];
   readonly handoffs: readonly HydratedHandoffNotice[];
+  /** Latest handoff recorded on this turn when the thread then moved to another harness. */
+  readonly contextHandoff?: HydratedContextHandoff;
+  /** Latest compaction whose cut ends at this turn. */
+  readonly compaction?: HydratedCompaction;
   readonly genUiBlocks?: readonly GenUiBlockState[];
   readonly unknownVariants: readonly string[];
   readonly status: 'open' | 'completed' | 'stopped';
@@ -466,6 +491,53 @@ function withoutRevision(block: GenUiBlockState): GenUiBlockState {
   return rest;
 }
 
+const nonNegative = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+const idOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value.length > 0 ? value : null;
+
+/** Reads a `handoff_event` row's `context_handoff` payload; anything malformed reads as none. */
+function readContextHandoff(payload: Record<string, unknown>): HydratedContextHandoff | null {
+  if (payload.kind !== 'context_handoff') return null;
+  const handoff = payload.handoff;
+  if (!handoff || typeof handoff !== 'object') return null;
+  const h = handoff as Record<string, unknown>;
+  const strategy = h.strategy;
+  if (
+    strategy !== 'cache-prefix-reuse' &&
+    strategy !== 'lean-snapshot-replay' &&
+    strategy !== 'warm-session-delta'
+  ) {
+    return null;
+  }
+  return {
+    fromHarness: idOrNull(h.fromHarness),
+    toHarness: idOrNull(h.toHarness),
+    fromModel: idOrNull(h.fromModel),
+    toModel: idOrNull(h.toModel),
+    strategy,
+    snapshotTokens: nonNegative(h.snapshotTokens),
+    savedTokensEstimate: nonNegative(h.savedTokensEstimate),
+  };
+}
+
+/** Reads a `context_compacted` row; anything malformed reads as none. */
+function readCompaction(payload: Record<string, unknown>): HydratedCompaction | null {
+  if (payload.kind !== 'context_compacted') return null;
+  const tokens = payload.tokens;
+  if (!tokens || typeof tokens !== 'object') return null;
+  const tk = tokens as Record<string, unknown>;
+  return {
+    sourceTokens: nonNegative(payload.sourceTokens),
+    keptTokens:
+      nonNegative(tk.system) +
+      nonNegative(tk.pinned) +
+      nonNegative(tk.tools) +
+      nonNegative(tk.history),
+    pinnedTokens: nonNegative(tk.pinned),
+  };
+}
+
 export function parseRowsIntoTurns(
   rows: readonly CommittedRow[],
   partsByTurn: ReadonlyMap<string, readonly HydratedMessagePart[]>,
@@ -498,6 +570,8 @@ export function parseRowsIntoTurns(
     approvals: Map<string, HydratedApprovalEvent>;
     autoVerify: Map<number, HydratedAutoVerifyReceipt>;
     handoffs: HydratedHandoffNotice[];
+    contextHandoff?: HydratedContextHandoff;
+    compaction?: HydratedCompaction;
     genUiOrder: string[];
     genUiBlocks: Map<string, GenUiBlockState>;
     unknownVariants: string[];
@@ -565,6 +639,8 @@ export function parseRowsIntoTurns(
         approvals: existing?.approvals ?? new Map(),
         autoVerify: existing?.autoVerify ?? new Map(),
         handoffs: existing?.handoffs ?? [],
+        ...(existing?.contextHandoff ? { contextHandoff: existing.contextHandoff } : {}),
+        ...(existing?.compaction ? { compaction: existing.compaction } : {}),
         genUiOrder: existing?.genUiOrder ?? [],
         genUiBlocks: existing?.genUiBlocks ?? new Map(),
         unknownVariants: existing?.unknownVariants ?? [],
@@ -739,6 +815,12 @@ export function parseRowsIntoTurns(
         targetHarnessId:
           typeof payload.targetHarnessId === 'string' ? payload.targetHarnessId : null,
       });
+    } else if (row.kind === 'handoff_event') {
+      const handoff = readContextHandoff(payload);
+      if (handoff) turn.contextHandoff = handoff;
+    } else if (row.kind === 'context_compacted') {
+      const compaction = readCompaction(payload);
+      if (compaction) turn.compaction = compaction;
     } else if (row.kind === 'acp.unknown') {
       const variant = typeof payload.variant === 'string' ? payload.variant : 'unknown';
       turn.unknownVariants.push(variant);
@@ -860,6 +942,8 @@ export function parseRowsIntoTurns(
         ? { autoVerify: [...t.autoVerify.values()].sort((a, b) => a.attempt - b.attempt) }
         : {}),
       handoffs: t.handoffs,
+      ...(t.contextHandoff ? { contextHandoff: t.contextHandoff } : {}),
+      ...(t.compaction ? { compaction: t.compaction } : {}),
       genUiBlocks: t.genUiOrder
         .map((id) => t.genUiBlocks.get(id))
         .filter((item): item is GenUiBlockState => item !== undefined),

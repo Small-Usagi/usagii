@@ -2389,6 +2389,138 @@ body,
   --ura-chat-harness-icon-size: var(--ura-space-3);
 }
 
+/* Timeline dividers: a wavy line where the thread moved to another harness, a dashed rule where
+   compaction summarised the turns above. Both fade out toward the timeline's edges. */
+.ura-timeline-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-3);
+  width: 100%;
+  padding-block: var(--ura-space-2);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  line-height: 1.4;
+}
+
+.ura-timeline-divider-wave,
+.ura-timeline-divider-rule {
+  flex: 1 1 0;
+  min-width: var(--ura-space-6);
+  --ura-divider-fade: linear-gradient(to left, #000 40%, transparent);
+}
+
+.ura-timeline-divider-wave[data-side="end"],
+.ura-timeline-divider-rule[data-side="end"] {
+  --ura-divider-fade: linear-gradient(to right, #000 40%, transparent);
+}
+
+.ura-timeline-divider-wave {
+  --ura-divider-wave-r: 4px;
+  --ura-divider-wave-w: calc(var(--ura-hairline) * 1.25);
+  height: calc(var(--ura-divider-wave-r) * 2);
+  /* Two rows of half circles, offset by half a period: upper arcs on the top half, lower arcs on the
+     bottom half, which join into one continuous wave. */
+  background:
+    radial-gradient(
+      circle at 50% 100%,
+      transparent calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w)),
+      var(--ura-border-strong) calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w))
+        var(--ura-divider-wave-r),
+      transparent var(--ura-divider-wave-r)
+    )
+    0 0 / calc(var(--ura-divider-wave-r) * 4) var(--ura-divider-wave-r) repeat-x,
+    radial-gradient(
+      circle at 50% 0,
+      transparent calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w)),
+      var(--ura-border-strong) calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w))
+        var(--ura-divider-wave-r),
+      transparent var(--ura-divider-wave-r)
+    )
+    calc(var(--ura-divider-wave-r) * 2) 100% / calc(var(--ura-divider-wave-r) * 4)
+    var(--ura-divider-wave-r) repeat-x;
+  mask-image: var(--ura-divider-fade);
+}
+
+.ura-timeline-divider-wave[data-side="start"] {
+  background-position:
+    right 0 top 0,
+    right calc(var(--ura-divider-wave-r) * 2) bottom 0;
+}
+
+.ura-timeline-divider-rule {
+  height: 0;
+  border-top: var(--ura-hairline) dashed var(--ura-border-strong);
+  mask-image: var(--ura-divider-fade);
+}
+
+.ura-timeline-divider-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(36rem, 72%);
+  text-align: center;
+}
+
+.ura-timeline-divider-route {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  color: var(--ura-fg-secondary);
+  font-weight: 500;
+}
+
+.ura-timeline-divider-harness {
+  white-space: nowrap;
+}
+
+.ura-timeline-divider-arrow,
+.ura-timeline-divider-glyph {
+  flex: none;
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-divider-note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--ura-space-2);
+}
+
+.ura-timeline-divider-note > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-2);
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-divider-tokens {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  font-family: var(--ura-font-code);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-timeline-divider-tokens .ura-timeline-divider-arrow {
+  width: 10px;
+  height: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-timeline-divider {
+    animation: ura-timeline-divider-in var(--ura-motion-fast) var(--ura-ease-expo-out) both;
+  }
+}
+
+@keyframes ura-timeline-divider-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .ura-chat-meta-field {
   min-width: 0;
   overflow-wrap: anywhere;
