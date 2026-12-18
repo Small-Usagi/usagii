@@ -187,7 +187,8 @@ export class InlineShellArtifactStore {
  * - Decodes each stream with its own `StringDecoder`, captures at most `MAX_CAPTURE_BYTES`
  *   (8 MiB; past it the command is stopped and the run fails with `outputTruncated`), and strips
  *   ANSI / masks secrets on the joined text. Live chunks leave on line boundaries (or whitespace
- *   past 8 K unbroken characters) so a secret split across reads is masked before it streams.
+ *   past 8 K unbroken characters) and are masked with the stream's last ~1 KB of sent text as
+ *   context, so a secret split across reads, or one whose label went out earlier, is masked.
  * - A spawn that throws still settles: a `failed` run is recorded and `inline_shell_completed`
  *   emitted. A relative `cwd` never overrides the tracked thread cwd. `abortInline` resolves
  *   `true` only once the process tree is confirmed gone.
@@ -257,6 +258,8 @@ const MAX_CAPTURE_BYTES = 8 * 1024 * 1024;
 const LIVE_FORCE_FLUSH_CHARS = 8192;
 /** Characters held back when an unbroken run is force-cut, so a secret is masked in one piece. */
 const LIVE_HOLDBACK_CHARS = 512;
+/** Already-sent text kept per stream as masking context for the next live chunk. */
+const LIVE_CONTEXT_CHARS = 1024;
 /** Each kept head / tail line of a spill excerpt is cut to this many characters. */
 const EXCERPT_LINE_MAX_CHARS = 2000;
 /** UTF-8 budget for the excerpt's head and for its tail (pointer and exit line come on top). */
@@ -938,6 +941,9 @@ export class InlineShellRunner {
       stderr: new StringDecoder('utf8'),
     };
     const livePending = { stdout: '', stderr: '' };
+    // The tail of what each stream already sent, so a value whose label went out earlier
+    // (`Bearer` on the line before, `password: ` before a force-cut) is still masked.
+    const liveContext = { stdout: '', stderr: '' };
 
     const capture = (text: string): void => {
       if (captureTruncated || !text) return;
@@ -957,7 +963,24 @@ export class InlineShellRunner {
 
     const emitLive = (stream: 'stdout' | 'stderr', text: string): void => {
       if (!text) return;
-      batcher.push(`${runId}:${stream}`, maskSecretsWithPlaceholders(stripAnsi(text)).text);
+      const clean = stripAnsi(text);
+      const context = liveContext[stream];
+      const maskedContext = maskSecretsWithPlaceholders(context).text;
+      const maskedJoined = maskSecretsWithPlaceholders(context + clean).text;
+      // Masking with the sent context and dropping its (already sent) masked form leaves the new
+      // text masked as the full stream would mask it.
+      const out = maskedJoined.startsWith(maskedContext)
+        ? maskedJoined.slice(maskedContext.length)
+        : maskSecretsWithPlaceholders(clean).text;
+      const combined = context + clean;
+      let start = Math.max(0, combined.length - LIVE_CONTEXT_CHARS);
+      if (start > 0) {
+        // Begin the kept context on a token boundary so it never starts mid-secret.
+        const ws = combined.slice(start).search(/\s/);
+        start = ws >= 0 ? start + ws + 1 : start;
+      }
+      liveContext[stream] = combined.slice(start);
+      if (out) batcher.push(`${runId}:${stream}`, out);
     };
 
     // Live chunks leave on line boundaries, so the masker (and the ANSI stripper) see a secret or

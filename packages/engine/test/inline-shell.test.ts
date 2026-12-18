@@ -326,6 +326,40 @@ describe('InlineShellRunner', () => {
     }
   });
 
+  test('live chunks stay masked when the label went out in an earlier read', async () => {
+    const bearerValue = 'abcdefghijklmnop12345';
+    const password = 'hunter2secretvalue';
+    // A long unbroken run forces a cut between `password: ` and its value.
+    const filler = 'y'.repeat(9000);
+    const chunks = [
+      Buffer.from('Authorization: Bearer\n'),
+      Buffer.from(`${bearerValue}\n`),
+      Buffer.from(`${filler} password: `),
+      Buffer.from(`${password}${'z'.repeat(600)}`),
+      Buffer.from('\n'),
+    ];
+    const events: InlineShellAgentEvent[] = [];
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({ chunks }),
+      getWorktreePath: () => tmpdir(),
+      onEvent: (ev) => events.push(ev),
+    });
+    try {
+      const run = await runner.runInline({ threadId: 't-ctx', command: 'emit' });
+      const live = events
+        .filter((e) => e.kind === 'inline_shell_chunk')
+        .map((e) => (e.kind === 'inline_shell_chunk' ? e.chunk : ''))
+        .join('');
+      expect(live).toContain('Authorization: Bearer');
+      expect(live).not.toContain(bearerValue);
+      expect(live).not.toContain(password);
+      expect(run.output).not.toContain(bearerValue);
+      expect(run.output).not.toContain(password);
+    } finally {
+      runner.dispose();
+    }
+  });
+
   test('settles a run whose spawn throws as failed, and ignores a relative cwd', async () => {
     const root = makeTempDir('usagii-inline-shell-spawnfail-');
     const events: InlineShellAgentEvent[] = [];
