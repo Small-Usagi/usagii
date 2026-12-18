@@ -353,7 +353,10 @@ describe('AppShell layout persistence', () => {
     fireEvent.click(second.view.getByRole('button', { name: 'Close Split Pane' }));
     await flush();
     expect(pressed(second.view, 'Open Split Pane')).toBe('false');
-    expect(second.view.queryAllByLabelText('Split workspace')).toHaveLength(0);
+    // Closed split panes stay warm (keep-alive) but are parked behind aria-hidden.
+    for (const el of second.view.queryAllByLabelText('Split workspace')) {
+      expect(el.closest('[aria-hidden="true"]')).not.toBeNull();
+    }
     fireEvent.click(second.view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
     expect(pressed(second.view, 'Close Split Pane')).toBe('true');
