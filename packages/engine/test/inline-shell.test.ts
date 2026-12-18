@@ -360,6 +360,32 @@ describe('InlineShellRunner', () => {
     }
   });
 
+  test('never force-cuts inside a credential longer than the live flush limit', async () => {
+    const value = `Q${'a'.repeat(9500)}`;
+    const events: InlineShellAgentEvent[] = [];
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({
+        chunks: [
+          Buffer.from(`password=${value.slice(0, 9000)}`),
+          Buffer.from(`${value.slice(9000)}\n`),
+        ],
+      }),
+      getWorktreePath: () => tmpdir(),
+      onEvent: (ev) => events.push(ev),
+    });
+    try {
+      await runner.runInline({ threadId: 't-longcred', command: 'emit' });
+      const live = events
+        .filter((e) => e.kind === 'inline_shell_chunk')
+        .map((e) => (e.kind === 'inline_shell_chunk' ? e.chunk : ''))
+        .join('');
+      expect(live).toContain('password=');
+      expect(live).not.toContain('aaaaaaaaaaaaaaaaaaaa');
+    } finally {
+      runner.dispose();
+    }
+  });
+
   test('settles a run whose spawn throws as failed, and ignores a relative cwd', async () => {
     const root = makeTempDir('usagii-inline-shell-spawnfail-');
     const events: InlineShellAgentEvent[] = [];

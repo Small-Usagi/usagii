@@ -187,7 +187,7 @@ export class InlineShellArtifactStore {
  * - Decodes each stream with its own `StringDecoder`, captures at most `MAX_CAPTURE_BYTES`
  *   (8 MiB; past it the command is stopped and the run fails with `outputTruncated`), and strips
  *   ANSI / masks secrets on the joined text. Live chunks leave on line boundaries (or whitespace
- *   past 8 K unbroken characters) and are masked with the stream's last ~1 KB of sent text as
+ *   past 8 K characters, never inside a token) and are masked with the stream's last ~1 KB of sent text as
  *   context, so a secret split across reads, or one whose label went out earlier, is masked.
  * - A spawn that throws still settles: a `failed` run is recorded and `inline_shell_completed`
  *   emitted. A relative `cwd` never overrides the tracked thread cwd. `abortInline` resolves
@@ -996,7 +996,10 @@ export class InlineShellRunner {
       if (cut === 0 && pending.length > LIVE_FORCE_FLUSH_CHARS) {
         const limit = pending.length - LIVE_HOLDBACK_CHARS;
         const ws = Math.max(pending.lastIndexOf(' ', limit), pending.lastIndexOf('\t', limit));
-        cut = ws > 0 ? ws + 1 : limit;
+        // Only ever cut between tokens: a cut inside one (say a long `password=…` value) would send
+        // its tail without the label the masker needs. An unbroken run waits for a line break,
+        // whitespace or close (the capture cap still bounds it).
+        cut = ws > 0 ? ws + 1 : 0;
       }
       if (cut > 0) {
         emitLive(stream, pending.slice(0, cut));
