@@ -1,0 +1,250 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  INLINE_SHELL_SPILL_TOKEN_THRESHOLD,
+  parseUserTurnEnvelope,
+  type ToolPermissionRule,
+} from '@usagii/shared';
+import { EventStoreRouter } from '../src/db/event-store-router';
+import { GlobalStore } from '../src/db/global-store';
+import { ProfileStore } from '../src/db/profile-store';
+import { type InlineShellAgentEvent, InlineShellRunner } from '../src/shell/inline-shell-runner';
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe('InlineShellRunner', () => {
+  test('executes command via ProcessRunner with 0 LLM calls, strips ANSI, masks secrets, persists 1 final row to EventStoreRouter, and tracks cd continuity', async () => {
+    const root = makeTempDir('usagii-inline-shell-');
+    const subDir = join(root, 'nested-dir');
+    mkdirSync(subDir, { recursive: true });
+
+    const globalStore = new GlobalStore(root);
+    const profileStore = new ProfileStore(root, 'work');
+    const router = new EventStoreRouter({
+      globalStore,
+      activeProfileStore: profileStore,
+      getDefaultThreadScope: () => 'profile',
+      promoteProjectToGlobal: () => true,
+    });
+
+    const profileThread = router.createThread({ title: 'Profile Shell Thread', scope: 'profile' });
+    const globalThread = router.createThread({ title: 'Global Shell Thread', scope: 'global' });
+
+    const events: InlineShellAgentEvent[] = [];
+    const runner = new InlineShellRunner({
+      eventStoreRouter: router,
+      getWorktreePath: () => root,
+      onEvent: (ev) => events.push(ev),
+    });
+
+    try {
+      const fakeSecret = 'sk-proj-abcdefghijklmnopqrstuvwxyz1234567890';
+      const run = await runner.runInline({
+        threadId: profileThread.id,
+        command: `printf '\\033[32mhello-ansi\\033[0m token=${fakeSecret}\\n'`,
+      });
+
+      expect(run.status).toBe('completed');
+      expect(run.exitCode).toBe(0);
+      expect(run.output).toContain('hello-ansi');
+      expect(run.output).not.toContain('\x1b[');
+      expect(run.output).not.toContain(fakeSecret);
+      expect(run.maskedSecretCount).toBeGreaterThanOrEqual(1);
+      expect(run.includeInNextPrompt).toBe(true);
+
+      // Events streamed over 16ms batcher never contain raw ANSI or raw secret.
+      expect(events.some((e) => e.kind === 'inline_shell_started')).toBe(true);
+      expect(events.some((e) => e.kind === 'inline_shell_completed')).toBe(true);
+      for (const ev of events) {
+        if (ev.kind === 'inline_shell_chunk') {
+          expect(ev.chunk).not.toContain('\x1b[');
+          expect(ev.chunk).not.toContain(fakeSecret);
+        }
+      }
+
+      // Persists exactly 1 final row into active profile.db (not global.db).
+      const profileEvents = profileStore.listEvents(profileThread.id);
+      expect(profileEvents).toHaveLength(1);
+      expect(profileEvents[0]?.kind).toBe('inline_shell_run');
+      expect(profileEvents[0]?.payloadJson).not.toContain(fakeSecret);
+      expect(globalStore.listEvents(profileThread.id)).toHaveLength(0);
+
+      // Global thread writes strictly into global.db.
+      const globalRun = await runner.runInline({
+        threadId: globalThread.id,
+        command: 'echo global-ok',
+      });
+      expect(globalRun.status).toBe('completed');
+      expect(globalStore.listEvents(globalThread.id)).toHaveLength(1);
+      expect(profileStore.listEvents(globalThread.id)).toHaveLength(0);
+
+      // Per-thread `cd <path>` working directory continuity.
+      const cdRun = await runner.runInline({
+        threadId: profileThread.id,
+        command: 'cd nested-dir',
+      });
+      expect(cdRun.status).toBe('completed');
+      expect(cdRun.exitCode).toBe(0);
+      expect(runner.getThreadCwd(profileThread.id)).toBe(subDir);
+
+      const pwdRun = await runner.runInline({
+        threadId: profileThread.id,
+        command: 'pwd',
+      });
+      expect(pwdRun.status).toBe('completed');
+      expect(pwdRun.output.trim()).toBe(subDir);
+    } finally {
+      runner.dispose();
+      profileStore.close();
+      globalStore.close();
+    }
+  });
+
+  test('enforces allow/ask/deny wildcard rules and aborts a long-running process cleanly within <250ms', async () => {
+    const root = makeTempDir('usagii-inline-shell-rules-');
+    const rules: ToolPermissionRule[] = [
+      { id: 'r1', scope: 'project', decision: 'allow', matcher: 'Bash(echo *)' },
+      { id: 'r2', scope: 'project', decision: 'ask', matcher: 'Bash(git push*)' },
+      { id: 'r3', scope: 'user', decision: 'deny', matcher: 'Bash(rm -rf *)' },
+      // Even if an allow rule also matches, deny must strictly win.
+      { id: 'r4', scope: 'project', decision: 'allow', matcher: 'Bash(rm -rf *)' },
+    ];
+
+    const runner = new InlineShellRunner({
+      getWorktreePath: () => root,
+      getPermissionRules: () => rules,
+    });
+
+    try {
+      // 1. Deny strictly wins.
+      const denied = await runner.runInline({
+        threadId: 'thread-rules',
+        command: 'rm -rf /tmp/nonexistent-usagii-test',
+      });
+      expect(denied.status).toBe('denied');
+      expect(denied.ruleDecision).toBe('deny');
+      expect(denied.includeInNextPrompt).toBe(false);
+
+      // 2. Ask pauses for inline confirmation unless approved: true.
+      const paused = await runner.runInline({
+        threadId: 'thread-rules',
+        command: 'git push --dry-run',
+      });
+      expect(paused.status).toBe('pending_approval');
+      expect(paused.ruleDecision).toBe('ask');
+      expect(paused.includeInNextPrompt).toBe(false);
+
+      // 3. Allow runs directly.
+      const allowed = await runner.runInline({
+        threadId: 'thread-rules',
+        command: 'echo allowed-ok',
+      });
+      expect(allowed.status).toBe('completed');
+      expect(allowed.output.trim()).toBe('allowed-ok');
+
+      // 4. Abort a long-running process cleanly within <250 ms.
+      const runId = 'abort-target-run';
+      const runPromise = runner.runInline({
+        threadId: 'thread-rules',
+        runId,
+        command: 'sleep 30',
+      });
+
+      // Wait briefly for child process spawn.
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      const abortStart = performance.now();
+      const abortedFlag = await runner.abortInline('thread-rules', runId);
+      const abortedRun = await runPromise;
+      const abortElapsedMs = performance.now() - abortStart;
+
+      expect(abortedFlag).toBe(true);
+      expect(abortedRun.status).toBe('aborted');
+      expect(abortElapsedMs).toBeLessThan(250);
+    } finally {
+      runner.dispose();
+    }
+  });
+
+  test('auto-spills output >2,500 tokens to FTS5 artifact store, builds compact excerpt, and marks runs consumed once sent', async () => {
+    const root = makeTempDir('usagii-inline-shell-spill-');
+    const runner = new InlineShellRunner({
+      getWorktreePath: () => root,
+    });
+
+    try {
+      // Generate > 2,500 tokens of realistic log lines with a unique searchable needle in the middle.
+      const run = await runner.runInline({
+        threadId: 'thread-spill',
+        command:
+          "node -e \"for (let i = 1; i <= 450; i++) { console.log('line ' + i + ': ' + (i === 225 ? 'NEEDLE_ALPHA_9981 failure trace' : 'compiling workspace module package bundle status ok')); }\"",
+      });
+
+      expect(run.status).toBe('completed');
+      expect(run.tokenCount).toBeGreaterThan(INLINE_SHELL_SPILL_TOKEN_THRESHOLD);
+      expect(run.spilledArtifactId).not.toBeNull();
+      expect(run.llmExcerpt).toBeDefined();
+      expect(run.llmExcerpt).toContain('search_artifact');
+      expect(run.llmExcerpt).toContain(run.spilledArtifactId as string);
+      expect(run.llmExcerpt).toContain('[exit_code=0]');
+      // Compact excerpt omits the middle needle, while full output stays in UI card & FTS5 store.
+      expect(run.llmExcerpt).not.toContain('NEEDLE_ALPHA_9981');
+      expect(run.output).toContain('NEEDLE_ALPHA_9981');
+
+      // FTS5 search_artifact finds the spilled needle line accurately.
+      const hits = runner.searchArtifact(run.spilledArtifactId as string, 'NEEDLE_ALPHA_9981');
+      expect(hits.length).toBeGreaterThanOrEqual(1);
+      expect(hits[0]?.lineNo).toBe(225);
+      expect(hits[0]?.text).toContain('NEEDLE_ALPHA_9981');
+
+      // Compiling the next user turn injects `<user_terminal_run>` into the user turn envelope
+      // and marks the run consumed (`attachedToTurnId`) so it is NOT re-injected on turn 2.
+      const turn1 = runner.compileUserTurnEnvelope({
+        threadId: 'thread-spill',
+        turnId: 'turn-001',
+        prompt: 'Why did the build fail?',
+      });
+      expect(turn1.attachedRuns).toHaveLength(1);
+      expect(turn1.text).toContain('<user_terminal_run ');
+      expect(turn1.text).toContain(`artifact_id="${run.spilledArtifactId}"`);
+      expect(turn1.text).toContain('exit_code="0"');
+      expect(turn1.text).toContain('Why did the build fail?');
+
+      // `parseUserTurnEnvelope` strips `<user_terminal_run>` cleanly for display surfaces.
+      const parsed = parseUserTurnEnvelope(turn1.text);
+      expect(parsed.prompt).toBe('Why did the build fail?');
+      expect(parsed.terminalRuns).toHaveLength(1);
+      expect(parsed.terminalRuns?.[0]?.exitCode).toBe(0);
+      expect(parsed.terminalRuns?.[0]?.artifactId).toBe(run.spilledArtifactId ?? undefined);
+
+      // Subsequent turn does NOT re-inject already-consumed runs.
+      const turn2 = runner.compileUserTurnEnvelope({
+        threadId: 'thread-spill',
+        turnId: 'turn-002',
+        prompt: 'Thanks!',
+      });
+      expect(turn2.attachedRuns).toHaveLength(0);
+      expect(turn2.text).toBe('Thanks!');
+      expect(runner.getRun(run.runId)?.attachedToTurnId).toBe('turn-001');
+    } finally {
+      runner.dispose();
+    }
+  });
+});

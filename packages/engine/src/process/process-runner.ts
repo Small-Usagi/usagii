@@ -279,12 +279,21 @@ export class ProcessRunner {
   }
 
   spawnManaged(input: ProcessRunnerSpawnInput): ManagedChildHandle {
-    const spec = buildWorktreeSpawnSpec({
-      worktreeRoot: input.worktreeRoot,
-      command: input.command,
-      args: input.args,
-      distro: input.distro,
-    });
+    const isNativePosix =
+      this.platform !== 'win32' && !input.distro && input.worktreeRoot.startsWith('/');
+    const spec = isNativePosix
+      ? ({
+          kind: 'posix' as const,
+          command: input.command,
+          args: [...input.args],
+          cwd: input.worktreeRoot,
+        } as const)
+      : buildWorktreeSpawnSpec({
+          worktreeRoot: input.worktreeRoot,
+          command: input.command,
+          args: input.args,
+          distro: input.distro,
+        });
 
     const isWinCmdShim =
       this.platform === 'win32' && spec.kind === 'windows' && /\.(cmd|bat)$/i.test(spec.command);

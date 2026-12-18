@@ -285,7 +285,13 @@
     "state:setThreadDraft",
     "state:setThreadDraft.result",
     "state:flush",
-    "state:flush.result"
+    "state:flush.result",
+    "shell:runInline",
+    "shell:runInline.result",
+    "shell:abortInline",
+    "shell:abortInline.result",
+    "shell:setIncludeInPrompt",
+    "shell:setIncludeInPrompt.result"
   ],
   "cases": [
     {

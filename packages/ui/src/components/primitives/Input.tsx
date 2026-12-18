@@ -39,7 +39,11 @@ export interface InputProps {
   readonly showCountFrom?: number;
   readonly error?: string;
   readonly locale?: SupportedLocale;
+  /** Renders the field in monospace (`font-code`) for commands, paths, and identifiers. */
+  readonly monospace?: boolean;
   readonly onInput: (value: string) => void;
+  readonly onKeyDown?: (event: KeyboardEvent) => void;
+  readonly inputRef?: (el: HTMLInputElement) => void;
 }
 
 /**
@@ -111,6 +115,7 @@ export function Input(props: InputProps): JSX.Element {
         <input
           ref={(el) => {
             inputEl = el;
+            props.inputRef?.(el);
           }}
           id={inputId}
           type={inputType()}
@@ -130,10 +135,12 @@ export function Input(props: InputProps): JSX.Element {
           aria-describedby={describedBy()}
           class={cn(
             'ura-input-field w-full min-h-control-height px-control-padding-inline py-control-padding-block rounded-control bg-bg-canvas border border-solid text-body text-fg-primary placeholder:text-fg-muted hover:border-border-strong focus-visible:outline-none focus-visible:border-border-strong disabled:bg-element-fill-rest disabled:text-fg-disabled disabled:cursor-not-allowed transition-colors duration-fast ease-motion',
+            props.monospace && 'font-code',
             hasError() ? 'border-safety-error-border' : 'border-border-subtle',
             showClear() && canReveal() ? 'pr-14' : (showClear() || canReveal()) && 'pr-8',
           )}
           onInput={(event) => props.onInput(event.currentTarget.value)}
+          onKeyDown={(event) => props.onKeyDown?.(event)}
         />
         <Show when={canReveal()}>
           <button
