@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
+import { createLayoutMotionGate } from '../motion/animate';
 
 /** Props for {@link MiddleTruncate}. */
 export interface MiddleTruncateProps {
@@ -34,6 +35,7 @@ export function truncateMiddleText(text: string, maxChars: number): string {
  * - Uses `ResizeObserver` + binary search against live `scrollWidth` / `clientWidth` measurements;
  *   never measures or mutates outside its own inline element, and renders full `text` cleanly when
  *   unmeasured (`clientWidth === 0`, e.g. in SSR / DOM tests).
+ * - Defers `ResizeObserver` recomputation while `layoutMotionCount() > 0` and flushes once in a single rAF after `ura:layoutmotionend`.
  * - Domain-free: zero `features/*`, `adapters/*`, or raw color/px literals.
  * @consumers `<VerticalTabList />` (subagent names, terminal tabs, file tabs), breadcrumb labels
  */
@@ -87,10 +89,16 @@ export function MiddleTruncate(props: MiddleTruncateProps): JSX.Element {
     () => undefined,
     () => {
       recompute();
-      if (typeof ResizeObserver === 'undefined' || !hostEl) return;
-      const ro = new ResizeObserver(() => recompute());
+      const gate = createLayoutMotionGate(() => recompute());
+      if (typeof ResizeObserver === 'undefined' || !hostEl) {
+        return () => gate.dispose();
+      }
+      const ro = new ResizeObserver(() => gate.request());
       ro.observe(hostEl);
-      return () => ro.disconnect();
+      return () => {
+        ro.disconnect();
+        gate.dispose();
+      };
     },
   );
 

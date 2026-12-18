@@ -75,6 +75,79 @@ export function layoutMotionCount(): number {
   return activeLayoutMotions;
 }
 
+/** Runs work immediately when idle, or once in a single rAF after the last layout motion ends. */
+export interface LayoutMotionGate {
+  /** Run `flush` now when no layout motion is active, otherwise defer it until `ura:layoutmotionend`. */
+  request(): void;
+  /** Cancel any pending rAF and remove the document listener. */
+  dispose(): void;
+}
+
+/**
+ * @primitive createLayoutMotionGate
+ * @invariants
+ * - While `layoutMotionCount() > 0`, `request()` only marks work pending; ResizeObserver work never forces a
+ *   synchronous layout mid-slide.
+ * - Pending work flushes at most once, in one `requestAnimationFrame` after `LAYOUT_MOTION_END_EVENT`; if a
+ *   motion is still running when that frame lands, the flush waits for the next end event.
+ * - `dispose()` cancels the pending rAF and removes the document listener.
+ * @consumers Timeline `observeElementRect`, SmartScrollArea, FloatingScrollbar, MiddleTruncate, ModelHarnessStrip
+ */
+export function createLayoutMotionGate(flush: () => void): LayoutMotionGate {
+  let pending = false;
+  let rafId: number | undefined;
+
+  const cancelRaf = (): void => {
+    if (rafId !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = undefined;
+  };
+
+  const run = (): void => {
+    rafId = undefined;
+    if (!pending || layoutMotionCount() > 0) return;
+    pending = false;
+    flush();
+  };
+
+  const schedule = (): void => {
+    if (typeof requestAnimationFrame !== 'function') {
+      run();
+      return;
+    }
+    cancelRaf();
+    rafId = requestAnimationFrame(run);
+  };
+
+  const onMotionEnd = (): void => {
+    if (pending) schedule();
+  };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener(LAYOUT_MOTION_END_EVENT, onMotionEnd);
+  }
+
+  return {
+    request(): void {
+      if (layoutMotionCount() > 0) {
+        pending = true;
+        return;
+      }
+      pending = false;
+      cancelRaf();
+      flush();
+    },
+    dispose(): void {
+      pending = false;
+      cancelRaf();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener(LAYOUT_MOTION_END_EVENT, onMotionEnd);
+      }
+    },
+  };
+}
+
 /**
  * Counts one layout-affecting motion that is not driven by {@link motionAnimate} (e.g. a bespoke WAAPI height
  * animation) so native overlays still get `ura:layoutmotionstart`/`end`. Returns an idempotent `end` function;

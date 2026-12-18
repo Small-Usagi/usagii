@@ -1829,21 +1829,21 @@ body,
 /* How far a focusing right split has pushed the drawer + Main Chat left (WorkspaceShell); 0 at rest. */
 @property --ura-shell-push {
   syntax: "<length>";
-  inherits: true;
+  inherits: false;
   initial-value: 0px;
 }
 
 /* Live width of the right split host while it slides (primitives/motion flexPresence reveal); 0 at rest. */
 @property --ura-right-pane-reveal {
   syntax: "<length>";
-  inherits: true;
+  inherits: false;
   initial-value: 0px;
 }
 
 /* Live width of the left secondary drawer while it slides (SecondaryDrawerHost / WorkspaceShell). */
 @property --ura-sidebar-reveal {
   syntax: "<length>";
-  inherits: true;
+  inherits: false;
   initial-value: 0px;
 }
 

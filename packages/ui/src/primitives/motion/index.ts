@@ -1,11 +1,13 @@
 export {
   canAnimate,
+  createLayoutMotionGate,
   currentTranslate,
   INSTANT_MOTION_ATTR,
   isInstantMotion,
   isReducedMotion,
   LAYOUT_MOTION_END_EVENT,
   LAYOUT_MOTION_START_EVENT,
+  type LayoutMotionGate,
   layoutMotionCount,
   type MotionHandle,
   type MotionKeyframes,

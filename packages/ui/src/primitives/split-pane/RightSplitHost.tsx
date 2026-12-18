@@ -4,7 +4,7 @@ import { Splitter } from '../../components/primitives/Splitter';
 import { cn } from '../../lib/cn';
 import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
 import { motionAnimate } from '../motion/animate';
-import { createPresence, flexPresence, LAYOUT_ENTERING_ATTR } from '../motion/presence';
+import { flexPresence, LAYOUT_ENTERING_ATTR } from '../motion/presence';
 import type { PaneSpawnEntry } from '../tabs/PaneTabBar';
 import {
   AUXILIARY_PANE_POLICY,
@@ -95,7 +95,7 @@ export interface RightSplitHostProps {
   readonly onRevealActiveChange?: (active: boolean) => void;
 }
 
-/** Live width of the docked right split host while it slides in/out (`<length>`, inherited, 0 at rest). */
+/** Live width of the docked right split host while it slides in/out (`<length>`, non-inherited, 0 at rest). */
 export const RIGHT_PANE_REVEAL_VAR = '--ura-right-pane-reveal';
 
 /**
@@ -106,9 +106,13 @@ export const RIGHT_PANE_REVEAL_VAR = '--ura-right-pane-reveal';
  * - Automatically collapses any pane whose last tab closes (empty panes are never rendered).
  * - Pane slots are keyed by pane id: closing a pane removes that pane's own slot (and plays its exit
  *   there); surviving panes keep their DOM and mounted views.
+ * - The host stays mounted (hidden at rest) when `visiblePanes()` drops to `0`, preserving each
+ *   `<PaneContainer />`'s keep-alive views across collapse/reopen while passing `hidden` so native
+ *   WebView2 views park instead of clipping or staying visible.
  * - Docked open/close slides the host in from / out to the right edge (content pinned to that edge) above its
- *   left neighbour, driving `--ura-right-pane-reveal` on its parent and reporting `onRevealActiveChange`;
- *   overlay mode fades. Closing animates an inert ghost, so registry views unmount immediately.
+ *   left neighbour: `flex-basis` animates on the host, a paired non-inherited `--ura-right-pane-reveal`
+ *   animation drives the growing canvas sibling, and only the mounted `.ura-inspector-reveal` receives the
+ *   same paired var (DESIGN_SYSTEM Rule 7), reporting `onRevealActiveChange`; overlay mode fades.
  * - Disables `Split Right` on `<PaneTabBar />` once `MAX_RIGHT_PANES` columns are open.
  * - Framing has one source, `framing()` derived from `paneClass`: absent = `'none'` (unframed columns, gutter
  *   splitters); present = `'cards'`, a framed split (`data-split-header` on every pane's `<PaneTabBar />`) as separate
@@ -124,8 +128,19 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     const active = props.panes.filter((pane) => pane.tabs.length > 0).slice(0, MAX_RIGHT_PANES);
     return props.overlay ? active.slice(0, 1) : active;
   });
+  // Retain the last non-empty panes while collapsed so keep-alive PaneContainers stay mounted (hidden).
+  const [retainedPanes, setRetainedPanes] = createSignal<readonly PaneColumnState[]>([]);
+  createEffect(
+    () => visiblePanes(),
+    (panes) => {
+      if (panes.length > 0) setRetainedPanes(panes);
+    },
+  );
+  const displayPanes = (): readonly PaneColumnState[] =>
+    visiblePanes().length > 0 ? visiblePanes() : retainedPanes();
   // Stable string keys: `<For>` over ids keeps slot identity even when pane objects are recreated (e.g. resize).
-  const visiblePaneIds = createMemo(() => visiblePanes().map((pane) => pane.id));
+  const visiblePaneIds = createMemo(() => displayPanes().map((pane) => pane.id));
+  const isOpen = (): boolean => visiblePanes().length > 0;
 
   // Single source for framing: the split-header marker and fused framing both derive from `paneClass`,
   // so they cannot drift (fused is only a sub-mode of a framed split).
@@ -164,7 +179,13 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     return undefined;
   };
 
+  let revealActive = false;
+  const [restCollapsed, setRestCollapsed] = createSignal(false);
+  const handleRestChange = (resting: boolean): void => {
+    setRestCollapsed(resting);
+  };
   const dockedPresence = flexPresence({
+    active: () => visiblePanes().length > 0,
     inlineGrow: () => {
       const grow = containerStyle()?.['flex-grow'];
       return grow === undefined ? undefined : Number(grow);
@@ -172,16 +193,31 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     spring: 'pane',
     reveal: {
       varName: RIGHT_PANE_REVEAL_VAR,
+      syncSelector: '.ura-inspector-reveal',
       onActiveChange: (active) => {
         revealActive = active;
-        if (!active) hostEl()?.removeAttribute(LAYOUT_ENTERING_ATTR);
+        const el = hostEl();
+        if (el) {
+          if (active && visiblePanes().length > 0) {
+            markEntering(el);
+          } else if (!active) {
+            el.removeAttribute(LAYOUT_ENTERING_ATTR);
+          }
+        }
         props.onRevealActiveChange?.(active);
       },
     },
+    onRestChange: handleRestChange,
   });
-  let revealActive = false;
-  // A freshly mounted host is "entering" until its slide settles (or the next frame when nothing
-  // slides): the second-pane springs below, in PaneContainer and in WorkspaceShell stand down meanwhile.
+  // A transform would re-parent the absolutely positioned overlay group.
+  const overlayPresence = flexPresence({
+    active: () => visiblePanes().length > 0,
+    fade: true,
+    spring: 'pane',
+    onRestChange: handleRestChange,
+  });
+  // A freshly mounted or reopened host is "entering" until its slide settles (or the next frame when
+  // nothing slides): the second-pane springs in PaneContainer and WorkspaceShell stand down meanwhile.
   const markEntering = (el: HTMLElement): void => {
     el.setAttribute(LAYOUT_ENTERING_ATTR, 'true');
     const clear = (): void => {
@@ -190,12 +226,6 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(clear);
     else queueMicrotask(clear);
   };
-  // A transform would re-parent the absolutely positioned overlay group.
-  const overlayPresence = createPresence({
-    enter: (el) => motionAnimate(el, { opacity: [0, 1] }, { spring: 'pane' }),
-    exit: (ghost) => motionAnimate(ghost, { opacity: [1, 0] }, { spring: 'pane', settle: 'keep' }),
-  });
-
   const [hostEl, setHostEl] = createSignal<HTMLElement>();
   let previousHostGrow: number | undefined;
   let previousHostCount = 0;
@@ -245,21 +275,25 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
   );
 
   return (
-    <Show when={visiblePanes().length > 0}>
+    <Show when={displayPanes().length > 0}>
       <div
         ref={(el) => {
           markEntering(el);
           setHostEl(el);
           (props.overlay ? overlayPresence : dockedPresence)(el);
         }}
-        data-right-split-host="true"
-        data-pane-count={visiblePanes().length}
+        data-right-split-host={isOpen() || !restCollapsed() ? 'true' : undefined}
+        data-pane-count={isOpen() ? visiblePanes().length : 0}
         data-resizing={dragging() ? 'true' : undefined}
+        aria-hidden={!isOpen() ? 'true' : undefined}
+        inert={restCollapsed()}
         style={containerStyle()}
         class={cn(
           'min-w-0 min-h-0 flex',
           !props.overlay && 'flex-1 basis-0 overflow-hidden',
           !props.overlay && props.expanded === true && 'pl-2',
+          restCollapsed() && 'hidden',
+          !isOpen() && !restCollapsed() && 'pointer-events-none',
         )}
       >
         <Show when={!props.overlay && !props.expanded && props.primarySplitter}>
@@ -295,11 +329,11 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
             {(paneId, indexAccessor) => {
               // Each slot belongs to one pane id for its lifetime, so closing a pane removes (and animates out)
               // that pane's own slot instead of shifting later panes' content into earlier slots.
-              let lastPane = visiblePanes().find(
+              let lastPane = displayPanes().find(
                 (col) => col.id === paneId,
               ) as RightPaneColumnState;
               const pane = createMemo(() => {
-                const found = visiblePanes().find((col) => col.id === paneId);
+                const found = displayPanes().find((col) => col.id === paneId);
                 if (found) lastPane = found;
                 return lastPane;
               });
@@ -337,6 +371,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                     flexGrow={normalizedFlexGrow(index())}
                     focused={props.activePaneId === pane().id}
                     contentInert={props.contentInert}
+                    hidden={restCollapsed()}
                     overlay={props.overlay}
                     expanded={isPrimary() ? props.expanded : false}
                     fused={fused()}
