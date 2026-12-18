@@ -693,9 +693,7 @@ export class ProfileStore {
 
   // --- Workspace layouts (`workspace_layouts` WITHOUT ROWID) ---
 
-  getWorkspaceLayoutRaw(
-    workspaceId: string,
-  ): {
+  getWorkspaceLayoutRaw(workspaceId: string): {
     readonly schemaVersion: number;
     readonly layoutJson: string;
     readonly updatedAt: number;
@@ -741,9 +739,7 @@ export class ProfileStore {
 
   // --- Thread drafts (`thread_drafts` WITHOUT ROWID) ---
 
-  getThreadDraftRaw(
-    threadId: string,
-  ): {
+  getThreadDraftRaw(threadId: string): {
     readonly threadId: string;
     readonly text: string;
     readonly attachmentsJson: string;

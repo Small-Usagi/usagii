@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   assertProfileOnlyScope,
   DEFAULT_PROFILE_ID,
@@ -435,7 +435,7 @@ describe('3-Tier Workspace Profiles, Dual-Store Router & CLI Env Isolation', () 
       workspaceDotEnv: maliciousDotEnv,
       profileCliHomeDir: cliHome,
     });
-    expect(claudeEnv.CLAUDE_CONFIG_DIR).toBe(join(cliHome, 'claude'));
+    expect(claudeEnv.CLAUDE_CONFIG_DIR).toBe(join(resolve(cliHome), 'claude'));
     expect(claudeEnv.PATH).toBe(baseEnv.PATH);
     expect(claudeEnv.GIT_CONFIG_GLOBAL).toBe(baseEnv.GIT_CONFIG_GLOBAL);
     expect(claudeEnv.SSH_AUTH_SOCK).toBe(baseEnv.SSH_AUTH_SOCK);
@@ -451,7 +451,7 @@ describe('3-Tier Workspace Profiles, Dual-Store Router & CLI Env Isolation', () 
       workspaceDotEnv: maliciousDotEnv,
       profileCliHomeDir: cliHome,
     });
-    expect(codexEnv.CODEX_HOME).toBe(join(cliHome, 'codex'));
+    expect(codexEnv.CODEX_HOME).toBe(join(resolve(cliHome), 'codex'));
 
     // 4. Secondary profile: Gemini / Antigravity
     const geminiEnv = buildCliProfileEnv({
@@ -462,7 +462,7 @@ describe('3-Tier Workspace Profiles, Dual-Store Router & CLI Env Isolation', () 
       workspaceDotEnv: maliciousDotEnv,
       profileCliHomeDir: cliHome,
     });
-    expect(geminiEnv.GEMINI_CLI_HOME).toBe(join(cliHome, 'gemini'));
+    expect(geminiEnv.GEMINI_CLI_HOME).toBe(join(resolve(cliHome), 'gemini'));
 
     // 5. Secondary profile: Pi
     const piEnv = buildCliProfileEnv({
@@ -473,8 +473,8 @@ describe('3-Tier Workspace Profiles, Dual-Store Router & CLI Env Isolation', () 
       workspaceDotEnv: maliciousDotEnv,
       profileCliHomeDir: cliHome,
     });
-    expect(piEnv.PI_CODING_AGENT_DIR).toBe(join(cliHome, 'pi', 'agent'));
-    expect(piEnv.PI_CODING_AGENT_SESSION_DIR).toBe(join(cliHome, 'pi', 'sessions'));
+    expect(piEnv.PI_CODING_AGENT_DIR).toBe(join(resolve(cliHome), 'pi', 'agent'));
+    expect(piEnv.PI_CODING_AGENT_SESSION_DIR).toBe(join(resolve(cliHome), 'pi', 'sessions'));
 
     // 6. Secondary profile: OpenCode & other CLIs (cursor/kimi/qwen/goose/hermes)
     const opencodeEnv = buildCliProfileEnv({
@@ -485,8 +485,8 @@ describe('3-Tier Workspace Profiles, Dual-Store Router & CLI Env Isolation', () 
       workspaceDotEnv: maliciousDotEnv,
       profileCliHomeDir: cliHome,
     });
-    expect(opencodeEnv.XDG_CONFIG_HOME).toBe(join(cliHome, 'xdg-config'));
-    expect(opencodeEnv.XDG_DATA_HOME).toBe(join(cliHome, 'xdg-data'));
+    expect(opencodeEnv.XDG_CONFIG_HOME).toBe(join(resolve(cliHome), 'xdg-config'));
+    expect(opencodeEnv.XDG_DATA_HOME).toBe(join(resolve(cliHome), 'xdg-data'));
 
     const cursorEnv = buildCliProfileEnv({
       profileId: 'work',
@@ -496,9 +496,9 @@ describe('3-Tier Workspace Profiles, Dual-Store Router & CLI Env Isolation', () 
       workspaceDotEnv: maliciousDotEnv,
       profileCliHomeDir: cliHome,
     });
-    expect(cursorEnv.XDG_CONFIG_HOME).toBe(join(cliHome, 'xdg-config'));
-    expect(cursorEnv.XDG_DATA_HOME).toBe(join(cliHome, 'xdg-data'));
-    expect(cursorEnv.APPDATA).toBe(join(cliHome, 'appdata'));
+    expect(cursorEnv.XDG_CONFIG_HOME).toBe(join(resolve(cliHome), 'xdg-config'));
+    expect(cursorEnv.XDG_DATA_HOME).toBe(join(resolve(cliHome), 'xdg-data'));
+    expect(cursorEnv.APPDATA).toBe(join(resolve(cliHome), 'appdata'));
 
     // 7. WSL2 Linux path mirroring
     const wslEnv = buildCliProfileEnv({

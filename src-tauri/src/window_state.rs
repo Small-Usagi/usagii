@@ -14,6 +14,7 @@
 //! - Writes atomically via `window-state.json.tmp` -> `window-state.json` (debounced 300 ms on
 //!   move/resize) and flushes synchronously on `WindowEvent::CloseRequested` after emitting
 //!   `app:before-close` with a hard `150 ms` timeout.
+//!
 //! @consumers `lib.rs` (`setup`, `on_window_event`, `app_close_flush_ack`)
 
 use std::fs;
@@ -50,7 +51,7 @@ pub struct WindowBounds {
 }
 
 /// Monitor work area rectangle in physical pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MonitorWorkArea {
     pub x: i32,
     pub y: i32,

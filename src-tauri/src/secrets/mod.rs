@@ -10,6 +10,7 @@
 //!   table) with `PRAGMA journal_mode = WAL` and `PRAGMA secure_delete = ON`.
 //! - Zeroes plaintext RAM buffers immediately after encryption (`zeroize::Zeroize`).
 //! - Never returns plaintext secrets across Tauri IPC (`R4`).
+//!
 //! @consumers `lib.rs` (`secret_set`, `secret_delete`), `ProfileManager` (provider/MCP secret presence)
 
 use std::fs;
