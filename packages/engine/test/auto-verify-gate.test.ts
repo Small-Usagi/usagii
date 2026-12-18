@@ -14,6 +14,7 @@ import {
 } from '../src/db/project-settings-store';
 import type { SqliteWorkerClient } from '../src/db/worker-client';
 import { type AutoVerifyExec, AutoVerifyRunner } from '../src/orchestrator/auto-verify';
+import type { TurnQueue } from '../src/orchestrator/turn-queue';
 import { DurableChatService, type DurableInboundMessage } from '../src/turns/durable-chat';
 
 const ROOT = '/home/dev/repo';
@@ -45,6 +46,9 @@ function boot(exitCodes: readonly number[], config: AutoVerifyConfig | null = CO
       if (method === 'appendAcpEvent') appended.push(input);
       return { seq: String(appended.length), deduplicated: false };
     },
+    threadOp: async () => null,
+    contextOp: async () => null,
+    providerOp: async () => [],
     turn: async (method: string, input: Record<string, unknown>) => {
       turnOps.push({ method, input });
       return {};
@@ -368,5 +372,224 @@ describe('ProjectSettingsStore (SQLite, migration v34)', () => {
       autoVerify: { enabled: false },
     });
     db.close();
+  });
+});
+
+describe('Self-heal lifecycle & subagent merge-back mutation', () => {
+  const THREAD = '11111111-1111-4111-8111-111111111111';
+  const T1 = '22222222-2222-4222-8222-222222222221';
+
+  interface SelfHealPriv {
+    activeTurns: Map<string, { turnId: string; didMutateFiles: boolean }>;
+    turnQueue: TurnQueue;
+    markParentMutatedByMerge(
+      threadId: string,
+      parentTurnId: string | undefined,
+      merged: { status: string; changedFiles: readonly string[] },
+    ): void;
+    suppressSelfHeal(
+      threadId: string,
+      origin: { turnId: string; presetId: string },
+      attempt: number,
+    ): Promise<void>;
+    scheduleSelfHealAfterTeardown(
+      threadId: string,
+      origin: { turnId: string; presetId: string },
+      attempt: number,
+      teardown: Promise<void>,
+      dispatch: () => void,
+    ): void;
+    dispatchNextQueuedTurn(threadId: string): void;
+    dispatchSelfHealTurn(
+      threadId: string,
+      origin: { turnId: string; presetId: string; worktreeRootKey: string | null },
+      context: { attempt: number; sendPayload: Record<string, unknown> },
+      prompt: string,
+    ): void;
+  }
+
+  const privOf = (chat: DurableChatService) => chat as unknown as SelfHealPriv;
+
+  test('applied files mark the same active parent turn; no-op, kept or other turns do not', () => {
+    const { chat } = boot([0]);
+    const priv = privOf(chat);
+    const parent = { turnId: T1, didMutateFiles: false };
+    priv.activeTurns.set(THREAD, parent);
+    priv.markParentMutatedByMerge(THREAD, T1, { status: 'applied', changedFiles: [] });
+    priv.markParentMutatedByMerge(THREAD, T1, { status: 'kept', changedFiles: ['a.ts'] });
+    priv.markParentMutatedByMerge(THREAD, 'another-turn', {
+      status: 'applied',
+      changedFiles: ['a.ts'],
+    });
+    priv.markParentMutatedByMerge(THREAD, undefined, { status: 'applied', changedFiles: ['a.ts'] });
+    expect(parent.didMutateFiles).toBe(false);
+    priv.markParentMutatedByMerge(THREAD, T1, { status: 'applied', changedFiles: ['a.ts'] });
+    expect(parent.didMutateFiles).toBe(true);
+    priv.activeTurns.delete(THREAD);
+  });
+
+  test('a suppressed self-heal records willRetry: false, settles needs_review and clears the queue', async () => {
+    const { chat, appended, turnOps } = boot([0]);
+    const priv = privOf(chat);
+    priv.turnQueue.enqueue({
+      id: 'q1',
+      threadId: THREAD,
+      prompt: 'next',
+      mode: 'queue',
+      createdAt: 1,
+    } as never);
+    expect(priv.turnQueue.list(THREAD).queue).toHaveLength(1);
+    await priv.suppressSelfHeal(THREAD, { turnId: T1, presetId: 'builder' }, 1);
+    expect(appended).toHaveLength(1);
+    expect(appended[0]?.idempotencyKey).toBe(`av:${T1}:1:failed:heal-launch-failed`);
+    expect(appended[0]?.payload).toMatchObject({ status: 'failed', willRetry: false });
+    expect(turnOps).toHaveLength(1);
+    expect(turnOps[0]?.method).toBe('finishTurn');
+    expect(turnOps[0]?.input).toMatchObject({ turnId: T1, needsReview: true });
+    expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
+  });
+
+  test("a cancelled delayed self-heal clears only its own turn's queue, not a newer turn's", async () => {
+    const { chat, appended, turnOps } = boot([0]);
+    const priv = privOf(chat);
+    const queued = (id: string) =>
+      ({ id, threadId: THREAD, prompt: id, mode: 'queue', createdAt: 1 }) as never;
+    let exitVerifier!: () => void;
+    const teardown = new Promise<void>((r) => {
+      exitVerifier = r;
+    });
+    let dispatched = 0;
+    // T1 waits for its verifier to exit before its self-heal; a follow-up is queued behind it.
+    priv.scheduleSelfHealAfterTeardown(
+      THREAD,
+      { turnId: T1, presetId: 'builder' },
+      1,
+      teardown,
+      () => {
+        dispatched += 1;
+      },
+    );
+    priv.turnQueue.enqueue(queued('t1-follow-up'));
+    await chat.abortAll();
+    // Cancellation suppresses T1's retry at once: its queue is cleared before newer work exists.
+    expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
+
+    // A newer turn T2 queues a prompt; then T1's verifier finally exits.
+    priv.turnQueue.enqueue(queued('t2-follow-up'));
+    exitVerifier();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(dispatched).toBe(0);
+    expect(priv.turnQueue.list(THREAD).queue.map((q) => (q as { id: string }).id)).toEqual([
+      't2-follow-up',
+    ]);
+    // The review receipt and needs_review settle stay scoped to T1, recorded once.
+    expect(appended.map((a) => a.idempotencyKey)).toEqual([`av:${T1}:1:failed:heal-launch-failed`]);
+    expect(turnOps.filter((op) => op.method === 'finishTurn').map((op) => op.input.turnId)).toEqual(
+      [T1],
+    );
+  });
+
+  test('a queued follow-up is not dispatched (e.g. by thread.open) while a self-heal is pending', async () => {
+    const { chat } = boot([0]);
+    const priv = privOf(chat);
+    let exitVerifier!: () => void;
+    const teardown = new Promise<void>((resolve) => {
+      exitVerifier = resolve;
+    });
+    let dispatched = 0;
+    priv.scheduleSelfHealAfterTeardown(
+      THREAD,
+      { turnId: T1, presetId: 'builder' },
+      1,
+      teardown,
+      () => {
+        dispatched += 1;
+      },
+    );
+    priv.turnQueue.enqueue({
+      id: 'q-follow-up',
+      threadId: THREAD,
+      prompt: 'next',
+      mode: 'queue',
+      createdAt: 1,
+    } as never);
+    priv.dispatchNextQueuedTurn(THREAD);
+    expect(priv.turnQueue.list(THREAD).queue).toHaveLength(1);
+    exitVerifier();
+    await new Promise((r) => setTimeout(r, 10));
+    // The self-heal went first; the follow-up is still queued for when the healed turn ends.
+    expect(dispatched).toBe(1);
+    expect(priv.turnQueue.list(THREAD).queue).toHaveLength(1);
+  });
+
+  test('a queued follow-up cannot take the thread while the dispatched self-heal awaits its hooks', async () => {
+    const { chat } = boot([0]);
+    const priv = privOf(chat);
+    let releaseHooks!: () => void;
+    const hooksGate = new Promise<void>((resolve) => {
+      releaseHooks = resolve;
+    });
+    const hookCalls: string[] = [];
+    (chat as unknown as { applyPromptHooks: (p: string) => Promise<unknown> }).applyPromptHooks =
+      async (prompt: string) => {
+        hookCalls.push(prompt);
+        await hooksGate;
+        // Fail the send after the hooks, like a launch refused for good.
+        throw new Error('launch refused');
+      };
+    priv.turnQueue.enqueue({
+      id: 'q-follow-up',
+      threadId: THREAD,
+      prompt: 'next',
+      mode: 'queue',
+      createdAt: 1,
+      metadata: {
+        payload: { threadId: THREAD, presetId: 'builder', route: 'fake', prompt: 'next' },
+      },
+    } as never);
+    priv.dispatchSelfHealTurn(
+      THREAD,
+      { turnId: T1, presetId: 'builder', worktreeRootKey: null },
+      {
+        attempt: 1,
+        sendPayload: { threadId: THREAD, presetId: 'builder', route: 'fake', prompt: 'orig' },
+      },
+      'heal',
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    expect(hookCalls).toEqual(['heal']);
+    // E.g. a `thread.open` timer fires while the self-heal send is still in its hooks.
+    priv.dispatchNextQueuedTurn(THREAD);
+    expect(priv.turnQueue.list(THREAD).queue).toHaveLength(1);
+    expect(hookCalls).toEqual(['heal']);
+    // Once the self-heal fails, the hold is released and the follow-up is dispatched (no stall).
+    releaseHooks();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(hookCalls).toEqual(['heal', 'next']);
+  });
+
+  test('an uncancelled delayed self-heal dispatches once the verifier exits', async () => {
+    const { chat } = boot([0]);
+    const priv = privOf(chat);
+    let dispatched = 0;
+    let exitVerifier!: () => void;
+    const teardown = new Promise<void>((resolve) => {
+      exitVerifier = resolve;
+    });
+    priv.scheduleSelfHealAfterTeardown(
+      THREAD,
+      { turnId: T1, presetId: 'builder' },
+      1,
+      teardown,
+      () => {
+        dispatched += 1;
+      },
+    );
+    // While the verifier is still alive, the self-heal must not dispatch.
+    await new Promise((r) => setTimeout(r, 10));
+    expect(dispatched).toBe(0);
+    exitVerifier();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(dispatched).toBe(1);
   });
 });

@@ -162,6 +162,31 @@ describe('pre-v32 rewind attempts after upgrade', () => {
     expect(progress?.targetTurnId).toBeNull();
     db.close();
   });
+
+  test('v32 rollback is refused before any DDL while an attempt holds a pending step', () => {
+    const db = new Database(':memory:', { strict: true });
+    db.run('PRAGMA foreign_keys = OFF');
+    runMigrations(db, MIGRATIONS);
+    db.run(
+      `INSERT INTO checkpoint_rewind_attempts (checkpoint_id, downstream_json, started_at, updated_at)
+       VALUES ('cp', '[]', 1, 1)`,
+    );
+    db.run(
+      `INSERT INTO checkpoint_rewind_progress (checkpoint_id, rel_path, completed_at, state)
+       VALUES ('cp', 'a.txt', 1, 'pending')`,
+    );
+    expect(() => m0032CheckpointRewindSteps.down(db)).toThrow(/rollback refused/);
+    const cols = db
+      .query<{ name: string }, []>(
+        `SELECT name FROM pragma_table_info('checkpoint_rewind_progress')`,
+      )
+      .all()
+      .map((c) => c.name);
+    expect(cols).toContain('state');
+    db.run(`UPDATE checkpoint_rewind_progress SET state = 'done'`);
+    expect(() => m0032CheckpointRewindSteps.down(db)).not.toThrow();
+    db.close();
+  });
 });
 
 describe('checkpoint ref ownership', () => {

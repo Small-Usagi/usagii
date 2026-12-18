@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HandoffSourceRow } from '../src/acp/handoff';
 import { createDirectStoreCacheBackend, LocalCache } from '../src/cache/local-cache';
-import { AstWorkingSetLedger, extractFileOutline } from '../src/context/ast-ledger';
+import {
+  AstWorkingSetLedger,
+  extractFileOutline,
+  extractOutlineFallback,
+} from '../src/context/ast-ledger';
 import { SemanticSnapshotBuilder } from '../src/context/semantic-snapshot';
 import { TokenCounter } from '../src/context/tokenizer';
 import { createContextStore } from '../src/db/context-store';
@@ -219,5 +223,246 @@ describe('Phase 2: AST Symbol Ledger & Semantic Snapshot Builder', () => {
       db.close();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('extractOutlineFallback span safety and language heuristics', () => {
+  test('Python: offsets only when indentation provably bounds the symbol', () => {
+    const src = [
+      'def plain(a):',
+      '    return a',
+      '',
+      '@decorated',
+      'def deco(a):',
+      '    return a',
+      '',
+      'def doc():',
+      '    """Doc',
+      'dedented docstring line',
+      '    """',
+      '    return 1',
+      '',
+      'def multi(',
+      '    a,',
+      '):',
+      '    return a',
+      '',
+      'def commented():',
+      '    x = 1',
+      '# dedented comment inside the body',
+      '    return x',
+      '',
+    ].join('\n');
+    const byName = new Map(extractOutlineFallback('m.py', src).map((s) => [s.name, s]));
+    const plain = byName.get('plain');
+    expect(plain?.startIndex).toBe(0);
+    expect(src.slice(plain?.startIndex, plain?.endIndex)).toBe('def plain(a):\n    return a');
+    for (const name of ['deco', 'doc', 'multi', 'commented']) {
+      const sym = byName.get(name);
+      expect(sym).toBeDefined();
+      // The line range still feeds the working set.
+      expect(sym?.startLine).toBeGreaterThan(0);
+      expect(sym?.startIndex).toBeUndefined();
+      expect(sym?.endIndex).toBeUndefined();
+    }
+  });
+
+  test('a class whose multi-line header ends the indent scan early has an unknown extent', () => {
+    const src = 'class A(\n    Base,\n):\n    def f(self):\n        return 1\n';
+    const outline = extractOutlineFallback('m.py', src);
+    expect(outline.find((s) => s.name === 'A')?.extentUnknown).toBe(true);
+  });
+
+  test('a block that the scan left inside a triple-quoted string has an unknown extent', () => {
+    const src = 'class A:\n    """Doc\nflush left\n    """\n    def f(self):\n        return 1\n';
+    expect(extractOutlineFallback('m.py', src).find((s) => s.name === 'A')?.extentUnknown).toBe(
+      true,
+    );
+  });
+
+  test('ordinary Python blocks keep a known extent', () => {
+    const src = [
+      'class B:',
+      '    """Doc."""',
+      '    def g(self):',
+      '        return 2',
+      '',
+      '@decorator',
+      'def h():',
+      '    return 3',
+      '',
+      'def one(): return 1',
+      '',
+    ].join('\n');
+    for (const s of extractOutlineFallback('m.py', src)) {
+      expect(s.extentUnknown).toBeUndefined();
+    }
+  });
+
+  test('extractOutlineFallback ignores closing brace inside regex literal', () => {
+    const src = 'function f(value: string) { return /[}]/.test(value); }\n';
+    const symbols = extractOutlineFallback('regex.ts', src);
+    const fn = symbols.find((s) => s.name === 'f');
+    expect(fn).toBeDefined();
+    expect(fn?.startIndex).toBe(0);
+    expect(fn?.endIndex).toBe(src.trimEnd().length);
+  });
+
+  test('extractOutlineFallback does not treat identifier "of" or postfix "++" as a regex prefix spanning into next function', () => {
+    for (const src of [
+      'function f(of) { return of / 2; } function g() { return 4 / 2; }\n',
+      'function f(x) { x++ / 2; } function g() { return 4 / 2; }\n',
+      'function f(x) { x-- / 2; } function g() { return 4 / 2; }\n',
+    ]) {
+      const symbols = extractOutlineFallback('div.js', src);
+      const fnF = symbols.find((s) => s.name === 'f');
+      expect(fnF).toBeDefined();
+      // Either omitted (fail closed -> unsupported_span) or bounded strictly to f, never g.
+      if (fnF?.endIndex !== undefined) {
+        expect(fnF.endIndex).toBeLessThanOrEqual(src.indexOf('function g'));
+      }
+    }
+  });
+
+  test('extractOutlineFallback distinguishes TypeScript postfix ! from prefix ! before /', () => {
+    const postfix = 'function f(x?: number) { return x! / 2; } function g() { return 4 / 2; }';
+    const postfixSymbols = extractOutlineFallback('postfix.ts', postfix);
+    const fnPostfix = postfixSymbols.find((s) => s.name === 'f');
+    expect(fnPostfix?.endIndex).toBe(postfix.indexOf('} function g') + 1);
+
+    const prefix = 'function f(s: string) { return !/}/.test(s); } function g() { return 1; }';
+    const prefixSymbols = extractOutlineFallback('prefix.ts', prefix);
+    const fnPrefix = prefixSymbols.find((s) => s.name === 'f');
+    expect(fnPrefix?.endIndex).toBe(prefix.indexOf('} function g') + 1);
+
+    const ambiguous =
+      'function f(x?: () => number) { return x()! / 2; } function g() { return 4 / 2; }';
+    const ambiguousSymbols = extractOutlineFallback('ambiguous.ts', ambiguous);
+    const fnAmbiguous = ambiguousSymbols.find((s) => s.name === 'f');
+    expect(fnAmbiguous).toBeDefined();
+    if (fnAmbiguous?.endIndex !== undefined) {
+      expect(fnAmbiguous.endIndex).toBeLessThanOrEqual(ambiguous.indexOf('function g'));
+    }
+
+    // Division `/` must not be confused with a completed regex literal before prefix `!`.
+    const divThenPrefixBang = "function f(x) { return x / !/}/.test('new'); }";
+    const divSymbols = extractOutlineFallback('div-bang.js', divThenPrefixBang);
+    expect(divSymbols.find((s) => s.name === 'f')?.endIndex).toBe(divThenPrefixBang.length);
+
+    // Unicode line terminators (U+2028 / U+2029) separate statements, so `!` on the next line is prefix.
+    const lsPrefixBang = "function f(x) { x\u2028 !/}/.test('new'); }";
+    const lsSymbols = extractOutlineFallback('ls-bang.js', lsPrefixBang);
+    expect(lsSymbols.find((s) => s.name === 'f')?.endIndex).toBe(lsPrefixBang.length);
+
+    // Go line comments end only at LF, not U+2028/U+2029.
+    const goComment = 'package main\nfunc f() { // note\u2028 }\n println("new")\n}\n';
+    const goSymbols = extractOutlineFallback('a.go', goComment);
+    expect(goSymbols.find((s) => s.name === 'f')?.endIndex).toBe(goComment.lastIndexOf('}') + 1);
+  });
+
+  test('a brace-less declaration never spans into the next declaration', () => {
+    const src = 'const f = () => 1\nfunction g() { return 2; }\n';
+    const f = extractOutlineFallback('x.ts', src).find((s) => s.name === 'f');
+    expect(f).toBeDefined();
+    expect(f?.endIndex).toBeUndefined();
+  });
+
+  test('a template interpolation omits offsets instead of publishing a partial span', () => {
+    // Source text `function f() { return \`${`}`}\`; }` (an interpolation holding a template).
+    const src = ['function f() { return `$', '{`}`}`; }\nfunction g() {}\n'].join('');
+    const f = extractOutlineFallback('x.ts', src).find((s) => s.name === 'f');
+    expect(f).toBeDefined();
+    expect(f?.endIndex).toBeUndefined();
+  });
+
+  test('verified multiline braced declarations keep their offsets', () => {
+    const allman = 'function f()\n{\n  return 1;\n}\n';
+    expect(extractOutlineFallback('x.ts', allman)[0]).toMatchObject({
+      startIndex: 0,
+      endIndex: 28,
+    });
+    // Indentation or a blank line before the next-line brace is not the end of the declaration.
+    for (const src of [
+      'function f()\n  {\n  return 1;\n}\n',
+      'function f()\n\n{\n  return 1;\n}\n',
+    ]) {
+      expect(extractOutlineFallback('x.ts', src)[0]).toMatchObject({
+        startIndex: 0,
+        endIndex: src.trimEnd().length,
+      });
+    }
+    // A class header continued on the next line (`extends` / `implements`) keeps its span.
+    const continued = 'class A\n  extends Base\n  implements I {\n  f() {}\n}\n';
+    expect(extractOutlineFallback('x.ts', continued)[0]).toMatchObject({
+      name: 'A',
+      startIndex: 0,
+      endIndex: continued.trimEnd().length,
+    });
+    // A body-bearing declaration whose header line is followed by something else is never
+    // "ended": its extent is unknown.
+    const odd = extractOutlineFallback('x.ts', 'class A\n  oops\n{\n}\n')[0];
+    expect(odd?.endIndex).toBeUndefined();
+    expect(odd?.extentUnknown).toBe(true);
+    // An indented next declaration still ends a brace-less one.
+    const braceless = 'const f = () => 1\n  function g() { return 2; }\n';
+    expect(extractOutlineFallback('x.ts', braceless)[0]?.endIndex).toBeUndefined();
+    const params = 'export function f(\n  a: string,\n): void {\n  return;\n}\n';
+    expect(extractOutlineFallback('x.ts', params)[0]).toMatchObject({
+      startIndex: 0,
+      endIndex: params.trimEnd().length,
+    });
+    // An unfinished function or class expression header stays unknown (never "ended").
+    for (const src of [
+      'const f = () =>\n  function\n  (x) { return x; }\n',
+      'const f = () =>\n  async function\n  (x) { return x; }\n',
+      'const A = () =>\n  class\n  B {}\n',
+    ]) {
+      const first = extractOutlineFallback('x.ts', src)[0];
+      expect(first?.extentUnknown).toBe(true);
+      expect(first?.endIndex).toBeUndefined();
+    }
+    // A property named `function`/`class` after a dot is not an unfinished expression header.
+    const prop = 'const f = () => handlers.function\nfunction g() { return 1; }\n';
+    expect(extractOutlineFallback('x.ts', prop)[0]?.extentUnknown).toBeUndefined();
+    // A next line that continues the expression keeps the extent unknown.
+    for (const next of ['`tag`', '(1)', '[0]', 'in obj', 'instanceof C']) {
+      const src = `const A = () => handlers.function\n${next}\nfunction g() { return 1; }\n`;
+      expect(extractOutlineFallback('x.ts', src)[0]?.extentUnknown).toBe(true);
+    }
+    // A separate statement on the next line still ends it.
+    for (const next of ['function g() { return 1; }', 'inner()', 'instance()']) {
+      const src = `const A = () => handlers.function\n${next}\n`;
+      expect(extractOutlineFallback('x.ts', src)[0]?.extentUnknown).toBeUndefined();
+    }
+  });
+
+  test('a standalone next-line block never becomes the body of an expression-bodied arrow', () => {
+    const src = 'const f = () => 1\n{\n  sideEffect();\n}\n';
+    const f = extractOutlineFallback('x.ts', src).find((s) => s.name === 'f');
+    expect(f).toBeDefined();
+    expect(f?.endIndex).toBeUndefined();
+  });
+
+  test('a next-line `{` right after `=>` is still the arrow body', () => {
+    const src = 'const f = () =>\n{\n  return 1;\n}\n';
+    expect(extractOutlineFallback('x.ts', src)[0]).toMatchObject({
+      name: 'f',
+      startIndex: 0,
+      endIndex: src.trimEnd().length,
+    });
+    const sameLine = 'const g = () => {\n  return 1;\n};\n';
+    expect(extractOutlineFallback('x.ts', sameLine)[0]?.endIndex).toBeDefined();
+  });
+
+  test('a next line starting with a binary operator keeps the extent unknown', () => {
+    for (const next of ['% function g() { return 1; }.length', '^ 1', '!== 2']) {
+      const src = `const f = () => 10\n${next}\nfunction h() { return 1; }\n`;
+      const f = extractOutlineFallback('x.ts', src).find((s) => s.name === 'f');
+      expect(f?.extentUnknown).toBe(true);
+      expect(f?.endIndex).toBeUndefined();
+    }
+    // A separate statement still ends it.
+    const ended = 'const f = () => 10\n!flag && run()\n';
+    expect(extractOutlineFallback('x.ts', ended)[0]?.extentUnknown).toBeUndefined();
   });
 });

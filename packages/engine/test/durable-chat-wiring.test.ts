@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Message } from '@usagii/shared';
@@ -10,7 +17,12 @@ import type { AdapterContract, AdapterEvent, TurnInput } from '../src/adapters/c
 import { DiskBlobStore } from '../src/blobs/disk-store';
 import { SqliteWorkerClient } from '../src/db/worker-client';
 import { ExtensionHost } from '../src/extensions/extension-host';
-import { DurableChatService, type DurableInboundMessage } from '../src/turns/durable-chat';
+import type { TurnQueue } from '../src/orchestrator/turn-queue';
+import {
+  DurableChatError,
+  DurableChatService,
+  type DurableInboundMessage,
+} from '../src/turns/durable-chat';
 
 /** End-to-end wiring of extension hooks, rewind capture and durable queued follow-ups. */
 
@@ -852,5 +864,686 @@ describe('DurableChatService wiring: hooks, rewind capture, durable queue', () =
       }),
     );
     expect(scopes).toEqual(['code']);
+  });
+});
+
+describe('DurableChatService replay, queue dispatch & admission regressions', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    while (dirs.length > 0) {
+      const dir = dirs.pop();
+      if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function tempDir(prefix: string): string {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+    dirs.push(dir);
+    return dir;
+  }
+
+  const THREAD = '11111111-1111-4111-8111-111111111111';
+  const THREAD_B = '11111111-1111-4111-8111-111111111112';
+  const T1 = '22222222-2222-4222-8222-222222222221';
+  const RECEIPT = { firstSeq: '1', lastSeq: '2', revision: 1 };
+
+  interface StubPriv {
+    turnQueue: TurnQueue;
+    rewindingThreads: Set<string>;
+    rewindingRoots: Set<string>;
+    deferredQueueThreads: Set<string>;
+    abortingAllCount: number;
+    admitTurnLaunch(threadId: string, root: string): () => void;
+    endRewind(threadId: string, keys: string[]): void;
+    launchTurnExecution(input: { turnId: string }): void;
+    restoreQueuedFollowups(): Promise<void>;
+    dispatchNextQueuedTurn(threadId: string): void;
+  }
+
+  interface StubWorkerOpts {
+    threadOps?: Array<[string, unknown]>;
+    turn?: (method: string, input: unknown) => Promise<unknown>;
+    queued?: Array<Record<string, unknown>>;
+  }
+
+  function stubWorker(opts: StubWorkerOpts = {}): SqliteWorkerClient {
+    return {
+      acpOp: async () => null,
+      threadOp: async (method: string, input: unknown) => {
+        opts.threadOps?.push([method, input]);
+        if (method === 'listQueuedFollowups') return opts.queued ?? [];
+        return null;
+      },
+      contextOp: async () => null,
+      providerOp: async () => [],
+      turn: async (method: string, input: unknown) => {
+        if (method === 'openThread') return { rows: [], nextAfterSeq: null };
+        return opts.turn ? opts.turn(method, input) : null;
+      },
+    } as unknown as SqliteWorkerClient;
+  }
+
+  function makeStubChat(root: string, w: SqliteWorkerClient = stubWorker()) {
+    const chat = new DurableChatService({
+      worker: w,
+      blobStore: new DiskBlobStore(join(root, '.blobs')),
+      principalId: 'p',
+      profileId: 'prof',
+      defaultWorktreeRoot: root,
+    });
+    const priv = chat as unknown as StubPriv;
+    const launched: string[] = [];
+    priv.launchTurnExecution = (input) => {
+      launched.push(input.turnId);
+    };
+    return { chat, priv, launched };
+  }
+
+  const sendStub = (chat: DurableChatService, id: string) =>
+    chat.handleCommand({
+      v: 1,
+      id,
+      type: 'thread.send',
+      payload: { threadId: THREAD, presetId: 'builder', route: 'fake', prompt: 'hi' },
+    } as never);
+
+  test('a launch that fails in startTurn resumes follow-ups deferred meanwhile', async () => {
+    const root = tempDir('usagii-r4-resume-');
+    const turnCalls: string[] = [];
+    const worker = stubWorker({
+      turn: async (method) => {
+        turnCalls.push(method);
+        if (method === 'startTurn') throw new Error('worker down');
+        return null;
+      },
+    });
+    const { chat, priv } = makeStubChat(root, worker);
+    const payload = { threadId: THREAD, presetId: 'builder', route: 'fake', prompt: 'follow-up' };
+    priv.turnQueue.enqueue({
+      id: 'q1',
+      threadId: THREAD,
+      prompt: 'follow-up',
+      mode: 'queue',
+      createdAt: 1,
+      metadata: { payload },
+    });
+    priv.deferredQueueThreads.add(THREAD);
+    const reply = await sendStub(chat, 'cmd-1');
+    expect(reply.type).toBe('error');
+    for (let i = 0; i < 50 && turnCalls.length < 2; i += 1) await Bun.sleep(5);
+    expect(turnCalls).toEqual(['startTurn', 'startTurn']);
+    expect(priv.deferredQueueThreads.has(THREAD)).toBe(false);
+    expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
+  });
+
+  test('a queued send refused while a since-released hold blocked it is re-dispatched', async () => {
+    const root = tempDir('usagii-r6-stall-');
+    const { chat, priv } = makeStubChat(root);
+    const payload = { threadId: THREAD, presetId: 'builder', route: 'fake', prompt: 'follow-up' };
+    priv.turnQueue.enqueue({
+      id: 'q1',
+      threadId: THREAD,
+      prompt: 'follow-up',
+      mode: 'queue',
+      createdAt: 1,
+      metadata: { payload },
+    });
+    const replies = ['thread_busy', 'ok'];
+    const sends: number[] = [];
+    (chat as unknown as { handleCommand: (m: unknown) => Promise<unknown> }).handleCommand =
+      async () => {
+        sends.push(sends.length);
+        const next = replies.shift();
+        return next === 'thread_busy'
+          ? { type: 'error', payload: { code: 'thread_busy' } }
+          : { type: 'thread.accepted', payload: {} };
+      };
+    priv.dispatchNextQueuedTurn(THREAD);
+    for (let i = 0; i < 50 && sends.length < 2; i += 1) await Bun.sleep(5);
+    expect(sends).toHaveLength(2);
+    expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
+  });
+
+  test('a follow-up is not taken while a rewind holds the thread, and a thread_busy send is put back at the front and re-dispatched', async () => {
+    const root = tempDir('usagii-queue-');
+    const threadOps: Array<[string, unknown]> = [];
+    const { chat, priv } = makeStubChat(root, stubWorker({ threadOps }));
+    const payload = (prompt: string) => ({
+      threadId: THREAD,
+      presetId: 'builder',
+      route: 'fake',
+      prompt,
+    });
+    priv.turnQueue.enqueue({
+      id: 'q1',
+      threadId: THREAD,
+      prompt: 'first',
+      mode: 'queue',
+      createdAt: 1,
+      metadata: { payload: payload('first') },
+    });
+    priv.turnQueue.enqueue({
+      id: 'q2',
+      threadId: THREAD,
+      prompt: 'second',
+      mode: 'queue',
+      createdAt: 2,
+      metadata: { payload: payload('second') },
+    });
+
+    // The thread itself is rewinding: nothing is taken from the queue.
+    priv.rewindingThreads.add(THREAD);
+    priv.dispatchNextQueuedTurn(THREAD);
+    expect(priv.turnQueue.list(THREAD).queue.map((q) => q.id)).toEqual(['q1', 'q2']);
+    expect(priv.deferredQueueThreads.has(THREAD)).toBe(true);
+    priv.rewindingThreads.delete(THREAD);
+
+    // Another thread's rewind holds the root: the send answers thread_busy -> restored in front.
+    const sent: string[] = [];
+    let busy = true;
+    (
+      chat as unknown as { handleCommand: (m: { payload: { prompt: string } }) => unknown }
+    ).handleCommand = async (m) => {
+      sent.push(m.payload.prompt);
+      return busy
+        ? { v: 1, id: 'x', type: 'error', payload: { code: 'thread_busy', message: 'busy' } }
+        : { v: 1, id: 'x', type: 'thread.accepted', payload: {} };
+    };
+    priv.deferredQueueThreads.clear();
+    priv.rewindingRoots.add('c:/elsewhere');
+    priv.dispatchNextQueuedTurn(THREAD);
+    await Bun.sleep(5);
+    expect(sent).toEqual(['first']);
+    expect(priv.turnQueue.list(THREAD).queue.map((q) => q.id)).toEqual(['q1', 'q2']);
+    // q1's durable mirror is kept while its send waits for admission (a restart then re-seeds it);
+    // a thread_busy refusal leaves the row as is.
+    const q1Ops = () =>
+      threadOps
+        .filter(([, i]) => (i as { itemId?: string } | null)?.itemId === 'q1')
+        .map(([m]) => m);
+    expect(q1Ops()).toEqual(['putQueuedFollowup']);
+
+    // Releasing the rewind re-dispatches the deferred follow-up, in order.
+    busy = false;
+    priv.rewindingRoots.clear();
+    priv.endRewind(THREAD_B, []);
+    await Bun.sleep(5);
+    expect(sent).toEqual(['first', 'first']);
+    expect(priv.turnQueue.list(THREAD).queue.map((q) => q.id)).toEqual(['q2']);
+    // Admitted: only now is the durable row removed.
+    expect(q1Ops()).toEqual(['putQueuedFollowup', 'deleteQueuedFollowup']);
+  });
+
+  test('a follow-up whose send is waiting for admission survives a restart; its re-dispatch reuses the command id', async () => {
+    const root = tempDir('usagii-queue-restart-');
+    const threadOps: Array<[string, unknown]> = [];
+    const { chat, priv } = makeStubChat(root, stubWorker({ threadOps }));
+    priv.turnQueue.enqueue({
+      id: 'q1',
+      threadId: THREAD,
+      prompt: 'first',
+      mode: 'queue',
+      createdAt: 1,
+      metadata: {
+        payload: { threadId: THREAD, presetId: 'builder', route: 'fake', prompt: 'first' },
+      },
+    });
+    const ids: string[] = [];
+    let admit: (() => void) | undefined;
+    (chat as unknown as { handleCommand: (m: { id: string }) => unknown }).handleCommand = (m) => {
+      ids.push(m.id);
+      return new Promise((resolve) => {
+        admit = () => resolve({ v: 1, id: m.id, type: 'thread.accepted', payload: {} });
+      });
+    };
+    priv.dispatchNextQueuedTurn(THREAD);
+    await Bun.sleep(5);
+    // "Engine stops" here: the send is waiting for admission and the durable row still exists.
+    const ops = threadOps
+      .filter(([, i]) => (i as { itemId?: string } | null)?.itemId === 'q1')
+      .map(([m]) => m);
+    expect(ops).toEqual(['putQueuedFollowup']);
+
+    // A restarted engine re-seeds the row and dispatches it with the same command id, so an
+    // admission that had already committed replays instead of starting a second turn.
+    const second = makeStubChat(root, stubWorker({ threadOps: [] }));
+    second.priv.turnQueue.restore([
+      {
+        id: 'q1',
+        threadId: THREAD,
+        prompt: 'first',
+        mode: 'queue',
+        createdAt: 1,
+        metadata: {
+          payload: { threadId: THREAD, presetId: 'builder', route: 'fake', prompt: 'first' },
+        },
+      },
+    ]);
+    (second.chat as unknown as { handleCommand: (m: { id: string }) => unknown }).handleCommand =
+      async (m) => {
+        ids.push(m.id);
+        return { v: 1, id: m.id, type: 'thread.accepted', payload: {} };
+      };
+    second.priv.dispatchNextQueuedTurn(THREAD);
+    await Bun.sleep(5);
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
+    admit?.();
+  });
+
+  test('a replay of an ended turn is a no-op acceptance', async () => {
+    const root = tempDir('usagii-r11-replay-ended-');
+    const threadOps: Array<[string, unknown]> = [];
+    const { chat, launched } = makeStubChat(
+      root,
+      stubWorker({
+        threadOps,
+        turn: async (m) =>
+          m === 'startTurn' ? { turnId: T1, receipt: RECEIPT, replayed: true, open: false } : null,
+      }),
+    );
+    const reply = await sendStub(chat, 'cmd-1');
+    expect(reply).toMatchObject({ type: 'thread.accepted', payload: { turnId: T1 } });
+    expect(launched).toEqual([]);
+    expect(threadOps.map(([m]) => m)).not.toContain('upsertSearchDoc');
+  });
+
+  test('a replay of an open turn this process never launched finishes setup and launches it', async () => {
+    const root = tempDir('usagii-r11-replay-open-');
+    const threadOps: Array<[string, unknown]> = [];
+    const { chat, launched } = makeStubChat(
+      root,
+      stubWorker({
+        threadOps,
+        turn: async (m) =>
+          m === 'startTurn' ? { turnId: T1, receipt: RECEIPT, replayed: true, open: true } : null,
+      }),
+    );
+    const reply = await sendStub(chat, 'cmd-1');
+    expect(reply).toMatchObject({ type: 'thread.accepted', payload: { turnId: T1 } });
+    expect(threadOps.map(([m]) => m)).toContain('upsertSearchDoc');
+    expect(launched).toEqual([T1]);
+  });
+
+  test('a failed setup is finished by the retry; a later replay never launches again', async () => {
+    const root = tempDir('usagii-r11-replay-retry-');
+    let calls = 0;
+    let failSetup = true;
+    const threadOps: Array<[string, unknown]> = [];
+    const w = stubWorker({
+      threadOps,
+      turn: async (m) => {
+        if (m !== 'startTurn') return null;
+        calls += 1;
+        return { turnId: T1, receipt: RECEIPT, replayed: calls > 1, open: true };
+      },
+    });
+    (w as unknown as { threadOp: (m: string, i: unknown) => Promise<unknown> }).threadOp = async (
+      m,
+      i,
+    ) => {
+      threadOps.push([m, i]);
+      if (m === 'upsertSearchDoc' && failSetup) throw new Error('disk full');
+      return null;
+    };
+    const { chat, launched } = makeStubChat(root, w);
+    const first = await sendStub(chat, 'cmd-1');
+    expect(first.type).toBe('error');
+    expect(launched).toEqual([]);
+
+    failSetup = false;
+    const retry = await sendStub(chat, 'cmd-1');
+    expect(retry).toMatchObject({ type: 'thread.accepted', payload: { turnId: T1 } });
+    expect(launched).toEqual([T1]);
+
+    const again = await sendStub(chat, 'cmd-1');
+    expect(again).toMatchObject({ type: 'thread.accepted', payload: { turnId: T1 } });
+    expect(launched).toEqual([T1]);
+  });
+
+  test('a recovered row is re-dispatched with the same command id; an admitted one never launches again', async () => {
+    const root = tempDir('usagii-r11-queue-');
+    const threadOps: Array<[string, unknown]> = [];
+    const commandIds: string[] = [];
+    const payload = { threadId: THREAD, presetId: 'builder', route: 'fake', prompt: 'first' };
+    const row = {
+      itemId: 'q1',
+      threadId: THREAD,
+      prompt: 'first',
+      payloadJson: JSON.stringify(payload),
+      createdAt: 1,
+    };
+
+    // Process 1: the send for q1 commits its turn, then the engine stops before the row is removed.
+    const first = makeStubChat(
+      root,
+      stubWorker({
+        threadOps,
+        turn: async (m, input) => {
+          if (m !== 'startTurn') return null;
+          commandIds.push((input as { commandId: string }).commandId);
+          return { turnId: T1, receipt: RECEIPT };
+        },
+      }),
+    );
+    first.priv.turnQueue.enqueue({
+      id: 'q1',
+      threadId: THREAD,
+      prompt: 'first',
+      mode: 'queue',
+      createdAt: 1,
+      metadata: { payload },
+    });
+    // Admission blocks forever (the "stop"): capture and await the real command promise without
+    // releasing the wrapper's reply, so the durable row must still be there.
+    first.priv.turnQueue.setOnChange(undefined);
+    const firstChat = first.chat as unknown as {
+      handleCommand: (m: { id: string; payload: unknown }) => Promise<unknown>;
+    };
+    const original = firstChat.handleCommand.bind(first.chat);
+    let firstCommandDone: Promise<unknown> | null = null;
+    firstChat.handleCommand = (m) => {
+      firstCommandDone = original(m);
+      return new Promise(() => undefined);
+    };
+    first.priv.dispatchNextQueuedTurn(THREAD);
+    if (!firstCommandDone) throw new Error('expected handleCommand to be invoked');
+    await firstCommandDone;
+    expect(first.launched).toEqual([T1]);
+    const q1Ops = threadOps
+      .filter(([, i]) => (i as { itemId?: string } | null)?.itemId === 'q1')
+      .map(([m]) => m);
+    expect(q1Ops).toEqual(['putQueuedFollowup']);
+
+    // Process 2: recovery loads the saved row through the worker and re-dispatches it. The store
+    // reports the command as already started and its turn ended (recovery closed it).
+    const recoveredOps: Array<[string, unknown]> = [];
+    let markRowDeleted: (() => void) | undefined;
+    const rowDeleted = new Promise<void>((res) => {
+      markRowDeleted = res;
+    });
+    const baseSecondWorker = stubWorker({
+      threadOps: recoveredOps,
+      queued: [row],
+      turn: async (m, input) => {
+        if (m !== 'startTurn') return null;
+        commandIds.push((input as { commandId: string }).commandId);
+        return { turnId: T1, receipt: RECEIPT, replayed: true, open: false };
+      },
+    });
+    const baseThreadOp = baseSecondWorker.threadOp.bind(baseSecondWorker);
+    (
+      baseSecondWorker as unknown as { threadOp: (m: string, i: unknown) => Promise<unknown> }
+    ).threadOp = async (m, i) => {
+      const res = await baseThreadOp(m, i);
+      if (m === 'deleteQueuedFollowup' && (i as { itemId?: string } | null)?.itemId === 'q1') {
+        markRowDeleted?.();
+      }
+      return res;
+    };
+    const second = makeStubChat(root, baseSecondWorker);
+    await second.priv.restoreQueuedFollowups();
+    expect(second.priv.turnQueue.list(THREAD).queue.map((q) => q.id)).toEqual(['q1']);
+    second.priv.dispatchNextQueuedTurn(THREAD);
+    await rowDeleted;
+    expect(commandIds).toHaveLength(2);
+    expect(commandIds[1]).toBe(commandIds[0]);
+    expect(second.launched).toEqual([]);
+    // Settled as admitted: only now is the durable row removed.
+    expect(
+      recoveredOps
+        .filter(([, i]) => (i as { itemId?: string } | null)?.itemId === 'q1')
+        .map(([m]) => m),
+    ).toEqual(['deleteQueuedFollowup']);
+    expect(second.priv.turnQueue.list(THREAD).queue).toEqual([]);
+  });
+
+  test('startTurn receives the raw input next to the hook-rewritten prompt', async () => {
+    const root = tempDir('usagii-pr53-raw-input-');
+    const starts: Array<{ prompt: string; rawPrompt?: string }> = [];
+    const { chat } = makeStubChat(
+      root,
+      stubWorker({
+        turn: async (m, input) => {
+          if (m !== 'startTurn') return null;
+          starts.push(input as { prompt: string; rawPrompt?: string });
+          return { turnId: T1, receipt: RECEIPT, replayed: starts.length > 1, open: false };
+        },
+      }),
+    );
+    let runs = 0;
+    (chat as unknown as { applyPromptHooks: (p: string) => Promise<unknown> }).applyPromptHooks =
+      async (prompt: string) => {
+        runs += 1;
+        return { persisted: `${prompt} @${runs}`, effective: `${prompt} @${runs}` };
+      };
+    await sendStub(chat, 'cmd-1');
+    const again = await sendStub(chat, 'cmd-1');
+    expect(again).toMatchObject({ type: 'thread.accepted', payload: { turnId: T1 } });
+    expect(starts.map((s) => [s.prompt, s.rawPrompt])).toEqual([
+      ['hi @1', 'hi'],
+      ['hi @2', 'hi'],
+    ]);
+  });
+
+  test('a retry after a failed setup launches the prompt its turn.started journaled', async () => {
+    const root = tempDir('usagii-pr53-setup-retry-');
+    const startPrompts: string[] = [];
+    let failPersist = true;
+    const w = stubWorker({
+      turn: async (m, input) => {
+        if (m !== 'startTurn') return null;
+        startPrompts.push((input as { prompt: string }).prompt);
+        return startPrompts.length === 1
+          ? { turnId: T1, receipt: RECEIPT }
+          : { turnId: T1, receipt: RECEIPT, replayed: true, open: true };
+      },
+    });
+    const threadOp = w.threadOp.bind(w);
+    w.threadOp = async (method: string, input: unknown) => {
+      if (method === 'upsertSearchDoc' && failPersist) {
+        failPersist = false;
+        throw new Error('disk full');
+      }
+      return threadOp(method, input);
+    };
+    const { chat, launched } = makeStubChat(root, w);
+    // A prompt hook whose rewrite differs on every run (e.g. it stamps the time).
+    let hookRuns = 0;
+    (chat as unknown as { applyPromptHooks: (p: string) => Promise<unknown> }).applyPromptHooks =
+      async (prompt: string) => {
+        hookRuns += 1;
+        return { persisted: `${prompt} #${hookRuns}`, effective: `${prompt} #${hookRuns}` };
+      };
+    // The setup after admission fails: the open turn is kept for a same-command retry.
+    expect(await sendStub(chat, 'cmd-1')).toMatchObject({ type: 'error' });
+    const reply = await sendStub(chat, 'cmd-1');
+    expect(reply).toMatchObject({ type: 'thread.accepted', payload: { turnId: T1 } });
+    // The retry reuses the admitted hook result: the journaled prompt is launched, not `hi #2`.
+    expect(startPrompts).toEqual(['hi #1', 'hi #1']);
+    expect(launched).toEqual([T1]);
+    // The hooks still ran again for their current decision (authorization is re-checked).
+    expect(hookRuns).toBe(2);
+  });
+
+  test('a retry launches the journaled text with the current hook context, not the stale one', async () => {
+    const root = tempDir('usagii-pr53-setup-context-');
+    let starts = 0;
+    let failPersist = true;
+    const w = stubWorker({
+      turn: async (m) => {
+        if (m !== 'startTurn') return null;
+        starts += 1;
+        return starts === 1
+          ? { turnId: T1, receipt: RECEIPT }
+          : { turnId: T1, receipt: RECEIPT, replayed: true, open: true };
+      },
+    });
+    const threadOp = w.threadOp.bind(w);
+    w.threadOp = async (method: string, input: unknown) => {
+      if (method === 'upsertSearchDoc' && failPersist) {
+        failPersist = false;
+        throw new Error('disk full');
+      }
+      return threadOp(method, input);
+    };
+    const { chat, priv } = makeStubChat(root, w);
+    const prompts: string[] = [];
+    priv.launchTurnExecution = (input) => {
+      prompts.push((input as unknown as { prompt: string }).prompt);
+    };
+    let hookRuns = 0;
+    (chat as unknown as { applyPromptHooks: (p: string) => Promise<unknown> }).applyPromptHooks =
+      async (prompt: string) => {
+        hookRuns += 1;
+        const text = `${prompt} #${hookRuns}`;
+        return { persisted: text, effective: `${text}\n\n[ctx ${hookRuns}]` };
+      };
+    expect(await sendStub(chat, 'cmd-1')).toMatchObject({ type: 'error' });
+    expect(await sendStub(chat, 'cmd-1')).toMatchObject({ type: 'thread.accepted' });
+    expect(prompts).toEqual(['hi #1\n\n[ctx 2]']);
+  });
+
+  test('a retry re-checks the hooks: one that now blocks never launches the cached prompt', async () => {
+    const root = tempDir('usagii-pr53-setup-reauth-');
+    const startPrompts: string[] = [];
+    let failPersist = true;
+    const w = stubWorker({
+      turn: async (m, input) => {
+        if (m !== 'startTurn') return null;
+        startPrompts.push((input as { prompt: string }).prompt);
+        return startPrompts.length === 1
+          ? { turnId: T1, receipt: RECEIPT }
+          : { turnId: T1, receipt: RECEIPT, replayed: true, open: true };
+      },
+    });
+    const threadOp = w.threadOp.bind(w);
+    w.threadOp = async (method: string, input: unknown) => {
+      if (method === 'upsertSearchDoc' && failPersist) {
+        failPersist = false;
+        throw new Error('disk full');
+      }
+      return threadOp(method, input);
+    };
+    const { chat, launched } = makeStubChat(root, w);
+    let hookRuns = 0;
+    (chat as unknown as { applyPromptHooks: (p: string) => Promise<unknown> }).applyPromptHooks =
+      async (prompt: string) => {
+        hookRuns += 1;
+        if (hookRuns > 1) throw new DurableChatError('prompt_blocked');
+        return { persisted: `${prompt} #${hookRuns}`, effective: `${prompt} #${hookRuns}` };
+      };
+    expect(await sendStub(chat, 'cmd-1')).toMatchObject({ type: 'error' });
+    expect(await sendStub(chat, 'cmd-1')).toMatchObject({ type: 'error' });
+    expect(launched).toEqual([]);
+  });
+
+  test('the retry reuses the first attempt’s hooked prompt, so a drifting hook never conflicts', async () => {
+    const root = tempDir('usagii-pr53-queue-retry-');
+    const startPrompts: string[] = [];
+    let commandId: string | null = null;
+    const { chat, priv, launched } = makeStubChat(
+      root,
+      stubWorker({
+        turn: async (m, input) => {
+          if (m !== 'startTurn') return null;
+          const i = input as { commandId: string; prompt: string };
+          startPrompts.push(i.prompt);
+          if (commandId === null) {
+            commandId = i.commandId;
+            return { turnId: T1, receipt: RECEIPT };
+          }
+          // The journal replays the same command only with the same `turn.started` payload.
+          if (i.commandId !== commandId || i.prompt !== startPrompts[0]) {
+            throw Object.assign(new Error('journal conflict'), { code: 'journal_conflict' });
+          }
+          return { turnId: T1, receipt: RECEIPT, replayed: true, open: true };
+        },
+      }),
+    );
+    // A prompt hook whose rewrite differs on every run (e.g. it stamps the time).
+    let hookRuns = 0;
+    (chat as unknown as { applyPromptHooks: (p: string) => Promise<unknown> }).applyPromptHooks =
+      async (prompt: string) => {
+        hookRuns += 1;
+        return { persisted: `${prompt} #${hookRuns}`, effective: `${prompt} #${hookRuns}` };
+      };
+    // The first launch finds the thread busy; the queue retries the same command.
+    let busy = true;
+    priv.launchTurnExecution = (input) => {
+      if (busy) {
+        busy = false;
+        throw new DurableChatError('thread_busy');
+      }
+      launched.push(input.turnId);
+    };
+    const payload = { threadId: THREAD, presetId: 'builder', route: 'fake', prompt: 'next' };
+    priv.turnQueue.enqueue({
+      id: 'q1',
+      threadId: THREAD,
+      prompt: 'next',
+      mode: 'queue',
+      createdAt: 1,
+      metadata: { payload },
+    });
+    priv.dispatchNextQueuedTurn(THREAD);
+    for (let i = 0; i < 50 && launched.length === 0; i += 1) {
+      await Bun.sleep(5);
+    }
+    expect(startPrompts).toEqual(['next #1', 'next #1']);
+    expect(launched).toEqual([T1]);
+    expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
+  });
+
+  test('a retry that fails for good retires the retained open turn instead of stranding it', async () => {
+    const root = tempDir('usagii-pr53-queue-retire-');
+    const finished: Array<Record<string, unknown>> = [];
+    let starts = 0;
+    const { priv, launched } = makeStubChat(
+      root,
+      stubWorker({
+        turn: async (m, input) => {
+          if (m === 'finishTurn') {
+            finished.push(input as Record<string, unknown>);
+            return null;
+          }
+          if (m !== 'startTurn') return null;
+          starts += 1;
+          if (starts === 1) return { turnId: T1, receipt: RECEIPT };
+          throw Object.assign(new Error('worker down'), { code: 'worker_failed' });
+        },
+      }),
+    );
+    priv.launchTurnExecution = () => {
+      throw new DurableChatError('thread_busy');
+    };
+    const payload = { threadId: THREAD, presetId: 'builder', route: 'fake', prompt: 'next' };
+    priv.turnQueue.enqueue({
+      id: 'q1',
+      threadId: THREAD,
+      prompt: 'next',
+      mode: 'queue',
+      createdAt: 1,
+      metadata: { payload },
+    });
+    priv.dispatchNextQueuedTurn(THREAD);
+    for (let i = 0; i < 50 && finished.length === 0; i += 1) {
+      await Bun.sleep(5);
+    }
+    expect(starts).toBe(2);
+    expect(launched).toEqual([]);
+    expect(finished).toHaveLength(1);
+    expect(finished[0]).toMatchObject({ turnId: T1, status: 'stopped', reason: 'interrupted' });
+    expect(priv.turnQueue.list(THREAD).queue).toEqual([]);
+  });
+
+  test('launch admission is refused while abortAll() is in progress', () => {
+    const root = tempDir('usagii-f16-admit-');
+    const { priv } = makeStubChat(root);
+    priv.abortingAllCount = 1;
+    expect(() => priv.admitTurnLaunch(THREAD, root)).toThrow();
+    priv.abortingAllCount = 0;
+    const release = priv.admitTurnLaunch(THREAD, root);
+    release();
   });
 });

@@ -14,11 +14,14 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  type AsyncCheckpointStore,
   asAsyncCheckpointStore,
   type CheckpointStore,
   createCheckpointStore,
@@ -28,7 +31,11 @@ import { m0030TurnCheckpoints } from '../src/db/migrations/0030-turn-checkpoints
 import { m0031CheckpointRewindProgress } from '../src/db/migrations/0031-checkpoint-rewind-progress';
 import { m0033CheckpointIgnoredAtCapture } from '../src/db/migrations/0033-checkpoint-ignored-at-capture';
 import { MIGRATIONS } from '../src/db/migrations/index';
-import { CHECKPOINT_TOUCHED_MAX_BYTES, CheckpointManager } from '../src/git/checkpoint-manager';
+import {
+  CHECKPOINT_TOUCHED_MAX_BYTES,
+  CheckpointManager,
+  checkpointRefName,
+} from '../src/git/checkpoint-manager';
 import type { GitExecFn } from '../src/git/service';
 import type { GitRoute } from '../src/git/which-git';
 import { isolatedNativeGitExec, runIsolatedGit } from './helpers/isolated-git';
@@ -473,5 +480,280 @@ describe('symbol rewind lexical owner (round 9)', () => {
     );
     expect(res.res.reverted).toBe(true);
     expect(res.text).toBe('function f() {\n  return 1;\n}\nconst x = 2;\n');
+  });
+});
+
+function managerOverAsync(
+  store: AsyncCheckpointStore,
+  execGit: GitExecFn = nativeExec,
+): CheckpointManager {
+  return new CheckpointManager({
+    store,
+    execGit,
+    resolveRoute: nativeRoute,
+    log: () => undefined,
+  });
+}
+
+describe('capture-time evidence & checkpoint races (migrated regressions)', () => {
+  test('a first-touch blob survives a turn that removed its ignore rule (target and later turns)', async () => {
+    const repo = makeRepo({ 'a.txt': 'a\n', '.gitignore': 'secret.env\nlater.env\n' });
+    writeFileSync(join(repo, 'secret.env'), 'S0');
+    writeFileSync(join(repo, 'later.env'), 'L0');
+    const store = freshStore();
+    const manager = managerOver(store);
+    const cp1 = await manager.capturePreEdit({
+      threadId: THREAD,
+      turnId: T1,
+      worktreeRoot: repo,
+      filePath: join(repo, 'secret.env'),
+    });
+    expect(cp1?.untrackedComplete).toBe(true);
+    writeFileSync(join(repo, 'secret.env'), 'S1');
+    // Turn 2 (checkpoint taken first) drops both ignore rules, then edits later.env.
+    await manager.capturePreEdit({
+      threadId: THREAD,
+      turnId: T2,
+      worktreeRoot: repo,
+      filePath: join(repo, '.gitignore'),
+    });
+    writeFileSync(join(repo, '.gitignore'), '');
+    await manager.capturePreEdit({
+      threadId: THREAD,
+      turnId: T2,
+      worktreeRoot: repo,
+      filePath: join(repo, 'later.env'),
+    });
+    writeFileSync(join(repo, 'later.env'), 'L1');
+
+    const rew = await manager.rewindToTurn(THREAD, T1);
+    expect(rew.rewound).toBe(true);
+    expect(readFileSync(join(repo, '.gitignore'), 'utf8')).toBe('secret.env\nlater.env\n');
+    expect(readFileSync(join(repo, 'secret.env'), 'utf8')).toBe('S0');
+    expect(readFileSync(join(repo, 'later.env'), 'utf8')).toBe('L0');
+  });
+
+  test('an unresolved ref intent for the same turn is preserved on recapture (falls back to blobs)', async () => {
+    const repo = makeRepo({ 'a.txt': 'a0\n' });
+    writeFileSync(join(repo, 'a.txt'), 'dirty\n');
+    const store = freshStore();
+    const ref = checkpointRefName(THREAD, T1);
+    const head = git(repo, 'rev-parse', 'HEAD').trim();
+    // Simulate a previous interrupted capture or failed discard whose ref is still locked.
+    store.recordRefIntent({
+      gitRef: ref,
+      threadId: THREAD,
+      turnId: T1,
+      worktreeRoot: repo,
+      treeOid: head,
+    });
+    git(repo, 'update-ref', ref, head);
+
+    const lockedExec: GitExecFn = async (argv, options) => {
+      if (argv.includes('update-ref') && argv.includes('-d')) {
+        return { exitCode: 1, stdout: '', stderr: 'fatal: ref locked' };
+      }
+      return nativeExec(argv, options);
+    };
+    const manager = managerOver(store, lockedExec);
+    const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
+    // Falls back to file blobs instead of replacing or deleting the unresolved intent.
+    expect(cp?.kind).toBe('blobs');
+    expect(store.listRefIntents()).toEqual([
+      { gitRef: ref, threadId: THREAD, turnId: T1, worktreeRoot: repo, treeOid: head },
+    ]);
+  });
+
+  test('changing .git/info/exclude after capture still restores a pre-existing ignored file from a later first-touch blob', async () => {
+    const repo = makeRepo({ 'a.txt': 'a0\n' });
+    const excludeFile = join(repo, '.git', 'info', 'exclude');
+    writeFileSync(excludeFile, 'local.env\n');
+    writeFileSync(join(repo, 'local.env'), 'secret-v0\n');
+    const store = freshStore();
+    const manager = managerOver(store);
+
+    const cp1 = await manager.ensureCheckpoint({
+      threadId: THREAD,
+      turnId: T1,
+      worktreeRoot: repo,
+    });
+    expect(cp1?.untrackedComplete).toBe(true);
+    expect(store.getCheckpointIgnoredPaths({ checkpointId: cp1?.checkpointId ?? '' })).toContain(
+      'local.env',
+    );
+
+    // Turn 2 edits local.env through the broker (first-touch blob records secret-v0).
+    await manager.capturePreEdit({
+      threadId: THREAD,
+      turnId: T2,
+      worktreeRoot: repo,
+      filePath: join(repo, 'local.env'),
+    });
+    writeFileSync(join(repo, 'local.env'), 'secret-v2\n');
+
+    // Before rewind, the repository-local exclude rule is removed (checkout does not restore it).
+    writeFileSync(excludeFile, '');
+
+    const rew = await manager.rewindToTurn(THREAD, T1);
+    expect(rew.rewound).toBe(true);
+    expect(readFileSync(join(repo, 'local.env'), 'utf8')).toBe('secret-v0\n');
+  });
+
+  test('an untracked symlink to an in-worktree file is not captured as a regular file', async () => {
+    const repo = makeRepo({ 'a.txt': 'a0\n' });
+    const link = join(repo, 'alias.txt');
+    try {
+      symlinkSync(join(repo, 'a.txt'), link);
+    } catch {
+      // File symlinks require Developer Mode or elevation on Windows.
+      return;
+    }
+    const store = freshStore();
+    const manager = managerOver(store);
+    const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
+    expect(cp?.kind).toBe('git');
+    expect(cp?.untrackedComplete).toBe(false);
+    expect(
+      store.listBlobs({ checkpointId: cp?.checkpointId ?? '' }).map((b) => b.relPath),
+    ).not.toContain('alias.txt');
+  });
+
+  test('a directory with an untracked file created during beforeCheckout refuses the rewind instead of deleting it', async () => {
+    const repo = makeRepo({ 'a.txt': 'a0\n' });
+    const store = freshStore();
+    const base = asAsyncCheckpointStore(store);
+    let injected = false;
+    const racingStore: AsyncCheckpointStore = {
+      ...base,
+      markRewindTreePending: async (input) => {
+        const res = await base.markRewindTreePending(input);
+        if (input.pending && !injected) {
+          injected = true;
+          // Another process replaces the deleted tracked file with a directory holding user data.
+          mkdirSync(join(repo, 'a.txt'));
+          writeFileSync(join(repo, 'a.txt', 'user.txt'), 'keep me\n');
+        }
+        return res;
+      },
+    };
+    const manager = managerOverAsync(racingStore);
+    await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
+    rmSync(join(repo, 'a.txt'));
+
+    const rew = await manager.rewindToTurn(THREAD, T1);
+    expect(rew.rewound).toBe(false);
+    expect(rew.skippedReasons._).toBe('untracked_conflict');
+    expect(readFileSync(join(repo, 'a.txt', 'user.txt'), 'utf8')).toBe('keep me\n');
+  });
+
+  test('on a Windows root, core.ignorecase=false still protects a differently-cased tracked path from alias deletion', async () => {
+    const repo = makeRepo({ 'Report.log': 'tracked\n' });
+    git(repo, 'config', 'core.ignorecase', 'false');
+    const store = freshStore();
+    const manager = managerOver(store);
+    const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
+    expect(cp?.kind).toBe('git');
+    expect(cp?.treeOid).toBeTruthy();
+    const priv = manager as unknown as {
+      gitContext(root: string): Promise<unknown>;
+      pathsAbsentFromTree(
+        ctx: unknown,
+        tree: string,
+        paths: readonly string[],
+      ): Promise<Set<string> | null>;
+    };
+    const ctx = await priv.gitContext(repo);
+    const absent = await priv.pathsAbsentFromTree(ctx, cp?.treeOid as string, [
+      'Report.log',
+      'report.log',
+    ]);
+    if (process.platform === 'win32') {
+      // Windows NTFS aliases names regardless of Git's core.ignorecase setting.
+      expect(absent).toEqual(new Set());
+    } else {
+      // On POSIX (case-sensitive filesystem) with core.ignorecase=false, report.log is distinct.
+      expect(absent).toEqual(new Set(['report.log']));
+    }
+  });
+
+  test('on a case-insensitive checkout, a later absence blob whose name aliases a tracked target file does not delete it', async () => {
+    const repo = makeRepo({ 'Foo.txt': 'original\n' });
+    const store = freshStore();
+    const manager = managerOver(store);
+    const cp1 = await manager.ensureCheckpoint({
+      threadId: THREAD,
+      turnId: T1,
+      worktreeRoot: repo,
+    });
+    expect(cp1?.kind).toBe('git');
+    // Turn 1 deletes Foo.txt; Turn 2 records an absence first-touch blob for `foo.txt` (case alias)
+    // and then creates `foo.txt`.
+    rmSync(join(repo, 'Foo.txt'));
+    await manager.capturePreEdit({
+      threadId: THREAD,
+      turnId: T2,
+      worktreeRoot: repo,
+      filePath: join(repo, 'foo.txt'),
+    });
+    writeFileSync(join(repo, 'foo.txt'), 'turn2\n');
+
+    const rew = await manager.rewindToTurn(THREAD, T1);
+    expect(rew.rewound).toBe(true);
+    expect(existsSync(join(repo, 'Foo.txt'))).toBe(true);
+    expect(readFileSync(join(repo, 'Foo.txt'), 'utf8')).toBe('original\n');
+  });
+
+  test('capture runs git stash create on a temporary index copy so .git/index bytes never change', async () => {
+    const repo = makeRepo({ 'a.txt': 'a0\n', 'b.txt': 'b0\n' });
+    // Stage a change AND make a.txt stat-dirty (different mtime, identical bytes).
+    writeFileSync(join(repo, 'b.txt'), 'b-staged\n');
+    git(repo, 'add', 'b.txt');
+    const future = new Date(Date.now() + 60_000);
+    utimesSync(join(repo, 'a.txt'), future, future);
+
+    const indexPath = join(repo, '.git', 'index');
+    const indexBefore = readFileSync(indexPath);
+
+    const store = freshStore();
+    const manager = managerOver(store);
+    const cp = await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
+    expect(cp?.kind).toBe('git');
+    // Real .git/index must be byte-for-byte unchanged.
+    expect(Buffer.compare(readFileSync(indexPath), indexBefore)).toBe(0);
+
+    // And the staged content WAS captured in the shadow snapshot.
+    writeFileSync(join(repo, 'b.txt'), 'b-after-turn\n');
+    const rew = await manager.rewindToTurn(THREAD, T1);
+    expect(rew.rewound).toBe(true);
+    expect(readFileSync(join(repo, 'b.txt'), 'utf8')).toBe('b-staged\n');
+  });
+
+  test('rewind applies only planned paths so an external edit to an unrelated file during beforeCheckout is preserved', async () => {
+    const repo = makeRepo({ 'a.txt': 'a0\n', 'b.txt': 'b0\n' });
+    const store = freshStore();
+    const base = asAsyncCheckpointStore(store);
+    let savedDuringWait = false;
+    const racingStore: AsyncCheckpointStore = {
+      ...base,
+      markRewindTreePending: async (input) => {
+        const res = await base.markRewindTreePending(input);
+        if (input.pending && !savedDuringWait) {
+          savedDuringWait = true;
+          // External editor saves unrelated tracked file `b.txt` after planning, before checkout.
+          writeFileSync(join(repo, 'b.txt'), 'external-editor-save\n');
+        }
+        return res;
+      },
+    };
+    const manager = managerOverAsync(racingStore);
+    await manager.ensureCheckpoint({ threadId: THREAD, turnId: T1, worktreeRoot: repo });
+    // Only `a.txt` was modified by the turn.
+    writeFileSync(join(repo, 'a.txt'), 'a-turn1\n');
+
+    const rew = await manager.rewindToTurn(THREAD, T1);
+    expect(rew.rewound).toBe(true);
+    expect(savedDuringWait).toBe(true);
+    expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('a0\n');
+    expect(readFileSync(join(repo, 'b.txt'), 'utf8')).toBe('external-editor-save\n');
   });
 });

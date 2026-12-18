@@ -37,9 +37,11 @@ describe('TurnQueue: a repeated id never replaces an active reservation', () => 
     expect(queue.list('t')).toEqual({ steer: [item('s', 'steer')], queue: [] });
   });
 
-  test('a replayed enqueue of an in-flight id reuses the acceptance and adds no slot', () => {
+  test('a replayed enqueue of a buffered or in-flight id reuses the acceptance and adds no slot', () => {
     const queue = new TurnQueue();
-    queue.enqueue(item('a'));
+    expect(queue.enqueue(item('a')).accepted).toBe(true);
+    expect(queue.enqueue(item('a'))).toMatchObject({ accepted: true, position: 0 });
+    expect(queue.list('t').queue).toHaveLength(1);
     const first = queue.shiftQueuedTurn('t');
     if (!first) throw new Error('expected an item');
     expect(queue.enqueue(item('a'))).toEqual({ accepted: true, position: 0, mode: 'queue' });
@@ -82,6 +84,48 @@ describe('TurnQueue: a repeated id never replaces an active reservation', () => 
     // The other delivery still holds its own slot and can be requeued.
     expect(queue.unshiftQueuedTurn(shifted[1] as QueuedTurnInput)).toBe(true);
     expect(queue.list('t').queue[0]?.id).toBe('q1');
+  });
+
+  test('TurnQueue drops a late requeue whose reservation a clear (or a newer dispatch) took', () => {
+    const queue = new TurnQueue();
+    queue.enqueue(item('a'));
+    const first = queue.shiftQueuedTurn('t');
+    if (!first) throw new Error('expected an item');
+    queue.clear('t');
+    expect(queue.unshiftQueuedTurn(first)).toBe(false);
+    expect(queue.list('t').queue).toEqual([]);
+
+    // Same id re-queued and shifted again: the old dispatch's callbacks cannot touch the new slot.
+    queue.enqueue(item('a'));
+    const second = queue.shiftQueuedTurn('t');
+    if (!second) throw new Error('expected an item');
+    expect(queue.settleQueuedTurn('t', first)).toBe(false);
+    expect(queue.unshiftQueuedTurn(first)).toBe(false);
+    expect(queue.unshiftQueuedTurn(second)).toBe(true);
+    expect(queue.list('t').queue.map((q) => q.id)).toEqual(['a']);
+  });
+
+  test('TurnQueue.unshiftQueuedTurn restores an item at the front; its durable row is never dropped', () => {
+    const puts: string[] = [];
+    const deletes: string[] = [];
+    const queue = new TurnQueue({
+      put: (entry) => puts.push(entry.id),
+      delete: (id) => deletes.push(id),
+      clear: () => undefined,
+    });
+    queue.enqueue(item('a'));
+    queue.enqueue({ ...item('b'), createdAt: 2 });
+    const shifted = queue.shiftQueuedTurn('t');
+    if (!shifted) throw new Error('expected an item');
+    queue.unshiftQueuedTurn(shifted);
+    queue.unshiftQueuedTurn(shifted);
+    expect(queue.list('t').queue.map((q) => q.id)).toEqual(['a', 'b']);
+    expect(puts).toEqual(['a', 'b']);
+    expect(deletes).toEqual([]);
+    const again = queue.shiftQueuedTurn('t');
+    if (!again) throw new Error('expected an item');
+    queue.settleQueuedTurn('t', again);
+    expect(deletes).toEqual(['a']);
   });
 });
 

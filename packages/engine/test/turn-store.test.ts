@@ -1,9 +1,12 @@
-import type { Database } from 'bun:sqlite';
+import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runMigrations } from '../src/db/migrations';
+import { MIGRATIONS } from '../src/db/migrations/index';
 import { openProfileDb } from '../src/db/open';
+import { createTurnStore } from '../src/db/turn-store';
 
 /**
  * S2.11 RED: the durable turn store (v4 migrations + typed command ops) does not
@@ -472,5 +475,66 @@ describe('S2.11 durable turn store (RED until S2.15)', () => {
       expect(ended).toHaveLength(2);
       expect(secondTurn).toMatch(/^[0-9a-f-]{36}$/);
     });
+  });
+
+  test('TurnStore openTurns sees turn.ended past the first 128 journal events', async () => {
+    const db = new Database(':memory:', { strict: true });
+    try {
+      db.run('PRAGMA foreign_keys = ON');
+      runMigrations(db, MIGRATIONS);
+      const store = createTurnStore(db, () => Date.now());
+      const created = await store.createThread({
+        principalId: 'u1',
+        title: 'Long thread',
+        commandId: 'c-create',
+      });
+      const t1 = await store.startTurn({
+        principalId: 'u1',
+        threadId: created.threadId,
+        commandId: 'c-t1',
+        presetId: 'builder',
+        route: 'fake',
+        prompt: 'hi',
+      });
+      let offset = 0;
+      for (let i = 0; i < 135; i += 1) {
+        await store.appendText({
+          principalId: 'u1',
+          threadId: created.threadId,
+          turnId: t1.turnId,
+          commandId: `c-txt-${i}`,
+          startByte: offset,
+          text: 'a',
+        });
+        offset += 1;
+      }
+      await store.finishTurn({
+        principalId: 'u1',
+        threadId: created.threadId,
+        turnId: t1.turnId,
+        commandId: 'c-end-1',
+        status: 'completed',
+        needsReview: false,
+        reason: 'completed',
+        usage: null,
+      });
+      await store.startTurn({
+        principalId: 'u1',
+        threadId: created.threadId,
+        commandId: 'c-t2',
+        presetId: 'builder',
+        route: 'fake',
+        prompt: 'next',
+      });
+      const row = db
+        .query<{ status: string; needs_review: number }, [string]>(
+          'SELECT status, needs_review FROM turn WHERE turn_id = ?1',
+        )
+        .get(t1.turnId);
+      expect(row?.status).toBe('completed');
+      expect(row?.needs_review).toBe(0);
+    } finally {
+      db.close();
+    }
   });
 });

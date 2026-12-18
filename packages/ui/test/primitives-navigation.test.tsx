@@ -945,4 +945,22 @@ describe('SegmentedControl primitive', () => {
     expect(alert.textContent).toContain('Density preference failed to save');
     expectClasses(alert, ['bg-safety-error-bg', 'text-safety-error-fg']);
   });
+
+  test('a segmented control with no matching value keeps one tab stop, unselected', () => {
+    const view = render(() => (
+      <segmentedMod.SegmentedControl
+        ariaLabel="Count"
+        value="3"
+        options={[
+          { value: '1', label: 'One' },
+          { value: '2', label: 'Two' },
+        ]}
+        onChange={() => {}}
+      />
+    ));
+    const buttons = view.getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('tabindex'))).toEqual(['0', '-1']);
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    view.unmount();
+  });
 });

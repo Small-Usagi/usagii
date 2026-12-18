@@ -583,4 +583,11 @@ describe('Backend Single-Model Generative UI end-to-end suite', () => {
     expect(terminalPatch?.isComplete).toBe(true);
     expect(terminalPatch?.patches).toEqual([]);
   });
+
+  test('pins stable parser and deterministic patch dependencies exactly', async () => {
+    const { dependencies } = await Bun.file(new URL('../package.json', import.meta.url)).json();
+    expect(dependencies['@boundaryml/baml']).toMatch(/^0\.\d+\.\d+$/);
+    expect(Number(dependencies['@boundaryml/baml'].split('.')[1])).toBeGreaterThanOrEqual(79);
+    expect(dependencies['@json-render/core']).toMatch(/^\d+\.\d+\.\d+$/);
+  });
 });

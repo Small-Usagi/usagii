@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -446,5 +447,130 @@ describe('an open rewind attempt that cannot be checked', () => {
       throw new Error('unreadable');
     };
     expect(store.hasOpenRewindAttempt(makeRoot(), THREAD)).toBe(true);
+  });
+});
+
+describe('legacy rewind progress persistence, symlinks, and orphan journals', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  test('progress survives a restart, binds the target, and skips finished paths', () => {
+    const root = makeRoot();
+    const a = join(root, 'a.txt');
+    const d = join(root, 'd.txt');
+    writeFileSync(a, 'a0');
+    const store = new TurnCheckpointStore();
+    store.capturePreEdit({ threadId: THREAD, turnId: 't1', worktreeRoot: root, filePath: a });
+    store.capturePreEdit({ threadId: THREAD, turnId: 't1', worktreeRoot: root, filePath: d });
+    store.capturePreEdit({ threadId: THREAD, turnId: 't2', worktreeRoot: root, filePath: a });
+    writeFileSync(a, 'a1');
+    mkdirSync(d);
+    const first = store.rewindFromTurn({ threadId: THREAD, turnId: 't1', worktreeRoot: root });
+    expect(first.rewound).toBe(false);
+    expect(readFileSync(a, 'utf8')).toBe('a0');
+
+    writeFileSync(a, 'a-user');
+    rmSync(d, { recursive: true });
+    const restarted = new TurnCheckpointStore();
+    const other = restarted.rewindFromTurn({ threadId: THREAD, turnId: 't2', worktreeRoot: root });
+    expect(other.rewound).toBe(false);
+    expect(other.skippedReasons?._).toBe('rewind_attempt_reset');
+    expect(other.skippedFiles).toEqual(['a.txt']);
+    expect(readFileSync(a, 'utf8')).toBe('a-user');
+
+    // Attempt was reset: the next rewind runs fresh and restores from t2.
+    const fresh = restarted.rewindFromTurn({ threadId: THREAD, turnId: 't2', worktreeRoot: root });
+    expect(fresh.rewound).toBe(true);
+    expect(readFileSync(a, 'utf8')).toBe('a0');
+  });
+
+  test('a retry over the same range skips finished paths; a range that gained a turn resets', async () => {
+    const root = makeRoot();
+    const a = join(root, 'a.txt');
+    const d = join(root, 'd.txt');
+    writeFileSync(a, 'a0');
+    const store = new TurnCheckpointStore();
+    store.capturePreEdit({ threadId: THREAD, turnId: 't1', worktreeRoot: root, filePath: a });
+    store.capturePreEdit({ threadId: THREAD, turnId: 't1', worktreeRoot: root, filePath: d });
+    writeFileSync(a, 'a1');
+    mkdirSync(d);
+    const first = store.rewindFromTurn({ threadId: THREAD, turnId: 't1', worktreeRoot: root });
+    expect(first.rewound).toBe(false);
+    expect(readFileSync(a, 'utf8')).toBe('a0');
+
+    // Same range: the finished path is skipped (never rewritten), the obstructed one still fails.
+    writeFileSync(a, 'a-user');
+    const same = store.rewindFromTurn({ threadId: THREAD, turnId: 't1', worktreeRoot: root });
+    expect(same.rewound).toBe(false);
+    expect(same.skippedReasons?._).toBeUndefined();
+    expect(readFileSync(a, 'utf8')).toBe('a-user');
+
+    // A later turn edits the finished path: the range changed, so the attempt resets unwritten.
+    // Manifests sort by creation time; keep t2 strictly later than t1.
+    await sleep(5);
+    writeFileSync(a, 'a-before-t2');
+    store.capturePreEdit({ threadId: THREAD, turnId: 't2', worktreeRoot: root, filePath: a });
+    writeFileSync(a, 'a-t2');
+    rmSync(d, { recursive: true });
+    const grown = store.rewindFromTurn({ threadId: THREAD, turnId: 't1', worktreeRoot: root });
+    expect(grown.rewound).toBe(false);
+    expect(grown.skippedReasons?._).toBe('rewind_attempt_reset');
+    expect(readFileSync(a, 'utf8')).toBe('a-t2');
+
+    // The fresh attempt undoes t2's edit too.
+    const fresh = store.rewindFromTurn({ threadId: THREAD, turnId: 't1', worktreeRoot: root });
+    expect(fresh.rewound).toBe(true);
+    expect(readFileSync(a, 'utf8')).toBe('a0');
+  });
+
+  test('TurnCheckpointStore refuses final-entry symlink on legacy restore and does not delete target', () => {
+    if (process.platform === 'win32') return;
+    const root = makeRoot();
+    const store = new TurnCheckpointStore();
+    const notes = join(root, 'notes.txt');
+    const draft = join(root, 'draft.txt');
+    writeFileSync(notes, 'important notes');
+    store.capturePreEdit({
+      threadId: 'th-1',
+      turnId: 'turn-1',
+      worktreeRoot: root,
+      filePath: draft,
+    });
+    symlinkSync(notes, draft);
+    const res = store.rewindFromTurn({
+      threadId: 'th-1',
+      turnId: 'turn-1',
+      worktreeRoot: root,
+    });
+    expect(res.rewound).toBe(false);
+    expect(res.skippedFiles).toContain('draft.txt');
+    expect(existsSync(notes)).toBe(true);
+    expect(readFileSync(notes, 'utf8')).toBe('important notes');
+    expect(store.hasOpenRewindAttempt(root, 'th-1')).toBe(true);
+  });
+
+  test('TurnCheckpointStore clears orphan .jsonl journals before starting a new rewind attempt', () => {
+    const root = makeRoot();
+    const store = new TurnCheckpointStore();
+    const target = join(root, 'a.txt');
+    writeFileSync(target, 'v1\n', 'utf8');
+    store.capturePreEdit({
+      threadId: 'th-orphan',
+      turnId: 't1',
+      worktreeRoot: root,
+      filePath: target,
+    });
+    writeFileSync(target, 'v2\n', 'utf8');
+    // Plant an orphan `.jsonl` with no `.json` header marking `a.txt` already done.
+    const rewindsDir = join(root, '.usagii', 'checkpoints', 'rewinds');
+    mkdirSync(rewindsDir, { recursive: true });
+    writeFileSync(
+      join(rewindsDir, 'th-orphan.jsonl'),
+      `${JSON.stringify({ attemptId: 'old-attempt', op: 'done', path: 'a.txt' })}\n`,
+      'utf8',
+    );
+    const res = store.rewindFromTurn({ threadId: 'th-orphan', turnId: 't1', worktreeRoot: root });
+    expect(res.rewound).toBe(true);
+    expect(res.restoredFiles).toContain('a.txt');
+    expect(readFileSync(target, 'utf8')).toBe('v1\n');
   });
 });

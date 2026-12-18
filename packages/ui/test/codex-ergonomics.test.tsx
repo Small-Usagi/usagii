@@ -890,4 +890,37 @@ describe('ChatWorkspace rewind result toasts', () => {
     );
     expect(done.classList.contains('border-border-subtle')).toBe(true);
   });
+
+  test('a bare hunk body keeps a first "--- " deletion and "+++ " addition', () => {
+    const registry = createInlineBlockRegistry();
+    registerDefaultChatInlineBlocks(registry);
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <InlineBlockHost<InlineDiffPayload>
+          id="diff-bare"
+          kind="inline-diff"
+          registry={registry}
+          payload={{
+            toolCallId: 'tc-bare',
+            title: 'query.sql',
+            summary: '',
+            filePath: 'query.sql',
+            hunks: [
+              {
+                hunkId: 'h-1',
+                header: '',
+                startLine: 1,
+                endLine: 2,
+                patch: '--- old comment\n+++ new comment\n kept\n',
+              },
+            ],
+          }}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const kinds = [...view.container.querySelectorAll('.ura-inline-diff-line')].map((el) =>
+      el.getAttribute('data-kind'),
+    );
+    expect(kinds).toEqual(['del', 'add', 'ctx']);
+  });
 });
