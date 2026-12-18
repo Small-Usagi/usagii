@@ -448,6 +448,7 @@ export const EN_CATALOG = {
   'chat.timeline.splitFromHere': 'Split from here',
   'chat.timeline.retry': 'Retry turn',
   'chat.timeline.copy': 'Copy response',
+  'chat.timeline.copyMessage': 'Copy message',
   'chat.timeline.copied': 'Copied',
   'chat.codeRun.run': 'Run',
   'chat.codeRun.stop': 'Stop',

@@ -24,6 +24,7 @@ import {
   ArrowUp02Icon,
   ArrowUpDownIcon,
   Attachment01Icon,
+  Bookmark01Icon,
   BookmarkAdd01Icon,
   Brain01Icon,
   BubbleChatIcon,
@@ -171,6 +172,8 @@ export const ArrowLeft = makeIcon(ArrowLeft02Icon);
 export const ArrowRight = makeIcon(ArrowRight02Icon);
 export const ArrowUp = makeIcon(ArrowUp02Icon);
 export const ArrowUpDown = makeIcon(ArrowUpDownIcon);
+/** @primitive Bookmark @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `Timeline` (turn footer checkpoint marker). */
+export const Bookmark = makeIcon(Bookmark01Icon);
 export const BookmarkPlus = makeIcon(BookmarkAdd01Icon);
 export const Bot = makeIcon(RoboticIcon);
 export const Brain = makeIcon(Brain01Icon);

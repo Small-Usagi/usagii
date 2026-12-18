@@ -95,6 +95,9 @@ interface StoredTurn extends Pick<SendInput, 'modelId' | 'effort' | 'permission'
   replyText: string;
   status: 'open' | 'completed' | 'stopped';
   needsReview: boolean;
+  reason?: string;
+  errorMessage?: string | null;
+  errorCode?: string | null;
   seqStart: number;
   extraEvents?: Array<{ kind: string; payload: Record<string, unknown> }>;
 }
@@ -299,7 +302,9 @@ function createStatefulChatIpc(options?: {
             payloadJson: JSON.stringify({
               status: turn.status,
               needsReview: turn.needsReview,
-              reason: turn.status === 'stopped' ? 'requested' : 'completed',
+              reason: turn.reason ?? (turn.status === 'stopped' ? 'requested' : 'completed'),
+              errorMessage: turn.errorMessage ?? null,
+              errorCode: turn.errorCode ?? null,
               usage: null,
             }),
           });
@@ -1289,8 +1294,10 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       if (!(footer instanceof HTMLElement)) throw new Error('expected assistant footer');
       expect(footer.querySelector('.ura-chat-status-dot') === null).toBe(true);
       expect(footer.querySelector('[data-turn-meta]')?.textContent).toBe(
-        'OpenCodeflint-v1.0:freexhigh2.1s',
+        'flint-v1.0:freeOpenCodexhigh',
       );
+      // The timer lives in the footer's hover rail, where the action buttons replace it.
+      expect(footer.querySelector('.ura-chat-rail .ura-chat-time')?.textContent).toBe('2.1s');
       const actions = footer.querySelector('.ura-chat-hover-actions');
       if (!(actions instanceof HTMLElement)) throw new Error('expected quiet action group');
       for (const name of ['Copy response', 'Split from here', 'More actions']) {
@@ -1301,6 +1308,9 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         expect(button.getAttribute('data-tooltip')).toBe(name);
         expect(button.textContent).toBe('');
       }
+      expect(
+        within(actions).getByRole('button', { name: 'Copy response' }).hasAttribute('disabled'),
+      ).toBe(false);
     });
     expect(view.queryByText('Completed')).toBeNull();
     expect(view.queryByText('Builder v1')).toBeNull();
@@ -1308,6 +1318,49 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(
       within(await view.findByRole('menu')).getByRole('menuitem', { name: 'Copy raw Markdown' }),
     ).toBeTruthy();
+  });
+
+  test('failed and stopped turn footers always offer Copy and Retry on hover', async () => {
+    for (const state of [
+      {
+        status: 'stopped' as const,
+        replyText: '',
+        reason: 'adapter_failed',
+        errorMessage: 'Request failed.',
+      },
+      { status: 'stopped' as const, replyText: '', needsReview: true },
+    ]) {
+      const fake = createStatefulChatIpc({ initialTurn: state });
+      const themeRoot = document.createElement('div');
+      document.body.appendChild(themeRoot);
+      roots.push(themeRoot);
+      const view = render(() => (
+        <AppShell
+          showDiagnostics={false}
+          ipc={createFakeAppearanceIpc()}
+          chatIpc={fake.ipc}
+          providerIpc={createNoopProviderIpc()}
+          pickFile={async () => null}
+          mediaPort={createStaticMediaPort()}
+          themeRoot={themeRoot}
+          locale="en"
+        />
+      ));
+      await flush();
+      await waitFor(() => {
+        const footer = document.querySelector('article[data-turn-id] footer');
+        if (!(footer instanceof HTMLElement)) throw new Error('expected assistant footer');
+        const actions = footer.querySelector('.ura-chat-hover-actions');
+        if (!(actions instanceof HTMLElement)) throw new Error('expected footer actions');
+        const copy = within(actions).getByRole('button', { name: 'Copy response' });
+        expect(copy).toBeTruthy();
+        // No reply text: the Copy button stays in the rail but is inert.
+        expect(copy.hasAttribute('disabled')).toBe(true);
+        expect(within(actions).getByRole('button', { name: 'Retry turn' })).toBeTruthy();
+      });
+      view.unmount();
+      await flush();
+    }
   });
 
   test('supports IME and stop/retry; Reviewer sends through a custom model and follows its updated binding', async () => {
