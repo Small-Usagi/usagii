@@ -7,6 +7,7 @@ import {
 import { createRoot, createSignal } from 'solid-js';
 import { translate } from '../src/i18n/catalog';
 import { bindSpawnSlashCommands } from '../src/lib/spawn-slash-commands';
+import { fuzzyScore } from '../src/primitives/command/fuzzy';
 import { createSlashCommandRegistry } from '../src/registries/slashCommandRegistry';
 
 const flush = () => Bun.sleep(1);

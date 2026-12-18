@@ -3,103 +3,45 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
-  AnnotationSendPreview,
   AnnotationShape,
   CssSpaceRect,
   DomAccessibilityNode,
-  FrozenAnnotationRecord,
   FrozenFrameMetadata,
   LocatorCandidate,
-  PartAnchor,
 } from '@usagii/shared';
+import {
+  computeBoundingNormalizedRect,
+  cssSpaceToNormalized,
+  extractStableLocators,
+  imageToNormalized,
+  normalizedToCssSpace,
+  normalizedToImage,
+  projectAnnotationShapeToCss,
+  transformAnnotationShapeToNormalized,
+} from '../src/preview/annotation-coords';
+import {
+  buildAnnotationSendPreview,
+  createProfileAnnotationStore,
+} from '../src/preview/annotation-store';
+import { createPreviewBlobPort, type FsPort } from '../src/preview/artifact-port';
 
-interface BlobBytes {
-  readonly bytes: Uint8Array;
-  readonly mediaType: string;
-  readonly width: number;
-  readonly height: number;
-  readonly profile: string;
-}
-
-interface BlobDescriptor {
-  readonly digest: string;
-  readonly mediaType: string;
-  readonly width: number;
-  readonly height: number;
-  readonly profile: string;
-  readonly ordinal: number;
-  readonly bytesLength: number;
-}
-
-interface FsPort {
-  writeTempAndRename(bytes: Uint8Array, name: string): { ok: boolean; path: string };
-  read(digest: string): Uint8Array | undefined;
-  operations(): readonly string[];
-}
-
-interface ArtifactBlobPort {
-  submit(input: BlobBytes, ordinal: number): Promise<BlobDescriptor>;
-  read(digest: string): Promise<Uint8Array>;
-  descriptors(): readonly BlobDescriptor[];
-}
-
-interface ProfileAnnotationStore {
-  saveAnnotation(input: {
-    annotationId: string;
-    anchor: PartAnchor;
-    frame: FrozenFrameMetadata;
-    screenshotBytes: Uint8Array;
-    screenshotMediaType: string;
-    shapes: readonly AnnotationShape[];
-    cssMapping: readonly CssSpaceRect[];
-    domSnapshotExcerpt: readonly DomAccessibilityNode[];
-    locatorCandidates: readonly LocatorCandidate[];
-    noteText: string;
-  }): Promise<FrozenAnnotationRecord>;
-  getAnnotation(annotationId: string): FrozenAnnotationRecord | null;
-  listByAnchor(
-    messageId: string,
-    startOrdinal?: number,
-    endOrdinal?: number,
-  ): readonly FrozenAnnotationRecord[];
-  readVerifiedScreenshot(blobDigest: string): Promise<Uint8Array>;
-  close(): void;
-}
-
-interface ArtifactPortModule {
-  createPreviewBlobPort(fs: FsPort, profileId: string): ArtifactBlobPort;
-  createDiskFsPort(blobDir: string): FsPort;
-  MAX_PREVIEW_BLOB_BYTES: number;
-}
-
-interface AnnotationStoreModule {
-  buildAnnotationSendPreview(input: {
-    frozenFrame: FrozenFrameMetadata;
-    currentTarget: { targetId: string; frameId: string; navigationGeneration: number };
-    shapes: readonly AnnotationShape[];
-    noteText: string;
-    redactor?: (text: string) => string;
-  }): AnnotationSendPreview;
-  createProfileAnnotationStore(options: {
-    dbPath: string;
-    blobDir: string;
-    profileId: string;
-    fsPort?: FsPort;
-    now?: () => number;
-  }): ProfileAnnotationStore;
-}
-
-const artifactPath = '../src/preview/artifact-port';
-const storePath = '../src/preview/annotation-store';
-
-async function loadModules(): Promise<{
-  artifact: ArtifactPortModule;
-  store: AnnotationStoreModule;
-}> {
-  const artifact = (await import(artifactPath)) as ArtifactPortModule;
-  const store = (await import(storePath)) as AnnotationStoreModule;
-  return { artifact, store };
-}
+const FRAME_MIXED_DPI: FrozenFrameMetadata = {
+  targetId: 'preview-1',
+  frameId: 'frame-main',
+  navigationGeneration: 3,
+  pageUrl: 'http://127.0.0.1:4173/checkout',
+  viewportWidthCss: 1000,
+  viewportHeightCss: 800,
+  imageWidthPx: 2500,
+  imageHeightPx: 2000,
+  scrollX: 120,
+  scrollY: 480,
+  zoom: 1.25,
+  deviceScaleFactor: 2,
+  hostDpiScale: 1.5,
+  screenshotHash: 'a'.repeat(64),
+  capturedAt: 1_763_000_000_000,
+};
 
 function makeMemoryFsPort(): { fs: FsPort; corrupt: (digest: string) => void } {
   const map = new Map<string, Uint8Array>();
@@ -140,11 +82,112 @@ async function errorCodeOf(run: () => Promise<unknown> | unknown): Promise<strin
   }
 }
 
-describe('S5.10 M2-compatible blob descriptors & durable frozen annotations (RED until S5.14)', () => {
+describe('frozen-frame coordinate transforms & stable locators', () => {
+  test('maps image <-> normalized <-> CSS space consistently across mixed DPI, zoom and scroll', () => {
+    const normPt = imageToNormalized({ x: 1250, y: 1000 }, FRAME_MIXED_DPI);
+    expect(normPt.x).toBeCloseTo(0.5, 6);
+    expect(normPt.y).toBeCloseTo(0.5, 6);
+    expect(normalizedToImage(normPt, FRAME_MIXED_DPI)).toEqual({ x: 1250, y: 1000 });
+
+    const cssRect = normalizedToCssSpace(
+      { x: 0.25, y: 0.5, width: 0.5, height: 0.25 },
+      FRAME_MIXED_DPI,
+    );
+    // Viewport width 1000 / zoom 1.25 = 800 logical CSS viewport units + scrollX 120.
+    // Viewport height 800 / zoom 1.25 = 640 logical CSS viewport units + scrollY 480.
+    expect(cssRect.x).toBeCloseTo(120 + 0.25 * (1000 / 1.25), 5);
+    expect(cssRect.y).toBeCloseTo(480 + 0.5 * (800 / 1.25), 5);
+    expect(cssRect.width).toBeCloseTo(0.5 * (1000 / 1.25), 5);
+    expect(cssRect.height).toBeCloseTo(0.25 * (800 / 1.25), 5);
+
+    const roundTripped = cssSpaceToNormalized(cssRect, FRAME_MIXED_DPI);
+    expect(roundTripped.x).toBeCloseTo(0.25, 6);
+    expect(roundTripped.y).toBeCloseTo(0.5, 6);
+    expect(roundTripped.width).toBeCloseTo(0.5, 6);
+    expect(roundTripped.height).toBeCloseTo(0.25, 6);
+  });
+
+  test('box, freehand, arrow and text share the exact same normalized and CSS coordinate transform', () => {
+    const boxNorm = transformAnnotationShapeToNormalized(
+      { tool: 'box', rect: { x: 250, y: 400, width: 500, height: 200 } },
+      FRAME_MIXED_DPI,
+    );
+    const freehandNorm = transformAnnotationShapeToNormalized(
+      {
+        tool: 'freehand',
+        points: [
+          { x: 250, y: 400 },
+          { x: 750, y: 600 },
+        ],
+      },
+      FRAME_MIXED_DPI,
+    );
+    const arrowNorm = transformAnnotationShapeToNormalized(
+      { tool: 'arrow', from: { x: 250, y: 400 }, to: { x: 750, y: 600 } },
+      FRAME_MIXED_DPI,
+    );
+    const textNorm = transformAnnotationShapeToNormalized(
+      { tool: 'text', at: { x: 250, y: 400 }, label: 'Spacing off' },
+      FRAME_MIXED_DPI,
+    );
+
+    const boxCss = projectAnnotationShapeToCss(boxNorm, FRAME_MIXED_DPI);
+    const freeCss = projectAnnotationShapeToCss(freehandNorm, FRAME_MIXED_DPI);
+    const arrowCss = projectAnnotationShapeToCss(arrowNorm, FRAME_MIXED_DPI);
+    const textCss = projectAnnotationShapeToCss(textNorm, FRAME_MIXED_DPI);
+
+    expect(freeCss).toEqual(boxCss);
+    expect(arrowCss).toEqual(boxCss);
+    expect(textCss.x).toBeCloseTo(boxCss.x, 6);
+    expect(textCss.y).toBeCloseTo(boxCss.y, 6);
+
+    const bounds = computeBoundingNormalizedRect([boxNorm, freehandNorm, arrowNorm, textNorm]);
+    expect(bounds.x).toBeCloseTo(0.1, 6);
+    expect(bounds.y).toBeCloseTo(0.2, 6);
+    expect(bounds.width).toBeCloseTo(0.2, 6);
+    expect(bounds.height).toBeCloseTo(0.1, 6);
+  });
+
+  test('clamps out-of-bounds image points and extracts prioritized stable locators', () => {
+    const clamped = imageToNormalized({ x: -50, y: 9999 }, FRAME_MIXED_DPI);
+    expect(clamped).toEqual({ x: 0, y: 1 });
+
+    const nodes: DomAccessibilityNode[] = [
+      {
+        nodeId: 'n-bg',
+        role: 'main',
+        name: 'Workspace',
+        tagName: 'main',
+        boundsCss: { x: 0, y: 0, width: 1200, height: 900 },
+      },
+      {
+        nodeId: 'n-submit',
+        role: 'button',
+        name: 'Confirm order',
+        tagName: 'button',
+        boundsCss: { x: 300, y: 780, width: 140, height: 40 },
+        testId: 'checkout-submit',
+        domId: 'btn-submit',
+        ariaLabel: 'Confirm order',
+        textExcerpt: 'Confirm order',
+      },
+    ];
+
+    const extracted = extractStableLocators(nodes, { x: 310, y: 785, width: 120, height: 30 });
+    expect(extracted.matchedNodes[0]?.nodeId).toBe('n-submit');
+    expect(extracted.candidates[0]).toMatchObject({
+      locatorKind: 'testid',
+      selector: '[data-testid="checkout-submit"]',
+    });
+    expect(extracted.candidates.some((c) => c.locatorKind === 'role-name')).toBe(true);
+    expect(extracted.candidates.some((c) => c.locatorKind === 'id')).toBe(true);
+  });
+});
+
+describe('M2-compatible blob descriptors & durable frozen annotations', () => {
   test('blob port validates profile/type/dimensions/size, deduplicates, and rejects corruption', async () => {
-    const { artifact } = await loadModules();
     const mem = makeMemoryFsPort();
-    const port = artifact.createPreviewBlobPort(mem.fs, 'profile-alpha');
+    const port = createPreviewBlobPort(mem.fs, 'profile-alpha');
 
     const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
     const d1 = await port.submit(
@@ -210,7 +253,6 @@ describe('S5.10 M2-compatible blob descriptors & durable frozen annotations (RED
   });
 
   test('annotations survive refresh, full DB/store restart and source removal with exact anchor and hash', async () => {
-    const { store } = await loadModules();
     const dir = mkdtempSync(join(tmpdir(), 'usagii-m5-ann-'));
     const dbPath = join(dir, 'profile.db');
     const blobDir = join(dir, 'blobs');
@@ -253,7 +295,7 @@ describe('S5.10 M2-compatible blob descriptors & durable frozen annotations (RED
     ];
 
     try {
-      const storeA = store.createProfileAnnotationStore({
+      const storeA = createProfileAnnotationStore({
         dbPath,
         blobDir,
         profileId: 'profile-alpha',
@@ -288,7 +330,7 @@ describe('S5.10 M2-compatible blob descriptors & durable frozen annotations (RED
       // Remove original source page; saved artifact & annotation must remain self-contained.
       rmSync(sourceFile, { force: true });
 
-      const reopened = store.createProfileAnnotationStore({
+      const reopened = createProfileAnnotationStore({
         dbPath,
         blobDir,
         profileId: 'profile-alpha',
@@ -300,7 +342,7 @@ describe('S5.10 M2-compatible blob descriptors & durable frozen annotations (RED
       reopened.close();
 
       // Different profile cannot read another profile's saved annotation or blob.
-      const foreign = store.createProfileAnnotationStore({
+      const foreign = createProfileAnnotationStore({
         dbPath,
         blobDir,
         profileId: 'profile-beta',
@@ -316,7 +358,6 @@ describe('S5.10 M2-compatible blob descriptors & durable frozen annotations (RED
   });
 
   test('send preview verifies exact region/text, rejects stale navigation context, and never auto-forwards', async () => {
-    const { store } = await loadModules();
     const providerForwardCalls: string[] = [];
 
     const frame: FrozenFrameMetadata = {
@@ -337,7 +378,7 @@ describe('S5.10 M2-compatible blob descriptors & durable frozen annotations (RED
       capturedAt: 1_763_000_000_000,
     };
 
-    const preview = store.buildAnnotationSendPreview({
+    const preview = buildAnnotationSendPreview({
       frozenFrame: frame,
       currentTarget: { targetId: 'preview-1', frameId: 'frame-main', navigationGeneration: 9 },
       shapes: [{ tool: 'box', rect: { x: 0.2, y: 0.25, width: 0.3, height: 0.25 } }],
@@ -352,7 +393,7 @@ describe('S5.10 M2-compatible blob descriptors & durable frozen annotations (RED
 
     expect(
       await errorCodeOf(() =>
-        store.buildAnnotationSendPreview({
+        buildAnnotationSendPreview({
           frozenFrame: frame,
           currentTarget: {
             targetId: 'preview-1',

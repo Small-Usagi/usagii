@@ -1,9 +1,14 @@
 import './setup-dom';
 import { describe, expect, test } from 'bun:test';
-import { parseUserTurnEnvelope, type QueuedFollowUpItem } from '@usagii/shared';
+import {
+  decodeMessage,
+  type Message,
+  parseUserTurnEnvelope,
+  type QueuedFollowUpItem,
+} from '@usagii/shared';
 import { createNoopChatIpc } from '../src/AppShell';
 import { createChatSession, fitSessionContext } from '../src/lib/chat-session';
-import type { PayloadOf } from '../src/lib/engine-ipc';
+import { createEngineIpc, type PayloadOf } from '../src/lib/engine-ipc';
 import {
   createOrderedDraft,
   insertForgeRefAt,
