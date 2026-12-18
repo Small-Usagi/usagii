@@ -254,6 +254,8 @@ const SENSITIVE_ENV_KEY_RE =
 
 /** Capture budget per run: bounds engine memory and the post-run strip / mask / tokenize pass. */
 const MAX_CAPTURE_BYTES = 8 * 1024 * 1024;
+const PRIVATE_KEY_BEGIN_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+const PRIVATE_KEY_END_RE = /-----END [A-Z ]*PRIVATE KEY-----/;
 /** Already-sent text kept per stream as masking context for the next live chunk. */
 const LIVE_CONTEXT_CHARS = 1024;
 /** Each kept head / tail line of a spill excerpt is cut to this many characters. */
@@ -960,17 +962,18 @@ export class InlineShellRunner {
       void handle.requestStop();
     };
 
-    const emitLive = (stream: 'stdout' | 'stderr', text: string): void => {
-      if (!text) return;
-      const clean = stripAnsi(text);
+    const liveInPrivateKey = { stdout: false, stderr: false };
+
+    // Masks `clean` as the whole stream would: with the stream's already-sent context in front,
+    // dropping the context's own (already sent) masked form. If the context's masking changed
+    // once the new text joined it, a secret spans the boundary, so the new text is redacted.
+    const maskWithContext = (stream: 'stdout' | 'stderr', clean: string): string => {
       const context = liveContext[stream];
       const maskedContext = maskSecretsWithPlaceholders(context).text;
       const maskedJoined = maskSecretsWithPlaceholders(context + clean).text;
-      // Masking with the sent context and dropping its (already sent) masked form leaves the new
-      // text masked as the full stream would mask it.
       const out = maskedJoined.startsWith(maskedContext)
         ? maskedJoined.slice(maskedContext.length)
-        : maskSecretsWithPlaceholders(clean).text;
+        : clean.replace(/[^\r\n]+/g, '[REDACTED]');
       const combined = context + clean;
       let start = Math.max(0, combined.length - LIVE_CONTEXT_CHARS);
       if (start > 0) {
@@ -979,6 +982,40 @@ export class InlineShellRunner {
         start = ws >= 0 ? start + ws + 1 : start;
       }
       liveContext[stream] = combined.slice(start);
+      return out;
+    };
+
+    const emitLive = (stream: 'stdout' | 'stderr', text: string): void => {
+      if (!text) return;
+      const clean = stripAnsi(text);
+      let out = '';
+      let plain = '';
+      const flushPlain = (): void => {
+        if (plain) out += maskWithContext(stream, plain);
+        plain = '';
+      };
+      // A private-key block can outrun any context window, so it is tracked explicitly: from its
+      // BEGIN line through its END line nothing of it streams live but one marker line.
+      for (const line of clean.split(/(?<=\n)/)) {
+        if (liveInPrivateKey[stream]) {
+          if (PRIVATE_KEY_END_RE.test(line)) {
+            liveInPrivateKey[stream] = false;
+            liveContext[stream] = '';
+          }
+          continue;
+        }
+        const begin = PRIVATE_KEY_BEGIN_RE.exec(line);
+        if (begin) {
+          plain += line.slice(0, begin.index);
+          flushPlain();
+          out += '[REDACTED PRIVATE KEY]\n';
+          liveInPrivateKey[stream] = !PRIVATE_KEY_END_RE.test(line.slice(begin.index));
+          liveContext[stream] = '';
+          continue;
+        }
+        plain += line;
+      }
+      flushPlain();
       if (out) batcher.push(`${runId}:${stream}`, out);
     };
 

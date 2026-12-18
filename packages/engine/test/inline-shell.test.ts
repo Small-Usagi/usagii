@@ -419,6 +419,38 @@ describe('InlineShellRunner', () => {
     }
   });
 
+  test('a private key streamed across reads never reaches live output', async () => {
+    const bodyLines = Array.from(
+      { length: 30 },
+      (_, i) => `MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC${String(i).padStart(2, '0')}`,
+    );
+    const chunks = [
+      Buffer.from('key follows\n-----BEGIN PRIVATE KEY-----\n'),
+      ...bodyLines.map((line) => Buffer.from(`${line}\n`)),
+      Buffer.from('-----END PRIVATE KEY-----\n'),
+      Buffer.from('after-key-ok\n'),
+    ];
+    const events: InlineShellAgentEvent[] = [];
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({ chunks }),
+      getWorktreePath: () => tmpdir(),
+      onEvent: (ev) => events.push(ev),
+    });
+    try {
+      const run = await runner.runInline({ threadId: 't-pem', command: 'emit' });
+      const live = events
+        .filter((e) => e.kind === 'inline_shell_chunk')
+        .map((e) => (e.kind === 'inline_shell_chunk' ? e.chunk : ''))
+        .join('');
+      expect(live).toContain('key follows');
+      expect(live).toContain('after-key-ok');
+      expect(live).not.toContain('MIIEvQIBADANBgkq');
+      expect(run.output).not.toContain('MIIEvQIBADANBgkq');
+    } finally {
+      runner.dispose();
+    }
+  });
+
   test('settles a run whose spawn throws as failed, and ignores a relative cwd', async () => {
     const root = makeTempDir('usagii-inline-shell-spawnfail-');
     const events: InlineShellAgentEvent[] = [];
