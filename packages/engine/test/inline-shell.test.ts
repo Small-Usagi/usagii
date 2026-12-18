@@ -430,6 +430,47 @@ describe('InlineShellRunner', () => {
     }
   });
 
+  test('native cd ~ follows the child HOME, and a WSL cd keeps a trailing-space path without streaming pwd', async () => {
+    const root = makeTempDir('usagii-inline-shell-home-');
+    const profileHome = join(root, 'profile-home');
+    mkdirSync(join(profileHome, 'proj'), { recursive: true });
+    const native = new InlineShellRunner({
+      getWorktreePath: () => root,
+      getProfileEnv: () => ({ HOME: profileHome }),
+      platform: 'linux',
+    });
+    try {
+      expect((await native.runInline({ threadId: 't-home', command: 'cd ~' })).status).toBe(
+        'completed',
+      );
+      expect(native.getThreadCwd('t-home')).toBe(profileHome);
+      await native.runInline({ threadId: 't-home2', command: 'cd ~/proj' });
+      expect(native.getThreadCwd('t-home2')).toBe(join(profileHome, 'proj'));
+    } finally {
+      native.dispose();
+    }
+
+    const events: InlineShellAgentEvent[] = [];
+    const wsl = new InlineShellRunner({
+      processRunner: fakeProcessRunner({ chunks: [Buffer.from('/home/u/dir with trailing \n')] }),
+      getWorktreePath: () => '/home/u',
+      getWslDistro: () => 'Ubuntu',
+      onEvent: (ev) => events.push(ev),
+    });
+    try {
+      const run = await wsl.runInline({
+        threadId: 't-wsl',
+        command: 'cd "dir with trailing "',
+      });
+      expect(run.status).toBe('completed');
+      expect(wsl.getThreadCwd('t-wsl')).toBe('/home/u/dir with trailing ');
+      expect(run.output).toBe('/home/u/dir with trailing ');
+      expect(events.some((e) => e.kind === 'inline_shell_chunk')).toBe(false);
+    } finally {
+      wsl.dispose();
+    }
+  });
+
   test('bounds the spill excerpt when the output is one huge line', async () => {
     const huge = `${'x'.repeat(400_000)}\n`;
     const runner = new InlineShellRunner({

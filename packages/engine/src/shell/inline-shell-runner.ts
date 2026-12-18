@@ -397,7 +397,10 @@ function expandCdTarget(
   env: Readonly<Record<string, string>>,
   shellTarget: InlineShellTarget,
 ): { readonly path: string } | { readonly error: string } {
-  if (target === '' || target === '~') return { path: homedir() };
+  // The child's home, as the shell would see it (a profile can set its own HOME).
+  const home =
+    (shellTarget === 'powershell' ? (env.USERPROFILE ?? env.HOME) : env.HOME) || homedir();
+  if (target === '' || target === '~') return { path: home };
   if (target === '-') {
     return { error: 'cd: `cd -` (previous directory) is not supported in the inline shell' };
   }
@@ -421,7 +424,7 @@ function expandCdTarget(
       : /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
   let expanded = target.replace(pattern, (match, a?: string, b?: string, c?: string) => {
     const name = a ?? b ?? c ?? '';
-    const value = name.toUpperCase() === 'HOME' && c !== undefined ? homedir() : lookup(name);
+    const value = name.toUpperCase() === 'HOME' && c !== undefined ? home : lookup(name);
     if (value === undefined) {
       missing.push(match);
       return match;
@@ -433,7 +436,7 @@ function expandCdTarget(
   }
   if (expanded.includes('$')) return { error: `cd: unsupported expansion: ${target}` };
   if (expanded.startsWith('~/') || expanded.startsWith('~\\')) {
-    expanded = resolve(homedir(), expanded.slice(2));
+    expanded = resolve(home, expanded.slice(2));
   }
   return { path: expanded };
 }
@@ -983,7 +986,9 @@ export class InlineShellRunner {
       const decoded = typeof buf === 'string' ? buf : decoders[stream].write(buf);
       if (!decoded) return;
       capture(decoded);
-      pushLive(stream, decoded, false);
+      // The WSL `cd` probe's stdout is only the internal `pwd`; it is reported as the run's
+      // output once, not streamed.
+      if (!(wslCdProbe && stream === 'stdout')) pushLive(stream, decoded, false);
     };
 
     handle.process.stdout?.on('data', (data: Buffer | string) => pushStreamData('stdout', data));
@@ -1025,7 +1030,7 @@ export class InlineShellRunner {
     for (const stream of ['stdout', 'stderr'] as const) {
       const tail = decoders[stream].end();
       capture(tail);
-      pushLive(stream, tail, true);
+      if (!(wslCdProbe && stream === 'stdout')) pushLive(stream, tail, true);
     }
     batcher.flush();
     batcher.stop();
@@ -1066,7 +1071,12 @@ export class InlineShellRunner {
     let displayOutput = maskedFull;
     let runCwd = cwd;
     if (wslCdProbe && !active.aborted && spawnError === undefined && exitCode === 0) {
-      const landed = maskedFull.trimEnd().split(/\r?\n/).pop()?.trim() ?? '';
+      // Only the trailing line break is dropped: a directory name may end in spaces.
+      const landed =
+        maskedFull
+          .replace(/(?:\r?\n)+$/, '')
+          .split(/\r?\n/)
+          .pop() ?? '';
       if (landed.startsWith('/')) {
         const nextCwd = WSL_UNC_RE.test(cwd) ? linuxPathUnderUncRoot(cwd, landed) : landed;
         if (nextCwd) {
