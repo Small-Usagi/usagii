@@ -2245,12 +2245,14 @@ body,
 }
 
 .ura-chat-footer {
+  /* One step below `--ura-fg-muted` (mix keeps >= 5:1 on both themes); every meta item shares it. */
+  --ura-chat-footer-fg: color-mix(in srgb, var(--ura-fg-muted) 65%, var(--ura-fg-disabled));
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--ura-space-1) var(--ura-space-3);
   padding-top: var(--ura-space-1);
   font-size: var(--ura-chat-meta-size);
-  color: var(--ura-fg-muted);
+  color: var(--ura-chat-footer-fg);
   user-select: none;
 }
 
@@ -2485,14 +2487,14 @@ body,
   align-items: center;
   gap: calc(var(--ura-space-1) * 1.5);
   min-width: 0;
-  color: var(--ura-fg-muted);
+  color: var(--ura-chat-footer-fg);
   font-size: var(--ura-chat-meta-size);
 }
 
 .ura-chat-model {
   min-width: 0;
   overflow: hidden;
-  color: var(--ura-fg-secondary);
+  color: var(--ura-chat-footer-fg);
   font-size: var(--ura-type-caption);
   font-weight: 500;
   line-height: 1.35;
@@ -2501,7 +2503,7 @@ body,
 }
 
 .ura-chat-effort {
-  color: var(--ura-fg-muted);
+  color: var(--ura-chat-footer-fg);
   font-family: inherit;
   font-size: inherit;
   white-space: nowrap;
@@ -2512,16 +2514,16 @@ body,
   align-items: center;
   gap: var(--ura-space-1);
   min-width: 0;
-  color: var(--ura-fg-muted);
+  color: var(--ura-chat-footer-fg);
 }
 
 .ura-chat-status[data-status="approval"],
 .ura-chat-status[data-status="stopped"] {
-  color: var(--ura-safety-warning-fg);
+  color: color-mix(in srgb, var(--ura-safety-warning-fg) 45%, var(--ura-chat-footer-fg));
 }
 
 .ura-chat-status[data-status="failed"] {
-  color: var(--ura-safety-error-fg);
+  color: color-mix(in srgb, var(--ura-safety-error-fg) 45%, var(--ura-chat-footer-fg));
 }
 
 .ura-chat-status-dot {
@@ -2548,7 +2550,7 @@ body,
   align-items: center;
   gap: var(--ura-space-1);
   min-width: 0;
-  color: var(--ura-fg-muted);
+  color: var(--ura-chat-footer-fg);
   font-weight: 400;
   white-space: nowrap;
   --ura-chat-harness-icon-size: calc(var(--ura-space-3) - 1px);
@@ -2579,7 +2581,7 @@ body,
 
 .ura-chat-time {
   justify-self: end;
-  color: var(--ura-fg-muted);
+  color: var(--ura-chat-footer-fg);
   font-size: var(--ura-chat-meta-size);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
