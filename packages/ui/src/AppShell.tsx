@@ -69,6 +69,7 @@ import {
 import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
 import { isIMECompositionEvent } from './lib/ime';
+import { createInlineShellSession } from './lib/inline-shell-session';
 import { createMockPreviewController } from './lib/mock-preview-controller';
 import {
   resolveAutomationIpc,
@@ -397,6 +398,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
     },
   );
   onCleanup(() => ahpClient?.dispose());
+  // Run on shell code fences: live runs from `shell:event`, finished ones from thread snapshots.
+  const inlineShell = createInlineShellSession(chatIpc);
+  onCleanup(() => inlineShell.dispose());
+  createEffect(
+    () => chatSession.activeThread()?.shellRuns,
+    (runs) => {
+      if (runs) inlineShell.hydrate(runs);
+    },
+  );
   const workspaceIpc = resolveWorkspaceIpc(props);
   const workspaceSession = createWorkspaceSession(workspaceIpc);
   const parallelSession = createParallelSession(resolveParallelIpc(props));
@@ -1537,6 +1547,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
           });
         }}
         onOpenParallel={() => openDrawer('threads')}
+        inlineShell={inlineShell}
+        onOpenTerminal={() => {
+          if (!bottomDrawer.open()) handleToggleTerminalButton();
+          if (!terminalSessions.active()) void terminalSessions.create();
+        }}
         subagents={sessionSubagents()}
         onFocusSubagent={() => openDrawer('threads')}
         subagentRuns={activeSubagentRuns()}

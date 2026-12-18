@@ -1,0 +1,140 @@
+import { describe, expect, test } from 'bun:test';
+import { fireEvent, render } from '@solidjs/testing-library';
+import type { InlineShellRun } from '@usagii/shared';
+import { flush } from 'solid-js';
+import {
+  commandFromFence,
+  createCodeBlockRunAddon,
+} from '../src/features/chat/blocks/CodeBlockRun';
+import { translate } from '../src/i18n/catalog';
+import type { PayloadOf } from '../src/lib/engine-ipc';
+import { createInlineShellSession } from '../src/lib/inline-shell-session';
+import { MarkdownStream } from '../src/primitives/markdown';
+
+type ShellEvent = PayloadOf<'shell:event'>['event'];
+
+function fakeIpc() {
+  let push: ((event: ShellEvent) => void) | undefined;
+  const runs: Array<PayloadOf<'shell:runInline'>> = [];
+  const includes: Array<PayloadOf<'shell:setIncludeInPrompt'>> = [];
+  let finish: ((run: InlineShellRun) => void) | undefined;
+  return {
+    runs,
+    includes,
+    emit: (event: ShellEvent) => push?.(event),
+    finish: (run: InlineShellRun) => finish?.(run),
+    ipc: {
+      subscribeInlineShell: (listener: (event: ShellEvent) => void) => {
+        push = listener;
+        return () => {
+          push = undefined;
+        };
+      },
+      runInlineShell: (input: PayloadOf<'shell:runInline'>) => {
+        runs.push(input);
+        return new Promise<PayloadOf<'shell:runInline.result'>>((resolve) => {
+          finish = (run) => resolve({ run });
+        });
+      },
+      abortInlineShell: async (input: PayloadOf<'shell:abortInline'>) => ({
+        ...input,
+        aborted: true,
+      }),
+      setInlineShellInclude: async (input: PayloadOf<'shell:setIncludeInPrompt'>) => {
+        includes.push(input);
+        return input;
+      },
+    },
+  };
+}
+
+const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+  translate('en', key, params);
+
+describe('Run on shell code fences', () => {
+  test('commandFromFence strips a transcript prompt only when every line has one', () => {
+    expect(commandFromFence('$ git status\n$ ls\n')).toBe('git status\nls');
+    expect(commandFromFence('git status\n$ ls')).toBe('git status\n$ ls');
+  });
+
+  test('only shell fences get Run; a run streams output, finishes, and toggles In next prompt', async () => {
+    const fake = fakeIpc();
+    const shell = createInlineShellSession(fake.ipc);
+    const addon = createCodeBlockRunAddon({
+      shell,
+      turnId: 'turn-1',
+      t,
+      threadId: () => 'thread-1',
+    });
+    const view = render(() => (
+      <MarkdownStream
+        content={'```ts\nconst a = 1;\n```\n\n```bash\ngit status --short\n```'}
+        codeBlockAddon={addon}
+      />
+    ));
+
+    const blocks = view.container.querySelectorAll('.ura-code-block');
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0]?.querySelector('[data-code-action="run"]')).toBeNull();
+    const runBtn = blocks[1]?.querySelector<HTMLButtonElement>('[data-code-action="run"]');
+    expect(runBtn).not.toBeNull();
+
+    fireEvent.click(runBtn as HTMLButtonElement);
+    flush();
+    expect(fake.runs).toHaveLength(1);
+    const runId = fake.runs[0]?.runId ?? '';
+    expect(runId).toMatch(/^cb:turn-1:\d+:[a-z0-9]+$/);
+    expect(fake.runs[0]?.command).toBe('git status --short');
+    expect(blocks[1]?.querySelector('[data-code-action="stop"]')).not.toBeNull();
+
+    fake.emit({
+      v: 1,
+      kind: 'inline_shell_chunk',
+      threadId: 'thread-1',
+      runId,
+      seq: 0,
+      stream: 'stdout',
+      chunk: ' M src/index.ts',
+    });
+    flush();
+    expect(blocks[1]?.querySelector('[data-code-run-output]')?.textContent).toBe(' M src/index.ts');
+
+    fake.finish({
+      runId,
+      threadId: 'thread-1',
+      command: 'git status --short',
+      cwd: '/workspace/app',
+      shellTarget: 'bash',
+      status: 'completed',
+      exitCode: 0,
+      output: ' M src/index.ts',
+      outputTruncated: false,
+      spilledArtifactId: null,
+      tokenCount: 4,
+      maskedSecretCount: 0,
+      includeInNextPrompt: true,
+      attachedToTurnId: null,
+      durationMs: 1200,
+      startedAt: Date.now() - 1200,
+      completedAt: Date.now(),
+    } as InlineShellRun);
+    await Promise.resolve();
+    await Promise.resolve();
+    flush();
+
+    const status = blocks[1]?.querySelector('.ura-code-run-status');
+    expect(status?.getAttribute('data-tone')).toBe('done');
+    expect(status?.textContent).toContain('Finished');
+    expect(status?.textContent).toContain('1.2s');
+
+    const include = blocks[1]?.querySelector<HTMLButtonElement>('[data-code-action="include"]');
+    expect(include?.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(include as HTMLButtonElement);
+    await Promise.resolve();
+    flush();
+    expect(fake.includes).toEqual([{ threadId: 'thread-1', runId, includeInNextPrompt: false }]);
+    expect(include?.getAttribute('aria-pressed')).toBe('false');
+    view.unmount();
+    shell.dispose();
+  });
+});

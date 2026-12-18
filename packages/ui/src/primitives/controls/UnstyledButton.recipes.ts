@@ -6,6 +6,8 @@ import { POPOVER_ITEM_BASE_CLASS } from '../../components/primitives/shared';
  */
 export type UnstyledButtonVariant =
   | 'toolbar-icon'
+  | 'code-block-action'
+  | 'code-block-toggle'
   | 'toolbar-menu-trigger'
   | 'cascade-menu-item'
   | 'popover-item'
@@ -39,6 +41,10 @@ const FOCUS_RING =
  * `test/unstyled-controls.test.tsx` fails if any `features/*` file imports this module.
  */
 export const UNSTYLED_BUTTON_RECIPES: Readonly<Record<UnstyledButtonVariant, string>> = {
+  // A code fence header icon action, the same box as MarkdownStream's Wrap / Copy buttons.
+  'code-block-action': 'ura-code-btn',
+  // A small pressed/unpressed pill inside a code fence footer (e.g. "In next prompt").
+  'code-block-toggle': 'ura-code-run-include',
   'toolbar-icon': `ura-browser-toolbar-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary ${FOCUS_RING} disabled:cursor-not-allowed disabled:text-fg-disabled`,
   'toolbar-menu-trigger': `ura-browser-toolbar-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border-0 bg-transparent text-fg-secondary hover:bg-element-fill-hover hover:text-fg-primary aria-expanded:bg-element-fill-selected aria-expanded:text-fg-primary ${FOCUS_RING}`,
   'cascade-menu-item': `ura-cascade-row ${POPOVER_ITEM_BASE_CLASS} hover:bg-element-fill-hover active:bg-element-fill-selected disabled:opacity-50 disabled:cursor-not-allowed`,
