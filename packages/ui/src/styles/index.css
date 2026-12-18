@@ -2258,6 +2258,9 @@ body,
 .ura-chat-turn-error {
   display: flex;
   flex-direction: column;
+  /* Rows span the card, so the header's Copy and the action row sit on the right edge
+     (overrides the older inline `align-items: flex-start` rule above). */
+  align-items: stretch;
   gap: var(--ura-space-2_5);
   margin-block-start: var(--ura-space-2);
   padding: var(--ura-space-3_5) var(--ura-space-4);
