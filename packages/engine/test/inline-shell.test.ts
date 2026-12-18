@@ -459,6 +459,8 @@ describe('InlineShellRunner', () => {
     const chunks = [
       Buffer.from('tail follows\n'),
       ...bodyLines.map((line) => Buffer.from(`${line}\n`)),
+      // PEM's last body line is often short.
+      Buffer.from('QUJD\n'),
       Buffer.from('-----END PRIVATE KEY-----\n'),
       Buffer.from('after-tail-ok\n'),
       Buffer.from('QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=\n'),

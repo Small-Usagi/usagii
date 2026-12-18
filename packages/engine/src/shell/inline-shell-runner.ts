@@ -256,8 +256,11 @@ const SENSITIVE_ENV_KEY_RE =
 const MAX_CAPTURE_BYTES = 8 * 1024 * 1024;
 const PRIVATE_KEY_BEGIN_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 const PRIVATE_KEY_END_RE = /-----END [A-Z ]*PRIVATE KEY-----/;
-/** A line that could be part of a PEM body (base64, optionally padded). */
-const PRIVATE_KEY_BODY_LINE_RE = /^[A-Za-z0-9+/]{16,}={0,2}\r?\n?$/;
+/**
+ * A line that could be part of a PEM body. Matches the body lines `maskSecretsWithPlaceholders`
+ * redacts before an orphaned END line (any length, so a short last line counts too).
+ */
+const PRIVATE_KEY_BODY_LINE_RE = /^[A-Za-z0-9+/=]+[ \t]*\r?\n?$/;
 /** Held possible key-body lines are released once they exceed this; no PEM key is this large. */
 const LIVE_HELD_BODY_MAX_CHARS = 64 * 1024;
 /** Already-sent text kept per stream as masking context for the next live chunk. */
