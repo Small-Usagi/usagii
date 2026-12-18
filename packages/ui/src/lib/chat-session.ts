@@ -10,6 +10,8 @@ import {
   type CommittedRow,
   type HarnessSummary,
   type HydratedMessagePart,
+  type InlineShellRun,
+  InlineShellRunSchema,
   type JsonPatchOp,
   modelIdSchema,
   type PendingApprovalItem,
@@ -226,6 +228,23 @@ export interface HydratedThread {
   readonly archived: boolean;
   readonly pinned: boolean;
   readonly turns: readonly HydratedTurn[];
+  /** Finished inline shell runs journaled on this thread (thread-level `inline_shell_run` rows). */
+  readonly shellRuns?: readonly InlineShellRun[];
+}
+
+/** Persisted inline shell runs among a thread's rows; the last row per `runId` wins. */
+export function parseShellRunRows(rows: readonly CommittedRow[]): InlineShellRun[] {
+  const byId = new Map<string, InlineShellRun>();
+  for (const row of rows) {
+    if (row.kind !== 'inline_shell_run' || !row.payloadJson) continue;
+    try {
+      const parsed = InlineShellRunSchema.safeParse(JSON.parse(row.payloadJson));
+      if (parsed.success) byId.set(parsed.data.runId, parsed.data);
+    } catch {
+      // A malformed row is skipped.
+    }
+  }
+  return [...byId.values()];
 }
 
 export interface SavedNote {
@@ -1601,7 +1620,14 @@ export function createChatSession(
     const deferred = deferredLiveOps.get(threadId);
     deferredLiveOps.delete(threadId);
     const publishedTurns = deferred ? applyDeferredLiveOps(turns, deferred) : turns;
-    const hydrated: HydratedThread = { threadId, title, archived, pinned, turns: publishedTurns };
+    const hydrated: HydratedThread = {
+      threadId,
+      title,
+      archived,
+      pinned,
+      turns: publishedTurns,
+      shellRuns: parseShellRunRows(rows),
+    };
     setActiveThreadId(threadId);
     setActiveThread(hydrated);
     rememberHotThread(hydrated);

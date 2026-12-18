@@ -101,7 +101,8 @@ describe('InlineShellRunner', () => {
       const fakeSecret = 'sk-proj-abcdefghijklmnopqrstuvwxyz1234567890';
       const run = await runner.runInline({
         threadId: profileThread.id,
-        command: `printf '\\033[32mhello-ansi\\033[0m token=${fakeSecret}\\n'`,
+        // `printf` is not available in Windows PowerShell; node prints the same ANSI line on both.
+        command: `node -e "process.stdout.write('\\x1b[32mhello-ansi\\x1b[0m token=${fakeSecret}\\n')"`,
       });
 
       expect(run.status).toBe('completed');

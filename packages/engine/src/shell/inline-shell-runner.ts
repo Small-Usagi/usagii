@@ -206,10 +206,13 @@ export class InlineShellArtifactStore {
  * - Pending `includeInNextPrompt === true` runs serialize exclusively into `<user_terminal_run>`
  *   blocks in the user turn envelope (never mutating the frozen static system prompt prefix) and
  *   are marked `attachedToTurnId` upon consumption so they are never re-injected.
- * @consumers `HandoffCompiler.compileUserTurnWithTerminalRuns`, `packages/engine/test/inline-shell.test.ts`;
- *   not yet constructed in the engine composition root. Planned: `EnginePipeServer`
- *   (`shell:runInline`, `shell:abortInline`, `shell:setIncludeInPrompt`), `DurableChatService`,
- *   `PsychoscriptVm` `sh` binding, `/macro:<name>`, `AutoVerify`.
+ * - Without an `EventStoreRouter` (the engine today), the final run goes to `persistRun`, which
+ *   `main.ts` points at `DurableChatService.persistInlineShellRun` (a thread-level `inline_shell_run`
+ *   row in the worker `event_log`).
+ * @consumers `main.ts` (one runner per engine), `InlineShellService` (`shell:*` frames via
+ *   `EnginePipeServer`), `DurableChatService` (`thread.send` reads `getPendingPromptRuns` and calls
+ *   `markRunsAttached`), `HandoffCompiler.compileUserTurnWithTerminalRuns`,
+ *   `packages/engine/test/inline-shell.test.ts`, `pipe-server-shell.integration.test.ts`.
  */
 
 export type InlineShellAgentEvent =
@@ -227,6 +230,11 @@ export interface InlineShellRunnerOptions {
   readonly getWslDistro?: (threadId: string) => string | undefined;
   readonly getProfileEnv?: (threadId: string) => Readonly<Record<string, string>>;
   readonly onEvent?: (event: InlineShellAgentEvent) => void;
+  /**
+   * Durable sink for each finished (masked) run, called once per run after `recordFinalRun`.
+   * A failure is logged and never fails the run. Used when no `EventStoreRouter` exists.
+   */
+  readonly persistRun?: (run: InlineShellRun) => void | Promise<void>;
   readonly batchIntervalMs?: number;
   readonly now?: () => number;
   readonly platform?: NodeJS.Platform;
@@ -542,6 +550,7 @@ export class InlineShellRunner {
   private readonly getWslDistro: (threadId: string) => string | undefined;
   private readonly getProfileEnv?: (threadId: string) => Readonly<Record<string, string>>;
   private readonly onEvent?: (event: InlineShellAgentEvent) => void;
+  private readonly persistRun?: (run: InlineShellRun) => void | Promise<void>;
   private readonly batchIntervalMs: number;
   private readonly now: () => number;
   private readonly platform: NodeJS.Platform;
@@ -568,6 +577,7 @@ export class InlineShellRunner {
     this.getWslDistro = options.getWslDistro ?? (() => undefined);
     this.getProfileEnv = options.getProfileEnv;
     this.onEvent = options.onEvent;
+    this.persistRun = options.persistRun;
     this.batchIntervalMs = options.batchIntervalMs ?? 16;
     this.now = options.now ?? Date.now;
     this.platform = options.platform ?? process.platform;
@@ -671,6 +681,20 @@ export class InlineShellRunner {
     }
 
     return { runs: consumed, envelopeInputs };
+  }
+
+  /**
+   * Marks exactly `runIds` (runs a caller already serialized into a started turn) as attached to
+   * `turnId`, so a run that finished in between is not consumed without being sent. Unknown, foreign
+   * or already-attached runs are skipped.
+   */
+  markRunsAttached(threadId: string, runIds: readonly string[], turnId: string): void {
+    for (const runId of runIds) {
+      const existing = this.runsById.get(runId);
+      if (!existing || existing.threadId !== threadId || existing.attachedToTurnId !== null)
+        continue;
+      this.runsById.set(runId, { ...existing, attachedToTurnId: turnId });
+    }
   }
 
   /**
@@ -1332,6 +1356,21 @@ export class InlineShellRunner {
         kind: 'inline_shell_run',
         payload: { ...run },
       });
+    }
+    if (this.persistRun) {
+      const logPersistFailure = (error: unknown): void => {
+        console.error(
+          `usagii-engine: inline shell run "${run.runId}" could not be persisted: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      };
+      try {
+        void Promise.resolve(this.persistRun(run)).catch(logPersistFailure);
+      } catch (error) {
+        // Persistence never fails a run, but a dropped run must not be silent.
+        logPersistFailure(error);
+      }
     }
   }
 

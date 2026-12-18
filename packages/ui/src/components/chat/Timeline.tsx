@@ -9,6 +9,7 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
+import { createCodeBlockRunAddon } from '../../features/chat/blocks/CodeBlockRun';
 import {
   type ApprovalGatePayload,
   type AutoVerifyReceiptPayload,
@@ -26,6 +27,7 @@ import {
   MockPreviewReceiptPill,
 } from '../../features/genui';
 import type { ChatSession, HydratedTurn } from '../../lib/chat-session';
+import type { InlineShellSession } from '../../lib/inline-shell-session';
 import { type MockPreviewReceipt, resolveMockPreviewUrl } from '../../lib/mock-preview-controller';
 import {
   createPassageAnchor,
@@ -89,6 +91,10 @@ export interface TimelineProps {
   readonly mockPreviewBaseUrl?: string | null;
   readonly mockPreviewReceiptsForTurn?: (turnId: string) => readonly MockPreviewReceipt[];
   readonly onOpenMockPreview?: (url: string, title: string) => void;
+  /** Inline shell runs behind the Run button on shell code fences; omitted: no Run button. */
+  readonly inlineShell?: InlineShellSession;
+  /** Opens or focuses the terminal (code fence "Open in Terminal"). */
+  readonly onOpenTerminal?: () => void;
 }
 
 const VIRTUAL_VIEWPORT_FALLBACK_WIDTH = 800;
@@ -132,6 +138,25 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const activeRegistry = (): InlineBlockRegistry => props.inlineBlocks ?? inlineBlockRegistry;
   ensureDefaultChatInlineBlocks(activeRegistry());
   ensureGenUiInlineBlocks(activeRegistry());
+
+  // One Run addon per assistant turn, so a re-render keeps the same factory.
+  const codeRunAddons = new Map<string, ReturnType<typeof createCodeBlockRunAddon>>();
+  const codeRunAddonFor = (turnId: string) => {
+    const shell = props.inlineShell;
+    if (!shell) return undefined;
+    let addon = codeRunAddons.get(turnId);
+    if (!addon) {
+      addon = createCodeBlockRunAddon({
+        shell,
+        turnId,
+        t,
+        threadId: () => props.session.activeThreadId(),
+        ...(props.onOpenTerminal ? { onOpenTerminal: () => props.onOpenTerminal?.() } : {}),
+      });
+      codeRunAddons.set(turnId, addon);
+    }
+    return addon;
+  };
 
   let scrollEl: HTMLElement | undefined;
   let wasAtTail = true;
@@ -787,6 +812,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   turnId={currentTurn.turnId}
                                   text={replyText()}
                                   isStreaming={currentTurn.status === 'open'}
+                                  codeBlockAddon={codeRunAddonFor(currentTurn.turnId)}
                                 />
 
                                 {(() => {

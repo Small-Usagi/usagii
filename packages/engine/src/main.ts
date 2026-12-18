@@ -28,6 +28,8 @@ import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
 import { ProviderRegistryService } from './providers/service';
+import { InlineShellRunner } from './shell/inline-shell-runner';
+import { InlineShellService } from './shell/service';
 import { createAppearanceService } from './theme/appearance-service';
 import { prepareProfilePath, resolveProfilePath } from './theme/profile-path';
 import { OptionalToolsService } from './tools/service';
@@ -84,6 +86,7 @@ async function main(): Promise<void> {
   let subagentOrchestrator: SubagentOrchestrator | undefined;
   let workspace: WorkspaceService | undefined;
   let extensibility: ExtensibilityService | undefined;
+  let inlineShell: InlineShellRunner | undefined;
   let shutdown: Promise<never> | undefined;
   const closeAndExit = async (code: number): Promise<never> => {
     try {
@@ -99,6 +102,7 @@ async function main(): Promise<void> {
       } finally {
         chat?.clearAllKeys();
         extensibility?.dispose();
+        inlineShell?.dispose();
         await worker?.close();
       }
     } catch (error) {
@@ -200,6 +204,25 @@ async function main(): Promise<void> {
       },
     });
     const optionalTools = new OptionalToolsService({ worker });
+    let shellService: InlineShellService | undefined;
+    // Per-thread run context, refreshed by `InlineShellService` before each `shell:runInline`
+    // (the runner's getters are synchronous; the worktree binding lives in the worker).
+    const shellContexts = new Map<
+      string,
+      Awaited<ReturnType<DurableChatService['resolveInlineShellContext']>>
+    >();
+    inlineShell = new InlineShellRunner({
+      processRunner,
+      getWorktreePath: (threadId) => shellContexts.get(threadId)?.worktreePath ?? process.cwd(),
+      getWslDistro: (threadId) => shellContexts.get(threadId)?.wslDistro,
+      getPermissionRules: (threadId) => shellContexts.get(threadId)?.permissionRules ?? [],
+      onEvent: (event) => shellService?.publish(event),
+      persistRun: (run) => chatService.persistInlineShellRun(run),
+    });
+    shellService = new InlineShellService(inlineShell, async (threadId) => {
+      shellContexts.set(threadId, await chatService.resolveInlineShellContext(threadId));
+    });
+    chatService.attachInlineShellPrompts(inlineShell);
 
     privateServer = new PrivateKeyPipeServer({
       pipeName,
@@ -236,6 +259,7 @@ async function main(): Promise<void> {
       context,
       optionalTools,
       skillsImport,
+      shell: shellService,
       onQuit: () => {
         void stop(0);
       },
