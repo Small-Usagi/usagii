@@ -1,11 +1,10 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
 import { Splitter } from '../../components/primitives/Splitter';
 import type { DrawerId, DrawerRegistry } from '../../registries/drawerRegistry';
 import { ErrorBoundaryCard } from '../controls/ErrorBoundaryCard';
 import { X } from '../icon';
-import { motionAnimate } from '../motion/animate';
-import { createDeferredAfterLayoutMotion, sizePresence } from '../motion/presence';
+import { sizePresence } from '../motion/presence';
 
 export const SECONDARY_DRAWER_DEFAULT_WIDTH_PX = 264 as const;
 export const SECONDARY_DRAWER_MIN_WIDTH_PX = 220 as const;
@@ -39,62 +38,62 @@ function clampDrawerWidth(px: number | undefined): number {
 }
 
 /**
- * Mounted only while the drawer is open, so every cold open starts a fresh layout-motion deferral rather
- * than resolving while the drawer was closed.
- */
-function DeferredDrawerSlot(props: {
-  readonly class: string;
-  readonly children: JSX.Element;
-}): JSX.Element {
-  const deferred = createDeferredAfterLayoutMotion();
-  return (
-    <Show when={deferred.ready()}>
-      <div
-        ref={(el) => {
-          if (deferred.wasDeferred()) motionAnimate(el, { opacity: [0, 1] }, { duration: 0.15 });
-        }}
-        class={props.class}
-      >
-        {props.children}
-      </div>
-    </Show>
-  );
-}
-
-/**
  * @primitive SecondaryDrawerHost
  * @invariants
  * - `264px` default secondary drawer host with optional `<Splitter seam />`.
- * - `sizePresence` springs the non-glass layout host's width in both directions (`pane`), so Main Chat glides.
+ * - Lazily mounts on first open (`hasOpened`) and stays warm in keep-alive across close/reopen via
+ *   `sizePresence({ axis: 'width', spring: 'pane', active })`, parking at `width: 0px`, `visibility: hidden`,
+ *   `pointer-events: none`, `inert`, and `aria-hidden="true"` at rest (never `display: none`, zero `cloneNode(true)`),
+ *   so reopening renders content immediately on frame 1 with zero blank delay.
  * - Publishes the live non-inherited `--ura-sidebar-reveal` width (`sizePresence` reveal) directly on the closest
  *   `[data-workspace-canvas="true"]` (its sole consumer, `<WorkspaceShell />`'s `mainStyle` `flex-basis`), where
  *   `<WorkspaceShell />` publishes the resting value, so the slide stays off descendants such as `<Timeline />`.
- * - Defers cold drawer-body hydration via `createDeferredAfterLayoutMotion()` until `ura:layoutmotionend` + 1 rAF
- *   (with a `150ms` opacity fade-in), so opening the Sidebar never synchronously mounts the full drawer on frame 1.
  * - Publishes `--ura-sidebar-width` on `[data-layout-left-pane="true"]` so nested `w-sidebar` consumers track pointer drags live.
  * - Resolves panel contents exclusively via `DrawerRegistry` wrapped in `<ErrorBoundaryCard />`, honoring `hideHeader` for custom-toolbar drawers.
  * @consumers `<WorkspaceShell />`, `DrawerRegistry` (`Threads`, `Parallel`, `Git`, `Extensions`, `Automation`, `Agents`, `Workflows`, `Checklist`, `Usage`, `Archive`, `Skills`)
  */
 export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Element {
-  const activeEntry = createMemo(() =>
-    props.activeDrawerId ? props.registry.get(props.activeDrawerId) : undefined,
+  const isOpen = (): boolean => props.open && props.activeDrawerId !== null;
+  const [hasOpened, setHasOpened] = createSignal(untrack(isOpen));
+  const [retainedDrawerId, setRetainedDrawerId] = createSignal<DrawerId | null>(
+    untrack(() => props.activeDrawerId),
   );
+  const [restCollapsed, setRestCollapsed] = createSignal(untrack(() => !isOpen()));
+
+  createEffect(
+    () => ({ open: isOpen(), id: props.activeDrawerId }),
+    ({ open, id }) => {
+      if (open) setHasOpened(true);
+      if (id !== null) setRetainedDrawerId(id);
+    },
+  );
+
+  const displayDrawerId = (): DrawerId | null => props.activeDrawerId ?? retainedDrawerId();
+  const activeEntry = createMemo(() => {
+    const id = displayDrawerId();
+    return id ? props.registry.get(id) : undefined;
+  });
   const resolvedWidthPx = (): number => clampDrawerWidth(props.widthPx);
   const presence = sizePresence({
     axis: 'width',
+    spring: 'pane',
+    active: isOpen,
     reveal: {
       varName: '--ura-sidebar-reveal',
       target: (el) => el.closest<HTMLElement>('[data-workspace-canvas="true"]'),
     },
+    onRestChange: setRestCollapsed,
   });
 
   return (
-    <Show when={props.open && props.activeDrawerId !== null}>
+    <Show when={hasOpened() && displayDrawerId() !== null}>
       <div
         ref={presence}
-        data-secondary-drawer-host="true"
+        data-secondary-drawer-host={isOpen() || !restCollapsed() ? 'true' : undefined}
         data-layout-left-pane="true"
-        data-drawer-id={props.activeDrawerId ?? undefined}
+        data-drawer-id={displayDrawerId() ?? undefined}
+        aria-hidden={!isOpen() ? 'true' : undefined}
+        inert={restCollapsed()}
         style={{
           '--ura-secondary-drawer-width-px': String(resolvedWidthPx()),
           '--ura-sidebar-width': `${resolvedWidthPx()}px`,
@@ -104,7 +103,7 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
         <Show
           when={!activeEntry()?.hideHeader}
           fallback={
-            <DeferredDrawerSlot class="flex-1 min-w-0 flex min-h-0 overflow-hidden">
+            <div class="flex-1 min-w-0 flex min-h-0 overflow-hidden">
               <Show when={activeEntry()} keyed>
                 {(entry) => {
                   const DrawerComponent = entry.component;
@@ -115,11 +114,11 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
                   );
                 }}
               </Show>
-            </DeferredDrawerSlot>
+            </div>
           }
         >
           <aside
-            aria-label={activeEntry()?.label ?? props.activeDrawerId ?? 'Drawer'}
+            aria-label={activeEntry()?.label ?? displayDrawerId() ?? 'Drawer'}
             class="w-sidebar shrink-0 bg-bg-subtle flex flex-col min-h-0 overflow-hidden"
           >
             {/* Same 12px inset both sides: header actions line up with the content's right edge
@@ -127,7 +126,7 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
             <header class="h-control-height px-3 flex items-center justify-between gap-2 shrink-0 select-none">
               {/* The sessions pane's title grammar (caption, label weight, secondary), no divider. */}
               <span class="ura-sidebar-title leading-none truncate">
-                {activeEntry()?.label ?? props.activeDrawerId}
+                {activeEntry()?.label ?? displayDrawerId()}
               </span>
               <div class="flex items-center gap-1 shrink-0">
                 {props.headerActions}
@@ -151,13 +150,13 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
             </header>
 
             <div class="flex-1 min-h-0 overflow-y-auto scrollbar-ura">
-              <DeferredDrawerSlot class="min-h-0">
+              <div class="min-h-0">
                 <Show
                   when={activeEntry()}
                   keyed
                   fallback={
                     <div class="p-4 text-caption text-fg-muted">
-                      Unregistered drawer: {props.activeDrawerId}
+                      Unregistered drawer: {displayDrawerId()}
                     </div>
                   }
                 >
@@ -170,13 +169,13 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
                     );
                   }}
                 </Show>
-              </DeferredDrawerSlot>
+              </div>
             </div>
           </aside>
         </Show>
       </div>
 
-      <Show when={props.resizable !== false && props.onResizeWidth}>
+      <Show when={isOpen() && props.resizable !== false && props.onResizeWidth}>
         <Splitter
           seam
           orientation="vertical"

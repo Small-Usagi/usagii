@@ -332,7 +332,6 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
     if (overlay && !fused) classes.push('absolute inset-0 z-20');
     if (role === 'auxiliary' && !overlay) classes.push('ura-right-pane-col');
     if (props.focused) classes.push('ura-pane-focused');
-    if (props.hidden) classes.push('hidden');
     return classes.join(' ');
   };
 

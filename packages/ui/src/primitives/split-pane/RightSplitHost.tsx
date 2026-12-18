@@ -184,8 +184,9 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
   const handleRestChange = (resting: boolean): void => {
     setRestCollapsed(resting);
   };
-  const dockedPresence = flexPresence({
+  const hostPresence = flexPresence({
     active: () => visiblePanes().length > 0,
+    fade: () => Boolean(props.overlay),
     inlineGrow: () => {
       const grow = containerStyle()?.['flex-grow'];
       return grow === undefined ? undefined : Number(grow);
@@ -207,13 +208,6 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
         props.onRevealActiveChange?.(active);
       },
     },
-    onRestChange: handleRestChange,
-  });
-  // A transform would re-parent the absolutely positioned overlay group.
-  const overlayPresence = flexPresence({
-    active: () => visiblePanes().length > 0,
-    fade: true,
-    spring: 'pane',
     onRestChange: handleRestChange,
   });
   // A freshly mounted or reopened host is "entering" until its slide settles (or the next frame when
@@ -280,7 +274,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
         ref={(el) => {
           markEntering(el);
           setHostEl(el);
-          (props.overlay ? overlayPresence : dockedPresence)(el);
+          hostPresence(el);
         }}
         data-right-split-host={isOpen() || !restCollapsed() ? 'true' : undefined}
         data-pane-count={isOpen() ? visiblePanes().length : 0}
@@ -291,8 +285,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
         class={cn(
           'min-w-0 min-h-0 flex',
           !props.overlay && 'flex-1 basis-0 overflow-hidden',
-          !props.overlay && props.expanded === true && 'pl-2',
-          restCollapsed() && 'hidden',
+          !props.overlay && props.expanded === true && (isOpen() || !restCollapsed()) && 'pl-2',
           !isOpen() && !restCollapsed() && 'pointer-events-none',
         )}
       >
