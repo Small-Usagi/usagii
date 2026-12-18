@@ -115,6 +115,7 @@ function endpointModels(
     ) {
       continue;
     }
+    const isRouter = provider.kind === 'builtin' && provider.providerId === 'openrouter';
     const seenIds = new Set<string>();
     for (const model of provider.models) {
       const route =
@@ -126,6 +127,8 @@ function endpointModels(
                 r.providerId === provider.providerId && r.modelId === model.modelId && !r.retired,
             );
       seenIds.add(model.modelId);
+      // An OpenRouter model stored as `vendor/model` matches its catalog route by slug.
+      if (isRouter) seenIds.add(openRouterModelSlug(model.modelId) ?? model.modelId);
       rows.push({
         modelId: model.modelId,
         displayName: model.displayName ?? model.modelId,
@@ -137,7 +140,9 @@ function endpointModels(
           route?.capabilities.reasoningEffort === 'unsupported' ? 'unsupported' : 'supported',
       });
     }
-    if (isBuiltinNonRouter && (provider.hasKey || provider.accessMode === 'local')) {
+    // Every catalog route Settings lists as enabled (not hidden, not retired) is pickable, OpenRouter
+    // included: its fetched catalog lives in routes, not in `provider.models`.
+    if ((isBuiltinNonRouter || isRouter) && (provider.hasKey || provider.accessMode === 'local')) {
       for (const route of models ?? []) {
         if (
           route.providerId !== provider.providerId ||
