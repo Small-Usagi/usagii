@@ -1114,9 +1114,8 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                       <div class="ura-chat-hover-actions">
                                         <Show
                                           when={
-                                            currentTurn.status === 'stopped' &&
-                                            !currentTurn.errorMessage &&
-                                            !(currentTurn.needsReview && !replyText().trim())
+                                            status() === 'failed' ||
+                                            currentTurn.status === 'stopped'
                                           }
                                         >
                                           <button
@@ -1171,9 +1170,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                             />
                                           </button>
                                         </Show>
-                                        <Show
-                                          when={showInlineAssistantActions() && replyText().trim()}
-                                        >
+                                        <Show when={showInlineAssistantActions()}>
                                           <button
                                             type="button"
                                             class="ura-chat-quiet-action ura-chat-icon-action"
@@ -1201,6 +1198,10 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                               />
                                             </Show>
                                           </button>
+                                        </Show>
+                                        <Show
+                                          when={showInlineAssistantActions() && replyText().trim()}
+                                        >
                                           <button
                                             type="button"
                                             class="ura-chat-quiet-action ura-chat-icon-action"

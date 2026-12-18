@@ -95,6 +95,9 @@ interface StoredTurn extends Pick<SendInput, 'modelId' | 'effort' | 'permission'
   replyText: string;
   status: 'open' | 'completed' | 'stopped';
   needsReview: boolean;
+  reason?: string;
+  errorMessage?: string | null;
+  errorCode?: string | null;
   seqStart: number;
   extraEvents?: Array<{ kind: string; payload: Record<string, unknown> }>;
 }
@@ -299,7 +302,9 @@ function createStatefulChatIpc(options?: {
             payloadJson: JSON.stringify({
               status: turn.status,
               needsReview: turn.needsReview,
-              reason: turn.status === 'stopped' ? 'requested' : 'completed',
+              reason: turn.reason ?? (turn.status === 'stopped' ? 'requested' : 'completed'),
+              errorMessage: turn.errorMessage ?? null,
+              errorCode: turn.errorCode ?? null,
               usage: null,
             }),
           });
@@ -1310,6 +1315,46 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(
       within(await view.findByRole('menu')).getByRole('menuitem', { name: 'Copy raw Markdown' }),
     ).toBeTruthy();
+  });
+
+  test('failed and stopped turn footers always offer Copy and Retry on hover', async () => {
+    for (const state of [
+      {
+        status: 'completed' as const,
+        replyText: '',
+        reason: 'adapter_failed',
+        errorMessage: 'Request failed.',
+      },
+      { status: 'stopped' as const, replyText: '', needsReview: true },
+    ]) {
+      const fake = createStatefulChatIpc({ initialTurn: state });
+      const themeRoot = document.createElement('div');
+      document.body.appendChild(themeRoot);
+      roots.push(themeRoot);
+      const view = render(() => (
+        <AppShell
+          showDiagnostics={false}
+          ipc={createFakeAppearanceIpc()}
+          chatIpc={fake.ipc}
+          providerIpc={createNoopProviderIpc()}
+          pickFile={async () => null}
+          mediaPort={createStaticMediaPort()}
+          themeRoot={themeRoot}
+          locale="en"
+        />
+      ));
+      await flush();
+      await waitFor(() => {
+        const footer = document.querySelector('article[data-turn-id] footer');
+        if (!(footer instanceof HTMLElement)) throw new Error('expected assistant footer');
+        const actions = footer.querySelector('.ura-chat-hover-actions');
+        if (!(actions instanceof HTMLElement)) throw new Error('expected footer actions');
+        expect(within(actions).getByRole('button', { name: 'Copy response' })).toBeTruthy();
+        expect(within(actions).getByRole('button', { name: 'Retry turn' })).toBeTruthy();
+      });
+      view.unmount();
+      await flush();
+    }
   });
 
   test('supports IME and stop/retry; Reviewer sends through a custom model and follows its updated binding', async () => {
