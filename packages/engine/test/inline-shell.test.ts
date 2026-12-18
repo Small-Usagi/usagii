@@ -19,6 +19,8 @@ import { type InlineShellAgentEvent, InlineShellRunner } from '../src/shell/inli
 /** A scripted child: emits `chunks` on stdout one macrotask apart, then closes with `exitCode`. */
 function fakeProcessRunner(script: {
   readonly chunks?: readonly Buffer[];
+  /** Emitted on stderr after every stdout chunk. */
+  readonly stderrChunks?: readonly Buffer[];
   readonly exitCode?: number;
   readonly throwOnSpawn?: Error;
 }): ProcessRunner {
@@ -35,6 +37,10 @@ function fakeProcessRunner(script: {
         for (const chunk of script.chunks ?? []) {
           await new Promise((r) => setTimeout(r, 0));
           proc.stdout.emit('data', chunk);
+        }
+        for (const chunk of script.stderrChunks ?? []) {
+          await new Promise((r) => setTimeout(r, 0));
+          proc.stderr.emit('data', chunk);
         }
         await new Promise((r) => setTimeout(r, 0));
         proc.emit('close', script.exitCode ?? 0);
@@ -543,6 +549,27 @@ describe('InlineShellRunner', () => {
       expect(run.status).toBe('completed');
       expect(runner.getThreadCwd('t-wsl-mask')).toBe(dir);
       expect(run.output).not.toContain('sk-proj-abcdefghijklmnop');
+      // The recorded (persisted, prompt-bound) cwd is masked; only the internal one is real.
+      expect(run.cwd).not.toContain('sk-proj-abcdefghijklmnop');
+      expect(runner.getRun(run.runId)?.cwd).not.toContain('sk-proj-abcdefghijklmnop');
+    } finally {
+      runner.dispose();
+    }
+  });
+
+  test('a WSL cd reads the landed path from stdout even when stderr arrives after pwd', async () => {
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({
+        chunks: [Buffer.from('/home/u/target\n')],
+        stderrChunks: [Buffer.from('warning: profile script noise\n')],
+      }),
+      getWorktreePath: () => '/home/u',
+      getWslDistro: () => 'Ubuntu',
+    });
+    try {
+      const run = await runner.runInline({ threadId: 't-wsl-stderr', command: 'cd target' });
+      expect(run.status).toBe('completed');
+      expect(runner.getThreadCwd('t-wsl-stderr')).toBe('/home/u/target');
     } finally {
       runner.dispose();
     }

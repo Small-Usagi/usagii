@@ -732,6 +732,9 @@ export class InlineShellRunner {
     // A relative cwd (e.g. the composer's `.` placeholder) never overrides the tracked one.
     const cwd =
       input.cwd && isAbsoluteCwd(input.cwd) ? input.cwd : this.getThreadCwd(input.threadId);
+    // The real cwd stays internal (spawning, thread tracking); every recorded, emitted or
+    // prompt-bound copy is masked like the output, since a path can look like a secret.
+    const shownCwd = maskSecretsWithPlaceholders(cwd).text;
     const distro = input.distro ?? this.getWslDistro(input.threadId);
     const startedAt = this.now();
     const invocation = resolveShellInvocation(command, cwd, this.platform, distro);
@@ -750,7 +753,7 @@ export class InlineShellRunner {
         runId,
         threadId: input.threadId,
         command: maskedCommand,
-        cwd,
+        cwd: shownCwd,
         shellTarget: invocation.shellTarget,
         status: 'denied',
         exitCode: null,
@@ -787,7 +790,7 @@ export class InlineShellRunner {
         runId,
         threadId: input.threadId,
         command: maskedCommand,
-        cwd,
+        cwd: shownCwd,
         shellTarget: invocation.shellTarget,
         status: 'pending_approval',
         exitCode: null,
@@ -836,7 +839,7 @@ export class InlineShellRunner {
       threadId: input.threadId,
       runId,
       command: maskedCommand,
-      cwd,
+      cwd: shownCwd,
       shellTarget: invocation.shellTarget,
       startedAt,
       includeInNextPrompt: true,
@@ -869,7 +872,7 @@ export class InlineShellRunner {
         runId,
         threadId: input.threadId,
         command: maskedCommand,
-        cwd,
+        cwd: shownCwd,
         shellTarget: invocation.shellTarget,
         status: 'failed',
         exitCode: null,
@@ -1008,9 +1011,12 @@ export class InlineShellRunner {
       livePending[stream] = pending;
     };
 
+    // The WSL `cd` probe reads its `pwd` from stdout alone, so stderr noise cannot displace it.
+    let probeStdout = '';
     const pushStreamData = (stream: 'stdout' | 'stderr', buf: Buffer | string): void => {
       const decoded = typeof buf === 'string' ? buf : decoders[stream].write(buf);
       if (!decoded) return;
+      if (wslCdProbe && stream === 'stdout' && probeStdout.length < 65_536) probeStdout += decoded;
       capture(decoded);
       // The WSL `cd` probe's stdout is only the internal `pwd`; it is reported as the run's
       // output once, not streamed.
@@ -1055,6 +1061,7 @@ export class InlineShellRunner {
     if (this.activeRuns.get(runId) === active) this.activeRuns.delete(runId);
     for (const stream of ['stdout', 'stderr'] as const) {
       const tail = decoders[stream].end();
+      if (wslCdProbe && stream === 'stdout') probeStdout += tail;
       capture(tail);
       if (!(wslCdProbe && stream === 'stdout')) pushLive(stream, tail, true);
     }
@@ -1080,7 +1087,7 @@ export class InlineShellRunner {
         threadId: input.threadId,
         runId,
         command: maskedCommand,
-        cwd,
+        cwd: shownCwd,
         exitCode,
         tokenCount,
         content: maskedFull,
@@ -1100,7 +1107,7 @@ export class InlineShellRunner {
       // Read from the unmasked text (a directory can look like a secret to the masker); only the
       // trailing line break is dropped, since a directory name may end in spaces.
       const landed =
-        fullStripped
+        stripAnsi(probeStdout)
           .replace(/(?:\r?\n)+$/, '')
           .split(/\r?\n/)
           .pop() ?? '';
@@ -1138,7 +1145,7 @@ export class InlineShellRunner {
       runId,
       threadId: input.threadId,
       command: maskedCommand,
-      cwd: runCwd,
+      cwd: maskSecretsWithPlaceholders(runCwd).text,
       shellTarget: invocation.shellTarget,
       status,
       exitCode,
@@ -1182,7 +1189,7 @@ export class InlineShellRunner {
       threadId: input.threadId,
       runId: input.runId,
       command: input.command,
-      cwd: input.cwd,
+      cwd: maskSecretsWithPlaceholders(input.cwd).text,
       shellTarget: input.shellTarget,
       startedAt: input.startedAt,
       includeInNextPrompt: true,
@@ -1218,7 +1225,7 @@ export class InlineShellRunner {
       runId: input.runId,
       threadId: input.threadId,
       command: input.command,
-      cwd: ok ? nextPath : input.cwd,
+      cwd: maskSecretsWithPlaceholders(ok ? nextPath : input.cwd).text,
       shellTarget: input.shellTarget,
       status: ok ? 'completed' : 'failed',
       exitCode: ok ? 0 : 1,
