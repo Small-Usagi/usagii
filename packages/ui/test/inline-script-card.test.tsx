@@ -54,7 +54,7 @@ describe('/macro: autocomplete & <InlineScriptCard />', () => {
     expect(resolved).not.toBeNull();
     expect(resolved?.entry.command).toBe('macro:check-types');
     expect(resolved?.args).toBe('--strict');
-    resolved?.entry.run?.({ args: resolved.args, text: '/macro:check-types --strict' });
+    void resolved?.entry.run?.({ args: resolved.args, text: '/macro:check-types --strict' });
     expect(invoked).toEqual([{ name: 'check-types', args: '--strict' }]);
 
     dispose();

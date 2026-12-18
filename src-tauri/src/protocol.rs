@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 292] = [
+pub const MESSAGE_TYPES: [&str; 301] = [
     "hello",
     "hello.ack",
     "engine.status.get",
