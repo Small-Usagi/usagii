@@ -1308,6 +1308,9 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         expect(button.getAttribute('data-tooltip')).toBe(name);
         expect(button.textContent).toBe('');
       }
+      expect(
+        within(actions).getByRole('button', { name: 'Copy response' }).hasAttribute('disabled'),
+      ).toBe(false);
     });
     expect(view.queryByText('Completed')).toBeNull();
     expect(view.queryByText('Builder v1')).toBeNull();
@@ -1320,7 +1323,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
   test('failed and stopped turn footers always offer Copy and Retry on hover', async () => {
     for (const state of [
       {
-        status: 'completed' as const,
+        status: 'stopped' as const,
         replyText: '',
         reason: 'adapter_failed',
         errorMessage: 'Request failed.',
@@ -1349,7 +1352,10 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         if (!(footer instanceof HTMLElement)) throw new Error('expected assistant footer');
         const actions = footer.querySelector('.ura-chat-hover-actions');
         if (!(actions instanceof HTMLElement)) throw new Error('expected footer actions');
-        expect(within(actions).getByRole('button', { name: 'Copy response' })).toBeTruthy();
+        const copy = within(actions).getByRole('button', { name: 'Copy response' });
+        expect(copy).toBeTruthy();
+        // No reply text: the Copy button stays in the rail but is inert.
+        expect(copy.hasAttribute('disabled')).toBe(true);
         expect(within(actions).getByRole('button', { name: 'Retry turn' })).toBeTruthy();
       });
       view.unmount();

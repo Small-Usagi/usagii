@@ -1,8 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { type HydratedMessagePart, parseUserTurnEnvelope } from '@usagii/shared';
-import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import type { HydratedTurn } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
+import { createCopyFeedback } from '../../../lib/copy-feedback';
 import { Check, Copy } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
@@ -21,12 +22,8 @@ export interface UserPromptBubbleProps {
 /** User prompt bubble with attachment pills, long-prompt collapse disclosure, and timestamp. */
 export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [copied, setCopied] = createSignal(false);
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
-
-  onCleanup(() => {
-    if (copyTimer !== undefined) clearTimeout(copyTimer);
-  });
+  const copyFeedback = createCopyFeedback();
+  const copied = () => copyFeedback.copiedKey() === 'message';
 
   /** The user's words: composer envelope blocks (`<attached_context>` …) are model-only. */
   const promptText = () => parseUserTurnEnvelope(props.turn.prompt).prompt;
@@ -42,22 +39,6 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
   });
 
   const isCollapsed = () => canCollapse() && !props.expanded;
-
-  const copyMessage = () => {
-    const clipboard = navigator.clipboard;
-    if (!clipboard?.writeText) return;
-    void clipboard.writeText(messageText()).then(
-      () => {
-        setCopied(true);
-        if (copyTimer !== undefined) clearTimeout(copyTimer);
-        copyTimer = setTimeout(() => {
-          copyTimer = undefined;
-          setCopied(false);
-        }, 1800);
-      },
-      () => undefined,
-    );
-  };
 
   const renderUserPart = (part: HydratedMessagePart): JSX.Element => {
     if (part.kind === 'image') {
@@ -84,6 +65,9 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
   return (
     <div class={cn('ura-chat-user', { 'ura-chat-user-sticky': props.stickyHeader })}>
       <span class="sr-only">{t('chat.timeline.userRole')}</span>
+      <span class="sr-only" role="status" aria-live="polite">
+        {copied() ? t('chat.timeline.copied') : ''}
+      </span>
       <div data-passage-message={props.turn.turnId} tabindex={-1} class="ura-chat-user-bubble">
         <div
           class={cn('break-words', {
@@ -128,7 +112,8 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
           class="ura-chat-quiet-action ura-chat-icon-action ura-chat-user-copy"
           aria-label={t('chat.timeline.copyMessage')}
           data-tooltip={t('chat.timeline.copyMessage')}
-          onClick={copyMessage}
+          disabled={!messageText().trim()}
+          onClick={() => copyFeedback.copy('message', messageText())}
         >
           <Show when={copied()} fallback={<Copy class="ura-chat-action-icon" aria-hidden="true" />}>
             <Check class="ura-chat-action-icon" aria-hidden="true" />

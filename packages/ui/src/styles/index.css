@@ -2251,7 +2251,6 @@ body,
 }
 
 .ura-chat-footer,
-.ura-chat-meta,
 .ura-chat-harness,
 .ura-chat-footer-controls,
 .ura-chat-hover-actions {
@@ -2633,14 +2632,25 @@ body,
 }
 
 @media (hover: none) {
+  .ura-chat-rail {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--ura-space-2);
+  }
+
   .ura-chat-hover-actions {
     opacity: 1;
     pointer-events: auto;
     transform: none;
   }
 
+  .ura-chat-assistant:hover .ura-chat-time,
+  .ura-chat-footer:focus-within .ura-chat-time,
+  .ura-chat-assistant:has(.ura-chat-hover-actions [aria-expanded="true"]) .ura-chat-time,
   .ura-chat-time {
-    opacity: 0;
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -2718,6 +2728,16 @@ body,
 .ura-chat-quiet-action[aria-expanded="true"] {
   background: var(--ura-quiet-action-hover-bg);
   color: var(--ura-quiet-action-hover-fg);
+}
+
+.ura-chat-quiet-action:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.ura-chat-quiet-action:disabled:hover {
+  background: transparent;
+  color: var(--ura-quiet-action-fg);
 }
 
 .ura-scrollbar-frame {

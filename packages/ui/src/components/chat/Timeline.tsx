@@ -27,6 +27,7 @@ import {
   MockPreviewReceiptPill,
 } from '../../features/genui';
 import type { ChatSession, HydratedTurn } from '../../lib/chat-session';
+import { createCopyFeedback } from '../../lib/copy-feedback';
 import type { InlineShellSession } from '../../lib/inline-shell-session';
 import { type MockPreviewReceipt, resolveMockPreviewUrl } from '../../lib/mock-preview-controller';
 import {
@@ -164,8 +165,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
 
   const [activeQuoteRequest, setActiveQuoteRequest] = createSignal<GenUiQuoteRequest | null>(null);
   const [showJumpToNew, setShowJumpToNew] = createSignal(false);
-  const [copiedTurnId, setCopiedTurnId] = createSignal<string | null>(null);
-  const [copiedErrorTurnId, setCopiedErrorTurnId] = createSignal<string | null>(null);
+  const copyFeedback = createCopyFeedback();
   const [expandedUserTurns, setExpandedUserTurns] = createSignal<Record<string, boolean>>({});
   const [liveStatusAnnouncement, setLiveStatusAnnouncement] = createSignal('');
 
@@ -490,26 +490,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
   );
 
   const handleCopyError = (turnId: string, message: string): void => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(message).then(
-        () => {
-          setCopiedErrorTurnId(turnId);
-          setTimeout(() => {
-            setCopiedErrorTurnId((prev) => (prev === turnId ? null : prev));
-          }, 1800);
-        },
-        () => undefined,
-      );
-    }
+    copyFeedback.copy(`error:${turnId}`, message);
   };
 
   const handleCopy = (turn: HydratedTurn, text: string): void => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(text).then(
-        () => setCopiedTurnId(turn.turnId),
-        () => undefined,
-      );
-    }
+    copyFeedback.copy(`reply:${turn.turnId}`, text);
   };
 
   return (
@@ -517,9 +502,13 @@ export function Timeline(props: TimelineProps): JSX.Element {
       <div class="sr-only" aria-live="polite">
         {liveStatusAnnouncement()}
       </div>
-      <div class="sr-only" role="status">
-        <Show when={copiedTurnId()} keyed>
-          {(turnId) => <span data-copied-turn={turnId}>{t('chat.timeline.copied')}</span>}
+      <div class="sr-only" role="status" aria-live="polite">
+        <Show when={copyFeedback.copiedKey()} keyed>
+          {(key) => (
+            <span data-copied-turn={key.startsWith('reply:') ? key.slice(6) : undefined}>
+              {t('chat.timeline.copied')}
+            </span>
+          )}
         </Show>
       </div>
 
@@ -946,7 +935,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                       currentTurn.errorMessage ??
                                       'This turn stopped before finishing — your API key or harness session may have expired. Check Settings → Providers or retry.';
                                     const isCopied = () =>
-                                      copiedErrorTurnId() === currentTurn.turnId;
+                                      copyFeedback.copiedKey() === `error:${currentTurn.turnId}`;
                                     return (
                                       <div class="ura-chat-turn-error" role="alert">
                                         <div class="ura-chat-turn-error-header">
@@ -1112,12 +1101,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         )}
                                       </Show>
                                       <div class="ura-chat-hover-actions">
-                                        <Show
-                                          when={
-                                            status() === 'failed' ||
-                                            currentTurn.status === 'stopped'
-                                          }
-                                        >
+                                        <Show when={currentTurn.status === 'stopped'}>
                                           <button
                                             type="button"
                                             class="ura-chat-quiet-action ura-chat-icon-action ura-chat-retry-action"
@@ -1176,6 +1160,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                             class="ura-chat-quiet-action ura-chat-icon-action"
                                             aria-label={t('chat.timeline.copy')}
                                             data-tooltip={t('chat.timeline.copy')}
+                                            disabled={!replyText().trim()}
                                             onClick={() => {
                                               handleCopy(
                                                 currentTurn,
@@ -1184,7 +1169,10 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                             }}
                                           >
                                             <Show
-                                              when={copiedTurnId() === currentTurn.turnId}
+                                              when={
+                                                copyFeedback.copiedKey() ===
+                                                `reply:${currentTurn.turnId}`
+                                              }
                                               fallback={
                                                 <Copy
                                                   class="ura-chat-action-icon"
