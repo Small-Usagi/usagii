@@ -602,6 +602,31 @@ describe('InlineShellRunner', () => {
     }
   });
 
+  test('a native cd records secret-looking paths masked, for both success and failure', async () => {
+    const root = makeTempDir('usagii-inline-shell-cdmask-');
+    const secretDir = join(root, 'sk-proj-abcdefghijklmnopqrstuvwxyz1234567890');
+    mkdirSync(secretDir, { recursive: true });
+    const runner = new InlineShellRunner({ getWorktreePath: () => root, platform: 'linux' });
+    try {
+      const ok = await runner.runInline({ threadId: 't-cdmask', command: `cd ${secretDir}` });
+      expect(ok.status).toBe('completed');
+      expect(runner.getThreadCwd('t-cdmask')).toBe(secretDir);
+      for (const field of [ok.output, ok.cwd, ok.command]) {
+        expect(field).not.toContain('sk-proj-abcdefghijklmnop');
+      }
+
+      const missing = await runner.runInline({
+        threadId: 't-cdmask',
+        command: 'cd sk-proj-zyxwvutsrqponmlkjihgfedcba0987654321',
+      });
+      expect(missing.status).toBe('failed');
+      expect(missing.output).not.toContain('sk-proj-zyxwvutsrqponml');
+      expect(missing.errorMessage ?? '').not.toContain('sk-proj-zyxwvutsrqponml');
+    } finally {
+      runner.dispose();
+    }
+  });
+
   test('bounds the spill excerpt when the output is one huge line', async () => {
     const huge = `${'x'.repeat(400_000)}\n`;
     const runner = new InlineShellRunner({

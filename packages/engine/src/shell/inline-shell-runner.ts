@@ -1209,7 +1209,10 @@ export class InlineShellRunner {
     }
 
     const completedAt = this.now();
-    const output = ok ? nextPath : (errorMessage ?? 'cd failed');
+    // The real path only feeds thread tracking; the recorded output and error are masked like
+    // any other output, since a path or `cd` target can look like a secret.
+    const shownError = errorMessage ? maskSecretsWithPlaceholders(errorMessage).text : undefined;
+    const output = ok ? maskSecretsWithPlaceholders(nextPath).text : (shownError ?? 'cd failed');
     const tokenCount = this.tokenCounter.countTokens(output);
 
     const run: InlineShellRun = {
@@ -1232,7 +1235,7 @@ export class InlineShellRunner {
       completedAt,
       ...(input.ruleDecision ? { ruleDecision: input.ruleDecision } : {}),
       ...(input.ruleMatcher ? { ruleMatcher: input.ruleMatcher } : {}),
-      ...(errorMessage ? { errorMessage } : {}),
+      ...(shownError ? { errorMessage: shownError } : {}),
     };
 
     this.recordFinalRun(run);
