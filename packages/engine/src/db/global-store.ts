@@ -636,13 +636,23 @@ export class GlobalStore {
         input.pinKind,
         input.createdAt,
       );
+    // `last_active_profile_id` is left alone on purpose: it records which profile last ran a turn
+    // and is advanced only by `EventStoreRouter.prepareCrossProfileTurn` once the cold handoff
+    // (if any) is written, so an earlier append cannot hide the profile change from it.
     this.db
-      .query(`UPDATE threads SET last_active_profile_id = ?, updated_at = ? WHERE id = ?`)
-      .run(input.profileId, input.createdAt, input.threadId);
+      .query(`UPDATE threads SET updated_at = MAX(updated_at, ?) WHERE id = ?`)
+      .run(input.createdAt, input.threadId);
     return {
       ...input,
       seq: Number(res.lastInsertRowid),
     };
+  }
+
+  /** Records `profileId` as the profile that last ran a turn on `threadId`. */
+  setThreadLastActiveProfile(threadId: string, profileId: string): void {
+    this.db
+      .query(`UPDATE threads SET last_active_profile_id = ? WHERE id = ?`)
+      .run(profileId, threadId);
   }
 
   listEvents(threadId: string): ScopedEventRow[] {

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { existsSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DEFAULT_PROFILE_ID,
+  isValidProfileId,
   type Profile,
   type ProfileSwitchedAgentEvent,
   profileIdSchema,
@@ -135,8 +136,25 @@ export class ProfileManager {
     readonly icon?: string;
     readonly color?: string;
   }): Profile {
-    const candidateId = input.id ? profileIdSchema.parse(input.id) : slugifyProfileName(input.name);
-    const id = profileIdSchema.parse(candidateId);
+    // Profile ids name directories, and NTFS paths are case-insensitive: ids are stored lowercase
+    // and must be unique ignoring case, or `Work` and `work` would share one `profiles/work/`.
+    const takenIds = new Set(this.globalStore.listProfiles().map((p) => p.id.toLowerCase()));
+    let id: string;
+    if (input.id) {
+      id = profileIdSchema.parse(input.id).toLowerCase();
+      if (takenIds.has(id)) {
+        throw new Error(`Profile "${id}" already exists.`);
+      }
+    } else {
+      // Derived ids get a numeric suffix until they are free and not a reserved device name.
+      const base = slugifyProfileName(input.name);
+      id = base;
+      for (let n = 1; takenIds.has(id) || !isValidProfileId(id); n += 1) {
+        id = `${base.slice(0, 48)}-${n}`;
+      }
+    }
+    // Never adopt a directory a failed earlier delete left behind (old logins, cookies, secrets).
+    this.tombstoneProfileDir(id);
     const created = this.globalStore.createProfile({
       id,
       name: input.name,
@@ -213,12 +231,31 @@ export class ProfileManager {
     if (this.activeProfileStore.profileId === targetId) {
       this.switchProfile(DEFAULT_PROFILE_ID);
     }
+    // Move the directory out of the way first: if WebView2 or a CLI still holds a file under it,
+    // the rename fails and the profile row stays, so a later profile with this id can never pick
+    // up the old `profile.db`, `cli-home/` logins or `webview2/` cookies.
+    this.tombstoneProfileDir(targetId);
     this.globalStore.deleteProfile(targetId);
-    rmSync(join(this.dataRoot, 'profiles', targetId), { recursive: true, force: true });
     return {
       deletedProfileId: targetId,
       activeProfileId: this.activeProfileStore.profileId,
     };
+  }
+
+  /**
+   * Renames `profiles/<id>` to a `.deleted-*` tombstone (not a valid profile id, so never opened
+   * again) and then removes it best-effort. Throws if the rename fails.
+   */
+  private tombstoneProfileDir(profileId: string): void {
+    const dir = join(this.dataRoot, 'profiles', profileId);
+    if (!existsSync(dir)) return;
+    const tombstone = join(this.dataRoot, 'profiles', `.deleted-${profileId}-${randomUUID()}`);
+    renameSync(dir, tombstone);
+    try {
+      rmSync(tombstone, { recursive: true, force: true });
+    } catch {
+      // A locked file keeps the tombstone around; it is unreachable and harmless.
+    }
   }
 
   // --- 3-Layer Settings Resolver (`default -> global -> profile`) ---
@@ -324,6 +361,12 @@ export class ProfileManager {
       const moved = this.globalStore.upsertProject(updated);
       this.activeProfileStore.deleteProject(projectId);
       return moved;
+    }
+    // Global threads stay visible to every profile; their project must too.
+    if (this.globalStore.listThreads().some((t) => t.projectId === projectId)) {
+      throw new Error(
+        `Project "${projectId}" still has global threads; demote them before the project.`,
+      );
     }
     const moved = this.activeProfileStore.upsertProject(updated);
     this.globalStore.deleteProject(projectId);

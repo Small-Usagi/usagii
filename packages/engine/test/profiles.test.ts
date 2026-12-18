@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -165,6 +165,103 @@ describe('3-Tier Workspace Profiles, Dual-Store Router & CLI Env Isolation', () 
       expect(demoted.scope).toBe('profile');
       expect(pm.globalStore.getThread(thread.id)).toBeNull();
       expect(pm.getActiveProfileStore().getThread(thread.id)?.scope).toBe('profile');
+    } finally {
+      pm.close();
+    }
+  });
+
+  test('2b. Promotion scans checkpoints and summaries, remaps compaction cutoffSeq, and keeps model config', () => {
+    const root = createTempRoot('scope-move');
+    const pm = new ProfileManager({ dataRoot: root });
+    try {
+      // Fill global.db's shared seq counter so copied events cannot keep their old seq values.
+      const filler = pm.router.createThread({ id: 'filler', title: 'Filler', scope: 'global' });
+      for (let i = 0; i < 5; i += 1) {
+        pm.router.appendEvent({ threadId: filler.id, kind: 'user.message', payload: { i } });
+      }
+
+      const thread = pm.router.createThread({ id: 'mv', title: 'Move me', scope: 'profile' });
+      const evs = [0, 1, 2].map((i) =>
+        pm.router.appendEvent({ threadId: thread.id, kind: 'user.message', payload: { i } }),
+      );
+      pm.getActiveProfileStore().setThreadModelConfig(thread.id, {
+        harnessId: 'codex',
+        providerId: 'openai',
+        modelId: 'gpt-5',
+        reasoningEffort: 'high',
+        approvalMode: 'auto',
+      });
+      pm.router.upsertCompactionCheckpoint({
+        checkpointId: 'cc-1',
+        threadId: thread.id,
+        summaryJson: JSON.stringify({ text: 'summary quoting sk-ant-api03-1234567890abcdef' }),
+        cutoffSeq: (evs[1] as { seq: number }).seq,
+        createdAt: 1,
+      });
+
+      // A secret in a compaction summary blocks promotion just like one in an event payload.
+      expect(() => pm.router.setThreadScope(thread.id, 'global')).toThrow(
+        ThreadPromotionBlockedError,
+      );
+      expect(pm.globalStore.getThread(thread.id)).toBeNull();
+
+      pm.router.setThreadScope(thread.id, 'global', { onSecretsDetected: 'redact' });
+      const moved = pm.globalStore.listEvents(thread.id);
+      expect(moved).toHaveLength(3);
+      const [cc] = pm.globalStore.listCompactionCheckpoints(thread.id);
+      expect(cc?.summaryJson).not.toContain('sk-ant-api03-1234567890abcdef');
+      expect(cc?.cutoffSeq).toBe((moved[1] as { seq: number }).seq);
+      expect(pm.globalStore.getThreadModelConfig(thread.id)).toEqual({
+        harnessId: 'codex',
+        providerId: 'openai',
+        modelId: 'gpt-5',
+        reasoningEffort: 'high',
+        approvalMode: 'auto',
+      });
+
+      // An interrupted earlier move (copy left in both stores) is listed once and retry-safe.
+      pm.getActiveProfileStore().upsertThread({
+        id: thread.id,
+        projectId: null,
+        title: 'stale copy',
+        lastActiveProfileId: DEFAULT_PROFILE_ID,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      expect(pm.router.listVisibleThreads().filter((t) => t.id === thread.id)).toHaveLength(1);
+      pm.router.setThreadScope(thread.id, 'profile');
+      expect(pm.getActiveProfileStore().listEvents(thread.id)).toHaveLength(3);
+      expect(pm.globalStore.getThread(thread.id)).toBeNull();
+    } finally {
+      pm.close();
+    }
+  });
+
+  test('2c. Profile ids are case-insensitively unique, slugs dodge collisions and device names, and deletes never leak a directory', () => {
+    const root = createTempRoot('ids');
+    const pm = new ProfileManager({ dataRoot: root });
+    try {
+      expect(pm.createProfile({ id: 'Work', name: 'Work' }).id).toBe('work');
+      expect(() => pm.createProfile({ id: 'WORK', name: 'Again' })).toThrow();
+      expect(pm.createProfile({ name: 'Work' }).id).toBe('work-1');
+      expect(pm.createProfile({ name: 'Con' }).id).toBe('con-1');
+
+      // A directory left behind by a failed delete is never adopted by a new profile.
+      const leftover = join(root, 'profiles', 'client');
+      mkdirSync(leftover, { recursive: true });
+      writeFileSync(join(leftover, 'stale-login.json'), '{}');
+      pm.createProfile({ name: 'Client' });
+      expect(existsSync(join(leftover, 'stale-login.json'))).toBe(false);
+
+      pm.deleteProfile('client');
+      expect(existsSync(leftover)).toBe(false);
+      expect(pm.globalStore.getProfile('client')).toBeNull();
+
+      // A global thread pins its project to global; such a project cannot be demoted.
+      const project = pm.createProject({ id: 'p1', name: 'P', rootPath: '/p', scope: 'profile' });
+      pm.router.createThread({ id: 'g1', projectId: project.id, title: 'G', scope: 'global' });
+      expect(pm.globalStore.getProject(project.id)?.scope).toBe('global');
+      expect(() => pm.setProjectScope(project.id, 'profile')).toThrow();
     } finally {
       pm.close();
     }

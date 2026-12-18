@@ -168,6 +168,47 @@ function scanAndSanitizePayload(
   };
 }
 
+function stripSeq(ev: ScopedEventRow): Omit<ScopedEventRow, 'seq'> {
+  return {
+    eventId: ev.eventId,
+    threadId: ev.threadId,
+    turnId: ev.turnId,
+    kind: ev.kind,
+    profileId: ev.profileId,
+    payloadJson: ev.payloadJson,
+    isPinned: ev.isPinned,
+    pinKind: ev.pinKind,
+    createdAt: ev.createdAt,
+  };
+}
+
+/**
+ * Maps a compaction `cutoffSeq` from the source database onto the destination's new `seq`s: the
+ * new seq of the last copied event at or before the cutoff, or `0` when none precede it.
+ */
+function remapCutoffSeq(cutoff: number, seqMap: ReadonlyArray<readonly [number, number]>): number {
+  let mapped = 0;
+  for (const [oldSeq, newSeq] of seqMap) {
+    if (oldSeq <= cutoff && newSeq > mapped) mapped = newSeq;
+  }
+  return mapped;
+}
+
+/** Scans a plain text column (title, checklist label) with the same abort/redact policy. */
+function scanAndSanitizeText(
+  text: string,
+  mode: 'abort' | 'redact',
+): { readonly text: string; readonly secretCount: number } {
+  const masked = maskSecretsWithPlaceholders(text);
+  if (masked.findings.length > 0 && mode === 'abort') {
+    throw new ThreadPromotionBlockedError(masked.findings.length);
+  }
+  return {
+    text: mode === 'redact' && masked.findings.length > 0 ? masked.text : text,
+    secretCount: masked.findings.length,
+  };
+}
+
 function toHandoffSourceRows(events: readonly ScopedEventRow[]): HandoffSourceRow[] {
   const rows: HandoffSourceRow[] = [];
   for (const ev of events) {
@@ -275,13 +316,24 @@ export class EventStoreRouter {
       createdAt: now,
       updatedAt: now,
     };
+    if (scope === 'global' && row.projectId) {
+      // A global thread under a profile-only project would be orphaned in other profiles.
+      this.promoteProjectToGlobal(row.projectId);
+    }
     return scope === 'global'
       ? this.globalStore.upsertThread(row)
       : this.activeProfileStore.upsertThread(row);
   }
 
   listVisibleThreads(): ScopedThreadRow[] {
-    const merged = [...this.globalStore.listThreads(), ...this.activeProfileStore.listThreads()];
+    // A scope move interrupted between its two transactions can leave one thread in both stores;
+    // `global.db` wins (matching `resolveThreadOwner`) so the sidebar never shows it twice.
+    const globalThreads = this.globalStore.listThreads();
+    const globalIds = new Set(globalThreads.map((t) => t.id));
+    const merged = [
+      ...globalThreads,
+      ...this.activeProfileStore.listThreads().filter((t) => !globalIds.has(t.id)),
+    ];
     return merged.sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
@@ -400,7 +452,12 @@ export class EventStoreRouter {
     if (!owner) {
       throw new Error(`Thread "${threadId}" not found.`);
     }
+    const otherStore = owner.scope === 'global' ? this.activeProfileStore : this.globalStore;
     if (owner.scope === targetScope) {
+      // Self-heal a stale copy an interrupted earlier move left in the other store.
+      if (owner.scope === 'global' && otherStore.getThread(threadId)) {
+        otherStore.db.transaction(() => otherStore.deleteThread(threadId))();
+      }
       return {
         threadId,
         scope: targetScope,
@@ -421,63 +478,87 @@ export class EventStoreRouter {
     let strippedAcpSessionCount = 0;
     let redactedSecretCount = 0;
     const preparedEvents: Array<Omit<ScopedEventRow, 'seq'>> = [];
+    let title = owner.thread.title;
+    let preparedChecklist: ScopedChecklistItemRow[] = [...checklist];
+    let preparedTurnCheckpoints: ScopedTurnCheckpointRow[] = [...turnCheckpoints];
+    let preparedCompactionCheckpoints: ScopedCompactionCheckpointRow[] = [...compactionCheckpoints];
 
     if (targetScope === 'global') {
+      // The Promotion Safety Gate covers every text column that moves into the shared
+      // `global.db`, not only event payloads: checkpoints, compaction summaries, checklist
+      // labels and the title can quote a secret or carry an `acpSessionId` too.
       const secretMode = options.onSecretsDetected ?? 'abort';
       for (const ev of events) {
         const sanitized = scanAndSanitizePayload(ev.payloadJson, secretMode);
         strippedAcpSessionCount += sanitized.strippedAcpSessionCount;
         redactedSecretCount += sanitized.secretCount;
-        preparedEvents.push({
-          eventId: ev.eventId,
-          threadId: ev.threadId,
-          turnId: ev.turnId,
-          kind: ev.kind,
-          profileId: ev.profileId,
-          payloadJson: sanitized.payloadJson,
-          isPinned: ev.isPinned,
-          pinKind: ev.pinKind,
-          createdAt: ev.createdAt,
-        });
+        preparedEvents.push({ ...stripSeq(ev), payloadJson: sanitized.payloadJson });
       }
+      const sanitizedTitle = scanAndSanitizeText(title, secretMode);
+      redactedSecretCount += sanitizedTitle.secretCount;
+      title = sanitizedTitle.text;
+      preparedChecklist = checklist.map((item) => {
+        const label = scanAndSanitizeText(item.label, secretMode);
+        redactedSecretCount += label.secretCount;
+        return { ...item, label: label.text };
+      });
+      preparedTurnCheckpoints = turnCheckpoints.map((cp) => {
+        const sanitized = scanAndSanitizePayload(cp.payloadJson, secretMode);
+        strippedAcpSessionCount += sanitized.strippedAcpSessionCount;
+        redactedSecretCount += sanitized.secretCount;
+        return { ...cp, payloadJson: sanitized.payloadJson };
+      });
+      preparedCompactionCheckpoints = compactionCheckpoints.map((cp) => {
+        const sanitized = scanAndSanitizePayload(cp.summaryJson, secretMode);
+        strippedAcpSessionCount += sanitized.strippedAcpSessionCount;
+        redactedSecretCount += sanitized.secretCount;
+        return { ...cp, summaryJson: sanitized.payloadJson };
+      });
     } else {
       for (const ev of events) {
-        preparedEvents.push({
-          eventId: ev.eventId,
-          threadId: ev.threadId,
-          turnId: ev.turnId,
-          kind: ev.kind,
-          profileId: ev.profileId,
-          payloadJson: ev.payloadJson,
-          isPinned: ev.isPinned,
-          pinKind: ev.pinKind,
-          createdAt: ev.createdAt,
-        });
+        preparedEvents.push(stripSeq(ev));
       }
     }
 
+    const modelConfig = sourceStore.getThreadModelConfig(threadId);
+    const movedAt = this.now();
+
     // Write into destination store atomically first; only then remove from source store.
+    // The copy is idempotent: any partial copy an interrupted earlier move left behind is
+    // dropped first (ON DELETE CASCADE), so retrying never hits the `event_id` UNIQUE index.
     const writeDest = destStore.db.transaction(() => {
-      destStore.upsertThread({
+      destStore.deleteThread(threadId);
+      const threadRow = {
         id: owner.thread.id,
         projectId: owner.thread.projectId,
-        title: owner.thread.title,
+        title,
         lastActiveProfileId: owner.thread.lastActiveProfileId,
         createdAt: owner.thread.createdAt,
-        updatedAt: this.now(),
-      });
-      for (const ev of preparedEvents) {
-        destStore.appendEvent(ev);
+        updatedAt: movedAt,
+      };
+      destStore.upsertThread(threadRow);
+      // `seq` is a per-database AUTOINCREMENT shared by all threads, so copied events get new
+      // values; remember the mapping to rewrite compaction `cutoffSeq`.
+      const seqMap: Array<readonly [number, number]> = [];
+      for (let i = 0; i < preparedEvents.length; i += 1) {
+        const written = destStore.appendEvent(preparedEvents[i] as Omit<ScopedEventRow, 'seq'>);
+        seqMap.push([(events[i] as ScopedEventRow).seq, written.seq]);
       }
-      for (const item of checklist) {
+      for (const item of preparedChecklist) {
         destStore.upsertChecklistItem(item);
       }
-      for (const cp of turnCheckpoints) {
+      for (const cp of preparedTurnCheckpoints) {
         destStore.upsertTurnCheckpoint(cp);
       }
-      for (const ccp of compactionCheckpoints) {
-        destStore.upsertCompactionCheckpoint(ccp);
+      for (const ccp of preparedCompactionCheckpoints) {
+        destStore.upsertCompactionCheckpoint({
+          ...ccp,
+          cutoffSeq: remapCutoffSeq(ccp.cutoffSeq, seqMap),
+        });
       }
+      destStore.setThreadModelConfig(threadId, modelConfig);
+      // `appendEvent` touches `last_active_profile_id` / `updated_at`; restore them once at the end.
+      destStore.upsertThread(threadRow);
     });
     writeDest();
 
@@ -594,6 +675,9 @@ export class EventStoreRouter {
       pinKind: null,
       createdAt: this.now(),
     });
+
+    // Only now that the divider is written does the thread belong to the new profile.
+    this.globalStore.setThreadLastActiveProfile(input.threadId, toProfileId);
 
     return {
       coldHandoffTriggered: true,
