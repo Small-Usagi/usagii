@@ -437,6 +437,7 @@ export const ZH_HANT_CATALOG = {
   'chat.timeline.splitFromHere': '從此處分割',
   'chat.timeline.retry': '重試回合',
   'chat.timeline.copy': '複製回覆',
+  'chat.timeline.copyMessage': '複製訊息',
   'chat.timeline.copied': '已複製',
   'chat.codeRun.run': '執行',
   'chat.codeRun.stop': '停止',

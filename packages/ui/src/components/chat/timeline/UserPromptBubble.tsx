@@ -1,8 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { type HydratedMessagePart, parseUserTurnEnvelope } from '@usagii/shared';
-import { createMemo, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import type { HydratedTurn } from '../../../lib/chat-session';
 import { cn } from '../../../lib/cn';
+import { Check, Copy } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
 const LONG_PROMPT_CHAR_LIMIT = 240;
@@ -20,18 +21,43 @@ export interface UserPromptBubbleProps {
 /** User prompt bubble with attachment pills, long-prompt collapse disclosure, and timestamp. */
 export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
   const t = usePrimitiveTranslate();
+  const [copied, setCopied] = createSignal(false);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+  onCleanup(() => {
+    if (copyTimer !== undefined) clearTimeout(copyTimer);
+  });
 
   /** The user's words: composer envelope blocks (`<attached_context>` …) are model-only. */
   const promptText = () => parseUserTurnEnvelope(props.turn.prompt).prompt;
-  const canCollapse = createMemo(() => {
-    if (!props.collapseLongMessages) return false;
-    const text = props.turn.parts.length
+  /** What Copy puts on the clipboard: the text parts typed, or the plain prompt. */
+  const messageText = () =>
+    props.turn.parts.length
       ? props.turn.parts.map((part) => (part.kind === 'text' ? part.text : '')).join('')
       : promptText();
+  const canCollapse = createMemo(() => {
+    if (!props.collapseLongMessages) return false;
+    const text = messageText();
     return text.length > LONG_PROMPT_CHAR_LIMIT || text.split('\n').length > LONG_PROMPT_LINE_LIMIT;
   });
 
   const isCollapsed = () => canCollapse() && !props.expanded;
+
+  const copyMessage = () => {
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) return;
+    void clipboard.writeText(messageText()).then(
+      () => {
+        setCopied(true);
+        if (copyTimer !== undefined) clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          copyTimer = undefined;
+          setCopied(false);
+        }, 1800);
+      },
+      () => undefined,
+    );
+  };
 
   const renderUserPart = (part: HydratedMessagePart): JSX.Element => {
     if (part.kind === 'image') {
@@ -82,20 +108,33 @@ export function UserPromptBubble(props: UserPromptBubbleProps): JSX.Element {
           </button>
         </Show>
       </div>
-      <Show
-        when={props.turn.startedAt !== undefined ? new Date(props.turn.startedAt) : undefined}
-        keyed
-      >
-        {(startedAt) => (
-          <time class="ura-chat-user-time" datetime={startedAt.toISOString()}>
-            {startedAt.toLocaleTimeString(document.documentElement.lang || undefined, {
-              hour: '2-digit',
-              minute: '2-digit',
-              hour12: props.is12HourTime,
-            })}
-          </time>
-        )}
-      </Show>
+      <div class="ura-chat-user-meta">
+        <Show
+          when={props.turn.startedAt !== undefined ? new Date(props.turn.startedAt) : undefined}
+          keyed
+        >
+          {(startedAt) => (
+            <time class="ura-chat-user-time" datetime={startedAt.toISOString()}>
+              {startedAt.toLocaleTimeString(document.documentElement.lang || undefined, {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: props.is12HourTime,
+              })}
+            </time>
+          )}
+        </Show>
+        <button
+          type="button"
+          class="ura-chat-quiet-action ura-chat-icon-action ura-chat-user-copy"
+          aria-label={t('chat.timeline.copyMessage')}
+          data-tooltip={t('chat.timeline.copyMessage')}
+          onClick={copyMessage}
+        >
+          <Show when={copied()} fallback={<Copy class="ura-chat-action-icon" aria-hidden="true" />}>
+            <Check class="ura-chat-action-icon" aria-hidden="true" />
+          </Show>
+        </button>
+      </div>
     </div>
   );
 }

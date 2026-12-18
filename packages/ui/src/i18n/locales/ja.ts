@@ -460,6 +460,7 @@ export const JA_CATALOG = {
   'chat.timeline.splitFromHere': 'ここから分割',
   'chat.timeline.retry': 'ターンを再試行',
   'chat.timeline.copy': '応答をコピー',
+  'chat.timeline.copyMessage': 'メッセージをコピー',
   'chat.timeline.copied': 'コピー済み',
   'chat.codeRun.run': '実行',
   'chat.codeRun.stop': '停止',
