@@ -78,3 +78,27 @@ describe('background compactor auto fallback honours the stored enabled flag', (
     expect(await resolveAuto(compactorWith([openRouterRecord(false)], keyStore))).toBeNull();
   });
 });
+
+describe('background compactor live state', () => {
+  test('a compaction with nothing to do sends no running or settle state', async () => {
+    const states: string[] = [];
+    const worker = {
+      contextOp: async (method: string) =>
+        method === 'getContextSettings' ? { compactionModel: 'off' } : null,
+    } as unknown as SqliteWorkerClient;
+    const compactor = new BackgroundCompactor({
+      worker,
+      keyStore: new ProviderKeyStore(),
+      localCache: {} as never,
+      tokenCounter: {} as never,
+      astLedger: {} as never,
+      handoffCompiler: {} as never,
+      readThreadRows: async () => [],
+      getWorktreeRoot: async () => undefined,
+      onCompactionState: (_tid, state, manual) => states.push(`${state}:${manual}`),
+    });
+    const outcome = await compactor.compactNow('thread-1');
+    expect(outcome.reason).toBe('too_few_turns');
+    expect(states).toEqual([]);
+  });
+});

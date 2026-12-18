@@ -428,13 +428,47 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
     expect(compactorCalls).toBe(0);
 
     // Manual compaction with compactionModel='off' uses deterministic snapshot fallback
+    const pushes: Message[] = [];
+    const unsubscribe = chat.subscribeGenUi((msg) => {
+      if (msg.type === 'context.compaction.state') pushes.push(msg);
+    });
     const manual = await context.handleCommand(cmd('context.compact.run', { threadId }));
+    unsubscribe();
     expect(manual.type).toBe('context.compact.result');
     if (manual.type === 'context.compact.result') {
       expect(manual.payload.compacted).toBe(true);
       expect(manual.payload.checkpointId).toBeTruthy();
       expect(compactorCalls).toBe(0);
     }
+    // The timeline's live block: running, then done, both marked as started by the user.
+    expect(pushes.map((m) => (m.type === 'context.compaction.state' ? m.payload : null))).toEqual([
+      { threadId, state: 'running', manual: true },
+      { threadId, state: 'done', manual: true },
+    ]);
+    // The compaction row carries the checkpoint document for View summary.
+    const rows: { kind: string; payloadJson: string }[] = [];
+    for (let afterSeq: string | null = null; ; ) {
+      const opened = await chat.handleCommand(
+        cmd('thread.open', { threadId, afterSeq, limit: 16 }),
+      );
+      if (opened.type !== 'thread.snapshot') break;
+      const snap = opened.payload as unknown as {
+        rows: { kind: string; payloadJson: string }[];
+        nextAfterSeq: string | null;
+      };
+      rows.push(...snap.rows);
+      if (!snap.nextAfterSeq) break;
+      afterSeq = snap.nextAfterSeq;
+    }
+    const compacted = rows.find((r) => r.kind === 'context_compacted');
+    expect(compacted).toBeTruthy();
+    const compactedPayload = JSON.parse(compacted?.payloadJson ?? '{}') as Record<string, unknown>;
+    expect(typeof compactedPayload.summaryMd).toBe('string');
+    expect((compactedPayload.summaryMd as string).length).toBeGreaterThan(0);
+    expect(compactedPayload.stage).toBe('stage1');
+    expect(compactedPayload.modelUsed).toBe('deterministic-snapshot');
+    expect(compactedPayload.manual).toBe(true);
+    expect(agentEventSchema.safeParse(compactedPayload).success).toBe(true);
 
     // Configure utility model + lower threshold -> next completed turn triggers async LLM compactor
     keyStore.set('openrouter', new TextEncoder().encode('sk-compactor-test'));

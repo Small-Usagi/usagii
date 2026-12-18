@@ -7,6 +7,7 @@ import {
   autoVerifyResultPayloadSchema,
   type BlobMediaType,
   type ChecklistItem,
+  COMPACTION_SUMMARY_MAX_CHARS,
   type CommittedRow,
   type HarnessSummary,
   type HydratedMessagePart,
@@ -162,6 +163,16 @@ export interface HydratedCompaction {
   readonly keptTokens: number;
   /** Tokens kept word for word because they are pinned (plans, user pins). */
   readonly pinnedTokens: number;
+  /** The checkpoint document the model now reads instead of the summarised turns. */
+  readonly summaryMd?: string;
+  /** True when the engine cut `summaryMd` to its size cap. */
+  readonly summaryTruncated?: boolean;
+  /** `stage1` = deterministic snapshot, `stage2` = utility-model summary. */
+  readonly stage?: 'stage1' | 'stage2';
+  /** `provider:model`, or `deterministic-snapshot`. */
+  readonly modelUsed?: string;
+  /** True when the user started it with Compact. */
+  readonly manual?: boolean;
 }
 
 export interface HydratedHandoffNotice {
@@ -535,6 +546,15 @@ function readCompaction(payload: Record<string, unknown>): HydratedCompaction | 
       nonNegative(tk.tools) +
       nonNegative(tk.history),
     pinnedTokens: nonNegative(tk.pinned),
+    ...(typeof payload.summaryMd === 'string' && payload.summaryMd.trim().length > 0
+      ? { summaryMd: payload.summaryMd.slice(0, COMPACTION_SUMMARY_MAX_CHARS) }
+      : {}),
+    ...(payload.summaryTruncated === true ? { summaryTruncated: true } : {}),
+    ...(payload.stage === 'stage1' || payload.stage === 'stage2' ? { stage: payload.stage } : {}),
+    ...(typeof payload.modelUsed === 'string' && payload.modelUsed.length > 0
+      ? { modelUsed: payload.modelUsed.slice(0, 256) }
+      : {}),
+    ...(typeof payload.manual === 'boolean' ? { manual: payload.manual } : {}),
   };
 }
 
@@ -959,6 +979,16 @@ export function parseRowsIntoTurns(
   });
 }
 
+/** A context compaction running on a thread, from `context.compaction.state`. */
+export interface CompactionInProgress {
+  /** True when started with Compact; false for background compaction after a turn. */
+  readonly manual: boolean;
+  readonly startedAt: number;
+}
+
+/** How long a `running` compaction stays shown without its settle push. */
+export const COMPACTION_STALE_MS = 5 * 60_000;
+
 export interface ChatSession {
   readonly threads: Accessor<readonly ThreadListItem[]>;
   readonly filter: Accessor<ThreadFilter>;
@@ -1119,6 +1149,8 @@ export interface ChatSession {
   ) => Promise<'accepted' | 'rejected' | 'unknown' | undefined>;
   readonly sendMidStream: (mode: SendQueueMode, prompt: string) => Promise<boolean>;
   readonly queuedItems: () => readonly QueuedFollowUpItem[];
+  /** Set while the active thread's context is being compacted; null otherwise. */
+  readonly compactionInProgress: () => CompactionInProgress | null;
   /**
    * `threadId` pins the thread captured when the rewind was requested, so a thread switch while
    * the confirm is open can never send one thread's turn id to another. Defaults to the active one.
@@ -1244,6 +1276,48 @@ export function createChatSession(
   ): void => {
     if (queueVersion(tid) !== versionAtRequest) return;
     setQueuedByThread((prev) => ({ ...prev, [tid]: items }));
+  };
+  // Threads whose context is being compacted right now (`context.compaction.state` pushes).
+  const [compactingByThread, setCompactingByThread] = createSyncedSignal<
+    Readonly<Record<string, CompactionInProgress>>
+  >({});
+  const compactionTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const clearCompacting = (tid: string): void => {
+    const timer = compactionTimers.get(tid);
+    if (timer) clearTimeout(timer);
+    compactionTimers.delete(tid);
+    setCompactingByThread((prev) => {
+      if (!(tid in prev)) return prev;
+      const next = { ...prev };
+      delete next[tid];
+      return next;
+    });
+  };
+  const applyCompactionPush = (payload: PayloadOf<'context.compaction.state'>): void => {
+    const tid = payload.threadId;
+    if (payload.state === 'running') {
+      setCompactingByThread((prev) => ({
+        ...prev,
+        [tid]: { manual: payload.manual, startedAt: Date.now() },
+      }));
+      const old = compactionTimers.get(tid);
+      if (old) clearTimeout(old);
+      // A lost settle push (engine restart) must not leave the block up forever.
+      compactionTimers.set(
+        tid,
+        setTimeout(() => clearCompacting(tid), COMPACTION_STALE_MS),
+      );
+      return;
+    }
+    clearCompacting(tid);
+    if (payload.state !== 'done') return;
+    // The new `context_compacted` row was written after the turn ended: reload to show it.
+    hotThreads.delete(tid);
+    if (activeThreadId() === tid) void hydrateThread(tid, true).catch(() => undefined);
+  };
+  const compactionInProgress = (): CompactionInProgress | null => {
+    const tid = activeThreadId();
+    return tid ? (compactingByThread()[tid] ?? null) : null;
   };
   const queuedItems = (): readonly QueuedFollowUpItem[] => {
     const tid = activeThreadId();
@@ -3761,6 +3835,11 @@ export function createChatSession(
     applyQueuePush(payload.threadId, payload.items);
   });
 
+  const unsubscribeCompaction = ipc.subscribeCompaction?.((payload) => {
+    if (disposed) return;
+    applyCompactionPush(payload);
+  });
+
   const dispose = (): void => {
     disposed = true;
     stopPolling();
@@ -3768,6 +3847,9 @@ export function createChatSession(
     unsubscribeAhp?.();
     unsubscribeGenUi?.();
     unsubscribeQueue?.();
+    unsubscribeCompaction?.();
+    for (const timer of compactionTimers.values()) clearTimeout(timer);
+    compactionTimers.clear();
   };
 
   return {
@@ -3853,6 +3935,7 @@ export function createChatSession(
     sendCurrentDraft,
     sendMidStream,
     queuedItems,
+    compactionInProgress,
     rewindTurn,
     listQueue,
     cancelQueued,

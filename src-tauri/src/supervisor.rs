@@ -30,6 +30,7 @@ pub const ENGINE_RECONNECTED_EVENT: &str = "usagii:engine-reconnected";
 fn is_unsolicited_push_kind(kind: &str) -> bool {
     kind == "ui_spec_patch"
         || kind == "queue.updated"
+        || kind == "context.compaction.state"
         || kind == "subagent.update"
         || kind == "open_mock_preview"
         || kind == "mock_preview.server.ready"
@@ -1013,6 +1014,7 @@ mod tests {
     fn unsolicited_push_kind_matches_genui_spec_patch_and_queue_updated() {
         assert!(is_unsolicited_push_kind("ui_spec_patch"));
         assert!(is_unsolicited_push_kind("queue.updated"));
+        assert!(is_unsolicited_push_kind("context.compaction.state"));
         assert!(is_unsolicited_push_kind("subagent.update"));
         assert!(is_unsolicited_push_kind("explorer.dir.changed"));
         assert!(!is_unsolicited_push_kind("explorer.watch.result"));

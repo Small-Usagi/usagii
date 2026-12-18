@@ -2521,6 +2521,221 @@ body,
   }
 }
 
+/* Compaction marker: the divider, a View summary toggle, and the checkpoint document. */
+.ura-timeline-compaction {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.ura-timeline-compaction-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: calc(var(--ura-space-1) * -1);
+}
+
+.ura-timeline-compaction-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  padding: 2px var(--ura-space-2);
+  border: var(--ura-hairline) solid transparent;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    border-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-timeline-compaction-toggle:hover {
+  background: var(--ura-bg-subtle);
+  border-color: var(--ura-border-subtle);
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-compaction-toggle:focus-visible,
+.ura-timeline-compaction-copy:focus-visible {
+  outline: 2px solid var(--ura-accent-solid);
+  outline-offset: 2px;
+}
+
+.ura-timeline-compaction-toggle-icon,
+.ura-timeline-compaction-chevron {
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+  flex: none;
+}
+
+.ura-timeline-compaction-chevron {
+  transition: transform var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-timeline-compaction[data-open="true"] .ura-timeline-compaction-chevron {
+  transform: rotate(180deg);
+}
+
+/* Height animates with the 0fr to 1fr grid row, so the document needs no measured height. */
+.ura-timeline-compaction-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  width: min(40rem, 100%);
+  opacity: 0;
+  transition:
+    grid-template-rows var(--ura-motion-base) var(--ura-ease-expo-out),
+    opacity var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-timeline-compaction-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ura-timeline-compaction-panel-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ura-timeline-compaction-doc {
+  display: flex;
+  flex-direction: column;
+  margin-block: var(--ura-space-2) var(--ura-space-3);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+  background: var(--ura-bg-surface);
+  overflow: hidden;
+}
+
+.ura-timeline-compaction-doc-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-2) var(--ura-space-2) var(--ura-space-3);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-timeline-compaction-doc-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ura-timeline-compaction-doc-icon {
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-compaction-doc-meta {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-compaction-doc-meta > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-1);
+}
+
+.ura-timeline-compaction-copy {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ura-space-6);
+  height: var(--ura-space-6);
+  flex: none;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-timeline-compaction-copy:hover {
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-compaction-copy[data-copied="true"] {
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-compaction-copy svg {
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+}
+
+.ura-timeline-compaction-doc-body {
+  max-height: 22rem;
+  padding: var(--ura-space-3);
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: var(--ura-type-caption);
+}
+
+.ura-timeline-compaction-doc-foot {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+/* Live Compacting block: the dashed rules march inward and the glyph breathes while it runs. */
+.ura-timeline-compacting .ura-timeline-divider-title {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"] {
+  height: var(--ura-hairline);
+  border-top: 0;
+  background:
+    linear-gradient(to right, var(--ura-border-strong) 50%, transparent 50%) 0 0 /
+    var(--ura-space-2) 100% repeat-x;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"][data-side="start"] {
+    animation: ura-compacting-march 0.9s linear infinite;
+  }
+
+  .ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"][data-side="end"] {
+    animation: ura-compacting-march 0.9s linear infinite reverse;
+  }
+
+  .ura-timeline-compacting-glyph {
+    animation: ura-compacting-breathe 1.6s var(--ura-motion-ease) infinite;
+  }
+}
+
+@keyframes ura-compacting-march {
+  to {
+    background-position: var(--ura-space-2) 0;
+  }
+}
+
+@keyframes ura-compacting-breathe {
+  50% {
+    transform: scaleY(0.72);
+    opacity: 0.6;
+  }
+}
+
 .ura-chat-meta-field {
   min-width: 0;
   overflow-wrap: anywhere;

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   type ChecklistItem,
+  COMPACTION_SUMMARY_MAX_CHARS,
   type ContextPin,
   type ContextSettings,
   type ContextTokenBreakdown,
@@ -65,6 +66,15 @@ export interface CompactionOutcome {
   readonly reason?: string;
 }
 
+/** What a finished compaction wrote, for the `context_compacted` row the UI reads. */
+export interface CompactionDetails {
+  readonly summaryMd: string;
+  readonly checkpointId: string;
+  readonly stage: 'stage1' | 'stage2';
+  readonly modelUsed: string | null;
+  readonly manual: boolean;
+}
+
 export interface CompactionMeasurement extends ResolveCachePolicyInput {
   readonly contextTokens: number;
   readonly contextWindow?: number;
@@ -95,11 +105,32 @@ export interface BackgroundCompactorOptions {
     turnId: string,
     sourceTokens: number,
     tokens: ContextTokenBreakdown,
+    details?: CompactionDetails,
   ) => Promise<void>;
+  /**
+   * Called with `running` once a compaction has real work to do (past the too-few-turns and
+   * up-to-date checks), then once with `done` or `failed` when it settles. Never throws back.
+   */
+  readonly onCompactionState?: (
+    threadId: string,
+    state: 'running' | 'done' | 'failed',
+    manual: boolean,
+  ) => void;
   readonly fetchImpl?: (
     url: string,
     init?: Record<string, unknown>,
   ) => Promise<OpenRouterFetchResponse>;
+}
+
+/** Cuts a compaction summary to the wire cap on a whole line where it can. */
+export function capCompactionSummary(text: string): { text: string; truncated: boolean } {
+  if (text.length <= COMPACTION_SUMMARY_MAX_CHARS) return { text, truncated: false };
+  const head = text.slice(0, COMPACTION_SUMMARY_MAX_CHARS);
+  const lastBreak = head.lastIndexOf('\n');
+  const cut = lastBreak > COMPACTION_SUMMARY_MAX_CHARS * 0.8 ? head.slice(0, lastBreak) : head;
+  // Never end on a lone high surrogate.
+  const safe = /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+  return { text: safe, truncated: true };
 }
 
 function groupTurnIds(rows: readonly HandoffSourceRow[]): string[] {
@@ -408,6 +439,10 @@ export class BackgroundCompactor {
       };
     }
     this.inFlight.add(threadId);
+    // Manual compaction is the only caller that forces the utility model (`compactNow`).
+    const manual = forceUtilityIfConfigured;
+    let announced = false;
+    let settled: 'done' | 'failed' = 'failed';
     try {
       const turnIds = groupTurnIds(rows);
       const keepRecent = DEFAULT_KEEP_RECENT_TURNS;
@@ -432,6 +467,9 @@ export class BackgroundCompactor {
           reason: 'already_up_to_date',
         };
       }
+
+      announced = true;
+      this.notifyState(threadId, 'running', manual);
 
       const checkpointIdx = latest?.upToTurnId ? turnIds.indexOf(latest.upToTurnId) : -1;
       const targetTurnIds = new Set(turnIds.slice(checkpointIdx + 1, turnIds.length - keepRecent));
@@ -574,16 +612,23 @@ export class BackgroundCompactor {
 
       this.options.onCompactionCut?.(threadId);
 
-      await this.options.onCompacted?.(threadId, cutoffTurnId, sourceTokens, {
-        system: 0,
-        pinned: this.options.tokenCounter.countTokens(
-          [pins.length ? JSON.stringify(pins) : '', pinnedVerbatimSection]
-            .filter(Boolean)
-            .join('\n'),
-        ),
-        tools: this.options.tokenCounter.countTokens(stage1.toolReferences.join('\n')),
-        history: summaryTokens,
-      });
+      await this.options.onCompacted?.(
+        threadId,
+        cutoffTurnId,
+        sourceTokens,
+        {
+          system: 0,
+          pinned: this.options.tokenCounter.countTokens(
+            [pins.length ? JSON.stringify(pins) : '', pinnedVerbatimSection]
+              .filter(Boolean)
+              .join('\n'),
+          ),
+          tools: this.options.tokenCounter.countTokens(stage1.toolReferences.join('\n')),
+          history: summaryTokens,
+        },
+        { summaryMd, checkpointId, stage, modelUsed, manual },
+      );
+      settled = 'done';
 
       const saved = Math.max(0, sourceTokens - summaryTokens);
       if (saved > 0) {
@@ -607,6 +652,19 @@ export class BackgroundCompactor {
       };
     } finally {
       this.inFlight.delete(threadId);
+      if (announced) this.notifyState(threadId, settled, manual);
+    }
+  }
+
+  private notifyState(
+    threadId: string,
+    state: 'running' | 'done' | 'failed',
+    manual: boolean,
+  ): void {
+    try {
+      this.options.onCompactionState?.(threadId, state, manual);
+    } catch {
+      // A UI push must never break compaction.
     }
   }
 

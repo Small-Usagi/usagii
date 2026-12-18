@@ -61,6 +61,7 @@ import { usePrimitiveTranslate } from '../primitives/shared';
 import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
 import {
+  CompactingBlock,
   CompactionDivider,
   HarnessSwitchDivider,
   harnessSwitchBetween,
@@ -1259,6 +1260,9 @@ export function Timeline(props: TimelineProps): JSX.Element {
             </div>
             {/* Normal flow after the virtual track: inside it, absolutely positioned rows would
                 overlap this block at y=0 and the track height would not count it. */}
+            <Show when={props.session.compactionInProgress?.()}>
+              {(compacting) => <CompactingBlock compaction={compacting()} />}
+            </Show>
             <PendingSteersList
               steers={props.pendingSteers ?? []}
               onEditSteer={props.onEditSteer}

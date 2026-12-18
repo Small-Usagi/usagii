@@ -9,6 +9,7 @@ import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
 import { ModelEffortCapsule } from '../../../components/chat/composer/ModelEffortCapsule';
 import type { PickerModel } from '../../../components/chat/composer/ModelPickerGroup';
 import {
+  CompactingBlock,
   CompactionDivider,
   HarnessSwitchDivider,
 } from '../../../components/chat/timeline/ContextDividers';
@@ -365,6 +366,31 @@ const HANDOFF_DEMOS: readonly { value: HandoffDemo; label: string }[] = [
   { value: 'warm-session-delta', label: 'Warm' },
   { value: 'none', label: 'Unknown' },
 ];
+
+const DEMO_MODEL_SUMMARY = `## Goal
+Add chat markers for harness switches and context compaction to the Usagii timeline.
+
+## Decisions
+- The harness switch is a wavy line with "From → To" and a note on what happened to the context.
+- Compaction is a dashed line under the last summarised turn.
+
+## Done so far
+- Dividers built and tested in \`ContextDividers.tsx\`.
+- Kit pages added under Chat & Composer.
+
+## Open
+- Show compaction live while it runs.
+
+### Pinned Plan & Decisions (Verbatim)
+- [plan event_id=42] Keep commits local until the user says push.`;
+
+const DEMO_SNAPSHOT_SUMMARY = `### Files touched
+- packages/ui/src/components/chat/timeline/ContextDividers.tsx
+- packages/ui/src/styles/index.css
+
+### Last requests
+- Design a line for a harness switch.
+- Show what compaction did to the context.`;
 
 const DIVIDER_HARNESSES = [
   { id: 'claude-code', name: 'Claude Code' },
@@ -916,13 +942,16 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'A dashed line in the chat under the last turn that compaction summarised. It says the earlier messages were summarised, how far the context shrank (48.2k → 6.0k tokens), and that plans and pins were kept word for word when there were any.',
+      'A dashed line in the chat under the last turn that compaction summarised. It says the earlier messages were summarised, how far the context shrank (48.2k → 6.0k tokens), and that plans and pins were kept word for word when there were any. View summary under it opens the compacted document itself: what the model now reads instead of those turns, who wrote it, and a Copy button.',
     guidelines: {
       doUse: [
         'Let the timeline place it after the turn the compaction cut at, so everything above it is the summarised part.',
         'Show it for compaction you start from the Compact button and for compaction that runs on its own.',
       ],
-      avoid: ['Hiding it after a while; it is the only mark of where the context was cut.'],
+      avoid: [
+        'Hiding it after a while; it is the only mark of where the context was cut.',
+        'Opening the summary by default in the chat; it is long and the line already says what happened.',
+      ],
     },
     importStatement:
       "import { CompactionDivider } from '../components/chat/timeline/ContextDividers';",
@@ -930,45 +959,164 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     props: [
       {
         name: 'compaction',
-        type: '{ sourceTokens, keptTokens, pinnedTokens }',
-        description: 'Tokens before, tokens kept, and how many of those were pinned.',
+        type: '{ sourceTokens, keptTokens, pinnedTokens, summaryMd?, summaryTruncated?, stage?, modelUsed?, manual? }',
+        description:
+          'Tokens before, tokens kept and how many were pinned, plus the checkpoint document and who wrote it. No summaryMd (older rows) hides View summary.',
+      },
+      {
+        name: 'defaultOpen',
+        type: 'boolean',
+        description: 'Start with the summary open. For demos only.',
       },
     ],
     playground: () => {
       const [pinned, setPinned] = createSignal(true);
+      const [source, setSource] = createSignal<'model' | 'snapshot' | 'none'>('model');
       return (
         <div class="flex w-full flex-col items-center gap-6">
-          <SegmentedControl
-            ariaLabel="Pinned items"
-            compact
-            value={pinned() ? 'pinned' : 'none'}
-            onChange={(value) => setPinned(value === 'pinned')}
-            options={[
-              { value: 'pinned', label: 'With pins' },
-              { value: 'none', label: 'No pins' },
-            ]}
-          />
+          <div class="flex flex-wrap justify-center gap-3">
+            <SegmentedControl
+              ariaLabel="Pinned items"
+              compact
+              value={pinned() ? 'pinned' : 'none'}
+              onChange={(value) => setPinned(value === 'pinned')}
+              options={[
+                { value: 'pinned', label: 'With pins' },
+                { value: 'none', label: 'No pins' },
+              ]}
+            />
+            <SegmentedControl
+              ariaLabel="Summary"
+              compact
+              value={source()}
+              onChange={(value) => setSource(value as 'model' | 'snapshot' | 'none')}
+              options={[
+                { value: 'model', label: 'Model summary' },
+                { value: 'snapshot', label: 'No model' },
+                { value: 'none', label: 'Older row' },
+              ]}
+            />
+          </div>
           <DividerScene>
             <CompactionDivider
               compaction={{
                 sourceTokens: 48_200,
                 keptTokens: 6_000,
                 pinnedTokens: pinned() ? 400 : 0,
+                ...(source() === 'none'
+                  ? {}
+                  : {
+                      summaryMd: source() === 'model' ? DEMO_MODEL_SUMMARY : DEMO_SNAPSHOT_SUMMARY,
+                      stage: source() === 'model' ? ('stage2' as const) : ('stage1' as const),
+                      modelUsed:
+                        source() === 'model'
+                          ? 'openrouter:claude-haiku-4.5'
+                          : 'deterministic-snapshot',
+                      manual: source() === 'snapshot',
+                    }),
               }}
             />
           </DividerScene>
         </div>
       );
     },
+    examples: [
+      {
+        title: 'Summary open',
+        render: () => (
+          <DividerScene>
+            <CompactionDivider
+              defaultOpen
+              compaction={{
+                sourceTokens: 48_200,
+                keptTokens: 6_000,
+                pinnedTokens: 400,
+                summaryMd: DEMO_MODEL_SUMMARY,
+                stage: 'stage2',
+                modelUsed: 'openrouter:claude-haiku-4.5',
+              }}
+            />
+          </DividerScene>
+        ),
+      },
+    ],
     keywords: [
       'compact',
       'compaction',
       'compacting',
       'summary',
+      'checkpoint',
+      'document',
       'divider',
       'timeline',
       'context',
       'tokens',
+    ],
+  },
+  {
+    id: 'timeline-compacting-block',
+    name: 'CompactingBlock',
+    section: 'chat',
+    status: 'canonical',
+    summary:
+      'A live row at the end of the chat while the context is being compacted. The dashed lines move and the title shimmers, with why it is running (you pressed Compact, or the chat got long) and how long it has taken. When compaction finishes it goes away and the CompactionDivider appears in its place.',
+    guidelines: {
+      doUse: [
+        'Drive it from the chat session (compactionInProgress), which follows the engine for both kinds of compaction.',
+        'Keep it at the end of the chat, after the last turn, where the divider will land.',
+      ],
+      avoid: [
+        'Showing it for a compaction that had nothing to do; the engine sends no state then.',
+      ],
+    },
+    importStatement:
+      "import { CompactingBlock } from '../components/chat/timeline/ContextDividers';",
+    sourcePath: 'packages/ui/src/components/chat/timeline/ContextDividers.tsx',
+    props: [
+      {
+        name: 'compaction',
+        type: '{ manual: boolean, startedAt: number }',
+        description: 'Whether you started it, and when, for the elapsed time.',
+      },
+      {
+        name: 'now',
+        type: '() => number',
+        description: 'Clock for the elapsed time. Tests pass a fixed one.',
+      },
+    ],
+    playground: () => {
+      const [manual, setManual] = createSignal(false);
+      const [startedAt, setStartedAt] = createSignal(Date.now());
+      return (
+        <div class="flex w-full flex-col items-center gap-6">
+          <SegmentedControl
+            ariaLabel="Started by"
+            compact
+            value={manual() ? 'manual' : 'auto'}
+            onChange={(value) => {
+              setManual(value === 'manual');
+              setStartedAt(Date.now());
+            }}
+            options={[
+              { value: 'auto', label: 'On its own' },
+              { value: 'manual', label: 'Compact button' },
+            ]}
+          />
+          <DividerScene>
+            <CompactingBlock compaction={{ manual: manual(), startedAt: startedAt() }} />
+          </DividerScene>
+        </div>
+      );
+    },
+    keywords: [
+      'compact',
+      'compacting',
+      'compaction',
+      'progress',
+      'live',
+      'timeline',
+      'context',
+      'status',
     ],
   },
 ];

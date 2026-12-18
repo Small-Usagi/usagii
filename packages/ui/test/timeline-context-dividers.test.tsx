@@ -269,6 +269,7 @@ describe('Timeline context dividers', () => {
       thumbsUp: () => ({}),
       error: () => null,
       selectedPreset: () => 'builder',
+      compactionInProgress: () => ({ manual: false, startedAt: Date.now() }),
     } as unknown as ChatSession;
     const { container } = render(() => (
       <PrimitiveI18nProvider i18n={createI18n('en')}>
@@ -281,5 +282,8 @@ describe('Timeline context dividers', () => {
       'Switched from Claude Code to Codex. Earlier chat sent as a ~1.8k-token summary',
     );
     expect(container.querySelectorAll('[data-timeline-divider="compaction"]')).toHaveLength(1);
+    const live = container.querySelectorAll('[data-timeline-divider="compacting"]');
+    expect(live).toHaveLength(1);
+    expect(live[0]?.getAttribute('role')).toBe('status');
   });
 });

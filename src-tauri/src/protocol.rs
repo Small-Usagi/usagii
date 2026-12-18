@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 291] = [
+pub const MESSAGE_TYPES: [&str; 292] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -241,6 +241,7 @@ pub const MESSAGE_TYPES: [&str; 291] = [
     "queue.promote",
     "queue.items",
     "queue.updated",
+    "context.compaction.state",
     "checkpoint.list",
     "checkpoint.list.result",
     "subagent.update",
@@ -2046,6 +2047,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "checkpoint.list.result"
         | "queue.items"
         | "queue.updated"
+        | "context.compaction.state"
         | "subagent.update"
         | "subagent.list.result"
         | "subagent.abort.result"
@@ -3985,7 +3987,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 291);
+        assert_eq!(MESSAGE_TYPES.len(), 292);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

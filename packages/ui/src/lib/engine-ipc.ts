@@ -175,6 +175,10 @@ export interface ChatSessionIpc {
   cancelQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   promoteQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   subscribeQueue?(listener: (payload: PayloadOf<'queue.updated'>) => void): () => void;
+  /** Live context compaction start/settle pushes (`context.compaction.state`). */
+  subscribeCompaction?(
+    listener: (payload: PayloadOf<'context.compaction.state'>) => void,
+  ): () => void;
   /** Engine crash/restart notifications from the shell watchdog. */
   subscribeEngineStatus?(listener: (status: EngineLinkStatus) => void): () => void;
   /** Queries the current shell watchdog link state so a reloaded UI never misses `"online"`. */
@@ -883,6 +887,38 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
         try {
           const msg = decodeMessage(raw);
           if (msg.type === 'queue.updated') {
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    subscribeCompaction(
+      listener: (payload: PayloadOf<'context.compaction.state'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'context.compaction.state') {
             listener(msg.payload);
           }
         } catch {

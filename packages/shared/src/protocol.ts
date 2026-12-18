@@ -290,6 +290,9 @@ export const inlineUiBlockSchema = z.discriminatedUnion('kind', [inlineQuestionB
 export type InlineUiBlock = z.infer<typeof inlineUiBlockSchema>;
 
 /** Normalized downstream execution event union. */
+/** Max characters of a compaction summary carried on a `context_compacted` event. */
+export const COMPACTION_SUMMARY_MAX_CHARS = 32_000;
+
 export const agentEventSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     v: z.literal(AGENT_EVENT_VERSION),
@@ -370,6 +373,16 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
     threadId: nonEmptyId,
     tokens: ContextTokenBreakdownSchema,
     sourceTokens: z.int().nonnegative(),
+    /** The checkpoint document the model now reads in place of the summarised turns (capped). */
+    summaryMd: z.string().max(COMPACTION_SUMMARY_MAX_CHARS).optional(),
+    /** True when `summaryMd` was cut to `COMPACTION_SUMMARY_MAX_CHARS`. */
+    summaryTruncated: z.boolean().optional(),
+    /** `stage1` = deterministic snapshot, `stage2` = utility-model summary. */
+    stage: z.enum(['stage1', 'stage2']).optional(),
+    /** `provider:model` of the utility model, or `deterministic-snapshot`. */
+    modelUsed: z.string().max(256).optional(),
+    /** True when the user started it with Compact; absent or false for background compaction. */
+    manual: z.boolean().optional(),
   }),
   z.strictObject({
     v: z.literal(AGENT_EVENT_VERSION),
