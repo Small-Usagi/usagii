@@ -186,8 +186,8 @@ export class InlineShellArtifactStore {
  *   is refused (throws), so records, prompt selection and Stop never cross runs.
  * - Decodes each stream with its own `StringDecoder`, captures at most `MAX_CAPTURE_BYTES`
  *   (8 MiB; past it the command is stopped and the run fails with `outputTruncated`), and strips
- *   ANSI / masks secrets on the joined text. Live chunks leave on line boundaries (or whitespace
- *   past 8 K characters, never inside a token) and are masked with the stream's last ~1 KB of sent text as
+ *   ANSI / masks secrets on the joined text. Live chunks leave only on line breaks (never inside
+ *   a line) and are masked with the stream's last ~1 KB of sent text as
  *   context, so a secret split across reads, or one whose label went out earlier, is masked.
  * - A spawn that throws still settles: a `failed` run is recorded and `inline_shell_completed`
  *   emitted. A relative `cwd` never overrides the tracked thread cwd. `abortInline` resolves
@@ -254,10 +254,6 @@ const SENSITIVE_ENV_KEY_RE =
 
 /** Capture budget per run: bounds engine memory and the post-run strip / mask / tokenize pass. */
 const MAX_CAPTURE_BYTES = 8 * 1024 * 1024;
-/** Live chunks wait for a line break; a longer unbroken run is cut at whitespace. */
-const LIVE_FORCE_FLUSH_CHARS = 8192;
-/** Characters held back when an unbroken run is force-cut, so a secret is masked in one piece. */
-const LIVE_HOLDBACK_CHARS = 512;
 /** Already-sent text kept per stream as masking context for the next live chunk. */
 const LIVE_CONTEXT_CHARS = 1024;
 /** Each kept head / tail line of a spill excerpt is cut to this many characters. */
@@ -995,15 +991,10 @@ export class InlineShellRunner {
         emitLive(stream, pending);
         return;
       }
-      let cut = Math.max(pending.lastIndexOf('\n'), pending.lastIndexOf('\r')) + 1;
-      if (cut === 0 && pending.length > LIVE_FORCE_FLUSH_CHARS) {
-        const limit = pending.length - LIVE_HOLDBACK_CHARS;
-        const ws = Math.max(pending.lastIndexOf(' ', limit), pending.lastIndexOf('\t', limit));
-        // Only ever cut between tokens: a cut inside one (say a long `password=…` value) would send
-        // its tail without the label the masker needs. An unbroken run waits for a line break,
-        // whitespace or close (the capture cap still bounds it).
-        cut = ws > 0 ? ws + 1 : 0;
-      }
+      // Only line breaks (`\n`, or the `\r` progress bars redraw with) release live text: any cut
+      // inside a line can separate a value (a long or quoted `password=…`) from its label. A line
+      // without a break waits for one or for close; the capture cap still bounds it.
+      const cut = Math.max(pending.lastIndexOf('\n'), pending.lastIndexOf('\r')) + 1;
       if (cut > 0) {
         emitLive(stream, pending.slice(0, cut));
         pending = pending.slice(cut);

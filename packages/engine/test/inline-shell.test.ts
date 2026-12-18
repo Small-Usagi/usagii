@@ -392,6 +392,33 @@ describe('InlineShellRunner', () => {
     }
   });
 
+  test('a long quoted value with spaces is never split from its label in live output', async () => {
+    const quoted = `"${'b '.repeat(5000)}end"`;
+    const events: InlineShellAgentEvent[] = [];
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({
+        chunks: [
+          Buffer.from(`password=${quoted.slice(0, 9000)}`),
+          Buffer.from(`${quoted.slice(9000)}\n`),
+        ],
+      }),
+      getWorktreePath: () => tmpdir(),
+      onEvent: (ev) => events.push(ev),
+    });
+    try {
+      const run = await runner.runInline({ threadId: 't-quoted', command: 'emit' });
+      const live = events
+        .filter((e) => e.kind === 'inline_shell_chunk')
+        .map((e) => (e.kind === 'inline_shell_chunk' ? e.chunk : ''))
+        .join('');
+      expect(live).toContain('password=');
+      expect(live).not.toContain('b b b b b b b b');
+      expect(run.output).not.toContain('b b b b b b b b');
+    } finally {
+      runner.dispose();
+    }
+  });
+
   test('settles a run whose spawn throws as failed, and ignores a relative cwd', async () => {
     const root = makeTempDir('usagii-inline-shell-spawnfail-');
     const events: InlineShellAgentEvent[] = [];
