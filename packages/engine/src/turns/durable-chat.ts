@@ -18,6 +18,7 @@ import {
   type ContextSettings,
   type ContextTokenBreakdown,
   type CustomAcpHarness,
+  DEFAULT_CONTEXT_SETTINGS,
   DEFAULT_SUBAGENT_PROFILES,
   type HandoffRecord,
   type HarnessSummary,
@@ -139,16 +140,22 @@ import {
 import type { SqliteWorkerClient } from '../db/worker-client';
 import { ExtensionHookError, ExtensionHost } from '../extensions/extension-host';
 import {
+  appendGenUiPatchOps,
   buildGenUiMacroPatch,
+  buildGenUiTurnEditPlan,
   decodeCardAnswer,
   elicitationResponseFor,
+  extractQuotedBlockIds,
   GenerativeUiStreamTransformer,
   GenUiInteractionCoordinator,
   GenUiToolBridge,
+  isImplicitUiEditPrompt,
   mapElicitationToCard,
+  type ResolvedOpenUiBlock,
   redactSecretSubmission,
   type resolveTurnGenUiBundle,
   resolveTurnGenUiRouting,
+  splitGenUiPatchOpsForPersistence,
 } from '../genui';
 import {
   CheckpointManager,
@@ -165,6 +172,7 @@ import {
   worktreeKeyContains,
   worktreeKeysOverlap,
 } from '../git/worktree-key';
+import { extractTier2MockSubPath, MockPreviewServer } from '../mocks/mock-preview-server';
 import { AutoVerifyRunner, createProcessRunnerExec } from '../orchestrator/auto-verify';
 import type { GenUiBridgeReply } from '../orchestrator/mcp-spawn-bridge';
 import {
@@ -209,6 +217,12 @@ import {
   type PermissionRuleVerdict,
   type PermissionToolCall,
 } from '../security/permission-rules';
+import {
+  EphemeralArtifactRegistry,
+  type MaybeSpillToolOutputResult,
+  SEARCH_ARTIFACT_TOOL_NAME,
+  type SearchArtifactResult,
+} from '../tools/artifact-spiller';
 import { SessionReadHashTracker } from '../tools/read-hashes';
 import {
   RECALL_THREAD_HISTORY_TOOL_NAME,
@@ -223,6 +237,8 @@ import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
 
 /** `thread.send` / `startTurn` prompt limit (UTF-8 bytes); composer expansion must fit it. */
 const THREAD_SEND_PROMPT_MAX_BYTES = 16_384;
+/** Shown on a block whose in-place edit ended with the turn stopped or failed. */
+const GENUI_EDIT_INTERRUPTED_MESSAGE = 'The edit was interrupted; kept the previous version.';
 
 /** Outcome of one bounded read: the text, a regular file over the cap, or no usable file. */
 type BoundedTextResult =
@@ -916,6 +932,9 @@ interface SubagentSpawnOutcome {
 /** ACP tool kinds that change files on disk (Auto-Verify mutation tracking). */
 const MUTATING_TOOL_KINDS: ReadonlySet<string> = new Set(['edit', 'delete', 'move']);
 
+/** ACP tool kinds that write a mock file (auto-open preview trigger). */
+const MOCK_WRITE_TOOL_KINDS: ReadonlySet<string> = new Set(['edit']);
+
 interface ActiveTurnState {
   readonly threadId: string;
   readonly turnId: string;
@@ -1178,7 +1197,8 @@ export type DurableInboundMessage = Extract<
       | 'project.settings.get'
       | 'project.settings.set'
       | 'ui_interaction_submit'
-      | 'genui.bridge.call';
+      | 'genui.bridge.call'
+      | 'mock_preview.server.get';
   }
 >;
 
@@ -1232,6 +1252,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'project.settings.get',
   'project.settings.set',
   'genui.bridge.call',
+  'mock_preview.server.get',
 ]);
 
 /** In-memory usage rail store for services constructed without a SQLite-backed worker (test doubles). */
@@ -1338,6 +1359,16 @@ export class DurableChatService implements ContextChatDelegate {
     init?: Record<string, unknown>,
   ) => Promise<OpenRouterFetchResponse>;
   private readonly displayController: DisplayController;
+  private readonly mockPreviewServer = new MockPreviewServer({
+    onReady: (baseUrl) => {
+      this.emitGenUiFrame({
+        v: PROTOCOL_VERSION,
+        id: `mock-srv-${randomUUID().slice(0, 8)}`,
+        type: 'mock_preview.server.ready',
+        payload: { baseUrl },
+      });
+    },
+  });
   private readonly activeTurns = new Map<string, ActiveTurnState>();
   /** Canonical worktree roots currently reserved by an in-progress rewind (turn or symbol). */
   private readonly rewindingRoots = new Set<string>();
@@ -1464,6 +1495,8 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly harnessPool: HarnessPool;
   private readonly handoffGitExec: GitExecFn | undefined;
   private readonly recallHistoryRegistry: RecallHistoryRegistry;
+  private readonly artifactRegistry: EphemeralArtifactRegistry;
+  private lastContextSettings: ContextSettings = DEFAULT_CONTEXT_SETTINGS;
   private readonly readHashTracker: SessionReadHashTracker;
   private readonly handoffCompiler: HandoffCompiler;
   private readonly compactor: BackgroundCompactor;
@@ -1569,6 +1602,7 @@ export class DurableChatService implements ContextChatDelegate {
         onEvent: (event) => this.journalCheckpointEvent(event),
       });
     this.recallHistoryRegistry = new RecallHistoryRegistry();
+    this.artifactRegistry = new EphemeralArtifactRegistry();
     this.readHashTracker = new SessionReadHashTracker();
     this.subagentBridgePipeName = options.subagentBridgePipeName;
     this.subagentBridgeEnvOverride = options.subagentBridgeEnvOverride ?? false;
@@ -1622,6 +1656,7 @@ export class DurableChatService implements ContextChatDelegate {
       readChecklist: (tid, rows) => this.loadLatestChecklist(tid, rows),
       onCompactionCut: (tid) => {
         this.recallHistoryRegistry.markCompacted(tid);
+        this.artifactRegistry.clearThread(tid);
         this.readHashTracker.resetSession(tid);
       },
       onCompacted: async (threadId, turnId, sourceTokens, tokens) => {
@@ -4384,6 +4419,54 @@ export class DurableChatService implements ContextChatDelegate {
     return this.turnGenUiMeta.get(turnId);
   }
 
+  /** Returns the loopback mock preview server base URL if already started. */
+  getMockPreviewBaseUrl(): string | null {
+    return this.mockPreviewServer.getBaseUrl();
+  }
+
+  /** Lazily starts the loopback mock preview server for Tier 1 / Tier 2 mocks. */
+  ensureMockPreviewServer(worktreeRoot?: string): string {
+    return this.mockPreviewServer.ensureStarted(worktreeRoot ?? this.defaultWorktreeRoot);
+  }
+
+  private emitOpenMockPreviewIfNeeded(
+    threadId: string,
+    turnId: string,
+    paths: readonly string[] | undefined,
+    worktreeRoot?: string,
+  ): void {
+    if (!paths || paths.length === 0) return;
+    const root = worktreeRoot ?? this.defaultWorktreeRoot;
+    for (const candidate of paths) {
+      const subPath = extractTier2MockSubPath(candidate, root);
+      if (!subPath) continue;
+      const url = this.mockPreviewServer.getMockUrl(subPath, root);
+      this.mockPreviewServer.notifyReload(subPath, root);
+      const rawTitle = subPath
+        .replace(/\.(?:html?|htm)$/i, '')
+        .split('/')
+        .pop()
+        ?.replace(/[-_]+/g, ' ')
+        .trim();
+      const title =
+        rawTitle && rawTitle.length > 0
+          ? rawTitle.replace(/\b\w/g, (ch) => ch.toUpperCase())
+          : 'Mock Preview';
+      this.emitGenUiFrame({
+        v: PROTOCOL_VERSION,
+        id: `mock-open-${randomUUID().slice(0, 8)}`,
+        type: 'open_mock_preview',
+        payload: {
+          threadId,
+          turnId,
+          url,
+          title,
+          filePath: `.usagii/mocks/${subPath}`,
+        },
+      });
+    }
+  }
+
   private emitGenUiFrame(msg: Message): void {
     for (const listener of this.genUiListeners) {
       try {
@@ -4395,9 +4478,10 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   /**
-   * Engine shutdown: stops every active turn, cancels (and suppresses) delayed self-heals, and marks
-   * every dispatched self-heal send still in flight (e.g. awaiting its prompt hooks) cancelled, so
-   * it never admits a turn, also when its hooks return after this resolves.
+   * Stops every active turn, cancels (and suppresses) delayed self-heals, and marks every dispatched
+   * self-heal send still in flight (e.g. awaiting its prompt hooks) cancelled, so it never admits a
+   * turn, also when its hooks return after this resolves. The mock preview server stays up so
+   * existing receipt URLs keep working (disposed only by {@link disposeMockPreviewServer}).
    */
   async abortAll(): Promise<void> {
     this.abortingAllCount += 1;
@@ -4433,6 +4517,11 @@ export class DurableChatService implements ContextChatDelegate {
       cancelPendingSelfHeals();
       this.abortingAllCount = Math.max(0, this.abortingAllCount - 1);
     }
+  }
+
+  /** Final engine shutdown: closes the loopback mock preview server (receipt URLs stop resolving). */
+  async disposeMockPreviewServer(): Promise<void> {
+    await this.mockPreviewServer.close().catch(() => undefined);
   }
 
   /**
@@ -5262,6 +5351,7 @@ export class DurableChatService implements ContextChatDelegate {
             threadId,
             commandId: msg.id,
           });
+          this.artifactRegistry.clearThread(threadId);
         } finally {
           this.deletingThreads.delete(threadId);
         }
@@ -5650,12 +5740,7 @@ export class DurableChatService implements ContextChatDelegate {
 
           const settings = await this.worker
             .contextOp<ContextSettings>('getContextSettings')
-            .catch(() => ({
-              switchReplayMode: 'lean' as const,
-              switchBudgetTokens: 12_000,
-              compactionThresholdTokens: 45_000,
-              compactionModel: 'off' as const,
-            }));
+            .catch(() => DEFAULT_CONTEXT_SETTINGS);
           const effectiveMode: SwitchReplayMode = replayMode ?? settings.switchReplayMode;
           const effectiveBudget =
             budgetTokens ??
@@ -6362,6 +6447,16 @@ export class DurableChatService implements ContextChatDelegate {
           id: msg.id,
           type: 'project.settings.result',
           payload: { rootPath: state.rootPath, autoVerify: state.autoVerify, isDefault: false },
+        };
+      }
+
+      case 'mock_preview.server.get': {
+        const baseUrl = this.ensureMockPreviewServer(this.defaultWorktreeRoot);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'mock_preview.server.ready',
+          payload: { baseUrl },
         };
       }
     }
@@ -7616,12 +7711,9 @@ export class DurableChatService implements ContextChatDelegate {
   }): Promise<SwitchPreflight> {
     const [allRows, settings, binding, latestCheckpoint, pins] = await Promise.all([
       this.readAllThreadRows(input.threadId),
-      this.worker.contextOp<ContextSettings>('getContextSettings').catch(() => ({
-        switchReplayMode: 'lean' as const,
-        switchBudgetTokens: 12_000,
-        compactionThresholdTokens: 45_000,
-        compactionModel: 'off' as const,
-      })),
+      this.worker
+        .contextOp<ContextSettings>('getContextSettings')
+        .catch(() => DEFAULT_CONTEXT_SETTINGS),
       this.worker
         .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId: input.threadId })
         .catch(() => null),
@@ -8312,6 +8404,10 @@ export class DurableChatService implements ContextChatDelegate {
       if (current?.turnId === input.turnId) current.didMutateFiles = true;
     };
     const mutatingToolCalls = new Set<string>();
+    /** Per-tool-call mock preview metadata retained across partial `tool_call_update` events. */
+    const mockToolCalls = new Map<string, { toolKind: string; paths?: readonly string[] }>();
+    /** Tool calls that already completed this turn; late updates must not re-populate `mockToolCalls`. */
+    const completedMockToolCalls = new Set<string>();
 
     // GenUI tier routing is resolved before the adapter is built: on ACP a `guided-tools` turn only
     // keeps its semantic tools when they can be delivered through the `usagii-subagents` MCP bridge.
@@ -8537,6 +8633,15 @@ export class DurableChatService implements ContextChatDelegate {
               return fallback.packet?.renderedReplay ?? null;
             }
           : undefined;
+      // Refresh the cached settings for this launch; the adapter reads `collapsePassingChecks`
+      // through a getter on every terminal output, so the refreshed value (which settles long
+      // before a command finishes) applies to this turn rather than the next one.
+      void this.worker
+        .contextOp<ContextSettings>('getContextSettings')
+        .then((s) => {
+          this.lastContextSettings = s;
+        })
+        .catch(() => undefined);
       adapter = this.acpAdapterFactory
         ? this.acpAdapterFactory({
             launch,
@@ -8573,7 +8678,17 @@ export class DurableChatService implements ContextChatDelegate {
             ...permissionHooks,
             interceptToolCall,
             readHashTracker: this.readHashTracker,
-            collapsePassingChecks: true,
+            collapsePassingChecks: () => this.lastContextSettings.collapsePassingChecks,
+            spillToolOutput: async (spillInput) => {
+              const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
+                'spillToolOutput',
+                spillInput,
+              );
+              if (res.spilled) {
+                this.artifactRegistry.markArtifactSpilled(spillInput.threadId);
+              }
+              return res;
+            },
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
           });
@@ -8735,6 +8850,8 @@ export class DurableChatService implements ContextChatDelegate {
       const pendingGenUiPersists: Array<Promise<unknown>> = [];
       let contextMeasurement: { contextTokens: number; contextWindow?: number } | undefined;
       let prefixFingerprint: string | undefined;
+      // Set once the stream transformer exists: restores an in-place edit that never finished.
+      let abandonOpenGenUiEdit: (() => void) | undefined;
 
       try {
         const snapshot = await presetSnapshot(input.presetId);
@@ -8775,6 +8892,53 @@ export class DurableChatService implements ContextChatDelegate {
               content: `<context_pins>\n${references.map((pin) => `${pin.kind}: ${pin.target}`).join('\n')}\n</context_pins>`,
               pinned: true,
             });
+          }
+        }
+
+        let genUiEditTarget:
+          | { readonly blockId: string; readonly existingSource: string }
+          | undefined;
+        let genUiAllowMockCatalog = false;
+        // Planned before the prompt is measured: the edit tail is part of the turn's input.
+        if (genUiRouting.bundle.effectiveTier === 'frontier-spec') {
+          const explicitQuotedId = extractQuotedBlockIds(input.prompt)[0];
+          let lookedUpBlock: ResolvedOpenUiBlock | null = null;
+          if (explicitQuotedId) {
+            lookedUpBlock = await this.worker
+              .threadOp<ResolvedOpenUiBlock | null>('getOpenUiBlockSource', {
+                principalId: this.principalId,
+                threadId: input.threadId,
+                blockId: explicitQuotedId,
+              })
+              .catch(() => null);
+          } else if (isImplicitUiEditPrompt(input.prompt)) {
+            lookedUpBlock = await this.worker
+              .threadOp<ResolvedOpenUiBlock | null>('getLatestTurnOpenUiBlock', {
+                principalId: this.principalId,
+                threadId: input.threadId,
+                beforeTurnId: input.turnId,
+              })
+              .catch(() => null);
+          }
+          const editPlan = buildGenUiTurnEditPlan({
+            prompt: input.prompt,
+            explicitEditTargetBlockId: explicitQuotedId,
+            isSubagent: false,
+            lookupBlockById: () => lookedUpBlock,
+            lookupLatestPreviousTurnBlock: () => lookedUpBlock,
+          });
+          if (editPlan.editTarget) {
+            genUiEditTarget = {
+              blockId: editPlan.editTarget.blockId,
+              existingSource: editPlan.editTarget.source,
+            };
+          }
+          genUiAllowMockCatalog = editPlan.includeMockCatalog;
+          if (editPlan.includeMockCatalog) {
+            this.ensureMockPreviewServer(input.worktreeRoot ?? this.defaultWorktreeRoot);
+          }
+          if (editPlan.dynamicTail) {
+            uiAnswerDelta.push(editPlan.dynamicTail);
           }
         }
 
@@ -8927,48 +9091,36 @@ export class DurableChatService implements ContextChatDelegate {
             accum = { sourceTier: patch.sourceTier, patches: [] };
             genUiBlockAccum.set(patch.blockId, accum);
           }
-          for (const op of patch.patches) {
-            if (op.path === '/state/openuiSource' && (op.op === 'add' || op.op === 'replace')) {
-              const lastIdx = accum.patches.length - 1;
-              const lastOp = lastIdx >= 0 ? accum.patches[lastIdx] : undefined;
-              if (
-                lastOp &&
-                lastOp.path === '/state/openuiSource' &&
-                ((lastOp.op === 'add' && (op.op === 'add' || op.op === 'replace')) ||
-                  (lastOp.op === 'replace' && op.op === 'replace'))
-              ) {
-                accum.patches[lastIdx] = {
-                  op: lastOp.op,
-                  path: '/state/openuiSource',
-                  value: op.value,
-                };
-              } else {
-                accum.patches.push(op);
-              }
-            } else {
-              accum.patches.push(op);
-            }
-          }
+          appendGenUiPatchOps(accum.patches, patch.patches);
           if (patch.isComplete) {
-            const seq = ++genUiPersistSeq;
-            const persistOp = this.worker
-              .acpOp('appendAcpEvent', {
-                principalId: this.principalId,
-                threadId: input.threadId,
-                turnId: input.turnId,
-                presetId: input.presetId,
-                kind: 'ui.spec_patch',
-                idempotencyKey: `genui-p-${input.turnId.slice(0, 8)}-${seq}`,
-                eventId: `ev-genui-p-${input.turnId.slice(0, 8)}-${seq}`,
-                payload: {
-                  blockId: patch.blockId,
-                  sourceTier: accum.sourceTier,
-                  patches: [...accum.patches],
-                  isComplete: true,
-                },
-              })
-              .catch(() => undefined);
-            pendingGenUiPersists.push(persistOp);
+            // Rows that each fit the history reader's limits (a source near the wire budget plus
+            // its edit error may not fit in one); replayed in order they equal the whole list.
+            const rows = splitGenUiPatchOpsForPersistence(accum.patches, {
+              turnId: input.turnId,
+              blockId: patch.blockId,
+              sourceTier: accum.sourceTier,
+            });
+            rows.forEach((rowPatches, index) => {
+              const seq = ++genUiPersistSeq;
+              const persistOp = this.worker
+                .acpOp('appendAcpEvent', {
+                  principalId: this.principalId,
+                  threadId: input.threadId,
+                  turnId: input.turnId,
+                  presetId: input.presetId,
+                  kind: 'ui.spec_patch',
+                  idempotencyKey: `genui-p-${input.turnId.slice(0, 8)}-${seq}`,
+                  eventId: `ev-genui-p-${input.turnId.slice(0, 8)}-${seq}`,
+                  payload: {
+                    blockId: patch.blockId,
+                    sourceTier: accum.sourceTier,
+                    patches: rowPatches,
+                    isComplete: index === rows.length - 1,
+                  },
+                })
+                .catch(() => undefined);
+              pendingGenUiPersists.push(persistOp);
+            });
           }
           const frame: Message = {
             v: PROTOCOL_VERSION,
@@ -8998,8 +9150,13 @@ export class DurableChatService implements ContextChatDelegate {
                 sourceTier: genUiBundle.effectiveTier,
                 onProse: pushProseText,
                 onPatch: enqueueGenUiPatch,
+                ...(genUiEditTarget ? { editTarget: genUiEditTarget } : {}),
+                ...(genUiAllowMockCatalog ? { allowMockCatalog: true } : {}),
               })
             : undefined;
+        abandonOpenGenUiEdit = streamTransformer
+          ? () => streamTransformer.abandonOpenEdit(GENUI_EDIT_INTERRUPTED_MESSAGE)
+          : undefined;
 
         const thinkSplitter = new ThinkTagSplitter({
           onThought: pushThoughtText,
@@ -9020,9 +9177,12 @@ export class DurableChatService implements ContextChatDelegate {
               })
             : undefined;
 
-        const turnSemanticTools = this.recallHistoryRegistry.getToolSchemasForThread(
+        const turnSemanticTools = this.artifactRegistry.getToolSchemasForThread(
           input.threadId,
-          genUiBundle.tools.length > 0 && toolBridge ? staticPrefix.tools : [],
+          this.recallHistoryRegistry.getToolSchemasForThread(
+            input.threadId,
+            genUiBundle.tools.length > 0 && toolBridge ? staticPrefix.tools : [],
+          ),
         );
         for await (const ev of adapter.start(
           { turnId: input.turnId, prompt: input.prompt, seed: seedFromUuid(input.turnId) },
@@ -9084,6 +9244,37 @@ export class DurableChatService implements ContextChatDelegate {
                         hitCount: recalled.hits.length,
                       };
                     }
+                    if (toolName === SEARCH_ARTIFACT_TOOL_NAME) {
+                      const artifactId =
+                        typeof effectiveArgs.artifactId === 'string'
+                          ? effectiveArgs.artifactId
+                          : '';
+                      const query =
+                        typeof effectiveArgs.query === 'string' ? effectiveArgs.query : '';
+                      const maxTokens =
+                        typeof effectiveArgs.maxTokens === 'number' &&
+                        Number.isSafeInteger(effectiveArgs.maxTokens)
+                          ? effectiveArgs.maxTokens
+                          : undefined;
+                      const searched = await this.worker.contextOp<SearchArtifactResult>(
+                        'searchArtifact',
+                        {
+                          threadId: input.threadId,
+                          artifactId,
+                          query,
+                          ...(maxTokens !== undefined ? { maxTokens } : {}),
+                        },
+                      );
+                      return {
+                        ok: searched.ok,
+                        artifactId: searched.artifactId,
+                        content: searched.content,
+                        tokens: searched.tokens,
+                        truncated: searched.truncated,
+                        matchCount: searched.matches.length,
+                        ...(searched.error ? { error: searched.error } : {}),
+                      };
+                    }
                     if (!toolBridge) {
                       return { error: 'tool_unavailable' };
                     }
@@ -9114,10 +9305,33 @@ export class DurableChatService implements ContextChatDelegate {
               mutatingToolCalls.add(ev.toolCallId);
               if (ev.status === 'completed') markMutated();
             }
+            const retained = mockToolCalls.get(ev.toolCallId);
+            const paths = ev.paths?.length ? ev.paths : retained?.paths;
+            const toolKind = ev.toolKind || retained?.toolKind || 'other';
+            if (ev.status === 'completed') {
+              mockToolCalls.delete(ev.toolCallId);
+              completedMockToolCalls.add(ev.toolCallId);
+              if (genUiAllowMockCatalog && MOCK_WRITE_TOOL_KINDS.has(toolKind) && paths?.length) {
+                this.emitOpenMockPreviewIfNeeded(
+                  input.threadId,
+                  input.turnId,
+                  paths,
+                  input.worktreeRoot ?? this.defaultWorktreeRoot,
+                );
+              }
+            } else if (
+              !completedMockToolCalls.has(ev.toolCallId) &&
+              (paths?.length || ev.toolKind)
+            ) {
+              mockToolCalls.set(ev.toolCallId, {
+                toolKind,
+                ...(paths?.length ? { paths } : {}),
+              });
+            }
             void this.astLedger.recordToolEvent({
               threadId: input.threadId,
               title: ev.title,
-              paths: ev.paths,
+              paths,
               worktreeRoot: input.worktreeRoot ?? this.defaultWorktreeRoot,
             });
             const idKey = `tc:${input.turnId.slice(0, 16)}:${ev.toolCallId.slice(0, 24)}:${ev.ordinal}`;
@@ -9136,7 +9350,7 @@ export class DurableChatService implements ContextChatDelegate {
                 title: ev.title,
                 toolKind: ev.toolKind,
                 status: ev.status,
-                ...(ev.paths?.length ? { paths: ev.paths } : {}),
+                ...(paths?.length ? { paths } : {}),
                 ...(ev.urls?.length ? { urls: ev.urls } : {}),
                 ...(ev.query ? { query: ev.query } : {}),
                 ...(ev.command ? { command: ev.command } : {}),
@@ -9145,10 +9359,34 @@ export class DurableChatService implements ContextChatDelegate {
             });
           } else if (ev.kind === 'tool_call_update') {
             if (ev.status === 'completed' && mutatingToolCalls.has(ev.toolCallId)) markMutated();
+            const retained = mockToolCalls.get(ev.toolCallId);
+            const paths = ev.paths?.length ? ev.paths : retained?.paths;
+            if (ev.status === 'completed') {
+              mockToolCalls.delete(ev.toolCallId);
+              completedMockToolCalls.add(ev.toolCallId);
+              if (
+                genUiAllowMockCatalog &&
+                retained &&
+                MOCK_WRITE_TOOL_KINDS.has(retained.toolKind) &&
+                paths?.length
+              ) {
+                this.emitOpenMockPreviewIfNeeded(
+                  input.threadId,
+                  input.turnId,
+                  paths,
+                  input.worktreeRoot ?? this.defaultWorktreeRoot,
+                );
+              }
+            } else if (!completedMockToolCalls.has(ev.toolCallId) && (retained || paths?.length)) {
+              mockToolCalls.set(ev.toolCallId, {
+                toolKind: retained?.toolKind ?? 'other',
+                ...(paths?.length ? { paths } : {}),
+              });
+            }
             void this.astLedger.recordToolEvent({
               threadId: input.threadId,
               summary: ev.summary,
-              paths: ev.paths,
+              paths,
               worktreeRoot: input.worktreeRoot ?? this.defaultWorktreeRoot,
             });
             const idKey = `tu:${input.turnId.slice(0, 16)}:${ev.toolCallId.slice(0, 24)}:${ev.ordinal}`;
@@ -9170,7 +9408,7 @@ export class DurableChatService implements ContextChatDelegate {
                 ...(ev.summary ? { summary: ev.summary } : {}),
                 ...outputFields,
                 ...(ev.exitCode !== undefined ? { exitCode: ev.exitCode } : {}),
-                ...(ev.paths?.length ? { paths: ev.paths } : {}),
+                ...(paths?.length ? { paths } : {}),
                 ...(ev.urls?.length ? { urls: ev.urls } : {}),
                 ...(ev.query ? { query: ev.query } : {}),
                 ...(ev.command ? { command: ev.command } : {}),
@@ -9267,9 +9505,12 @@ export class DurableChatService implements ContextChatDelegate {
         }
 
         thinkSplitter.flush();
+        // Finalise an open fence only once the adapter confirms how the turn ended: a stopped
+        // turn must not commit a half-streamed in-place edit onto an earlier turn's block.
+        const settled = await adapter.settle();
+        if (active.stopRequested || settled.outcome === 'stopped') abandonOpenGenUiEdit?.();
         streamTransformer?.flush();
         flushGenUiFrames();
-        const settled = await adapter.settle();
         usage =
           settled.usage.provenance === 'unavailable'
             ? null
@@ -9315,6 +9556,8 @@ export class DurableChatService implements ContextChatDelegate {
       } catch (err) {
         hadAcpFailure = true;
         endStatus = 'stopped';
+        // The live block may show a partial edit: put the committed source back before release.
+        abandonOpenGenUiEdit?.();
         if (err instanceof AcpAuthRequiredError) {
           endReason = 'interrupted';
           needsReview = true;
@@ -9331,6 +9574,8 @@ export class DurableChatService implements ContextChatDelegate {
           }
         }
       } finally {
+        mockToolCalls.clear();
+        completedMockToolCalls.clear();
         const duckSessionId = (adapter as { sessionId?: unknown }).sessionId;
         const recordedSessionId =
           typeof duckSessionId === 'string' && duckSessionId.length > 0 ? duckSessionId : undefined;

@@ -44,7 +44,7 @@ function clampDrawerWidth(px: number | undefined): number {
  * - `sizePresence` springs the non-glass layout host's width in both directions (`pane`), so Main Chat glides.
  * - Publishes the live `--ura-sidebar-reveal` width (`sizePresence` reveal) on the closest `[data-workspace-shell="true"]`
  *   (falling back to `[data-workspace-canvas="true"]`), where `<WorkspaceShell />` publishes its resting value, so
- *   every descendant (the canvas sidebar toggle dock, `.ura-topbar-title-shift`) tracks the sliding drawer.
+ *   any descendant that rides the drawer edge can track the slide (the sidebar toggle is fixed in `<ShellTitleBar />`).
  * - Publishes `--ura-sidebar-width` on `[data-layout-left-pane="true"]` so nested `w-sidebar` consumers track pointer drags live.
  * - Resolves panel contents exclusively via `DrawerRegistry` wrapped in `<ErrorBoundaryCard />`, honoring `hideHeader` for custom-toolbar drawers.
  * @consumers `<WorkspaceShell />`, `DrawerRegistry` (`Threads`, `Parallel`, `Git`, `Extensions`, `Automation`, `Agents`, `Workflows`, `Checklist`, `Usage`, `Archive`, `Skills`)
@@ -98,14 +98,11 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
             aria-label={activeEntry()?.label ?? props.activeDrawerId ?? 'Drawer'}
             class="w-sidebar shrink-0 bg-bg-subtle flex flex-col min-h-0 overflow-hidden"
           >
-            <header
-              class={
-                props.hideCloseButton
-                  ? 'h-control-height pl-3 pr-10 ura-divider-b flex items-center justify-between gap-2 shrink-0 select-none'
-                  : 'h-control-height px-3 ura-divider-b flex items-center justify-between gap-2 shrink-0 select-none'
-              }
-            >
-              <span class="text-body font-heading leading-none text-fg-primary truncate">
+            {/* Same 12px inset both sides: header actions line up with the content's right edge
+                (the sidebar toggle lives in the title bar, so nothing overlays this corner). */}
+            <header class="h-control-height px-3 flex items-center justify-between gap-2 shrink-0 select-none">
+              {/* The sessions pane's title grammar (caption, label weight, secondary), no divider. */}
+              <span class="ura-sidebar-title leading-none truncate">
                 {activeEntry()?.label ?? props.activeDrawerId}
               </span>
               <div class="flex items-center gap-1 shrink-0">

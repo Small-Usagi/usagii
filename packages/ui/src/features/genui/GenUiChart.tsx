@@ -25,6 +25,10 @@ export interface GenUiChartProps {
   readonly totalLabel?: string;
   /** Donut only: plural noun for the footer count, such as `"regions"`. Defaults to `"items"`. */
   readonly itemsLabel?: string;
+  /** Radar only: the value at the outer ring, such as `100` for a score out of 100. Defaults to the largest value plus 10%. */
+  readonly max?: number;
+  /** Radar only: footer text after the axis count, such as `"0–100 score"`. */
+  readonly scaleLabel?: string;
   readonly onQuote?: (anchorEl: HTMLButtonElement) => void;
 }
 
@@ -192,32 +196,74 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
     return values.reduce((acc, v) => acc + Math.max(0, v), 0);
   });
 
-  // Radar calculations
-  const radarCx = 116;
-  const radarCy = 104;
-  const radarR = 72;
-  const radarPoint = (axisIdx: number, ratio: number): [number, number] => {
+  // Radar calculations. Labels sit just past the outer ring, anchored away from the centre.
+  const radarCx = 120;
+  const radarCy = 108;
+  const radarR = 74;
+  const radarAngle = (axisIdx: number): number => {
     const count = Math.max(3, props.labels.length);
-    const angle = (Math.PI * 2 * axisIdx) / count - Math.PI / 2;
+    return (Math.PI * 2 * axisIdx) / count - Math.PI / 2;
+  };
+  const radarPoint = (axisIdx: number, ratio: number): [number, number] => {
+    const angle = radarAngle(axisIdx);
     return [radarCx + Math.cos(angle) * radarR * ratio, radarCy + Math.sin(angle) * radarR * ratio];
   };
+  const radarMax = createMemo(() =>
+    props.max !== undefined && Number.isFinite(props.max) && props.max > 0 ? props.max : maxValue(),
+  );
+  const radarRatio = (value: number | undefined): number =>
+    Math.max(0, Math.min(1, (value ?? 0) / radarMax()));
+  const radarLabel = (axisIdx: number) => {
+    const angle = radarAngle(axisIdx);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const x = radarCx + cos * (radarR + 10);
+    const y = radarCy + sin * (radarR + 10);
+    const anchor: 'start' | 'end' | 'middle' = cos > 0.3 ? 'start' : cos < -0.3 ? 'end' : 'middle';
+    // Top labels sit above their point, bottom ones below, side ones on the line.
+    const dy = sin < -0.3 ? -2 : sin > 0.3 ? 10 : 3.5;
+    return { x: x.toFixed(1), y: (y + dy).toFixed(1), anchor };
+  };
+  const radarPolygon = (ratioAt: (axisIdx: number) => number): string =>
+    props.labels
+      .map((_, i) =>
+        radarPoint(i, ratioAt(i))
+          .map((n) => n.toFixed(1))
+          .join(','),
+      )
+      .join(' ');
+  // The first series is the one being compared, so it draws last, on top, with its points marked.
+  const radarSeriesBackToFront = createMemo(() =>
+    props.series.map((s, idx) => ({ s, idx })).reverse(),
+  );
 
   return (
     <EmbeddedSection
       title={props.title}
-      caption={props.kind === 'donut' ? undefined : props.caption}
+      caption={props.kind === 'donut' || props.kind === 'radar' ? undefined : props.caption}
       footer={
-        <Show when={props.kind === 'donut' && !hasNegativeValues()}>
-          <span class="ura-embedded-caption">{props.caption}</span>
-          <span class="ura-genui-donut-meta">
-            {/* Only a donut with something to share claims the whole; an all-zero one shows just its count. */}
-            {`${donutSlices().length} ${props.itemsLabel ?? 'items'}${donutSlices().some((slice) => slice.val > 0) ? ' · 100%' : ''}`}
-          </span>
-        </Show>
+        <Switch>
+          <Match when={props.kind === 'donut' && !hasNegativeValues()}>
+            <span class="ura-embedded-caption">{props.caption}</span>
+            <span class="ura-genui-donut-meta">
+              {/* Only a donut with something to share claims the whole; an all-zero one shows just its count. */}
+              {`${donutSlices().length} ${props.itemsLabel ?? 'items'}${donutSlices().some((slice) => slice.val > 0) ? ' · 100%' : ''}`}
+            </span>
+          </Match>
+          <Match when={props.kind === 'radar' && !hasNegativeValues()}>
+            {/* With no caption, name the series here so each "88 vs 64" row reads without hovering. */}
+            <span class="ura-embedded-caption">
+              {props.caption ?? props.series.map((s) => s.name).join(' vs ')}
+            </span>
+            <span class="ura-genui-donut-meta">
+              {`${props.labels.length} axes${props.scaleLabel ? ` · ${props.scaleLabel}` : ''}`}
+            </span>
+          </Match>
+        </Switch>
       }
       onQuote={props.onQuote}
       actions={
-        <Show when={props.kind !== 'donut' && props.series.length > 1}>
+        <Show when={props.kind !== 'donut' && props.kind !== 'radar' && props.series.length > 1}>
           <div class="ura-genui-chart-legend">
             <For each={props.series}>
               {(s, idx) => (
@@ -290,29 +336,17 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
           <div class="ura-genui-radar-layout">
             <svg
               class="ura-genui-radar-svg"
-              viewBox="0 0 232 208"
+              viewBox="0 0 240 216"
               role="img"
               aria-label={props.title ?? 'Radar chart'}
             >
-              <For each={[0.25, 0.5, 0.75, 1]}>
-                {(lvl) => (
-                  <polygon
-                    points={props.labels
-                      .map((_, i) =>
-                        radarPoint(i, lvl)
-                          .map((n) => n.toFixed(1))
-                          .join(','),
-                      )
-                      .join(' ')}
-                    class="ura-genui-chart-grid"
-                    fill="none"
-                  />
-                )}
+              <For each={[0.2, 0.4, 0.6, 0.8, 1]}>
+                {(lvl) => <polygon points={radarPolygon(() => lvl)} class="ura-genui-radar-ring" />}
               </For>
               <For each={props.labels}>
                 {(label, i) => {
                   const end = () => radarPoint(i(), 1);
-                  const lbl = () => radarPoint(i(), 1.2);
+                  const place = () => radarLabel(i());
                   return (
                     <>
                       <line
@@ -320,13 +354,15 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
                         y1={radarCy}
                         x2={end()[0].toFixed(1)}
                         y2={end()[1].toFixed(1)}
-                        class="ura-genui-chart-grid"
+                        class="ura-genui-radar-ring"
+                        data-active={hoveredIdx() === i() ? 'true' : undefined}
                       />
                       <text
-                        x={lbl()[0].toFixed(1)}
-                        y={(lbl()[1] + 3).toFixed(1)}
-                        text-anchor="middle"
-                        class="ura-genui-svg-axis"
+                        x={place().x}
+                        y={place().y}
+                        text-anchor={place().anchor}
+                        class="ura-genui-radar-axis"
+                        data-active={hoveredIdx() === i() ? 'true' : undefined}
                       >
                         {label}
                       </text>
@@ -334,39 +370,73 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
                   );
                 }}
               </For>
-              <For each={props.series}>
-                {(s, sIdx) => {
-                  const points = () =>
-                    props.labels
-                      .map((_, i) => {
-                        const ratio = Math.max(0, Math.min(1, (s.values[i] ?? 0) / maxValue()));
-                        return radarPoint(i, ratio)
-                          .map((n) => n.toFixed(1))
-                          .join(',');
-                      })
-                      .join(' ');
+              <For each={radarSeriesBackToFront()}>
+                {(entry) => {
+                  const tone = () => seriesTone(entry.s, entry.idx);
+                  const lead = () => entry.idx === 0;
                   return (
-                    <polygon
-                      points={points()}
-                      class="ura-genui-radar-poly"
-                      data-tone={seriesTone(s, sIdx())}
-                    />
+                    <g>
+                      <polygon
+                        points={radarPolygon((i) => radarRatio(entry.s.values[i]))}
+                        class="ura-genui-radar-poly"
+                        data-tone={tone()}
+                        data-lead={lead() ? 'true' : undefined}
+                      />
+                      <Show when={lead()}>
+                        <For each={props.labels}>
+                          {(_, i) => {
+                            const at = () => radarPoint(i(), radarRatio(entry.s.values[i()]));
+                            return (
+                              <circle
+                                cx={at()[0].toFixed(1)}
+                                cy={at()[1].toFixed(1)}
+                                r={hoveredIdx() === i() ? '4.5' : '3.5'}
+                                class="ura-genui-radar-dot"
+                                data-tone={tone()}
+                              />
+                            );
+                          }}
+                        </For>
+                      </Show>
+                    </g>
                   );
                 }}
               </For>
             </svg>
-            <div class="ura-genui-donut-rows">
+            <ul class="ura-genui-radar-rows">
               <For each={props.labels}>
                 {(label, i) => (
-                  <div class="ura-genui-donut-row">
-                    <span>{label}</span>
-                    <span class="ura-genui-bar-val">
-                      {props.series.map((s) => formatAxisTick(s.values[i()] ?? 0)).join(' / ')}
+                  <li
+                    class="ura-genui-radar-row"
+                    data-active={hoveredIdx() === i() ? 'true' : undefined}
+                    title={props.series
+                      .map((s) => `${s.name}: ${formatAxisTick(s.values[i()] ?? 0)}`)
+                      .join(' · ')}
+                    onPointerEnter={() => setHoveredIdx(i())}
+                    onPointerLeave={() => setHoveredIdx(null)}
+                  >
+                    <span class="ura-genui-radar-label">{label}</span>
+                    <span class="ura-genui-radar-vals">
+                      <For each={props.series}>
+                        {(s, sIdx) => (
+                          <>
+                            <Show when={sIdx() > 0}>
+                              <span class="ura-genui-radar-vs"> vs </span>
+                            </Show>
+                            <span
+                              class="ura-genui-radar-val"
+                              data-tone={sIdx() === 0 ? seriesTone(s, 0) : undefined}
+                            >
+                              {formatAxisTick(s.values[i()] ?? 0)}
+                            </span>
+                          </>
+                        )}
+                      </For>
                     </span>
-                  </div>
+                  </li>
                 )}
               </For>
-            </div>
+            </ul>
           </div>
         </Match>
 
@@ -535,7 +605,7 @@ export function GenUiChart(props: GenUiChartProps): JSX.Element {
         </Match>
       </Switch>
 
-      <Show when={readoutText()}>
+      <Show when={props.kind === 'radar' ? null : readoutText()}>
         {(text) => <p class="ura-genui-chart-readout m-0">{text()}</p>}
       </Show>
     </EmbeddedSection>

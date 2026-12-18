@@ -28,15 +28,25 @@ export interface HarnessPoolOptions {
   readonly onEvict?: (session: WarmHarnessSession) => void;
 }
 
-/** Pool key for a harness identity: `route:harness` plus `:provider` when one is set. */
+/**
+ * Pool key for a harness identity: `route:harness[:provider]`, scoped by `profileId` and
+ * `worktreePath` when provided so a warm slot logged into Profile A is NEVER reused by Profile B.
+ */
 export function buildHarnessKey(identity: {
   readonly route: string;
   readonly harnessId: string | null;
   readonly providerId?: string | null;
+  readonly profileId?: string | null;
+  readonly worktreePath?: string | null;
 }): string {
   const harness = identity.harnessId ?? identity.route;
   const provider = identity.providerId ?? '';
-  return provider ? `${identity.route}:${harness}:${provider}` : `${identity.route}:${harness}`;
+  const base = provider
+    ? `${identity.route}:${harness}:${provider}`
+    : `${identity.route}:${harness}`;
+  const profilePrefix = identity.profileId ? `profile:${identity.profileId}|` : '';
+  const worktreeSuffix = identity.worktreePath ? `|wt:${identity.worktreePath}` : '';
+  return `${profilePrefix}${base}${worktreeSuffix}`;
 }
 
 export class HarnessPool {

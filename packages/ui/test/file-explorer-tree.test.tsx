@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { ExplorerEntry } from '@usagii/shared';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
+import { ExplorerHeaderActions } from '../src/features/explorer/ExplorerHeaderActions';
 import { FileExplorerPane } from '../src/features/explorer/FileExplorerPane';
 import { createI18n } from '../src/i18n/catalog';
 import { createSyncedSignal } from '../src/lib/sync-signal';
@@ -36,6 +37,7 @@ function renderPane(session: WorkspaceSession) {
   const i18n = createI18n('en');
   return render(() => (
     <PrimitiveI18nProvider i18n={i18n}>
+      <ExplorerHeaderActions session={session} />
       <FileExplorerPane mode="sidebar" session={session} />
     </PrimitiveI18nProvider>
   ));
@@ -118,9 +120,10 @@ describe('FileExplorerPane folder tree', () => {
       }),
     );
     await waitFor(() => expect(row(view, 'lib')).not.toBeNull());
-    fireEvent.click(row(view, 'lib') as HTMLElement);
     fireEvent.click(row(view, 'src') as HTMLElement);
     await waitFor(() => expect(row(view, 'src/components')).not.toBeNull());
+    fireEvent.click(row(view, 'lib') as HTMLElement);
+    await waitFor(() => expect(row(view, 'lib/item-0.ts')).not.toBeNull());
 
     const search = view.getByRole('searchbox');
     fireEvent.input(search, { target: { value: 'item' } });

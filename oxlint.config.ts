@@ -12,7 +12,7 @@ export default defineConfig({
         '(?:^|/)components/primitives(?:/index)?(?:/|$)',
       ],
       ignoreImports: ['(?:^|/)primitives/icon(?:/|$)', '(?:^|/)primitives/motion(?:/|$)'],
-      themeImports: ['(?:^|/)styles/(?:index|tokens)\\.css$'],
+      themeImports: ['(?:^|/)styles/(?:index|tokens)\\.css$', '(?:^|/)genui/mock-canvas\\.css$'],
       mergeFunctions: ['cn'],
       note: 'See docs/DESIGN_SYSTEM.md and docs/PRIMITIVES.md for Usagii component contracts.',
     },
@@ -214,6 +214,15 @@ export default defineConfig({
         'shadcn/no-unknown-classes': 'error',
       },
     },
+    {
+      // Layer 3 isolated preview primitives use `.mock-*` classes defined in `mock-canvas.css`.
+      // `MockCanvas.tsx` (Layer 1 Usagii outer chrome) remains strictly enforced above.
+      files: ['packages/ui/src/features/genui/mock-primitives.tsx'],
+      jsPlugins: ['eslint-plugin-solid', '@shadcn/lint'],
+      rules: {
+        'shadcn/no-unknown-classes': 'off',
+      },
+    },
   ],
   ignorePatterns: [
     'conductor/**',
@@ -221,6 +230,7 @@ export default defineConfig({
     '**/.tsbuild/**',
     'src-tauri/**',
     'packages/engine/src/genui/baml_client/**',
+    'packages/ui/src/primitives/icon/material/icons.generated.ts',
     'packages/engine/test/fixtures/**',
     'docs/**',
     '.openchamber/**',

@@ -11,19 +11,23 @@ import {
   GenUiForm,
   GenUiInfoCardGrid,
   GenUiKeyValueCard,
+  GenUiMediaCards,
   GenUiMetricBars,
   GenUiMultiChoice,
+  GenUiOpenUiHostContext,
+  type GenUiOpenUiHostContextValue,
   GenUiPagedPrompt,
   GenUiSecretInput,
   GenUiSkeleton,
   GenUiStatRow,
   GenUiStatusCards,
   GenUiSteps,
+  GenUiStyleScope,
   GenUiTable,
   GenUiTabs,
   usagiiOpenUiLibrary,
 } from '../../../features/genui';
-import { Button, MediaCard, toast } from '../../../primitives';
+import { Button, toast } from '../../../primitives';
 import { OpenUiRenderer } from '../../../primitives/genui/openui-solid';
 import type { ComponentDocEntry } from '../types';
 
@@ -61,6 +65,17 @@ const CHART_PROPS = [
     defaultValue: '"items"',
     description: 'Donut only: plural noun for the footer count, such as "regions".',
   },
+  {
+    name: 'max',
+    type: 'number',
+    defaultValue: 'largest value + 10%',
+    description: 'Radar only: the value at the outer ring, such as 100 for a score out of 100.',
+  },
+  {
+    name: 'scaleLabel',
+    type: 'string',
+    description: 'Radar only: footer text after the axis count, such as "0–100 score".',
+  },
 ] as const;
 
 interface ChartDemo {
@@ -78,6 +93,8 @@ interface ChartDemo {
   readonly valuePrefix?: string;
   readonly totalLabel?: string;
   readonly itemsLabel?: string;
+  readonly max?: number;
+  readonly scaleLabel?: string;
 }
 
 const CHART_DEMOS: readonly ChartDemo[] = [
@@ -121,14 +138,17 @@ const CHART_DEMOS: readonly ChartDemo[] = [
   {
     kind: 'radar',
     label: 'Radar',
-    summary: 'A radar for comparing a few series across the same set of axes.',
-    title: 'Kit Coverage by Area',
-    labels: ['Tokens', 'Motion', 'A11y', 'Docs', 'Tests'],
+    summary:
+      'A radar for comparing a few series across the same set of axes, with the lead series filled and each axis listed beside it.',
+    title: 'Embedded cards vs legacy',
+    labels: ['Speed', 'Contrast', 'Density', 'A11y', 'Motion', 'Bundle'],
     series: [
-      { name: 'Current', values: [9, 7, 8, 9, 6], tone: 'accent' },
-      { name: 'Baseline', values: [6, 4, 6, 5, 5], tone: 'info' },
+      { name: 'Embedded redesign', values: [88, 96, 82, 94, 90, 92], tone: 'accent' },
+      { name: 'Legacy cards', values: [64, 78, 58, 70, 62, 54], tone: 'info' },
     ],
-    caption: 'Scored out of 10.',
+    caption: 'Embedded redesign vs legacy cards',
+    max: 100,
+    scaleLabel: '0–100 score',
   },
 ];
 
@@ -163,7 +183,9 @@ const CHART_GUIDELINES: Record<string, NonNullable<ComponentDocEntry['guidelines
   radar: {
     doUse: [
       'Use a radar to compare a few series across the same set of axes.',
-      'Keep every axis on the same scale.',
+      'Keep every axis on the same scale, and set max and scaleLabel when the scores have a fixed top, such as 100.',
+      'Put the series you are comparing first: it is filled, its points are marked and its value leads each row.',
+      'Name the series in the caption, since the radar has no legend.',
     ],
     avoid: ['Using it for one series; use bars.', 'More than about eight axes.'],
   },
@@ -191,6 +213,8 @@ const chartDocs: readonly ComponentDocEntry[] = CHART_DEMOS.map((demo) => ({
       valuePrefix={demo.valuePrefix}
       totalLabel={demo.totalLabel}
       itemsLabel={demo.itemsLabel}
+      max={demo.max}
+      scaleLabel={demo.scaleLabel}
     />
   ),
 }));
@@ -266,6 +290,185 @@ const SUITE_TIMINGS: readonly (readonly string[])[] = [
   ['test:adapters', 'Recorded fixtures', '28', '17s'],
   ['test:e2e', 'Serial isolated processes', '9', '122s'],
   ['test:scripts', 'Shared global', '7', '3s'],
+];
+
+export const MOCK_DASHBOARD_PROGRAM = `mockHtml = "<section class='card'><header class='hdr'><strong>Lumen KPI</strong><span class='pill'>Live</span></header><div class='grid'><div><small>Active users</small><p>12,480</p></div><div><small>Churn</small><p>1.9%</p></div></div></section>"
+mockCss = ".card{font-family:system-ui,sans-serif;padding:16px;border-radius:12px;border:1px solid currentColor;}.hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;}.pill{padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid currentColor;}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;}"
+mockJs = ""
+root = MockHtmlView("Lumen KPI Card", mockHtml, mockCss, mockJs)`;
+
+export const MOCK_SETTINGS_PROGRAM = `mockHtml = "<div class='panel'><h3>Notifications</h3><label class='row'><input type='checkbox' checked /><span>Push alerts</span></label></div>"
+mockCss = ".panel{font-family:system-ui,sans-serif;padding:16px;}.row{display:flex;gap:8px;align-items:center;margin-top:8px;}"
+mockJs = ""
+root = MockHtmlView("Notifications Toggle", mockHtml, mockCss, mockJs)`;
+
+// Gives the kit's mock previews the Quote button that a live GenUI block wires up.
+const KIT_GENUI_HOST: GenUiOpenUiHostContextValue = {
+  status: () => 'ready',
+  submittedValue: () => undefined,
+  rejectionCode: () => undefined,
+  turnActive: () => true,
+  blockState: () => ({}),
+  makeQuoteHandler: () => quote,
+};
+
+const MockProgram = (props: { readonly program: string }) => (
+  <GenUiOpenUiHostContext value={KIT_GENUI_HOST}>
+    <OpenUiRenderer library={usagiiOpenUiLibrary} streamText={props.program} isStreaming={false} />
+  </GenUiOpenUiHostContext>
+);
+
+const programSource = (program: string) => (
+  <pre class="ura-genui-code-block m-0 font-code text-caption text-fg-secondary whitespace-pre-wrap">
+    {program}
+  </pre>
+);
+
+const STYLE_SCOPE_STATS = [
+  { value: '1,772', label: 'Tests', delta: '+23', deltaDir: 'up' as const },
+  { value: '0', label: 'Type errors' },
+  { value: '4.2s', label: 'Verify', delta: '-0.6s', deltaDir: 'down' as const },
+];
+
+const mockDocs: readonly ComponentDocEntry[] = [
+  {
+    id: 'genui-mock-canvas',
+    name: 'MockCanvas',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'Tier 1 sandboxed component mock rendered via MockHtmlView(title, html, css, js?) inside a dual-layer CSP-isolated srcdoc iframe (sandbox="allow-scripts", no allow-same-origin). Its outer chrome is the standard GenUI EmbeddedSection frame with a Mock badge, Desktop / Mobile toggle, Quote button, and a 1-click Fix Error pill on runtime iframe errors.',
+    guidelines: {
+      doUse: [
+        'Use MockHtmlView with separate mockHtml, mockCss, and mockJs statements for small inline component/widget mocks so editMode patches only the changed layer.',
+        'For full-page or multi-screen app mocks, write .usagii/mocks/<slug>.html and emit open_mock_preview to open the Right Split Pane Browser Preview.',
+      ],
+      avoid: [
+        'Adding allow-same-origin, allow-top-navigation, or allow-popups to the sandbox iframe.',
+        'Expecting mock controls to submit chat turns directly.',
+      ],
+    },
+    importStatement: "import { MockCanvas } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/MockCanvas.tsx',
+    keywords: [
+      'genui',
+      'mock',
+      'mock canvas',
+      'canvas',
+      'MockHtmlView',
+      'html mock',
+      'preview',
+      'iframe',
+      'sandbox',
+      'csp',
+      'viewport',
+      'openui',
+    ],
+    props: [
+      {
+        name: 'title',
+        type: 'string',
+        defaultValue: '"Component Preview"',
+        description: 'Header title.',
+      },
+      {
+        name: 'html / css / js',
+        type: 'string',
+        description:
+          'Separate HTML, CSS, and optional JS layers compiled into the sandboxed srcdoc iframe.',
+      },
+      {
+        name: 'tailwindBaseUrl',
+        type: 'string | null',
+        description:
+          'Loopback http://127.0.0.1:<port> origin for offline /__usagii/tw.js Tailwind v4 runtime.',
+      },
+      {
+        name: 'viewport',
+        type: '"desktop" | "mobile"',
+        defaultValue: '"desktop"',
+        description: 'Starting width; the header toggle switches between the two.',
+      },
+      {
+        name: 'onQuote / onFixError',
+        type: 'callback',
+        description:
+          'Quotes the block (or runtime error via the 1-click Fix Error pill) into the composer.',
+      },
+    ],
+    playground: () => <MockProgram program={MOCK_DASHBOARD_PROGRAM} />,
+    examples: [
+      {
+        title: 'Compact toggle widget',
+        render: () => <MockProgram program={MOCK_SETTINGS_PROGRAM} />,
+      },
+      {
+        title: 'OpenUI Lang source (separate mockHtml / mockCss / mockJs)',
+        render: () => programSource(MOCK_DASHBOARD_PROGRAM),
+      },
+    ],
+  },
+  {
+    id: 'genui-style-scope',
+    name: 'GenUiStyleScope · timeline styling',
+    section: 'genui',
+    status: 'canonical',
+    summary:
+      'Optional per-widget styling for timeline GenUI blocks: accent, tone, variant (default, subtle, elevated, outline), density (compact, comfortable, spacious), striped and bordered. It only changes the widget it wraps and falls back to the chat theme for anything left out.',
+    guidelines: {
+      doUse: [
+        'Use a variant or density when a widget needs to sit quieter or tighter in a long answer.',
+        'Use tone or a custom accent to tie a widget to a status, such as warning for a risk.',
+      ],
+      avoid: [
+        'Restyling every widget in a turn; the defaults already match the chat.',
+        "Using it to mock someone else's app; use MockCanvas.",
+      ],
+    },
+    importStatement: "import { GenUiStyleScope } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/timeline-style.tsx',
+    keywords: ['genui', 'style', 'variant', 'density', 'accent', 'tone', 'timeline'],
+    props: [
+      {
+        name: 'accent',
+        type: 'string',
+        description: 'CSS colour for this widget; checked before it is applied.',
+      },
+      {
+        name: 'tone',
+        type: '"neutral" | "accent" | "info" | "success" | "warning" | "error"',
+        description: 'Status colour for this widget.',
+      },
+      {
+        name: 'variant',
+        type: '"default" | "subtle" | "elevated" | "outline"',
+        description: 'Surface treatment.',
+      },
+      {
+        name: 'density',
+        type: '"compact" | "comfortable" | "spacious"',
+        description: 'Spacing inside the widget.',
+      },
+      {
+        name: 'striped / bordered',
+        type: 'boolean',
+        description: 'Table stripes and an outer border.',
+      },
+    ],
+    playground: () => (
+      <div class="flex flex-col gap-3">
+        <GenUiStyleScope variant="subtle" density="compact">
+          <GenUiStatRow items={STYLE_SCOPE_STATS} />
+        </GenUiStyleScope>
+        <GenUiStyleScope variant="outline" tone="warning">
+          <GenUiStatRow items={STYLE_SCOPE_STATS} />
+        </GenUiStyleScope>
+        <GenUiStyleScope variant="elevated" density="spacious" accent="#8b5cf6">
+          <GenUiStatRow items={STYLE_SCOPE_STATS} />
+        </GenUiStyleScope>
+      </div>
+    ),
+  },
 ];
 
 export const genuiDocs: readonly ComponentDocEntry[] = [
@@ -366,7 +569,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     section: 'genui',
     status: 'canonical',
     summary:
-      'Choice rendered as tactile card buttons: a title with a radio circle, a description that wraps, and a footer with meta text and a tag. The picked card takes an accent border; Add note, Dismiss and the submit pill sit underneath.',
+      'Choice rendered as tactile card buttons: a title with the shared accent radio ring, a description that wraps, and a footer with meta text and a tag. The picked card takes an accent border; Add note, Dismiss and the submit pill sit underneath.',
     importStatement: "import { GenUiChoice } from '../features/genui';",
     sourcePath: 'packages/ui/src/features/genui/GenUiChoiceCards.tsx',
     keywords: ['genui', 'choice', 'cards', 'card grid', 'layout', 'tactile', 'radio'],
@@ -857,6 +1060,7 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
     },
   },
   ...chartDocs,
+  ...mockDocs,
   {
     id: 'genui-metric-bars',
     name: 'GenUiMetricBars',
@@ -1552,56 +1756,75 @@ export const genuiDocs: readonly ComponentDocEntry[] = [
   },
   {
     id: 'media-card',
-    name: 'MediaCard & GenUiMediaCards',
+    name: 'GenUiMediaCards',
     section: 'genui',
     status: 'canonical',
     summary:
-      'Visual media card supporting overlay, split, and compact layouts with sanitized image URLs, badges, chips, and actions.',
+      'GenUI media card gallery: overlay, split and compact cards in a strip, stack or grid, with sanitized image sources, a quiet badge and soft chips.',
     guidelines: {
       doUse: [
-        'Use it for images and previews, picking overlay, split or compact by how much text goes with the image.',
-        'Give every image alt text.',
+        'Use it for screenshots and previews, picking overlay, split or compact by how much text goes with the image.',
+        'Give every image alt text; a missing or blocked image shows the placeholder.',
       ],
       avoid: [
-        'Using untrusted image URLs without the sanitizer.',
-        'Cards with no image; use a plain card.',
+        'Using it outside GenUI; the media card is internal to this component.',
+        'Remote image URLs; only local, asset and safe raster data sources load.',
       ],
     },
-    importStatement: "import { MediaCard } from '../primitives';",
-    sourcePath: 'packages/ui/src/primitives/display/MediaCard.tsx',
-    keywords: ['genui', 'media', 'card', 'image', 'overlay', 'split'],
+    importStatement: "import { GenUiMediaCards } from '../features/genui';",
+    sourcePath: 'packages/ui/src/features/genui/GenUiMediaCards.tsx',
+    keywords: ['genui', 'media', 'card', 'image', 'overlay', 'split', 'compact'],
     props: [
       {
-        name: 'variant',
-        type: '"overlay" | "split" | "compact"',
-        defaultValue: '"split"',
-        description: 'Card layout preset.',
+        name: 'layout',
+        type: '"carousel" | "stack" | "grid"',
+        defaultValue: '"stack"',
+        description: 'How the cards are laid out. A carousel defaults its cards to overlay.',
       },
       {
-        name: 'title / subtitle',
+        name: 'items[].variant',
+        type: '"overlay" | "split" | "compact"',
+        defaultValue: '"split"',
+        description: 'Card layout for one item.',
+      },
+      {
+        name: 'items[].title / subtitle',
         type: 'string',
         description: 'Primary heading and supporting description.',
       },
       {
-        name: 'badge / chips',
+        name: 'items[].badge / chips',
         type: 'string / readonly string[]',
-        description: 'Optional status badge and metadata tags.',
+        description: 'Quiet badge beside the title and soft metadata chips under the text.',
       },
       {
-        name: 'actionLabel / onAction',
-        type: 'string / () => void',
-        description: 'Optional call-to-action button.',
+        name: 'items[].src / alt / href',
+        type: 'string',
+        description: 'Sanitized image source, alt text, and an http(s) link for the overlay arrow.',
       },
     ],
     playground: () => (
-      <MediaCard
-        variant="split"
-        title="Warm Usagi Theme System"
-        subtitle="Concentric 4-step radii, WCAG-AA safety clamping, and expressively sprung primitives."
-        badge="v1.1"
-        chips={['Solid 2.0', 'Hugeicons']}
-        actionLabel="Inspect"
-        onAction={() => toast.info('Opened MediaCard action')}
+      <GenUiMediaCards
+        title="Composable MediaCard Variants"
+        subtitle="Split and compact cards in a stack."
+        layout="stack"
+        onQuote={quote}
+        items={[
+          {
+            variant: 'split',
+            title: 'Visual Diff Snapshot',
+            subtitle:
+              'Side-by-side media and structured metadata for UI captures, workspace previews, or documentation visuals.',
+            badge: '1440 × 900',
+            chips: ['Dark mode', 'Local asset', 'Zero-beacon CSP'],
+          },
+          {
+            variant: 'compact',
+            title: 'Warm Usagi Theme System',
+            subtitle: 'Concentric radii and AA-safe contrast.',
+            badge: 'v1.1',
+          },
+        ]}
       />
     ),
   },

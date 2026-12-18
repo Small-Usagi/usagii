@@ -1,12 +1,18 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { Splitter } from '../../components/primitives/Splitter';
 import { cn } from '../../lib/cn';
-import type { RightPaneKind, RightPaneRegistry } from '../../registries/rightPaneRegistry';
+import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
 import { motionAnimate } from '../motion/animate';
-import { createPresence, flexPresence } from '../motion/presence';
+import { createPresence, flexPresence, LAYOUT_ENTERING_ATTR } from '../motion/presence';
 import type { PaneSpawnEntry } from '../tabs/PaneTabBar';
-import { PaneContainer, type RightPaneColumnState, type RightPaneTabState } from './PaneContainer';
+import {
+  AUXILIARY_PANE_POLICY,
+  type PaneColumnState,
+  PaneContainer,
+  type RightPaneColumnState,
+  type RightPaneTabState,
+} from './PaneContainer';
 
 /**
  * Maximum concurrent right split columns (`1 Main Chat + up to 2 Right Panes = 3 Total Panes max`).
@@ -28,8 +34,9 @@ export interface PrimarySplitDividerConfig {
 
 /** Props for {@link RightSplitHost}. */
 export interface RightSplitHostProps {
-  readonly panes: readonly RightPaneColumnState[];
-  readonly registry: RightPaneRegistry;
+  readonly panes: readonly PaneColumnState[];
+  readonly registry: PaneRegistry;
+  readonly activePaneId?: string | null;
   readonly contentInert?: boolean;
   readonly overlay?: boolean;
   readonly expanded?: boolean;
@@ -42,16 +49,16 @@ export interface RightSplitHostProps {
   readonly paneClass?: string;
   /** With `paneClass`: fuse split columns inside one shared group frame instead of separate cards. Ignored without it. */
   readonly fused?: boolean;
-  readonly hideSingleTabKind?: RightPaneKind;
+  readonly hideSingleTabKind?: PaneKind;
   readonly primarySplitter?: PrimarySplitDividerConfig;
   readonly resizeLabel?: string;
   readonly addLabel?: string;
   readonly splitRightLabel?: string;
-  readonly splitBottomLabel?: string;
-  readonly splitDirection?: 'horizontal' | 'vertical';
   readonly closeTabLabel?: string;
   readonly moreLabel?: string;
   readonly closePaneLabel?: string;
+  readonly detachTabLabel?: string;
+  readonly detachPaneLabel?: string;
   readonly resolveSpawnEntries?: (
     pane: RightPaneColumnState,
     activeTab: RightPaneTabState | undefined,
@@ -72,9 +79,12 @@ export interface RightSplitHostProps {
   readonly onSelectTab: (paneId: string, tabId: string) => void;
   readonly onCloseTab: (paneId: string, tabId: string) => void;
   readonly onClosePane?: (paneId: string) => void;
-  readonly onSpawnTab: (paneId: string, kind: RightPaneKind) => void;
+  readonly onSpawnTab: (paneId: string, kind: PaneKind) => void;
   readonly onSplitRight?: (fromPaneId: string) => void;
-  readonly onSplitBottom?: (fromPaneId: string) => void;
+  readonly onDetachTab?: (paneId: string, tabId: string) => void;
+  readonly onDetachPane?: (paneId: string) => void;
+  readonly onFocusPane?: (paneId: string) => void;
+  readonly onTabPointerDown?: (paneId: string, tabId: string, event: PointerEvent) => void;
   readonly onResizePane?: (paneId: string, flexGrow: number, commit: boolean) => void;
   readonly onResetPaneSize?: (paneId: string) => void;
   readonly onDragStateChange?: (dragging: boolean) => void;
@@ -91,7 +101,8 @@ export const RIGHT_PANE_REVEAL_VAR = '--ura-right-pane-reveal';
 /**
  * @primitive RightSplitHost
  * @invariants
- * - Enforces the 3-pane workspace cap (`MAX_RIGHT_PANES = 2` concurrent right split panes beside Main Chat).
+ * - Strictly 1D horizontal column layout enforcing the 3-pane workspace cap (`MAX_RIGHT_PANES = 2` concurrent
+ *   horizontal right columns beside Main Chat = 3 columns max), governed proportionally by `columnWeights`.
  * - Automatically collapses any pane whose last tab closes (empty panes are never rendered).
  * - Pane slots are keyed by pane id: closing a pane removes that pane's own slot (and plays its exit
  *   there); surviving panes keep their DOM and mounted views.
@@ -105,7 +116,7 @@ export const RIGHT_PANE_REVEAL_VAR = '--ura-right-pane-reveal';
  *   `'fused'`, one shared group frame with zero-width `<Splitter seam />` hairline seams. `fused` without `paneClass`
  *   is ignored.
  * - Docked and expanded, the host insets its left edge (`pl-2`) instead of overlapping its neighbour's border.
- * - Zero `features/*` imports; all views resolve via `RightPaneRegistry`.
+ * - Zero `features/*` imports; all views resolve via `PaneRegistry` / `RightPaneRegistry`.
  * @consumers `<WorkspaceShell />`, `AppShell.tsx`, `RightPaneRegistry` views (`Browser`, `Git`, `Parallel`, `Terminal`, `Side Chat`, `File Explorer`, `Context Inspector`)
  */
 export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
@@ -116,23 +127,24 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
   // Stable string keys: `<For>` over ids keeps slot identity even when pane objects are recreated (e.g. resize).
   const visiblePaneIds = createMemo(() => visiblePanes().map((pane) => pane.id));
 
-  const direction = (): 'horizontal' | 'vertical' => props.splitDirection ?? 'horizontal';
   // Single source for framing: the split-header marker and fused framing both derive from `paneClass`,
   // so they cannot drift (fused is only a sub-mode of a framed split).
   const framing = (): 'none' | 'cards' | 'fused' =>
     !props.paneClass ? 'none' : props.fused ? 'fused' : 'cards';
   const fused = (): boolean => framing() === 'fused';
   let groupRef: HTMLDivElement | undefined;
+  const [dragging, setDragging] = createSignal(false);
+  const handleDragStateChange = (next: boolean): void => {
+    setDragging(next);
+    props.onDragStateChange?.(next);
+  };
 
   const canSplitRight = (): boolean => !props.overlay && visiblePanes().length < MAX_RIGHT_PANES;
 
-  const splitFlexAtPointer = (clientX: number, clientY: number, fallback: number): number => {
+  const splitFlexAtPointer = (clientX: number, fallback: number): number => {
     const rect = groupRef?.getBoundingClientRect();
-    if (!rect) return fallback;
-    const isVert = direction() === 'vertical';
-    const span = isVert ? rect.height : rect.width;
-    if (span <= 0) return fallback;
-    const pos = isVert ? (clientY - rect.top) / span : (clientX - rect.left) / span;
+    if (!rect || rect.width <= 0) return fallback;
+    const pos = (clientX - rect.left) / rect.width;
     return Math.min(1.7, Math.max(0.3, (1 - pos) * 2));
   };
 
@@ -157,24 +169,92 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
       const grow = containerStyle()?.['flex-grow'];
       return grow === undefined ? undefined : Number(grow);
     },
+    spring: 'pane',
     reveal: {
       varName: RIGHT_PANE_REVEAL_VAR,
-      onActiveChange: (active) => props.onRevealActiveChange?.(active),
+      onActiveChange: (active) => {
+        revealActive = active;
+        if (!active) hostEl()?.removeAttribute(LAYOUT_ENTERING_ATTR);
+        props.onRevealActiveChange?.(active);
+      },
     },
   });
+  let revealActive = false;
+  // A freshly mounted host is "entering" until its slide settles (or the next frame when nothing
+  // slides): the second-pane springs below, in PaneContainer and in WorkspaceShell stand down meanwhile.
+  const markEntering = (el: HTMLElement): void => {
+    el.setAttribute(LAYOUT_ENTERING_ATTR, 'true');
+    const clear = (): void => {
+      if (!revealActive) el.removeAttribute(LAYOUT_ENTERING_ATTR);
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(clear);
+    else queueMicrotask(clear);
+  };
   // A transform would re-parent the absolutely positioned overlay group.
   const overlayPresence = createPresence({
     enter: (el) => motionAnimate(el, { opacity: [0, 1] }, { spring: 'pane' }),
     exit: (ghost) => motionAnimate(ghost, { opacity: [1, 0] }, { spring: 'pane', settle: 'keep' }),
   });
 
+  const [hostEl, setHostEl] = createSignal<HTMLElement>();
+  let previousHostGrow: number | undefined;
+  let previousHostCount = 0;
+
+  // Adding/removing the second split column changes the right group's share: spring it in step with
+  // the canvas (WorkspaceShell) and the column springs so nothing snaps. First open / last close are
+  // the host presence's slide instead.
+  createEffect(
+    () => {
+      const count = visiblePanes().length;
+      if (props.overlay || props.expanded || props.containerFlexGrow === undefined) {
+        return { el: undefined, grow: undefined, count };
+      }
+      return { el: hostEl(), grow: Number(props.containerFlexGrow), count };
+    },
+    ({ el, grow, count }) => {
+      if (!el || grow === undefined) {
+        if (count === 0) {
+          previousHostCount = 0;
+          previousHostGrow = undefined;
+        }
+        return;
+      }
+      const prevCount = previousHostCount;
+      const prevGrow = previousHostGrow;
+      previousHostCount = count;
+      previousHostGrow = grow;
+      if (count === 0 || prevCount === 0 || prevGrow === undefined) return;
+      if (Math.abs(prevGrow - grow) < 1e-4) return;
+      if (el.hasAttribute(LAYOUT_ENTERING_ATTR)) return;
+      if (el.closest('[data-resizing="true"]')) {
+        el.style.flexGrow = String(grow);
+        return;
+      }
+      motionAnimate(
+        el,
+        { flexGrow: [prevGrow, grow] },
+        {
+          spring: 'pane',
+          layout: true,
+          settle: (node) => {
+            node.style.flexGrow = String(grow);
+          },
+        },
+      );
+    },
+  );
+
   return (
     <Show when={visiblePanes().length > 0}>
       <div
-        ref={(el) => (props.overlay ? overlayPresence : dockedPresence)(el)}
+        ref={(el) => {
+          markEntering(el);
+          setHostEl(el);
+          (props.overlay ? overlayPresence : dockedPresence)(el);
+        }}
         data-right-split-host="true"
         data-pane-count={visiblePanes().length}
-        data-split-direction={direction()}
+        data-resizing={dragging() ? 'true' : undefined}
         style={containerStyle()}
         class={cn(
           'min-w-0 min-h-0 flex',
@@ -196,7 +276,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
               shiftStep={cfg().shiftStep}
               onChange={cfg().onChange}
               onReset={cfg().onReset}
-              onDragStateChange={props.onDragStateChange}
+              onDragStateChange={handleDragStateChange}
               resolvePointerValue={cfg().resolvePointerValue}
             />
           )}
@@ -204,11 +284,10 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
         <div
           ref={groupRef}
           data-right-pane-group="true"
-          data-split-direction={direction()}
+          data-resizing={dragging() ? 'true' : undefined}
           class={cn(
-            'flex-1 min-w-0 min-h-0 flex overflow-hidden',
+            'flex-1 min-w-0 min-h-0 flex flex-row overflow-hidden',
             fused() && props.paneClass,
-            direction() === 'horizontal' ? 'flex-row' : 'flex-col',
             Boolean(props.overlay) && 'absolute inset-0 z-20',
           )}
         >
@@ -226,17 +305,14 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
               });
               const index = (): number => indexAccessor();
               const isPrimary = () => index() === 0;
-              const seamOrientation = () =>
-                direction() === 'vertical' ? 'horizontal' : 'vertical';
-              const seamEdge = () =>
-                fused() && index() > 0 ? (direction() === 'vertical' ? 'top' : 'left') : undefined;
+              const seamEdge = () => (fused() && index() > 0 ? 'left' : undefined);
               return (
                 <>
                   <Show when={!props.overlay && index() > 0}>
                     <Splitter
                       gutter={!fused()}
                       seam={fused()}
-                      orientation={seamOrientation()}
+                      orientation="vertical"
                       ariaLabel={props.resizeLabel ?? 'Resize split pane'}
                       value={pane().flexGrow ?? 1}
                       min={0.3}
@@ -245,18 +321,21 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                       shiftStep={0.15}
                       onChange={(next, commit) => props.onResizePane?.(pane().id, next, commit)}
                       onReset={() => props.onResetPaneSize?.(pane().id)}
-                      onDragStateChange={props.onDragStateChange}
-                      resolvePointerValue={(cx, cy) =>
-                        splitFlexAtPointer(cx, cy, pane().flexGrow ?? 1)
-                      }
+                      onDragStateChange={handleDragStateChange}
+                      resolvePointerValue={(cx) => splitFlexAtPointer(cx, pane().flexGrow ?? 1)}
                     />
                   </Show>
                   <PaneContainer
                     pane={pane()}
                     registry={props.registry}
+                    policy={{
+                      ...AUXILIARY_PANE_POLICY,
+                      canSplit: canSplitRight(),
+                      canDetach: Boolean(props.onDetachTab || props.onDetachPane),
+                    }}
                     canSplitRight={canSplitRight()}
-                    canSplitBottom={canSplitRight()}
                     flexGrow={normalizedFlexGrow(index())}
+                    focused={props.activePaneId === pane().id}
                     contentInert={props.contentInert}
                     overlay={props.overlay}
                     expanded={isPrimary() ? props.expanded : false}
@@ -268,10 +347,11 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                     hideSingleTabKind={isPrimary() ? props.hideSingleTabKind : undefined}
                     addLabel={props.addLabel}
                     splitRightLabel={props.splitRightLabel}
-                    splitBottomLabel={props.splitBottomLabel}
                     closeTabLabel={props.closeTabLabel}
                     moreLabel={props.moreLabel}
                     closePaneLabel={props.closePaneLabel}
+                    detachTabLabel={props.detachTabLabel}
+                    detachPaneLabel={props.detachPaneLabel}
                     resolveSpawnEntries={props.resolveSpawnEntries}
                     leading={
                       props.renderPaneLeading
@@ -290,7 +370,10 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                     onClosePane={props.onClosePane}
                     onSpawnTab={props.onSpawnTab}
                     onSplitRight={props.onSplitRight}
-                    onSplitBottom={props.onSplitBottom}
+                    onDetachTab={props.onDetachTab}
+                    onDetachPane={props.onDetachPane}
+                    onFocusPane={props.onFocusPane}
+                    onTabPointerDown={props.onTabPointerDown}
                   />
                 </>
               );

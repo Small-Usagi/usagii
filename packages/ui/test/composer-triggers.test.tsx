@@ -1,10 +1,14 @@
 import './setup-dom';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { parseUserTurnEnvelope, type QueuedFollowUpItem } from '@usagii/shared';
+import {
+  parseUserTurnEnvelope,
+  type QueuedFollowUpItem,
+  type ThreadListItem,
+} from '@usagii/shared';
 import { createRoot, createSignal } from 'solid-js';
+import { ComposerAttachMenu } from '../src/components/chat/composer/ComposerAttachMenu';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
-import { AttachPicker } from '../src/features/composer/AttachPicker';
 import { bindComposerMentionProviders } from '../src/features/composer/bind-mention-providers';
 import {
   applyArgumentDefaults,
@@ -231,11 +235,133 @@ describe('createComposerTriggerController', () => {
     h.dispose();
   });
 
+  test('a dismissed trigger reopens once it is left and typed again (same text, same place)', async () => {
+    const h = withController('!');
+    await tick();
+    expect(h.controller.open()).toBe(true);
+    // Esc and an outside click dismiss through here (a window blur no longer does).
+    h.controller.dismiss();
+    expect(h.controller.open()).toBe(false);
+    // Deleting the `!` (or sending the draft) leaves the trigger...
+    h.setText('');
+    await tick();
+    expect(h.controller.active()).toBeNull();
+    // ...so the next `!` at offset 0 (the same `!0:` key) opens again.
+    h.setText('!');
+    await tick();
+    expect(h.controller.open()).toBe(true);
+    // Narrowing past a dismissal and backing out also re-arms it.
+    h.controller.dismiss();
+    h.setText('!d');
+    await tick();
+    expect(h.controller.open()).toBe(true);
+    h.setText('!');
+    await tick();
+    expect(h.controller.open()).toBe(true);
+    h.dispose();
+  });
+
+  test('caret reports that leave the trigger unchanged keep the rows and the highlighted row', async () => {
+    const { registry } = makeRegistry();
+    let searches = 0;
+    const counted = {
+      ...registry,
+      search: (...args: Parameters<typeof registry.search>) => {
+        searches += 1;
+        return registry.search(...args);
+      },
+    } as typeof registry;
+    // The composer re-reads its caret on every keyup and focus: same text, same offset.
+    const [reports, report] = createSignal(0);
+    let dispose!: () => void;
+    const controller = createRoot((d) => {
+      dispose = d;
+      return createComposerTriggerController({
+        registry: () => counted,
+        text: () => {
+          reports();
+          return '!';
+        },
+        caret: () => {
+          reports();
+          return 1;
+        },
+      });
+    });
+    await tick();
+    expect(controller.open()).toBe(true);
+    expect(controller.candidates().length).toBeGreaterThan(1);
+    const rows = controller.candidates();
+    const searchesBefore = searches;
+    controller.handleKey(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    expect(controller.activeIndex()).toBe(1);
+    // ArrowDown's keyup reports the caret again.
+    report((n) => n + 1);
+    await tick();
+    expect(controller.activeIndex()).toBe(1);
+    expect(controller.candidates()).toBe(rows);
+    expect(searches).toBe(searchesBefore);
+    dispose();
+  });
+
   test('excluded prefixes never open', async () => {
     const h = withController('/rew');
     await tick();
     expect(h.controller.active()).toBeNull();
+    // The full-width IME slash is the same excluded prefix.
+    h.setText('／rew');
+    await tick();
+    expect(h.controller.active()).toBeNull();
     h.dispose();
+  });
+
+  test('a full-width IME prefix opens like its ASCII prefix and a pick replaces it', async () => {
+    const h = withController('ask ＠exp');
+    await tick();
+    expect(h.controller.active()).toEqual({ prefix: '@', start: 4, query: 'exp' });
+    expect(h.controller.open()).toBe(true);
+    const result = h.controller.handleKey(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(result.type).toBe('pick');
+    if (result.type !== 'pick') throw new Error('expected a pick');
+    expect(result.candidate.ref).toBe('@explore');
+    // The composer inserts the pill over `[start, caret)`, the full-width `＠` included.
+    const withPill = insertMentionAt(
+      createOrderedDraft('ask ＠exp'),
+      { partIndex: 0, start: 4, end: 8 },
+      { prefix: '@', mentionKind: 'agent', ref: result.candidate.ref, label: 'Explorer' },
+    );
+    const texts = withPill.parts.map((p) => (p.kind === 'text' ? p.text : p.kind));
+    expect(texts.join('|')).not.toContain('＠');
+    expect(withPill.parts.some((p) => p.kind === 'mention' && p.ref === '@explore')).toBe(true);
+    // A CJK separator is a word boundary; an ideograph is not.
+    h.setText('看一下、！fi');
+    await tick();
+    expect(h.controller.active()).toEqual({ prefix: '!', start: 4, query: 'fi' });
+    h.setText('用＠exp');
+    await tick();
+    expect(h.controller.active()).toBeNull();
+    h.dispose();
+  });
+
+  test('a full-width scope row rewrite drops the full-width prefix', () => {
+    const trigger = { prefix: '!' as const, start: 4, query: 'fi' };
+    const next = applyScopeCandidate('see ！fi now', trigger, 7, { ref: '!file:' });
+    expect(next).toEqual({ text: 'see !file: now', caret: 10 });
+  });
+
+  test('the / command registry matches and resolves the full-width IME slash', () => {
+    const registry = createSlashCommandRegistry([
+      {
+        id: 'rewind',
+        command: 'rewind',
+        group: { id: 'commands', label: () => 'Commands' },
+        run: () => undefined,
+      },
+    ]);
+    expect(registry.match('／rew')?.map((m) => m.entry.id)).toEqual(['rewind']);
+    expect(registry.match('\u3000／')?.map((m) => m.entry.id)).toEqual(['rewind']);
+    expect(registry.resolve('／rewind')?.entry.id).toBe('rewind');
+    expect(registry.match('x ／rew')).toBeNull();
   });
 
   test('scope rows rewrite the trigger to the second step', () => {
@@ -489,30 +615,142 @@ describe('QueuedFollowUpStrip', () => {
   });
 });
 
-describe('AttachPicker', () => {
-  test('⊕ opens tabbed rows from the mention registry and inserts picks', async () => {
-    const { registry } = makeRegistry();
-    const picked: string[] = [];
+describe('ComposerAttachMenu', () => {
+  const thread = (threadId: string, title: string): ThreadListItem => ({
+    threadId,
+    title,
+    archived: false,
+    pinned: false,
+    updatedAt: 1,
+    activeTurnId: null,
+  });
+
+  test('+ attaches a file, references another session from the sub-list, and links a PR', async () => {
+    const calls: string[] = [];
     const i18n = createI18n('en');
     render(() => (
       <PrimitiveI18nProvider i18n={i18n}>
-        <AttachPicker
-          registry={registry}
-          slashCommands={createSlashCommandRegistry()}
+        <ComposerAttachMenu
+          otherSessions={[thread('t-2', 'Auth Refactor Plan')]}
           hasGitRepo
-          initialTab="@"
-          onPickMention={(c) => picked.push(c.ref)}
-          onPickCommand={() => {}}
-          onAttachImage={() => {}}
-          onAttachFile={() => {}}
+          activeRepoBranch="feat/x"
+          onAttachFileClick={() => {
+            calls.push('file');
+          }}
+          onAttachSession={(item) => calls.push(`session:${item.threadId}`)}
+          onAttachPr={() => calls.push('pr')}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const trigger = screen.getByRole('button', { name: i18n.t('chat.composer.attachMenu') });
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Attach file/ }));
+    expect(calls).toEqual(['file']);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Session/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Auth Refactor Plan' }));
+    expect(calls).toEqual(['file', 'session:t-2']);
+
+    fireEvent.click(trigger);
+    const pr = await screen.findByRole('menuitem', { name: /Pull Request/ });
+    expect(pr.textContent).toContain('feat/x');
+    fireEvent.click(pr);
+    expect(calls).toEqual(['file', 'session:t-2', 'pr']);
+  });
+
+  test('without other sessions or a repo those rows are disabled with a hint and do nothing', async () => {
+    const calls: string[] = [];
+    const i18n = createI18n('en');
+    render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <ComposerAttachMenu
+          otherSessions={[]}
+          hasGitRepo={false}
+          activeRepoBranch="HEAD"
+          onAttachFileClick={() => {
+            calls.push('file');
+          }}
+          onAttachSession={() => calls.push('session')}
+          onAttachPr={() => calls.push('pr')}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('chat.composer.attachMenu') }));
+    const session = await screen.findByRole('menuitem', { name: /^Session/ });
+    expect(session.getAttribute('aria-disabled')).toBe('true');
+    expect(session.textContent).toContain(i18n.t('chat.composer.noOtherSessions'));
+    fireEvent.click(session);
+    // No sub-list opens: the only menu items are the four top-level rows.
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4);
+
+    const pr = screen.getByRole('menuitem', { name: /Pull Request/ });
+    expect(pr.getAttribute('aria-disabled')).toBe('true');
+    expect(pr.textContent).toContain(i18n.t('chat.composer.noRepo'));
+    fireEvent.click(pr);
+
+    const issue = screen.getByRole('menuitem', { name: /Git Issue/ });
+    expect(issue.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(issue);
+    expect(calls).toEqual([]);
+  });
+
+  test('opening focuses the first enabled row; arrows wrap, Home/End jump, Escape returns to +', async () => {
+    const i18n = createI18n('en');
+    render(() => (
+      <PrimitiveI18nProvider i18n={i18n}>
+        <ComposerAttachMenu
+          otherSessions={[thread('t-2', 'Auth Refactor Plan')]}
+          hasGitRepo
+          activeRepoBranch="feat/x"
+          onAttachFileClick={() => {}}
+          onAttachSession={() => {}}
           onAttachPr={() => {}}
         />
       </PrimitiveI18nProvider>
     ));
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('composer.attach.label') }));
-    const row = await screen.findByRole('button', { name: '@explore' });
-    fireEvent.click(row);
-    expect(picked).toEqual(['@explore']);
+    const trigger = screen.getByRole('button', { name: i18n.t('chat.composer.attachMenu') });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const file = await screen.findByRole('menuitem', { name: /Attach file/ });
+    const session = screen.getByRole('menuitem', { name: /^Session/ });
+    const pr = screen.getByRole('menuitem', { name: /Pull Request/ });
+    const issue = screen.getByRole('menuitem', { name: /Git Issue/ });
+    await waitFor(() => expect(document.activeElement).toBe(file));
+    for (const row of [file, session, pr, issue]) expect(row.getAttribute('tabindex')).toBe('-1');
+
+    // Enabled rows only: Attach file -> Session -> Pull Request, wrapping; Git Issue is skipped.
+    fireEvent.keyDown(file, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(session);
+    fireEvent.keyDown(session, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(pr);
+    fireEvent.keyDown(pr, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(file);
+    fireEvent.keyDown(file, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(pr);
+    fireEvent.keyDown(pr, { key: 'Home' });
+    expect(document.activeElement).toBe(file);
+    fireEvent.keyDown(file, { key: 'End' });
+    expect(document.activeElement).toBe(pr);
+
+    fireEvent.keyDown(pr, { key: 'Escape' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+
+    // ArrowUp on the trigger opens on the last enabled row; a click open focuses the first.
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Pull Request/ })),
+    );
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Attach file/ })),
+    );
   });
 });
 

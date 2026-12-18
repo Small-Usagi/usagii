@@ -11,7 +11,7 @@ export interface TokenViolation {
 const HARDCODED_COLOR_RE =
   /(?<![\w&#-])#[0-9a-fA-F]{3,8}\b|(?<![.\w-])(?:rgba?|hsla?|oklch|oklab)\s*\(/i;
 const ARBITRARY_TW_RE =
-  /(?<![\w-])(?:bg|text|border|ring|fill|stroke|outline|from|via|to)-\[#|(?<![\w-])(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|w|min-w|max-w|h|min-h|max-h|size|gap|gap-x|gap-y|space-x|space-y|rounded(?:-[trblse]{1,2})?)-\[/;
+  /(?<![\w-])(?:bg|text|border|ring|fill|stroke|outline|from|via|to)-\[#|(?<![\w-])(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|w|min-w|max-w|h|min-h|max-h|size|gap|gap-x|gap-y|space-x|space-y|rounded(?:-[trblse]{1,2})?|concentric-p)-\[/;
 const RAW_INTERACTIVE_TAG_RE = /<(?:button|input|select|textarea|dialog)(?=[\s/>]|$)/;
 const LAYOUT_CHROME_RE = /\bposition\s*:\s*['"]?fixed\b|\bresize\s*:|::-webkit-scrollbar/i;
 const ADHOC_MOTION_RE = /(?<![\w-])(?:transition|animate)-[a-z0-9-]+|@keyframes\b/;

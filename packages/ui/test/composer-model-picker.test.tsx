@@ -349,6 +349,22 @@ test('the harness indicator follows the selected tab and springs on the snappy c
   expect(rule.slice(0, rule.indexOf('}'))).toContain('var(--ura-spring-snappy)');
 });
 
+test('harness tabs, indicator and arrows are concentric with the bordered strip track', () => {
+  const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
+  const body = (selector: string) => {
+    const rule = css.slice(css.indexOf(`${selector} {`));
+    return rule.slice(0, rule.indexOf('}'));
+  };
+  // The track publishes outer radius, inset and border, so its children get 10 - 2 - 1 = 7px.
+  const track = body('.ura-cmp-strip-wrap');
+  expect(track).toContain('--ura-r-outer: var(--ura-cmp-header-radius)');
+  expect(track).toContain('--ura-r-pad: var(--ura-cmp-strip-pad)');
+  expect(track).toContain('--ura-r-border: var(--ura-cmp-hairline)');
+  for (const child of ['.ura-cmp-slot', '.ura-cmp-strip-indicator', '.ura-cmp-chevron']) {
+    expect(body(child)).toContain('@apply rounded-concentric');
+  }
+});
+
 test('provider names stay pinned to the top of the list while it scrolls', () => {
   const css = readFileSync(new URL('../src/styles/index.css', import.meta.url), 'utf8');
   const head = css.slice(css.indexOf('.ura-cmp-group-head {'));

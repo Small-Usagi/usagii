@@ -392,12 +392,13 @@ describe('openui-solid standalone SolidJS renderer', () => {
     );
   });
 
-  test('usagiiOpenUiLibrary registers all 33 GenUI primitives, reactive controls, and layout wrappers', () => {
+  test('usagiiOpenUiLibrary registers all GenUI primitives, chart aliases, reactive controls, layout wrappers, and Mock* primitives', () => {
     const names = Object.keys(usagiiOpenUiLibrary.components).sort();
     expect(names).toEqual([
       'ActionButton',
       'ArchitectureStack',
       'Badge',
+      'BarChart',
       'Calculator',
       'Card',
       'Chart',
@@ -412,8 +413,27 @@ describe('openui-solid standalone SolidJS renderer', () => {
       'InfoCardGrid',
       'Input',
       'KeyValueCard',
+      'LineChart',
       'MediaCards',
       'MetricBars',
+      'MockBadge',
+      'MockButton',
+      'MockCanvas',
+      'MockCard',
+      'MockForm',
+      'MockGrid',
+      'MockHtmlView',
+      'MockInput',
+      'MockList',
+      'MockNav',
+      'MockScreen',
+      'MockSection',
+      'MockSelect',
+      'MockSidebar',
+      'MockStat',
+      'MockTable',
+      'MockTabs',
+      'MockToggle',
       'PagedPrompt',
       'Progress',
       'SecretInput',

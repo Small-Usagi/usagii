@@ -28,7 +28,31 @@ pub const GENUI_FRAME_EVENT: &str = "usagii:genui-frame";
 pub const ENGINE_RECONNECTED_EVENT: &str = "usagii:engine-reconnected";
 
 fn is_unsolicited_push_kind(kind: &str) -> bool {
-    kind == "ui_spec_patch" || kind == "queue.updated" || kind == "subagent.update"
+    kind == "ui_spec_patch"
+        || kind == "queue.updated"
+        || kind == "subagent.update"
+        || kind == "open_mock_preview"
+        || kind == "mock_preview.server.ready"
+        || kind == "explorer.dir.changed"
+}
+
+/// True when a frame read while waiting on `outstanding_id` is an unsolicited push rather than
+/// the correlated reply. Push-kind frames whose envelope id equals the outstanding request id
+/// are replies (e.g. `mock_preview.server.ready` answering `mock_preview.server.get`).
+fn is_unsolicited_push_for_request(kind: &str, frame_id: &str, outstanding_id: &str) -> bool {
+    is_unsolicited_push_kind(kind) && frame_id != outstanding_id
+}
+
+/// Learns the engine mock preview origin from `mock_preview.server.ready` frames (both
+/// correlated replies and unsolicited pushes) so preview webviews can keep mock pages on their
+/// loopback origin.
+fn observe_mock_preview_ready(env: &crate::protocol::Envelope) {
+    if env.kind != "mock_preview.server.ready" {
+        return;
+    }
+    if let Some(base_url) = env.payload.get("baseUrl").and_then(|v| v.as_str()) {
+        crate::preview::note_mock_preview_base_url(base_url);
+    }
 }
 
 /// Rejects webview-originated frames whose kind only engine-side callers may send
@@ -338,6 +362,7 @@ impl Supervisor {
     /// Drops the request client after a pipe failure and records the loss.
     fn drop_client_after_loss(&self, state: &mut ConnectionState) {
         state.client = None;
+        crate::preview::clear_mock_preview_origin();
         self.reconnect.mark_lost();
     }
 
@@ -345,6 +370,7 @@ impl Supervisor {
     /// (it exits with the old pipe) and notifies the reconnect sink.
     fn install_client(&self, state: &mut ConnectionState, client: PipeClient) {
         state.client = Some(client);
+        crate::preview::clear_mock_preview_origin();
         if !self.reconnect.take_reconnected() {
             return;
         }
@@ -410,6 +436,7 @@ impl Supervisor {
                 if let Some((mut client, hello)) = connected {
                     if sup.require_compatible(&hello).is_ok() {
                         while let Ok(Some((line, env))) = client.read_line().await {
+                            observe_mock_preview_ready(&env);
                             if is_unsolicited_push_kind(&env.kind) {
                                 sup.emit_push(line);
                             }
@@ -425,6 +452,7 @@ impl Supervisor {
                         *abort_guard = None;
                     }
                     if lost {
+                        crate::preview::clear_mock_preview_origin();
                         sup.reconnect.mark_lost();
                     }
                 }
@@ -460,11 +488,13 @@ impl Supervisor {
                 },
             );
             guard.client = None;
+            crate::preview::clear_mock_preview_origin();
             self.expected_exit.store(true, Ordering::SeqCst);
             Self::quit_connected_engine(client, 2_000).await?;
         }
 
         guard.client = None;
+        crate::preview::clear_mock_preview_origin();
         self.spawn_detached()?;
 
         let deadline = Instant::now() + Duration::from_secs(8);
@@ -515,11 +545,15 @@ impl Supervisor {
     pub async fn detach(&self) {
         let mut guard = self.state.lock().await;
         guard.client = None;
+        crate::preview::clear_mock_preview_origin();
     }
 
     /// Sends one R4-validated JSON frame to the engine and reads one R4-validated reply frame.
     pub async fn request_frame(&self, raw_json: &str) -> Result<String, SupervisorError> {
         reject_webview_forbidden(raw_json)?;
+        let request_id = crate::protocol::parse_envelope(raw_json)
+            .map_err(|e| SupervisorError::Pipe(PipeError::Protocol(e)))?
+            .id;
         let mut guard = self.state.lock().await;
         if guard.client.is_none() {
             let (client, hello) = self.try_connect_and_hello().await?;
@@ -536,11 +570,14 @@ impl Supervisor {
         }
         loop {
             match client.read_line().await {
-                Ok(Some((line, env))) if is_unsolicited_push_kind(&env.kind) => {
-                    self.emit_push(line);
-                    continue;
+                Ok(Some((line, env))) => {
+                    observe_mock_preview_ready(&env);
+                    if is_unsolicited_push_for_request(&env.kind, &env.id, &request_id) {
+                        self.emit_push(line);
+                        continue;
+                    }
+                    return Ok(line);
                 }
-                Ok(Some((line, _env))) => return Ok(line),
                 Ok(None) => {
                     self.drop_client_after_loss(&mut guard);
                     return Err(SupervisorError::Pipe(PipeError::Closed));
@@ -556,6 +593,9 @@ impl Supervisor {
     /// Sends a stream-starting frame and collects all messages until `stream.settled` or `error`.
     pub async fn run_stream_frames(&self, raw_json: &str) -> Result<Vec<String>, SupervisorError> {
         reject_webview_forbidden(raw_json)?;
+        let request_id = crate::protocol::parse_envelope(raw_json)
+            .map_err(|e| SupervisorError::Pipe(PipeError::Protocol(e)))?
+            .id;
         let mut guard = self.state.lock().await;
         if guard.client.is_none() {
             let (client, hello) = self.try_connect_and_hello().await?;
@@ -574,7 +614,8 @@ impl Supervisor {
         loop {
             match client.read_line().await {
                 Ok(Some((line, env))) => {
-                    if is_unsolicited_push_kind(&env.kind) {
+                    observe_mock_preview_ready(&env);
+                    if is_unsolicited_push_for_request(&env.kind, &env.id, &request_id) {
                         self.emit_push(line);
                         continue;
                     }
@@ -602,6 +643,7 @@ impl Supervisor {
     pub async fn quit_engine(&self, drain_timeout_ms: u64) -> Result<(), SupervisorError> {
         let mut guard = self.state.lock().await;
         self.expected_exit.store(true, Ordering::SeqCst);
+        crate::preview::clear_mock_preview_origin();
         // A later attach brings up a fresh engine, so it counts as a reconnect.
         self.reconnect.mark_lost();
 
@@ -657,7 +699,8 @@ impl Supervisor {
                     "engine closed pipe before hello.ack".to_string(),
                 ));
             };
-            if is_unsolicited_push_kind(&env.kind) {
+            observe_mock_preview_ready(&env);
+            if is_unsolicited_push_for_request(&env.kind, &env.id, "sup-hello") {
                 self.emit_push(line);
                 continue;
             }
@@ -971,9 +1014,74 @@ mod tests {
         assert!(is_unsolicited_push_kind("ui_spec_patch"));
         assert!(is_unsolicited_push_kind("queue.updated"));
         assert!(is_unsolicited_push_kind("subagent.update"));
+        assert!(is_unsolicited_push_kind("explorer.dir.changed"));
+        assert!(!is_unsolicited_push_kind("explorer.watch.result"));
         assert!(!is_unsolicited_push_kind("ui_action_result"));
         assert!(!is_unsolicited_push_kind("thread.snapshot"));
         assert!(!is_unsolicited_push_kind("turn.display"));
+    }
+
+    #[test]
+    fn dropping_the_engine_client_clears_the_learned_mock_origin() {
+        let _guard = crate::preview::PREVIEW_NAV_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::preview::reset_preview_navigation_state();
+        crate::preview::note_mock_preview_base_url("http://127.0.0.1:4567");
+        assert_eq!(
+            crate::preview::mock_preview_origin().as_deref(),
+            Some("http://127.0.0.1:4567")
+        );
+        let sup = Supervisor::new(
+            r"\\.\pipe\usagii-test-clear-origin".to_string(),
+            r"Local\usagii-test-clear-origin".to_string(),
+            EngineSpawnConfig {
+                program: PathBuf::new(),
+                base_args: Vec::new(),
+                expected_build_stamp: None,
+                resolve_error: None,
+            },
+        );
+        let mut state = ConnectionState {
+            client: None,
+            force_fresh_pending: false,
+        };
+        sup.drop_client_after_loss(&mut state);
+        assert_eq!(crate::preview::mock_preview_origin(), None);
+        crate::preview::reset_preview_navigation_state();
+    }
+
+    #[test]
+    fn correlated_ready_reply_is_routed_to_caller_not_forwarded_as_push() {
+        // Correlated reply to `mock_preview.server.get` carries the request id.
+        assert!(!is_unsolicited_push_for_request(
+            "mock_preview.server.ready",
+            "req-1",
+            "req-1"
+        ));
+        // Genuinely unsolicited ready pushes keep a different id and are forwarded.
+        assert!(is_unsolicited_push_for_request(
+            "mock_preview.server.ready",
+            "mock-srv-1",
+            "req-1"
+        ));
+        // Other push kinds are still classified as pushes regardless of id.
+        assert!(is_unsolicited_push_for_request(
+            "ui_spec_patch",
+            "push-1",
+            "req-1"
+        ));
+        assert!(is_unsolicited_push_for_request(
+            "open_mock_preview",
+            "push-2",
+            "req-1"
+        ));
+        // Ordinary correlated replies are never pushes.
+        assert!(!is_unsolicited_push_for_request(
+            "thread.snapshot",
+            "req-1",
+            "req-1"
+        ));
     }
 
     #[cfg(not(windows))]

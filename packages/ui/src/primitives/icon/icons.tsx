@@ -36,6 +36,7 @@ import {
   ClockFadingIcon,
   CodeIcon,
   CommandLineIcon,
+  Comment02Icon,
   CompassIcon,
   ComputerIcon,
   ComputerTerminal01Icon,
@@ -59,8 +60,10 @@ import {
   FolderOpenIcon,
   FolderRemoveIcon,
   FoldersIcon,
+  FolderTreeIcon,
   GitBranchIcon,
   GitCommitIcon,
+  GitCompareIcon,
   GitForkIcon,
   GitMergeIcon,
   GitPullRequestIcon,
@@ -93,12 +96,15 @@ import {
   MoreHorizontalIcon,
   PackageIcon,
   PaintBoardIcon,
+  PanelLeftIcon,
   PanelLeftOpenIcon,
+  PanelRightIcon,
   PencilEdit01Icon,
   PencilEdit02Icon,
   PencilLineIcon,
   PinIcon,
   Plug01Icon,
+  Pulse01Icon,
   PuzzleIcon,
   QuoteDownIcon,
   RefreshCwIcon,
@@ -110,8 +116,6 @@ import {
   Settings05Icon,
   Shield01Icon,
   ShieldEnergyIcon,
-  SidebarLeftIcon,
-  SidebarRightIcon,
   SlidersHorizontalIcon,
   SmartPhone01Icon,
   SparklesIcon,
@@ -198,6 +202,10 @@ export const FileText = makeIcon(File02Icon);
 export const FlaskConical = makeIcon(TestTube01Icon);
 export const Folder = makeIcon(Folder01Icon);
 export const FolderOpen = makeIcon(FolderOpenIcon);
+/** @primitive FolderTree @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` activity rail (Explorer). */
+export const FolderTree = makeIcon(FolderTreeIcon);
+/** @primitive GitCompare @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` top shell (Git changes). */
+export const GitCompare = makeIcon(GitCompareIcon);
 export const FolderPlus = makeIcon(FolderAddIcon);
 /** A stack of folders: a group of projects in the sessions pane. */
 export const Folders = makeIcon(FoldersIcon);
@@ -245,10 +253,12 @@ export const ComputerTerminal = makeIcon(ComputerTerminal01Icon);
 export const Moon = makeIcon(Moon02Icon);
 export const Package = makeIcon(PackageIcon);
 export const Palette = makeIcon(PaintBoardIcon);
-export const PanelLeft = makeIcon(SidebarLeftIcon);
+/** @primitive PanelLeft @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (sidebar toggle), `RightSplitHost` (dock left). */
+export const PanelLeft = makeIcon(PanelLeftIcon);
 /** @primitive PanelLeftOpen @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ThreadSidebar` (collapse the sessions pane). */
 export const PanelLeftOpen = makeIcon(PanelLeftOpenIcon);
-export const PanelRight = makeIcon(SidebarRightIcon);
+/** @primitive PanelRight @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (split pane toggle), `ProjectDetailsCard`. */
+export const PanelRight = makeIcon(PanelRightIcon);
 /** @primitive Paperclip @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `GitWorkspace` (line-comment attach). */
 export const Paperclip = makeIcon(Attachment01Icon);
 export const Pencil = makeIcon(PencilEdit01Icon);
@@ -256,6 +266,10 @@ export const Pencil = makeIcon(PencilEdit01Icon);
 export const PencilLine = makeIcon(PencilLineIcon);
 export const PenLine = makeIcon(PencilEdit02Icon);
 export const Pin = makeIcon(PinIcon);
+/** @primitive Comment @invariants Thin-stroke semantic Hugeicons glyph wrapper (a speech bubble). @consumers `AppShell` activity rail (Chat / sessions). */
+export const Comment = makeIcon(Comment02Icon);
+/** @primitive Pulse @invariants Thin-stroke semantic Hugeicons glyph wrapper (a bare pulse line). @consumers `ThreadSidebar` (Active view). */
+export const Pulse = makeIcon(Pulse01Icon);
 export const Plug = makeIcon(Plug01Icon);
 export const Plus = makeIcon(Add01Icon);
 export const Puzzle = makeIcon(PuzzleIcon);
@@ -282,7 +296,8 @@ export const SquareTerminal = makeIcon(CommandLineIcon);
 export const Star = makeIcon(StarIcon);
 export const Sun = makeIcon(Sun01Icon);
 export const Target = makeIcon(Target01Icon);
-export const Terminal = makeIcon(CommandLineIcon);
+/** @primitive Terminal @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` top shell and terminal pane. */
+export const Terminal = makeIcon(ComputerTerminal01Icon);
 export const ThumbsUp = makeIcon(ThumbsUpIcon);
 export const Trash2 = makeIcon(Delete02Icon);
 /** @primitive FolderRemove @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ProjectThreadGroup` (remove a project from the sidebar). */

@@ -10,6 +10,8 @@ import { PrimitiveErrorNote, PrimitiveStatusNote } from './shared';
 export interface SegmentOption<T extends string = string> {
   readonly value: T;
   readonly label: JSX.Element;
+  /** Optional leading glyph (an `<Icon />` wrapper), sized and spaced by `.ura-segmented-icon`; decorative only. */
+  readonly icon?: () => JSX.Element;
   readonly disabled?: boolean;
 }
 
@@ -80,7 +82,8 @@ function findEdgeEnabled(
  * @invariants
  * - Equal-width grid pill track (`rounded-pill`) with a smooth spring-gliding active pill indicator (`260ms --ura-ease-spring-soft`), zero harsh border outlines around selected items.
  * - Preserves roving tabIndex and ArrowRight/ArrowLeft/Home/End keyboard navigation, with compact sizing for dense toolbars.
- * @consumers `AppearancePanel`, `DeviceEmulationBar`
+ * - An option's optional `icon` renders before its label inside `.ura-segmented-icon` (14px, `aria-hidden`, `--ura-space-1_5` gap), so the label stays the accessible name.
+ * @consumers `AppearancePanel`, `DeviceEmulationBar`, `ThreadSidebar` (Active / Done, with `Pulse` / `CircleCheck` icons)
  */
 export function SegmentedControl<T extends string = string>(
   props: SegmentedControlProps<T>,
@@ -176,6 +179,13 @@ export function SegmentedControl<T extends string = string>(
                 }}
                 onKeyDown={(event) => handleKeyDown(index(), event)}
               >
+                <Show when={option.icon}>
+                  {(icon) => (
+                    <span aria-hidden="true" class="ura-segmented-icon">
+                      {icon()()}
+                    </span>
+                  )}
+                </Show>
                 {option.label}
               </button>
             );

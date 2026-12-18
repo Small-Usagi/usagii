@@ -3,27 +3,27 @@
  * @invariants
  * - Binds Usagii's embedded `--ura-*` SolidJS GenUI components (`Choice`, `Form`, `Table`, `Tabs`,
  *   `Diagram`, `KeyValueCard`, `ArchitectureStack`, `Steps`, `MetricBars`, `StatusCards`,
- *   `SecretInput`, `PagedPrompt`, `StatRow`, `Chart`, `InfoCardGrid`, `MediaCards`, `CodeSnippet`),
- *   live `$variable` controls (`Slider`, `Segmented`, `Checkbox`, `Input`, `TextArea`, `Stepper`,
- *   `DatePicker`, `ColorPicker`, legacy `Toggle`), live read-outs (`Badge`, `Progress`) and the live
- *   `Calculator` frame, which renders only those controls, read-outs, `ActionButton`, `Tabs`, `Stack` and `Grid`,
- *   plus layout wrappers (`Stack`, `Grid`, `Card`) into a single `@openuidev/lang-core` library
- *   via `openui-solid`'s `defineComponent` / `defineLibrary`.
- * - Zero layout chrome (`position: fixed`, custom modal backdrops, resize handles, or raw literals);
- *   uses `cn()`, `<EmbeddedSection />`, and canonical `--ura-*` classes/tokens only.
- * - Interactive actions (`Choice`, `Form`, `SecretInput`, `PagedPrompt`) dispatch structured
- *   payloads via `dispatchAction` so `<GenUiBlock />` emits `ui_interaction_submit` back to the
- *   active harness.
- * @consumers `<GenUiBlock />`, `packages/ui/test/openui-solid.test.tsx`
+ *   `SecretInput`, `PagedPrompt`, `StatRow`, `Chart`, `BarChart`, `LineChart`, `InfoCardGrid`,
+ *   `MediaCards`, `CodeSnippet`), live `$variable` controls (`Slider`, `Segmented`, `Checkbox`,
+ *   `Input`, `TextArea`, `Stepper`, `DatePicker`, `ColorPicker`, legacy `Toggle`), live read-outs
+ *   (`Badge`, `Progress`), `Calculator`, layout wrappers (`Stack`, `Grid`, `Card`), Tier 1
+ *   `MockHtmlView`, and the retired `MockCanvas` + `Mock*` vocabulary (render-only replay of saved
+ *   programs) into `@openuidev/lang-core`.
+ * - Layer 2 per-widget styling props (`accent`, `tone`, `variant`, `density`, `striped`, `bordered`)
+ *   are scoped strictly inside `.genui-block-content` via `<GenUiStyleScope />` and sanitized with
+ *   `sanitizeCssColor`, never leaking onto `<InlineBlockHost />` or Usagii app chrome.
+ * - Preserves `EmbeddedSectionContext` around composed children (`Card`, `Stack`, `Grid`) to prevent
+ *   double-boxing, and filters literal `null` entries from streamed array props.
+ * - Zero layout chrome (`position: fixed`, custom modal backdrops, resize handles, or raw literals).
+ * @consumers `<GenUiBlock />`, `packages/ui/test/openui-solid.test.tsx`, `packages/ui/test/mock-canvas.test.tsx`
  */
 
 import type { JSX } from '@solidjs/web';
-import type { JsonPatchOp, UiActionRejectionCode } from '@usagii/shared';
-import { createContext, Show, useContext } from 'solid-js';
+import type { JsonPatchOp } from '@usagii/shared';
+import { Show, useContext } from 'solid-js';
 import { z } from 'zod';
 import { Badge, Button, SegmentedControl } from '../../components/primitives';
 import { cn } from '../../lib/cn';
-import type { GenUiBlockStatus } from '../../lib/genui-store';
 import { RangeSlider } from '../../primitives/controls/RangeSlider';
 import {
   action,
@@ -36,6 +36,7 @@ import {
   EmbeddedSection,
   EmbeddedSectionContext,
 } from '../../primitives/inline-block/EmbeddedSection';
+import { filterNonNull } from './css-sanitizer';
 import { GenUiArchitectureStack } from './GenUiArchitectureStack';
 import { GenUiChart } from './GenUiChart';
 import { GenUiChoice } from './GenUiChoice';
@@ -53,6 +54,9 @@ import { GenUiStatusCards } from './GenUiStatusCards';
 import { GenUiSteps } from './GenUiSteps';
 import { GenUiTable } from './GenUiTable';
 import { GenUiTabs } from './GenUiTabs';
+import { MockCanvas } from './MockCanvas';
+import { LEGACY_MOCK_OPENUI_COMPONENTS } from './mock-primitives';
+import { GenUiOpenUiHostContext, type GenUiOpenUiHostContextValue } from './openui-host-context';
 import {
   OpenUiBadgeComponent,
   OpenUiCheckboxComponent,
@@ -65,33 +69,9 @@ import {
   OpenUiToggleComponent,
   pruneCalculatorChildren,
 } from './openui-live-controls';
+import { GenUiStyleScope, TIMELINE_STYLE_PROPS_SHAPE } from './timeline-style';
 
-/** Optional host context supplied by `<GenUiBlock />` for interactive block settlement, local patches, and quoting. */
-export interface GenUiOpenUiHostContextValue {
-  readonly status: () => GenUiBlockStatus;
-  readonly submittedValue: () => unknown;
-  readonly rejectionCode: () => UiActionRejectionCode | undefined;
-  readonly childStatus?: (scopeKey: string | null) => GenUiBlockStatus;
-  readonly childSubmittedValue?: (scopeKey: string | null) => unknown;
-  readonly childRejectionCode?: (scopeKey: string | null) => UiActionRejectionCode | undefined;
-  readonly turnActive: () => boolean;
-  readonly blockState: () => Readonly<Record<string, unknown>>;
-  readonly makeQuoteHandler?: (
-    kind: string,
-    title: string,
-  ) => ((anchorEl: HTMLButtonElement) => void) | undefined;
-}
-
-const DEFAULT_HOST_CONTEXT: GenUiOpenUiHostContextValue = {
-  status: () => 'ready',
-  submittedValue: () => undefined,
-  rejectionCode: () => undefined,
-  turnActive: () => true,
-  blockState: () => ({}),
-};
-
-export const GenUiOpenUiHostContext =
-  createContext<GenUiOpenUiHostContextValue>(DEFAULT_HOST_CONTEXT);
+export { GenUiOpenUiHostContext, type GenUiOpenUiHostContextValue };
 
 const VisualToneSchema = z.enum(['neutral', 'accent', 'info', 'success', 'warning', 'error']);
 
@@ -164,35 +144,45 @@ export const OpenUiChoiceComponent = defineComponent({
     multiple: z.boolean().optional(),
     layout: z.enum(['list', 'cards']).optional(),
     allowCustomAnswer: z.boolean().optional(),
+    ...TIMELINE_STYLE_PROPS_SHAPE,
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
     const scopeKey = openUiScopeKey(ctx.componentId, ctx.statementId);
     return (
-      <GenUiChoice
-        question={ctx.props.q ?? ''}
-        options={Array.isArray(ctx.props.opts) ? ctx.props.opts : []}
-        submitLabel={ctx.props.submitLabel}
-        multiple={ctx.props.multiple}
-        layout={ctx.props.layout}
-        allowCustomAnswer={ctx.props.allowCustomAnswer}
-        status={host.childStatus ? host.childStatus(scopeKey) : host.status()}
-        submittedValue={
-          host.childSubmittedValue ? host.childSubmittedValue(scopeKey) : host.submittedValue()
-        }
-        rejectionCode={
-          host.childRejectionCode ? host.childRejectionCode(scopeKey) : host.rejectionCode()
-        }
-        turnActive={host.turnActive()}
-        onSubmit={async (value) => {
-          const payloadValue =
-            scopeKey && typeof value === 'object' && value !== null && !Array.isArray(value)
-              ? { ...(value as Record<string, unknown>), componentKey: scopeKey }
-              : value;
-          ctx.dispatchAction('submit', { component: 'Choice', value: payloadValue });
-        }}
-        onQuote={host.makeQuoteHandler?.('Choice', ctx.props.q ?? 'Choice')}
-      />
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
+      >
+        <GenUiChoice
+          question={ctx.props.q ?? ''}
+          options={filterNonNull(ctx.props.opts)}
+          submitLabel={ctx.props.submitLabel}
+          multiple={ctx.props.multiple}
+          layout={ctx.props.layout}
+          allowCustomAnswer={ctx.props.allowCustomAnswer}
+          status={host.childStatus ? host.childStatus(scopeKey) : host.status()}
+          submittedValue={
+            host.childSubmittedValue ? host.childSubmittedValue(scopeKey) : host.submittedValue()
+          }
+          rejectionCode={
+            host.childRejectionCode ? host.childRejectionCode(scopeKey) : host.rejectionCode()
+          }
+          turnActive={host.turnActive()}
+          onSubmit={async (value) => {
+            const payloadValue =
+              scopeKey && typeof value === 'object' && value !== null && !Array.isArray(value)
+                ? { ...(value as Record<string, unknown>), componentKey: scopeKey }
+                : value;
+            ctx.dispatchAction('submit', { component: 'Choice', value: payloadValue });
+          }}
+          onQuote={host.makeQuoteHandler?.('Choice', ctx.props.q ?? 'Choice')}
+        />
+      </GenUiStyleScope>
     );
   },
 });
@@ -204,32 +194,42 @@ export const OpenUiFormComponent = defineComponent({
   props: z.object({
     title: z.string(),
     fields: z.array(FormFieldSchema),
+    ...TIMELINE_STYLE_PROPS_SHAPE,
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
     const scopeKey = openUiScopeKey(ctx.componentId, ctx.statementId);
     return (
-      <GenUiForm
-        wrapValues
-        title={ctx.props.title ?? ''}
-        fields={Array.isArray(ctx.props.fields) ? ctx.props.fields : []}
-        status={host.childStatus ? host.childStatus(scopeKey) : host.status()}
-        submittedValue={
-          host.childSubmittedValue ? host.childSubmittedValue(scopeKey) : host.submittedValue()
-        }
-        rejectionCode={
-          host.childRejectionCode ? host.childRejectionCode(scopeKey) : host.rejectionCode()
-        }
-        turnActive={host.turnActive()}
-        onSubmit={async (values) => {
-          const payloadValue =
-            scopeKey && typeof values === 'object' && values !== null && !Array.isArray(values)
-              ? { ...(values as Record<string, unknown>), componentKey: scopeKey }
-              : values;
-          ctx.dispatchAction('submit', { component: 'Form', value: payloadValue });
-        }}
-        onQuote={host.makeQuoteHandler?.('Form', ctx.props.title ?? 'Form')}
-      />
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
+      >
+        <GenUiForm
+          wrapValues
+          title={ctx.props.title ?? ''}
+          fields={filterNonNull(ctx.props.fields)}
+          status={host.childStatus ? host.childStatus(scopeKey) : host.status()}
+          submittedValue={
+            host.childSubmittedValue ? host.childSubmittedValue(scopeKey) : host.submittedValue()
+          }
+          rejectionCode={
+            host.childRejectionCode ? host.childRejectionCode(scopeKey) : host.rejectionCode()
+          }
+          turnActive={host.turnActive()}
+          onSubmit={async (values) => {
+            const payloadValue =
+              scopeKey && typeof values === 'object' && values !== null && !Array.isArray(values)
+                ? { ...(values as Record<string, unknown>), componentKey: scopeKey }
+                : values;
+            ctx.dispatchAction('submit', { component: 'Form', value: payloadValue });
+          }}
+          onQuote={host.makeQuoteHandler?.('Form', ctx.props.title ?? 'Form')}
+        />
+      </GenUiStyleScope>
     );
   },
 });
@@ -284,26 +284,37 @@ export const OpenUiTableComponent = defineComponent({
     sortable: z.boolean().optional(),
     title: z.string().optional(),
     pageSize: z.number().optional(),
+    ...TIMELINE_STYLE_PROPS_SHAPE,
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
     const scopeKey = openUiScopeKey(ctx.componentId, ctx.statementId);
     return (
-      <GenUiTable
-        title={ctx.props.title}
-        cols={Array.isArray(ctx.props.cols) ? ctx.props.cols : []}
-        rows={Array.isArray(ctx.props.rows) ? ctx.props.rows : []}
-        sortable={ctx.props.sortable}
-        pageSize={ctx.props.pageSize}
-        blockState={scopedBlockState(host.blockState(), scopeKey)}
-        onLocalPatch={(patches: readonly JsonPatchOp[]) => {
-          ctx.dispatchAction('local_patch', {
-            component: 'Table',
-            patches: scopeLocalPatches(patches, scopeKey),
-          });
-        }}
-        onQuote={host.makeQuoteHandler?.('Table', ctx.props.title ?? 'Table')}
-      />
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
+      >
+        <GenUiTable
+          title={ctx.props.title}
+          cols={filterNonNull(ctx.props.cols)}
+          // A null cell (still streaming) becomes an empty cell in place, so later values keep their column.
+          rows={filterNonNull(ctx.props.rows).map((row) => row.map((cell) => cell ?? ''))}
+          sortable={ctx.props.sortable}
+          pageSize={ctx.props.pageSize}
+          blockState={scopedBlockState(host.blockState(), scopeKey)}
+          onLocalPatch={(patches: readonly JsonPatchOp[]) => {
+            ctx.dispatchAction('local_patch', {
+              component: 'Table',
+              patches: scopeLocalPatches(patches, scopeKey),
+            });
+          }}
+          onQuote={host.makeQuoteHandler?.('Table', ctx.props.title ?? 'Table')}
+        />
+      </GenUiStyleScope>
     );
   },
 });
@@ -313,23 +324,34 @@ export const OpenUiTabsComponent = defineComponent({
   description: 'Quiet hairline-underlined tabbed markdown panels with local active-tab state.',
   props: z.object({
     items: z.array(TabItemSchema),
+    title: z.string().optional(),
+    ...TIMELINE_STYLE_PROPS_SHAPE,
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
     const scopeKey = openUiScopeKey(ctx.componentId, ctx.statementId);
-    const items = () => (Array.isArray(ctx.props.items) ? ctx.props.items : []);
+    const items = () => filterNonNull(ctx.props.items);
     return (
-      <GenUiTabs
-        items={items()}
-        blockState={scopedBlockState(host.blockState(), scopeKey)}
-        onLocalPatch={(patches: readonly JsonPatchOp[]) => {
-          ctx.dispatchAction('local_patch', {
-            component: 'Tabs',
-            patches: scopeLocalPatches(patches, scopeKey),
-          });
-        }}
-        onQuote={host.makeQuoteHandler?.('Tabs', items()[0]?.label ?? 'Tabs')}
-      />
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
+      >
+        <GenUiTabs
+          items={items()}
+          blockState={scopedBlockState(host.blockState(), scopeKey)}
+          onLocalPatch={(patches: readonly JsonPatchOp[]) => {
+            ctx.dispatchAction('local_patch', {
+              component: 'Tabs',
+              patches: scopeLocalPatches(patches, scopeKey),
+            });
+          }}
+          onQuote={host.makeQuoteHandler?.('Tabs', ctx.props.title ?? 'Tabs')}
+        />
+      </GenUiStyleScope>
     );
   },
 });
@@ -342,17 +364,27 @@ export const OpenUiDiagramComponent = defineComponent({
     kind: z.enum(['flowchart', 'sequence', 'er']),
     code: z.string(),
     title: z.string().optional(),
+    ...TIMELINE_STYLE_PROPS_SHAPE,
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
     const kind = () => ctx.props.kind ?? 'flowchart';
     return (
-      <GenUiDiagram
-        kind={kind()}
-        code={ctx.props.code ?? ''}
-        title={ctx.props.title}
-        onQuote={host.makeQuoteHandler?.('Diagram', ctx.props.title ?? `${kind()} diagram`)}
-      />
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
+      >
+        <GenUiDiagram
+          kind={kind()}
+          code={ctx.props.code ?? ''}
+          title={ctx.props.title}
+          onQuote={host.makeQuoteHandler?.('Diagram', ctx.props.title ?? `${kind()} diagram`)}
+        />
+      </GenUiStyleScope>
     );
   },
 });
@@ -363,15 +395,25 @@ export const OpenUiKeyValueCardComponent = defineComponent({
   props: z.object({
     title: z.string().optional(),
     items: z.array(KeyValueItemSchema),
+    ...TIMELINE_STYLE_PROPS_SHAPE,
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
     return (
-      <GenUiKeyValueCard
-        title={ctx.props.title}
-        items={Array.isArray(ctx.props.items) ? ctx.props.items : []}
-        onQuote={host.makeQuoteHandler?.('KeyValueCard', ctx.props.title ?? 'Key-Value Summary')}
-      />
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
+      >
+        <GenUiKeyValueCard
+          title={ctx.props.title}
+          items={filterNonNull(ctx.props.items)}
+          onQuote={host.makeQuoteHandler?.('KeyValueCard', ctx.props.title ?? 'Key-Value Summary')}
+        />
+      </GenUiStyleScope>
     );
   },
 });
@@ -645,6 +687,12 @@ export const OpenUiStatRowComponent = defineComponent({
   },
 });
 
+const ChartSeriesSchema = z.object({
+  name: z.string(),
+  values: z.array(z.number()),
+  tone: VisualToneSchema.optional(),
+});
+
 export const OpenUiChartComponent = defineComponent({
   name: 'Chart',
   description: 'Pure-SVG bar, line, donut, or radar chart with interactive hover readout.',
@@ -653,18 +701,16 @@ export const OpenUiChartComponent = defineComponent({
       title: z.string().optional(),
       kind: z.enum(['bar', 'line', 'donut', 'radar']),
       labels: z.array(z.string()),
-      series: z.array(
-        z.object({
-          name: z.string(),
-          values: z.array(z.number()),
-          tone: VisualToneSchema.optional(),
-        }),
-      ),
+      series: z.array(ChartSeriesSchema),
       caption: z.string().optional(),
       valuePrefix: z.string().optional(),
       valueSuffix: z.string().optional(),
       totalLabel: z.string().optional(),
       itemsLabel: z.string().optional(),
+      ...TIMELINE_STYLE_PROPS_SHAPE,
+      // After the style props, so charts saved before these existed keep their argument positions.
+      max: z.number().positive().optional(),
+      scaleLabel: z.string().optional(),
     })
     .superRefine((val, ctx) => {
       if (val.kind !== 'donut' && val.kind !== 'radar') return;
@@ -687,18 +733,99 @@ export const OpenUiChartComponent = defineComponent({
     const host = useContext(GenUiOpenUiHostContext);
     const kind = () => ctx.props.kind ?? 'bar';
     return (
-      <GenUiChart
-        title={ctx.props.title}
-        kind={kind()}
-        labels={Array.isArray(ctx.props.labels) ? ctx.props.labels : []}
-        series={Array.isArray(ctx.props.series) ? ctx.props.series : []}
-        caption={ctx.props.caption}
-        valuePrefix={ctx.props.valuePrefix}
-        valueSuffix={ctx.props.valueSuffix}
-        totalLabel={ctx.props.totalLabel}
-        itemsLabel={ctx.props.itemsLabel}
-        onQuote={host.makeQuoteHandler?.('Chart', ctx.props.title ?? `${kind()} chart`)}
-      />
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
+      >
+        <GenUiChart
+          title={ctx.props.title}
+          kind={kind()}
+          labels={filterNonNull(ctx.props.labels)}
+          series={filterNonNull(ctx.props.series)}
+          caption={ctx.props.caption}
+          valuePrefix={ctx.props.valuePrefix}
+          valueSuffix={ctx.props.valueSuffix}
+          totalLabel={ctx.props.totalLabel}
+          itemsLabel={ctx.props.itemsLabel}
+          max={ctx.props.max}
+          scaleLabel={ctx.props.scaleLabel}
+          onQuote={host.makeQuoteHandler?.('Chart', ctx.props.title ?? `${kind()} chart`)}
+        />
+      </GenUiStyleScope>
+    );
+  },
+});
+
+const DirectChartPropsSchema = z.object({
+  title: z.string().optional(),
+  labels: z.array(z.string()),
+  series: z.array(ChartSeriesSchema),
+  caption: z.string().optional(),
+  valuePrefix: z.string().optional(),
+  valueSuffix: z.string().optional(),
+  ...TIMELINE_STYLE_PROPS_SHAPE,
+});
+
+export const OpenUiBarChartComponent = defineComponent({
+  name: 'BarChart',
+  description: 'Pure-SVG bar chart supporting incremental swaps (e.g. BarChart -> LineChart).',
+  props: DirectChartPropsSchema,
+  component: (ctx): JSX.Element => {
+    const host = useContext(GenUiOpenUiHostContext);
+    return (
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
+      >
+        <GenUiChart
+          title={ctx.props.title}
+          kind="bar"
+          labels={filterNonNull(ctx.props.labels)}
+          series={filterNonNull(ctx.props.series)}
+          caption={ctx.props.caption}
+          valuePrefix={ctx.props.valuePrefix}
+          valueSuffix={ctx.props.valueSuffix}
+          onQuote={host.makeQuoteHandler?.('BarChart', ctx.props.title ?? 'Bar chart')}
+        />
+      </GenUiStyleScope>
+    );
+  },
+});
+
+export const OpenUiLineChartComponent = defineComponent({
+  name: 'LineChart',
+  description: 'Pure-SVG line chart supporting incremental swaps (e.g. BarChart -> LineChart).',
+  props: DirectChartPropsSchema,
+  component: (ctx): JSX.Element => {
+    const host = useContext(GenUiOpenUiHostContext);
+    return (
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
+      >
+        <GenUiChart
+          title={ctx.props.title}
+          kind="line"
+          labels={filterNonNull(ctx.props.labels)}
+          series={filterNonNull(ctx.props.series)}
+          caption={ctx.props.caption}
+          valuePrefix={ctx.props.valuePrefix}
+          valueSuffix={ctx.props.valueSuffix}
+          onQuote={host.makeQuoteHandler?.('LineChart', ctx.props.title ?? 'Line chart')}
+        />
+      </GenUiStyleScope>
     );
   },
 });
@@ -899,17 +1026,30 @@ export const OpenUiStackComponent = defineComponent({
     children: z.array(z.any()),
     direction: z.enum(['vertical', 'horizontal']).optional(),
     gap: z.enum(['sm', 'md', 'lg']).optional(),
+    ...TIMELINE_STYLE_PROPS_SHAPE,
   }),
   component: (ctx): JSX.Element => {
     const isRow = () => ctx.props.direction === 'horizontal';
     const gapClass = () => GAP_CLASSES[ctx.props.gap ?? 'md'];
+    const inheritedNested = useContext(EmbeddedSectionContext);
     return (
-      <div
-        data-openui-stack={ctx.props.direction ?? 'vertical'}
-        class={cn('flex', isRow() ? 'flex-row flex-wrap items-start' : 'flex-col', gapClass())}
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
       >
-        {ctx.renderNode(ctx.props.children)}
-      </div>
+        <EmbeddedSectionContext value={inheritedNested}>
+          <div
+            data-openui-stack={ctx.props.direction ?? 'vertical'}
+            class={cn('flex', isRow() ? 'flex-row flex-wrap items-start' : 'flex-col', gapClass())}
+          >
+            {ctx.renderNode(filterNonNull(ctx.props.children))}
+          </div>
+        </EmbeddedSectionContext>
+      </GenUiStyleScope>
     );
   },
 });
@@ -921,17 +1061,30 @@ export const OpenUiGridComponent = defineComponent({
     children: z.array(z.any()),
     columns: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     gap: z.enum(['sm', 'md', 'lg']).optional(),
+    ...TIMELINE_STYLE_PROPS_SHAPE,
   }),
   component: (ctx): JSX.Element => {
     const colClass = () => GRID_COL_CLASSES[ctx.props.columns ?? 2];
     const gapClass = () => GAP_CLASSES[ctx.props.gap ?? 'md'];
+    const inheritedNested = useContext(EmbeddedSectionContext);
     return (
-      <div
-        data-openui-grid={String(ctx.props.columns ?? 2)}
-        class={cn('grid', colClass(), gapClass())}
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
       >
-        {ctx.renderNode(ctx.props.children)}
-      </div>
+        <EmbeddedSectionContext value={inheritedNested}>
+          <div
+            data-openui-grid={String(ctx.props.columns ?? 2)}
+            class={cn('grid', colClass(), gapClass())}
+          >
+            {ctx.renderNode(filterNonNull(ctx.props.children))}
+          </div>
+        </EmbeddedSectionContext>
+      </GenUiStyleScope>
     );
   },
 });
@@ -942,20 +1095,32 @@ export const OpenUiCardComponent = defineComponent({
   props: z.object({
     title: z.string().optional(),
     children: z.array(z.any()),
+    ...TIMELINE_STYLE_PROPS_SHAPE,
   }),
   component: (ctx): JSX.Element => {
     const host = useContext(GenUiOpenUiHostContext);
     return (
-      <div data-openui-card="true">
-        <EmbeddedSection
-          title={ctx.props.title}
-          onQuote={host.makeQuoteHandler?.('Card', ctx.props.title ?? 'Card')}
-        >
-          <EmbeddedSectionContext value={true}>
-            <div class="flex flex-col gap-3">{ctx.renderNode(ctx.props.children)}</div>
-          </EmbeddedSectionContext>
-        </EmbeddedSection>
-      </div>
+      <GenUiStyleScope
+        accent={ctx.props.accent}
+        tone={ctx.props.tone}
+        variant={ctx.props.variant}
+        density={ctx.props.density}
+        striped={ctx.props.striped}
+        bordered={ctx.props.bordered}
+      >
+        <div data-openui-card="true">
+          <EmbeddedSection
+            title={ctx.props.title}
+            onQuote={host.makeQuoteHandler?.('Card', ctx.props.title ?? 'Card')}
+          >
+            <EmbeddedSectionContext value={true}>
+              <div class="flex flex-col gap-3">
+                {ctx.renderNode(filterNonNull(ctx.props.children))}
+              </div>
+            </EmbeddedSectionContext>
+          </EmbeddedSection>
+        </div>
+      </GenUiStyleScope>
     );
   },
 });
@@ -972,7 +1137,7 @@ export const OpenUiSegmentedComponent = defineComponent({
   component: (ctx): JSX.Element => {
     const fieldName = () => ctx.componentId ?? ctx.statementId ?? ctx.props.label ?? 'segmented';
     const field = () => ctx.useStateField<string | number>(fieldName(), ctx.props.value);
-    const options = () => ctx.props.options ?? [];
+    const options = () => filterNonNull(ctx.props.options);
     // Control ids are positional so numeric `1` and text `"1"` stay distinct options.
     const optionId = (index: number): string => `o${index}`;
     // An unmatched bound value shows no selection instead of a fallback the $variable doesn't hold.
@@ -1025,7 +1190,7 @@ export const OpenUiCalculatorComponent = defineComponent({
         >
           <EmbeddedSectionContext value={true}>
             <div class="flex flex-col gap-4">
-              {ctx.renderNode(pruneCalculatorChildren(ctx.props.children))}
+              {ctx.renderNode(pruneCalculatorChildren(filterNonNull(ctx.props.children)))}
             </div>
           </EmbeddedSectionContext>
         </EmbeddedSection>
@@ -1034,7 +1199,38 @@ export const OpenUiCalculatorComponent = defineComponent({
   },
 });
 
-/** Canonical Usagii OpenUI Lang component library bound to embedded `--ura-*` SolidJS primitives. */
+export const OpenUiMockHtmlViewComponent = defineComponent({
+  name: 'MockHtmlView',
+  description:
+    'Tier 1 sandboxed component/widget mock rendered inside a dual-layer CSP-isolated srcdoc iframe with separate mockHtml, mockCss, and optional mockJs statements.',
+  props: z.object({
+    title: z.string(),
+    html: z.string(),
+    css: z.string().optional(),
+    js: z.string().optional(),
+  }),
+  component: (ctx): JSX.Element => {
+    const host = useContext(GenUiOpenUiHostContext);
+    const resolvedTitle = () => ctx.props.title?.trim() || 'Component Preview';
+    return (
+      <MockCanvas
+        title={resolvedTitle()}
+        html={ctx.props.html ?? ''}
+        css={ctx.props.css}
+        js={ctx.props.js}
+        tailwindBaseUrl={host.mockPreviewBaseUrl?.() ?? null}
+        onQuote={host.makeQuoteHandler?.('MockHtmlView', resolvedTitle())}
+        onFixError={host.makeFixMockErrorHandler?.(resolvedTitle())}
+      />
+    );
+  },
+});
+
+/**
+ * Canonical Usagii OpenUI Lang component library bound to embedded `--ura-*` SolidJS primitives +
+ * Tier 1 sandboxed `MockHtmlView`. Also registers the retired `MockCanvas(...)` + `Mock*` vocabulary
+ * for render-only replay of saved programs; the engine generation catalog advertises only `MockHtmlView`.
+ */
 export const usagiiOpenUiLibrary: SolidLibrary = defineLibrary({
   id: 'usagii-genui',
   components: [
@@ -1052,6 +1248,8 @@ export const usagiiOpenUiLibrary: SolidLibrary = defineLibrary({
     OpenUiPagedPromptComponent,
     OpenUiStatRowComponent,
     OpenUiChartComponent,
+    OpenUiBarChartComponent,
+    OpenUiLineChartComponent,
     OpenUiInfoCardGridComponent,
     OpenUiMediaCardsComponent,
     OpenUiCodeSnippetComponent,
@@ -1071,5 +1269,8 @@ export const usagiiOpenUiLibrary: SolidLibrary = defineLibrary({
     OpenUiGridComponent,
     OpenUiCardComponent,
     OpenUiCalculatorComponent,
+    OpenUiMockHtmlViewComponent,
+    // Render-only compatibility for saved programs; new generation stays on MockHtmlView.
+    ...LEGACY_MOCK_OPENUI_COMPONENTS,
   ],
 });

@@ -676,6 +676,7 @@ mod win32_park {
     pub const SWP_NOSIZE: u32 = 0x0001;
     pub const SWP_NOZORDER: u32 = 0x0004;
     pub const SWP_NOACTIVATE: u32 = 0x0010;
+    pub const SWP_NOCOPYBITS: u32 = 0x0100;
     pub const RGN_OR: i32 = 2;
     pub const RGN_DIFF: i32 = 4;
 
@@ -1118,26 +1119,28 @@ unsafe fn move_webview_to_bounds(
     hwnd: *mut std::ffi::c_void,
     (x, y, w, h): (i32, i32, i32, i32),
 ) -> bool {
-    if controller
-        .SetBounds(windows::Win32::Foundation::RECT {
-            left: 0,
-            top: 0,
-            right: w,
-            bottom: h,
-        })
-        .is_err()
-    {
-        return false;
-    }
-    win32_park::SetWindowPos(
+    let w = w.max(1);
+    let h = h.max(1);
+    let ok = win32_park::SetWindowPos(
         hwnd,
         std::ptr::null_mut(),
         x,
         y,
         w,
         h,
-        win32_park::SWP_NOZORDER | win32_park::SWP_NOACTIVATE,
-    ) != 0
+        win32_park::SWP_NOZORDER | win32_park::SWP_NOACTIVATE | win32_park::SWP_NOCOPYBITS,
+    ) != 0;
+    if !ok {
+        return false;
+    }
+    controller
+        .SetBounds(windows::Win32::Foundation::RECT {
+            left: 0,
+            top: 0,
+            right: w,
+            bottom: h,
+        })
+        .is_ok()
 }
 
 #[cfg(windows)]

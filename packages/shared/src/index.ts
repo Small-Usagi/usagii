@@ -71,9 +71,11 @@ export {
   AhpTurnStatusPayloadSchema,
 } from './ahp/envelope';
 export {
+  type AlloStylisticSet,
   type AppearanceSettings,
   type AppearanceSettingsInput,
   type AppearanceState,
+  alloStylisticSetSchema,
   appearanceLocaleSchema,
   appearanceSettingsSchema,
   appearanceStateSchema,
@@ -484,6 +486,7 @@ export {
   traceRetentionPolicySchema,
 } from './preview-protocol';
 export * from './preview-tabs';
+export * from './profiles';
 export {
   AGENT_EVENT_VERSION,
   type AgentEvent,
@@ -503,6 +506,7 @@ export {
   PROTOCOL_VERSION,
 } from './protocol';
 export * from './providers';
+export * from './shell';
 export {
   MAX_LISTED_SKILLS,
   MAX_SKILL_SOURCES,
@@ -523,6 +527,7 @@ export {
   skillsListRequestSchema,
   skillsListResponseSchema,
 } from './skills-import-protocol';
+export * from './state';
 export {
   AGENT_HOOK_DEFAULT_TIMEOUT_MS,
   AGENT_HOOK_MAX_RULES,

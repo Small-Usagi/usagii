@@ -6,7 +6,7 @@ import type {
   SubagentRunState,
   TimeFormat,
 } from '@usagii/shared';
-import { createMemo, createSignal, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import { Composer, type ComposerModelSource } from '../components/chat/Composer';
 import { SideChatDrawer } from '../components/chat/SideChatDrawer';
 import { Timeline } from '../components/chat/Timeline';
@@ -18,6 +18,7 @@ import type { ChatSession } from '../lib/chat-session';
 import type { ContextSession } from '../lib/context-session';
 import type { PayloadOf } from '../lib/engine-ipc';
 import type { FilePickerFn } from '../lib/file-picker';
+import type { MockPreviewReceipt } from '../lib/mock-preview-controller';
 import { createOrderedDraft, insertTextAt, type OrderedDraftState } from '../lib/ordered-draft';
 import type { WorkspaceSession } from '../lib/workspace-session';
 import { InlineAlert } from '../primitives/controls/InlineAlert';
@@ -43,6 +44,10 @@ export interface ChatWorkspaceProps {
   readonly onAbortSubagent?: (run: SubagentRunState) => void;
   readonly onRetrySubagent?: (run: SubagentRunState) => void;
   readonly composerModels?: ComposerModelSource;
+  /** Shown under the composer while a blank new-session draft is open (its project / branch row). */
+  readonly draftTargetBar?: JSX.Element;
+  /** The draft's branch plan for the Inspector (e.g. "New worktree from dev"); null when nothing differs. */
+  readonly draftNote?: string | null;
   readonly followStreaming?: boolean;
   readonly collapseLongUserMessages?: boolean;
   readonly stickyUserHeader?: boolean;
@@ -80,6 +85,9 @@ export interface ChatWorkspaceProps {
     id: string,
     threadId?: string,
   ) => Promise<boolean | undefined> | boolean | undefined;
+  readonly mockPreviewBaseUrl?: string | null;
+  readonly mockPreviewReceiptsForTurn?: (turnId: string) => readonly MockPreviewReceipt[];
+  readonly onOpenMockPreview?: (url: string, title: string) => void;
 }
 
 export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
@@ -252,6 +260,36 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
     setQuotedGenUiRefs((prev) => [...prev, { ...ref, threadId: sourceThreadId }]);
   };
 
+  const [floatingHeaderEl, setFloatingHeaderEl] = createSignal<HTMLElement | undefined>(undefined);
+  createEffect(floatingHeaderEl, (el) => {
+    if (!el) return;
+    const onMouseDown = (event: MouseEvent): void => {
+      if (event.button !== 0 || event.detail > 2) return;
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest(
+          'button, a, input, textarea, select, [role="button"], [contenteditable="true"]',
+        )
+      ) {
+        return;
+      }
+      if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+        // Mirror Tauri's `data-tauri-drag-region`: a double-click toggles maximize, a press drags.
+        const isDoubleClick = event.detail === 2;
+        void import('@tauri-apps/api/window')
+          .then(({ getCurrentWindow }) =>
+            isDoubleClick
+              ? getCurrentWindow().toggleMaximize()
+              : getCurrentWindow().startDragging(),
+          )
+          .catch(() => undefined);
+      }
+    };
+    el.addEventListener('mousedown', onMouseDown);
+    return () => el.removeEventListener('mousedown', onMouseDown);
+  });
+
   return (
     <div
       data-no-floating-header={props.hideHeader ? 'true' : undefined}
@@ -259,15 +297,12 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
     >
       <Show when={!props.hideHeader}>
         <header
-          data-tauri-drag-region
+          ref={setFloatingHeaderEl}
           data-chat-floating-header="true"
           class="ura-chat-floating-header"
         >
-          <div
-            data-tauri-drag-region
-            class="flex-1 min-w-0 flex items-center justify-start self-stretch"
-          >
-            <span data-tauri-drag-region class="text-body font-heading text-fg-primary truncate">
+          <div class="flex-1 min-w-0 flex items-center justify-start self-stretch">
+            <span class="text-body font-heading text-fg-primary truncate">
               {props.sessionTitle ?? props.session.activeThread()?.title ?? t('shell.view.chat')}
             </span>
           </div>
@@ -284,7 +319,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         <Show when={props.hideHeader}>
           <div
             data-chat-title-bar="true"
-            class="h-control-height pr-4 ura-topbar-title-shift flex items-center justify-start shrink-0 bg-bg-canvas"
+            class="h-control-height px-4 flex items-center justify-start shrink-0 bg-bg-canvas"
           >
             <span class="text-body font-heading leading-none text-fg-primary truncate">
               {props.sessionTitle?.trim() ||
@@ -321,6 +356,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             onEditSteer={handleEditBuffered}
             onCancelSteer={deleteQueued}
             onQuoteGenUiBlock={handleQuoteGenUiBlock}
+            mockPreviewBaseUrl={props.mockPreviewBaseUrl}
+            mockPreviewReceiptsForTurn={props.mockPreviewReceiptsForTurn}
+            onOpenMockPreview={props.onOpenMockPreview}
           />
           <QueuedFollowUpStrip
             items={displayedQueued()}
@@ -349,6 +387,11 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
               const consumed = new Set(ids);
               setQuotedGenUiRefs((prev) => prev.filter((item) => !consumed.has(item.id)));
             }}
+            belowShell={
+              isBlankSession() && props.session.activeThreadId() === null
+                ? props.draftTargetBar
+                : undefined
+            }
           />
         </div>
         <Show when={isBlankSession()}>
@@ -361,6 +404,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         workspaceSession={props.workspaceSession}
         open={props.inspectorOpen}
         onOpenGit={props.onOpenGit}
+        draftNote={props.draftNote}
         subagents={props.subagents}
         onFocusSubagent={props.onFocusSubagent}
         subagentRuns={props.subagentRuns}

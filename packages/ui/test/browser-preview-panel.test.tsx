@@ -537,7 +537,8 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
           name: /iPhone 14.*390.*844/,
         }),
       );
-      // Mobile preset centers the native WebView2 bounds horizontally inside the 420x600 outer slot.
+      // Mobile preset keeps the native WebView2 pinned to 100% of the 420x600 outer slot and
+      // lets CDP Emulation.setDeviceMetricsOverride frame and center the device internally.
       await waitFor(() =>
         expect(
           recording.calls.filter(({ cmd }) => cmd === 'tab_set_device_metrics').at(-1)?.args,
@@ -553,23 +554,22 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
             landscape: false,
             screenWidth: 390,
             screenHeight: 844,
-            positionX: 0,
+            positionX: 72,
             positionY: 0,
           },
         }),
       );
       await waitFor(() => {
-        const centeredMobileBounds = recording.calls
-          .filter(({ cmd }) => cmd === 'tab_set_bounds')
-          .at(-1)?.args as { bounds?: Record<string, number> };
-        expect(centeredMobileBounds?.bounds).toEqual({
-          x: 72,
+        const pinnedBounds = recording.calls.filter(({ cmd }) => cmd === 'tab_set_bounds').at(-1)
+          ?.args as { bounds?: Record<string, number> };
+        expect(pinnedBounds?.bounds).toEqual({
+          x: 0,
           y: 40,
-          width: 277,
+          width: 420,
           height: 600,
-          physicalX: 72,
+          physicalX: 0,
           physicalY: 40,
-          physicalWidth: 277,
+          physicalWidth: 420,
           physicalHeight: 600,
           bottomLeftRadius: 0,
           bottomRightRadius: 0,
@@ -607,7 +607,7 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
             screenWidth: 700,
             screenHeight: 500,
             positionX: 0,
-            positionY: 0,
+            positionY: 150,
           },
         }),
       );
@@ -636,19 +636,20 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
         ).toBe(true),
       );
 
-      // Rotated 700x500 (@ 0.6 => 420x300) centers vertically inside the 420x600 outer slot (top offset 150 -> y = 190).
+      // Rotated 700x500 (@ 0.6 => 420x300) keeps native WebView2 pinned to the full 420x600 outer slot
+      // (CDP Emulation.setDeviceMetricsOverride handles vertical centering via positionY: 150).
       await waitFor(() => {
-        const centeredBounds = recording.calls.filter(({ cmd }) => cmd === 'tab_set_bounds').at(-1)
+        const pinnedBounds = recording.calls.filter(({ cmd }) => cmd === 'tab_set_bounds').at(-1)
           ?.args as { bounds?: Record<string, number> };
-        expect(centeredBounds?.bounds).toEqual({
+        expect(pinnedBounds?.bounds).toEqual({
           x: 0,
-          y: 190,
+          y: 40,
           width: 420,
-          height: 300,
+          height: 600,
           physicalX: 0,
-          physicalY: 190,
+          physicalY: 40,
           physicalWidth: 420,
-          physicalHeight: 300,
+          physicalHeight: 600,
           bottomLeftRadius: 0,
           bottomRightRadius: 0,
         });

@@ -21,6 +21,7 @@ import {
   createNoopProviderIpc,
   createNoopWorkspaceIpc,
 } from '../src/AppShell';
+import { Composer } from '../src/components/chat/Composer';
 import type {
   AhpActionInput,
   AhpClient,
@@ -1082,7 +1083,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const shell = box.closest('.ura-chat-composer-shell');
     expect(shell?.querySelector('.ura-scrollbar-track')).toBeTruthy();
     const toolbar = shell?.querySelector('.ura-chat-composer-toolbar');
-    expect(toolbar?.contains(view.getByRole('button', { name: /Attach context/ }))).toBe(true);
+    expect(toolbar?.contains(view.getByRole('button', { name: /Attach or link/ }))).toBe(true);
     expect(toolbar?.contains(view.getByRole('button', { name: /^Model/ }))).toBe(true);
     expect(toolbar?.contains(view.getByRole('button', { name: 'Send' }))).toBe(true);
     typeComposer(box, 'Preserved unsent message');
@@ -1100,6 +1101,145 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('button', { name: 'Close' }));
     await flush();
     expect(composerText(view.getByLabelText('Message composer'))).toBe('Preserved unsent message');
+  });
+
+  test('Attach file turns a picked png/jpeg/webp/gif into an image part; other files stay file references', async () => {
+    const fake = createStatefulChatIpc();
+    const themeRoot = document.createElement('div');
+    document.body.appendChild(themeRoot);
+    roots.push(themeRoot);
+    const picks = ['C:\\shots\\Screen Shot.PNG', 'C:\\docs\\notes.txt', 'C:\\shots\\scan.bmp'];
+    const pickerCalls: unknown[][] = [];
+    const reads: string[] = [];
+    const pickFile = Object.assign(
+      async (...args: unknown[]): Promise<string | null> => {
+        pickerCalls.push(args);
+        return picks.shift() ?? null;
+      },
+      {
+        readBytes: async (path: string): Promise<Uint8Array> => {
+          reads.push(path);
+          return new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+        },
+      },
+    );
+
+    const view = render(() => (
+      <AppShell
+        showDiagnostics={false}
+        ipc={createFakeAppearanceIpc()}
+        chatIpc={fake.ipc}
+        pickFile={pickFile}
+        mediaPort={createStaticMediaPort()}
+        themeRoot={themeRoot}
+        locale="en"
+      />
+    ));
+    await flush();
+    const box = view.getByLabelText('Message composer');
+    const attachFile = async (): Promise<void> => {
+      fireEvent.click(view.getByRole('button', { name: /Attach or link/ }));
+      fireEvent.click(await view.findByRole('menuitem', { name: /Attach file/ }));
+      await flush();
+    };
+
+    // 1. A picked image is read and becomes the same image part a paste makes.
+    await attachFile();
+    // Attach file opens the native picker without the theme-file (json/jsonc) filter.
+    expect(pickerCalls[0]?.[2]).toEqual({ extensions: [] });
+    expect(reads).toEqual(['C:\\shots\\Screen Shot.PNG']);
+    await waitFor(() => {
+      const chip = box.querySelector('[data-ref-kind="image"]');
+      if (!chip) throw new Error('expected an image chip');
+      // Ready, not just reserved: a pending or failed upload must not satisfy this.
+      expect(chip.getAttribute('data-part-status')).toBe('ready');
+      expect(chip.getAttribute('title') ?? '').toContain('Screen Shot.PNG');
+    });
+    expect(box.querySelector('[data-ref-kind="file"]')).toBeNull();
+
+    // 2. A non-image stays a `file:` reference and is never read.
+    await attachFile();
+    await waitFor(() => {
+      const chip = box.querySelector('[data-ref-kind="file"]');
+      if (!chip) throw new Error('expected a file chip');
+      expect(chip.textContent).toContain('notes.txt');
+    });
+
+    // 3. An image type the blob store does not take (.bmp) is a file reference too.
+    await attachFile();
+    await waitFor(() => {
+      expect(box.querySelectorAll('[data-ref-kind="file"]')).toHaveLength(2);
+    });
+    expect(reads).toHaveLength(1);
+    expect(box.querySelectorAll('[data-ref-kind="image"]')).toHaveLength(1);
+  });
+
+  test('Attach file keeps a picked image, or its file reference, in the draft it was picked from when the session switches during the read', async () => {
+    const fake = createStatefulChatIpc();
+    const session = createChatSession(fake.ipc);
+    const imageParts = () => session.currentDraft().parts.filter((part) => part.kind === 'image');
+    const fileRefs = () =>
+      session
+        .currentDraft()
+        .parts.filter((part) => part.kind === 'forge_ref' && part.kindTag === 'file');
+    const pendingReads: Array<{
+      resolve: (bytes: Uint8Array) => void;
+      reject: (err: Error) => void;
+    }> = [];
+    const pickFile = Object.assign(async (): Promise<string | null> => 'C:\\shots\\a.png', {
+      readBytes: (): Promise<Uint8Array> =>
+        new Promise<Uint8Array>((resolve, reject) => {
+          pendingReads.push({ resolve, reject });
+        }),
+    });
+    const view = render(() => <Composer session={session} pickFile={pickFile} />);
+    try {
+      await session.load();
+      const threadA = await session.createAndOpenThread('A');
+      const threadB = await session.createAndOpenThread('B');
+      if (!threadA || !threadB) throw new Error('expected two threads');
+      await session.selectThread(threadA);
+      await flush();
+      const attachFile = async (): Promise<void> => {
+        fireEvent.click(view.getByRole('button', { name: /Attach or link/ }));
+        fireEvent.click(await view.findByRole('menuitem', { name: /Attach file/ }));
+        await flush();
+      };
+
+      // 1. The read resolves after switching to B: the image lands in A only, and uploads.
+      await attachFile();
+      await waitFor(() => expect(pendingReads).toHaveLength(1));
+      await session.selectThread(threadB);
+      await flush();
+      pendingReads[0]?.resolve(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(imageParts()).toHaveLength(0);
+      await session.selectThread(threadA);
+      await waitFor(() => {
+        const images = imageParts();
+        expect(images).toHaveLength(1);
+        expect(images[0]).toMatchObject({ status: 'ready' });
+      });
+
+      // 2. A refused read falls back to a `file:` reference, also in the originating draft (A).
+      await attachFile();
+      await waitFor(() => expect(pendingReads).toHaveLength(2));
+      await session.selectThread(threadB);
+      await flush();
+      pendingReads[1]?.reject(new Error('not_picked'));
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(fileRefs()).toHaveLength(0);
+      expect(imageParts()).toHaveLength(0);
+      await session.selectThread(threadA);
+      await flush();
+      expect(fileRefs()).toHaveLength(1);
+      expect(imageParts()).toHaveLength(1);
+    } finally {
+      view.unmount();
+      session.dispose();
+    }
   });
 
   test('shows completed reply metadata without a provider or status dot and uses quiet icon actions', async () => {
@@ -1470,10 +1610,11 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(fake.counts.sendTurn).toBe(1);
 
     // 4. Open wired + Add menu (Context / Git sections), attach file via file input, and test Ctrl+Z / Ctrl+Y undo/redo in composer.
-    // The ⊕ picker's media tab carries the local file / PR actions (threads moved to `#`).
-    fireEvent.click(view.getByRole('button', { name: /Attach context/ }));
-    fireEvent.click(await view.findByRole('button', { name: /Images & files/ }));
-    fireEvent.click(await view.findByRole('button', { name: /Local file/ }));
+    fireEvent.click(view.getByRole('button', { name: /Attach or link/ }));
+    expect(await view.findByRole('menuitem', { name: /Attach file/ })).toBeTruthy();
+    expect(view.getByRole('menuitem', { name: /Pull Request/ })).toBeTruthy();
+    expect(view.getByRole('menuitem', { name: /Git Issue/ })).toBeTruthy();
+    fireEvent.click(view.getByRole('menuitem', { name: /Attach file/ }));
     const fileInput = view.container.querySelector('input[type="file"]') as HTMLInputElement | null;
     if (fileInput) {
       const sampleFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
@@ -1575,7 +1716,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(view.queryByRole('group', { name: 'Usage' })).toBeNull();
     expect(view.queryByRole('button', { name: /usage/i })).toBeNull();
 
-    fireEvent.click(view.getByRole('button', { name: 'Toggle terminal' }));
+    fireEvent.click(view.getByRole('button', { name: 'Open Terminal' }));
     await flush();
     // The drawer shows the terminal pane with its header actions in the shared tab bar.
     expect(view.container.querySelector('[data-terminal-view]')).toBeTruthy();
@@ -1590,9 +1731,9 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       ),
     ).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Show key row' }));
-    fireEvent.click(view.getByRole('button', { name: 'Toggle terminal' }));
+    fireEvent.click(view.getByRole('button', { name: 'Close Terminal' }));
 
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
     fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
     await flush();
@@ -1605,7 +1746,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('menuitem', { name: 'Side Chat' }));
     await flush();
     expect(view.getByRole('region', { name: 'Side Chat' })).toBeTruthy();
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
     await flush();
 
     fireEvent.click(view.getByRole('button', { name: 'New session' }));
@@ -1858,10 +1999,9 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       await flush();
       expect(view.queryByRole('button', { name: 'Inspector' })).toBeNull();
       expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
-      const toggleBtn = view.getByRole('button', { name: 'Toggle side panes' });
-      fireEvent.click(toggleBtn);
+      fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
       await flush();
-      fireEvent.click(toggleBtn);
+      fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
       await flush();
     } finally {
       window.matchMedia = origMatchMedia;

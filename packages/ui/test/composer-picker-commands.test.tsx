@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { Composer } from '../src/components/chat/Composer';
 import { createChatSession } from '../src/lib/chat-session';
 import { createEngineIpc } from '../src/lib/engine-ipc';
-import { createOrderedDraft, insertTextAt, toPlainPrompt } from '../src/lib/ordered-draft';
+import { toPlainPrompt } from '../src/lib/ordered-draft';
 import { createSlashCommandRegistry } from '../src/registries/slashCommandRegistry';
 
 afterEach(() => cleanup());
@@ -16,24 +16,28 @@ const newSession = () =>
     }),
   );
 
-/** Opens the attach picker on its commands tab and picks `/<command>`. */
-async function pickCommand(view: ReturnType<typeof render>, command: string) {
-  fireEvent.click(view.getByRole('button', { name: 'Attach context' }));
-  const tabs = await view.findByRole('group', { name: 'Attach from' });
-  const commandsTab = [...tabs.querySelectorAll<HTMLElement>('button')].find(
-    (el) => el.textContent === '/',
-  );
-  if (!commandsTab) throw new Error('missing commands tab');
-  fireEvent.click(commandsTab);
+/** Types into the composer's message box: replaces its text (chips stay) and fires input. */
+function typeComposer(box: HTMLElement, text: string): void {
+  for (const node of Array.from(box.childNodes)) if (node.nodeType === 3) node.remove();
+  box.insertBefore(document.createTextNode(text), box.firstChild);
+  fireEvent.input(box);
+}
+
+/** Types `typed` (a `/` prefix) into the composer and picks `/<command>` from the typed `/` menu. */
+async function pickCommand(view: ReturnType<typeof render>, typed: string, command: string) {
+  typeComposer(view.getByLabelText('Message composer'), typed);
   const row = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>(`[data-attach-rows] [aria-label="/${command}"]`);
+    const el = document.querySelector<HTMLElement>(
+      `[data-slash-menu] [data-slash-command="${command}"]`,
+    );
     if (!el) throw new Error(`missing /${command}`);
     return el;
   });
-  fireEvent.click(row);
+  // The menu picks on press so focus stays in the composer.
+  fireEvent.pointerDown(row);
 }
 
-describe('commands picked from the attach picker (PR 9, round 4)', () => {
+describe('commands picked from the typed `/` menu (PR 9, round 4)', () => {
   test('cancelling the arguments bar puts the draft text back', async () => {
     const runs: string[] = [];
     const slashCommands = createSlashCommandRegistry([
@@ -48,23 +52,22 @@ describe('commands picked from the attach picker (PR 9, round 4)', () => {
       },
     ]);
     const session = newSession();
-    session.updateCurrentDraft(() => insertTextAt(createOrderedDraft(''), 'keep this'));
     const view = render(() => <Composer session={session} slashCommands={slashCommands} />);
-    await pickCommand(view, 'scan');
+    await pickCommand(view, '/sc', 'scan');
     await waitFor(() =>
       expect(view.container.querySelector('[data-arguments-bar="scan"]')).not.toBeNull(),
     );
     expect(toPlainPrompt(session.currentDraft()).trim()).toBe('/scan');
     fireEvent.click(view.getByRole('button', { name: 'Cancel' }));
-    expect(toPlainPrompt(session.currentDraft())).toBe('keep this');
+    // The text the command token replaced (what was typed) comes back, not the command.
+    expect(toPlainPrompt(session.currentDraft())).toBe('/sc');
     expect(runs).toEqual([]);
   });
 
-  test('Rewind from the picker leaves the draft as it is', async () => {
+  test('Rewind from the menu with nothing to rewind clears the command and never sends it', async () => {
     const rewound: string[] = [];
     const reg = createSlashCommandRegistry();
     const session = newSession();
-    session.updateCurrentDraft(() => insertTextAt(createOrderedDraft(''), 'half-written note'));
     const view = render(() => (
       <Composer
         session={session}
@@ -74,8 +77,10 @@ describe('commands picked from the attach picker (PR 9, round 4)', () => {
         }}
       />
     ));
-    await pickCommand(view, 'rewind');
-    expect(toPlainPrompt(session.currentDraft())).toBe('half-written note');
+    await pickCommand(view, '/rew', 'rewind');
+    expect(rewound).toEqual([]);
+    expect(toPlainPrompt(session.currentDraft())).toBe('');
+    expect(session.activeThread()?.turns ?? []).toEqual([]);
   });
 
   test("one project's arguments bar closes when another project's blank draft opens", async () => {
@@ -94,7 +99,7 @@ describe('commands picked from the attach picker (PR 9, round 4)', () => {
     const session = newSession();
     session.startNewSession('project-a');
     const view = render(() => <Composer session={session} slashCommands={slashCommands} />);
-    await pickCommand(view, 'scan');
+    await pickCommand(view, '/sc', 'scan');
     await waitFor(() =>
       expect(view.container.querySelector('[data-arguments-bar="scan"]')).not.toBeNull(),
     );

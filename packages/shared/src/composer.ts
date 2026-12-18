@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { type QueuedFollowUpItem, queuedFollowUpItemSchema } from './extensions';
+import { serializeUserTerminalRunBlock, type UserTerminalRunEnvelopeInput } from './shell';
 
 /**
  * @primitive ComposerTriggerGrammar (5-trigger composer input grammar)
@@ -7,9 +8,14 @@ import { type QueuedFollowUpItem, queuedFollowUpItemSchema } from './extensions'
  * - Exactly five independent trigger prefixes: `@` agents & execution targets, `/` commands &
  *   workflows, `$` skills / snippets / rules, `#` sessions / projects / external knowledge, `!` local
  *   session & workspace context. Each prefix owns a disjoint kind set (`COMPOSER_TRIGGER_KINDS`).
- * - Word-boundary rule: a trigger only fires at the start of the text or after whitespace / an
- *   opening bracket or quote, and must be followed by an ASCII letter (or nothing, while typing).
- *   `/` additionally only fires at column 0 or right after a newline (optionally indented).
+ * - Word-boundary rule: a trigger only fires at the start of the text or after whitespace
+ *   (including U+3000 ideographic space) / an opening bracket or quote (ASCII or CJK `「『（［｛【〔〈《〝`)
+ *   / a CJK separator (`、。，；：？`), and must be followed by an ASCII letter (or nothing, while
+ *   typing). `/` additionally only fires at column 0 or right after a newline (optionally indented).
+ * - Full-width IME prefixes (`！＠＃＄／`, U+FF01/FF20/FF03/FF04/FF0F; `FULL_WIDTH_TRIGGER_PREFIXES`)
+ *   detect as their ASCII prefix. Each is one UTF-16 code unit, so every offset (`start`, `end`)
+ *   still indexes the original text; `raw` always carries the ASCII prefix, and a picked row
+ *   replaces the full-width character with its ASCII ref.
  * - Suppression rule: never fires inside fenced code blocks (```` ``` ````, an unclosed fence runs to
  *   the end of the text), inline backtick spans (an unclosed span runs to the end of its line),
  *   e-mail addresses (`user@domain.com`), paths (`packages/ui/src`), money (`$100`), template
@@ -20,7 +26,7 @@ import { type QueuedFollowUpItem, queuedFollowUpItemSchema } from './extensions'
  * - Pure, deterministic and dependency-free (Zod only): shared verbatim by the engine resolver and
  *   the UI popover controller so both sides agree on what is a trigger.
  * @consumers `ComposerMentionResolver` (engine), `createComposerTriggerController` (UI),
- *   `<ComposerTriggerPopover />`, `<AttachPicker />`, `packages/engine/test/composer-grammar-queue.test.ts`,
+ *   `<ComposerTriggerPopover />`, `packages/engine/test/composer-grammar-queue.test.ts`,
  *   `packages/ui/test/composer-triggers.test.tsx`
  */
 
@@ -308,20 +314,52 @@ export interface ComposerTriggerMatch {
 }
 
 const PREFIX_SET: ReadonlySet<string> = new Set(COMPOSER_TRIGGER_PREFIXES);
-const BOUNDARY_BEFORE = /[\s([{"'“‘]/;
+
+/**
+ * Full-width forms a Japanese / Chinese IME commits for the five prefixes (`！＠＃＄／`). Each is a
+ * single UTF-16 code unit, like its ASCII prefix, so detection maps it without moving any offset.
+ */
+export const FULL_WIDTH_TRIGGER_PREFIXES: Readonly<Record<string, ComposerTriggerPrefix>> = {
+  '！': '!',
+  '＠': '@',
+  '＃': '#',
+  '＄': '$',
+  '／': '/',
+};
+
+/** The trigger prefix `ch` types (ASCII or its full-width IME form), or `null`. */
+export function composerTriggerPrefixOf(ch: string): ComposerTriggerPrefix | null {
+  if (PREFIX_SET.has(ch)) return ch as ComposerTriggerPrefix;
+  return FULL_WIDTH_TRIGGER_PREFIXES[ch] ?? null;
+}
+
+/** Opening brackets and quotes (ASCII and CJK) a trigger may follow directly. */
+const OPENER_CHARS = '([{"\'“‘「『（［｛【〔〈《〝';
+/**
+ * CJK separators that end a word the way a space does (CJK text has no spaces): the ideographic
+ * comma / full stop, full-width comma, semicolon, colon and question mark, and the CJK openers.
+ * U+3000 ideographic space is already whitespace (`\s`).
+ */
+const CJK_BOUNDARY_CHARS = '、。，；：？「『（［｛【〔〈《〝';
 const NAME_RE = /^[A-Za-z][\w.-]*/;
 const ARG_RE = /^:[^\s]*/;
 const HEX_COLOR_RE = /^[0-9a-fA-F]{3,8}$/;
 
+function isBoundaryChar(ch: string): boolean {
+  // `''.includes('')` is true: an absent character is never a boundary.
+  if (ch.length !== 1) return false;
+  return /\s/.test(ch) || OPENER_CHARS.includes(ch) || CJK_BOUNDARY_CHARS.includes(ch);
+}
+
 function hasBoundaryBefore(text: string, index: number, prefix: ComposerTriggerPrefix): boolean {
   if (prefix === '/') {
-    // Column 0, or after a newline with optional indentation.
+    // Column 0, or after a newline with optional indentation (ASCII or ideographic spaces).
     let j = index - 1;
-    while (j >= 0 && (text[j] === ' ' || text[j] === '\t')) j -= 1;
+    while (j >= 0 && (text[j] === ' ' || text[j] === '\t' || text[j] === '\u3000')) j -= 1;
     return j < 0 || text[j] === '\n';
   }
   if (index === 0) return true;
-  return BOUNDARY_BEFORE.test(text[index - 1] ?? '');
+  return isBoundaryChar(text[index - 1] ?? '');
 }
 
 /** Hex colour guard: `#11100E`, `#fff0` (at least one digit, 3/4/6/8 hex chars). */
@@ -330,8 +368,11 @@ function looksLikeHexColor(prefix: ComposerTriggerPrefix, body: string): boolean
   return HEX_COLOR_RE.test(body) && [3, 4, 6, 8].includes(body.length) && /\d/.test(body);
 }
 
-function parseTokenAt(text: string, index: number): ComposerTriggerMatch | null {
-  const prefix = text[index] as ComposerTriggerPrefix;
+function parseTokenAt(
+  text: string,
+  index: number,
+  prefix: ComposerTriggerPrefix,
+): ComposerTriggerMatch | null {
   const rest = text.slice(index + 1);
   const nameMatch = NAME_RE.exec(rest);
   if (!nameMatch) return null;
@@ -356,14 +397,16 @@ function parseTokenAt(text: string, index: number): ComposerTriggerMatch | null 
   if (!name) return null;
   if (looksLikeHexColor(prefix, name)) return null;
   const end = index + 1 + consumed;
-  // The token must end at a word boundary (no `user!.id`-style continuation).
+  // The token must end at a word boundary (no `user!.id`-style continuation). Full-width
+  // punctuation after it (`@explore！`) is sentence punctuation, not a continuation.
   const after = text[end];
   if (after !== undefined && /[\w@$#!/]/.test(after)) return null;
   return {
     prefix,
     start: index,
     end,
-    raw: text.slice(index, end),
+    // Always the ASCII prefix: a full-width `＠explore` resolves as `@explore`.
+    raw: `${prefix}${text.slice(index + 1, end)}`,
     name,
     ...(arg !== undefined ? { arg } : {}),
   };
@@ -376,11 +419,10 @@ export function scanComposerTriggers(text: string): readonly ComposerTriggerMatc
   const out: ComposerTriggerMatch[] = [];
   let i = 0;
   while (i < text.length) {
-    const ch = text[i] ?? '';
-    if (PREFIX_SET.has(ch) && !inCode(i)) {
-      const prefix = ch as ComposerTriggerPrefix;
+    const prefix = composerTriggerPrefixOf(text[i] ?? '');
+    if (prefix && !inCode(i)) {
       if (hasBoundaryBefore(text, i, prefix)) {
-        const match = parseTokenAt(text, i);
+        const match = parseTokenAt(text, i, prefix);
         if (match) {
           out.push(match);
           i = match.end;
@@ -404,25 +446,53 @@ export interface ActiveComposerTrigger {
 
 const PARTIAL_QUERY_RE = /^(?:[A-Za-z][\w.-]*(?::\S*)?)?$/;
 
-/**
- * Resolves the trigger being typed at `caret`: walks back over non-whitespace to the token start
- * and validates boundary, code suppression and the partial grammar (`@`, `!fi`, `!commit:ab`).
- */
-export function findActiveTrigger(text: string, caret: number): ActiveComposerTrigger | null {
-  const end = Math.max(0, Math.min(caret, text.length));
-  let start = end;
-  while (start > 0 && !/\s/.test(text[start - 1] ?? '')) start -= 1;
-  // The trigger may sit after an opening bracket/quote inside the same whitespace-free run.
-  while (start < end && /[([{"'“‘]/.test(text[start] ?? '')) start += 1;
-  const ch = text[start];
-  if (ch === undefined || !PREFIX_SET.has(ch) || start >= end) return null;
-  const prefix = ch as ComposerTriggerPrefix;
+/** First index at or after `from` (and before `end`) that is not an opening bracket/quote. */
+function skipOpeners(text: string, from: number, end: number): number {
+  let start = from;
+  while (start < end && OPENER_CHARS.includes(text[start] ?? '')) start += 1;
+  return start;
+}
+
+/** The trigger typed from `start` (already past any openers) up to `end`, or `null`. */
+function activeTriggerAt(text: string, start: number, end: number): ActiveComposerTrigger | null {
+  if (start >= end) return null;
+  const prefix = composerTriggerPrefixOf(text[start] ?? '');
+  if (!prefix) return null;
   if (!hasBoundaryBefore(text, start, prefix)) return null;
   if (isInsideCode(text, start)) return null;
   const query = text.slice(start + 1, end);
   if (!PARTIAL_QUERY_RE.test(query)) return null;
   if (looksLikeHexColor(prefix, query)) return null;
   return { prefix, start, query };
+}
+
+/**
+ * Resolves the trigger being typed at `caret`: walks back over non-whitespace to the token start
+ * and validates boundary, code suppression and the partial grammar (`@`, `!fi`, `!commit:ab`).
+ * The full-width IME prefixes (`＠ex`) count as their ASCII prefix; `start` still indexes `text`.
+ * CJK text has no spaces, so when the run's start is not a trigger, one right after a CJK
+ * separator inside the run (`看一下、@ex`) is tried next, earliest first. Each candidate first
+ * skips opening brackets/quotes (the trigger may follow one: `看「@ex`); a candidate inside an
+ * opener run already skipped lands on the same index, so it is not re-examined, which keeps a
+ * long run of openers linear rather than quadratic.
+ */
+export function findActiveTrigger(text: string, caret: number): ActiveComposerTrigger | null {
+  const end = Math.max(0, Math.min(caret, text.length));
+  let runStart = end;
+  while (runStart > 0 && !/\s/.test(text[runStart - 1] ?? '')) runStart -= 1;
+  // Index reached by the last candidate after skipping openers; every `from` up to it resolves
+  // to that same index (only openers lie between), so it has already been examined.
+  let examined = skipOpeners(text, runStart, end);
+  const atRunStart = activeTriggerAt(text, examined, end);
+  if (atRunStart) return atRunStart;
+  for (let from = runStart + 1; from < end; from += 1) {
+    if (from <= examined) continue;
+    if (!CJK_BOUNDARY_CHARS.includes(text[from - 1] ?? '\0')) continue;
+    examined = skipOpeners(text, from, end);
+    const trigger = activeTriggerAt(text, examined, end);
+    if (trigger) return trigger;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -564,6 +634,7 @@ function renderPill(pill: EnvelopePillInput): string {
 export function serializeUserTurnEnvelope(input: {
   readonly prompt: string;
   readonly pills: readonly EnvelopePillInput[];
+  readonly terminalRuns?: readonly UserTerminalRunEnvelopeInput[];
 }): string {
   const bySlot = new Map<UserTurnEnvelopeSlot, EnvelopePillInput[]>();
   const seen = new Set<string>();
@@ -581,6 +652,11 @@ export function serializeUserTurnEnvelope(input: {
     if (!pills?.length) continue;
     const tag = ENVELOPE_TAG[slot];
     blocks.push(`<${tag}>\n${pills.map(renderPill).join('\n')}\n</${tag}>`);
+  }
+  if (input.terminalRuns && input.terminalRuns.length > 0) {
+    for (const run of input.terminalRuns) {
+      blocks.push(serializeUserTerminalRunBlock(run));
+    }
   }
   if (blocks.length === 0) {
     // A plain prompt that itself starts like an envelope (a pasted example) gets an empty
@@ -628,9 +704,11 @@ export function fitEnvelopeToBytes(
   inputs: readonly EnvelopePillInput[],
   maxBytes: number,
   countTokens?: (text: string) => number,
+  terminalRuns?: readonly UserTerminalRunEnvelopeInput[],
 ): EnvelopePillInput[] {
   const out = [...inputs];
-  const size = (): number => utf8Bytes(serializeUserTurnEnvelope({ prompt, pills: out }));
+  const size = (): number =>
+    utf8Bytes(serializeUserTurnEnvelope({ prompt, pills: out, terminalRuns }));
   for (let guard = 0; guard < out.length * 2 + 2; guard += 1) {
     const overflow = size() - maxBytes;
     if (overflow <= 0) break;
@@ -687,8 +765,8 @@ export interface ParsedEnvelopeRef {
 
 const ENVELOPE_SLOTS = ['attached_context', 'active_skill', 'delegation_target'] as const;
 
-function isLowerAscii(code: number): boolean {
-  return code >= 97 && code <= 122;
+function isAttrNameChar(code: number): boolean {
+  return (code >= 97 && code <= 122) || code === 95;
 }
 
 /** `name="value"` attributes, scanned linearly (no backtracking regex over client text). */
@@ -699,7 +777,7 @@ function parseEnvelopeAttrs(source: string): Record<string, string> {
     const eq = source.indexOf('="', i);
     if (eq < 0) break;
     let nameStart = eq;
-    while (nameStart > i && isLowerAscii(source.charCodeAt(nameStart - 1))) nameStart -= 1;
+    while (nameStart > i && isAttrNameChar(source.charCodeAt(nameStart - 1))) nameStart -= 1;
     const close = source.indexOf('"', eq + 2);
     if (close < 0) break;
     if (nameStart < eq)
@@ -739,12 +817,39 @@ function parseEnvelopeEntries(
   return out;
 }
 
+/** A `<user_terminal_run>` block parsed back out of an envelope. */
+export interface ParsedEnvelopeTerminalRun {
+  readonly command: string;
+  readonly cwd: string;
+  readonly exitCode: number | null;
+  readonly output: string;
+  readonly artifactId?: string;
+}
+
+/**
+ * Maps parsed `<user_terminal_run>` blocks back to serializer input, so an envelope rewrite
+ * (mention expansion, sanitizing) keeps the shell results and their artifact ids.
+ */
+export function terminalRunsToEnvelopeInputs(
+  runs: readonly ParsedEnvelopeTerminalRun[] | undefined,
+): UserTerminalRunEnvelopeInput[] {
+  return (runs ?? []).map((run) => ({
+    command: run.command,
+    cwd: run.cwd,
+    exitCode: run.exitCode,
+    output: run.output,
+    ...(run.artifactId ? { spilledArtifactId: run.artifactId } : {}),
+  }));
+}
+
 /** Parses envelope blocks at the head of a user turn back into refs plus the bare prompt. */
 export function parseUserTurnEnvelope(text: string): {
   readonly refs: readonly ParsedEnvelopeRef[];
   readonly prompt: string;
+  readonly terminalRuns?: readonly ParsedEnvelopeTerminalRun[];
 } {
   const refs: ParsedEnvelopeRef[] = [];
+  const terminalRuns: ParsedEnvelopeTerminalRun[] = [];
   let lastEnd = 0;
   let consumed = false;
   // Envelope blocks are contiguous at the head of the turn, joined by exactly one newline; the
@@ -758,6 +863,33 @@ export function parseUserTurnEnvelope(text: string): {
     } else {
       if (text.charAt(lastEnd) !== '\n') break;
       start = lastEnd + 1;
+    }
+    if (text.startsWith('<user_terminal_run ', start)) {
+      const gt = text.indexOf('>', start + '<user_terminal_run '.length);
+      if (gt < 0) break;
+      const head = text.slice(start + '<user_terminal_run '.length, gt);
+      const attrs = parseEnvelopeAttrs(head);
+      if (!attrs.command || !attrs.cwd) break;
+      const closeTag = '</user_terminal_run>';
+      const close = text.indexOf(closeTag, gt + 1);
+      if (close < 0) break;
+      const rawBody = text.slice(gt + 1, close);
+      const output =
+        rawBody.startsWith('\n') && rawBody.endsWith('\n') ? rawBody.slice(1, -1) : rawBody;
+      const parsedExit =
+        attrs.exit_code === undefined || attrs.exit_code === 'null'
+          ? null
+          : Number.parseInt(attrs.exit_code, 10);
+      terminalRuns.push({
+        command: attrs.command,
+        cwd: attrs.cwd,
+        exitCode: parsedExit !== null && Number.isFinite(parsedExit) ? parsedExit : null,
+        output,
+        ...(attrs.artifact_id ? { artifactId: attrs.artifact_id } : {}),
+      });
+      lastEnd = close + closeTag.length;
+      consumed = true;
+      continue;
     }
     const slot = ENVELOPE_SLOTS.find((s) => text.startsWith(`<${s}>\n`, start));
     if (!slot) break;
@@ -786,5 +918,5 @@ export function parseUserTurnEnvelope(text: string): {
     consumed = true;
   }
   const prompt = consumed ? text.slice(lastEnd).replace(/^\n+/, '') : text;
-  return { refs, prompt };
+  return terminalRuns.length > 0 ? { refs, prompt, terminalRuns } : { refs, prompt };
 }

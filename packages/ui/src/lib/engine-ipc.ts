@@ -35,6 +35,9 @@ export const ENGINE_RECONNECTED_EVENT = 'usagii:engine-reconnected';
 /** How many recent `subagent.update` envelope ids `subscribeSubagent` remembers for dedupe. */
 export const SUBAGENT_UPDATE_DEDUPE_WINDOW = 256;
 
+/** How many recent `open_mock_preview` envelope ids `subscribeMockPreview` remembers for dedupe. */
+export const MOCK_PREVIEW_DEDUPE_WINDOW = 256;
+
 /**
  * Bounded insertion-ordered id set: `add` returns `false` for an id already seen within the last
  * `capacity` distinct ids, and evicts the oldest id once full.
@@ -157,6 +160,11 @@ export interface ChatSessionIpc {
   subscribeGenUi?(
     listener: (payload: PayloadOf<'ui_spec_patch'>, frameId?: string) => void,
   ): () => void;
+  subscribeMockPreview?(listener: (payload: PayloadOf<'open_mock_preview'>) => void): () => void;
+  subscribeMockPreviewServer?(
+    listener: (payload: PayloadOf<'mock_preview.server.ready'>) => void,
+  ): () => void;
+  getMockPreviewServer?(): Promise<PayloadOf<'mock_preview.server.ready'>>;
   rewindTurn?(input: PayloadOf<'turn.rewind'>): Promise<PayloadOf<'turn.rewind.result'>>;
   rewindSymbol?(
     input: PayloadOf<'turn.rewind.symbol'>,
@@ -176,12 +184,26 @@ export interface ChatSessionIpc {
 export interface WorkspaceSessionIpc {
   importProject(rootPath: string, name?: string): Promise<PayloadOf<'project.list.result'>>;
   createProject?(input: PayloadOf<'project.create'>): Promise<PayloadOf<'project.list.result'>>;
-  createProjectWorktree?(projectId: string): Promise<PayloadOf<'project.worktree.created'>>;
+  /** New worktree for a project; `baseRef` names an existing local branch to start from (default HEAD). */
+  createProjectWorktree?(
+    projectId: string,
+    baseRef?: string,
+  ): Promise<PayloadOf<'project.worktree.created'>>;
   /** Forgets a project; its folder and sessions stay. Optional for test doubles. */
   removeProject?(projectId: string): Promise<PayloadOf<'project.list.result'>>;
   listProjects(): Promise<PayloadOf<'project.list.result'>>;
-  listExplorer(rootPath: string, relPath?: string): Promise<PayloadOf<'explorer.list.result'>>;
+  listExplorer(
+    rootPath: string,
+    relPath?: string,
+    depth?: 1 | 2,
+  ): Promise<PayloadOf<'explorer.list.result'>>;
   readExplorerFile(rootPath: string, relPath: string): Promise<PayloadOf<'explorer.read.result'>>;
+  /** Starts (`true`) or releases (`false`) the engine's directory watcher for `rootPath`. */
+  watchExplorer?(rootPath: string, watch: boolean): Promise<PayloadOf<'explorer.watch.result'>>;
+  /** Receives `explorer.dir.changed` pushes for every watched root. */
+  subscribeExplorerChanges?(
+    listener: (payload: PayloadOf<'explorer.dir.changed'>) => void,
+  ): () => void;
   getGitStatus(repoPath: string, distro?: string): Promise<PayloadOf<'git.status.result'>>;
   getGitDiff(input: PayloadOf<'git.diff'>): Promise<PayloadOf<'git.diff.result'>>;
   applyGitHunk(input: PayloadOf<'git.hunk.apply'>): Promise<PayloadOf<'git.mutation.result'>>;
@@ -731,6 +753,76 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       };
     },
 
+    subscribeMockPreview(listener: (payload: PayloadOf<'open_mock_preview'>) => void): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      // The supervisor holds two engine sockets and both forward unsolicited pushes, so every
+      // `open_mock_preview` arrives twice with the same envelope id: deliver each id once.
+      const seen = createRecentIdSet(MOCK_PREVIEW_DEDUPE_WINDOW);
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'open_mock_preview') {
+            if (!seen.add(msg.id)) return;
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    subscribeMockPreviewServer(
+      listener: (payload: PayloadOf<'mock_preview.server.ready'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'mock_preview.server.ready') {
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    getMockPreviewServer(): Promise<PayloadOf<'mock_preview.server.ready'>> {
+      return request('mock_preview.server.get', {}, 'mock_preview.server.ready');
+    },
+
     rewindTurn(input: PayloadOf<'turn.rewind'>): Promise<PayloadOf<'turn.rewind.result'>> {
       return request('turn.rewind', input, 'turn.rewind.result');
     },
@@ -824,8 +916,15 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('project.create', input, 'project.list.result');
     },
 
-    createProjectWorktree(projectId: string): Promise<PayloadOf<'project.worktree.created'>> {
-      return request('project.worktree.create', { projectId }, 'project.worktree.created');
+    createProjectWorktree(
+      projectId: string,
+      baseRef?: string,
+    ): Promise<PayloadOf<'project.worktree.created'>> {
+      return request(
+        'project.worktree.create',
+        baseRef === undefined ? { projectId } : { projectId, baseRef },
+        'project.worktree.created',
+      );
     },
 
     removeProject(projectId: string): Promise<PayloadOf<'project.list.result'>> {
@@ -836,10 +935,18 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('project.list', {}, 'project.list.result');
     },
 
-    listExplorer(rootPath: string, relPath?: string): Promise<PayloadOf<'explorer.list.result'>> {
+    listExplorer(
+      rootPath: string,
+      relPath?: string,
+      depth?: 1 | 2,
+    ): Promise<PayloadOf<'explorer.list.result'>> {
       return request(
         'explorer.list',
-        relPath !== undefined ? { rootPath, relPath } : { rootPath },
+        {
+          rootPath,
+          ...(relPath !== undefined ? { relPath } : {}),
+          ...(depth !== undefined ? { depth } : {}),
+        },
         'explorer.list.result',
       );
     },
@@ -849,6 +956,37 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       relPath: string,
     ): Promise<PayloadOf<'explorer.read.result'>> {
       return request('explorer.read', { rootPath, relPath }, 'explorer.read.result');
+    },
+
+    watchExplorer(rootPath: string, watch: boolean): Promise<PayloadOf<'explorer.watch.result'>> {
+      return request('explorer.watch', { rootPath, watch }, 'explorer.watch.result');
+    },
+
+    subscribeExplorerChanges(
+      listener: (payload: PayloadOf<'explorer.dir.changed'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'explorer.dir.changed') listener(msg.payload);
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) fn();
+          else unlisten = fn;
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
     },
 
     getGitStatus(repoPath: string, distro?: string): Promise<PayloadOf<'git.status.result'>> {

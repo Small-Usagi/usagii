@@ -254,6 +254,17 @@
   white-space: nowrap;
 }
 
+/* An option's leading icon (`SegmentOption.icon`): 14px glyph, 6px before the label. */
+.ura-segmented-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-inline-end: var(--ura-space-1_5);
+  flex-shrink: 0;
+}
+
 .ura-segmented-track.ura-segmented-compact {
   box-sizing: border-box;
   height: 28px;
@@ -339,7 +350,17 @@
   height: var(--ura-emul-h);
 }
 
-[data-webview2-surface] {
+[data-webview2-surface],
+[data-right-pane-id][data-split-tab="preview"] {
+  transition: none;
+}
+
+[data-resizing="true"],
+[data-resizing="true"] [data-workspace-canvas],
+[data-resizing="true"] [data-right-split-host],
+[data-resizing="true"] [data-right-pane-group],
+[data-resizing="true"] [data-right-pane-id],
+[data-resizing="true"] [data-webview2-surface] {
   transition: none;
 }
 
@@ -495,6 +516,11 @@ body,
   background: var(--ura-bg-canvas);
   color: var(--ura-fg-primary);
   font-family: var(--ura-font-ui);
+  /* Custom (Allo) style: its roundness axis (no other bundled font has ROND, so code fonts ignore
+     it) and its character options through the family-scoped names below. */
+  /* 85: the app's default roundness (`alloRoundness`); apply-theme writes the variable only when it differs. */
+  font-variation-settings: "ROND" var(--ura-font-ui-roundness, 85);
+  font-variant-alternates: var(--ura-font-ui-alternates, normal);
   -webkit-font-smoothing: antialiased;
   --ura-ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ura-ease-spring-tactile: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -502,6 +528,18 @@ body,
   --ura-ease-spring-expressive: cubic-bezier(0.22, 1.32, 0.36, 1);
   --ura-ease-snap-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ura-ease-whip: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+/* Allo's character options, named for Allo only: `font-variant-alternates: styleset(...)` resolves
+   these names per family, so JetBrains Mono (which has its own ss01-ss05) never picks them up.
+   Names match the setting values (`alloStylisticSets`); apply-theme writes the list. */
+@font-feature-values Allo {
+  @styleset {
+    ss01: 1;
+    ss02: 2;
+    ss03: 3;
+    ss05: 5;
+  }
 }
 
 @theme inline {
@@ -741,6 +779,59 @@ body,
   outline-offset: var(--ura-focus-ring-offset);
 }
 
+/* Concentric corners (docs/DESIGN_SYSTEM.md "Concentric corners"). A parent publishes its radius
+   context: outer radius, inset and border width. A child with rounded-concentric then draws the
+   parallel inner curve, max(0px, outer - pad - border). The context is plain custom properties,
+   so a runtime theme swap of --ura-radius-* reflows every nested corner without JS.
+   Context utilities set only the context, never layout. An intermediate container that is itself
+   a context resets --ura-r-outer to a value it computes; it never reads --ura-r-outer inside its
+   own declaration, which would be a custom property cycle.
+   --ura-r-pad-self is the element's own inset and does not inherit, so a nested context that has
+   no concentric-p-* class reads 0px instead of its parent's inset, whichever order Tailwind emits
+   the context and padding utilities in. --ura-r-pad then carries it down to the children. */
+@property --ura-r-pad-self {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@utility concentric-panel {
+  --ura-r-outer: --theme(--radius-panel);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+@utility concentric-floating {
+  --ura-r-outer: --theme(--radius-floating);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+@utility concentric-control {
+  --ura-r-outer: --theme(--radius-control);
+  --ura-r-pad: var(--ura-r-pad-self);
+  --ura-r-border: --theme(--spacing-hairline);
+}
+
+/* Inset and concentric math from one class, so padding and --ura-r-pad cannot drift apart. */
+@utility concentric-p-* {
+  --ura-r-pad-self: --value(--spacing-*, [length]);
+  --ura-r-pad: --value(--spacing-*, [length]);
+  padding: --value(--spacing-*, [length]);
+}
+
+/* Values come through the @theme aliases (--theme()), so each --ura-* token keeps one alias. */
+@utility rounded-concentric {
+  border-radius: max(
+    --theme(--spacing-0),
+    calc(
+      var(--ura-r-outer, --theme(--radius-panel)) -
+      var(--ura-r-pad, --theme(--spacing-0)) -
+      var(--ura-r-border, --theme(--spacing-hairline))
+    )
+  );
+}
+
 .ura-divider-b {
   border-bottom: 1px solid var(--ura-border-subtle);
 }
@@ -793,6 +884,10 @@ body,
 [data-popover-surface="true"].rounded-floating {
   border: var(--ura-glass-hairline-width) solid var(--ura-border-subtle);
   padding: 6px;
+  /* Concentric context: children with rounded-concentric draw 14 - 6 - 1 = 7px. */
+  --ura-r-outer: var(--ura-radius-floating);
+  --ura-r-pad: 6px;
+  --ura-r-border: var(--ura-glass-hairline-width);
   max-height: 360px;
   will-change: transform, opacity;
   backface-visibility: hidden;
@@ -819,6 +914,8 @@ body,
 /* Content/dialog popovers (non-menu/listbox) need roomy inset padding rather than tight 6px row gutters */
 [data-popover-surface="true"].rounded-floating:not([role="menu"]):not([role="listbox"]) {
   padding: var(--ura-space-3) var(--ura-space-3_5);
+  /* The smaller (block) inset, so a corner child never ends up sharper than the parallel curve. */
+  --ura-r-pad: var(--ura-space-3);
 }
 
 /* GlassPopover padding="compact": small hover cards (the Inspector's step and commit popovers). */
@@ -826,6 +923,7 @@ body,
   [role="listbox"]
 ) {
   padding: 6px 8px;
+  --ura-r-pad: 6px;
 }
 
 /* Surfaces that opted into the JS origin bloom (data-motion-bloom) are animated by motionAnimate only. */
@@ -862,6 +960,13 @@ body,
 [role="listbox"] [role="option"] {
   border-radius: var(--ura-radius-row);
   min-height: 32px;
+}
+
+/* corners="concentric" (GlassPopover, GlassMenu, Select): rows follow the surface's corner,
+   outer - inset - border, instead of the fixed 8px row token. Same specificity as the rule above,
+   so it must stay after it. */
+[data-corners="concentric"] :is([role="menuitem"], [role="menuitemradio"], [role="option"]) {
+  @apply rounded-concentric;
 }
 
 [role="menu"] [role="menuitemradio"][aria-checked="true"],
@@ -1619,20 +1724,67 @@ body,
   initial-value: 0px;
 }
 
-/* Single gliding sidebar toggle that rides the drawer's right edge and docks at left: 8px in the topbar. */
-.ura-sidebar-toggle-dock {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: max(var(--ura-space-2), calc(var(--ura-sidebar-reveal) - 36px));
-  block-size: var(--ura-control-height);
+/* Top-shell toolbar glyphs (sidebar / terminal / git changes / split pane): one slight step above
+   the 16px default glyph, inside the 32px ChromeIconButton md target. */
+.ura-shell-toolbar-icon {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+/* <ShellTitleBar /> (primitives/shell): brand lockup and the macOS traffic-light inset. */
+.ura-titlebar-brand {
   display: flex;
   align-items: center;
-  z-index: 5;
+  align-self: stretch;
+  padding-inline: var(--ura-space-1);
+  flex: none;
+}
+
+/* Windows/Linux: the bar starts with `pl-2`; shift the logo so the rabbit's centre lines up with the
+   activity rail's icon column below it. */
+[data-shell-topbar][data-platform="default"] > .ura-titlebar-brand:first-child {
+  padding-inline-start: 0;
+  margin-inline-start: max(
+    0px,
+    calc(
+      var(--ura-rail-width) /
+      2 -
+      var(--ura-space-2) -
+      var(--ura-app-logo-height) *
+      var(--ura-app-logo-emblem-center)
+    )
+  );
+}
+
+/* Native close / minimize / zoom (Overlay title bar) sit here; the strip stays a drag region. */
+.ura-titlebar-traffic-inset {
+  inline-size: 76px;
+  align-self: stretch;
+  flex: none;
+}
+
+/* <AppLogo />: theme-driven fills, so the lockup follows light, dark and high-contrast themes. */
+:root {
+  --ura-app-logo-height: calc(var(--ura-control-height) * 0.6);
+  /* Horizontal centre of the moon-and-rabbit emblem (x 87..397, so 242 - viewBox x 78 = 164) as a share of
+     the logo's height (388 viewBox units). */
+  --ura-app-logo-emblem-center: 0.423;
+}
+
+.ura-app-logo {
+  display: block;
+  block-size: var(--ura-app-logo-height);
+  inline-size: auto;
+  aspect-ratio: 1306 / 388;
   pointer-events: none;
 }
 
-.ura-topbar-title-shift {
-  padding-inline-start: max(var(--ura-space-4), calc(44px - var(--ura-sidebar-reveal)));
+.ura-app-logo-accent {
+  fill: var(--ura-accent-solid);
+}
+
+.ura-app-logo-ink {
+  fill: var(--ura-fg-primary);
 }
 
 /*
@@ -2941,6 +3093,7 @@ body,
 .ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   max-width: calc(100dvw - var(--ura-space-4));
   padding: var(--ura-cmp-popover-pad);
+  --ura-r-pad: var(--ura-cmp-popover-pad);
 }
 
 .ura-cmp-tone-amber {
@@ -3208,6 +3361,7 @@ body,
 /* The model picker hugs its content with a much smaller inset than the other composer popovers. */
 .ura-cmp-picker.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   padding: var(--ura-cmp-picker-pad);
+  --ura-r-pad: var(--ura-cmp-picker-pad);
 }
 
 /* While the provider menu is up, the picker's frosted glass moves to a backing layer: an element
@@ -3259,6 +3413,10 @@ body,
   border: var(--ura-cmp-hairline) solid var(--ura-cmp-hairline-color);
   border-radius: var(--ura-cmp-header-radius);
   background-color: var(--ura-cmp-field-bg);
+  /* Concentric context for the tabs, the indicator and the arrows: 10 - 2 - 1 = 7px. */
+  --ura-r-outer: var(--ura-cmp-header-radius);
+  --ura-r-pad: var(--ura-cmp-strip-pad);
+  --ura-r-border: var(--ura-cmp-hairline);
 }
 
 .ura-cmp-strip {
@@ -3298,7 +3456,7 @@ body,
   height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: transparent;
   color: var(--ura-fg-primary);
   box-sizing: border-box;
@@ -3337,7 +3495,7 @@ button.ura-cmp-slot[aria-selected="true"]:hover {
   left: 0;
   width: var(--ura-cmp-tab-width);
   height: var(--ura-cmp-tab-height);
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: var(--ura-element-fill-selected);
   pointer-events: none;
   transform: translateX(
@@ -3375,7 +3533,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   height: var(--ura-cmp-tab-height);
   padding: 0;
   border: 0;
-  border-radius: calc(var(--ura-cmp-header-radius) - var(--ura-cmp-strip-pad));
+  @apply rounded-concentric;
   background-color: transparent;
   color: var(--ura-fg-secondary);
   cursor: pointer;
@@ -3410,6 +3568,21 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   transition:
     border-color var(--ura-motion-fast) var(--ura-motion-ease),
     box-shadow var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+/* The Explorer drawer's filter matches the sessions pane's search field (.ura-sidebar-search):
+   36px, control radius, elevated fill, subtle hairline, strong edge on focus. */
+[data-explorer-mode="sidebar"] .ura-explorer-filter {
+  height: var(--ura-space-9);
+  padding-inline: var(--ura-space-3) var(--ura-space-1_5);
+  border-color: var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background-color: var(--ura-bg-elevated);
+}
+
+[data-explorer-mode="sidebar"] .ura-explorer-filter:focus-within {
+  border-color: var(--ura-border-strong);
+  box-shadow: none;
 }
 
 /* Same soft focus as the composer shell, not a solid accent border. */
@@ -3874,6 +4047,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-cmp-levels.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   min-width: var(--ura-cmp-levels-w);
   padding: var(--ura-cmp-picker-pad);
+  --ura-r-pad: var(--ura-cmp-picker-pad);
 }
 
 .ura-cmp-levels-list {
@@ -4187,6 +4361,7 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-cmp-effort-pop.ura-cmp-glass[data-popover-surface="true"].rounded-floating {
   max-height: none;
   padding: var(--ura-cmp-effort-pad);
+  --ura-r-pad: var(--ura-cmp-effort-pad);
 }
 
 .ura-cmp-effort-title {
@@ -5039,9 +5214,9 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
 .ura-sidebar-search {
   display: flex;
   align-items: center;
-  gap: var(--ura-space-1_5);
-  min-block-size: 30px;
-  padding: 2px 4px 2px var(--ura-space-2_5);
+  gap: var(--ura-space-2);
+  min-block-size: var(--ura-space-9);
+  padding: var(--ura-space-1) var(--ura-space-1_5) var(--ura-space-1) var(--ura-space-3);
   border-radius: var(--ura-radius-control);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   background: var(--ura-bg-elevated);
@@ -5054,12 +5229,13 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   border-color: var(--ura-border-strong);
 }
 
+/* 26px: a comfortable hit area that still fits inside the 36px search field. */
 .ura-sidebar-filter-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: var(--ura-space-6);
-  block-size: var(--ura-space-6);
+  inline-size: calc(var(--ura-space-6) + 2px);
+  block-size: calc(var(--ura-space-6) + 2px);
   padding: 0;
   border: var(--ura-hairline) solid transparent;
   border-radius: var(--ura-radius-control);
@@ -5090,16 +5266,153 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   gap: 2px;
 }
 
-/* New project and New group side by side, New session full width under them. */
+/* New session full width under the search field (8px aside gap), then 12px to the tool row.
+   No divider: the gap separates the actions from the list. */
 .ura-sidebar-actions {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-1);
+  gap: var(--ura-space-3);
 }
 
-.ura-sidebar-actions-row {
+/* DraftTargetBar (components/chat/composer): the row under the composer on a blank new-session draft.
+   Quiet 24px pill chips (project, branch, Local / New worktree) separated by short hairlines. */
+.ura-draft-target {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: var(--ura-space-1_5) var(--ura-space-1) 0;
+}
+
+.ura-draft-target-chip {
+  max-inline-size: 220px;
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-draft-target-chip:hover,
+.ura-draft-target-chip[aria-expanded="true"] {
+  color: var(--ura-fg-primary);
+}
+
+.ura-draft-target-sep {
+  inline-size: 0;
+  block-size: 12px;
+  margin-inline: var(--ura-space-1);
+  border-inline-start: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+/* Inspector: the Workspace draft's note, and a project draft's branch plan under its card. */
+.ura-ctx-draft-note {
+  margin: 0;
+  padding-inline: var(--ura-space-1);
+  font-size: var(--ura-type-caption);
+  line-height: 1.45;
+  color: var(--ura-fg-muted);
+}
+
+/* New branch…: the branch chip becomes an inline name field, same height and corners. */
+.ura-draft-target-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  block-size: 24px;
+  inline-size: 180px;
+  padding-inline: var(--ura-space-2);
+  border: var(--ura-hairline) solid var(--ura-border-strong);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-draft-target-field input {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-primary);
+}
+
+/* New session: icon and label start-aligned, like a list action, on the raised elevated fill. */
+.ura-sidebar-new-btn {
+  justify-content: flex-start;
+  gap: var(--ura-space-2);
+  padding-inline: var(--ura-space-3) var(--ura-space-2);
+  background: var(--ura-bg-elevated);
+}
+
+/* The key hint (Ctrl N / ⌘ N) rides the button's right edge. */
+.ura-sidebar-new-btn > :last-child:has(> .ura-sidebar-kbd) {
+  margin-inline-start: auto;
+}
+
+.ura-sidebar-kbd {
+  padding: 0 5px;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: 5px;
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+}
+
+/* The Active | Done switch on the left; New project and New group as toolbar icons at the right. */
+.ura-sidebar-toolrow {
+  display: flex;
+  align-items: center;
   gap: var(--ura-space-1);
+  min-inline-size: 0;
+}
+
+.ura-sidebar-toolrow-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+/* An empty Workspace or project offers its first session: the dashed folder-empty grammar,
+   clickable. */
+.ura-sidebar-new-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  inline-size: 100%;
+  min-block-size: 30px;
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: var(--ura-hairline) dashed var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidebar-new-row:hover {
+  background: var(--ura-element-fill-hover);
+  border-color: var(--ura-border-strong);
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidebar-new-row:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-sidebar-new-row:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 /* Active | Archive switch at the top of the list: full width, two equal halves, with the New
@@ -5182,27 +5495,41 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   gap: var(--ura-space-1);
 }
 
+/* The tool row's Active | Done switch: a pill track sized to its content, recessed onto the
+   canvas fill with a hairline edge. Track 32px - 2 x 2px padding - 2 x 1px border = 26px pill
+   and segments, 10px segment padding, caption labels. */
 .ura-sidebar-view {
-  padding-block: var(--ura-space-1) var(--ura-space-1);
+  min-inline-size: 0;
 }
 
-.ura-sidebar-view .ura-segmented-track {
-  width: 100%;
-  border-radius: var(--ura-radius-control);
+.ura-sidebar-view .ura-segmented-track.ura-segmented-compact {
+  height: 32px;
+  background: var(--ura-bg-canvas);
 }
 
-.ura-sidebar-view .ura-segmented-indicator,
-.ura-sidebar-view .ura-segmented-btn {
-  border-radius: calc(var(--ura-radius-control) - 3px);
+.ura-sidebar-view .ura-segmented-compact > .ura-segmented-indicator {
+  height: 26px;
 }
 
-/* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. */
+.ura-sidebar-view .ura-segmented-compact > .ura-segmented-btn {
+  height: 26px;
+  min-block-size: 26px;
+  padding-inline: var(--ura-space-2_5);
+  font-size: var(--ura-type-caption);
+}
+
+/* Top-level blocks (groups and loose projects) and a group's projects: FLIP lists. Top-level
+   blocks sit 6px apart so each project reads as its own block; rows inside keep 2px. */
 .ura-sidebar-tree,
 .ura-sidebar-folder-list {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.ura-sidebar-tree {
+  gap: var(--ura-space-1_5);
 }
 
 .ura-sidebar-folder-empty {
@@ -5351,7 +5678,12 @@ aside[data-dragging] * {
     color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-sidebar-group-toggle:hover,
+/* The collapse arrow has no hover fill of its own: the header row's hover already marks it, and a
+   fill on the 24px button read as a stray circle behind the arrow. The actions keep theirs. */
+.ura-sidebar-group-toggle:hover {
+  color: var(--ura-fg-primary);
+}
+
 .ura-sidebar-group-action:hover {
   background: var(--ura-element-fill-hover);
   color: var(--ura-fg-primary);
@@ -5493,9 +5825,9 @@ aside[data-dragging] * {
   color: var(--ura-fg-primary);
 }
 
+/* Selected: the amber active-row fill only, no outline. */
 .ura-thread-row.is-selected {
   background: var(--ura-cmp-active-row);
-  border-color: var(--ura-border-subtle);
 }
 
 /* The whole row shows the ring when its main button has keyboard focus. */
@@ -6202,6 +6534,27 @@ aside[data-dragging] * {
   flex-shrink: 0;
 }
 
+/* FileTypeIcon / FolderTypeIcon: a vendored Material Icon Theme SVG (solid, Catppuccin --ura-ctp-* colors). */
+.ura-file-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.ura-file-icon > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* The plain folder glyph standing in while the icon set loads. */
+.ura-file-icon-glyph {
+  inline-size: 16px;
+  block-size: 16px;
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+}
+
 .ura-file-ext-icon {
   display: inline-flex;
   align-items: center;
@@ -6351,6 +6704,28 @@ aside[data-dragging] * {
   gap: 1px;
 }
 
+/* ContextMenu `footer`: the rows scroll in the body, the footer stays pinned under them. */
+.ura-context-menu.ura-context-menu-has-footer {
+  overflow: hidden;
+}
+
+.ura-context-menu-body,
+.ura-context-menu-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ura-context-menu-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.ura-context-menu-footer {
+  flex: none;
+}
+
 .ura-context-menu-item {
   width: 100%;
   min-block-size: var(--ura-cmp-row-min-h);
@@ -6469,6 +6844,18 @@ aside[data-dragging] * {
   word-break: break-word;
   will-change: transform, opacity;
   backface-visibility: hidden;
+}
+
+/* `data-tooltip-single-line="true"` anchors (explorer rows): keep the long path on one line, ellipsized. */
+.ura-glass-tooltip:has(> .ura-glass-tooltip-single-line) {
+  white-space: nowrap;
+}
+
+.ura-glass-tooltip-single-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Project Inspector diff bars, inline commit graph, and Create PR pill */
@@ -7511,6 +7898,10 @@ span.ura-thinking-detail {
   min-width: 0;
   overflow: hidden;
   padding: 12px 14px;
+  /* SectionCard concentric context: block inset, no border (16 - 12 - 0 = 4px). */
+  --ura-r-outer: var(--ura-radius-panel);
+  --ura-r-pad: 12px;
+  --ura-r-border: 0px;
   border-radius: var(--ura-radius-panel);
   border: 0;
   background: var(--ura-bg-subtle);
@@ -7519,6 +7910,7 @@ span.ura-thinking-detail {
 .ura-ctx-card-collapsible {
   gap: 0;
   padding: 8px;
+  --ura-r-pad: 8px;
 }
 
 .ura-ctx-card-collapsible > .ura-ctx-changes-toggle {
@@ -7595,6 +7987,7 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px;
+  --ura-r-pad: 8px;
   gap: 8px;
 }
 
@@ -10178,6 +10571,12 @@ span.ura-thinking-detail {
   min-width: 0;
 }
 
+/* A slider has no intrinsic width: in a list row's trailing slot it would shrink to its thumb. */
+.ura-prop-field-row:has(> .ura-range) {
+  inline-size: 240px;
+  max-inline-size: 100%;
+}
+
 .ura-prop-rows[data-layout="grid"] .ura-prop-field-row > .ura-prop-reset-btn {
   margin-block-start: calc((var(--ura-control-height) - var(--ura-prop-grid-reset-size)) / 2);
 }
@@ -10885,7 +11284,7 @@ span.ura-thinking-detail {
   font-size: var(--ura-type-body);
 }
 
-/* RadioRowList: exclusive-choice rows with a soft-spring sliding highlight and custom animated radio dot. */
+/* RadioRowList: exclusive-choice rows with a soft-spring sliding highlight and the shared accent radio ring. */
 .ura-radio-row-list {
   position: relative;
   display: flex;
@@ -10902,8 +11301,10 @@ span.ura-thinking-detail {
   /* Drawn above the rows as a translucent tint so a checked row keeps its own fill while the glide catches up. */
   z-index: 2;
   border-radius: var(--ura-radius-row);
-  background: color-mix(in srgb, var(--ura-accent-solid) 12%, transparent);
-  border: var(--ura-glass-hairline-width) solid var(--ura-accent-solid);
+  background: color-mix(in srgb, var(--ura-accent-solid) 10%, transparent);
+  border: var(--ura-glass-hairline-width) solid
+    color-mix(in srgb, var(--ura-accent-solid) 72%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 8%, transparent);
   pointer-events: none;
   visibility: hidden;
   backface-visibility: hidden;
@@ -10982,44 +11383,128 @@ span.ura-thinking-detail {
   color: inherit;
 }
 
-.ura-radio-row-input {
+/* Radio indicator, shared by RadioRowList and the GenUI choice cards. Unchecked it is a thin ring; checked, the ring
+   thickens inward on a spring to a bold accent ring round a dark centre, and a soft accent glow blooms behind it. */
+.ura-radio-row-input,
+.ura-genui-choice-card-radio {
+  --ura-radio-ring: color-mix(in srgb, var(--ura-border-strong) 62%, var(--ura-border-subtle));
+  --ura-radio-glow: color-mix(in srgb, var(--ura-accent-solid) 34%, transparent);
   position: relative;
   appearance: none;
   flex: none;
+  box-sizing: border-box;
   width: 18px;
   height: 18px;
   margin: 0;
+  border: none;
   border-radius: var(--ura-radius-pill);
-  border: 1.5px solid color-mix(in srgb, var(--ura-border-strong) 58%, var(--ura-border-subtle));
   background: var(--ura-bg-canvas);
+  box-shadow: inset 0 0 0 1.5px var(--ura-radio-ring);
   cursor: inherit;
   display: inline-grid;
   place-items: center;
   transition:
-    border-color 180ms var(--ura-ease-expo-out),
-    background-color 180ms var(--ura-ease-expo-out);
+    box-shadow var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
 }
 
-.ura-radio-row-input::after {
+.ura-genui-choice-card-radio {
+  width: 16px;
+  height: 16px;
+}
+
+/* The glow: a blurred accent halo behind the ring that fades and grows in when checked. */
+.ura-radio-row-input::after,
+.ura-genui-choice-card-radio::after {
   content: "";
-  width: 8px;
-  height: 8px;
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
   border-radius: var(--ura-radius-pill);
-  background: var(--ura-accent-solid);
-  transform: scale(0);
-  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+  background: radial-gradient(circle, var(--ura-radio-glow) 0%, transparent 70%);
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+  transition:
+    opacity var(--ura-motion-base) var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-radio-row:hover:not([data-disabled="true"]) .ura-radio-row-input:not(:checked),
+.ura-genui-choice-card:hover:not([aria-disabled="true"]):not([aria-checked="true"])
+  .ura-genui-choice-card-radio {
+  --ura-radio-ring: var(--ura-border-strong);
 }
 
 .ura-radio-row-input:checked {
-  border-color: var(--ura-accent-solid);
+  box-shadow:
+    inset 0 0 0 5px var(--ura-accent-solid),
+    0 0 0 2.5px color-mix(in srgb, var(--ura-accent-solid) 16%, transparent);
 }
 
-.ura-radio-row-input:checked::after {
+.ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio {
+  box-shadow:
+    inset 0 0 0 4.5px var(--ura-accent-solid),
+    0 0 0 2.5px color-mix(in srgb, var(--ura-accent-solid) 16%, transparent);
+}
+
+.ura-radio-row-input:checked::after,
+.ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio::after {
+  opacity: 1;
   transform: scale(1);
+}
+
+/* A small press dip, so a tap feels like it lands. */
+.ura-radio-row:active:not([data-disabled="true"]) .ura-radio-row-input,
+.ura-genui-choice-card:active:not([aria-disabled="true"]) .ura-genui-choice-card-radio {
+  transform: scale(0.88);
+  transition-duration: 90ms;
 }
 
 .ura-radio-row-input:disabled {
   opacity: 0.45;
+}
+
+.ura-radio-row-input:disabled::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-radio-row-input,
+  .ura-radio-row-input::after,
+  .ura-genui-choice-card-radio,
+  .ura-genui-choice-card-radio::after {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] :is(.ura-radio-row-input, .ura-genui-choice-card-radio),
+[data-reduced-motion="true"] :is(.ura-radio-row-input, .ura-genui-choice-card-radio)::after {
+  transition: none;
+}
+
+/* Forced colours drop box shadows, so the ring falls back to a real border there. */
+@media (forced-colors: active) {
+  .ura-radio-row-input,
+  .ura-genui-choice-card-radio {
+    border: 1.5px solid ButtonText;
+  }
+
+  .ura-radio-row-input:checked,
+  .ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio {
+    border: 5px solid Highlight;
+  }
+}
+
+[data-forced-colors="true"] :is(.ura-radio-row-input, .ura-genui-choice-card-radio) {
+  border: 1.5px solid ButtonText;
+}
+
+[data-forced-colors="true"] .ura-radio-row-input:checked,
+[data-forced-colors="true"]
+  .ura-genui-choice-card[aria-checked="true"]
+  .ura-genui-choice-card-radio {
+  border: 5px solid Highlight;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -11651,7 +12136,9 @@ span.ura-thinking-detail {
   box-sizing: border-box;
   border-radius: var(--ura-radius-control);
   background: color-mix(in srgb, var(--ura-accent-solid) 10%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--ura-accent-solid);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--ura-accent-solid) 80%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 8%, transparent);
   pointer-events: none;
   visibility: hidden;
   will-change: transform;
@@ -11725,38 +12212,6 @@ span.ura-thinking-detail {
   line-height: 1.3;
 }
 
-.ura-genui-choice-card-radio {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  box-sizing: border-box;
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  border: 1.5px solid color-mix(in srgb, var(--ura-border-strong) 58%, var(--ura-border-subtle));
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-bg-canvas);
-  transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
-}
-
-.ura-genui-choice-card-radio::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-accent-solid);
-  transform: scale(0);
-  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
-}
-
-.ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio {
-  border-color: var(--ura-accent-solid);
-}
-
-.ura-genui-choice-card[aria-checked="true"] .ura-genui-choice-card-radio::after {
-  transform: scale(1);
-}
-
 .ura-genui-choice-card-desc {
   display: -webkit-box;
   margin: 0;
@@ -11799,9 +12254,7 @@ span.ura-thinking-detail {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ura-genui-choice-card,
-  .ura-genui-choice-card-radio,
-  .ura-genui-choice-card-radio::after {
+  .ura-genui-choice-card {
     transition: none;
   }
 }
@@ -17372,20 +17825,49 @@ span.ura-thinking-detail {
   font-size: 10.5px;
 }
 
-/* ===== 5-trigger composer grammar (`@` `/` `$` `#` `!`): popovers, pills, `$ARGUMENTS` bar, `⊕` picker ===== */
+/* ===== 5-trigger composer grammar (`@` `/` `$` `#` `!`): popovers, pills, `$ARGUMENTS` bar ===== */
+/* Typed-trigger popover (`ComposerTriggerPopover`): the surface already insets 6px 8px
+   (GlassPopover padding="compact"), so the menu adds none. Rows are 28px with a 18px glyph and
+   the list caps at ~6 rows so the popover stays short above the composer. */
 .ura-cmp-trigger-menu {
-  padding: var(--ura-space-1);
+  padding: 0;
 }
 
-.ura-cmp-trigger-list {
-  max-height: min(320px, 50vh);
-  overflow-y: auto;
+.ura-cmp-trigger-menu .ura-command-list {
+  max-height: min(212px, 40vh);
+  padding: 0;
+  gap: 0;
 }
 
-.ura-cmp-trigger-empty {
-  padding: var(--ura-space-2);
-  color: var(--ura-fg-muted);
-  font-size: var(--ura-type-caption);
+.ura-cmp-trigger-menu .ura-command-group-heading {
+  padding: var(--ura-space-1) var(--ura-space-2);
+}
+
+.ura-cmp-trigger-menu .ura-slash-group {
+  padding: 0;
+}
+
+/* Each keystroke's search returns fresh candidates, so `<For>` remounts every row: any row
+   entrance (the popover cascade, or `.ura-cmp-row-in`'s own fade) would replay per keystroke.
+   Rows stay still; only the surface blooms on open. */
+/* `[role="option"]` matches the cascade rule's (0,3,0) specificity; declared later, this wins. */
+.ura-cmp-trigger-menu .ura-command-item[role="option"] {
+  animation: none;
+  min-height: 28px;
+  padding: var(--ura-space-1) var(--ura-space-2);
+  justify-content: flex-start;
+}
+
+.ura-cmp-trigger-menu .ura-slash-glyph {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--ura-space-1);
+  font-size: 10px;
+}
+
+.ura-cmp-trigger-menu .ura-slash-keys {
+  margin-top: var(--ura-space-1);
+  padding: var(--ura-space-1_5) var(--ura-space-2) 2px;
 }
 
 /* `[!diff · 1.2k tok]` cost badge: 9999px mono pill. */
@@ -17480,14 +17962,6 @@ span.ura-thinking-detail {
 .ura-cmp-args-field {
   flex: 1 1 160px;
   min-width: 0;
-}
-
-/* `⊕` tabbed attach picker. */
-.ura-cmp-attach-picker {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-  padding: var(--ura-space-2);
 }
 
 .ura-queued-followup-summary {
@@ -19055,19 +19529,8 @@ span.ura-thinking-detail {
 }
 
 /* ==========================================================================
- * Slice 4: InfoCardGrid, MediaCard, SecretInput, PagedPrompt, StatRow, Chart, CodeSnippet
+ * Slice 4: InfoCardGrid, GenUiMediaCards, SecretInput, PagedPrompt, StatRow, Chart, CodeSnippet
  * ========================================================================== */
-
-.ura-info-chip {
-  font-family: var(--ura-font-code);
-  font-size: var(--ura-chat-detail-size);
-  padding: 2px var(--ura-space-2);
-  border-radius: 8px;
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-secondary);
-  font-variant-numeric: tabular-nums;
-}
 
 /* GenUI InfoCardGrid: chips above the section, then 2–3 column snapshot tiles */
 .ura-genui-info {
@@ -19188,7 +19651,7 @@ span.ura-thinking-detail {
   color: var(--ura-fg-muted);
 }
 
-/* MediaCard primitive */
+/* GenUiMediaCards: the media card is internal to this GenUI component. */
 .ura-genui-media-carousel {
   display: flex;
   gap: var(--ura-space-2_5);
@@ -19197,15 +19660,16 @@ span.ura-thinking-detail {
 }
 
 .ura-genui-media-stack {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-2_5);
+  gap: var(--ura-space-2);
 }
 
 .ura-genui-media-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--ura-space-2_5);
+  gap: var(--ura-space-2);
 }
 
 .ura-media-img,
@@ -19216,8 +19680,28 @@ span.ura-thinking-detail {
   display: block;
 }
 
+.ura-media-img {
+  transition: transform var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+/* Missing or blocked image: a quiet tile with a faint top sheen and a centred image glyph. */
 .ura-media-placeholder {
-  background: var(--ura-element-fill-rest);
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--ura-fg-primary) 4%, transparent),
+      transparent 70%
+    ),
+    var(--ura-element-fill-rest);
+  color: var(--ura-fg-muted);
+}
+
+.ura-media-placeholder-icon {
+  width: 20px;
+  height: 20px;
+  opacity: 0.55;
 }
 
 .ura-media-card-overlay {
@@ -19265,6 +19749,16 @@ span.ura-thinking-detail {
   place-items: center;
   cursor: pointer;
   text-decoration: none;
+  transition: transform var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-media-arrow-btn:hover {
+  transform: translateX(1px);
+}
+
+.ura-media-arrow-btn:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
 }
 
 .ura-media-overlay-caption {
@@ -19281,25 +19775,42 @@ span.ura-thinking-detail {
   gap: 2px;
 }
 
+/* Split card: the image sits inset in its own rounded tile, so nothing bleeds to the card edge. */
 .ura-media-card-split {
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
+  grid-template-columns: 152px minmax(0, 1fr);
+  gap: var(--ura-space-3);
+  padding: var(--ura-space-1_5);
   border-radius: var(--ura-radius-control);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-subtle);
-  overflow: hidden;
+  background: var(--ura-bg-surface);
+  transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-media-card-split:hover,
+.ura-media-card-compact:hover {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-media-card-split:hover .ura-media-img,
+.ura-media-card-compact:hover .ura-media-img {
+  transform: scale(1.03);
 }
 
 .ura-media-split-art {
-  min-height: 120px;
+  min-height: 104px;
+  overflow: hidden;
+  border-radius: calc(var(--ura-radius-control) - var(--ura-space-1_5));
+  box-shadow: inset 0 0 0 var(--ura-hairline) var(--ura-border-subtle);
 }
 
 .ura-media-split-body {
-  padding: var(--ura-space-3);
+  min-width: 0;
+  padding: var(--ura-space-1_5) var(--ura-space-2) var(--ura-space-1_5) 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: var(--ura-space-2);
+  gap: var(--ura-space-2_5);
 }
 
 .ura-media-split-copy {
@@ -19311,38 +19822,66 @@ span.ura-thinking-detail {
 
 .ura-media-split-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--ura-space-2);
 }
 
-.ura-media-split-foot {
+/* Quiet badge: mono, muted, no outline, so it reads as metadata rather than a status. */
+.ura-media-badge {
+  flex: none;
+  padding: 1px var(--ura-space-1_5);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-chat-detail-size);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.ura-media-chips {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ura-space-2);
   flex-wrap: wrap;
+  gap: var(--ura-space-1);
+}
+
+.ura-media-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-chat-detail-size);
+  white-space: nowrap;
 }
 
 .ura-media-card-compact {
   display: flex;
   align-items: center;
   gap: var(--ura-space-3);
-  padding: var(--ura-space-2);
+  padding: var(--ura-space-1_5);
+  padding-right: var(--ura-space-3);
   border-radius: var(--ura-radius-control);
   border: var(--ura-hairline) solid var(--ura-border-subtle);
-  background: var(--ura-bg-subtle);
+  background: var(--ura-bg-surface);
+  transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
 .ura-media-compact-thumb {
-  width: 56px;
-  height: 56px;
-  border-radius: 8px;
+  width: 52px;
+  height: 52px;
+  border-radius: calc(var(--ura-radius-control) - var(--ura-space-1_5));
   overflow: hidden;
   flex-shrink: 0;
+  box-shadow: inset 0 0 0 var(--ura-hairline) var(--ura-border-subtle);
 }
 
 .ura-media-title {
+  min-width: 0;
   font-size: var(--ura-type-body);
   font-weight: var(--ura-label-weight);
   color: var(--ura-fg-primary);
@@ -19353,6 +19892,47 @@ span.ura-thinking-detail {
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-muted);
   line-height: 1.45;
+}
+
+/* Narrow stacks and grid cells put the image above the text. */
+@container (max-width: 380px) {
+  .ura-media-card-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ura-media-split-art {
+    aspect-ratio: 16 / 9;
+  }
+
+  .ura-media-split-body {
+    padding: 0 var(--ura-space-1_5) var(--ura-space-1_5);
+  }
+}
+
+.ura-genui-media-grid > .ura-media-card-split {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ura-genui-media-grid > .ura-media-card-split .ura-media-split-art {
+  aspect-ratio: 16 / 9;
+}
+
+.ura-genui-media-grid > .ura-media-card-split .ura-media-split-body {
+  padding: 0 var(--ura-space-1_5) var(--ura-space-1_5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-media-img,
+  .ura-media-arrow-btn,
+  .ura-media-card-split,
+  .ura-media-card-compact {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"]
+  :is(.ura-media-img, .ura-media-arrow-btn, .ura-media-card-split, .ura-media-card-compact) {
+  transition: none;
 }
 
 /* SecretInput: amber lock title, env-var chip, and `UnstyledButton` `masked-field-trigger` styled as the masked field.
@@ -19665,21 +20245,133 @@ span.ura-thinking-detail {
   stroke: var(--ura-safety-error-border);
 }
 
+/* Radar: rings and spokes, a filled lead series with marked points, outlined comparisons behind it. */
+.ura-genui-radar-ring {
+  fill: none;
+  stroke: var(--ura-border-subtle);
+  stroke-width: 1;
+  transition: stroke var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+line.ura-genui-radar-ring[data-active="true"] {
+  stroke: var(--ura-border-strong);
+}
+
+.ura-genui-radar-axis {
+  fill: var(--ura-fg-muted);
+  font-family: var(--ura-font-ui);
+  font-size: 10.5px;
+  transition: fill var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-genui-radar-axis[data-active="true"] {
+  fill: var(--ura-fg-primary);
+}
+
 .ura-genui-radar-poly {
-  fill: var(--ura-status-info-border);
-  fill-opacity: 0.16;
-  stroke: var(--ura-status-info-border);
-  stroke-width: 1.75;
+  --ura-genui-radar-tone: var(--ura-status-info-border);
+  fill: var(--ura-genui-radar-tone);
+  fill-opacity: 0.08;
+  stroke: var(--ura-genui-radar-tone);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
 }
 
-.ura-genui-radar-poly[data-tone="accent"] {
-  fill: var(--ura-accent-solid);
-  stroke: var(--ura-accent-solid);
+.ura-genui-radar-poly[data-lead="true"] {
+  fill-opacity: 0.18;
+  stroke-width: 2;
 }
 
-.ura-genui-radar-poly[data-tone="success"] {
-  fill: var(--ura-status-success-border);
-  stroke: var(--ura-status-success-border);
+.ura-genui-radar-dot {
+  --ura-genui-radar-tone: var(--ura-status-info-border);
+  fill: var(--ura-genui-radar-tone);
+  transition: r var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+:is(.ura-genui-radar-poly, .ura-genui-radar-dot)[data-tone="accent"] {
+  --ura-genui-radar-tone: var(--ura-accent-solid);
+}
+
+:is(.ura-genui-radar-poly, .ura-genui-radar-dot)[data-tone="success"] {
+  --ura-genui-radar-tone: var(--ura-status-success-border);
+}
+
+:is(.ura-genui-radar-poly, .ura-genui-radar-dot)[data-tone="warning"] {
+  --ura-genui-radar-tone: var(--ura-safety-warning-border);
+}
+
+:is(.ura-genui-radar-poly, .ura-genui-radar-dot)[data-tone="error"] {
+  --ura-genui-radar-tone: var(--ura-safety-error-border);
+}
+
+:is(.ura-genui-radar-poly, .ura-genui-radar-dot)[data-tone="neutral"] {
+  --ura-genui-radar-tone: var(--ura-fg-muted);
+}
+
+.ura-genui-radar-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.ura-genui-radar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-4);
+  min-width: 0;
+  padding-block: var(--ura-space-1);
+}
+
+.ura-genui-radar-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ura-type-body);
+  color: var(--ura-fg-primary);
+}
+
+.ura-genui-radar-vals {
+  flex-shrink: 0;
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-secondary);
+  white-space: pre;
+}
+
+.ura-genui-radar-vs {
+  color: var(--ura-fg-muted);
+}
+
+.ura-genui-radar-val[data-tone] {
+  color: var(--ura-status-info-fg);
+  font-weight: 600;
+}
+
+.ura-genui-radar-val[data-tone="accent"] {
+  color: var(--ura-accent-fg);
+}
+
+.ura-genui-radar-val[data-tone="success"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-genui-radar-val[data-tone="warning"] {
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-genui-radar-val[data-tone="error"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-genui-radar-val[data-tone="neutral"] {
+  color: var(--ura-fg-secondary);
 }
 
 .ura-genui-donut-layout,
@@ -19690,9 +20382,26 @@ span.ura-thinking-detail {
   align-items: center;
 }
 
-.ura-genui-donut-layout {
+.ura-genui-donut-layout,
+.ura-genui-radar-layout {
   column-gap: var(--ura-space-10);
   padding-block: var(--ura-space-2);
+}
+
+/* The radar wraps its rows below the chart when the column is too narrow for both. */
+.ura-genui-radar-layout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.ura-genui-radar-layout > .ura-genui-radar-svg {
+  flex: none;
+}
+
+.ura-genui-radar-layout > .ura-genui-radar-rows {
+  flex: 1 1 180px;
+  min-width: 0;
 }
 
 .ura-genui-donut-svg {
@@ -19740,8 +20449,9 @@ span.ura-thinking-detail {
 }
 
 .ura-genui-radar-svg {
-  width: 220px;
-  height: 196px;
+  width: 240px;
+  height: 216px;
+  overflow: visible;
 }
 
 .ura-genui-donut-rows {
@@ -19994,6 +20704,7 @@ span.ura-thinking-detail {
 /* The quote peek is a small tooltip: the surface alone pads it, snugly, instead of a dialog's roomy inset. */
 [data-popover-surface="true"][role="tooltip"].rounded-floating:has(> .ura-chat-ref-popover-body) {
   padding: var(--ura-space-2) var(--ura-space-2_5);
+  --ura-r-pad: var(--ura-space-2);
 }
 
 .ura-chat-ref-popover-body {
@@ -20016,6 +20727,21 @@ span.ura-thinking-detail {
   --ura-explorer-row-h: 26px;
   --ura-explorer-indent: 14px;
   --ura-explorer-chevron: 14px;
+}
+
+.ura-explorer-tree .ura-scrollbar-viewport {
+  contain: layout paint style;
+}
+
+/* Same placement as the chat session list (`.ura-sidebar-scroll`): the sidebar explorer's floating
+   scrollbar runs in the drawer's right padding instead of over the tree, without shrinking the rows. */
+[data-explorer-mode="sidebar"] .ura-explorer-tree > .ura-scrollbar-frame {
+  margin-inline-end: calc(-1 * var(--ura-space-3));
+  padding-inline-end: var(--ura-space-3);
+}
+
+[data-explorer-mode="sidebar"] .ura-explorer-tree > .ura-scrollbar-frame > .ura-scrollbar-track {
+  inset-inline-end: 1px;
 }
 
 .ura-explorer-tree {
@@ -20052,26 +20778,54 @@ span.ura-thinking-detail {
   list-style: none;
 }
 
-/* Each nested folder steps in and draws one hairline guide under its parent's icon. */
-.ura-explorer-list .ura-explorer-list {
+.ura-explorer-virtual-track {
   position: relative;
-  margin-inline-start: var(--ura-explorer-indent);
+  inline-size: 100%;
+  height: var(--ura-explorer-track-h, 0px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.ura-explorer-list .ura-explorer-list::before {
+.ura-explorer-virtual-row {
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: calc(
-    var(--ura-space-1) +
-    var(--ura-explorer-chevron) /
-    2 -
-    var(--ura-explorer-indent) -
-    0.5px
-  );
-  inline-size: 1px;
-  background-color: var(--ura-border-subtle);
-  content: "";
+  inset-block-start: 0;
+  inset-inline: 0;
+  min-width: 0;
+  height: var(--ura-explorer-row-h);
+  transform: translateY(var(--ura-explorer-row-y, 0px));
+  contain: layout style;
+  /* Folder toggles glide through FLIP on `translate` (FileExplorerPane playFlip), never through a
+     transform transition: the transform is the row's place and changes with the scroll snap too. */
+}
+
+/* Folder close, the opening in reverse: stand-ins of the children that were on screen sit in this
+   box under the folder while it shrinks from the bottom, in step with the rows below gliding up
+   (FileExplorerPane playFlip), so they disappear bottom-up. Removed when the glide ends. */
+.ura-explorer-ghosts {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  overflow: hidden;
   pointer-events: none;
+  transform: translateY(var(--ura-explorer-row-y, 0px));
+}
+
+/* Rows a folder just revealed drop in from under it, staggered by their place in the folder. */
+.ura-explorer-virtual-row[data-entering="true"] {
+  animation: ura-explorer-row-enter 480ms var(--ura-ease-expo-out) both;
+  animation-delay: calc(var(--ura-explorer-enter-i, 0) * 18ms);
+}
+
+@keyframes ura-explorer-row-enter {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
 }
 
 .ura-explorer-item {
@@ -20083,9 +20837,16 @@ span.ura-thinking-detail {
   align-items: center;
   gap: calc(var(--ura-space-1) * 1.5);
   inline-size: 100%;
+  height: var(--ura-explorer-row-h);
   min-height: var(--ura-explorer-row-h);
   padding-block: 0;
-  padding-inline: var(--ura-space-1) var(--ura-space-2);
+  /* Deep folders stop indenting at half the row so the name keeps room in narrow drawers;
+     the real depth still drives aria-level and keyboard navigation. */
+  padding-inline: min(
+      calc(var(--ura-space-2) + var(--ura-explorer-depth, 0) * var(--ura-explorer-indent)),
+      50%
+    )
+    var(--ura-space-2);
   border: 0;
   border-radius: var(--ura-radius-row);
   background-color: transparent;
@@ -20164,14 +20925,6 @@ span.ura-thinking-detail {
 
 .ura-explorer-row:is(:hover, :focus-visible) .ura-explorer-swap .ura-explorer-swap-hover {
   opacity: 1;
-}
-
-.ura-explorer-folder-icon {
-  color: var(--ura-fg-muted);
-}
-
-.ura-explorer-row[aria-expanded="true"] .ura-explorer-folder-icon {
-  color: var(--ura-accent-fg);
 }
 
 .ura-explorer-name {
@@ -20359,17 +21112,27 @@ span.ura-thinking-detail {
 @media (prefers-reduced-motion: reduce) {
   .ura-explorer-row,
   .ura-explorer-chevron,
+  .ura-explorer-virtual-row,
   .ura-explorer-swap .ura-explorer-swap-rest,
   .ura-explorer-swap .ura-explorer-swap-hover {
     transition: none;
+  }
+
+  .ura-explorer-virtual-row[data-entering="true"] {
+    animation: none;
   }
 }
 
 [data-reduced-motion="true"] .ura-explorer-row,
 [data-reduced-motion="true"] .ura-explorer-chevron,
+[data-reduced-motion="true"] .ura-explorer-virtual-row,
 [data-reduced-motion="true"] .ura-explorer-swap .ura-explorer-swap-rest,
 [data-reduced-motion="true"] .ura-explorer-swap .ura-explorer-swap-hover {
   transition: none;
+}
+
+[data-reduced-motion="true"] .ura-explorer-virtual-row[data-entering="true"] {
+  animation: none;
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -20606,5 +21369,251 @@ span.ura-thinking-detail {
 .ura-editor-chip-tokens {
   color: var(--ura-fg-secondary);
   font-family: var(--ura-font-code);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+ * Layer 2 — Scoped Timeline GenUI Widget Styling (.genui-block-content)
+ * Strictly scoped inside .genui-block-content; never leaks onto app chrome.
+ * ============================================================================ */
+
+.genui-block-content {
+  --genui-surface: var(--ura-bg-canvas);
+  --genui-border: var(--ura-border-subtle);
+  --genui-cell-py: var(--ura-space-2);
+  --genui-cell-px: var(--ura-space-3);
+}
+
+.genui-block-content[data-genui-tone="accent"] {
+  --genui-accent: var(--ura-accent-solid);
+}
+
+.genui-block-content[data-genui-tone="info"] {
+  --genui-accent: var(--ura-accent-fg);
+}
+
+.genui-block-content[data-genui-tone="success"] {
+  --genui-accent: var(--ura-safety-elevated-fg);
+}
+
+.genui-block-content[data-genui-tone="warning"] {
+  --genui-accent: var(--ura-safety-warning-fg);
+}
+
+.genui-block-content[data-genui-tone="error"] {
+  --genui-accent: var(--ura-safety-error-fg);
+}
+
+/* The resolved widget colour: an explicit accent (inline `--genui-accent`, which wins over the tone
+ * rules above) or a status tone. It also replaces the default chart series colour. `accent` and
+ * `info` tones are already the app accent, and pointing it back at itself would be a variable cycle. */
+.genui-block-content:is(
+  [data-genui-custom-accent="true"],
+  [data-genui-tone="success"],
+  [data-genui-tone="warning"],
+  [data-genui-tone="error"]
+) {
+  --ura-accent-solid: var(--genui-accent);
+  --ura-accent-fg: var(--genui-accent);
+  --ura-status-info-border: var(--genui-accent);
+}
+
+.genui-block-content[data-genui-variant="subtle"] {
+  background: var(--ura-bg-subtle);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-2);
+}
+
+.genui-block-content[data-genui-variant="elevated"] {
+  background: var(--ura-bg-elevated);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-3);
+}
+
+.genui-block-content[data-genui-variant="outline"] {
+  border: 1px solid var(--ura-border-strong);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-3);
+}
+
+.genui-block-content[data-genui-bordered="true"] {
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  padding: var(--ura-space-2);
+}
+
+.genui-block-content[data-genui-density="compact"] {
+  --genui-cell-py: var(--ura-space-1);
+  --genui-cell-px: var(--ura-space-2);
+}
+
+.genui-block-content[data-genui-density="spacious"] {
+  --genui-cell-py: var(--ura-space-3);
+  --genui-cell-px: var(--ura-space-4);
+}
+
+/* Cells take their padding from the nearest scope's variable, so a compact table nested in a
+ * spacious stack stays compact, and a nested scope without a density keeps the defaults. */
+.genui-block-content[data-genui-density] table :is(th, td) {
+  padding-top: var(--genui-cell-py);
+  padding-bottom: var(--genui-cell-py);
+}
+
+.genui-block-content[data-genui-striped="true"] tbody tr:nth-child(even) {
+  background: var(--ura-bg-subtle);
+}
+
+/* ============================================================================
+ * Layer 1 — Usagii outer frame for <MockCanvas />: the standard <EmbeddedSection />
+ * header (title, Mock badge, viewport toggle, Quote), plus a recessed preview stage.
+ * ============================================================================ */
+
+.ura-mock-host-stage {
+  display: flex;
+  justify-content: center;
+  padding: var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-subtle);
+}
+
+/* <DeviceViewport /> (primitives/display): the preview device-width policy. */
+.ura-device-viewport {
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--ura-radius-control);
+  overflow: hidden;
+  transition: max-width var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-device-viewport[data-viewport="mobile"] {
+  max-width: var(--ura-device-viewport-mobile-width);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-device-viewport {
+    transition: none;
+  }
+}
+
+[data-reduced-motion="true"] .ura-device-viewport {
+  transition: none;
+}
+
+.ura-mock-iframe {
+  display: block;
+  width: 100%;
+  height: var(--ura-mock-frame-height, 260px);
+  min-height: 120px;
+  max-height: 720px;
+  border: 0;
+  background: var(--ura-bg-canvas);
+}
+
+.ura-mock-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+  margin-top: var(--ura-space-2_5);
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  border: 1px solid var(--ura-safety-error-border);
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+  font-size: var(--ura-type-caption);
+  line-height: 1.4;
+}
+
+.ura-mock-error-copy {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ura-mock-error-message {
+  font-family: var(--ura-font-code);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-mock-receipt-path {
+  font-family: var(--ura-font-code);
+  color: var(--ura-fg-muted);
+}
+
+/* <WorkspaceDragOverlay /> (primitives/split-pane): translucent half-area drop-zone highlight */
+.ura-drop-zone-overlay {
+  position: fixed;
+  z-index: 60;
+  left: calc(var(--ura-drop-x, 0) * 1px);
+  top: calc(var(--ura-drop-y, 0) * 1px);
+  width: calc(var(--ura-drop-w, 0) * 1px);
+  height: calc(var(--ura-drop-h, 0) * 1px);
+  background: color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
+  backdrop-filter: blur(8px) saturate(120%);
+  transition:
+    left var(--ura-motion-fast) var(--ura-ease-expo-out),
+    top var(--ura-motion-fast) var(--ura-ease-expo-out),
+    width var(--ura-motion-fast) var(--ura-ease-expo-out),
+    height var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+/* Inline Terminal-to-Prompt Runner (ComposerBar Shell Mode & InlineShellCard) */
+@keyframes uraInlineShellSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ura-inline-shell-spinner {
+  animation: uraInlineShellSpin 900ms linear infinite;
+}
+
+.ura-inline-shell-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2_5) var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-accent-solid);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-inline-shell-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  padding: var(--ura-space-1) var(--ura-space-1_5) var(--ura-space-1) var(--ura-space-2_5);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-accent-fg);
+  border: 1px solid var(--ura-border-subtle);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-caption);
+  font-variant-numeric: tabular-nums;
+  animation: uraChipPop 200ms var(--ura-ease-expo-out) backwards;
+}
+
+.ura-inline-shell-output {
+  margin: 0;
+  max-height: 280px;
+  overflow: auto;
+  padding: var(--ura-space-2_5) var(--ura-space-3);
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-canvas);
+  border: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-code);
+  font-size: var(--ura-type-code);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
   font-variant-numeric: tabular-nums;
 }

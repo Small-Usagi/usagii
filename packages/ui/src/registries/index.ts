@@ -44,6 +44,14 @@ export {
   modalRegistry,
 } from './modalRegistry';
 export {
+  createPaneRegistry,
+  type PaneComponentProps,
+  type PaneKind,
+  type PaneRegistration,
+  type PaneRegistry,
+  paneRegistry,
+} from './paneRegistry';
+export {
   createRightPaneRegistry,
   type RightPaneComponentProps,
   type RightPaneKind,

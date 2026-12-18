@@ -56,25 +56,42 @@ export interface ComposerTriggerController {
  * Reactive controller for the `@`, `$`, `#` and `!` trigger popovers (and any prefix not
  * excluded). Uses the shared grammar (`findActiveTrigger`) so word-boundary and code-fence
  * suppression match the engine exactly, and queries the `MentionProviderRegistry` with a sequence
- * guard so a slow provider never overwrites newer results.
+ * guard so a slow provider never overwrites newer results. A full-width IME prefix (`＠ex`) reports
+ * its ASCII prefix at the same `start`, so a pick replaces the full-width character too. The
+ * composer's editor does not sync text during IME composition, so nothing fires mid-composition.
  */
 function keyOf(t: ActiveComposerTrigger): string {
   return `${t.prefix}${t.start}:${t.query}`;
+}
+
+/** Same prefix, position and query: a caret report that did not move the trigger. */
+function sameTrigger(a: ActiveComposerTrigger | null, b: ActiveComposerTrigger | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.prefix === b.prefix && a.start === b.start && a.query === b.query;
 }
 
 export function createComposerTriggerController(
   options: ComposerTriggerControllerOptions,
 ): ComposerTriggerController {
   const excluded = new Set<MentionPrefix>(options.excludePrefixes ?? []);
-  const active = createMemo<ActiveComposerTrigger | null>(() => {
-    const text = options.text();
-    const trigger = findActiveTrigger(text, options.caret());
-    if (!trigger || excluded.has(trigger.prefix)) return null;
-    const preceding = options.precedingText?.() ?? '';
-    // Code context spans the whole draft; the trigger range stays relative to this segment.
-    if (preceding && isInsideCode(preceding + text, preceding.length + trigger.start)) return null;
-    return trigger;
-  }, undefined);
+  // Compared by value: the composer reports the caret on every keyup, focus and input, and each
+  // report re-derives the trigger as a new object. By identity, every report re-ran the search and
+  // reset the highlighted row to 0, so ↑/↓ snapped back to the first row on keyup.
+  const active = createMemo<ActiveComposerTrigger | null>(
+    () => {
+      const text = options.text();
+      const trigger = findActiveTrigger(text, options.caret());
+      if (!trigger || excluded.has(trigger.prefix)) return null;
+      const preceding = options.precedingText?.() ?? '';
+      // Code context spans the whole draft; the trigger range stays relative to this segment.
+      if (preceding && isInsideCode(preceding + text, preceding.length + trigger.start)) {
+        return null;
+      }
+      return trigger;
+    },
+    { equals: sameTrigger },
+  );
   const [candidates, setCandidates] = createSyncedSignal<readonly MentionCandidate[]>([]);
   /** Key (`prefix start:query`) of the search the current candidates came from. */
   const [resultsFor, setResultsFor] = createSyncedSignal<string | null>(null);
@@ -94,9 +111,15 @@ export function createComposerTriggerController(
       if (!trigger) {
         setCandidates([]);
         setResultsFor(null);
+        // Leaving the trigger (deleting it, moving away, sending) re-arms the popover. The
+        // dismissal was keyed by `prefix start:query` alone, so a dismissed `!0:` (Esc or an outside
+        // click; a window blur no longer dismisses) kept every later `!` typed at the start closed.
+        setDismissedFor(null);
         return;
       }
       const key = keyOf(trigger);
+      // A dismissal only holds for the trigger it was made on.
+      setDismissedFor((prev) => (prev === key ? prev : null));
       void registry
         .search(trigger.prefix, trigger.query, options.limit ?? 50)
         .then((rows) => {

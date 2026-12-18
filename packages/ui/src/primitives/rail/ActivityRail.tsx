@@ -50,6 +50,7 @@ export function ActivityRail(props: ActivityRailProps): JSX.Element {
         pressed: () => props.drawerOpen && props.activeDrawerId === entry.id,
         icon: entry.icon,
         onClick: () => props.onSelectDrawer(entry.id),
+        onPreload: entry.onPreload,
       }));
 
     const actionEntries = (props.extraItems ?? []).map((entry) => ({

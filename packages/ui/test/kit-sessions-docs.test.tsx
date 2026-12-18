@@ -13,7 +13,7 @@ if (!entry) throw new Error('missing kit page thread-sidebar');
 
 describe('kit sessions page', () => {
   test('documents ThreadSidebar under chat', () => {
-    expect(sessionsDocs.map((doc) => doc.id)).toEqual(['thread-sidebar']);
+    expect(sessionsDocs.map((doc) => doc.id)).toEqual(['thread-sidebar', 'draft-target-bar']);
     expect(entry.section).toBe('chat');
   });
 

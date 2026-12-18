@@ -24,6 +24,7 @@ import {
   extractAcpToolCallPaths,
   permissionCallFromAcpToolCall,
 } from '../../security/permission-rules';
+import type { MaybeSpillToolOutputResult } from '../../tools/artifact-spiller';
 import type { SessionReadHashTracker } from '../../tools/read-hashes';
 import type {
   AdapterCapabilities,
@@ -233,7 +234,15 @@ export interface AcpAdapterOptions {
   }>;
   readonly onResumeFallback?: () => Promise<string | null>;
   readonly readHashTracker?: SessionReadHashTracker;
-  readonly collapsePassingChecks?: boolean;
+  /** See `WorktreeBrokerOptions.collapsePassingChecks`; a function is re-read per output. */
+  readonly collapsePassingChecks?: boolean | (() => boolean);
+  /** Optional async spill interceptor for oversized (`>3,000` token) `terminal/output` results. */
+  readonly spillToolOutput?: (input: {
+    readonly threadId: string;
+    readonly toolName: string;
+    readonly rawText: string;
+    readonly exitCode?: number | null;
+  }) => Promise<MaybeSpillToolOutputResult>;
   /**
    * Called after a native `session/request_permission` is approved with an allow option and before
    * the final stop/cancel check. Must finish every asynchronous preparation (e.g. a provisional
@@ -1493,7 +1502,21 @@ export class AcpAdapter implements AdapterContract {
       if (method === 'terminal/output') {
         const parsed = termIdSchema.safeParse(params);
         if (!parsed.success) throw new AcpRpcError(-32602, 'Invalid terminal/output params');
-        return this.broker.terminalOutput(parsed.data.terminalId);
+        const res = this.broker.terminalOutput(parsed.data.terminalId);
+        if (this.options.spillToolOutput && res.output.length > 0) {
+          try {
+            const spilled = await this.options.spillToolOutput({
+              threadId: this.options.threadId,
+              toolName: 'terminal_exec',
+              rawText: res.output,
+              exitCode: res.exitStatus?.exitCode,
+            });
+            return { ...res, output: spilled.output };
+          } catch {
+            return res;
+          }
+        }
+        return res;
       }
       if (method === 'terminal/wait_for_exit') {
         const parsed = termIdSchema.safeParse(params);

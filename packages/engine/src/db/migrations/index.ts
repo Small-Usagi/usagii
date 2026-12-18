@@ -34,6 +34,7 @@ import { m0032CheckpointRewindSteps } from './0032-checkpoint-rewind-steps';
 import { m0033CheckpointIgnoredAtCapture } from './0033-checkpoint-ignored-at-capture';
 import { m0034ProjectSettings } from './0034-project-settings';
 import { m0035ThreadDeleted } from './0035-thread-deleted';
+import { m0036EphemeralToolArtifacts } from './0036-ephemeral-tool-artifacts';
 
 /** Every migration, in order. Append only; never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
@@ -72,4 +73,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m0033CheckpointIgnoredAtCapture,
   m0034ProjectSettings,
   m0035ThreadDeleted,
+  m0036EphemeralToolArtifacts,
 ];

@@ -167,18 +167,24 @@ describe('ThreadSidebar redesign', () => {
     expect(loose.querySelector('.ura-thread-row-meta')).toBeNull();
   });
 
-  test('New project and New group sit above a full-width New session button', () => {
+  test('a full-width New session button, then a tool row with Active / Done and New project / New group', () => {
     const { container, getByRole } = renderSidebar();
     const actions = container.querySelector('.ura-sidebar-actions');
     expect(actions).not.toBeNull();
-    const row = actions?.querySelector('.ura-sidebar-actions-row');
-    const labels = [...(row?.querySelectorAll('button') ?? [])].map((el) =>
-      el.getAttribute('aria-label'),
-    );
-    expect(labels).toEqual(['New project', 'New group']);
     const newSession = getByRole('button', { name: 'New session' });
-    expect(actions?.contains(newSession)).toBe(true);
-    expect(row?.contains(newSession)).toBe(false);
+    expect(actions?.firstElementChild?.firstElementChild).toBe(newSession);
+    const toolRow = actions?.querySelector('.ura-sidebar-toolrow');
+    expect(toolRow).not.toBeNull();
+    expect(toolRow?.contains(newSession)).toBe(false);
+    // The switch leads the row; the two create buttons sit at its right.
+    expect(toolRow?.firstElementChild?.classList.contains('ura-sidebar-view')).toBe(true);
+    const labels = [
+      ...(toolRow?.querySelectorAll('.ura-sidebar-toolrow-actions button') ?? []),
+    ].map((el) => el.getAttribute('aria-label'));
+    expect(labels).toEqual(['New project', 'New group']);
+    // Each segment carries a decorative icon; its label stays the accessible name.
+    const active = getByRole('button', { name: 'Active' });
+    expect(active.querySelector('.ura-segmented-icon')?.getAttribute('aria-hidden')).toBe('true');
     // The search box comes before the buttons.
     const search = container.querySelector('.ura-sidebar-search');
     expect(
@@ -186,6 +192,17 @@ describe('ThreadSidebar redesign', () => {
         ? search.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING
         : 0,
     ).toBeTruthy();
+  });
+
+  test('the header names the pane, and an empty project offers its first session', () => {
+    const { container } = renderSidebar();
+    expect(container.querySelector('.ura-sidebar-header .ura-sidebar-title')?.textContent).toBe(
+      'Sessions',
+    );
+    const site = container.querySelector('[data-sb-project="p-site"]');
+    const newRow = site?.querySelector('[data-sidebar-new-row="true"]');
+    expect(newRow?.textContent).toBe('New session in site');
+    expect(newRow?.tagName).toBe('BUTTON');
   });
 
   test('the collapse button sits at the top right and hides the pane', () => {
@@ -517,12 +534,12 @@ describe('ThreadSidebar redesign', () => {
     await waitFor(() => expect(removed).toEqual(['p-site']));
   });
 
-  test('the Active and Done switch heads the scrolling list and swaps it', async () => {
+  test('the Active and Done switch sits in the tool row above the list and swaps it', async () => {
     const filters: string[] = [];
     const { container, getByRole } = renderSidebar(undefined, { filters });
     const view = container.querySelector('.ura-sidebar-view');
-    expect(container.querySelector('.ura-sidebar-actions')?.contains(view)).toBe(false);
-    expect(container.querySelector('.ura-scrollbar-viewport')?.contains(view)).toBe(true);
+    expect(container.querySelector('.ura-sidebar-toolrow')?.contains(view)).toBe(true);
+    expect(container.querySelector('.ura-scrollbar-viewport')?.contains(view)).toBe(false);
     expect(container.querySelector('[data-sb-project="p-app"]')).not.toBeNull();
     fireEvent.click(getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(container.querySelector('[data-sb-project="p-app"]')).toBeNull());
@@ -745,6 +762,9 @@ describe('ThreadSidebar sort menu and new session', () => {
       view.getByRole('menuitemradio', { name: 'Descending' }).getAttribute('aria-checked'),
     ).toBe('true');
     expect(window.localStorage.getItem('usagii.threadSort')).toBe('za');
+    expect(view.queryByRole('menuitemcheckbox', { name: 'Pinned' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Display mode' }));
+    await waitFor(() => view.getByRole('menu', { name: 'Display mode' }));
     expect(
       view.getByRole('menuitemcheckbox', { name: 'Pinned' }).getAttribute('aria-checked'),
     ).toBe('true');

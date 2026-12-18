@@ -7,7 +7,6 @@ import {
   type SendQueueMode,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
-import { AttachPicker } from '../../features/composer/AttachPicker';
 import {
   applyArgumentDefaults,
   ComposerArgumentsBar,
@@ -33,6 +32,7 @@ import {
 import type { ChatSession } from '../../lib/chat-session';
 import type { ContextSession } from '../../lib/context-session';
 import type { FilePickerFn } from '../../lib/file-picker';
+import { imageMediaTypeForPath } from '../../lib/image-media-type';
 import { isIMECompositionEvent } from '../../lib/ime';
 import {
   type CatalogModel,
@@ -77,6 +77,7 @@ import {
 } from '../../registries/slashCommandRegistry';
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
+import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerInlineEditor } from './composer/ComposerInlineEditor';
 import { ComposerPlanDock, type ComposerPlanDockProps } from './composer/ComposerPlanDock';
@@ -128,6 +129,8 @@ export interface ComposerProps {
   readonly onRemoveQuotedReference?: (id: string) => void;
   /** Called with the exact reference IDs serialized into a send once that send is accepted. */
   readonly onConsumeQuotedReferences?: (ids: readonly string[]) => void;
+  /** Rendered right under the composer shell, in the same column (the new-session draft target row). */
+  readonly belowShell?: JSX.Element;
   /**
    * The plan docked on top of the composer. Unset, the composer shows the latest turn's plan while the turn
    * runs or any step is left; pass it to drive the dock yourself (approval, decline, adjust).
@@ -159,6 +162,8 @@ function focusInBrowserPane(target: EventTarget | null): boolean {
 
 const CONTEXT_RING_CIRCUMFERENCE = 50.27;
 const DEFAULT_CONTEXT_LIMIT = 200_000;
+/** Largest local image the composer uploads (the engine's `blob.put` cap, 16 MiB). */
+const MAX_LOCAL_IMAGE_BYTES = 16 * 1024 * 1024;
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -331,7 +336,9 @@ export function Composer(props: ComposerProps): JSX.Element {
       .parts.map((p) => (p.kind === 'text' ? p.text : ''))
       .join('')
       .trim();
-  const isRewindCommand = (): boolean => draftPlainText() === '/rewind';
+  /** {@link draftPlainText} with a leading full-width IME `／` (U+FF0F) read as `/`. */
+  const commandText = (): string => draftPlainText().replace(/^／/, '/');
+  const isRewindCommand = (): boolean => commandText() === '/rewind';
   /**
    * The draft the composer shows: its thread, or its project's blank draft. Two blank drafts have
    * no thread id, so anything that belongs to one draft (the arguments bar, a pending snippet)
@@ -489,15 +496,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     insertMentionPill(candidate, { partIndex: seg.index, start: trigger.start, end: seg.caret });
   };
-  /** `⊕` pick: inserts the pill at the caret (no typed trigger to replace). */
-  const pickFromAttach = (candidate: MentionCandidate): void => {
-    const seg = activeSegment();
-    if (seg) {
-      insertMentionPill(candidate, { partIndex: seg.index, start: seg.caret, end: seg.caret });
-      return;
-    }
-    insertMentionPill(candidate, { partIndex: draft().parts.length, start: 0, end: 0 });
-  };
   const unwrapMention = (partId: string): void => {
     let caret: DraftPosition | null = null;
     props.session.updateCurrentDraft((prev) => {
@@ -622,7 +620,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       submitArgumentsBar();
       return true;
     }
-    const text = draftPlainText();
+    const text = commandText();
     const resolved = slashRegistry().resolve(text);
     if (!resolved || resolved.entry.id === 'rewind' || !resolved.entry.run) return false;
     const specs = resolved.entry.argumentsSchema ?? [];
@@ -755,12 +753,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
   };
   /**
-   * `/rewind` targets the latest settled (completed or stopped) turn, never an open one. A typed
-   * `/rewind` clears its command text (attachments stay); from the attach picker there is no
-   * command text, so the draft is left as it is.
+   * `/rewind` targets the latest settled (completed or stopped) turn, never an open one. It clears
+   * its command text (attachments stay).
    */
-  const runRewindCommand = (opts: { readonly clearText?: boolean } = {}): boolean => {
-    const clearText = opts.clearText ?? true;
+  const runRewindCommand = (): boolean => {
     if (!props.onRewindTurn) return false;
     if (activeOpenTurn()) {
       // The engine refuses rewind while a turn runs; say so instead of opening a doomed confirm.
@@ -778,11 +774,11 @@ export function Composer(props: ComposerProps): JSX.Element {
       // Handled either way: `/rewind` must never fall through and reach the agent as a prompt
       // (the Enter path never sent it; the Send button used to).
       spawnToast('info', t('chat.rewind.nothingCaptured'));
-      if (clearText) clearCommandText();
+      clearCommandText();
       return true;
     }
     void props.onRewindTurn(target.turnId);
-    if (clearText) clearCommandText();
+    clearCommandText();
     return true;
   };
   const sendDraft = async () => {
@@ -1180,9 +1176,12 @@ export function Composer(props: ComposerProps): JSX.Element {
   const hasGitRepo = (): boolean =>
     Boolean(props.workspaceSession?.activeWorktreePath() || props.workspaceSession?.gitStatus());
   const activeRepoBranch = (): string => props.workspaceSession?.gitStatus()?.branch ?? 'HEAD';
+  const otherSessions = () => {
+    const currentId = props.session.activeThreadId();
+    return props.session.threads().filter((item) => item.threadId !== currentId);
+  };
 
   const attachLocalFile = (file: globalThis.File): void => {
-    const MAX_LOCAL_IMAGE_BYTES = 16 * 1024 * 1024;
     const supported = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
     const isImage = supported.includes(file.type as (typeof supported)[number]);
     if (isImage && typeof FileReader !== 'undefined') {
@@ -1217,21 +1216,76 @@ export function Composer(props: ComposerProps): JSX.Element {
     );
   };
 
+  /**
+   * Attach file: the native picker (any file) when the host passes one, else the hidden input.
+   * A picked png / jpeg / webp / gif becomes the same image part a paste makes when the picker can
+   * read its bytes (`pickFile.readBytes`); every other file, or an image it cannot read, is a
+   * `file:<path>` reference.
+   *
+   * The draft and caret are captured on click, before the picker and the byte read are awaited,
+   * and both the image and the reference fallback go into that draft even if the person switched
+   * sessions meanwhile. When that draft is gone, or the session cannot address it by key (a
+   * test double) and another draft is showing, nothing is attached.
+   */
   const handleAttachFileClick = async (): Promise<void> => {
-    if (props.pickFile) {
-      const picked = await props.pickFile(t('chat.composer.attachFile'), '*');
-      if (!picked) return;
-      const base = picked.split(/[\\/]/).pop() || picked;
-      props.session.updateCurrentDraft((prev) =>
-        attachForgeRef(
-          prev,
-          { refId: `file:${picked}`, label: base, kindTag: 'file' },
-          activePos(),
-        ),
-      );
+    const pickFile = props.pickFile;
+    if (!pickFile) {
+      fileInputRef?.click();
       return;
     }
-    fileInputRef?.click();
+    const session = props.session;
+    const targetKey = session.currentDraftKey?.();
+    const targetThreadId = session.activeThreadId();
+    const targetPos = activePos();
+    const targetIsShowing = (): boolean =>
+      targetKey !== undefined
+        ? session.currentDraftKey?.() === targetKey
+        : session.activeThreadId() === targetThreadId;
+    // The live caret while the target draft is still showing, else the one captured on click.
+    const targetCaret = (): DraftPosition | undefined =>
+      targetIsShowing() ? activePos() : targetPos;
+    const updateTarget = (updater: (prev: OrderedDraftState) => OrderedDraftState): void => {
+      if (targetKey !== undefined && session.updateDraftForKey) {
+        session.updateDraftForKey(targetKey, updater);
+      } else if (targetIsShowing()) {
+        session.updateCurrentDraft(updater);
+      }
+    };
+
+    // No extension filter: Attach file takes any file (the picker's default is theme JSON).
+    const picked = await pickFile(t('chat.composer.attachFile'), '*', { extensions: [] });
+    if (!picked) return;
+    const base = picked.split(/[\\/]/).pop() || picked;
+    const mediaType = imageMediaTypeForPath(picked);
+    if (mediaType && pickFile.readBytes) {
+      let bytes: Uint8Array | null = null;
+      try {
+        bytes = await pickFile.readBytes(picked);
+      } catch {
+        bytes = null;
+      }
+      if (bytes && bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
+        spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
+        return;
+      }
+      if (bytes && bytes.byteLength > 0) {
+        if (targetKey === undefined && !targetIsShowing()) return;
+        void session.attachImageAsync({
+          mediaType,
+          width: 1,
+          height: 1,
+          contentBase64: bytesToBase64(bytes),
+          label: base,
+          pos: targetCaret(),
+          ...(targetKey !== undefined ? { draftKey: targetKey } : {}),
+        });
+        return;
+      }
+    }
+    const pos = targetCaret();
+    updateTarget((prev) =>
+      attachForgeRef(prev, { refId: `file:${picked}`, label: base, kindTag: 'file' }, pos),
+    );
   };
 
   /** The dock's input: the caller's, else the latest turn's plan while it runs or has steps left. */
@@ -1446,28 +1500,20 @@ export function Composer(props: ComposerProps): JSX.Element {
                 ev.currentTarget.value = '';
               }}
             />
-            <AttachPicker
-              registry={mentionRegistry()}
-              slashCommands={slashRegistry()}
+            <ComposerAttachMenu
+              otherSessions={otherSessions()}
               hasGitRepo={hasGitRepo()}
-              onPickMention={pickFromAttach}
-              onPickCommand={(entry) => {
-                if (entry.argumentsSchema?.length) {
-                  openArgumentsBar(entry);
-                } else if (entry.acceptsArgs) {
-                  // Attachments and undo history stay; only the text becomes the command.
-                  props.session.updateCurrentDraft((prev) =>
-                    replaceDraftText(prev, `/${entry.command} `),
-                  );
-                } else if (entry.id === 'rewind') {
-                  runRewindCommand({ clearText: false });
-                } else {
-                  const result = entry.run?.({ args: '', text: `/${entry.command}` });
-                  if (result !== false) clearCommandText();
-                }
+              activeRepoBranch={activeRepoBranch()}
+              onAttachFileClick={handleAttachFileClick}
+              onAttachSession={(item) => {
+                props.session.updateCurrentDraft((prev) =>
+                  attachForgeRef(
+                    prev,
+                    { refId: `session:${item.threadId}`, label: item.title, kindTag: 'session' },
+                    activePos(),
+                  ),
+                );
               }}
-              onAttachImage={() => fileInputRef?.click()}
-              onAttachFile={handleAttachFileClick}
               onAttachPr={() => {
                 const branch = activeRepoBranch();
                 props.session.updateCurrentDraft((prev) =>
@@ -1589,6 +1635,10 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         </div>
       </div>
+      {/* A row right under the shell, inside the composer's own bottom padding (e.g. the draft target). */}
+      <Show when={props.belowShell}>
+        <div class="ura-chat-column">{props.belowShell}</div>
+      </Show>
     </section>
   );
 }

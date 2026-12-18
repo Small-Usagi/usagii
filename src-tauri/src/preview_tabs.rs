@@ -303,7 +303,7 @@ impl TabRegistry {
 // ---- S11.13 command core (testable, no WebView2) -------------------------
 
 /// A preview tab's state exposed to the main webview.
-#[derive(serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewTabSnapshot {
     tab_id: String,
@@ -338,6 +338,16 @@ fn tab_snapshot(record: &TabRecord) -> PreviewTabSnapshot {
 pub struct TabList {
     tabs: Vec<PreviewTabSnapshot>,
     active_tab_id: Option<String>,
+}
+
+impl TabRegistry {
+    /// Ordered snapshots of every registered tab (no caller check: callers gate access).
+    pub fn snapshots(&self) -> Vec<PreviewTabSnapshot> {
+        self.order
+            .iter()
+            .filter_map(|id| self.tabs.get(id).map(tab_snapshot))
+            .collect()
+    }
 }
 
 /// Returns the main webview's current view of the tab registry.
@@ -579,6 +589,8 @@ impl TabWindowManager {
             .ok_or_else(|| "main window unavailable".to_string())?;
         let page_load_app = self.app.clone();
         let title_app = self.app.clone();
+        crate::preview::register_preview_document(label, url);
+        let nav_label = label.to_string();
         // Fresh per creation; preview_com rotates it on every top-level navigation.
         let relay_token = crate::preview_events::mint_relay_token(label)
             .ok_or_else(|| "forbidden_target".to_string())?;
@@ -587,7 +599,9 @@ impl TabWindowManager {
             .additional_browser_args(&crate::preview::production_preview_browser_args())
             .devtools(false)
             .initialization_script(crate::preview_events::key_relay_script(&relay_token))
-            .on_navigation(|target| crate::preview::is_allowed_preview_url(target.as_str()))
+            .on_navigation(move |target| {
+                crate::preview::preview_navigation_allowed(&nav_label, target.as_str())
+            })
             .on_page_load(move |webview, payload| {
                 if let Some(state) = page_load_app.try_state::<TabEventState>() {
                     tab_event_hook(state.inner())(
@@ -688,7 +702,7 @@ impl TabWindowManager {
             .app
             .get_webview(label)
             .ok_or_else(|| "unknown_target".to_string())?;
-        #[cfg(windows)]
+        #[cfg(target_os = "windows")]
         {
             let (px, py, pw, ph) = if let Some((px, py, pw, ph)) = physical_bounds {
                 (px, py, pw as i32, ph as i32)
@@ -716,24 +730,30 @@ impl TabWindowManager {
                     return Ok(());
                 }
             }
+            crate::preview_com::apply_direct_physical_bounds(&self.app, &webview, px, py, pw, ph)?;
+            apply_preview_corner_clip(&self.app, &webview, bounds, corner_radii);
+            Ok(())
         }
-        let rect = if let Some((px, py, pw, ph)) = physical_bounds {
-            tauri::Rect {
-                position: tauri::Position::Physical(tauri::PhysicalPosition::new(px, py)),
-                size: tauri::Size::Physical(tauri::PhysicalSize::new(pw, ph)),
-            }
-        } else {
-            tauri::Rect {
-                position: tauri::Position::Logical(tauri::LogicalPosition::new(bounds.0, bounds.1)),
-                size: tauri::Size::Logical(tauri::LogicalSize::new(bounds.2, bounds.3)),
-            }
-        };
-        webview
-            .set_bounds(rect)
-            .map_err(|_| "operation_failed".to_string())?;
-        #[cfg(windows)]
-        apply_preview_corner_clip(&self.app, &webview, bounds, corner_radii);
-        Ok(())
+        #[cfg(not(target_os = "windows"))]
+        {
+            let rect = if let Some((px, py, pw, ph)) = physical_bounds {
+                tauri::Rect {
+                    position: tauri::Position::Physical(tauri::PhysicalPosition::new(px, py)),
+                    size: tauri::Size::Physical(tauri::PhysicalSize::new(pw, ph)),
+                }
+            } else {
+                tauri::Rect {
+                    position: tauri::Position::Logical(tauri::LogicalPosition::new(
+                        bounds.0, bounds.1,
+                    )),
+                    size: tauri::Size::Logical(tauri::LogicalSize::new(bounds.2, bounds.3)),
+                }
+            };
+            webview
+                .set_bounds(rect)
+                .map_err(|_| "operation_failed".to_string())?;
+            Ok(())
+        }
     }
 }
 

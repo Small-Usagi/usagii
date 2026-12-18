@@ -25,8 +25,10 @@ import {
   type SlashCommandDef,
   scanComposerTriggers,
   serializeUserTurnEnvelope,
+  terminalRunsToEnvelopeInputs,
   threadRef,
   threadSlug,
+  type UserTerminalRunEnvelopeInput,
 } from '@usagii/shared';
 import type { HandoffSourceRow } from '../acp/handoff';
 import type { AstWorkingSetLedger } from '../context/ast-ledger';
@@ -188,7 +190,7 @@ export class ComposerMentionResolver {
     return this.commands.find((c) => c.name === name);
   }
 
-  /** Every kind of every prefix with its availability (drives disabled hints & `⊕` tabs). */
+  /** Every kind of every prefix with its availability (drives disabled hints in the trigger popovers). */
   listKinds(prefix?: ComposerTriggerPrefix): readonly ComposerKindStatus[] {
     const prefixes = prefix
       ? [prefix]
@@ -375,7 +377,7 @@ export class ComposerMentionResolver {
     readonly pills: readonly ResolvedAttachmentPill[];
   }> {
     const parsed = parseUserTurnEnvelope(text);
-    if (parsed.refs.length === 0) return { text, pills: [] };
+    if (parsed.refs.length === 0 && !parsed.terminalRuns) return { text, pills: [] };
     const pills: ResolvedAttachmentPill[] = [];
     const inputs: EnvelopePillInput[] = [];
     for (const ref of parsed.refs) {
@@ -415,13 +417,21 @@ export class ComposerMentionResolver {
         inputs.push(this.inputFromParsed(ref, prefix));
       }
     }
+    const terminalRuns = maskedTerminalRuns(parsed.terminalRuns);
     const fitted =
       options.maxBytes === undefined
         ? inputs
-        : fitEnvelopeToBytes(parsed.prompt, inputs, options.maxBytes, (t) =>
-            this.tokenCounter.countTokens(t),
+        : fitEnvelopeToBytes(
+            parsed.prompt,
+            inputs,
+            options.maxBytes,
+            (t) => this.tokenCounter.countTokens(t),
+            terminalRuns,
           );
-    return { text: serializeUserTurnEnvelope({ prompt: parsed.prompt, pills: fitted }), pills };
+    return {
+      text: serializeUserTurnEnvelope({ prompt: parsed.prompt, pills: fitted, terminalRuns }),
+      pills,
+    };
   }
 
   private inputFromParsed(
@@ -448,7 +458,7 @@ export function sanitizeUserTurnEnvelope(
   options: { readonly maxBytes?: number } = {},
 ): string {
   const parsed = parseUserTurnEnvelope(text);
-  if (parsed.refs.length === 0) return text;
+  if (parsed.refs.length === 0 && !parsed.terminalRuns) return text;
   const inputs: EnvelopePillInput[] = parsed.refs.map((ref) => {
     const content =
       ref.content !== undefined && ALWAYS_MASKED_KINDS.has(ref.kind)
@@ -462,11 +472,26 @@ export function sanitizeUserTurnEnvelope(
       ...(content !== undefined ? { content } : {}),
     };
   });
+  const terminalRuns = maskedTerminalRuns(parsed.terminalRuns);
   const fitted =
     options.maxBytes === undefined
       ? inputs
-      : fitEnvelopeToBytes(parsed.prompt, inputs, options.maxBytes);
-  return serializeUserTurnEnvelope({ prompt: parsed.prompt, pills: fitted });
+      : fitEnvelopeToBytes(parsed.prompt, inputs, options.maxBytes, undefined, terminalRuns);
+  return serializeUserTurnEnvelope({ prompt: parsed.prompt, pills: fitted, terminalRuns });
+}
+
+/**
+ * Keeps `<user_terminal_run>` blocks through an envelope rewrite. Their command and output pass
+ * the outbound masker again, since a client can supply them directly.
+ */
+function maskedTerminalRuns(
+  runs: Parameters<typeof terminalRunsToEnvelopeInputs>[0],
+): UserTerminalRunEnvelopeInput[] {
+  return terminalRunsToEnvelopeInputs(runs).map((run) => ({
+    ...run,
+    command: maskSecretsWithPlaceholders(run.command).text,
+    output: maskSecretsWithPlaceholders(run.output).text,
+  }));
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -2,12 +2,92 @@ import { describe, expect, test } from 'bun:test';
 import {
   AGENT_EVENT_VERSION,
   agentEventSchema,
+  composerTriggerPrefixOf,
   decodeComposerRefArg,
   encodeComposerRefArg,
+  findActiveTrigger,
   parseUserTurnEnvelope,
   scanComposerTriggers,
   serializeUserTurnEnvelope,
 } from '../src/index';
+
+describe('full-width IME trigger prefixes and CJK boundaries', () => {
+  test.each([
+    ['！', '!'],
+    ['＠', '@'],
+    ['＃', '#'],
+    ['＄', '$'],
+    ['／', '/'],
+  ] as const)('%s detects as %s at the same offset', (wide, ascii) => {
+    expect(composerTriggerPrefixOf(wide)).toBe(ascii);
+    const text = `${wide}ab`;
+    expect(text.length).toBe(3);
+    expect(findActiveTrigger(text, 3)).toEqual({ prefix: ascii, start: 0, query: 'ab' });
+  });
+
+  test('a full-width prefix after a space keeps its offset and an empty query', () => {
+    expect(findActiveTrigger('hi ＠', 4)).toEqual({ prefix: '@', start: 3, query: '' });
+    expect(findActiveTrigger('read ！file:src/', 15)).toEqual({
+      prefix: '!',
+      start: 5,
+      query: 'file:src/',
+    });
+  });
+
+  test('U+3000 and CJK punctuation are boundaries before a trigger', () => {
+    expect(findActiveTrigger('请\u3000@exp', 6)).toEqual({ prefix: '@', start: 2, query: 'exp' });
+    expect(findActiveTrigger('看一下、＠exp', 8)).toEqual({
+      prefix: '@',
+      start: 4,
+      query: 'exp',
+    });
+    expect(findActiveTrigger('答。#doc', 6)).toEqual({ prefix: '#', start: 2, query: 'doc' });
+    expect(findActiveTrigger('「@exp', 5)).toEqual({ prefix: '@', start: 1, query: 'exp' });
+    // `/` still only fires at the start of a line (ideographic indentation allowed).
+    expect(findActiveTrigger('\u3000／comp', 6)).toEqual({ prefix: '/', start: 1, query: 'comp' });
+    expect(findActiveTrigger('看、/comp', 7)).toBeNull();
+  });
+
+  test('a trigger after a CJK word and an opener run is still found', () => {
+    expect(findActiveTrigger('看「「@ex', 6)).toEqual({ prefix: '@', start: 3, query: 'ex' });
+    expect(findActiveTrigger('看「、「@ex', 7)).toEqual({ prefix: '@', start: 4, query: 'ex' });
+  });
+
+  test('a long run of opening brackets is scanned once, not once per bracket', () => {
+    const text = `看${'「'.repeat(16000)}ex`;
+    const started = performance.now();
+    expect(findActiveTrigger(text, text.length)).toBeNull();
+    // Quadratic re-scanning took ~128M opener checks here; linear is well under this budget.
+    expect(performance.now() - started).toBeLessThan(250);
+    const withTrigger = `看${'「'.repeat(16000)}@ex`;
+    expect(findActiveTrigger(withTrigger, withTrigger.length)).toEqual({
+      prefix: '@',
+      start: 16001,
+      query: 'ex',
+    });
+  });
+
+  test('suppression rules still hold for full-width prefixes', () => {
+    // A CJK ideograph is not a boundary (e-mail-like), nor is a letter.
+    expect(findActiveTrigger('用＠exp', 5)).toBeNull();
+    expect(findActiveTrigger('user＠dom', 8)).toBeNull();
+    expect(findActiveTrigger('＄1', 2)).toBeNull();
+    expect(findActiveTrigger('＃fff0', 5)).toBeNull();
+    expect(findActiveTrigger('`＠exp', 5)).toBeNull();
+    expect(findActiveTrigger('x ／comp', 7)).toBeNull();
+  });
+
+  test('scanning reports the ASCII raw token at the full-width offsets', () => {
+    const text = '请、＠explore！ 然后 #docs:react';
+    const matches = scanComposerTriggers(text);
+    expect(matches.map((m) => m.raw)).toEqual(['@explore', '#docs:react']);
+    const [first] = matches;
+    expect(first?.prefix).toBe('@');
+    expect(first?.start).toBe(2);
+    expect(first?.end).toBe(10);
+    expect(text.slice(first?.start, first?.end)).toBe('＠explore');
+  });
+});
 
 describe('composer ref and envelope round trips', () => {
   test.each(['docs/Résumé #1 (100%).md', 'src/a.ts#parse!', 'docs/Notes\u00a02026?'])(

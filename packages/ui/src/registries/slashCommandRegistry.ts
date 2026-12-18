@@ -86,8 +86,9 @@ export interface SlashCommandRegistry {
   clear(): void;
 }
 
-const TOKEN_RE = /^\/(\S*)$/;
-const INVOKE_RE = /^\/(\S+)(?:\s+([\s\S]*))?$/;
+// `／` (U+FF0F) is the slash a Japanese / Chinese IME commits; it opens the menu like `/`.
+const TOKEN_RE = /^[/／](\S*)$/;
+const INVOKE_RE = /^[/／](\S+)(?:\s+([\s\S]*))?$/;
 
 /**
  * @primitive SlashCommandRegistry
@@ -95,7 +96,8 @@ const INVOKE_RE = /^\/(\S+)(?:\s+([\s\S]*))?$/;
  * - Domain-free: entries are plain descriptors; the registry never imports features, adapters or
  *   shared schemas. Domain modules (e.g. `/spawn:<role>` from `lib/spawn-slash-commands.ts`)
  *   register and dispose their own entries.
- * - `/` stays command-only: `match` only answers for a draft that starts with `/` and has no
+ * - `/` stays command-only: `match` only answers for a draft that starts with `/` (or the
+ *   full-width IME `／`, U+FF0F; leading whitespace, U+3000 included, is ignored) and has no
  *   whitespace yet; `resolve` only for a draft whose first token is a registered, enabled command
  *   (case-insensitive), else a `matchPrefix` namespace catch-all. `@` mentions and ordinary text
  *   never match. `hidden` entries never list; `disabled` entries list but cannot be picked.

@@ -23,8 +23,10 @@ import {
   type GenUiQuotedReference,
   GenUiQuotePopover,
   type GenUiQuoteRequest,
+  MockPreviewReceiptPill,
 } from '../../features/genui';
 import type { ChatSession, HydratedTurn } from '../../lib/chat-session';
+import { type MockPreviewReceipt, resolveMockPreviewUrl } from '../../lib/mock-preview-controller';
 import {
   createPassageAnchor,
   getPassageText,
@@ -84,6 +86,9 @@ export interface TimelineProps {
   readonly onEditSteer?: (item: QueuedFollowUpItem) => void | Promise<void>;
   readonly onCancelSteer?: (id: string) => void | Promise<void>;
   readonly onQuoteGenUiBlock?: (reference: GenUiQuotedReference) => void;
+  readonly mockPreviewBaseUrl?: string | null;
+  readonly mockPreviewReceiptsForTurn?: (turnId: string) => readonly MockPreviewReceipt[];
+  readonly onOpenMockPreview?: (url: string, title: string) => void;
 }
 
 const VIRTUAL_VIEWPORT_FALLBACK_WIDTH = 800;
@@ -805,6 +810,17 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                                   return block();
                                                 },
                                                 turnActive: currentTurn.status === 'open',
+                                                get revisionPending() {
+                                                  const editTurnId = block().revisingTurnId;
+                                                  return (
+                                                    editTurnId !== undefined &&
+                                                    turns().some(
+                                                      (t) =>
+                                                        t.turnId === editTurnId &&
+                                                        t.status === 'open',
+                                                    )
+                                                  );
+                                                },
                                                 onSubmit: async (value) => {
                                                   await props.session.submitUiInteraction?.({
                                                     turnId: currentTurn.turnId,
@@ -828,6 +844,21 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                                 onQuote: props.onQuoteGenUiBlock
                                                   ? (req) => setActiveQuoteRequest(req)
                                                   : undefined,
+                                                get mockPreviewBaseUrl() {
+                                                  return props.mockPreviewBaseUrl ?? null;
+                                                },
+                                                onFixMockError: props.onQuoteGenUiBlock
+                                                  ? (req) => {
+                                                      props.onQuoteGenUiBlock?.({
+                                                        id: `fix-${req.blockId}-${Date.now()}`,
+                                                        blockId: req.blockId,
+                                                        threadId: req.threadId,
+                                                        kind: req.kind,
+                                                        title: req.title,
+                                                        comment: `Fix runtime error in mock: ${req.errorMessage}`,
+                                                      });
+                                                    }
+                                                  : undefined,
                                                 onContinueConversation: async (
                                                   message,
                                                   context,
@@ -839,6 +870,34 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                                   );
                                                 },
                                               }}
+                                            />
+                                          )}
+                                        </For>
+                                      </div>
+                                    </Show>
+                                  );
+                                })()}
+                                {(() => {
+                                  const receipts = () =>
+                                    props.mockPreviewReceiptsForTurn?.(currentTurn.turnId) ?? [];
+                                  return (
+                                    <Show when={receipts().length > 0}>
+                                      <div class="mt-2.5 flex flex-wrap gap-2">
+                                        <For each={receipts()} keyed={(r) => r.filePath}>
+                                          {(receipt) => (
+                                            <MockPreviewReceiptPill
+                                              title={receipt().title}
+                                              filePath={receipt().filePath}
+                                              url={receipt().url}
+                                              onOpen={(url, title) =>
+                                                props.onOpenMockPreview?.(
+                                                  resolveMockPreviewUrl(
+                                                    url,
+                                                    props.mockPreviewBaseUrl ?? null,
+                                                  ),
+                                                  title,
+                                                )
+                                              }
                                             />
                                           )}
                                         </For>

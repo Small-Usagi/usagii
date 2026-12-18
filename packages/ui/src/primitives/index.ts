@@ -43,3 +43,4 @@ export * from './split-pane';
 export * from './tabs';
 export * from './virtual';
 export * from './webview-surface';
+export * from './worker';

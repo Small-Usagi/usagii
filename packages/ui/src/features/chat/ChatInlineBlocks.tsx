@@ -23,6 +23,13 @@ import {
   type InlineQuestionPayload,
 } from './blocks/InlineQuestionCard';
 import {
+  ensureInlineShellBlock,
+  INLINE_SHELL_BLOCK_KIND,
+  InlineShellCard,
+  type InlineShellCardPayload,
+  registerInlineShellBlock,
+} from './blocks/InlineShellCard';
+import {
   ensureSubagentInlineBlock,
   registerSubagentInlineBlock,
   SubagentCard,
@@ -32,9 +39,14 @@ import {
 export {
   AutoVerifyReceiptBlock,
   type AutoVerifyReceiptPayload,
+  ensureInlineShellBlock,
+  INLINE_SHELL_BLOCK_KIND,
   type InlineQuestionAnswer,
   InlineQuestionCard,
   type InlineQuestionPayload,
+  InlineShellCard,
+  type InlineShellCardPayload,
+  registerInlineShellBlock,
   SubagentCard,
   type SubagentCardPayload,
 };
@@ -472,6 +484,7 @@ export function registerDefaultChatInlineBlocks(registry: InlineBlockRegistry): 
       label: 'Auto-Verify receipt',
       component: AutoVerifyReceiptBlock,
     }),
+    registerInlineShellBlock(registry),
   ];
 
   return () => {
@@ -520,4 +533,5 @@ export function ensureDefaultChatInlineBlocks(registry: InlineBlockRegistry): vo
   }
   ensureSubagentInlineBlock(registry);
   ensureAutoVerifyInlineBlock(registry);
+  ensureInlineShellBlock(registry);
 }

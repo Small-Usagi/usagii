@@ -124,9 +124,11 @@ test('switching projects restores their own split tab, openness, ratio and left 
   await waitFor(() => {
     expect(readSelectedProject(view)).toContain('b (windows)');
   });
-  expect(button('Git').getAttribute('aria-pressed')).toBe('true');
+  // Git is off the rail, but a persisted `leftPanel: 'git'` still opens its drawer.
+  expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
+  expect(view.getByRole('complementary', { name: 'Git' })).toBeTruthy();
   expect(view.queryByRole('complementary', { name: 'Split workspace' })).toBeNull();
-  fireEvent.click(button('Toggle side panes'));
+  fireEvent.click(button('Open Split Pane'));
   fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
   // The browser pane is a lazy import: wait for it instead of reading it synchronously after the click.
   expect(
@@ -186,18 +188,20 @@ test('Git round-trips between docks with the same panel session', async () => {
   const promote = () => click('Open in split view');
   const dock = () => click('Dock to left sidebar');
 
-  click('Git');
+  // Git is off the rail: open it from the right-pane launcher, then dock it left and back.
+  click('Open Split Pane');
+  fireEvent.click(view.getByRole('button', { name: /^Git changes\b.+/ }));
   await view.findByRole('button', { name: 'More options' });
   selectProject(view, 'b');
   await waitFor(() => {
     expect(readSelectedProject(view)).toContain('b (windows)');
   });
-  promote();
   expect(view.getByRole('complementary', { name: 'Split workspace' })).toBeTruthy();
   dock();
   expect(view.queryByRole('complementary', { name: 'Split workspace' })).toBeNull();
   expect(readSelectedProject(view)).toContain('b (windows)');
   promote();
+  expect(view.getByRole('complementary', { name: 'Split workspace' })).toBeTruthy();
   expect(readSelectedProject(view)).toContain('b (windows)');
 });
 
@@ -244,7 +248,7 @@ test('the narrow sheet covers all preview tabs without changing the stored ratio
       );
       visibility.length = 0;
     };
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));
     await expectVisibility(uncovered);
     expect(view.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
@@ -264,8 +268,8 @@ test('the narrow sheet covers all preview tabs without changing the stored ratio
     expect(storage.load()).toMatchObject({ splitRatio: 0.63 });
     expect(storage.saveCount()).toBe(writes);
 
-    // Clicking Toggle side panes hides the browser pane cleanly without closing its tabs.
-    fireEvent.click(view.getByRole('button', { name: 'Toggle side panes' }));
+    // Clicking Close Split Pane hides the browser pane cleanly without closing its tabs.
+    fireEvent.click(view.getByRole('button', { name: 'Close Split Pane' }));
     await expectVisibility(hidden);
     expect(view.getByRole('complementary', { name: 'Inspector' })).toBeTruthy();
     expect(closed).toEqual([]);

@@ -62,7 +62,7 @@ function isLeftPanelId(value: unknown): value is LeftPanelId {
   return typeof value === 'string' && LEFT_PANEL_IDS.has(value as LeftPanelId);
 }
 
-function isSplitPanelId(value: unknown): value is SplitPanelId {
+export function isSplitPanelId(value: unknown): value is SplitPanelId {
   return typeof value === 'string' && SPLIT_PANEL_IDS.has(value as SplitPanelId);
 }
 

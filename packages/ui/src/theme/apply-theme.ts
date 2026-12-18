@@ -97,7 +97,9 @@ function collectInlineColorVars(resolved: ResolvedAppearance): Map<ColorTokenVar
 }
 
 const INTERFACE_FONT_FAMILIES: Record<AppearanceSettings['interfaceFont'], string | null> = {
-  inter: null,
+  // Allo is the tokens.css default (and leads the CJK stacks), so it needs no override.
+  allo: null,
+  inter: '"Inter", "Segoe UI Variable", system-ui, sans-serif',
   system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   segoe: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
 };
@@ -134,6 +136,22 @@ function applyAppearancePreferences(root: HTMLElement, settings: AppearanceSetti
 
   setOrClearVar(root, '--ura-font-ui', INTERFACE_FONT_FAMILIES[settings.interfaceFont]);
   setOrClearVar(root, '--ura-font-code', CODE_FONT_FAMILIES[settings.codeFont]);
+  // Custom (Allo) style, only while Allo is the interface font (index.css body reads both).
+  const allo = settings.interfaceFont === 'allo';
+  setOrClearVar(
+    root,
+    '--ura-font-ui-roundness',
+    allo && settings.alloRoundness !== DEFAULT_APPEARANCE_SETTINGS.alloRoundness
+      ? String(settings.alloRoundness)
+      : null,
+  );
+  setOrClearVar(
+    root,
+    '--ura-font-ui-alternates',
+    allo && settings.alloStylisticSets.length > 0
+      ? `styleset(${[...settings.alloStylisticSets].sort().join(', ')})`
+      : null,
+  );
 
   if (settings.interfaceFontSize === DEFAULT_APPEARANCE_SETTINGS.interfaceFontSize) {
     root.style.removeProperty('--ura-ui-font-scale');

@@ -1,10 +1,13 @@
 //! Usagii desktop shell (Tauri v2 host).
 
 pub mod ahp_relay;
+pub mod attachment_picker;
+pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
 pub mod hotkey;
 pub mod legacy_migration;
+pub mod memory_governance;
 pub mod native_key_prompt;
 pub mod pipe;
 pub mod platform;
@@ -17,9 +20,11 @@ pub mod preview_tabs;
 pub mod private_key;
 pub mod protocol;
 pub mod provider_keys;
+pub mod secrets;
 pub mod supervisor;
 pub mod user;
 pub mod webview2_bridge;
+pub mod window_state;
 
 use std::path::PathBuf;
 use tauri::{Manager, State, WindowEvent};
@@ -185,11 +190,15 @@ fn engine_link_status(state: State<'_, EngineStatusState>) -> &'static str {
     state.as_str()
 }
 
+/// Delay after first paint before pre-warming the idle preview WebView2 environment directory.
+const PREVIEW_PREWARM_DELAY_MS: u64 = 1_000;
+
 /// Window reveal gate: the shell is shown only once the engine is attached AND the UI painted.
 #[derive(Default)]
 struct ShellGate {
     engine_ready: std::sync::atomic::AtomicBool,
     ui_ready: std::sync::atomic::AtomicBool,
+    prewarm_scheduled: std::sync::atomic::AtomicBool,
 }
 
 impl ShellGate {
@@ -197,8 +206,51 @@ impl ShellGate {
         use std::sync::atomic::Ordering;
         if self.engine_ready.load(Ordering::SeqCst) && self.ui_ready.load(Ordering::SeqCst) {
             show_main_window(app);
+            if !self.prewarm_scheduled.swap(true, Ordering::SeqCst) {
+                let prewarm_handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(PREVIEW_PREWARM_DELAY_MS))
+                        .await;
+                    if let Ok(base_dir) = prewarm_handle.path().app_local_data_dir() {
+                        let _ = preview::prewarm_preview_environment_dir(&base_dir);
+                        preview::spawn_async_ephemeral_orphan_sweep(base_dir);
+                    }
+                });
+            }
         }
     }
+}
+
+/// Single-round-trip boot snapshot hydrated by the renderer on cold start (Pillar 4).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BootstrapSnapshot {
+    engine_link_status: &'static str,
+    preview_tabs: Vec<preview_tabs::PreviewTabSnapshot>,
+    active_preview_tab_id: Option<String>,
+    eager_pty_count: usize,
+    max_boot_preview_webviews: usize,
+}
+
+/// Hydrates initial shell state in a single IPC call; enforces 0 eager PTYs and <=1 active preview.
+#[tauri::command]
+fn bootstrap_snapshot(
+    webview: tauri::Webview,
+    engine_status: State<'_, EngineStatusState>,
+    tab_state: State<'_, TabRuntimeState>,
+) -> Result<BootstrapSnapshot, String> {
+    require_main_caller(&webview)?;
+    let (preview_tabs, active_preview_tab_id) = match tab_state.registry.lock() {
+        Ok(reg) => (reg.snapshots(), reg.active().map(str::to_string)),
+        Err(_) => (Vec::new(), None),
+    };
+    Ok(BootstrapSnapshot {
+        engine_link_status: engine_status.as_str(),
+        preview_tabs,
+        active_preview_tab_id,
+        eager_pty_count: 0,
+        max_boot_preview_webviews: 1,
+    })
 }
 
 /// Called by the UI after its first paint (replaces a direct `window.show()`).
@@ -207,7 +259,8 @@ fn shell_ready(app: tauri::AppHandle, webview: tauri::Webview, gate: State<'_, S
     if webview.label() != "main" {
         return;
     }
-    gate.ui_ready.store(true, std::sync::atomic::Ordering::SeqCst);
+    gate.ui_ready
+        .store(true, std::sync::atomic::Ordering::SeqCst);
     gate.reveal_if_ready(&app);
 }
 
@@ -251,7 +304,8 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
         match start_engine_with_retries(&sup).await {
             Ok(_) => {
                 if let Some(gate) = app.try_state::<ShellGate>() {
-                    gate.engine_ready.store(true, std::sync::atomic::Ordering::SeqCst);
+                    gate.engine_ready
+                        .store(true, std::sync::atomic::Ordering::SeqCst);
                     gate.reveal_if_ready(&app);
                 }
                 // Backstop: reveal even if the UI never signals readiness (e.g. a JS boot error).
@@ -372,7 +426,9 @@ fn uia_snapshot(window_id: Option<String>) -> Result<platform::UiaSnapshot, Stri
 }
 
 #[tauri::command]
-fn uia_invoke_element(request: platform::UiaActionRequest) -> Result<platform::UiaActionResult, String> {
+fn uia_invoke_element(
+    request: platform::UiaActionRequest,
+) -> Result<platform::UiaActionResult, String> {
     platform::default_platform().invoke(&request)
 }
 
@@ -646,6 +702,47 @@ async fn provider_key_has(
     vault.has(&provider_id).map_err(|e| e.code().to_string())
 }
 
+/// Encrypts and stores a profile-scoped secret into `profiles/<profile_id>/profile.db`.
+/// Zeroes plaintext RAM buffers immediately and never returns secret values over IPC (R4).
+#[tauri::command]
+async fn secret_set(
+    webview: tauri::Webview,
+    vault: State<'_, secrets::SystemProfileSecretVault>,
+    profile_id: String,
+    secret_id: String,
+    plaintext: String,
+) -> Result<(), String> {
+    require_main_window(&webview)?;
+    vault
+        .secret_set(&profile_id, &secret_id, plaintext)
+        .map_err(|e| e.code().to_string())
+}
+
+/// Deletes a profile-scoped encrypted secret from `profiles/<profile_id>/profile.db`.
+#[tauri::command]
+async fn secret_delete(
+    webview: tauri::Webview,
+    vault: State<'_, secrets::SystemProfileSecretVault>,
+    profile_id: String,
+    secret_id: String,
+) -> Result<bool, String> {
+    require_main_window(&webview)?;
+    vault
+        .secret_delete(&profile_id, &secret_id)
+        .map_err(|e| e.code().to_string())
+}
+
+/// Signals that the UI finished flushing pending drafts/layout in response to `app:before-close`.
+#[tauri::command]
+fn app_close_flush_ack(
+    webview: tauri::Webview,
+    window_state: State<'_, std::sync::Arc<window_state::WindowStateManager>>,
+) -> Result<(), String> {
+    require_main_window(&webview)?;
+    window_state.notify_close_flush_ack();
+    Ok(())
+}
+
 /// Preview IPC DTOs and pure command helpers, public so the contract tests
 /// can serialise the exact shapes the Tauri commands return.
 pub mod preview_ipc {
@@ -838,10 +935,7 @@ impl TabRuntimeState {
     }
 
     fn suspend_lock_for(&self, tab_id: &str) -> std::sync::Arc<tokio::sync::Mutex<()>> {
-        let mut guard = self
-            .suspend_locks
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut guard = self.suspend_locks.lock().unwrap_or_else(|e| e.into_inner());
         guard
             .entry(tab_id.to_string())
             .or_insert_with(|| std::sync::Arc::new(tokio::sync::Mutex::new(())))
@@ -936,12 +1030,49 @@ fn apply_preview_bounds(
     preview_wv: &tauri::Webview,
     bounds: &preview::PreviewBounds,
 ) -> Result<(), String> {
-    preview_wv
-        .set_bounds(tauri::Rect {
-            position: tauri::LogicalPosition::new(bounds.x.max(0.0), bounds.y.max(0.0)).into(),
-            size: tauri::LogicalSize::new(bounds.width.max(1.0), bounds.height.max(1.0)).into(),
-        })
-        .map_err(|err| format!("preview set_bounds failed: {err}"))
+    #[cfg(target_os = "windows")]
+    {
+        let app = preview_wv.app_handle();
+        let (px, py, pw, ph) = match (
+            bounds.physical_x,
+            bounds.physical_y,
+            bounds.physical_width,
+            bounds.physical_height,
+        ) {
+            (Some(px), Some(py), Some(pw), Some(ph)) if pw > 0 && ph > 0 => {
+                (px, py, pw as i32, ph as i32)
+            }
+            _ => {
+                let scale = app
+                    .get_window("main")
+                    .and_then(|win| win.scale_factor().ok())
+                    .unwrap_or(1.0);
+                (
+                    (bounds.x.max(0.0) * scale).round() as i32,
+                    (bounds.y.max(0.0) * scale).round() as i32,
+                    (bounds.width.max(1.0) * scale).round().max(1.0) as i32,
+                    (bounds.height.max(1.0) * scale).round().max(1.0) as i32,
+                )
+            }
+        };
+        if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
+            bridge.set_target_bounds(preview_wv.label(), px, py, pw, ph);
+            if bridge.is_target_swapped(preview_wv.label()) {
+                let _ = webview2_bridge::resize_parked_webview(preview_wv, app);
+                return Ok(());
+            }
+        }
+        preview_com::apply_direct_physical_bounds(app, preview_wv, px, py, pw, ph)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        preview_wv
+            .set_bounds(tauri::Rect {
+                position: tauri::LogicalPosition::new(bounds.x.max(0.0), bounds.y.max(0.0)).into(),
+                size: tauri::LogicalSize::new(bounds.width.max(1.0), bounds.height.max(1.0)).into(),
+            })
+            .map_err(|err| format!("preview set_bounds failed: {err}"))
+    }
 }
 
 /// Opens or reuses the isolated `"preview"` WebView2 child webview inside `"main"` (main webview only).
@@ -981,9 +1112,11 @@ async fn preview_open(
             bounds.clone(),
         )?;
         if existed {
-            preview_wv
-                .navigate(parsed)
-                .map_err(|err| format!("preview navigate failed: {err}"))?;
+            preview::note_explicit_preview_navigation(preview::PREVIEW_WINDOW_LABEL, &url);
+            if let Err(err) = preview_wv.navigate(parsed) {
+                preview::clear_explicit_preview_navigation(preview::PREVIEW_WINDOW_LABEL);
+                return Err(format!("preview navigate failed: {err}"));
+            }
         }
         if let Some(ref next_bounds) = bounds {
             let _ = apply_preview_bounds(&preview_wv, next_bounds);
@@ -1060,9 +1193,11 @@ async fn preview_navigate(
     let Some(preview_wv) = app.get_webview(preview::PREVIEW_WINDOW_LABEL) else {
         return preview_open(app, webview, url, bounds).await;
     };
-    preview_wv
-        .navigate(parsed)
-        .map_err(|err| format!("preview navigate failed: {err}"))?;
+    preview::note_explicit_preview_navigation(preview::PREVIEW_WINDOW_LABEL, &url);
+    if let Err(err) = preview_wv.navigate(parsed) {
+        preview::clear_explicit_preview_navigation(preview::PREVIEW_WINDOW_LABEL);
+        return Err(format!("preview navigate failed: {err}"));
+    }
     if let Some(ref next_bounds) = bounds {
         let _ = apply_preview_bounds(&preview_wv, next_bounds);
     }
@@ -1575,7 +1710,12 @@ async fn tab_navigate(
     };
     #[cfg(not(windows))]
     let navigate = |_: &str, _: &str| Some(Err("operation_failed".to_string()));
-    preview_tabs::tab_navigate(&registry, &tab_id, &url, navigate)
+    preview::note_explicit_preview_navigation(&tab_id, &url);
+    let result = preview_tabs::tab_navigate(&registry, &tab_id, &url, navigate);
+    if result.is_err() {
+        preview::clear_explicit_preview_navigation(&tab_id);
+    }
+    result
 }
 
 fn active_tab_id(state: &TabRuntimeState) -> Result<String, String> {
@@ -1636,7 +1776,12 @@ fn tab_history_command(
             .registry
             .lock()
             .map_err(|_| "operation_failed".to_string())?;
-        preview_ipc::tab_history_move(&registry, &target, direction, &port)
+        preview::allow_next_preview_navigation(&target);
+        let result = preview_ipc::tab_history_move(&registry, &target, direction, &port);
+        if result.is_err() {
+            preview::clear_next_preview_navigation(&target);
+        }
+        result
     }
     #[cfg(not(windows))]
     {
@@ -1933,12 +2078,43 @@ async fn tab_set_device_metrics(
     }
 }
 
+/// Minimal RFC 4648 base64 decoder used to convert CDP screenshot payloads into raw binary
+/// `tauri::ipc::Response` frames without Serde JSON byte-array serialization.
+pub(crate) fn decode_base64_bytes(input: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity((input.len() / 4).saturating_mul(3));
+    let mut buf: u32 = 0;
+    let mut bits: u32 = 0;
+    for b in input.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        if b == b'=' {
+            break;
+        }
+        let val = match b {
+            b'A'..=b'Z' => (b - b'A') as u32,
+            b'a'..=b'z' => (b - b'a' + 26) as u32,
+            b'0'..=b'9' => (b - b'0' + 52) as u32,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return Err("invalid_base64".to_string()),
+        };
+        buf = (buf << 6) | val;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xFF) as u8);
+        }
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 async fn tab_capture_preview(
     webview: tauri::Webview,
     state: tauri::State<'_, TabRuntimeState>,
     tab_id: Option<String>,
-) -> Result<String, String> {
+) -> Result<tauri::ipc::Response, String> {
     require_main_caller(&webview)?;
     let target = resolve_target_tab_id(&state, tab_id)?;
     #[cfg(windows)]
@@ -1958,13 +2134,39 @@ async fn tab_capture_preview(
             .and_then(|v| v.as_str())
             .filter(|s| !s.is_empty())
             .ok_or_else(|| "operation_failed".to_string())?;
-        Ok(format!("data:image/jpeg;base64,{data}"))
+        let jpeg_bytes =
+            decode_base64_bytes(data).map_err(|err| format!("operation_failed: {err}"))?;
+        Ok(tauri::ipc::Response::new(jpeg_bytes))
     }
     #[cfg(not(windows))]
     {
         let _ = target;
         Err("operation_failed".to_string())
     }
+}
+
+/// Upper bound for `perf_binary_probe` payloads (16 MiB) so the benchmark probe stays bounded.
+const MAX_PERF_BINARY_PROBE_BYTES: usize = 16 * 1024 * 1024;
+
+/// Returns a raw `tauri::ipc::Response` buffer of `size_bytes` for Pillar 5 binary IPC
+/// round-trip latency and memory-delta benchmarking (zero JSON serialization).
+#[tauri::command]
+fn perf_binary_probe(
+    webview: tauri::Webview,
+    size_bytes: usize,
+) -> Result<tauri::ipc::Response, String> {
+    require_main_caller(&webview)?;
+    if size_bytes > MAX_PERF_BINARY_PROBE_BYTES {
+        return Err("payload_too_large".to_string());
+    }
+    let mut bytes = vec![0x5Au8; size_bytes];
+    if let Some(first) = bytes.first_mut() {
+        *first = 0xA5;
+    }
+    if let Some(last) = bytes.last_mut() {
+        *last = 0x5A;
+    }
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
@@ -1993,6 +2195,9 @@ async fn open_external(webview: tauri::Webview, url: String) -> Result<(), Strin
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_window("main") {
         let _ = window.unminimize();
+        if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>() {
+            win_state.apply_pending_maximize(&window);
+        }
         let _ = window.show();
         let _ = window.set_focus();
     }
@@ -2109,6 +2314,15 @@ pub fn run() {
                     let _ = window.set_title(&format!("Usagii [dev:{inst}]"));
                 }
             }
+            let state_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("usagii"));
+            let win_state = std::sync::Arc::new(window_state::WindowStateManager::new(state_dir));
+            if let Some(window) = app.get_webview_window("main") {
+                win_state.restore_bounds(&window);
+            }
+            app.manage(win_state);
             build_tray(app, tray_supervisor.clone())?;
             let genui_app = app.handle().clone();
             setup_supervisor.set_push_sink(std::sync::Arc::new(move |line: String| {
@@ -2170,18 +2384,9 @@ pub fn run() {
                     hotkey::DEFAULT_ABORT_SHORTCUT
                 );
             }
-            // The window stays hidden until the engine is attached (see ShellGate).
+            // The window stays hidden until the engine is attached and UI paints (see ShellGate).
+            // Preview environment pre-warm runs ~1000ms after first paint inside ShellGate.
             spawn_engine_lifecycle(app.handle().clone(), setup_supervisor.clone());
-            #[cfg(windows)]
-            {
-                let prewarm_handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Ok(base_dir) = prewarm_handle.path().app_local_data_dir() {
-                        let _ = preview::prewarm_preview_environment_dir(&base_dir);
-                        preview::spawn_async_ephemeral_orphan_sweep(base_dir);
-                    }
-                });
-            }
             Ok(())
         })
         .manage(supervisor)
@@ -2189,9 +2394,20 @@ pub fn run() {
         .manage(EngineStatusState::default())
         .manage(relay)
         .manage(provider_keys::SystemKeyVault::default())
+        .manage(secrets::SystemProfileSecretVault::new(
+            std::env::var_os("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(std::env::temp_dir)
+                .join("Usagii"),
+            secrets::OsKeychainMasterKeyBackend,
+        ))
         .manage(PreviewRuntimeState::new())
         .manage(TabRuntimeState::default())
         .manage(webview2_bridge::WebView2BridgeState::default())
+        .manage(attachment_picker::AttachmentPickState::default())
+        .manage(preview_com::PreviewWindowLifecycleState::new())
+        .manage(detached_pane::DetachedPaneState::default())
+        .manage(memory_governance::MemoryGovernanceState::default())
         .on_page_load(|webview, payload| {
             if webview.label() == "main"
                 && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
@@ -2203,6 +2419,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             shell_ready,
+            bootstrap_snapshot,
             engine_link_status,
             engine_attach,
             engine_detach,
@@ -2218,6 +2435,9 @@ pub fn run() {
             provider_key_store,
             provider_key_remove,
             provider_key_has,
+            secret_set,
+            secret_delete,
+            app_close_flush_ack,
             preview_open,
             preview_navigate,
             preview_set_bounds,
@@ -2245,7 +2465,10 @@ pub fn run() {
             tab_set_color_scheme,
             tab_set_device_metrics,
             tab_capture_preview,
+            perf_binary_probe,
             open_external,
+            attachment_picker::pick_attachment_file,
+            attachment_picker::read_picked_file,
             webview2_bridge::webview2_bridge_capture_frame,
             webview2_bridge::webview2_bridge_set_visible,
             webview2_bridge::webview2_bridge_set_cutouts,
@@ -2254,16 +2477,121 @@ pub fn run() {
             webview2_bridge::webview2_bridge_set_background_color,
             webview2_bridge::webview2_bridge_dispatch_wheel,
             webview2_bridge::webview2_bridge_dispatch_click,
+            detached_pane::pane_detach_spawn,
+            detached_pane::pane_detach_get_payload,
+            detached_pane::pane_reattach_request,
+            detached_pane::pane_reattach_ack,
+            detached_pane::pane_detach_close,
             uia_snapshot,
             uia_invoke_element
         ])
         .on_window_event(move |window, event| {
+            if detached_pane::is_detached_window_label(window.label()) {
+                // Focus moving from the main window to a detached pane keeps the app in the
+                // foreground: feed it to memory governance so the trim scheduled by the main
+                // window's blur is cancelled (and a blur here schedules one, as for main).
+                if let WindowEvent::Focused(focused) = event {
+                    if let Some(gov) = window
+                        .app_handle()
+                        .try_state::<memory_governance::MemoryGovernanceState>()
+                    {
+                        let action = gov.on_focus_change(*focused);
+                        memory_governance::handle_governance_action(
+                            window.app_handle(),
+                            gov.inner(),
+                            action,
+                        );
+                    }
+                }
+                if matches!(event, WindowEvent::Destroyed) {
+                    if let Some(detached) =
+                        window.app_handle().try_state::<detached_pane::DetachedPaneState>()
+                    {
+                        detached.remove(window.label());
+                    }
+                }
+                return;
+            }
             if window.label() != "main" {
                 return;
             }
             match event {
+                WindowEvent::Focused(focused) => {
+                    if let Some(gov) = window
+                        .app_handle()
+                        .try_state::<memory_governance::MemoryGovernanceState>()
+                    {
+                        let action = gov.on_focus_change(*focused);
+                        memory_governance::handle_governance_action(
+                            window.app_handle(),
+                            gov.inner(),
+                            action,
+                        );
+                    }
+                }
                 WindowEvent::Moved(_) => {
                     webview2_bridge::notify_parent_window_moved(window.app_handle());
+                    if let (Some(win_state), Some(main_win)) = (
+                        window
+                            .app_handle()
+                            .try_state::<std::sync::Arc<window_state::WindowStateManager>>(),
+                        window.app_handle().get_webview_window("main"),
+                    ) {
+                        if win_state.capture_from_window(&main_win) {
+                            win_state.schedule_debounced_save();
+                        }
+                    }
+                }
+                WindowEvent::Resized(size) => {
+                    let minimized = size.width == 0
+                        || size.height == 0
+                        || window.is_minimized().unwrap_or(false);
+                    if let Some(gov) = window
+                        .app_handle()
+                        .try_state::<memory_governance::MemoryGovernanceState>()
+                    {
+                        let action = gov.on_minimized_change(minimized);
+                        memory_governance::handle_governance_action(
+                            window.app_handle(),
+                            gov.inner(),
+                            action,
+                        );
+                    }
+                    if let Some(lifecycle) = window
+                        .app_handle()
+                        .try_state::<preview_com::PreviewWindowLifecycleState>(
+                    ) {
+                        if lifecycle.record_minimized(minimized) {
+                            preview_com::nudge_rasterization_scale_and_resync(window.app_handle());
+                        }
+                    }
+                    if !minimized {
+                        if let (Some(win_state), Some(main_win)) = (
+                            window
+                                .app_handle()
+                                .try_state::<std::sync::Arc<window_state::WindowStateManager>>(),
+                            window.app_handle().get_webview_window("main"),
+                        ) {
+                            if win_state.capture_from_window(&main_win) {
+                                win_state.schedule_debounced_save();
+                            }
+                        }
+                    }
+                }
+                WindowEvent::CloseRequested { api, .. } => {
+                    if let (Some(win_state), Some(main_win)) = (
+                        window
+                            .app_handle()
+                            .try_state::<std::sync::Arc<window_state::WindowStateManager>>(),
+                        window.app_handle().get_webview_window("main"),
+                    ) {
+                        if win_state.handle_close_requested(&main_win) {
+                            api.prevent_close();
+                        }
+                    }
+                }
+                WindowEvent::ScaleFactorChanged { .. } => {
+                    preview_com::nudge_rasterization_scale_and_resync(window.app_handle());
                 }
                 WindowEvent::Destroyed => {
                     if let Some(bridge) = window

@@ -11,7 +11,12 @@ import { ContextTokenBreakdownSchema, HandoffRecordSchema } from './context';
 import { CONTEXT_MESSAGE_TYPES, contextMessageSchema } from './context-protocol';
 import { ProtocolError } from './errors';
 import { queuedFollowUpItemSchema } from './extensions';
-import { UiActionResultAgentEventSchema, UiSpecPatchAgentEventSchema } from './generative-ui';
+import {
+  MOCK_PREVIEW_BASE_URL_RE,
+  OpenMockPreviewAgentEventSchema,
+  UiActionResultAgentEventSchema,
+  UiSpecPatchAgentEventSchema,
+} from './generative-ui';
 import { checkpointCreatedFieldsSchema, checkpointRewoundFieldsSchema } from './git';
 import { M4_MESSAGE_TYPES, m4MessageSchema } from './m4-protocol';
 import { M6_MESSAGE_TYPES, m6MessageSchema } from './m6-protocol';
@@ -31,7 +36,21 @@ import {
   sendQueueModeSchema,
 } from './model-controls';
 import { BROWSER_TABS_MESSAGE_TYPES, browserTabsMessageSchema } from './preview-tabs';
+import {
+  PROFILES_MESSAGE_TYPES,
+  ProfileHandoffAgentEventSchema,
+  ProfileSwitchedAgentEventSchema,
+  profilesMessageSchema,
+} from './profiles';
+import {
+  InlineShellChunkAgentEventSchema,
+  InlineShellCompletedAgentEventSchema,
+  InlineShellStartedAgentEventSchema,
+  SHELL_MESSAGE_TYPES,
+  shellMessageSchema,
+} from './shell';
 import { SKILLS_IMPORT_MESSAGE_TYPES, skillsImportMessageSchema } from './skills-import-protocol';
+import { STATE_MESSAGE_TYPES, stateMessageSchema } from './state';
 import { OPTIONAL_TOOLS_MESSAGE_TYPES, optionalToolsMessageSchema } from './tools';
 import {
   DURABLE_MESSAGE_TYPES,
@@ -90,6 +109,7 @@ export const messageSchema = z.discriminatedUnion('type', [
       engineVersion: z.string().min(1).max(32),
       pid: z.int().positive(),
       buildStamp: z.string().optional(),
+      mockPreviewBaseUrl: z.string().min(1).max(128).regex(MOCK_PREVIEW_BASE_URL_RE).optional(),
     }),
   ),
   envelope('engine.status.get', z.strictObject({})),
@@ -150,6 +170,9 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...contextMessageSchema.options,
   ...optionalToolsMessageSchema.options,
   ...skillsImportMessageSchema.options,
+  ...profilesMessageSchema.options,
+  ...stateMessageSchema.options,
+  ...shellMessageSchema.options,
 ]);
 
 /** A validated v1 message. */
@@ -190,6 +213,9 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...CONTEXT_MESSAGE_TYPES,
   ...OPTIONAL_TOOLS_MESSAGE_TYPES,
   ...SKILLS_IMPORT_MESSAGE_TYPES,
+  ...PROFILES_MESSAGE_TYPES,
+  ...STATE_MESSAGE_TYPES,
+  ...SHELL_MESSAGE_TYPES,
 ];
 
 /** Parses (if a string) and validates one wire message. Throws ProtocolError on rejection. */
@@ -328,6 +354,7 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
   }),
   UiSpecPatchAgentEventSchema,
   UiActionResultAgentEventSchema,
+  OpenMockPreviewAgentEventSchema,
   z.strictObject({
     v: z.literal(AGENT_EVENT_VERSION),
     kind: z.literal('context_handoff'),
@@ -392,6 +419,11 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
     turnId: nonEmptyId,
     ...checkpointRewoundFieldsSchema.shape,
   }),
+  ProfileSwitchedAgentEventSchema,
+  ProfileHandoffAgentEventSchema,
+  InlineShellStartedAgentEventSchema,
+  InlineShellChunkAgentEventSchema,
+  InlineShellCompletedAgentEventSchema,
 ]);
 
 /** Normalized downstream execution event union. */

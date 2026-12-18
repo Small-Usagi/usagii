@@ -204,7 +204,9 @@ test('New session in a project opens its draft without creating a session; both 
   ));
 
   await waitFor(() => expect(operations).toEqual([`explore:${projectA.rootPath}`]));
-  const newInBravo = view.getByRole<HTMLButtonElement>('button', { name: 'New session in Bravo' });
+  const newInBravo = view.getAllByRole<HTMLButtonElement>('button', {
+    name: 'New session in Bravo',
+  })[0] as HTMLButtonElement;
   fireEvent.click(newInBravo);
   // The project's own blank draft opens and the project is selected; the session itself is only
   // created when the first message is sent.

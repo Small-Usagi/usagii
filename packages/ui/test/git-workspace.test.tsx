@@ -567,8 +567,12 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     ));
     await flush();
 
-    // Switch left rail to Git view: empty project hint, no cluttered Import project path input.
-    fireEvent.click(view.getByRole('button', { name: 'Git' }));
+    // Git is off the left rail; open it from the right-pane launcher: empty project hint, no
+    // cluttered Import project path input.
+    expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
+    await flush();
+    fireEvent.click(view.getByRole('button', { name: /^Git changes\b.+/ }));
     await flush();
     // GitWorkspace is a lazy import: wait for its first paint instead of reading it one tick after the click.
     expect(
@@ -580,9 +584,8 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     ).toBeTruthy();
     expect(view.queryByLabelText('Import project path')).toBeNull();
 
-    // Import project via Left Sidebar + Add Project menu.
-    fireEvent.click(view.getByRole('button', { name: 'Chat' }));
-    await flush();
+    // Import project via Left Sidebar + Add Project menu (Chat is still the active drawer: the
+    // Git pane opened on the right, and clicking the active rail item would collapse the sidebar).
     fireEvent.click(view.getByRole('button', { name: 'New project' }));
     await flush();
     fireEvent.click(view.getByRole('menuitem', { name: /Import from local folder/ }));
@@ -621,10 +624,20 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
       expect(within(historyPane).queryByRole('button', { name: /Initial commit/ })).toBeNull();
     }
 
-    // Switch left rail to separate Git Changes section: files start collapsed (lazy), expand to inspect Split view, stale recovery, staging, and commit.
-    fireEvent.click(view.getByRole('button', { name: 'Git' }));
+    // Open Git Changes as a right-pane tab: files start collapsed (lazy), expand to inspect Split view, stale recovery, staging, and commit.
+    const addTabBtn = view.container.querySelector<HTMLButtonElement>(
+      '[data-pane-add-trigger="true"]',
+    );
+    expect(addTabBtn).not.toBeNull();
+    if (addTabBtn) fireEvent.click(addTabBtn);
     await flush();
-    const gitDrawer = view.getByRole('complementary', { name: 'Git' });
+    fireEvent.click(view.getByRole('menuitem', { name: 'Changes' }));
+    await flush();
+    const gitDrawer = (await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-git-section="changes"]');
+      expect(el).not.toBeNull();
+      return el;
+    })) as HTMLElement;
     expect(gitDrawer.textContent).toContain('main');
 
     fireEvent.click(within(gitDrawer).getByRole('button', { name: 'Revert index.ts' }));

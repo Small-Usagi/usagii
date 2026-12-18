@@ -310,6 +310,10 @@ export const ChartSchema = z
     totalLabel: shortText.optional(),
     /** Donut only: plural noun for the slices in the footer count, such as "regions". */
     itemsLabel: shortText.optional(),
+    /** Radar only: the value at the outer ring, such as 100 for a score out of 100. */
+    max: z.number().finite().positive().optional(),
+    /** Radar only: footer text after the axis count, such as "0–100 score". */
+    scaleLabel: shortText.optional(),
   })
   .superRefine((val, ctx) => {
     if (val.kind !== 'donut' && val.kind !== 'radar') return;
@@ -536,6 +540,8 @@ export function normalizeUiMacro(candidate: unknown): UiMacro {
       'valueSuffix',
       'totalLabel',
       'itemsLabel',
+      'max',
+      'scaleLabel',
     ]);
     if (Array.isArray(props.series)) {
       props.series = props.series.map((s) => pick(s, ['name', 'values', 'tone']));
@@ -688,6 +694,44 @@ export const UiActionResultAgentEventSchema = z
       (value.status === 'rejected' && value.code !== undefined),
     'invalid GenUI action result',
   );
+
+/** Strict loopback origin regex (`http://127.0.0.1:<port>`) for the local mock preview server. */
+export const MOCK_PREVIEW_BASE_URL_RE = /^http:\/\/127\.0\.0\.1:\d{1,5}$/;
+/** Strict loopback mock URL regex (`http://127.0.0.1:<port>/...`) for Tier 2 preview tabs. */
+export const MOCK_PREVIEW_URL_RE = /^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/[^\s#]*)?$/;
+
+/** Durable v1 wire payload for `open_mock_preview` (auto-opens RightSplitHost Browser Preview). */
+export const OpenMockPreviewWirePayloadSchema = z.strictObject({
+  threadId: uuid,
+  turnId: uuid,
+  url: z.string().min(1).max(2048).regex(MOCK_PREVIEW_URL_RE, 'mock preview url must be loopback'),
+  title: z.string().min(1).max(240),
+  filePath: z.string().min(1).max(1024),
+});
+export type OpenMockPreviewWirePayload = z.infer<typeof OpenMockPreviewWirePayloadSchema>;
+
+/** Normalized AgentEvent schema for `open_mock_preview` (`v: 1`). */
+export const OpenMockPreviewAgentEventSchema = z.strictObject({
+  v: z.literal(1),
+  kind: z.literal('open_mock_preview'),
+  turnId: id,
+  url: z.string().min(1).max(2048).regex(MOCK_PREVIEW_URL_RE, 'mock preview url must be loopback'),
+  title: z.string().min(1).max(240),
+  filePath: z.string().min(1).max(1024),
+});
+export type OpenMockPreviewAgentEvent = z.infer<typeof OpenMockPreviewAgentEventSchema>;
+
+/** Durable v1 wire payload announcing the lazy loopback mock preview server base URL. */
+export const MockPreviewServerReadyWirePayloadSchema = z.strictObject({
+  baseUrl: z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(MOCK_PREVIEW_BASE_URL_RE, 'mock preview baseUrl must be loopback'),
+});
+export type MockPreviewServerReadyWirePayload = z.infer<
+  typeof MockPreviewServerReadyWirePayloadSchema
+>;
 
 function hasControlOrSpace(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {

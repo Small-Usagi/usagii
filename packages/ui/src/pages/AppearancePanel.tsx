@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import {
+  type AlloStylisticSet,
   type AppearanceSettings,
   BUILTIN_THEMES,
   type BuiltinThemeId,
@@ -8,7 +9,7 @@ import {
   type ThemeSlotKind,
   type ThemeSnapshot,
 } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import {
   Badge,
   Button,
@@ -27,6 +28,7 @@ import {
   type ChoiceCardItem,
   InlineAlert,
   NumberStepper,
+  RangeSlider,
 } from '../primitives/controls';
 import { type SwatchPalette, ThemeSwatchPreview } from '../primitives/display';
 import { PropertyGroup, PropertyRow } from '../primitives/form';
@@ -46,6 +48,8 @@ type Field =
   | SlotTarget
   | 'mode'
   | 'interfaceFont'
+  | 'alloRoundness'
+  | 'alloStylisticSets'
   | 'codeFont'
   | 'interfaceFontSize'
   | 'chatFontSize'
@@ -68,6 +72,9 @@ type Field =
   | 'reduceTransparency'
   | 'import'
   | 'scan';
+
+/** Allo's character options, in the order the settings list them. */
+const ALLO_STYLISTIC_SETS: readonly AlloStylisticSet[] = ['ss01', 'ss02', 'ss03', 'ss05'];
 
 const BUILTIN_KEYS: Record<BuiltinThemeId, CatalogKey> = {
   'usagii-warm-light': 'appearance.builtin.warmLight',
@@ -211,6 +218,21 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
     void props.session.setSettings(patch);
   };
 
+  const toggleStylisticSet = (set: AlloStylisticSet, on: boolean): void => {
+    const rest = settings().alloStylisticSets.filter((item) => item !== set);
+    save('alloStylisticSets', { alloStylisticSets: on ? [...rest, set] : rest });
+  };
+
+  /** "Sharp" / "Friendly" / "Round" at the named stops, the number in between. */
+  const roundnessText = (value: number): string =>
+    value === 0
+      ? t('appearance.allo.roundness.sharp')
+      : value === 50
+        ? t('appearance.allo.roundness.friendly')
+        : value === 100
+          ? t('appearance.allo.roundness.round')
+          : String(value);
+
   const chooseSlot = (target: SlotTarget, value: string): void => {
     setPendingId(value);
     if (value.startsWith(DISCOVERY_PREFIX)) {
@@ -325,6 +347,7 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
     { value: 'system' as const, label: t('appearance.mode.system') },
   ]);
   const interfaceFontOptions = createMemo(() => [
+    { value: 'allo' as const, label: t('appearance.interfaceFont.allo') },
     { value: 'inter' as const, label: t('appearance.interfaceFont.inter') },
     { value: 'system' as const, label: t('appearance.interfaceFont.system') },
     { value: 'segoe' as const, label: t('appearance.interfaceFont.segoe') },
@@ -569,6 +592,63 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                 />
               </PropertyRow>
             </PropertyGroup>
+
+            <Show when={settings().interfaceFont === 'allo'}>
+              <PropertyGroup label={t('appearance.allo.heading')}>
+                <PropertyRow
+                  label={t('appearance.allo.roundness.label')}
+                  info={t('appearance.allo.roundness.info')}
+                  settingId="appearance.alloRoundness"
+                >
+                  <div class="ura-prop-field-row">
+                    <RangeSlider
+                      ariaLabel={t('appearance.allo.roundness.label')}
+                      value={settings().alloRoundness}
+                      min={0}
+                      max={100}
+                      step={5}
+                      valueText={roundnessText(settings().alloRoundness)}
+                      disabled={!ready()}
+                      onChange={(alloRoundness) => save('alloRoundness', { alloRoundness })}
+                    />
+                    <button
+                      type="button"
+                      class="ura-prop-reset-btn"
+                      aria-label={`${t('appearance.resetDefault')}: ${t('appearance.allo.roundness.label')}`}
+                      data-tooltip={t('appearance.resetDefault')}
+                      disabled={
+                        !ready() ||
+                        settings().alloRoundness === DEFAULT_APPEARANCE_SETTINGS.alloRoundness
+                      }
+                      onClick={() =>
+                        save('alloRoundness', {
+                          alloRoundness: DEFAULT_APPEARANCE_SETTINGS.alloRoundness,
+                        })
+                      }
+                    >
+                      <RotateCcw class="ura-prop-reset-icon stroke-icon" aria-hidden="true" />
+                    </button>
+                  </div>
+                </PropertyRow>
+                <For each={ALLO_STYLISTIC_SETS}>
+                  {(set) => (
+                    <PropertyRow
+                      label={t(`appearance.allo.${set}.label`)}
+                      info={t(`appearance.allo.${set}.info`)}
+                      settingId={`appearance.allo.${set}`}
+                    >
+                      <Switch
+                        ariaLabel={t(`appearance.allo.${set}.label`)}
+                        checked={settings().alloStylisticSets.includes(set)}
+                        disabled={!ready()}
+                        error={errorFor('alloStylisticSets')}
+                        onChange={(on) => toggleStylisticSet(set, on)}
+                      />
+                    </PropertyRow>
+                  )}
+                </For>
+              </PropertyGroup>
+            </Show>
 
             <PropertyGroup label={t('appearance.localization.heading')} layout="grid">
               <PropertyRow

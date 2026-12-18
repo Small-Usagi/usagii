@@ -22,6 +22,13 @@ import {
   TagChipInput,
   toast,
 } from '../../../primitives';
+import { CircleCheck, Pulse } from '../../../primitives/icon';
+import {
+  CornersCompare,
+  type CornersMode,
+  CornersToggle,
+  StaticFloatingSurface,
+} from '../concentric';
 import type { ComponentDocEntry } from '../types';
 
 const EFFORT_OPTIONS = [
@@ -222,22 +229,51 @@ export const formDocs: readonly ComponentDocEntry[] = [
         defaultValue: 'false',
         description: '28px height instead of 36px.',
       },
+      {
+        name: 'corners',
+        type: '"token" | "concentric"',
+        defaultValue: '"token"',
+        description:
+          'Option corners: the fixed 8px row token, or parallel to the listbox corner (14 - 6 - 1 = 7px).',
+      },
     ],
     playground: () => {
       const [model, setModel] = createSignal('claude-opus-4.6');
+      const [corners, setCorners] = createSignal<CornersMode>('token');
       return (
-        <Select
-          label="Default Model"
-          value={model()}
-          onChange={setModel}
-          options={[
-            { value: 'claude-opus-4.6', label: 'Claude Opus 4.6', badge: 'Recommended' },
-            { value: 'gpt-5.3-codex', label: 'GPT-5.3 Codex', detail: 'Fast agentic edits' },
-            { value: 'gemini-4-neon', label: 'Gemini 4 Neon', detail: 'Long context' },
-          ]}
-        />
+        <div class="flex flex-col gap-4">
+          <CornersToggle value={corners()} onChange={setCorners} />
+          <Select
+            label="Default Model"
+            value={model()}
+            onChange={setModel}
+            corners={corners()}
+            options={[
+              { value: 'claude-opus-4.6', label: 'Claude Opus 4.6', badge: 'Recommended' },
+              { value: 'gpt-5.3-codex', label: 'GPT-5.3 Codex', detail: 'Fast agentic edits' },
+              { value: 'gemini-4-neon', label: 'Gemini 4 Neon', detail: 'Long context' },
+            ]}
+          />
+        </div>
       );
     },
+    examples: [
+      {
+        title: 'Corners: token and concentric side by side',
+        render: () => (
+          <CornersCompare
+            probe='[role="option"]'
+            render={(mode) => (
+              <StaticFloatingSurface
+                role="listbox"
+                corners={mode}
+                rows={['Claude Opus 4.6', 'GPT-5.3 Codex', 'Gemini 4 Neon']}
+              />
+            )}
+          />
+        ),
+      },
+    ],
   },
   {
     id: 'switch',
@@ -359,10 +395,12 @@ export const formDocs: readonly ComponentDocEntry[] = [
       doUse: [
         'Use it for two to five modes that switch a view or a setting at once.',
         'Keep labels short, one or two words.',
+        'Give every option an icon or none: a 14px glyph before each label (the sessions pane’s Active / Done).',
       ],
       avoid: [
         'More than five segments; use Select.',
         'Using it for navigation between pages; use Tabs.',
+        'Icon-only segments: the label is the accessible name, so keep it.',
       ],
     },
     importStatement: "import { SegmentedControl } from '../primitives';",
@@ -371,7 +409,8 @@ export const formDocs: readonly ComponentDocEntry[] = [
       {
         name: 'options',
         type: 'readonly SegmentOption<T>[]',
-        description: '{ value, label, disabled? }.',
+        description:
+          '{ value, label, icon?, disabled? }. icon is a () => JSX.Element glyph shown before the label in .ura-segmented-icon (14px, aria-hidden).',
       },
       {
         name: 'variant',
@@ -389,6 +428,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
     playground: () => {
       const [view, setView] = createSignal<'split' | 'unified' | 'preview'>('split');
       const [variant, setVariant] = createSignal<'neutral' | 'accent'>('neutral');
+      const [sessionView, setSessionView] = createSignal<'active' | 'done'>('active');
       return (
         <div class="flex flex-col gap-3">
           <SegmentedControl
@@ -412,6 +452,25 @@ export const formDocs: readonly ComponentDocEntry[] = [
               { value: 'accent', label: 'accent' },
             ]}
           />
+          <SegmentedControl
+            ariaLabel="Session view (with icons)"
+            compact
+            variant={variant()}
+            value={sessionView()}
+            onChange={setSessionView}
+            options={[
+              {
+                value: 'active',
+                label: 'Active',
+                icon: () => <Pulse class="stroke-icon w-3.5 h-3.5 shrink-0" />,
+              },
+              {
+                value: 'done',
+                label: 'Done',
+                icon: () => <CircleCheck class="stroke-icon w-3.5 h-3.5 shrink-0" />,
+              },
+            ]}
+          />
         </div>
       );
     },
@@ -422,7 +481,7 @@ export const formDocs: readonly ComponentDocEntry[] = [
     section: 'forms',
     status: 'canonical',
     summary:
-      'Stacked 8px exclusive-choice radio rows with a soft-spring sliding selection highlight, custom animated radio dot, descriptions, and inline disabled reasons.',
+      'Stacked 8px exclusive-choice radio rows with a soft-spring sliding selection highlight, an accent radio ring that thickens round a dark centre with a soft glow, descriptions, and inline disabled reasons.',
     guidelines: {
       doUse: [
         'Use it to pick one option when each needs a description.',

@@ -2,14 +2,12 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { canAnimate, motionAnimate } from '../motion/animate';
-import { anchorContent, leaseStyles, pinRemainder } from '../motion/presence';
+import { anchorContent, LAYOUT_ENTERING_ATTR, leaseStyles, pinRemainder } from '../motion/presence';
 
 /** Props for {@link WorkspaceShell}. */
 export interface WorkspaceShellProps {
   readonly rail: JSX.Element;
   readonly drawer?: JSX.Element;
-  /** Optional single sidebar toggle overlay that tracks `--ura-sidebar-reveal` and docks into the topbar. */
-  readonly sidebarToggle?: JSX.Element;
   /** Current resting pixel width of the left drawer (`0` when closed) for `--ura-sidebar-reveal`. */
   readonly drawerRevealPx?: number;
   readonly topBar?: JSX.Element;
@@ -26,6 +24,8 @@ export interface WorkspaceShellProps {
    * `--ura-chat-compact-width` but stays visible. Animated as one push from the split.
    */
   readonly splitFocused?: boolean;
+  /** True while a split divider drag is active; sets `data-resizing="true"` on the stage row to disable layout transitions. */
+  readonly resizing?: boolean;
 }
 
 /** Registered `<length>` on the canvas: how far a focusing right split has pushed the columns to its left. */
@@ -153,7 +153,7 @@ function createSplitFocus(
  * @primitive WorkspaceShell
  * @invariants
  * - Full-width recessed outer frame (`[data-workspace-shell]`, `bg-bg-surface`, `flex-col`) with an optional flush `topBar` spanning the top of the window above both the `56px` left `<ActivityRail />` and the stage row (`pr-2 pb-2` outer inset). The shell publishes the resting `--ura-sidebar-reveal`.
- * - Inside `stageRef`, the elevated flat workspace canvas card (`[data-workspace-canvas]`, `--ura-bg-canvas`, `1px` `border-border-subtle`, `16px` corners via `canvasClass` default `.ura-workspace-canvas` / `--ura-chat-corner`, zero radial gradients) rounds off directly underneath `topBar` and holds the sidebar toggle dock, the left drawer slot and `<main>`; the optional `rightSplit` (`<RightSplitHost />`) mounts as its sibling card group, so all workspace panes stay strictly underneath the frameless window controls.
+ * - Inside `stageRef`, the elevated flat workspace canvas card (`[data-workspace-canvas]`, `--ura-bg-canvas`, `1px` `border-border-subtle`, `16px` corners via `canvasClass` default `.ura-workspace-canvas` / `--ura-chat-corner`, zero radial gradients) rounds off directly underneath `topBar` and holds the left drawer slot and `<main>` (the sidebar toggle lives in `topBar`, `<ShellTitleBar />` `leading`, at a fixed position); the optional `rightSplit` (`<RightSplitHost />`) mounts as its sibling card group, so all workspace panes stay strictly underneath the frameless window controls.
  * - Global overlay slots (`<ModalHost />`, `<GlassToastHost />`) mount at the shell root.
  * - `splitFocused` (expanded split) is a push from the split: the canvas shoves the left drawer out (drawer stays
  *   mounted, then hidden), then the canvas (not `<main>`) narrows to `--ura-chat-compact-width` (`.ura-main-compact`)
@@ -167,10 +167,62 @@ function createSplitFocus(
 export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
   let canvasRef: HTMLDivElement | undefined;
   let drawerRef: HTMLDivElement | undefined;
+  const [canvasEl, setCanvasEl] = createSignal<HTMLDivElement>();
   const focused = createSplitFocus(
     () => Boolean(props.splitFocused),
     () => ({ canvas: canvasRef, drawer: drawerRef }),
   );
+
+  // Main Chat's flex-grow is Solid-owned; when it changes for a split open/close/split-column move, spring
+  // it so the canvas shrinks or grows in step with the right split's host and columns.
+  let previousCanvasGrow: number | undefined;
+  let previousCanvasOwned = false;
+  createEffect(
+    () => {
+      const raw = props.mainStyle ? props.mainStyle['flex-grow'] : undefined;
+      const numeric = typeof raw === 'number' ? raw : raw !== undefined ? Number(raw) : 1;
+      const target = Number.isFinite(numeric) ? numeric : 1;
+      const owned = raw !== undefined;
+      if (focused() || props.resizing) return { el: canvasEl(), grow: undefined, target, owned };
+      return { el: canvasEl(), grow: target, target, owned };
+    },
+    ({ el, grow, target, owned }) => {
+      if (!el) return;
+      if (grow === undefined) {
+        previousCanvasGrow = undefined;
+        if (owned) el.style.flexGrow = String(target);
+        return;
+      }
+      const previous = previousCanvasGrow;
+      const wasOwned = previousCanvasOwned;
+      previousCanvasGrow = grow;
+      previousCanvasOwned = owned;
+      if (previous === undefined || Math.abs(previous - grow) < 1e-4) return;
+      // First split open / last close: the right host's reveal presence measures its target against
+      // the canvas's final grow, so the canvas must jump there at once or the host slides short and snaps.
+      if (wasOwned !== owned) return;
+      // A host that just remounted (reopening a two-pane split) reports its shares over several
+      // updates; its slide owns the motion until it settles.
+      if (el.parentElement?.querySelector(`[${LAYOUT_ENTERING_ATTR}]`)) return;
+      if (el.closest('[data-resizing="true"]')) {
+        if (owned) el.style.flexGrow = String(grow);
+        return;
+      }
+      motionAnimate(
+        el,
+        { flexGrow: [previous, grow] },
+        {
+          spring: 'pane',
+          layout: true,
+          settle: (node) => {
+            if (owned) node.style.flexGrow = String(grow);
+            else node.style.removeProperty('flex-grow');
+          },
+        },
+      );
+    },
+  );
+
   return (
     <div
       data-workspace-shell="true"
@@ -184,9 +236,16 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
       <div class="flex-1 min-h-0 flex pr-2 pb-2 overflow-hidden">
         {props.rail}
 
-        <div ref={props.stageRef} class="relative flex-1 min-w-0 min-h-0 flex overflow-hidden">
+        <div
+          ref={props.stageRef}
+          data-resizing={props.resizing ? 'true' : undefined}
+          class="relative flex-1 min-w-0 min-h-0 flex overflow-hidden"
+        >
           <div
-            ref={canvasRef}
+            ref={(el) => {
+              canvasRef = el;
+              setCanvasEl(el);
+            }}
             data-workspace-canvas="true"
             style={props.mainStyle}
             class={cn(
@@ -195,14 +254,6 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
               focused() && 'ura-main-compact',
             )}
           >
-            <Show when={props.sidebarToggle}>
-              {(toggleSlot) => (
-                <div data-sidebar-toggle-dock="true" class="ura-sidebar-toggle-dock">
-                  {toggleSlot()}
-                </div>
-              )}
-            </Show>
-
             {/* Drawer slot stays mounted (state kept) while the split is focused; it is pushed out, then hidden. */}
             <div
               ref={drawerRef}

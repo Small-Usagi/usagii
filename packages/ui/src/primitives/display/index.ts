@@ -11,13 +11,12 @@ export {
   type CommitGraphItem,
   type CommitGraphProps,
 } from './CommitGraph';
-export { EmptyState, type EmptyStateProps } from './EmptyState';
 export {
-  MediaCard,
-  type MediaCardProps,
-  type MediaCardVariant,
-  sanitizeMediaSrc,
-} from './MediaCard';
+  DeviceViewport,
+  type DeviceViewportMode,
+  type DeviceViewportProps,
+} from './DeviceViewport';
+export { EmptyState, type EmptyStateProps } from './EmptyState';
 export {
   ProgressBar,
   type ProgressBarProps,

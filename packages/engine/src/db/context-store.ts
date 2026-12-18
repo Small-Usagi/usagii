@@ -4,13 +4,21 @@ import {
   type ContextPin,
   ContextPinSchema,
   type ContextSettings,
+  type ContextSettingsInput,
   type ContextStats,
   contextSettingsSchema,
   DEFAULT_CONTEXT_SETTINGS,
   type SemanticSnapshot,
   SemanticSnapshotSchema,
 } from '@usagii/shared';
+import {
+  type MaybeSpillToolOutputResult,
+  maybeSpillToolOutput,
+  type SearchArtifactResult,
+  searchArtifact,
+} from '../tools/artifact-spiller';
 import { type RecallThreadHistoryResult, recallThreadHistory } from '../tools/recall-history';
+import { createEphemeralArtifactStore } from './ephemeral-artifact-store';
 
 export interface TurnTokenUsageRecord {
   readonly turnId: string;
@@ -50,7 +58,7 @@ export interface ContextStore {
     readonly turnId: string;
   }): SemanticSnapshot | null;
   getContextSettings(): ContextSettings;
-  updateContextSettings(settings: ContextSettings): ContextSettings;
+  updateContextSettings(settings: ContextSettingsInput): ContextSettings;
   upsertTurnTokenUsage(input: {
     readonly turnId: string;
     readonly threadId: string;
@@ -117,6 +125,32 @@ export interface ContextStore {
     readonly eventId?: number;
     readonly maxTokens?: number;
   }): RecallThreadHistoryResult;
+  spillToolOutput(input: {
+    readonly threadId: string;
+    readonly toolName: string;
+    readonly rawText: string;
+    readonly exitCode?: number | null;
+    readonly thresholdTokens?: number;
+  }): MaybeSpillToolOutputResult;
+  searchArtifact(input: {
+    readonly artifactId: string;
+    readonly query: string;
+    readonly threadId?: string;
+    readonly maxTokens?: number;
+  }): SearchArtifactResult;
+  purgeEphemeralArtifacts(input: {
+    readonly threadId: string;
+    readonly optimize?: boolean;
+  }): number;
+  purgeExpiredEphemeralArtifacts(input?: {
+    readonly cutoffMs?: number;
+    readonly ttlMs?: number;
+    readonly optimize?: boolean;
+  }): number;
+  cleanupEphemeralArtifactsOnCompaction(input: {
+    readonly threadId: string;
+    readonly ttlMs?: number;
+  }): { readonly purgedThread: number; readonly purgedExpired: number };
 }
 
 /** @primitive ContextStore
@@ -585,6 +619,48 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
         eventId: input.eventId,
         maxTokens: input.maxTokens,
       });
+    },
+
+    spillToolOutput(input) {
+      const settings = this.getContextSettings();
+      const store = createEphemeralArtifactStore(db, nowFn);
+      const result = maybeSpillToolOutput({
+        store,
+        threadId: input.threadId,
+        toolName: input.toolName,
+        rawText: input.rawText,
+        exitCode: input.exitCode,
+        thresholdTokens:
+          settings.autoSpillToolOutputs === false
+            ? Number.POSITIVE_INFINITY
+            : input.thresholdTokens,
+      });
+      // Enforce the 24h TTL on every new spill too: threads that never compact would otherwise
+      // keep their artifacts forever (compaction is the only other purge point).
+      if (result.spilled) store.purgeExpired();
+      return result;
+    },
+
+    searchArtifact(input) {
+      return searchArtifact({
+        db,
+        artifactId: input.artifactId,
+        query: input.query,
+        threadId: input.threadId,
+        maxTokens: input.maxTokens,
+      });
+    },
+
+    purgeEphemeralArtifacts(input) {
+      return createEphemeralArtifactStore(db, nowFn).purgeByThread(input);
+    },
+
+    purgeExpiredEphemeralArtifacts(input) {
+      return createEphemeralArtifactStore(db, nowFn).purgeExpired(input);
+    },
+
+    cleanupEphemeralArtifactsOnCompaction(input) {
+      return createEphemeralArtifactStore(db, nowFn).cleanupOnCompaction(input);
     },
   };
 }

@@ -1,5 +1,19 @@
 export { type CanvasFramePresenter, createCanvasFramePresenter } from './canvas-presenter';
 export {
+  activeWebViewDragFreezeGeneration,
+  beginWebViewDragFreeze,
+  endWebViewDragFreeze,
+  isWebViewDragFreezeActive,
+  resetWebViewDragFreeze,
+} from './drag-freeze';
+export {
+  computeEdgeAlignedPhysicalBounds,
+  type EdgeAlignedPhysicalBounds,
+  fallbackDeviceScale,
+  physicalBoundsKey,
+  subscribeOsScaleFactor,
+} from './scale-factor';
+export {
   WebView2Surface,
   type WebView2SurfaceMode,
   type WebView2SurfaceProps,

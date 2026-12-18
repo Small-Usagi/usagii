@@ -587,19 +587,19 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     // Terminal bottom drawer is docked inside the Main Chat column, never under RightSplitHost.
     // Toggle terminal lives in the top bar (not the left rail) and the right-pane Preview button was removed.
     const topBar = container.querySelector('header[data-shell-topbar="true"]');
-    expect(topBar?.querySelector('button[aria-label="Toggle terminal"]')).not.toBeNull();
+    expect(topBar?.querySelector('button[aria-label="Open Terminal"]')).not.toBeNull();
     expect(topBar?.querySelector('button[aria-label="Preview"]')).toBeNull();
     expect(
       container
         .querySelector('[data-activity-rail="true"]')
-        ?.querySelector('button[aria-label="Toggle terminal"]'),
+        ?.querySelector('button[aria-label="Open Terminal"]'),
     ).toBeNull();
-    fireEvent.click(getByRole('button', { name: 'Toggle terminal' }));
+    fireEvent.click(getByRole('button', { name: 'Open Terminal' }));
     const chatPane = container.querySelector('[data-chat-pane="true"]');
     expect(chatPane?.querySelector('[data-bottom-drawer-host="true"]')).not.toBeNull();
 
     // Open side pane -> launcher offers Browser tab, Terminal, Side Chat, Git; spawn Browser tab -> unified single header row
-    fireEvent.click(getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(getByRole('button', { name: 'Open Split Pane' }));
     fireEvent.click(getByRole('button', { name: /^Browser tab\b/ }));
     const rightHost = container.querySelector('[data-right-split-host="true"]');
     expect(rightHost?.getAttribute('data-pane-count')).toBe('1');
@@ -646,13 +646,15 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     if (browserTabChip) fireEvent.click(browserTabChip);
 
     // Toggle side panes collapses/minimizes side panes while keeping Context panels (Inspector) visible
-    const toggleSidePanesBtn = getByRole('button', { name: 'Toggle side panes' });
+    const toggleSidePanesBtn = getByRole('button', { name: 'Close Split Pane' });
     expect(toggleSidePanesBtn.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(toggleSidePanesBtn);
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
     expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
-    expect(toggleSidePanesBtn.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(toggleSidePanesBtn);
+    expect(getByRole('button', { name: 'Open Split Pane' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    fireEvent.click(getByRole('button', { name: 'Open Split Pane' }));
     expect(
       container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
     ).toBe('1');
@@ -721,8 +723,8 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
     expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
 
-    // External close via Toggle side panes when 2 right panes are open hides both panes and restores Inspector
-    fireEvent.click(getByRole('button', { name: 'Toggle side panes' }));
+    // External close via Close Split Pane when 2 right panes are open hides both panes and restores Inspector
+    fireEvent.click(getByRole('button', { name: 'Open Split Pane' }));
     fireEvent.click(
       container.querySelector<HTMLButtonElement>(
         '[data-right-pane-id="primary"] [data-pane-more-trigger="true"]',
@@ -736,7 +738,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(
       container.querySelector('[data-right-split-host="true"]')?.getAttribute('data-pane-count'),
     ).toBe('2');
-    fireEvent.click(getByRole('button', { name: 'Toggle side panes' }));
+    fireEvent.click(getByRole('button', { name: 'Close Split Pane' }));
     expect(container.querySelector('[data-right-split-host="true"]')).toBeNull();
     expect(container.querySelector('[aria-label="Inspector"]')).not.toBeNull();
 
@@ -895,7 +897,7 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
     expect(tabs[0]?.textContent).not.toContain('Browser');
   });
 
-  test('Split bottom creates fused vertical split panes in RightSplitHost and renders PaneLauncher rows', () => {
+  test('Split right creates a horizontal secondary column in RightSplitHost with PaneLauncher and no Split bottom menu item', () => {
     const layoutStorage = createMemoryLayoutStorage({
       version: 1,
       splitOpen: true,
@@ -939,26 +941,24 @@ describe('WorkspaceShell, ActivityRail, SecondaryDrawerHost, InlineBlockHost & C
       '[data-right-pane-id="primary"] [data-pane-more-trigger="true"]',
     );
     fireEvent.click(moreBtn as HTMLButtonElement);
-    const splitBottomBtn = container.querySelector<HTMLButtonElement>(
-      '[data-split-bottom-trigger="true"]',
+    expect(container.querySelector('[data-split-bottom-trigger="true"]')).toBeNull();
+    const splitRightBtn = container.querySelector<HTMLButtonElement>(
+      '[data-split-right-trigger="true"]',
     );
-    expect(splitBottomBtn?.disabled).toBe(false);
-    fireEvent.click(splitBottomBtn as HTMLButtonElement);
+    expect(splitRightBtn?.disabled).toBe(false);
+    fireEvent.click(splitRightBtn as HTMLButtonElement);
 
     const group = container.querySelector<HTMLElement>('[data-right-pane-group="true"]');
-    expect(group?.getAttribute('data-split-direction')).toBe('vertical');
+    expect(group?.className).toContain('flex-row');
     const secondary = container.querySelector<HTMLElement>('[data-right-pane-id="secondary"]');
     expect(secondary?.querySelector('[data-pane-launcher="true"]')).not.toBeNull();
     expect(secondary?.textContent).toContain('Browser tab');
     expect(secondary?.textContent).toContain('Git');
 
-    // Both Split right and Split bottom are disabled at MAX_RIGHT_PANES = 2
+    // Split right is disabled at MAX_RIGHT_PANES = 2
     fireEvent.click(moreBtn as HTMLButtonElement);
     expect(
       container.querySelector<HTMLButtonElement>('[data-split-right-trigger="true"]')?.disabled,
-    ).toBe(true);
-    expect(
-      container.querySelector<HTMLButtonElement>('[data-split-bottom-trigger="true"]')?.disabled,
     ).toBe(true);
   });
 

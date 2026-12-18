@@ -28,6 +28,8 @@ export interface DrawerRegistration {
   readonly hideHeader?: boolean;
   /** Keeps the drawer off the activity rail; something inside another drawer opens it instead. */
   readonly hideFromRail?: boolean;
+  /** Optional module preload callback fired on rail item hover. */
+  readonly onPreload?: () => void;
   readonly component: Component<DrawerComponentProps>;
 }
 

@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 251] = [
+pub const MESSAGE_TYPES: [&str; 291] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -91,6 +91,9 @@ pub const MESSAGE_TYPES: [&str; 251] = [
     "explorer.list.result",
     "explorer.read",
     "explorer.read.result",
+    "explorer.watch",
+    "explorer.watch.result",
+    "explorer.dir.changed",
     "git.status",
     "git.status.result",
     "git.diff",
@@ -226,6 +229,9 @@ pub const MESSAGE_TYPES: [&str; 251] = [
     "ui_spec_patch",
     "ui_interaction_submit",
     "ui_action_result",
+    "open_mock_preview",
+    "mock_preview.server.get",
+    "mock_preview.server.ready",
     "turn.rewind",
     "turn.rewind.result",
     "turn.rewind.symbol",
@@ -264,6 +270,40 @@ pub const MESSAGE_TYPES: [&str; 251] = [
     "skills.list.result",
     "projects.importExternal",
     "projects.importExternal.result",
+    "profile:list",
+    "profile:list.result",
+    "profile:create",
+    "profile:create.result",
+    "profile:switch",
+    "profile:switched",
+    "profile:delete",
+    "profile:delete.result",
+    "setting:set",
+    "setting:set.result",
+    "project:setScope",
+    "project:setScope.result",
+    "thread:setScope",
+    "thread:setScope.result",
+    "provider:fetchModels",
+    "provider:fetchModels.result",
+    "profile:launchCliLogin",
+    "profile:launchCliLogin.result",
+    "app:bootstrap",
+    "app:bootstrap.result",
+    "state:setUi",
+    "state:setUi.result",
+    "state:setWorkspaceLayout",
+    "state:setWorkspaceLayout.result",
+    "state:setThreadDraft",
+    "state:setThreadDraft.result",
+    "state:flush",
+    "state:flush.result",
+    "shell:runInline",
+    "shell:runInline.result",
+    "shell:abortInline",
+    "shell:abortInline.result",
+    "shell:setIncludeInPrompt",
+    "shell:setIncludeInPrompt.result",
 ];
 
 const MAX_ID_CHARS: usize = 64;
@@ -1106,8 +1146,12 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "project.worktree.create" => {
-            require_only(obj, &["projectId"])?;
+            require_only(obj, &["projectId", "baseRef"])?;
             if !is_identifier(require_str(obj, "projectId")?) {
+                return Err(durable_rejected());
+            }
+            // Optional start point for the new worktree: the same branch-name rules as git.branch.action.
+            if obj.contains_key("baseRef") && !is_safe_branch_name(require_str(obj, "baseRef")?) {
                 return Err(durable_rejected());
             }
             Ok(())
@@ -1123,11 +1167,26 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "explorer.list" => {
-            require_only(obj, &["rootPath", "relPath"])?;
+            require_only(obj, &["rootPath", "relPath", "depth"])?;
             if !bounded_text(obj.get("rootPath"), 1, 1024) {
                 return Err(durable_rejected());
             }
             if !optional_relative_worktree_path(obj.get("relPath")) {
+                return Err(durable_rejected());
+            }
+            if let Some(depth) = obj.get("depth") {
+                if !depth.as_i64().is_some_and(|d| d == 1 || d == 2) {
+                    return Err(durable_rejected());
+                }
+            }
+            Ok(())
+        }
+        "explorer.watch" => {
+            require_only(obj, &["rootPath", "watch"])?;
+            if !bounded_text(obj.get("rootPath"), 1, 1024)
+                || require_str(obj, "rootPath")?.trim().is_empty()
+                || !obj.get("watch").is_some_and(Value::is_boolean)
+            {
                 return Err(durable_rejected());
             }
             Ok(())
@@ -1257,14 +1316,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                 "checkout" | "create" => {}
                 _ => return Err(durable_rejected()),
             }
-            let branch = require_str(obj, "branch")?;
-            if !bounded_text(Some(&Value::String(branch.to_string())), 1, 128)
-                || branch.starts_with('-')
-                || branch.contains("..")
-                || branch
-                    .chars()
-                    .any(|c| c.is_whitespace() || matches!(c, '\0' | '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
-            {
+            if !is_safe_branch_name(require_str(obj, "branch")?) {
                 return Err(durable_rejected());
             }
             if obj.contains_key("distro") && !bounded_text(obj.get("distro"), 1, 64) {
@@ -1927,6 +1979,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "ui_interaction_submit" => validate_ui_interaction_submit(obj),
+        "mock_preview.server.get" => require_only(obj, &[]),
         // Reply types are produced by the engine; the shell validates their
         // envelope only. Full reply payload validation is done on the TS side.
         "thread.accepted"
@@ -1951,6 +2004,8 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "project.list.result"
         | "explorer.list.result"
         | "explorer.read.result"
+        | "explorer.watch.result"
+        | "explorer.dir.changed"
         | "git.status.result"
         | "git.diff.result"
         | "git.mutation.result"
@@ -1984,6 +2039,8 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "forge.action.result"
         | "ui_spec_patch"
         | "ui_action_result"
+        | "open_mock_preview"
+        | "mock_preview.server.ready"
         | "turn.rewind.result"
         | "turn.rewind.symbol.result"
         | "checkpoint.list.result"
@@ -2377,6 +2434,17 @@ fn is_relative_worktree_path(path: &str) -> bool {
 
 /// Optional worktree-relative path field: absent or `""` (the worktree root), else
 /// `is_relative_worktree_path`.
+/// A branch name Git cannot read as an option, a range or a revision expression (mirrors the
+/// shared `branchName` schema in `packages/shared/src/m4-protocol.ts`).
+fn is_safe_branch_name(branch: &str) -> bool {
+    bounded_text(Some(&Value::String(branch.to_string())), 1, 128)
+        && !branch.starts_with('-')
+        && !branch.contains("..")
+        && !branch
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '\0' | '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
+}
+
 fn optional_relative_worktree_path(val: Option<&Value>) -> bool {
     match val {
         None => true,
@@ -3467,6 +3535,11 @@ mod tests {
             );
         }
         rejects("explorer.read", r#"{"rootPath":"C:\\repo","relPath":""}"#);
+        accepts("explorer.watch", r#"{"rootPath":"C:\\repo","watch":true}"#);
+        accepts("explorer.watch", r#"{"rootPath":"C:\\repo","watch":false}"#);
+        rejects("explorer.watch", r#"{"rootPath":"C:\\repo"}"#);
+        rejects("explorer.watch", r#"{"rootPath":"   ","watch":true}"#);
+        rejects("explorer.watch", r#"{"rootPath":"C:\\repo","watch":"yes"}"#);
         rejects(
             "workspace.openExternal",
             r#"{"worktreeRoot":"C:\\repo","relPath":7}"#,
@@ -3912,7 +3985,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 251);
+        assert_eq!(MESSAGE_TYPES.len(), 291);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

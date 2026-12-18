@@ -3,6 +3,8 @@ import {
   type ChecklistItem,
   type ContextPin,
   type ContextTokenBreakdown,
+  type EnvelopePillInput,
+  type InlineShellRun,
   type McpServerRecord,
   parseUserTurnEnvelope,
   resolveProviderCachePolicy,
@@ -32,6 +34,7 @@ import {
 import { defaultGitExec, type GitExecFn } from '../git/service';
 import { resolveGit, toProcessArgv } from '../git/which-git';
 import { maskSecretsWithPlaceholders, redactSensitiveText } from '../preview/trace-redaction';
+import type { InlineShellRunner } from '../shell/inline-shell-runner';
 import type { AstWorkingSetLedger } from './ast-ledger';
 import { buildHarnessKey, type HarnessPool, type WarmHarnessSession } from './harness-pool';
 import { type GateMcpServersResult, gateMcpServersForTurn } from './mcp-gate';
@@ -48,12 +51,18 @@ export interface RouteEndpointIdentity {
   readonly harnessId: string | null;
   readonly modelId?: string | null;
   readonly providerId?: string | null;
+  readonly profileId?: string | null;
+  readonly worktreePath?: string | null;
 }
 
 export function classifyTransition(
   source: RouteEndpointIdentity,
   target: RouteEndpointIdentity,
 ): TransitionKind {
+  // Cross-profile continuation ALWAYS triggers a cold handoff, even on identical harness/model.
+  if (source.profileId && target.profileId && source.profileId !== target.profileId) {
+    return 'cross_provider';
+  }
   const srcModel = source.modelId ?? null;
   const tgtModel = target.modelId ?? null;
   const provider = (endpoint: RouteEndpointIdentity) =>
@@ -118,6 +127,8 @@ export interface CompileSwitchInput {
   readonly source: RouteEndpointIdentity;
   readonly target: RouteEndpointIdentity;
   readonly mode?: SwitchReplayMode;
+  /** Forces cold `lean-snapshot-replay` with zero warm session reuse across profiles. */
+  readonly forceColdCrossProfile?: boolean;
   readonly budgetTokens?: number;
   readonly worktreeRoot?: string;
   readonly distro?: string;
@@ -386,6 +397,30 @@ export class HandoffCompiler {
 
   private cacheStateKey(threadId: string, endpoint: RouteEndpointIdentity): string {
     return `${threadId}::${buildHarnessKey(endpoint)}`;
+  }
+
+  /**
+   * Compiles the next user turn envelope with any pending `includeInNextPrompt === true` inline
+   * shell runs serialized as `<user_terminal_run>` blocks. Strictly injects into the USER turn
+   * envelope (never mutates the frozen static system prompt prefix) and marks those runs consumed
+   * by `turnId` so subsequent turns never re-inject them.
+   */
+  compileUserTurnWithTerminalRuns(input: {
+    readonly inlineShellRunner: InlineShellRunner;
+    readonly threadId: string;
+    readonly turnId: string;
+    readonly prompt: string;
+    readonly pills?: readonly EnvelopePillInput[];
+  }): {
+    readonly text: string;
+    readonly attachedRuns: readonly InlineShellRun[];
+  } {
+    return input.inlineShellRunner.compileUserTurnEnvelope({
+      threadId: input.threadId,
+      turnId: input.turnId,
+      prompt: input.prompt,
+      pills: input.pills,
+    });
   }
 
   /**
@@ -662,8 +697,9 @@ export class HandoffCompiler {
       : undefined;
 
     if (
-      transitionKind !== 'cross_provider' ||
-      (rawItems.length === 0 && !input.sourceSummary && input.deltaDiffText === undefined)
+      !input.forceColdCrossProfile &&
+      (transitionKind !== 'cross_provider' ||
+        (rawItems.length === 0 && !input.sourceSummary && input.deltaDiffText === undefined))
     ) {
       const targetPrefixHash = input.staticPrefix
         ? await sha256Hex(input.staticPrefix.serialized)
@@ -747,12 +783,20 @@ export class HandoffCompiler {
       };
     }
 
+    const isCrossProfile =
+      Boolean(input.forceColdCrossProfile) ||
+      (Boolean(input.source.profileId) &&
+        Boolean(input.target.profileId) &&
+        input.source.profileId !== input.target.profileId);
+
     const leanBudget = Math.min(budgetTokens, SNAPSHOT_TOKEN_LIMIT);
 
     // Round-trip switch (`A -> B -> A`): if target `A` is still warm in `HarnessPool`, inject
     // only `git diff <pre_switch_sha>..HEAD` + `B`'s <=300-token summary so `A`'s prompt cache stays intact.
-    const warmTarget =
-      input.warmTargetSession !== undefined
+    // Cross-profile handoffs NEVER reuse warm sessions from another profile.
+    const warmTarget = isCrossProfile
+      ? null
+      : input.warmTargetSession !== undefined
         ? input.warmTargetSession
         : ((isPreflight
             ? this.options.harnessPool?.peekWarmSession(input.threadId, targetKey)

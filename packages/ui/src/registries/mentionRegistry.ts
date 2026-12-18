@@ -4,7 +4,7 @@ import { EXTERNAL_STORE_SIGNAL, syncFlush } from '../lib/sync-signal';
 /** The five composer trigger characters (mirrors the shared grammar; kept local: registries are domain-free). */
 export type MentionPrefix = '@' | '/' | '$' | '#' | '!';
 
-/** All five prefixes in display order (`⊕` tabs, popovers). */
+/** All five prefixes in display order (trigger popovers). */
 export const MENTION_PREFIXES: readonly MentionPrefix[] = ['@', '/', '$', '#', '!'];
 
 /**
@@ -15,7 +15,7 @@ export const MENTION_PREFIXES: readonly MentionPrefix[] = ['@', '/', '$', '#', '
  */
 export type MentionProviderMode = 'named' | 'scoped' | 'single';
 
-/** Candidate row surfaced in a trigger popover or `⊕` tab. */
+/** Candidate row surfaced in a trigger popover. */
 export interface MentionCandidate {
   readonly id: string;
   readonly prefix: MentionPrefix;
@@ -101,8 +101,7 @@ function score(label: string, query: string): number {
  * - Re-registering a `(prefix, kind)` replaces it in place; a superseded disposer is a no-op.
  * - `search` ranks prefix > substring > subsequence matches and caps results (default 50).
  * - Resolved payloads carry an explicit integer `tokenCount` for budget badges.
- * @consumers `createComposerTriggerController` (trigger popovers), `<AttachPicker />` (`⊕` tabs),
- *   `bindComposerMentionProviders`, `packages/ui/test/composer-triggers.test.tsx`
+ * @consumers `createComposerTriggerController` (typed trigger popovers), `bindComposerMentionProviders`, `packages/ui/test/composer-triggers.test.tsx`
  */
 export function createMentionProviderRegistry(
   initialEntries: readonly MentionProviderRegistration[] = [],
@@ -214,6 +213,6 @@ export function createMentionProviderRegistry(
  * @primitive mentionProviderRegistry
  * @invariants
  * - Default singleton registry for composer trigger context providers (all five prefixes).
- * @consumers `<Composer />` trigger popovers, `<AttachPicker />`
+ * @consumers `<Composer />` trigger popovers
  */
 export const mentionProviderRegistry: MentionProviderRegistry = createMentionProviderRegistry();

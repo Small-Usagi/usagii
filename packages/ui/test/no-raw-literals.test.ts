@@ -388,7 +388,7 @@ function loadApprovedUtilities(indexCssPath: string): ApprovedUtilityRegistry {
     blur: tokens.blur,
     ease: tokens.ease,
     duration: tokens.duration,
-    customUtilities: tokens.customUtilities,
+    customUtilities: new Set([...tokens.customUtilities]),
   };
 }
 

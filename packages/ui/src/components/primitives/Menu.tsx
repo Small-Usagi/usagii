@@ -50,6 +50,13 @@ export interface MenuProps {
   readonly placement?: 'down' | 'up';
   readonly align?: 'start' | 'end';
   readonly locale?: SupportedLocale;
+  /**
+   * Corner mode for the surface's own rows. `'token'` (default) keeps the fixed 8px row radius;
+   * `'concentric'` draws each row's corner parallel to the surface's, `outer - inset - border`
+   * (`14 - 6 - 1 = 7px`). The radius context is published either way, so a child with
+   * `rounded-concentric` is concentric in both modes.
+   */
+  readonly corners?: 'token' | 'concentric';
   readonly onOpenChange?: (open: boolean) => void;
 }
 
@@ -329,6 +336,7 @@ export function Menu(props: MenuProps): JSX.Element {
           }}
           id={menuId}
           role="menu"
+          data-corners={props.corners === 'concentric' ? 'concentric' : undefined}
           data-placement={props.placement === 'up' ? 'up' : 'down'}
           data-align={props.align === 'end' ? 'end' : 'start'}
           class={cn(

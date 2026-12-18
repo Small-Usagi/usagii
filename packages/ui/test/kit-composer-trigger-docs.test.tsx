@@ -18,7 +18,7 @@ describe('kit composer trigger pages', () => {
   test('documents the composer trigger components and the command list', () => {
     expect(composerTriggerDocs.map((doc) => doc.id)).toEqual([
       'composer-trigger-popover',
-      'attach-picker',
+      'composer-attach-menu',
       'composer-arguments-bar',
       'queued-follow-up-strip',
       'pending-steers-list',

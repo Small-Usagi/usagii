@@ -99,12 +99,16 @@ describe('Design System & Primitive Enforcement', () => {
     expect(headerBlock).toContain('chat.threads.displayMode');
     expect(headerBlock).toContain('chat.threads.collapsePane');
     expect(headerBlock).toContain('chat.threads.archivedBack');
-    // New project + New group, then New session: three buttons, under the search box.
+    // Under the search box: one full-width New session button, then the tool row with the
+    // Active | Done switch and New project / New group as toolbar icons.
     expect(actionsStart).toBeGreaterThan(searchStart);
     const actionsBlock = src
       .slice(actionsStart, listStart)
       .replace(/<AddProjectPopover[\s\S]*?\/>/g, '');
-    expect((actionsBlock.match(/<Button\b/g) ?? []).length).toBe(3);
+    expect((actionsBlock.match(/<Button\b/g) ?? []).length).toBe(1);
+    expect((actionsBlock.match(/<ChromeIconButton\b/g) ?? []).length).toBe(2);
+    expect(actionsBlock).toContain('<SegmentedControl');
+    expect(actionsBlock).toContain('ura-sidebar-toolrow');
     expect(src).toContain('ura-sidebar-filter-btn');
     expect(src).not.toContain('needsReviewFilter');
   });
