@@ -19,9 +19,11 @@ pub mod preview_tabs;
 pub mod private_key;
 pub mod protocol;
 pub mod provider_keys;
+pub mod secrets;
 pub mod supervisor;
 pub mod user;
 pub mod webview2_bridge;
+pub mod window_state;
 
 use std::path::PathBuf;
 use tauri::{Manager, State, WindowEvent};
@@ -650,6 +652,47 @@ async fn provider_key_has(
 ) -> Result<bool, String> {
     require_main_window(&webview)?;
     vault.has(&provider_id).map_err(|e| e.code().to_string())
+}
+
+/// Encrypts and stores a profile-scoped secret into `profiles/<profile_id>/profile.db`.
+/// Zeroes plaintext RAM buffers immediately and never returns secret values over IPC (R4).
+#[tauri::command]
+async fn secret_set(
+    webview: tauri::Webview,
+    vault: State<'_, secrets::SystemProfileSecretVault>,
+    profile_id: String,
+    secret_id: String,
+    plaintext: String,
+) -> Result<(), String> {
+    require_main_window(&webview)?;
+    vault
+        .secret_set(&profile_id, &secret_id, plaintext)
+        .map_err(|e| e.code().to_string())
+}
+
+/// Deletes a profile-scoped encrypted secret from `profiles/<profile_id>/profile.db`.
+#[tauri::command]
+async fn secret_delete(
+    webview: tauri::Webview,
+    vault: State<'_, secrets::SystemProfileSecretVault>,
+    profile_id: String,
+    secret_id: String,
+) -> Result<bool, String> {
+    require_main_window(&webview)?;
+    vault
+        .secret_delete(&profile_id, &secret_id)
+        .map_err(|e| e.code().to_string())
+}
+
+/// Signals that the UI finished flushing pending drafts/layout in response to `app:before-close`.
+#[tauri::command]
+fn app_close_flush_ack(
+    webview: tauri::Webview,
+    window_state: State<'_, std::sync::Arc<window_state::WindowStateManager>>,
+) -> Result<(), String> {
+    require_main_window(&webview)?;
+    window_state.notify_close_flush_ack();
+    Ok(())
 }
 
 /// Preview IPC DTOs and pure command helpers, public so the contract tests
@@ -2047,6 +2090,9 @@ async fn open_external(webview: tauri::Webview, url: String) -> Result<(), Strin
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_window("main") {
         let _ = window.unminimize();
+        if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>() {
+            win_state.apply_pending_maximize(&window);
+        }
         let _ = window.show();
         let _ = window.set_focus();
     }
@@ -2163,6 +2209,15 @@ pub fn run() {
                     let _ = window.set_title(&format!("Usagii [dev:{inst}]"));
                 }
             }
+            let state_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("usagii"));
+            let win_state = std::sync::Arc::new(window_state::WindowStateManager::new(state_dir));
+            if let Some(window) = app.get_webview_window("main") {
+                win_state.restore_bounds(&window);
+            }
+            app.manage(win_state);
             build_tray(app, tray_supervisor.clone())?;
             let genui_app = app.handle().clone();
             setup_supervisor.set_push_sink(std::sync::Arc::new(move |line: String| {
@@ -2243,6 +2298,13 @@ pub fn run() {
         .manage(EngineStatusState::default())
         .manage(relay)
         .manage(provider_keys::SystemKeyVault::default())
+        .manage(secrets::SystemProfileSecretVault::new(
+            std::env::var_os("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(std::env::temp_dir)
+                .join("Usagii"),
+            secrets::OsKeychainMasterKeyBackend,
+        ))
         .manage(PreviewRuntimeState::new())
         .manage(TabRuntimeState::default())
         .manage(webview2_bridge::WebView2BridgeState::default())
@@ -2275,6 +2337,9 @@ pub fn run() {
             provider_key_store,
             provider_key_remove,
             provider_key_has,
+            secret_set,
+            secret_delete,
+            app_close_flush_ack,
             preview_open,
             preview_navigate,
             preview_set_bounds,
@@ -2338,6 +2403,16 @@ pub fn run() {
             match event {
                 WindowEvent::Moved(_) => {
                     webview2_bridge::notify_parent_window_moved(window.app_handle());
+                    if let (Some(win_state), Some(main_win)) = (
+                        window
+                            .app_handle()
+                            .try_state::<std::sync::Arc<window_state::WindowStateManager>>(),
+                        window.app_handle().get_webview_window("main"),
+                    ) {
+                        if win_state.capture_from_window(&main_win) {
+                            win_state.schedule_debounced_save();
+                        }
+                    }
                 }
                 WindowEvent::Resized(size) => {
                     let minimized = size.width == 0
@@ -2349,6 +2424,30 @@ pub fn run() {
                     ) {
                         if lifecycle.record_minimized(minimized) {
                             preview_com::nudge_rasterization_scale_and_resync(window.app_handle());
+                        }
+                    }
+                    if !minimized {
+                        if let (Some(win_state), Some(main_win)) = (
+                            window
+                                .app_handle()
+                                .try_state::<std::sync::Arc<window_state::WindowStateManager>>(),
+                            window.app_handle().get_webview_window("main"),
+                        ) {
+                            if win_state.capture_from_window(&main_win) {
+                                win_state.schedule_debounced_save();
+                            }
+                        }
+                    }
+                }
+                WindowEvent::CloseRequested { api, .. } => {
+                    if let (Some(win_state), Some(main_win)) = (
+                        window
+                            .app_handle()
+                            .try_state::<std::sync::Arc<window_state::WindowStateManager>>(),
+                        window.app_handle().get_webview_window("main"),
+                    ) {
+                        if win_state.handle_close_requested(&main_win) {
+                            api.prevent_close();
                         }
                     }
                 }

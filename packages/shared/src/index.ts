@@ -486,6 +486,7 @@ export {
   traceRetentionPolicySchema,
 } from './preview-protocol';
 export * from './preview-tabs';
+export * from './profiles';
 export {
   AGENT_EVENT_VERSION,
   type AgentEvent,
@@ -525,6 +526,7 @@ export {
   skillsListRequestSchema,
   skillsListResponseSchema,
 } from './skills-import-protocol';
+export * from './state';
 export {
   AGENT_HOOK_DEFAULT_TIMEOUT_MS,
   AGENT_HOOK_MAX_RULES,

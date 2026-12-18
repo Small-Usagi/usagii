@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 257] = [
+pub const MESSAGE_TYPES: [&str; 285] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -270,6 +270,34 @@ pub const MESSAGE_TYPES: [&str; 257] = [
     "skills.list.result",
     "projects.importExternal",
     "projects.importExternal.result",
+    "profile:list",
+    "profile:list.result",
+    "profile:create",
+    "profile:create.result",
+    "profile:switch",
+    "profile:switched",
+    "profile:delete",
+    "profile:delete.result",
+    "setting:set",
+    "setting:set.result",
+    "project:setScope",
+    "project:setScope.result",
+    "thread:setScope",
+    "thread:setScope.result",
+    "provider:fetchModels",
+    "provider:fetchModels.result",
+    "profile:launchCliLogin",
+    "profile:launchCliLogin.result",
+    "app:bootstrap",
+    "app:bootstrap.result",
+    "state:setUi",
+    "state:setUi.result",
+    "state:setWorkspaceLayout",
+    "state:setWorkspaceLayout.result",
+    "state:setThreadDraft",
+    "state:setThreadDraft.result",
+    "state:flush",
+    "state:flush.result",
 ];
 
 const MAX_ID_CHARS: usize = 64;
@@ -3951,7 +3979,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 257);
+        assert_eq!(MESSAGE_TYPES.len(), 285);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {
