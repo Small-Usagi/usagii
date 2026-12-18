@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
 import { Splitter } from '../../components/primitives/Splitter';
 import type { DrawerId, DrawerRegistry } from '../../registries/drawerRegistry';
 import { ErrorBoundaryCard } from '../controls/ErrorBoundaryCard';
@@ -41,36 +41,59 @@ function clampDrawerWidth(px: number | undefined): number {
  * @primitive SecondaryDrawerHost
  * @invariants
  * - `264px` default secondary drawer host with optional `<Splitter seam />`.
- * - `sizePresence` springs the non-glass layout host's width in both directions (`pane`), so Main Chat glides.
- * - Publishes the live `--ura-sidebar-reveal` width (`sizePresence` reveal) on the closest `[data-workspace-shell="true"]`
- *   (falling back to `[data-workspace-canvas="true"]`), where `<WorkspaceShell />` publishes its resting value, so
- *   any descendant that rides the drawer edge can track the slide (the sidebar toggle is fixed in `<ShellTitleBar />`).
+ * - Lazily mounts on first open (`hasOpened`) and stays warm in keep-alive across close/reopen via
+ *   `sizePresence({ axis: 'width', spring: 'pane', active })`, parking at `width: 0px`, `visibility: hidden`,
+ *   `pointer-events: none`, `inert`, and `aria-hidden="true"` at rest (never `display: none`, zero `cloneNode(true)`),
+ *   so reopening renders content immediately on frame 1 with zero blank delay.
+ * - Publishes the live non-inherited `--ura-sidebar-reveal` width (`sizePresence` reveal) directly on the closest
+ *   `[data-workspace-canvas="true"]` (its sole consumer, `<WorkspaceShell />`'s `mainStyle` `flex-basis`), where
+ *   `<WorkspaceShell />` publishes the resting value, so the slide stays off descendants such as `<Timeline />`.
  * - Publishes `--ura-sidebar-width` on `[data-layout-left-pane="true"]` so nested `w-sidebar` consumers track pointer drags live.
  * - Resolves panel contents exclusively via `DrawerRegistry` wrapped in `<ErrorBoundaryCard />`, honoring `hideHeader` for custom-toolbar drawers.
  * @consumers `<WorkspaceShell />`, `DrawerRegistry` (`Threads`, `Parallel`, `Git`, `Extensions`, `Automation`, `Agents`, `Workflows`, `Checklist`, `Usage`, `Archive`, `Skills`)
  */
 export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Element {
-  const activeEntry = createMemo(() =>
-    props.activeDrawerId ? props.registry.get(props.activeDrawerId) : undefined,
+  const isOpen = (): boolean => props.open && props.activeDrawerId !== null;
+  const [hasOpened, setHasOpened] = createSignal(untrack(isOpen));
+  const [retainedDrawerId, setRetainedDrawerId] = createSignal<DrawerId | null>(
+    untrack(() => props.activeDrawerId),
   );
+  const [restCollapsed, setRestCollapsed] = createSignal(untrack(() => !isOpen()));
+
+  createEffect(
+    () => ({ open: isOpen(), id: props.activeDrawerId }),
+    ({ open, id }) => {
+      if (open) setHasOpened(true);
+      if (id !== null) setRetainedDrawerId(id);
+    },
+  );
+
+  const displayDrawerId = (): DrawerId | null => props.activeDrawerId ?? retainedDrawerId();
+  const activeEntry = createMemo(() => {
+    const id = displayDrawerId();
+    return id ? props.registry.get(id) : undefined;
+  });
   const resolvedWidthPx = (): number => clampDrawerWidth(props.widthPx);
   const presence = sizePresence({
     axis: 'width',
+    spring: 'pane',
+    active: isOpen,
     reveal: {
       varName: '--ura-sidebar-reveal',
-      target: (el) =>
-        el.closest<HTMLElement>('[data-workspace-shell="true"]') ??
-        el.closest<HTMLElement>('[data-workspace-canvas="true"]'),
+      target: (el) => el.closest<HTMLElement>('[data-workspace-canvas="true"]'),
     },
+    onRestChange: setRestCollapsed,
   });
 
   return (
-    <Show when={props.open && props.activeDrawerId !== null}>
+    <Show when={hasOpened() && displayDrawerId() !== null}>
       <div
         ref={presence}
-        data-secondary-drawer-host="true"
+        data-secondary-drawer-host={isOpen() || !restCollapsed() ? 'true' : undefined}
         data-layout-left-pane="true"
-        data-drawer-id={props.activeDrawerId ?? undefined}
+        data-drawer-id={displayDrawerId() ?? undefined}
+        aria-hidden={!isOpen() ? 'true' : undefined}
+        inert={restCollapsed()}
         style={{
           '--ura-secondary-drawer-width-px': String(resolvedWidthPx()),
           '--ura-sidebar-width': `${resolvedWidthPx()}px`,
@@ -95,7 +118,7 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
           }
         >
           <aside
-            aria-label={activeEntry()?.label ?? props.activeDrawerId ?? 'Drawer'}
+            aria-label={activeEntry()?.label ?? displayDrawerId() ?? 'Drawer'}
             class="w-sidebar shrink-0 bg-bg-subtle flex flex-col min-h-0 overflow-hidden"
           >
             {/* Same 12px inset both sides: header actions line up with the content's right edge
@@ -103,7 +126,7 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
             <header class="h-control-height px-3 flex items-center justify-between gap-2 shrink-0 select-none">
               {/* The sessions pane's title grammar (caption, label weight, secondary), no divider. */}
               <span class="ura-sidebar-title leading-none truncate">
-                {activeEntry()?.label ?? props.activeDrawerId}
+                {activeEntry()?.label ?? displayDrawerId()}
               </span>
               <div class="flex items-center gap-1 shrink-0">
                 {props.headerActions}
@@ -127,30 +150,32 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
             </header>
 
             <div class="flex-1 min-h-0 overflow-y-auto scrollbar-ura">
-              <Show
-                when={activeEntry()}
-                keyed
-                fallback={
-                  <div class="p-4 text-caption text-fg-muted">
-                    Unregistered drawer: {props.activeDrawerId}
-                  </div>
-                }
-              >
-                {(entry) => {
-                  const DrawerComponent = entry.component;
-                  return (
-                    <ErrorBoundaryCard title={`${entry.label} crashed`}>
-                      <DrawerComponent drawerId={entry.id} onClose={props.onClose} />
-                    </ErrorBoundaryCard>
-                  );
-                }}
-              </Show>
+              <div class="min-h-0">
+                <Show
+                  when={activeEntry()}
+                  keyed
+                  fallback={
+                    <div class="p-4 text-caption text-fg-muted">
+                      Unregistered drawer: {displayDrawerId()}
+                    </div>
+                  }
+                >
+                  {(entry) => {
+                    const DrawerComponent = entry.component;
+                    return (
+                      <ErrorBoundaryCard title={`${entry.label} crashed`}>
+                        <DrawerComponent drawerId={entry.id} onClose={props.onClose} />
+                      </ErrorBoundaryCard>
+                    );
+                  }}
+                </Show>
+              </div>
             </div>
           </aside>
         </Show>
       </div>
 
-      <Show when={props.resizable !== false && props.onResizeWidth}>
+      <Show when={isOpen() && props.resizable !== false && props.onResizeWidth}>
         <Splitter
           seam
           orientation="vertical"

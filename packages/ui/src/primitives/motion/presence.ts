@@ -420,6 +420,20 @@ export function fillSiblingGrow(el: HTMLElement): () => void {
   };
 }
 
+/** The single growing sibling of `el` (`flex-grow > 0`), if there is exactly one. */
+function singleGrowingSibling(el: HTMLElement): HTMLElement | undefined {
+  const parent = el.parentElement;
+  if (!parent || typeof getComputedStyle !== 'function') return undefined;
+  const siblings = [...parent.children].filter(
+    (child): child is HTMLElement =>
+      child !== el && child instanceof HTMLElement && !child.hasAttribute('data-motion-ghost'),
+  );
+  const growers = siblings.filter(
+    (child) => (Number.parseFloat(getComputedStyle(child).flexGrow) || 0) > 0,
+  );
+  return growers.length === 1 ? growers[0] : undefined;
+}
+
 /**
  * Pins `el`'s single growing sibling to exactly the rest of the row (`100% − size − fixed siblings`) while `el`
  * is sized by `sizeExpr`. Unlike {@link fillSiblingGrow} this can't be undone by someone rewriting the sibling's
@@ -428,18 +442,17 @@ export function fillSiblingGrow(el: HTMLElement): () => void {
  */
 export function pinRemainder(el: HTMLElement, sizeExpr: string): () => void {
   const parent = el.parentElement;
-  if (!parent || typeof getComputedStyle !== 'function') return () => {};
-  const siblings = [...parent.children].filter(
-    (child): child is HTMLElement =>
-      child !== el && child instanceof HTMLElement && !child.hasAttribute('data-motion-ghost'),
-  );
-  const growers = siblings.filter(
-    (child) => (Number.parseFloat(getComputedStyle(child).flexGrow) || 0) > 0,
-  );
-  const grower = growers[0];
-  if (growers.length !== 1 || !grower) return fillSiblingGrow(el);
-  const fixed = siblings
-    .filter((child) => child !== grower)
+  if (!parent) return () => {};
+  const grower = singleGrowingSibling(el);
+  if (!grower) return fillSiblingGrow(el);
+  const fixed = [...parent.children]
+    .filter(
+      (child): child is HTMLElement =>
+        child !== el &&
+        child !== grower &&
+        child instanceof HTMLElement &&
+        !child.hasAttribute('data-motion-ghost'),
+    )
     .reduce((sum, child) => sum + child.getBoundingClientRect().width, 0);
   const remainder = `max(0px, calc(100% - ${sizeExpr} - ${fixed}px))`;
   return leaseStyles(grower, { 'min-width': remainder, 'max-width': remainder });
@@ -462,10 +475,32 @@ function parentAxis(el: HTMLElement): Axis {
 
 /** Shared-variable reveal: see {@link FlexPresenceOptions.reveal}. */
 export interface RevealVarOptions {
-  /** Registered `<length>` custom property animated on the panel's parent, e.g. `--ura-right-pane-reveal`. */
+  /** Non-inherited registered `<length>` custom property kept in sync on the grower sibling and `syncSelector` target. */
   readonly varName: string;
   /** True from the moment an enter/exit is decided until it settles. */
   readonly onActiveChange?: (active: boolean) => void;
+  /** Optional descendant selector inside the stage whose element also receives the non-inherited reveal var. */
+  readonly syncSelector?: string;
+}
+
+/** Custom duration/easing override for {@link flexPresence} and {@link sizePresence}. */
+export interface PresenceTimingOverride {
+  readonly duration: number;
+  readonly ease?: readonly [number, number, number, number] | string;
+}
+
+type ResolvedPresenceTiming = { readonly spring: SpringPresetName } | PresenceTimingOverride;
+
+/**
+ * Resolves the timing object shared by a presence host's primary animation and every choreographed
+ * `reveal` companion: an explicit `timing` override wins; otherwise defaults to `spring: 'pane'`.
+ */
+function resolvePresenceTiming(opts: {
+  readonly spring?: SpringPresetName;
+  readonly timing?: PresenceTimingOverride;
+}): ResolvedPresenceTiming {
+  if (opts.timing) return opts.timing;
+  return { spring: opts.spring ?? 'pane' };
 }
 
 /** Options for {@link flexPresence}. */
@@ -476,14 +511,25 @@ export interface FlexPresenceOptions {
   readonly skip?: (el: HTMLElement) => boolean;
   /** Skip only the enter motion (e.g. a new split column whose flex-grow springs instead). */
   readonly skipEnter?: (el: HTMLElement) => boolean;
-  /** Use this physical spring instead of the duration/ease pane slide (both directions). */
+  /** Spring preset (default `'pane'`). Ignored when `timing` is provided. */
   readonly spring?: SpringPresetName;
+  /** Optional custom duration/easing override forwarded to primary + reveal companions in lockstep. */
+  readonly timing?: PresenceTimingOverride;
   /**
-   * Drive the panel's size through a custom property on its parent instead of its own box, so siblings
-   * (e.g. a context panel sized `max(0, W - var)`) can choreograph against the same value. The panel
-   * renders above its siblings while it moves.
+   * Drives the panel's size directly via its own `flex-basis` while keeping a non-inherited reveal var in
+   * lockstep on the single growing sibling and any `syncSelector` target (e.g. `.ura-inspector-reveal`).
+   * The panel renders above its siblings while it moves.
    */
   readonly reveal?: RevealVarOptions;
+  /**
+   * Keep the element mounted and toggle enter/exit motion from `active()` instead of DOM mount/unmount
+   * (`createPresence`), so keep-alive hosts keep their children mounted while collapsed.
+   */
+  readonly active?: () => boolean;
+  /** With `active`: fade opacity instead of animating flex size (overlay mode). Evaluated dynamically when a function. */
+  readonly fade?: boolean | (() => boolean);
+  /** With `active`: called with `true` when the element rests collapsed/hidden, `false` when shown or animating. */
+  readonly onRestChange?: (resting: boolean) => void;
 }
 
 export const PANE_OPEN_DURATION_MS = 525;
@@ -579,21 +625,83 @@ export function createDeferredAfterLayoutMotion(fallbackMs = PANE_OPEN_DURATION_
 }
 
 /**
- * Presence preset for a `flex-basis: 0` column sized by `flex-grow` (right split host, split columns).
- * Enter: the column glides from 0 to its resting size with content pinned to the edge it docks against
- * (`P4 · yui540 Whip-Slide`) while neighbours glide smoothly in sync via `--ura-right-pane-reveal` / `pinRemainder`.
- * Exit: its ghost glides back into that edge while siblings glide back to fill the space.
+ * Coordinates one primary motion handle with a mutable list of companion handles (including late-mounted
+ * companions pushed in a microtask). Runs `cleanup(true)` only when the primary handle finishes naturally
+ * and `cleanup(false)` synchronously on `stop()`.
+ */
+function createManagedHandle(
+  primary: MotionHandle,
+  companions: MotionHandle[],
+  cleanup: (completed: boolean) => void,
+): MotionHandle {
+  let cleaned = false;
+  let stopped = false;
+  const runCleanup = (completed: boolean): void => {
+    if (cleaned) return;
+    cleaned = true;
+    cleanup(completed);
+  };
+  const finished = (async () => {
+    await primary.finished;
+    if (stopped) return;
+    let idx = 0;
+    while (idx < companions.length) {
+      const batch = companions.slice(idx);
+      idx = companions.length;
+      await Promise.all(batch.map((handle) => handle.finished));
+      if (stopped) return;
+    }
+  })();
+  void finished.then(() => {
+    runCleanup(!stopped && primary.completed());
+  });
+  return {
+    finished,
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      primary.stop();
+      for (const companion of companions) companion.stop();
+      // Commit cleanup synchronously so an interruption can start the next animation on the same element.
+      runCleanup(false);
+    },
+    completed: () => !stopped && primary.completed(),
+  };
+}
+
+/**
+ * @primitive flexPresence
+ * @invariants
+ * - Animates `flex-basis` directly on the panel using `spring: 'pane'` by default (or an explicit `timing`
+ *   override) forwarded in lockstep to the single growing sibling and any mounted `syncSelector` target
+ *   (`.ura-inspector-reveal`, including a microtask check when mounted in response to `onActiveChange(true)`).
+ * - In `active` keep-alive mode, never uses `display: none`: parks at rest with `flex: 0 0 0px`,
+ *   `visibility: hidden`, `overflow: hidden`, `pointer-events: none`, `inert`, and `aria-hidden="true"`,
+ *   only applying resting styles on natural `primary.completed()` finish (never on `stop()` cancellation).
+ * - Evaluates `fade` dynamically so breakpoint switches (`overlay` <-> `docked`) while mounted never leave
+ *   the wrong presence handler attached.
+ * - Sets `LAYOUT_ENTERING_ATTR` synchronously in `enterActive` before layout work and clears it on settle/stop;
+ *   captures live geometry before `stopActive()` so mid-flight spam reversals never jump from `0px`.
+ * @consumers `RightSplitHost`, `PaneContainer`
  */
 export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => void {
   const reveal = opts.reveal;
+  const resolvedTiming = resolvePresenceTiming(opts);
+  const isFade = (): boolean =>
+    typeof opts.fade === 'function' ? opts.fade() : Boolean(opts.fade);
   let lastTarget = 0;
   let enterInFlight = 0;
   let activeCount = 0;
   let notified = false;
   let scheduled = false;
   const heldEnters = new WeakSet<HTMLElement>();
-  const hold = (delta: 1 | -1): void => {
+  const hold = (delta: 1 | -1, sync = false): void => {
     activeCount = Math.max(0, activeCount + delta);
+    if (sync && delta === 1 && !notified) {
+      notified = true;
+      reveal?.onActiveChange?.(true);
+      return;
+    }
     if (scheduled) return;
     scheduled = true;
     queueMicrotask(() => {
@@ -613,6 +721,313 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
     node.style.position = 'relative';
     node.style.zIndex = '2';
   };
+  const parkFlex = (node: HTMLElement, fadeMode: boolean): void => {
+    node.style.flex = '0 0 0px';
+    if (fadeMode) node.style.opacity = '0';
+    node.style.visibility = 'hidden';
+    node.style.overflow = 'hidden';
+    node.style.pointerEvents = 'none';
+    node.setAttribute('inert', '');
+    node.setAttribute('aria-hidden', 'true');
+  };
+  const unparkFlex = (node: HTMLElement): void => {
+    node.style.removeProperty('visibility');
+    node.style.removeProperty('overflow');
+    node.style.removeProperty('pointer-events');
+    node.style.removeProperty('flex');
+    node.removeAttribute('inert');
+    node.removeAttribute('aria-hidden');
+  };
+
+  const animateRevealCompanions = (
+    panel: HTMLElement,
+    from: number,
+    to: number,
+  ): { readonly handles: MotionHandle[]; readonly cleanup: () => void } => {
+    if (!reveal) return { handles: [], cleanup: () => {} };
+    const stage = panel.parentElement;
+    if (!stage) return { handles: [], cleanup: () => {} };
+    const targets: HTMLElement[] = [];
+    const handles: MotionHandle[] = [];
+    let cancelled = false;
+
+    const attachTarget = (target: HTMLElement): void => {
+      targets.push(target);
+      target.style.setProperty(reveal.varName, `${from}px`);
+      handles.push(
+        motionAnimate(
+          target,
+          { [reveal.varName]: [`${from}px`, `${to}px`] },
+          {
+            ...resolvedTiming,
+            layout: true,
+            settle: (node) => node.style.setProperty(reveal.varName, `${to}px`),
+          },
+        ),
+      );
+    };
+
+    const grower = singleGrowingSibling(panel);
+    if (grower) attachTarget(grower);
+    if (reveal.syncSelector) {
+      const syncSelector = reveal.syncSelector;
+      const sync = stage.querySelector<HTMLElement>(syncSelector);
+      if (sync) {
+        attachTarget(sync);
+      } else {
+        queueMicrotask(() => {
+          if (cancelled) return;
+          const mountedSync = stage.querySelector<HTMLElement>(syncSelector);
+          if (mountedSync && !targets.includes(mountedSync)) {
+            attachTarget(mountedSync);
+          }
+        });
+      }
+    }
+    return {
+      handles,
+      cleanup: () => {
+        cancelled = true;
+        for (const target of targets) target.style.removeProperty(reveal.varName);
+      },
+    };
+  };
+
+  const runEnter = (
+    el: HTMLElement,
+    from: number,
+    target: number,
+    onFinish?: (completed: boolean) => void,
+  ): MotionHandle => {
+    const axis = parentAxis(el);
+    el.style.flex = `0 0 ${target}px`;
+    const unpin = anchorContent(el, axis, slideAnchor(el, axis));
+    const unfill = reveal ? pinRemainder(el, `var(${reveal.varName})`) : fillSiblingGrow(el);
+    el.style.flex = `0 0 ${from}px`;
+    if (reveal) lift(el);
+    el.setAttribute(MOTION_CLIP_ATTR, 'true');
+    const companions = animateRevealCompanions(el, from, target);
+    const primary = motionAnimate(
+      el,
+      { flexBasis: [`${from}px`, `${target}px`] },
+      { ...resolvedTiming, layout: true, settle: 'keep' },
+    );
+    enterInFlight += 1;
+    return createManagedHandle(primary, companions.handles, (completed) => {
+      enterInFlight = Math.max(0, enterInFlight - 1);
+      unpin();
+      unfill();
+      companions.cleanup();
+      el.removeAttribute(MOTION_CLIP_ATTR);
+      el.style.removeProperty('flex');
+      el.style.removeProperty('position');
+      el.style.removeProperty('z-index');
+      restoreGrow(el);
+      onFinish?.(completed);
+    });
+  };
+
+  const runExit = (
+    node: HTMLElement,
+    size: number,
+    live: boolean,
+    onFinish?: (completed: boolean) => void,
+  ): MotionHandle => {
+    const axis = parentAxis(node);
+    const minProp = axis === 'width' ? 'min-width' : 'min-height';
+    node.style.flex = `0 0 ${size}px`;
+    node.style.setProperty(minProp, '0px');
+    const unpin = anchorContent(node, axis, slideAnchor(node, axis));
+    const unfill = reveal ? pinRemainder(node, `var(${reveal.varName})`) : fillSiblingGrow(node);
+    node.style.setProperty(minProp, '0px');
+    if (reveal) lift(node);
+    if (live) node.setAttribute(MOTION_CLIP_ATTR, 'true');
+    const companions = animateRevealCompanions(node, size, 0);
+    const primary = motionAnimate(
+      node,
+      { flexBasis: [`${size}px`, '0px'] },
+      { ...resolvedTiming, layout: true, settle: 'keep' },
+    );
+    return createManagedHandle(primary, companions.handles, (completed) => {
+      unpin();
+      unfill();
+      companions.cleanup();
+      if (live) {
+        node.removeAttribute(MOTION_CLIP_ATTR);
+        node.style.removeProperty('position');
+        node.style.removeProperty('z-index');
+        node.style.removeProperty(minProp);
+        if (completed) {
+          parkFlex(node, false);
+        }
+      }
+      onFinish?.(completed);
+    });
+  };
+
+  if (opts.active) {
+    const active = opts.active;
+    const [element, setElement] = createSignal<HTMLElement>();
+    let lastActive: boolean | undefined;
+    let activeHandle: MotionHandle | undefined;
+    let resting = false;
+    let lastKnownTarget = 0;
+
+    const stopActive = (): void => {
+      const handle = activeHandle;
+      activeHandle = undefined;
+      handle?.stop();
+    };
+
+    const enterActive = (el: HTMLElement, first: boolean): void => {
+      el.setAttribute(LAYOUT_ENTERING_ATTR, 'true');
+      const fadeMode = isFade();
+      const axis = parentAxis(el);
+      const liveOpacity =
+        fadeMode && activeHandle ? Number.parseFloat(getComputedStyle(el).opacity) : undefined;
+      const liveSize = !fadeMode && activeHandle ? el.getBoundingClientRect()[axis] : undefined;
+      stopActive();
+      const wasResting = resting;
+      resting = false;
+      opts.onRestChange?.(false);
+      unparkFlex(el);
+
+      if (opts.skip?.(el)) {
+        el.style.removeProperty('opacity');
+        if (!fadeMode) restoreGrow(el);
+        el.removeAttribute(LAYOUT_ENTERING_ATTR);
+        return;
+      }
+
+      if (fadeMode) {
+        const skipAnimation = first && booting;
+        if (skipAnimation) {
+          el.style.removeProperty('opacity');
+          el.removeAttribute(LAYOUT_ENTERING_ATTR);
+          return;
+        }
+        const from =
+          liveOpacity !== undefined && Number.isFinite(liveOpacity)
+            ? liveOpacity
+            : first || wasResting
+              ? 0
+              : 0;
+        const primary = motionAnimate(
+          el,
+          { opacity: [from, 1] },
+          {
+            ...resolvedTiming,
+            settle: (node) => node.style.removeProperty('opacity'),
+          },
+        );
+        const handle = createManagedHandle(primary, [], () => {
+          el.removeAttribute(LAYOUT_ENTERING_ATTR);
+          if (activeHandle === handle) activeHandle = undefined;
+        });
+        activeHandle = handle;
+        return;
+      }
+
+      el.style.removeProperty('opacity');
+      restoreGrow(el);
+      const measured = el.getBoundingClientRect()[axis];
+      const target = measured > 0.5 ? measured : lastKnownTarget;
+      if (target <= 0) {
+        el.removeAttribute(LAYOUT_ENTERING_ATTR);
+        return;
+      }
+      lastKnownTarget = target;
+      if (opts.skipEnter?.(el) || (first && booting)) {
+        el.removeAttribute(LAYOUT_ENTERING_ATTR);
+        return;
+      }
+      const from = liveSize !== undefined ? Math.min(Math.max(liveSize, 0), target) : 0;
+      if (reveal) hold(1);
+      const handle = runEnter(el, from, target, () => {
+        if (reveal) hold(-1);
+        el.removeAttribute(LAYOUT_ENTERING_ATTR);
+        if (activeHandle === handle) activeHandle = undefined;
+      });
+      activeHandle = handle;
+    };
+
+    const exitActive = (el: HTMLElement): void => {
+      const fadeMode = isFade();
+      const axis = parentAxis(el);
+      const liveOpacity = fadeMode ? Number.parseFloat(getComputedStyle(el).opacity) : undefined;
+      const measured = !fadeMode ? el.getBoundingClientRect()[axis] : 0;
+      stopActive();
+      el.removeAttribute(LAYOUT_ENTERING_ATTR);
+
+      if (opts.skip?.(el)) {
+        parkFlex(el, fadeMode);
+        resting = true;
+        opts.onRestChange?.(true);
+        return;
+      }
+
+      if (fadeMode) {
+        const from =
+          liveOpacity !== undefined && Number.isFinite(liveOpacity) && liveOpacity > 0
+            ? liveOpacity
+            : 1;
+        const primary = motionAnimate(
+          el,
+          { opacity: [from, 0] },
+          { ...resolvedTiming, settle: 'keep' },
+        );
+        const handle = createManagedHandle(primary, [], (completed) => {
+          if (activeHandle === handle) activeHandle = undefined;
+          if (!completed) return;
+          parkFlex(el, true);
+          resting = true;
+          opts.onRestChange?.(true);
+        });
+        activeHandle = handle;
+        return;
+      }
+
+      const size = measured > 0.5 ? measured : lastKnownTarget;
+      if (size <= 0) {
+        parkFlex(el, false);
+        resting = true;
+        opts.onRestChange?.(true);
+        return;
+      }
+      // Fire 0 -> 1 synchronously on exit so Solid can mount `.ura-inspector-reveal` before the reveal runs.
+      if (reveal) hold(1, true);
+      const handle = runExit(el, size, true, (completed) => {
+        if (reveal) hold(-1);
+        if (activeHandle === handle) activeHandle = undefined;
+        if (!completed) return;
+        resting = true;
+        opts.onRestChange?.(true);
+      });
+      activeHandle = handle;
+    };
+
+    createEffect(
+      () => ({ el: element(), active: Boolean(active()) }),
+      ({ el, active: nextActive }) => {
+        if (!el || lastActive === nextActive) return;
+        const first = lastActive === undefined;
+        lastActive = nextActive;
+        if (first && !nextActive) {
+          parkFlex(el, isFade());
+          resting = true;
+          opts.onRestChange?.(true);
+          return;
+        }
+        if (nextActive) enterActive(el, first);
+        else exitActive(el);
+      },
+    );
+    onCleanup(() => {
+      stopActive();
+    });
+    return (el: HTMLElement) => setElement(el);
+  }
+
   return createPresence({
     willEnter: (el) => {
       if (!reveal || opts.skip?.(el) || opts.skipEnter?.(el)) return;
@@ -629,53 +1044,8 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       const target = interruptedRect && lastTarget > 0 ? lastTarget : measured;
       if (target <= 0) return;
       lastTarget = target;
-      enterInFlight += 1;
-      if (Math.abs(measured - target) > 0.5) el.style.flex = `0 0 ${target}px`;
       const from = interruptedRect ? Math.min(interruptedRect[axis], target) : 0;
-      const unpin = anchorContent(el, axis, slideAnchor(el, axis));
-      const unfill = reveal ? pinRemainder(el, `var(${reveal.varName})`) : fillSiblingGrow(el);
-      el.setAttribute(MOTION_CLIP_ATTR, 'true');
-      const finish = (node: HTMLElement): void => {
-        enterInFlight = Math.max(0, enterInFlight - 1);
-        unpin();
-        unfill();
-        node.removeAttribute(MOTION_CLIP_ATTR);
-        node.style.removeProperty('flex');
-        node.style.removeProperty('position');
-        node.style.removeProperty('z-index');
-        restoreGrow(node);
-      };
-      if (reveal && el.parentElement) {
-        const stage = el.parentElement;
-        el.style.flex = `0 0 var(${reveal.varName})`;
-        lift(el);
-        const handle = motionAnimate(
-          stage,
-          { [reveal.varName]: [`${from}px`, `${target}px`] },
-          {
-            ...(opts.spring
-              ? { spring: opts.spring }
-              : { duration: PANE_OPEN_DURATION_MS / 1000, ease: PANE_OPEN_EASE }),
-            layout: true,
-          },
-        );
-        void handle.finished.then(() => finish(el));
-        return handle;
-      }
-      el.style.flex = `0 0 ${from}px`;
-      const handle = motionAnimate(
-        el,
-        { flexBasis: [`${from}px`, `${target}px`] },
-        {
-          ...(opts.spring
-            ? { spring: opts.spring }
-            : { duration: PANE_OPEN_DURATION_MS / 1000, ease: PANE_OPEN_EASE }),
-          layout: true,
-          settle: 'keep',
-        },
-      );
-      void handle.finished.then(() => finish(el));
-      return handle;
+      return runEnter(el, from, target);
     },
     exit: (ghost, { rect }) => {
       if (opts.skip?.(ghost)) return;
@@ -683,45 +1053,10 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       const size = rect[axis];
       if (size <= 0) return;
       if (enterInFlight === 0) lastTarget = size;
-      ghost.style.flex = `0 0 ${size}px`;
-      ghost.style.setProperty(axis === 'width' ? 'min-width' : 'min-height', '0px');
-      anchorContent(ghost, axis, slideAnchor(ghost, axis));
-      const unfill = reveal
-        ? pinRemainder(ghost, `var(${reveal.varName})`)
-        : fillSiblingGrow(ghost);
-      ghost.style.setProperty(axis === 'width' ? 'min-width' : 'min-height', '0px');
-      let handle: MotionHandle;
-      if (reveal && ghost.parentElement) {
-        hold(1);
-        ghost.style.flex = `0 0 var(${reveal.varName})`;
-        lift(ghost);
-        handle = motionAnimate(
-          ghost.parentElement,
-          { [reveal.varName]: [`${size}px`, '0px'] },
-          {
-            ...(opts.spring
-              ? { spring: opts.spring }
-              : { duration: PANE_CLOSE_DURATION_MS / 1000, ease: PANE_CLOSE_EASE }),
-            layout: true,
-          },
-        );
-        void handle.finished.then(() => hold(-1));
-      } else {
-        ghost.style.flex = `0 0 ${size}px`;
-        handle = motionAnimate(
-          ghost,
-          { flexBasis: [`${size}px`, '0px'] },
-          {
-            ...(opts.spring
-              ? { spring: opts.spring }
-              : { duration: PANE_CLOSE_DURATION_MS / 1000, ease: PANE_CLOSE_EASE }),
-            layout: true,
-            settle: 'keep',
-          },
-        );
-      }
-      void handle.finished.then(unfill);
-      return handle;
+      if (reveal) hold(1, true);
+      return runExit(ghost, size, false, () => {
+        if (reveal) hold(-1);
+      });
     },
   });
 }
@@ -749,7 +1084,7 @@ export function fadePresence(
       motionAnimate(
         ghost,
         { opacity: [1, 0], transform: ['none', start] },
-        { duration: 0.14, ease: [0.7, 0, 0.84, 0], settle: 'keep' },
+        { spring: 'exit', settle: 'keep' },
       ),
   });
 }
@@ -757,23 +1092,213 @@ export function fadePresence(
 /** Options for {@link sizePresence}. */
 export interface SizePresenceOptions {
   readonly axis: Axis;
+  /** Spring preset (default `'pane'`). Ignored when `timing` is provided. */
   readonly spring?: SpringPresetName;
+  /** Optional custom duration/easing override forwarded to primary + reveal companions in lockstep. */
+  readonly timing?: PresenceTimingOverride;
   readonly appear?: boolean;
   /** Optional registered `<length>` custom property kept in lockstep with the sliding panel size. */
   readonly reveal?: {
     readonly varName: string;
     readonly target?: (el: HTMLElement) => HTMLElement | null;
   };
+  /**
+   * Keep the element mounted and toggle enter/exit motion from `active()` instead of DOM mount/unmount
+   * (`createPresence`), so keep-alive drawers stay warm while collapsed.
+   */
+  readonly active?: () => boolean;
+  /** With `active`: called with `true` when the element rests collapsed/hidden, `false` when shown or animating. */
+  readonly onRestChange?: (resting: boolean) => void;
 }
 
 /**
- * Presence preset for a panel with an intrinsic CSS size (drawer width, drawer height): grows from 0 with its
- * content pinned to the edge it docks against (`P4 · yui540 Whip-Slide`), and its ghost glides back into that
- * edge on exit, so neighbouring flex content glides smoothly instead of jumping.
+ * @primitive sizePresence
+ * @invariants
+ * - Animates intrinsic CSS size (`width` / `height`) with `spring: 'pane'` by default (or an explicit `timing`
+ *   override) forwarded in lockstep to any `reveal` target var (`--ura-sidebar-reveal`).
+ * - Pins child content rigid to the moving edge (`anchorContent` + `slideAnchor`) so neighbouring flex content
+ *   glides smoothly without text reflow.
+ * - In `active` keep-alive mode, never uses `display: none`: parks at `[axis]: 0px`, `min-width/height: 0px`,
+ *   `visibility: hidden`, `overflow: hidden`, `pointer-events: none`, `inert`, `aria-hidden="true"` only on
+ *   natural `primary.completed()` finish, captures live rendered size before `stop()` for spam-safe reversals,
+ *   and clears inline `[axis]` + `minProp` on enter settle so CSS drag-resize tracks 1:1.
+ * @consumers `SecondaryDrawerHost`, `BottomDrawerHost`, `PaneAside`
  */
 export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => void {
   const { axis, reveal } = opts;
   const minProp = axis === 'width' ? 'min-width' : 'min-height';
+  const resolvedTiming = resolvePresenceTiming(opts);
+
+  if (opts.active) {
+    const active = opts.active;
+    const [element, setElement] = createSignal<HTMLElement>();
+    let lastActive: boolean | undefined;
+    let activeHandle: MotionHandle | undefined;
+    let lastKnownTarget = 0;
+
+    const stopActive = (): void => {
+      const handle = activeHandle;
+      activeHandle = undefined;
+      handle?.stop();
+    };
+
+    const parkSize = (el: HTMLElement): void => {
+      el.style.setProperty(axis, '0px');
+      el.style.setProperty(minProp, '0px');
+      el.style.visibility = 'hidden';
+      el.style.overflow = 'hidden';
+      el.style.pointerEvents = 'none';
+      el.setAttribute('inert', '');
+      el.setAttribute('aria-hidden', 'true');
+    };
+
+    const unparkSize = (el: HTMLElement): void => {
+      el.style.removeProperty(axis);
+      el.style.removeProperty(minProp);
+      el.style.removeProperty('visibility');
+      el.style.removeProperty('overflow');
+      el.style.removeProperty('pointer-events');
+      el.removeAttribute('inert');
+      el.removeAttribute('aria-hidden');
+    };
+
+    const enterActive = (el: HTMLElement, first: boolean): void => {
+      const liveSize = activeHandle ? el.getBoundingClientRect()[axis] : undefined;
+      stopActive();
+      opts.onRestChange?.(false);
+      unparkSize(el);
+
+      const measured = el.getBoundingClientRect()[axis];
+      const target = measured > 0.5 ? measured : lastKnownTarget;
+      const revealHost = reveal ? (reveal.target?.(el) ?? el.parentElement) : null;
+      if (target <= 0) return;
+      lastKnownTarget = target;
+
+      if (first && booting && !opts.appear) {
+        if (reveal && revealHost) {
+          revealHost.style.setProperty(reveal.varName, `${target}px`);
+        }
+        return;
+      }
+
+      const from = liveSize !== undefined ? Math.min(Math.max(liveSize, 0), target) : 0;
+      const unpin = anchorContent(el, axis, slideAnchor(el, axis));
+      el.setAttribute(MOTION_CLIP_ATTR, 'true');
+      el.style.setProperty(minProp, '0px');
+      el.style.setProperty(axis, `${from}px`);
+
+      const companions: MotionHandle[] = [];
+      if (reveal && revealHost) {
+        revealHost.style.setProperty(reveal.varName, `${from}px`);
+        companions.push(
+          motionAnimate(
+            revealHost,
+            { [reveal.varName]: [`${from}px`, `${target}px`] },
+            {
+              ...resolvedTiming,
+              settle: (node) => {
+                node.style.setProperty(reveal.varName, `${target}px`);
+              },
+            },
+          ),
+        );
+      }
+      const primary = motionAnimate(
+        el,
+        { [axis]: [from, target] },
+        {
+          ...resolvedTiming,
+          layout: true,
+          settle: 'keep',
+        },
+      );
+      const handle = createManagedHandle(primary, companions, (completed) => {
+        unpin();
+        el.removeAttribute(MOTION_CLIP_ATTR);
+        if (activeHandle === handle) activeHandle = undefined;
+        if (!completed) return;
+        el.style.removeProperty(axis);
+        el.style.removeProperty(minProp);
+      });
+      activeHandle = handle;
+    };
+
+    const exitActive = (el: HTMLElement): void => {
+      const measured = el.getBoundingClientRect()[axis];
+      stopActive();
+      const revealHost = reveal ? (reveal.target?.(el) ?? el.parentElement) : null;
+      const size = measured > 0.5 ? measured : lastKnownTarget;
+      if (size <= 0) {
+        parkSize(el);
+        if (reveal && revealHost) revealHost.style.setProperty(reveal.varName, '0px');
+        opts.onRestChange?.(true);
+        return;
+      }
+      if (lastKnownTarget <= 0) lastKnownTarget = size;
+      el.style.setProperty(axis, `${size}px`);
+      el.style.setProperty(minProp, '0px');
+      const unpin = anchorContent(el, axis, slideAnchor(el, axis));
+      el.setAttribute(MOTION_CLIP_ATTR, 'true');
+
+      const companions: MotionHandle[] = [];
+      if (reveal && revealHost) {
+        revealHost.style.setProperty(reveal.varName, `${size}px`);
+        companions.push(
+          motionAnimate(
+            revealHost,
+            { [reveal.varName]: [`${size}px`, '0px'] },
+            {
+              ...resolvedTiming,
+              settle: (node) => {
+                node.style.setProperty(reveal.varName, '0px');
+              },
+            },
+          ),
+        );
+      }
+      const primary = motionAnimate(
+        el,
+        { [axis]: [size, 0] },
+        {
+          ...resolvedTiming,
+          layout: true,
+          settle: 'keep',
+        },
+      );
+      const handle = createManagedHandle(primary, companions, (completed) => {
+        unpin();
+        el.removeAttribute(MOTION_CLIP_ATTR);
+        if (activeHandle === handle) activeHandle = undefined;
+        if (!completed) return;
+        parkSize(el);
+        opts.onRestChange?.(true);
+      });
+      activeHandle = handle;
+    };
+
+    createEffect(
+      () => ({ el: element(), active: Boolean(active()) }),
+      ({ el, active: nextActive }) => {
+        if (!el || lastActive === nextActive) return;
+        const first = lastActive === undefined;
+        lastActive = nextActive;
+        if (first && !nextActive) {
+          parkSize(el);
+          const revealHost = reveal ? (reveal.target?.(el) ?? el.parentElement) : null;
+          if (reveal && revealHost) revealHost.style.setProperty(reveal.varName, '0px');
+          opts.onRestChange?.(true);
+          return;
+        }
+        if (nextActive) enterActive(el, first);
+        else exitActive(el);
+      },
+    );
+    onCleanup(() => {
+      stopActive();
+    });
+    return (el: HTMLElement) => setElement(el);
+  }
+
   return createPresence({
     appear: opts.appear,
     enter: (el, { interruptedRect }) => {
@@ -790,8 +1315,7 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
               revealHost,
               { [reveal.varName]: [`${from}px`, `${target}px`] },
               {
-                duration: PANE_OPEN_DURATION_MS / 1000,
-                ease: PANE_OPEN_EASE,
+                ...resolvedTiming,
                 settle: (node) => {
                   node.style.setProperty(reveal.varName, `${target}px`);
                 },
@@ -802,8 +1326,7 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
         el,
         { [axis]: [from, target] },
         {
-          duration: PANE_OPEN_DURATION_MS / 1000,
-          ease: PANE_OPEN_EASE,
+          ...resolvedTiming,
           layout: true,
           settle: (node) => {
             unpin();
@@ -839,8 +1362,7 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
               revealHost,
               { [reveal.varName]: [`${size}px`, '0px'] },
               {
-                duration: PANE_CLOSE_DURATION_MS / 1000,
-                ease: PANE_CLOSE_EASE,
+                ...resolvedTiming,
                 settle: (node) => {
                   node.style.setProperty(reveal.varName, '0px');
                 },
@@ -851,8 +1373,7 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
         ghost,
         { [axis]: [size, 0] },
         {
-          duration: PANE_CLOSE_DURATION_MS / 1000,
-          ease: PANE_CLOSE_EASE,
+          ...resolvedTiming,
           layout: true,
           settle: 'keep',
         },

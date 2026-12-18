@@ -521,7 +521,10 @@ describe('AppShell views', () => {
     expect(view.getByPlaceholderText('Search sessions and turns')).toBeTruthy();
     expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
     fireEvent.click(view.getByRole('button', { name: 'Close Sidebar' }));
-    expect(view.queryByPlaceholderText('Search sessions and turns')).toBeNull();
+    // The closed drawer stays warm (keep-alive) but is parked: aria-hidden, never reachable.
+    expect(
+      view.queryByPlaceholderText('Search sessions and turns')?.closest('[aria-hidden="true"]'),
+    ).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Open Sidebar' }));
     expect(view.getByPlaceholderText('Search sessions and turns')).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));

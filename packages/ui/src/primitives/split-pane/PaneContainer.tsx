@@ -98,6 +98,8 @@ export interface PaneContainerProps {
   readonly canSplitRight?: boolean;
   readonly flexGrow?: number;
   readonly contentInert?: boolean;
+  /** Whole pane parked/hidden (e.g. a collapsed split host): hides content and passes `hidden()` to views. */
+  readonly hidden?: boolean;
   readonly overlay?: boolean;
   readonly expanded?: boolean;
   readonly fused?: boolean;
@@ -147,7 +149,7 @@ export interface PaneContainerProps {
  * - `auxiliary`: strictly 1D horizontal column enforcing `MAX_RIGHT_PANES = 2` via `policy.canSplit` / `canSplitRight`, animates split column flex-basis with `flexPresence`, and publishes `concentric-panel` on framed cards.
  * - `detached`: `canSplit: false`, `canDetach: false`, `collapseWhenEmpty: true`, exposes explicit Re-attach action in `<PaneTabBar />`, and supports `Ctrl+W` active tab dismissal.
  * - Gates heavy initial pane-body mounting behind post-slide settlement (`ura:layoutmotionend` + 1 rAF via `createDeferredAfterLayoutMotion`), cancelling pending hydration if closed mid-slide.
- * - Maintains an LRU keep-alive cache (`PANE_KEEP_ALIVE_MAX = 4`) of opened tabs, hiding inactive tabs (`hidden` + `visibility: hidden`) and passing `hidden()` so views suspend background work without unmounting.
+ * - Maintains an LRU keep-alive cache (`PANE_KEEP_ALIVE_MAX = 4`) of opened tabs, hiding inactive tabs (`hidden` + `visibility: hidden`) and passing `hidden()` so views suspend background work without unmounting; the `hidden` prop parks the whole pane (failed/closed split host) the same way so native WebView2 views never clip or stay visible.
  * - Column classes come from one reactive `class` string (no `classList`), preserving `ura-right-pane-col` flex sizing on auxiliary columns across position changes.
  * @consumers `<RightSplitHost />`, `<BottomDrawerHost />`, `<WorkspaceShell />` primary slot, detached pane window shell, `AppShell.tsx`
  */
@@ -507,7 +509,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
                       const item = tab();
                       return item ? props.registry.get(item.kind) : undefined;
                     };
-                    const isHidden = () => activeTab()?.id !== aliveId;
+                    const isHidden = () => Boolean(props.hidden) || activeTab()?.id !== aliveId;
                     return (
                       <Show when={tab()}>
                         {(resolvedTab) => (

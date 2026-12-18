@@ -39,9 +39,10 @@ function cssPx(el: HTMLElement, name: string, fallback: number): number {
 /**
  * Focusing the right split is a *push* from the split: it grows by `push`; Main Chat first keeps its width and
  * shoves the left drawer out (`drawer = max(0, D - push)`), then narrows to its compact width: the canvas is
- * pinned to `D + W - push` (W = canvas border-box width beside the drawer), ending at C. One spring drives both.
- * Main Chat's content reflows like a resize (it stays visible at the end, so pinning it would only defer the
- * jump); the drawer's content rides its right edge out.
+ * pinned to `D + W - push` (W = canvas border-box width beside the drawer), ending at C. Paired `pane` springs
+ * animate the non-inherited `--ura-shell-push` directly on `drawer`, `canvas` and the sibling `rightSplit`
+ * (no inherited var propagation into `<Timeline />`). Main Chat's content reflows like a resize (it stays
+ * visible at the end, so pinning it would only defer the jump); the drawer's content rides its right edge out.
  */
 function createSplitFocus(
   focused: () => boolean,
@@ -71,21 +72,33 @@ function createSplitFocus(
     const unCanvas = leaseStyles(canvas, { 'min-width': canvasWidth, 'max-width': canvasWidth });
     // The sibling right split must take exactly the rest of the stage, whatever its (changing) inline flex-grow says.
     const unSplit = pinRemainder(canvas, canvasWidth);
-    canvas.style.setProperty(PUSH_VAR, `${from}px`);
-    const handle = motionAnimate(
-      canvas,
-      { [PUSH_VAR]: [`${from}px`, `${to}px`] },
-      { spring: 'pane', layout: true, settle: 'keep' },
+    const splitSibling = canvas.parentElement
+      ? [...canvas.parentElement.children].find(
+          (child): child is HTMLElement =>
+            child !== canvas &&
+            child instanceof HTMLElement &&
+            child.matches('[data-right-split-host="true"]'),
+        )
+      : undefined;
+    // `--ura-shell-push` is non-inherited, so every column that reads it animates its own copy in lockstep.
+    const targets: HTMLElement[] = splitSibling ? [drawer, canvas, splitSibling] : [drawer, canvas];
+    for (const node of targets) node.style.setProperty(PUSH_VAR, `${from}px`);
+    const handles = targets.map((node) =>
+      motionAnimate(
+        node,
+        { [PUSH_VAR]: [`${from}px`, `${to}px`] },
+        { spring: 'pane', layout: true, settle: 'keep' },
+      ),
     );
     cleanup = () => {
-      handle.stop();
+      for (const handle of handles) handle.stop();
       unSplit();
       unCanvas();
       unDrawer();
       drawer.style.removeProperty('flex');
-      canvas.style.removeProperty(PUSH_VAR);
+      for (const node of targets) node.style.removeProperty(PUSH_VAR);
     };
-    void handle.finished.then(() => {
+    void Promise.all(handles.map((handle) => handle.finished)).then(() => {
       if (token !== generation) return;
       onDone();
       cleanup?.();
@@ -152,14 +165,15 @@ function createSplitFocus(
 /**
  * @primitive WorkspaceShell
  * @invariants
- * - Full-width recessed outer frame (`[data-workspace-shell]`, `bg-bg-surface`, `flex-col`) with an optional flush `topBar` spanning the top of the window above both the `56px` left `<ActivityRail />` and the stage row (`pr-2 pb-2` outer inset). The shell publishes the resting `--ura-sidebar-reveal`.
- * - Inside `stageRef`, the elevated flat workspace canvas card (`[data-workspace-canvas]`, `--ura-bg-canvas`, `1px` `border-border-subtle`, `16px` corners via `canvasClass` default `.ura-workspace-canvas` / `--ura-chat-corner`, zero radial gradients) rounds off directly underneath `topBar` and holds the left drawer slot and `<main>` (the sidebar toggle lives in `topBar`, `<ShellTitleBar />` `leading`, at a fixed position); the optional `rightSplit` (`<RightSplitHost />`) mounts as its sibling card group, so all workspace panes stay strictly underneath the frameless window controls.
+ * - Full-width recessed outer frame (`[data-workspace-shell]`, `bg-bg-surface`, `flex-col`) with an optional flush `topBar` spanning the top of the window above both the `56px` left `<ActivityRail />` and the stage row (`pr-2 pb-2` outer inset).
+ * - Inside `stageRef`, the elevated flat workspace canvas card (`[data-workspace-canvas]`, `--ura-bg-canvas`, `1px` `border-border-subtle`, `16px` corners via `canvasClass` default `.ura-workspace-canvas` / `--ura-chat-corner`, zero radial gradients) rounds off directly underneath `topBar` and holds the left drawer slot and `<main>` (the sidebar toggle lives in `topBar`, `<ShellTitleBar />` `leading`, at a fixed position); the optional `rightSplit` (`<RightSplitHost />`) mounts as its sibling card group, so all workspace panes stay strictly underneath the frameless window controls. The canvas publishes the resting non-inherited `--ura-sidebar-reveal` beside `mainStyle`.
  * - Global overlay slots (`<ModalHost />`, `<GlassToastHost />`) mount at the shell root.
  * - `splitFocused` (expanded split) is a push from the split: the canvas shoves the left drawer out (drawer stays
  *   mounted, then hidden), then the canvas (not `<main>`) narrows to `--ura-chat-compact-width` (`.ura-main-compact`)
- *   and Main Chat stays visible, filling it (`flex-1 min-w-0`, `data-main-compact="true"`). A single `pane`
- *   spring on the flat canvas's `--ura-shell-push` drives both. Reversals resume at the rendered push;
- *   interruption and disposal release the width pins and close the matching layout-motion event.
+ *   and Main Chat stays visible, filling it (`flex-1 min-w-0`, `data-main-compact="true"`). Paired `pane`
+ *   springs animate the non-inherited `--ura-shell-push` directly on `drawer`, `canvas` and `rightSplit`
+ *   without propagating it into `<Timeline />`. Reversals resume at the rendered push; interruption and
+ *   disposal release the width pins and close the matching layout-motion event.
  * - `mainStyle` (Solid-owned chat/split `flex-grow`) applies to the canvas; the sibling `rightSplit` takes the rest of `stageRef`.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers Root app layout (`AppShell.tsx`)
@@ -226,9 +240,6 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
   return (
     <div
       data-workspace-shell="true"
-      style={{
-        '--ura-sidebar-reveal': `${focused() ? 0 : (props.drawerRevealPx ?? 0)}px`,
-      }}
       class="w-full h-full flex flex-col bg-bg-surface text-fg-primary font-ui overflow-hidden"
     >
       <Show when={props.topBar}>{(barSlot) => barSlot()}</Show>
@@ -247,7 +258,10 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
               setCanvasEl(el);
             }}
             data-workspace-canvas="true"
-            style={props.mainStyle}
+            style={{
+              ...props.mainStyle,
+              '--ura-sidebar-reveal': `${focused() ? 0 : (props.drawerRevealPx ?? 0)}px`,
+            }}
             class={cn(
               'relative flex-1 flex min-w-0 min-h-0 bg-bg-canvas border border-solid border-border-subtle overflow-hidden',
               props.canvasClass ?? 'ura-workspace-canvas',

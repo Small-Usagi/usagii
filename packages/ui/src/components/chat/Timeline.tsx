@@ -51,7 +51,11 @@ import {
   Split,
 } from '../../primitives/icon';
 import { InlineBlockHost } from '../../primitives/inline-block/InlineBlockHost';
-import { canAnimate, isInstantMotion } from '../../primitives/motion/animate';
+import {
+  canAnimate,
+  createLayoutMotionGate,
+  isInstantMotion,
+} from '../../primitives/motion/animate';
 import { motionTimeScale } from '../../primitives/motion/springs';
 import { GlassMenu } from '../../primitives/overlay/GlassMenu';
 import { createVirtualizer } from '../../primitives/virtual';
@@ -130,6 +134,33 @@ function buildVirtualRowStyle(start: number): JSX.CSSProperties {
     left: '0',
     width: '100%',
     transform: `translateY(${start}px)`,
+  };
+}
+
+/**
+ * Virtualizer scroll-element rect observer that skips forced layout reads during drawer/split slides
+ * and flushes once in a single rAF after `ura:layoutmotionend`.
+ */
+export function observeTimelineElementRect(
+  element: HTMLElement,
+  cb: (rect: { width: number; height: number }) => void,
+): () => void {
+  const report = (): void => {
+    const width = element.clientWidth;
+    const height = element.clientHeight;
+    cb({
+      width: width > 0 ? width : VIRTUAL_VIEWPORT_FALLBACK_WIDTH,
+      height: height > 0 ? height : VIRTUAL_VIEWPORT_FALLBACK_HEIGHT,
+    });
+  };
+  report();
+  if (typeof ResizeObserver !== 'function') return () => {};
+  const gate = createLayoutMotionGate(report);
+  const observer = new ResizeObserver(() => gate.request());
+  observer.observe(element);
+  return () => {
+    observer.disconnect();
+    gate.dispose();
   };
 }
 
@@ -272,20 +303,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
     observeElementRect: (instance, cb) => {
       const element = instance.scrollElement;
       if (!element) return;
-      const report = (): void => {
-        cb({
-          width: element.clientWidth > 0 ? element.clientWidth : VIRTUAL_VIEWPORT_FALLBACK_WIDTH,
-          height:
-            element.clientHeight > 0 ? element.clientHeight : VIRTUAL_VIEWPORT_FALLBACK_HEIGHT,
-        });
-      };
-      report();
-      if (typeof ResizeObserver !== 'function') return;
-      const observer = new ResizeObserver(report);
-      observer.observe(element);
-      return () => {
-        observer.disconnect();
-      };
+      return observeTimelineElementRect(element, cb);
     },
   });
 

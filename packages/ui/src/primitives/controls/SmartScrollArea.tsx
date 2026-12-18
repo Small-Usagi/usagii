@@ -2,6 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal } from 'solid-js';
 import { FloatingScrollbar } from '../../components/primitives/FloatingScrollbar';
 import { cn } from '../../lib/cn';
+import { createLayoutMotionGate } from '../motion/animate';
 
 /** Props for {@link SmartScrollArea}. */
 export interface SmartScrollAreaProps {
@@ -20,6 +21,7 @@ export interface SmartScrollAreaProps {
  * @invariants
  * - Wraps a native scrollable viewport with `<FloatingScrollbar />` and `.smart-scroll` edge/cursor visibility.
  * - Scrollbar thumb stays hidden when cursor is outside (`data-hovered="false"`) OR when pinned at `scrollTop <= 1` or bottom edge (`data-at-edge="true"`), unless actively dragging.
+ * - Its `ResizeObserver` edge sync defers while `layoutMotionCount() > 0` and flushes once in a single rAF after `ura:layoutmotionend`.
  * @consumers Main chat timeline (`Timeline.tsx`), SecondaryDrawerHost, RightSplitHost views, Settings panels
  */
 export function SmartScrollArea(props: SmartScrollAreaProps): JSX.Element {
@@ -50,13 +52,18 @@ export function SmartScrollArea(props: SmartScrollAreaProps): JSX.Element {
     () => undefined,
     () => {
       const el = viewportEl;
-      if (!el) return;
+      const gate = createLayoutMotionGate(syncEdges);
+      if (!el) {
+        return () => gate.dispose();
+      }
       syncEdges();
-      const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(syncEdges) : undefined;
+      const ro =
+        typeof ResizeObserver === 'function' ? new ResizeObserver(() => gate.request()) : undefined;
       ro?.observe(el);
       if (el.firstElementChild) ro?.observe(el.firstElementChild);
       return () => {
         ro?.disconnect();
+        gate.dispose();
       };
     },
   );
