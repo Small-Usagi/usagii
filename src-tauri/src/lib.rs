@@ -7,6 +7,7 @@ pub mod engine_link;
 pub mod env_compat;
 pub mod hotkey;
 pub mod legacy_migration;
+pub mod memory_governance;
 pub mod native_key_prompt;
 pub mod pipe;
 pub mod platform;
@@ -189,11 +190,15 @@ fn engine_link_status(state: State<'_, EngineStatusState>) -> &'static str {
     state.as_str()
 }
 
+/// Delay after first paint before pre-warming the idle preview WebView2 environment directory.
+const PREVIEW_PREWARM_DELAY_MS: u64 = 1_000;
+
 /// Window reveal gate: the shell is shown only once the engine is attached AND the UI painted.
 #[derive(Default)]
 struct ShellGate {
     engine_ready: std::sync::atomic::AtomicBool,
     ui_ready: std::sync::atomic::AtomicBool,
+    prewarm_scheduled: std::sync::atomic::AtomicBool,
 }
 
 impl ShellGate {
@@ -201,8 +206,51 @@ impl ShellGate {
         use std::sync::atomic::Ordering;
         if self.engine_ready.load(Ordering::SeqCst) && self.ui_ready.load(Ordering::SeqCst) {
             show_main_window(app);
+            if !self.prewarm_scheduled.swap(true, Ordering::SeqCst) {
+                let prewarm_handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(PREVIEW_PREWARM_DELAY_MS))
+                        .await;
+                    if let Ok(base_dir) = prewarm_handle.path().app_local_data_dir() {
+                        let _ = preview::prewarm_preview_environment_dir(&base_dir);
+                        preview::spawn_async_ephemeral_orphan_sweep(base_dir);
+                    }
+                });
+            }
         }
     }
+}
+
+/// Single-round-trip boot snapshot hydrated by the renderer on cold start (Pillar 4).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BootstrapSnapshot {
+    engine_link_status: &'static str,
+    preview_tabs: Vec<preview_tabs::TabSnapshot>,
+    active_preview_tab_id: Option<String>,
+    eager_pty_count: usize,
+    max_boot_preview_webviews: usize,
+}
+
+/// Hydrates initial shell state in a single IPC call; enforces 0 eager PTYs and <=1 active preview.
+#[tauri::command]
+fn bootstrap_snapshot(
+    webview: tauri::Webview,
+    engine_status: State<'_, EngineStatusState>,
+    tab_state: State<'_, TabRuntimeState>,
+) -> Result<BootstrapSnapshot, String> {
+    require_main_caller(&webview)?;
+    let (preview_tabs, active_preview_tab_id) = match tab_state.registry.lock() {
+        Ok(reg) => (reg.list(), reg.active().map(str::to_string)),
+        Err(_) => (Vec::new(), None),
+    };
+    Ok(BootstrapSnapshot {
+        engine_link_status: engine_status.as_str(),
+        preview_tabs,
+        active_preview_tab_id,
+        eager_pty_count: 0,
+        max_boot_preview_webviews: 1,
+    })
 }
 
 /// Called by the UI after its first paint (replaces a direct `window.show()`).
@@ -2030,12 +2078,43 @@ async fn tab_set_device_metrics(
     }
 }
 
+/// Minimal RFC 4648 base64 decoder used to convert CDP screenshot payloads into raw binary
+/// `tauri::ipc::Response` frames without Serde JSON byte-array serialization.
+pub(crate) fn decode_base64_bytes(input: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity((input.len() / 4).saturating_mul(3));
+    let mut buf: u32 = 0;
+    let mut bits: u32 = 0;
+    for b in input.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        if b == b'=' {
+            break;
+        }
+        let val = match b {
+            b'A'..=b'Z' => (b - b'A') as u32,
+            b'a'..=b'z' => (b - b'a' + 26) as u32,
+            b'0'..=b'9' => (b - b'0' + 52) as u32,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return Err("invalid_base64".to_string()),
+        };
+        buf = (buf << 6) | val;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xFF) as u8);
+        }
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 async fn tab_capture_preview(
     webview: tauri::Webview,
     state: tauri::State<'_, TabRuntimeState>,
     tab_id: Option<String>,
-) -> Result<String, String> {
+) -> Result<tauri::ipc::Response, String> {
     require_main_caller(&webview)?;
     let target = resolve_target_tab_id(&state, tab_id)?;
     #[cfg(windows)]
@@ -2055,13 +2134,39 @@ async fn tab_capture_preview(
             .and_then(|v| v.as_str())
             .filter(|s| !s.is_empty())
             .ok_or_else(|| "operation_failed".to_string())?;
-        Ok(format!("data:image/jpeg;base64,{data}"))
+        let jpeg_bytes =
+            decode_base64_bytes(data).map_err(|err| format!("operation_failed: {err}"))?;
+        Ok(tauri::ipc::Response::new(jpeg_bytes))
     }
     #[cfg(not(windows))]
     {
         let _ = target;
         Err("operation_failed".to_string())
     }
+}
+
+/// Upper bound for `perf_binary_probe` payloads (16 MiB) so the benchmark probe stays bounded.
+const MAX_PERF_BINARY_PROBE_BYTES: usize = 16 * 1024 * 1024;
+
+/// Returns a raw `tauri::ipc::Response` buffer of `size_bytes` for Pillar 5 binary IPC
+/// round-trip latency and memory-delta benchmarking (zero JSON serialization).
+#[tauri::command]
+fn perf_binary_probe(
+    webview: tauri::Webview,
+    size_bytes: usize,
+) -> Result<tauri::ipc::Response, String> {
+    require_main_caller(&webview)?;
+    if size_bytes > MAX_PERF_BINARY_PROBE_BYTES {
+        return Err("payload_too_large".to_string());
+    }
+    let mut bytes = vec![0x5Au8; size_bytes];
+    if let Some(first) = bytes.first_mut() {
+        *first = 0xA5;
+    }
+    if let Some(last) = bytes.last_mut() {
+        *last = 0x5A;
+    }
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
@@ -2279,18 +2384,9 @@ pub fn run() {
                     hotkey::DEFAULT_ABORT_SHORTCUT
                 );
             }
-            // The window stays hidden until the engine is attached (see ShellGate).
+            // The window stays hidden until the engine is attached and UI paints (see ShellGate).
+            // Preview environment pre-warm runs ~1000ms after first paint inside ShellGate.
             spawn_engine_lifecycle(app.handle().clone(), setup_supervisor.clone());
-            #[cfg(windows)]
-            {
-                let prewarm_handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Ok(base_dir) = prewarm_handle.path().app_local_data_dir() {
-                        let _ = preview::prewarm_preview_environment_dir(&base_dir);
-                        preview::spawn_async_ephemeral_orphan_sweep(base_dir);
-                    }
-                });
-            }
             Ok(())
         })
         .manage(supervisor)
@@ -2311,6 +2407,7 @@ pub fn run() {
         .manage(attachment_picker::AttachmentPickState::default())
         .manage(preview_com::PreviewWindowLifecycleState::new())
         .manage(detached_pane::DetachedPaneState::default())
+        .manage(memory_governance::MemoryGovernanceState::default())
         .on_page_load(|webview, payload| {
             if webview.label() == "main"
                 && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
@@ -2322,6 +2419,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             shell_ready,
+            bootstrap_snapshot,
             engine_link_status,
             engine_attach,
             engine_detach,
@@ -2367,6 +2465,7 @@ pub fn run() {
             tab_set_color_scheme,
             tab_set_device_metrics,
             tab_capture_preview,
+            perf_binary_probe,
             open_external,
             attachment_picker::pick_attachment_file,
             attachment_picker::read_picked_file,
@@ -2401,6 +2500,19 @@ pub fn run() {
                 return;
             }
             match event {
+                WindowEvent::Focused(focused) => {
+                    if let Some(gov) = window
+                        .app_handle()
+                        .try_state::<memory_governance::MemoryGovernanceState>()
+                    {
+                        let action = gov.on_focus_change(*focused);
+                        memory_governance::handle_governance_action(
+                            window.app_handle(),
+                            gov.inner(),
+                            action,
+                        );
+                    }
+                }
                 WindowEvent::Moved(_) => {
                     webview2_bridge::notify_parent_window_moved(window.app_handle());
                     if let (Some(win_state), Some(main_win)) = (
@@ -2418,6 +2530,17 @@ pub fn run() {
                     let minimized = size.width == 0
                         || size.height == 0
                         || window.is_minimized().unwrap_or(false);
+                    if let Some(gov) = window
+                        .app_handle()
+                        .try_state::<memory_governance::MemoryGovernanceState>()
+                    {
+                        let action = gov.on_minimized_change(minimized);
+                        memory_governance::handle_governance_action(
+                            window.app_handle(),
+                            gov.inner(),
+                            action,
+                        );
+                    }
                     if let Some(lifecycle) = window
                         .app_handle()
                         .try_state::<preview_com::PreviewWindowLifecycleState>(

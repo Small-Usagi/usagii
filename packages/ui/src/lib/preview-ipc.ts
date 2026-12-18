@@ -301,7 +301,19 @@ export function createTauriPreviewIpc(
     setTheme: (scheme) => run<void>('tab_set_color_scheme', { scheme }),
     setDeviceMetrics: (tabId, metrics) => run<void>('tab_set_device_metrics', { tabId, metrics }),
     openExternal: (url) => run<void>('open_external', { url }),
-    captureTabPreview: (tabId) => run<string>('tab_capture_preview', tabId ? { tabId } : undefined),
+    captureTabPreview: async (tabId) => {
+      const raw = await run<ArrayBuffer | Uint8Array | string>(
+        'tab_capture_preview',
+        tabId ? { tabId } : undefined,
+      );
+      if (typeof raw === 'string') return raw;
+      const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+      if (bytes.byteLength === 0) return '';
+      if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+        return URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+      }
+      return '';
+    },
     getTabCapabilities: (tabId) => {
       if (!PREVIEW_TAB_ID_RE.test(tabId)) {
         return Promise.reject(new PreviewIpcError('forbidden_target'));

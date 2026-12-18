@@ -35,10 +35,12 @@ interface StreamBuffer {
 }
 
 /**
- * 16 ms display batch scheduler with per-stream byte offsets and bounded queues (blueprint §4).
- * Appends text losslessly until flushed; if a slow consumer causes a stream's queue to exceed
- * maxQueueBytes, drops the stale pending display batch and signals onHighWater so the consumer
- * fetches a fresh tail snapshot/reset.
+ * @primitive DisplayBatchScheduler
+ * @invariants
+ * - 16 ms (60Hz) display batch scheduler with per-stream UTF-8 byte offsets and bounded queues (`maxQueueBytes`).
+ * - Reuses per-stream chunk arrays (`chunks.length = 0`) and an internal scratch stream list so idle 16 ms ticks allocate zero arrays and single-chunk flushes skip string joins.
+ * - Drops stale pending batches on high-water overflow and signals `onHighWater(streamId)` for tail reset.
+ * @consumers `DurableChatService`, `packages/engine/test/fake-adapter.integration.test.ts`
  */
 export class DisplayBatchScheduler {
   private readonly intervalMs: number;
@@ -47,6 +49,7 @@ export class DisplayBatchScheduler {
   private readonly onHighWater?: (streamId: string) => void;
   private readonly timers: SchedulerTimers;
   private readonly buffers = new Map<string, StreamBuffer>();
+  private readonly readyStreamIds: string[] = [];
   private timer: ReturnType<typeof setInterval> | undefined;
   private batchSeq = 0;
 
@@ -69,7 +72,7 @@ export class DisplayBatchScheduler {
       this.buffers.set(streamId, buf);
     }
     if (buf.pendingBytes + bytes > this.maxQueueBytes) {
-      buf.chunks = [];
+      buf.chunks.length = 0;
       buf.pendingBytes = 0;
       buf.nextOffset += bytes;
       buf.pendingStart = buf.nextOffset;
@@ -90,21 +93,31 @@ export class DisplayBatchScheduler {
   }
 
   flush(): void {
-    const deltas: DisplayDelta[] = [];
+    this.readyStreamIds.length = 0;
     for (const [streamId, buf] of this.buffers) {
-      if (buf.chunks.length === 0) continue;
-      deltas.push({
+      if (buf.chunks.length > 0) {
+        this.readyStreamIds.push(streamId);
+      }
+    }
+    const readyCount = this.readyStreamIds.length;
+    if (readyCount === 0) return;
+
+    const deltas = new Array<DisplayDelta>(readyCount);
+    for (let i = 0; i < readyCount; i++) {
+      const streamId = this.readyStreamIds[i]!;
+      const buf = this.buffers.get(streamId)!;
+      const text = buf.chunks.length === 1 ? buf.chunks[0]! : buf.chunks.join('');
+      deltas[i] = {
         streamId,
         byteStart: buf.pendingStart,
-        text: buf.chunks.join(''),
-      });
-      buf.chunks = [];
+        text,
+      };
+      buf.chunks.length = 0;
       buf.pendingBytes = 0;
     }
-    if (deltas.length > 0) {
-      this.batchSeq++;
-      this.onBatch({ batch: this.batchSeq, deltas });
-    }
+    this.readyStreamIds.length = 0;
+    this.batchSeq++;
+    this.onBatch({ batch: this.batchSeq, deltas });
   }
 
   stop(): void {

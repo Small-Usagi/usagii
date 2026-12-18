@@ -126,6 +126,26 @@ export function TerminalView(props: TerminalViewProps): JSX.Element {
     },
   );
 
+  // Mount @xterm/addon-webgl strictly while the terminal drawer is visible & active;
+  // dispose the WebGL context immediately when collapsed, hidden, or switched away.
+  createEffect(
+    () => ({
+      isVisible: !props.hidden?.(),
+      activeId: s.activeId(),
+      sessions: s.sessions(),
+    }),
+    ({ isVisible, activeId, sessions }) => {
+      for (const session of sessions) {
+        session.screen.setVisible?.(isVisible && session.id === activeId);
+      }
+      return () => {
+        for (const session of sessions) {
+          session.screen.setVisible?.(false);
+        }
+      };
+    },
+  );
+
   createEffect(
     () => undefined,
     () => {
