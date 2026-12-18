@@ -312,6 +312,8 @@ export function ComposerBar(props: ComposerBarProps): JSX.Element {
   };
 
   const handleShellInputKeyDown = (event: KeyboardEvent): void => {
+    // Keys that confirm or cancel an IME composition belong to the IME, not the shell input.
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       setShellMode(false);
@@ -375,70 +377,72 @@ export function ComposerBar(props: ComposerBarProps): JSX.Element {
         </div>
       </Show>
 
-      <Show
-        when={isShellMode()}
-        fallback={
-          <div class="flex items-start gap-2">
-            <div class="flex-1 min-w-0">
-              <ComposerTriggerPopover
-                open={popoverOpen()}
-                prefix={activeTrigger()?.prefix ?? null}
-                candidates={candidates()}
-                activeIndex={activeIndex()}
-                anchorEl={() => anchorEl() ?? undefined}
-                onHover={setActiveIndex}
-                onPick={pickCandidate}
-                onClose={() => setDismissedKey(triggerKey())}
-              />
-
-              <ComposerEditor
-                id={props.id}
-                placeholder={props.placeholder}
-                ariaLabel={props.ariaLabel}
-                disabled={props.disabled}
-                initialText={props.initialText}
-                popoverOpen={popoverOpen()}
-                onTriggerChange={setActiveTrigger}
-                onTextChange={(text) => {
-                  const detected = detectInlineShellPrefix(text);
-                  if (detected) {
-                    editorHandle?.clear();
-                    setShellMode(true, detected.initialCommand);
-                    return;
-                  }
-                  if (editorHandle) {
-                    props.onDraftChange?.(editorHandle.getSerializedTurn());
-                  }
-                }}
-                onChipsChange={() => {
-                  if (editorHandle) {
-                    props.onDraftChange?.(editorHandle.getSerializedTurn());
-                  }
-                }}
-                onPopoverKeyDown={handlePopoverKeyDown}
-                onSubmit={handleSubmit}
-                onReady={(h) => {
-                  editorHandle = h;
-                  props.onReady?.(h);
-                }}
-              />
-            </div>
-
-            <PillButton
-              variant="secondary"
-              size="sm"
-              disabled={props.disabled}
-              ariaLabel="Toggle Inline Shell Mode (Mod+Shift+B)"
-              ariaPressed={false}
-              title="Run shell command inline (Mod+Shift+B, /sh , or !!)"
-              onClick={() => setShellMode(true)}
-            >
-              <SquareTerminal class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span class="font-code">&gt;_</span>
-            </PillButton>
-          </div>
-        }
+      {/* The editor stays mounted (hidden) in shell mode so its draft text and chips survive. */}
+      <div
+        hidden={isShellMode()}
+        data-composer-editor-row="true"
+        class={isShellMode() ? 'hidden' : 'flex items-start gap-2'}
       >
+        <div class="flex-1 min-w-0">
+          <ComposerTriggerPopover
+            open={popoverOpen()}
+            prefix={activeTrigger()?.prefix ?? null}
+            candidates={candidates()}
+            activeIndex={activeIndex()}
+            anchorEl={() => anchorEl() ?? undefined}
+            onHover={setActiveIndex}
+            onPick={pickCandidate}
+            onClose={() => setDismissedKey(triggerKey())}
+          />
+
+          <ComposerEditor
+            id={props.id}
+            placeholder={props.placeholder}
+            ariaLabel={props.ariaLabel}
+            disabled={props.disabled}
+            initialText={props.initialText}
+            popoverOpen={popoverOpen()}
+            onTriggerChange={setActiveTrigger}
+            onTextChange={(text) => {
+              const detected = detectInlineShellPrefix(text);
+              if (detected) {
+                editorHandle?.clear();
+                setShellMode(true, detected.initialCommand);
+                return;
+              }
+              if (editorHandle) {
+                props.onDraftChange?.(editorHandle.getSerializedTurn());
+              }
+            }}
+            onChipsChange={() => {
+              if (editorHandle) {
+                props.onDraftChange?.(editorHandle.getSerializedTurn());
+              }
+            }}
+            onPopoverKeyDown={handlePopoverKeyDown}
+            onSubmit={handleSubmit}
+            onReady={(h) => {
+              editorHandle = h;
+              props.onReady?.(h);
+            }}
+          />
+        </div>
+
+        <PillButton
+          variant="secondary"
+          size="sm"
+          disabled={props.disabled}
+          ariaLabel="Toggle Inline Shell Mode (Mod+Shift+B)"
+          ariaPressed={false}
+          title="Run shell command inline (Mod+Shift+B, /sh , or !!)"
+          onClick={() => setShellMode(true)}
+        >
+          <SquareTerminal class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span class="font-code">&gt;_</span>
+        </PillButton>
+      </div>
+
+      <Show when={isShellMode()}>
         <div data-inline-shell-bar="true" class="ura-inline-shell-bar">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">

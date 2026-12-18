@@ -30,7 +30,7 @@ function sampleRun() {
 }
 
 describe('Phase 2 subagent wire protocol (R10, R12)', () => {
-  test('MESSAGE_TYPES includes the 7 subagent frames (285 total, incl. thread.delete, project.remove, GenUI MCP bridge, mock preview, turn.rewind.symbol, project settings, skills/import, and git branch/sync frames)', () => {
+  test('MESSAGE_TYPES includes the 7 subagent frames (291 total, incl. thread.delete, project.remove, GenUI MCP bridge, mock preview, turn.rewind.symbol, project settings, skills/import, and git branch/sync frames)', () => {
     expect(MESSAGE_TYPES.length).toBe(291);
     for (const kind of [
       'subagent.update',

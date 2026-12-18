@@ -170,6 +170,49 @@ describe('Inline Terminal-to-Prompt UI', () => {
     expect(host.querySelector('[data-composer-shell-mode="true"]')).not.toBeNull();
   });
 
+  test('keeps the chat draft across a shell-mode round trip and ignores Enter during IME composition', async () => {
+    const ranCommands: string[] = [];
+    const editorRef: { current: ComposerEditorHandle | null } = { current: null };
+    const host = mount(() => (
+      <ComposerBar
+        id="draft-composer"
+        registry={createMentionProviderRegistry()}
+        shellCwd="/workspace/usagii"
+        onSubmitTurn={() => {}}
+        onRunInlineShell={(command) => {
+          ranCommands.push(command);
+        }}
+        onReady={(h) => {
+          editorRef.current = h;
+        }}
+      />
+    ));
+
+    editorRef.current?.setText('half-written question');
+    await new Promise((r) => setTimeout(r, 20));
+    flush();
+    const editorBefore = editorRef.current;
+
+    const toggleBtn = host.querySelector(
+      'button[aria-label="Toggle Inline Shell Mode (Mod+Shift+B)"]',
+    ) as HTMLButtonElement;
+    fireEvent.click(toggleBtn);
+    expect(host.querySelector('[data-composer-shell-mode="true"]')).not.toBeNull();
+
+    const shellInput = host.querySelector('#draft-composer-shell') as HTMLInputElement;
+    fireEvent.input(shellInput, { target: { value: 'git stat' } });
+    // Enter that confirms an IME composition must not run the half-typed command.
+    fireEvent.keyDown(shellInput, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(shellInput, { key: 'Enter', keyCode: 229 });
+    expect(ranCommands).toEqual([]);
+
+    fireEvent.keyDown(shellInput, { key: 'Escape' });
+    expect(host.querySelector('[data-composer-shell-mode="false"]')).not.toBeNull();
+    // Same editor instance, draft intact.
+    expect(editorRef.current).toBe(editorBefore);
+    expect(editorRef.current?.getText()).toBe('half-written question');
+  });
+
   test('InlineShellCard renders live streamed output, toggles In next prompt, updates composer pending chip, and escalates to BottomDrawerHost on Open in Terminal', () => {
     const inlineRegistry = createInlineBlockRegistry();
     ensureInlineShellBlock(inlineRegistry);

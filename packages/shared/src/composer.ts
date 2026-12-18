@@ -704,9 +704,11 @@ export function fitEnvelopeToBytes(
   inputs: readonly EnvelopePillInput[],
   maxBytes: number,
   countTokens?: (text: string) => number,
+  terminalRuns?: readonly UserTerminalRunEnvelopeInput[],
 ): EnvelopePillInput[] {
   const out = [...inputs];
-  const size = (): number => utf8Bytes(serializeUserTurnEnvelope({ prompt, pills: out }));
+  const size = (): number =>
+    utf8Bytes(serializeUserTurnEnvelope({ prompt, pills: out, terminalRuns }));
   for (let guard = 0; guard < out.length * 2 + 2; guard += 1) {
     const overflow = size() - maxBytes;
     if (overflow <= 0) break;
@@ -822,6 +824,22 @@ export interface ParsedEnvelopeTerminalRun {
   readonly exitCode: number | null;
   readonly output: string;
   readonly artifactId?: string;
+}
+
+/**
+ * Maps parsed `<user_terminal_run>` blocks back to serializer input, so an envelope rewrite
+ * (mention expansion, sanitizing) keeps the shell results and their artifact ids.
+ */
+export function terminalRunsToEnvelopeInputs(
+  runs: readonly ParsedEnvelopeTerminalRun[] | undefined,
+): UserTerminalRunEnvelopeInput[] {
+  return (runs ?? []).map((run) => ({
+    command: run.command,
+    cwd: run.cwd,
+    exitCode: run.exitCode,
+    output: run.output,
+    ...(run.artifactId ? { spilledArtifactId: run.artifactId } : {}),
+  }));
 }
 
 /** Parses envelope blocks at the head of a user turn back into refs plus the bare prompt. */

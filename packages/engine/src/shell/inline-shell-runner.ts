@@ -2,7 +2,8 @@ import { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, resolve, win32 } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import {
   type EnvelopePillInput,
   INLINE_SHELL_MAX_UI_OUTPUT_BYTES,
@@ -180,19 +181,34 @@ export class InlineShellArtifactStore {
  *   and native Windows vs. `wsl.exe -d <distro> --cd <path>` routing based on active `worktreePath`.
  * - Enforces declarative `allow` / `ask` / `deny` wildcard rules via `evaluatePermissionRules`
  *   before spawning (`deny` strictly wins; `ask` pauses with `status: 'pending_approval'`).
+ *   `approved: true` only runs an `ask` command when it continues that paused run: same `runId`,
+ *   thread, command and cwd. A caller-chosen `runId` that is live, finished, or another thread's
+ *   is refused (throws), so records, prompt selection and Stop never cross runs.
+ * - Decodes each stream with its own `StringDecoder`, captures at most `MAX_CAPTURE_BYTES`
+ *   (8 MiB; past it the command is stopped and the run fails with `outputTruncated`), and strips
+ *   ANSI / masks secrets on the joined text. Live chunks leave on line boundaries (or whitespace
+ *   past 8 K unbroken characters) so a secret split across reads is masked before it streams.
+ * - A spawn that throws still settles: a `failed` run is recorded and `inline_shell_completed`
+ *   emitted. A relative `cwd` never overrides the tracked thread cwd. `abortInline` resolves
+ *   `true` only once the process tree is confirmed gone.
+ * - Native `cd` expands `~`, `$VAR` / `${VAR}` (PowerShell: `$env:VAR`, `$HOME`) from the child
+ *   env and refuses `cd -`, `~user` and unset variables; in WSL the distro shell runs `cd … && pwd`
+ *   and the thread cwd follows the reported path.
  * - Strips ANSI sequences via `Bun.stripANSI()`, masks secrets via `maskSecretsWithPlaceholders`,
  *   streams chunks over the 16 ms `DisplayBatchScheduler` (`inline_shell_chunk`), and persists
  *   exactly ONE final committed `inline_shell_run` event row to `EventStoreRouter` on completion
  *   (honoring `global.db` vs. active `profile.db` thread ownership).
  * - Spills outputs exceeding `INLINE_SHELL_SPILL_TOKEN_THRESHOLD` (2,500 tokens via `gpt-tokenizer`)
  *   into ephemeral FTS5 `InlineShellArtifactStore`, retaining a UI-safe `<= 256 KB` output view and
- *   building a compact head+tail+pointer `llmExcerpt` for prompt-cache-safe user-turn injection.
+ *   building a compact head+tail+pointer `llmExcerpt` (lines cut to 2,000 chars, head and tail
+ *   16 KB each) for prompt-cache-safe user-turn injection.
  * - Pending `includeInNextPrompt === true` runs serialize exclusively into `<user_terminal_run>`
  *   blocks in the user turn envelope (never mutating the frozen static system prompt prefix) and
  *   are marked `attachedToTurnId` upon consumption so they are never re-injected.
- * @consumers `EnginePipeServer` (`shell:runInline`, `shell:abortInline`, `shell:setIncludeInPrompt`),
- *   `DurableChatService`, `HandoffCompiler`, future `PsychoscriptVm` `sh` binding, `/macro:<name>`,
- *   `AutoVerify`, `packages/engine/test/inline-shell.test.ts`
+ * @consumers `HandoffCompiler.compileUserTurnWithTerminalRuns`, `packages/engine/test/inline-shell.test.ts`;
+ *   not yet constructed in the engine composition root. Planned: `EnginePipeServer`
+ *   (`shell:runInline`, `shell:abortInline`, `shell:setIncludeInPrompt`), `DurableChatService`,
+ *   `PsychoscriptVm` `sh` binding, `/macro:<name>`, `AutoVerify`.
  */
 
 export type InlineShellAgentEvent =
@@ -227,8 +243,24 @@ export interface RunInlineShellInput {
   readonly timeoutMs?: number;
 }
 
+/**
+ * Credential-shaped variable names kept out of the child environment: `*_API_KEY`, `*_SECRET`,
+ * `*_SECRET_ACCESS_KEY` (AWS), `*_TOKEN`, `*_PASSWORD` / `*_PASSWD` / `*_PASS`, `*_PRIVATE_KEY`,
+ * `*_CREDENTIAL(S)` and `*_AUTH`, plus bare `API_KEY`, `TOKEN`, `PASSWORD` and the like.
+ */
 const SENSITIVE_ENV_KEY_RE =
-  /(?:_API_KEY|_SECRET|_TOKEN|_PASSWORD|PRIVATE_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY)$/i;
+  /(?:^|_)(?:API_?KEY|SECRET(?:_ACCESS)?(?:_KEY)?|ACCESS_KEY|(?:SESSION_|AUTH_|REFRESH_|ACCESS_)?TOKEN|PASSWORD|PASSWD|PASS|PRIVATE_KEY|CREDENTIALS?|AUTH)$/i;
+
+/** Capture budget per run: bounds engine memory and the post-run strip / mask / tokenize pass. */
+const MAX_CAPTURE_BYTES = 8 * 1024 * 1024;
+/** Live chunks wait for a line break; a longer unbroken run is cut at whitespace. */
+const LIVE_FORCE_FLUSH_CHARS = 8192;
+/** Characters held back when an unbroken run is force-cut, so a secret is masked in one piece. */
+const LIVE_HOLDBACK_CHARS = 512;
+/** Each kept head / tail line of a spill excerpt is cut to this many characters. */
+const EXCERPT_LINE_MAX_CHARS = 2000;
+/** UTF-8 budget for the excerpt's head and for its tail (pointer and exit line come on top). */
+const EXCERPT_SIDE_MAX_BYTES = 16 * 1024;
 
 const WSL_UNC_RE = /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)(?:\\(.*))?$/i;
 
@@ -354,6 +386,81 @@ function parseSimpleCdCommand(command: string): string | null {
   return target;
 }
 
+/**
+ * Expands a native `cd` target the way the shell would for the common forms: a leading `~`,
+ * and `$VAR` / `${VAR}` (bash) or `$env:VAR` / `${env:VAR}` / `$HOME` (PowerShell) from `env`.
+ * Forms the runner cannot reproduce (`cd -`, `~user`, unset or shell-local variables) return an
+ * error rather than resolving the text literally.
+ */
+function expandCdTarget(
+  target: string,
+  env: Readonly<Record<string, string>>,
+  shellTarget: InlineShellTarget,
+): { readonly path: string } | { readonly error: string } {
+  if (target === '' || target === '~') return { path: homedir() };
+  if (target === '-') {
+    return { error: 'cd: `cd -` (previous directory) is not supported in the inline shell' };
+  }
+  if (/^~[^/\\]/.test(target)) {
+    return { error: `cd: \`~user\` home directories are not supported: ${target}` };
+  }
+  const lookup = (name: string): string | undefined => {
+    if (env[name] !== undefined) return env[name];
+    if (shellTarget !== 'powershell') return undefined;
+    // Windows env names are case-insensitive.
+    const upper = name.toUpperCase();
+    for (const [key, value] of Object.entries(env)) {
+      if (key.toUpperCase() === upper) return value;
+    }
+    return undefined;
+  };
+  const missing: string[] = [];
+  const pattern =
+    shellTarget === 'powershell'
+      ? /\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}|\$env:([A-Za-z_][A-Za-z0-9_]*)|\$(HOME)\b/gi
+      : /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
+  let expanded = target.replace(pattern, (match, a?: string, b?: string, c?: string) => {
+    const name = a ?? b ?? c ?? '';
+    const value = name.toUpperCase() === 'HOME' && c !== undefined ? homedir() : lookup(name);
+    if (value === undefined) {
+      missing.push(match);
+      return match;
+    }
+    return value;
+  });
+  if (missing.length > 0) {
+    return { error: `cd: cannot expand ${missing[0] ?? ''} in the inline shell` };
+  }
+  if (expanded.includes('$')) return { error: `cd: unsupported expansion: ${target}` };
+  if (expanded.startsWith('~/') || expanded.startsWith('~\\')) {
+    expanded = resolve(homedir(), expanded.slice(2));
+  }
+  return { path: expanded };
+}
+
+/** Maps a WSL Linux path back under the `\\wsl$\<distro>` UNC root a worktree was opened from. */
+function linuxPathUnderUncRoot(uncCwd: string, linuxPath: string): string | null {
+  const match = WSL_UNC_RE.exec(uncCwd);
+  const distro = match?.[1];
+  if (!match || !distro) return null;
+  const root = uncCwd.slice(0, uncCwd.indexOf(distro) + distro.length);
+  const rest = linuxPath.replace(/^\/+/, '').replaceAll('/', '\\');
+  return rest ? `${root}\\${rest}` : root;
+}
+
+function isAbsoluteCwd(cwd: string): boolean {
+  return isAbsolute(cwd) || win32.isAbsolute(cwd);
+}
+
+/** Keeps the last `maxBytes` UTF-8 bytes of `text` without splitting a code point. */
+function keepUtf8Tail(text: string, maxBytes: number): string {
+  const buf = Buffer.from(text, 'utf8');
+  if (buf.length <= maxBytes) return text;
+  let start = buf.length - maxBytes;
+  while (start < buf.length && ((buf[start] ?? 0) & 0xc0) === 0x80) start += 1;
+  return buf.subarray(start).toString('utf8');
+}
+
 function truncateToUtf8Bytes(
   text: string,
   maxBytes: number,
@@ -376,8 +483,25 @@ function buildSpilledLlmExcerpt(input: {
   const lines = input.maskedOutput.split(/\r?\n/);
   const headCount = Math.min(25, Math.floor(lines.length / 2));
   const tailCount = Math.min(25, lines.length - headCount);
-  const head = lines.slice(0, headCount).join('\n');
-  const tail = tailCount > 0 ? lines.slice(lines.length - tailCount).join('\n') : '';
+  const clip = (line: string): string =>
+    line.length > EXCERPT_LINE_MAX_CHARS
+      ? `${line.slice(0, EXCERPT_LINE_MAX_CHARS)}… [line truncated]`
+      : line;
+  // Bounded on both axes so one huge minified line cannot outgrow `llmExcerpt`'s schema cap.
+  const head = truncateToUtf8Bytes(
+    lines.slice(0, headCount).map(clip).join('\n'),
+    EXCERPT_SIDE_MAX_BYTES,
+  ).text;
+  const tail =
+    tailCount > 0
+      ? keepUtf8Tail(
+          lines
+            .slice(lines.length - tailCount)
+            .map(clip)
+            .join('\n'),
+          EXCERPT_SIDE_MAX_BYTES,
+        )
+      : '';
   const omittedLines = Math.max(0, lines.length - headCount - tailCount);
   const pointer =
     `... [output spilled: ${omittedLines} lines omitted (${input.tokenCount} tokens total). ` +
@@ -416,6 +540,11 @@ export class InlineShellRunner {
   private readonly runsById = new Map<string, InlineShellRun>();
   private readonly runOrderByThread = new Map<string, string[]>();
   private readonly activeRuns = new Map<string, ActiveInlineRun>();
+  /** `ask` verdicts awaiting approval, bound to the exact thread, command and cwd shown. */
+  private readonly pendingApprovals = new Map<
+    string,
+    { readonly threadId: string; readonly command: string; readonly cwd: string }
+  >();
 
   constructor(options: InlineShellRunnerOptions = {}) {
     this.processRunner = options.processRunner ?? new ProcessRunner();
@@ -556,13 +685,17 @@ export class InlineShellRunner {
     return { text, attachedRuns: runs };
   }
 
-  /** Aborts a currently running inline shell command within the `<250 ms` process-tree abort SLA. */
+  /**
+   * Aborts a currently running inline shell command within the `<250 ms` process-tree abort SLA.
+   * Resolves `true` only when the process tree is confirmed gone; `false` when no such run is
+   * active for `threadId`, or a survivor outlived the kill.
+   */
   async abortInline(threadId: string, runId: string): Promise<boolean> {
     const active = this.activeRuns.get(runId);
     if (!active || active.threadId !== threadId) return false;
     active.aborted = true;
-    await active.handle.requestStop();
-    return true;
+    const { exited } = await active.handle.requestStop();
+    return exited;
   }
 
   /**
@@ -572,10 +705,27 @@ export class InlineShellRunner {
    */
   async runInline(input: RunInlineShellInput): Promise<InlineShellRun> {
     const runId = input.runId ?? `sh_${randomUUID()}`;
+    // A caller-chosen id must not collide with another thread's run or a live one: records,
+    // prompt selection and Stop are all keyed by it. Reuse is only the approval continuation of
+    // this thread's own `pending_approval` run.
+    if (input.runId !== undefined) {
+      if (this.activeRuns.has(runId)) {
+        throw new Error(`Inline shell run "${runId}" is already running.`);
+      }
+      const existing = this.runsById.get(runId);
+      if (
+        existing &&
+        (existing.threadId !== input.threadId || existing.status !== 'pending_approval')
+      ) {
+        throw new Error(`Inline shell run id "${runId}" is already in use.`);
+      }
+    }
     const command = input.command.trim();
     const maskedCommandResult = maskSecretsWithPlaceholders(command);
     const maskedCommand = maskedCommandResult.text;
-    const cwd = input.cwd ?? this.getThreadCwd(input.threadId);
+    // A relative cwd (e.g. the composer's `.` placeholder) never overrides the tracked one.
+    const cwd =
+      input.cwd && isAbsoluteCwd(input.cwd) ? input.cwd : this.getThreadCwd(input.threadId);
     const distro = input.distro ?? this.getWslDistro(input.threadId);
     const startedAt = this.now();
     const invocation = resolveShellInvocation(command, cwd, this.platform, distro);
@@ -617,7 +767,16 @@ export class InlineShellRunner {
       return deniedRun;
     }
 
-    if (verdict.decision === 'ask' && !input.approved) {
+    // `approved` only counts for the run the user was shown: same id, thread, command and cwd.
+    const pendingApproval = this.pendingApprovals.get(runId);
+    const approvalMatches =
+      input.approved === true &&
+      pendingApproval !== undefined &&
+      pendingApproval.threadId === input.threadId &&
+      pendingApproval.command === command &&
+      pendingApproval.cwd === cwd;
+    if (verdict.decision === 'ask' && !approvalMatches) {
+      this.pendingApprovals.set(runId, { threadId: input.threadId, command, cwd });
       const pausedRun: InlineShellRun = {
         runId,
         threadId: input.threadId,
@@ -642,16 +801,21 @@ export class InlineShellRunner {
       this.recordInMemoryRun(pausedRun);
       return pausedRun;
     }
+    this.pendingApprovals.delete(runId);
+
+    const env = buildSanitizedEnv(process.env, this.getProfileEnv?.(input.threadId));
 
     // 2. Simple `cd <path>` per-thread working directory continuity.
     const cdTarget = parseSimpleCdCommand(command);
-    if (cdTarget !== null && !isWslPath(cwd, distro)) {
+    const wsl = isWslPath(cwd, distro);
+    if (cdTarget !== null && !wsl) {
       return this.handleSimpleCd({
         runId,
         threadId: input.threadId,
         command: maskedCommand,
         cwd,
         cdTarget,
+        env,
         shellTarget: invocation.shellTarget,
         startedAt,
         ruleDecision: verdict.decision ?? undefined,
@@ -672,17 +836,58 @@ export class InlineShellRunner {
       includeInNextPrompt: true,
     });
 
-    const env = buildSanitizedEnv(process.env, this.getProfileEnv?.(input.threadId));
-    const handle = this.processRunner.spawnManaged({
-      worktreeRoot: cwd,
-      command: invocation.executable,
-      args: invocation.args,
-      env,
-      distro,
-      label: `inline-shell:${runId}`,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: this.platform !== 'win32',
-    });
+    // In WSL the distro's own shell resolves `cd` (its $HOME, variables, symlinks); a trailing
+    // `pwd` reports where it landed so the thread cwd follows it.
+    const wslCdProbe = cdTarget !== null && wsl;
+    const spawnArgs = wslCdProbe
+      ? resolveShellInvocation(`${command} && pwd`, cwd, this.platform, distro).args
+      : invocation.args;
+
+    let handle: ManagedChildHandle;
+    try {
+      handle = this.processRunner.spawnManaged({
+        worktreeRoot: cwd,
+        command: invocation.executable,
+        args: spawnArgs,
+        env,
+        distro,
+        label: `inline-shell:${runId}`,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: this.platform !== 'win32',
+      });
+    } catch (err) {
+      // Every started run settles: a spawn that throws still records and emits a failed run.
+      const completedAt = this.now();
+      const message = err instanceof Error ? err.message : String(err);
+      const failedRun: InlineShellRun = {
+        runId,
+        threadId: input.threadId,
+        command: maskedCommand,
+        cwd,
+        shellTarget: invocation.shellTarget,
+        status: 'failed',
+        exitCode: null,
+        output: '',
+        outputTruncated: false,
+        spilledArtifactId: null,
+        tokenCount: 0,
+        maskedSecretCount: maskedCommandResult.findings.length,
+        includeInNextPrompt: false,
+        attachedToTurnId: null,
+        durationMs: Math.max(0, completedAt - startedAt),
+        startedAt,
+        completedAt,
+        ...(verdict.decision ? { ruleDecision: verdict.decision } : {}),
+        ...(verdict.rule?.matcher ? { ruleMatcher: verdict.rule.matcher } : {}),
+        errorMessage: `Failed to start command: ${maskSecretsWithPlaceholders(message).text}`.slice(
+          0,
+          1000,
+        ),
+      };
+      this.recordFinalRun(failedRun);
+      this.emitCompleted(failedRun);
+      return failedRun;
+    }
 
     const active: ActiveInlineRun = {
       runId,
@@ -694,6 +899,8 @@ export class InlineShellRunner {
 
     let chunkSeq = 0;
     const rawChunks: string[] = [];
+    let capturedBytes = 0;
+    let captureTruncated = false;
 
     const batcher = new DisplayBatchScheduler({
       intervalMs: this.batchIntervalMs,
@@ -721,13 +928,62 @@ export class InlineShellRunner {
       },
     });
 
+    // One decoder per stream, so a code point split across reads decodes whole. The capture keeps
+    // decoded, unstripped text; ANSI stripping and masking run on the joined text at the end.
+    const decoders = {
+      stdout: new StringDecoder('utf8'),
+      stderr: new StringDecoder('utf8'),
+    };
+    const livePending = { stdout: '', stderr: '' };
+
+    const capture = (text: string): void => {
+      if (captureTruncated || !text) return;
+      const bytes = Buffer.byteLength(text, 'utf8');
+      if (capturedBytes + bytes <= MAX_CAPTURE_BYTES) {
+        rawChunks.push(text);
+        capturedBytes += bytes;
+        return;
+      }
+      const room = MAX_CAPTURE_BYTES - capturedBytes;
+      if (room > 0) rawChunks.push(truncateToUtf8Bytes(text, room).text);
+      capturedBytes = MAX_CAPTURE_BYTES;
+      captureTruncated = true;
+      // Nothing more can be kept, so the command is stopped instead of running to its timeout.
+      void handle.requestStop();
+    };
+
+    const emitLive = (stream: 'stdout' | 'stderr', text: string): void => {
+      if (!text) return;
+      batcher.push(`${runId}:${stream}`, maskSecretsWithPlaceholders(stripAnsi(text)).text);
+    };
+
+    // Live chunks leave on line boundaries, so the masker (and the ANSI stripper) see a secret or
+    // an escape sequence whole even when the process wrote it across several reads.
+    const pushLive = (stream: 'stdout' | 'stderr', text: string, final: boolean): void => {
+      let pending = livePending[stream] + text;
+      if (final) {
+        livePending[stream] = '';
+        emitLive(stream, pending);
+        return;
+      }
+      let cut = Math.max(pending.lastIndexOf('\n'), pending.lastIndexOf('\r')) + 1;
+      if (cut === 0 && pending.length > LIVE_FORCE_FLUSH_CHARS) {
+        const limit = pending.length - LIVE_HOLDBACK_CHARS;
+        const ws = Math.max(pending.lastIndexOf(' ', limit), pending.lastIndexOf('\t', limit));
+        cut = ws > 0 ? ws + 1 : limit;
+      }
+      if (cut > 0) {
+        emitLive(stream, pending.slice(0, cut));
+        pending = pending.slice(cut);
+      }
+      livePending[stream] = pending;
+    };
+
     const pushStreamData = (stream: 'stdout' | 'stderr', buf: Buffer | string): void => {
-      const decoded = typeof buf === 'string' ? buf : buf.toString('utf8');
-      const stripped = stripAnsi(decoded);
-      rawChunks.push(stripped);
-      // Mask per-chunk before streaming over IPC so live chunks never leak secrets.
-      const maskedChunk = maskSecretsWithPlaceholders(stripped).text;
-      batcher.push(`${runId}:${stream}`, maskedChunk);
+      const decoded = typeof buf === 'string' ? buf : decoders[stream].write(buf);
+      if (!decoded) return;
+      capture(decoded);
+      pushLive(stream, decoded, false);
     };
 
     handle.process.stdout?.on('data', (data: Buffer | string) => pushStreamData('stdout', data));
@@ -765,7 +1021,12 @@ export class InlineShellRunner {
     });
 
     if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
-    this.activeRuns.delete(runId);
+    if (this.activeRuns.get(runId) === active) this.activeRuns.delete(runId);
+    for (const stream of ['stdout', 'stderr'] as const) {
+      const tail = decoders[stream].end();
+      capture(tail);
+      pushLive(stream, tail, true);
+    }
     batcher.flush();
     batcher.stop();
 
@@ -802,7 +1063,21 @@ export class InlineShellRunner {
       });
     }
 
-    const boundedUi = truncateToUtf8Bytes(maskedFull, INLINE_SHELL_MAX_UI_OUTPUT_BYTES);
+    let displayOutput = maskedFull;
+    let runCwd = cwd;
+    if (wslCdProbe && !active.aborted && spawnError === undefined && exitCode === 0) {
+      const landed = maskedFull.trimEnd().split(/\r?\n/).pop()?.trim() ?? '';
+      if (landed.startsWith('/')) {
+        const nextCwd = WSL_UNC_RE.test(cwd) ? linuxPathUnderUncRoot(cwd, landed) : landed;
+        if (nextCwd) {
+          this.threadCwds.set(input.threadId, nextCwd);
+          runCwd = nextCwd;
+          displayOutput = nextCwd;
+        }
+      }
+    }
+
+    const boundedUi = truncateToUtf8Bytes(displayOutput, INLINE_SHELL_MAX_UI_OUTPUT_BYTES);
 
     let status: InlineShellRun['status'];
     let errorMessage = spawnError;
@@ -813,6 +1088,9 @@ export class InlineShellRunner {
       }
     } else if (spawnError !== undefined) {
       status = 'failed';
+    } else if (captureTruncated) {
+      status = 'failed';
+      errorMessage = `Output exceeded the ${MAX_CAPTURE_BYTES / (1024 * 1024)} MiB capture limit; the command was stopped.`;
     } else if (exitCode === 0) {
       status = 'completed';
     } else {
@@ -823,12 +1101,12 @@ export class InlineShellRunner {
       runId,
       threadId: input.threadId,
       command: maskedCommand,
-      cwd,
+      cwd: runCwd,
       shellTarget: invocation.shellTarget,
       status,
       exitCode,
       output: boundedUi.text,
-      outputTruncated: boundedUi.truncated,
+      outputTruncated: boundedUi.truncated || captureTruncated,
       spilledArtifactId,
       ...(llmExcerpt !== undefined ? { llmExcerpt } : {}),
       tokenCount,
@@ -855,6 +1133,7 @@ export class InlineShellRunner {
     readonly command: string;
     readonly cwd: string;
     readonly cdTarget: string;
+    readonly env: Readonly<Record<string, string>>;
     readonly shellTarget: InlineShellTarget;
     readonly startedAt: number;
     readonly ruleDecision?: 'allow' | 'ask' | 'deny';
@@ -872,19 +1151,22 @@ export class InlineShellRunner {
       includeInNextPrompt: true,
     });
 
-    const rawTarget = input.cdTarget === '' || input.cdTarget === '~' ? homedir() : input.cdTarget;
-    const expanded = rawTarget.startsWith('~/')
-      ? resolve(homedir(), rawTarget.slice(2))
-      : rawTarget;
-    const nextPath = isAbsolute(expanded) ? resolve(expanded) : resolve(input.cwd, expanded);
-
+    const expanded = expandCdTarget(input.cdTarget, input.env, input.shellTarget);
     let ok = false;
     let errorMessage: string | undefined;
-    try {
-      ok = statSync(nextPath).isDirectory();
-      if (!ok) errorMessage = `cd: not a directory: ${input.cdTarget}`;
-    } catch {
-      errorMessage = `cd: no such file or directory: ${input.cdTarget}`;
+    let nextPath = input.cwd;
+    if ('error' in expanded) {
+      errorMessage = expanded.error;
+    } else {
+      nextPath = isAbsolute(expanded.path)
+        ? resolve(expanded.path)
+        : resolve(input.cwd, expanded.path);
+      try {
+        ok = statSync(nextPath).isDirectory();
+        if (!ok) errorMessage = `cd: not a directory: ${input.cdTarget}`;
+      } catch {
+        errorMessage = `cd: no such file or directory: ${input.cdTarget}`;
+      }
     }
 
     if (ok) {
@@ -970,6 +1252,7 @@ export class InlineShellRunner {
       void active.handle.requestStop();
     }
     this.activeRuns.clear();
+    this.pendingApprovals.clear();
     if (this.ownsArtifactStore) {
       this.artifactStore.close();
     }

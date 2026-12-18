@@ -38,6 +38,9 @@ function formatDurationMs(ms: number): string {
   return secs < 10 ? `${secs.toFixed(1)}s` : `${Math.round(secs)}s`;
 }
 
+/** Placeholders the engine's secret masker writes (`{{API_KEY_<hash>}}`, `[REDACTED]`). */
+const REDACTED_PLACEHOLDER_RE = /\{\{API_KEY_[0-9a-f]+\}\}|\[REDACTED\]/;
+
 /**
  * @feature InlineShellCard
  * @invariants
@@ -57,6 +60,9 @@ export function InlineShellCard(
   const isRunning = () => run().status === 'running';
   const isPendingApproval = () => run().status === 'pending_approval';
   const isDenied = () => run().status === 'denied';
+  // The stored command is the masked display text; re-running it would send the placeholders, not
+  // the user's credentials, so Re-run is withheld and the user types the command again.
+  const isCommandRedacted = () => REDACTED_PLACEHOLDER_RE.test(run().command);
   const isConsumed = () => run().attachedToTurnId !== null;
 
   const displayOutput = createMemo(() => {
@@ -168,7 +174,14 @@ export function InlineShellCard(
             </PillButton>
           </Show>
 
-          <Show when={!isRunning() && !isPendingApproval() && Boolean(props.payload.onRerun)}>
+          <Show
+            when={
+              !isRunning() &&
+              !isPendingApproval() &&
+              !isCommandRedacted() &&
+              Boolean(props.payload.onRerun)
+            }
+          >
             <PillButton
               variant="ghost"
               size="xs"

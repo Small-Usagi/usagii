@@ -1,16 +1,53 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   INLINE_SHELL_SPILL_TOKEN_THRESHOLD,
   parseUserTurnEnvelope,
+  serializeUserTurnEnvelope,
   type ToolPermissionRule,
 } from '@usagii/shared';
+import { sanitizeUserTurnEnvelope } from '../src/composer/mention-resolver';
 import { EventStoreRouter } from '../src/db/event-store-router';
 import { GlobalStore } from '../src/db/global-store';
 import { ProfileStore } from '../src/db/profile-store';
+import type { ManagedChildHandle, ProcessRunner } from '../src/process/process-runner';
 import { type InlineShellAgentEvent, InlineShellRunner } from '../src/shell/inline-shell-runner';
+
+/** A scripted child: emits `chunks` on stdout one macrotask apart, then closes with `exitCode`. */
+function fakeProcessRunner(script: {
+  readonly chunks?: readonly Buffer[];
+  readonly exitCode?: number;
+  readonly throwOnSpawn?: Error;
+}): ProcessRunner {
+  return {
+    spawnManaged(): ManagedChildHandle {
+      if (script.throwOnSpawn) throw script.throwOnSpawn;
+      const proc = new EventEmitter() as EventEmitter & {
+        stdout: EventEmitter;
+        stderr: EventEmitter;
+      };
+      proc.stdout = new EventEmitter();
+      proc.stderr = new EventEmitter();
+      void (async () => {
+        for (const chunk of script.chunks ?? []) {
+          await new Promise((r) => setTimeout(r, 0));
+          proc.stdout.emit('data', chunk);
+        }
+        await new Promise((r) => setTimeout(r, 0));
+        proc.emit('close', script.exitCode ?? 0);
+      })();
+      return {
+        process: proc as unknown as ManagedChildHandle['process'],
+        identity: null,
+        job: null,
+        requestStop: async () => ({ exited: true }),
+      };
+    },
+  } as unknown as ProcessRunner;
+}
 
 const tempDirs: string[] = [];
 
@@ -249,5 +286,186 @@ describe('InlineShellRunner', () => {
     } finally {
       runner.dispose();
     }
+  });
+
+  test('masks secrets and decodes text split across reads, in live chunks and the final record', async () => {
+    const secret = 'sk-proj-abcdefghijklmnopqrstuvwxyz1234567890';
+    const full = Buffer.from(`\x1b[32mgreen\x1b[0m token=${secret} caf\u00e9\n`, 'utf8');
+    // Cut inside the escape sequence, the secret and the two-byte `é`.
+    const cuts = [3, full.indexOf('sk-proj') + 10, full.length - 2];
+    const chunks: Buffer[] = [];
+    let at = 0;
+    for (const cut of cuts) {
+      chunks.push(full.subarray(at, cut));
+      at = cut;
+    }
+    chunks.push(full.subarray(at));
+
+    const events: InlineShellAgentEvent[] = [];
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({ chunks }),
+      getWorktreePath: () => tmpdir(),
+      onEvent: (ev) => events.push(ev),
+    });
+    try {
+      const run = await runner.runInline({ threadId: 't-split', command: 'emit' });
+      expect(run.output).toContain('green token=');
+      expect(run.output).toContain('caf\u00e9');
+      expect(run.output).not.toContain('\ufffd');
+      expect(run.output).not.toContain(secret);
+      expect(run.output).not.toContain('[0m');
+      const live = events
+        .filter((e) => e.kind === 'inline_shell_chunk')
+        .map((e) => (e.kind === 'inline_shell_chunk' ? e.chunk : ''))
+        .join('');
+      expect(live).toContain('caf\u00e9');
+      expect(live).not.toContain(secret.slice(0, 20));
+      expect(live).not.toContain('\x1b');
+    } finally {
+      runner.dispose();
+    }
+  });
+
+  test('settles a run whose spawn throws as failed, and ignores a relative cwd', async () => {
+    const root = makeTempDir('usagii-inline-shell-spawnfail-');
+    const events: InlineShellAgentEvent[] = [];
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({ throwOnSpawn: new Error('unsupported_path') }),
+      getWorktreePath: () => root,
+      onEvent: (ev) => events.push(ev),
+    });
+    try {
+      const run = await runner.runInline({ threadId: 't-fail', command: 'echo hi', cwd: '.' });
+      expect(run.status).toBe('failed');
+      expect(run.cwd).toBe(root);
+      expect(run.errorMessage).toContain('unsupported_path');
+      expect(runner.getRun(run.runId)?.status).toBe('failed');
+      expect(events.some((e) => e.kind === 'inline_shell_completed')).toBe(true);
+    } finally {
+      runner.dispose();
+    }
+  });
+
+  test('binds approval to the pending run and rejects run ids owned by another run', async () => {
+    const rules: ToolPermissionRule[] = [
+      { id: 'a1', scope: 'project', decision: 'ask', matcher: 'Bash(deploy*)' },
+    ];
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({ chunks: [Buffer.from('deployed\n')] }),
+      getWorktreePath: () => tmpdir(),
+      getPermissionRules: () => rules,
+    });
+    try {
+      // A bare `approved: true` with no matching pending approval still pauses.
+      const forged = await runner.runInline({
+        threadId: 't-ask',
+        runId: 'forged',
+        command: 'deploy prod',
+        approved: true,
+      });
+      expect(forged.status).toBe('pending_approval');
+
+      // Approving a different command than the one shown does not run it.
+      const swapped = await runner.runInline({
+        threadId: 't-ask',
+        runId: 'forged',
+        command: 'deploy everything',
+        approved: true,
+      });
+      expect(swapped.status).toBe('pending_approval');
+
+      // The paused run, approved as shown, runs.
+      const approved = await runner.runInline({
+        threadId: 't-ask',
+        runId: 'forged',
+        command: 'deploy everything',
+        approved: true,
+      });
+      expect(approved.status).toBe('completed');
+
+      // A finished run's id cannot be reused, nor taken by another thread.
+      await expect(
+        runner.runInline({ threadId: 't-ask', runId: 'forged', command: 'echo again' }),
+      ).rejects.toThrow('already in use');
+      await expect(
+        runner.runInline({ threadId: 't-other', runId: 'forged', command: 'echo again' }),
+      ).rejects.toThrow('already in use');
+      expect(runner.listRuns('t-other')).toHaveLength(0);
+    } finally {
+      runner.dispose();
+    }
+  });
+
+  test('expands $VAR / ~ in a native cd and refuses forms it cannot reproduce', async () => {
+    const root = makeTempDir('usagii-inline-shell-cdexp-');
+    const subDir = join(root, 'target-dir');
+    mkdirSync(subDir, { recursive: true });
+    const runner = new InlineShellRunner({
+      getWorktreePath: () => root,
+      getProfileEnv: () => ({ USAGII_CD_TARGET: subDir }),
+      platform: 'linux',
+    });
+    try {
+      const expanded = await runner.runInline({
+        threadId: 't-cd',
+        command: 'cd $USAGII_CD_TARGET',
+      });
+      expect(expanded.status).toBe('completed');
+      expect(runner.getThreadCwd('t-cd')).toBe(subDir);
+
+      const braced = await runner.runInline({
+        threadId: 't-cd2',
+        command: `cd \${USAGII_CD_TARGET}`,
+      });
+      expect(braced.status).toBe('completed');
+      expect(runner.getThreadCwd('t-cd2')).toBe(subDir);
+
+      for (const command of ['cd -', 'cd ~nobody', 'cd $USAGII_UNSET_VAR_XYZ']) {
+        const refused = await runner.runInline({ threadId: 't-cd', command });
+        expect(refused.status).toBe('failed');
+        expect(runner.getThreadCwd('t-cd')).toBe(subDir);
+      }
+    } finally {
+      runner.dispose();
+    }
+  });
+
+  test('bounds the spill excerpt when the output is one huge line', async () => {
+    const huge = `${'x'.repeat(400_000)}\n`;
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({ chunks: [Buffer.from(huge)] }),
+      getWorktreePath: () => tmpdir(),
+    });
+    try {
+      const run = await runner.runInline({ threadId: 't-huge', command: 'dump' });
+      expect(run.spilledArtifactId).not.toBeNull();
+      expect(run.llmExcerpt).toBeDefined();
+      expect((run.llmExcerpt ?? '').length).toBeLessThan(65_536);
+      expect(run.llmExcerpt).toContain('[line truncated]');
+    } finally {
+      runner.dispose();
+    }
+  });
+
+  test('envelope rewrites keep terminal runs next to context pills', () => {
+    const text = serializeUserTurnEnvelope({
+      prompt: 'why?',
+      pills: [{ prefix: '!', kind: 'terminal', ref: '!terminal', content: 'pill body' }],
+      terminalRuns: [
+        {
+          command: 'bun test',
+          cwd: '/repo',
+          exitCode: 1,
+          output: 'excerpt',
+          spilledArtifactId: 'shell_art_1',
+        },
+      ],
+    });
+    const parsed = parseUserTurnEnvelope(sanitizeUserTurnEnvelope(text));
+    expect(parsed.prompt).toBe('why?');
+    expect(parsed.refs).toHaveLength(1);
+    expect(parsed.terminalRuns).toHaveLength(1);
+    expect(parsed.terminalRuns?.[0]?.artifactId).toBe('shell_art_1');
+    expect(parsed.terminalRuns?.[0]?.output).toBe('excerpt');
   });
 });
