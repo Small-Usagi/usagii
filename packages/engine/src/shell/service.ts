@@ -27,7 +27,15 @@ export class InlineShellService {
   private readonly listeners = new Set<(msg: Message) => void>();
   private pushSeq = 0;
 
-  constructor(private readonly runner: InlineShellRunner) {}
+  /**
+   * @param prepare Resolves a thread's run context (worktree, distro, rules) before
+   *   `shell:runInline`, so the runner's synchronous getters read fresh values. A failure is
+   *   ignored: the run falls back to the runner defaults.
+   */
+  constructor(
+    private readonly runner: InlineShellRunner,
+    private readonly prepare?: (threadId: string) => Promise<void>,
+  ) {}
 
   publish(event: InlineShellAgentEvent): void {
     this.pushSeq += 1;
@@ -51,6 +59,7 @@ export class InlineShellService {
     switch (msg.type) {
       case 'shell:runInline': {
         const { threadId, command, cwd, runId, approved } = msg.payload;
+        await this.prepare?.(threadId).catch(() => undefined);
         const run = await this.runner.runInline({
           threadId,
           command,

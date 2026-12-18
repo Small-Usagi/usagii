@@ -24,6 +24,7 @@ import {
   type HarnessSummary,
   harnessAllowsBlockingMcpTools,
   harnessSupportsMcpTools,
+  type InlineShellRun,
   inferSubagentRoleKind,
   isDualAuthProvider,
   isRelativeWorktreePath,
@@ -217,6 +218,10 @@ import {
   type PermissionRuleVerdict,
   type PermissionToolCall,
 } from '../security/permission-rules';
+import {
+  type InlineShellPromptSource,
+  prependTerminalRunsToPrompt,
+} from '../shell/prompt-injection';
 import {
   EphemeralArtifactRegistry,
   type MaybeSpillToolOutputResult,
@@ -1553,6 +1558,8 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly approvalMode: ApprovalMode;
   private readonly approvalTimeoutMs: number | undefined;
   private readonly defaultWorktreeRoot: string | undefined;
+  /** Inline shell runs pending for the next prompt; attached in `main.ts` after construction. */
+  private inlineShellPrompts: InlineShellPromptSource | undefined;
   private readonly lastStaticPrefixes = new Map<string, string>();
   private readonly resolveContextRules: DurableChatOptions['resolveContextRules'];
   private readonly acpBaseEnv: Readonly<Record<string, string | undefined>> | undefined;
@@ -1790,6 +1797,42 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   /** Stores (or replaces) one provider's key in memory only. */
+  /** Lets `thread.send` put a thread's pending inline shell runs into the next user turn. */
+  attachInlineShellPrompts(source: InlineShellPromptSource): void {
+    this.inlineShellPrompts = source;
+  }
+
+  /**
+   * Where and under which rules an inline shell command for `threadId` runs: the thread's bound
+   * worktree (else the engine default), its WSL distro, and the declarative permission rules the
+   * thread's turns use.
+   */
+  async resolveInlineShellContext(threadId: string): Promise<{
+    readonly worktreePath: string | null;
+    readonly wslDistro: string | undefined;
+    readonly permissionRules: readonly ToolPermissionRule[];
+  }> {
+    const binding = await this.worker
+      .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
+      .catch(() => null);
+    const worktreePath = binding?.rootPath ?? this.defaultWorktreeRoot ?? null;
+    return {
+      worktreePath,
+      wslDistro: binding?.distro ?? undefined,
+      permissionRules: this.loadTurnPermissionRules(worktreePath),
+    };
+  }
+
+  /** Appends a finished, masked inline shell run to the thread's journal (thread-level row). */
+  async persistInlineShellRun(run: InlineShellRun): Promise<void> {
+    await this.worker.threadOp('appendInlineShellRun', {
+      principalId: this.principalId,
+      threadId: run.threadId,
+      runId: run.runId,
+      payload: run,
+    });
+  }
+
   installProviderKey(providerId: string, keyBytes: Uint8Array): boolean {
     return this.keyStore.set(providerId, keyBytes);
   }
@@ -4725,6 +4768,21 @@ export class DurableChatService implements ContextChatDelegate {
             msg = { ...msg, payload: { ...msg.payload, prompt } };
           }
         }
+        // Inline shell runs the user marked "In next prompt" join this user turn's envelope. They
+        // are only marked consumed once a new turn starts (below), so a refused send keeps them.
+        const pendingShellRuns =
+          msg.payload.queueMode && this.isTurnActive(msg.payload.threadId)
+            ? []
+            : (this.inlineShellPrompts?.getPendingPromptRuns(msg.payload.threadId) ?? []);
+        if (pendingShellRuns.length > 0) {
+          msg = {
+            ...msg,
+            payload: {
+              ...msg.payload,
+              prompt: prependTerminalRunsToPrompt(msg.payload.prompt, pendingShellRuns),
+            },
+          };
+        }
         const { threadId, presetId, route, parts, queueMode } = msg.payload;
         // Hook result computed for a steer note; reused if the turn ended while hooks ran.
         let preHooked: { readonly persisted: string; readonly effective: string } | undefined;
@@ -4882,6 +4940,13 @@ export class DurableChatService implements ContextChatDelegate {
             // A new start closed every earlier open turn of this thread (synthetic `turn.ended`):
             // their retained prompts can never launch.
             this.evictRetainedTurnsOfThread(threadId, msg.id);
+          }
+          if (!started.replayed && pendingShellRuns.length > 0) {
+            this.inlineShellPrompts?.markRunsAttached(
+              threadId,
+              pendingShellRuns.map((run) => run.runId),
+              started.turnId,
+            );
           }
           // The same command already started this turn (a retried frame, or a queued follow-up
           // re-dispatched after a restart that hit between admission and its row's removal). A turn

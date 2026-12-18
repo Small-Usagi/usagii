@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { encodeMessage, type Message } from '@usagii/shared';
+import { encodeMessage, type InlineShellRun, type Message } from '@usagii/shared';
 import { EnginePipeServer } from '../src/pipe-server';
 import { InlineShellRunner } from '../src/shell/inline-shell-runner';
 import { InlineShellService } from '../src/shell/service';
@@ -158,6 +158,52 @@ describe('EnginePipeServer shell port', () => {
     expect((abort as Extract<Message, { type: 'shell:abortInline.result' }>).payload.aborted).toBe(
       false,
     );
+  }, 30_000);
+
+  test('prepares the thread context before a run, persists the final run, and attaches exactly the sent runs', async () => {
+    const pipeName = `\\\\.\\pipe\\usagii-shell-test-${randomUUID()}`;
+    const calls: string[] = [];
+    const contexts = new Map<string, string>();
+    const persisted: InlineShellRun[] = [];
+    let service: InlineShellService | undefined;
+    const runner = new InlineShellRunner({
+      getWorktreePath: (threadId) => {
+        calls.push(`getWorktreePath:${threadId}:${contexts.get(threadId) ?? 'none'}`);
+        return contexts.get(threadId) ?? null;
+      },
+      onEvent: (event) => service?.publish(event),
+      persistRun: (run) => {
+        persisted.push(run);
+      },
+    });
+    service = new InlineShellService(runner, async (threadId) => {
+      calls.push(`prepare:${threadId}`);
+      contexts.set(threadId, tmpdir());
+    });
+    const server = new EnginePipeServer({ pipeName, shell: service });
+    await server.listen();
+    const client = await connect(pipeName);
+    cleanups.push(async () => {
+      client.close();
+      await server.close();
+      runner.dispose();
+    });
+
+    client.send({
+      v: 1,
+      id: 'p1',
+      type: 'shell:runInline',
+      payload: { threadId: 'thread-9', command: 'echo prepared', runId: 'cb:t:0:p1' },
+    });
+    expect((await client.waitFor((m) => m.id === 'p1')).type).toBe('shell:runInline.result');
+    expect(calls[0]).toBe('prepare:thread-9');
+    expect(calls.some((c) => c === `getWorktreePath:thread-9:${tmpdir()}`)).toBe(true);
+    expect(persisted.map((r) => r.runId)).toEqual(['cb:t:0:p1']);
+
+    expect(runner.getPendingPromptRuns('thread-9').map((r) => r.runId)).toEqual(['cb:t:0:p1']);
+    runner.markRunsAttached('thread-9', ['cb:t:0:p1', 'unknown'], 'turn-2');
+    expect(runner.getPendingPromptRuns('thread-9')).toHaveLength(0);
+    expect(runner.getRun('cb:t:0:p1')?.attachedToTurnId).toBe('turn-2');
   }, 30_000);
 
   test('answers shell_unavailable without a shell port', async () => {

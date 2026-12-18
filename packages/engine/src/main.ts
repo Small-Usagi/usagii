@@ -205,11 +205,24 @@ async function main(): Promise<void> {
     });
     const optionalTools = new OptionalToolsService({ worker });
     let shellService: InlineShellService | undefined;
+    // Per-thread run context, refreshed by `InlineShellService` before each `shell:runInline`
+    // (the runner's getters are synchronous; the worktree binding lives in the worker).
+    const shellContexts = new Map<
+      string,
+      Awaited<ReturnType<DurableChatService['resolveInlineShellContext']>>
+    >();
     inlineShell = new InlineShellRunner({
       processRunner,
+      getWorktreePath: (threadId) => shellContexts.get(threadId)?.worktreePath ?? process.cwd(),
+      getWslDistro: (threadId) => shellContexts.get(threadId)?.wslDistro,
+      getPermissionRules: (threadId) => shellContexts.get(threadId)?.permissionRules ?? [],
       onEvent: (event) => shellService?.publish(event),
+      persistRun: (run) => chatService.persistInlineShellRun(run),
     });
-    shellService = new InlineShellService(inlineShell);
+    shellService = new InlineShellService(inlineShell, async (threadId) => {
+      shellContexts.set(threadId, await chatService.resolveInlineShellContext(threadId));
+    });
+    chatService.attachInlineShellPrompts(inlineShell);
 
     privateServer = new PrivateKeyPipeServer({
       pipeName,
