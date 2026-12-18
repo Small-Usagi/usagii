@@ -1094,9 +1094,10 @@ export class InlineShellRunner {
     let displayOutput = maskedFull;
     let runCwd = cwd;
     if (wslCdProbe && !active.aborted && spawnError === undefined && exitCode === 0) {
-      // Only the trailing line break is dropped: a directory name may end in spaces.
+      // Read from the unmasked text (a directory can look like a secret to the masker); only the
+      // trailing line break is dropped, since a directory name may end in spaces.
       const landed =
-        maskedFull
+        fullStripped
           .replace(/(?:\r?\n)+$/, '')
           .split(/\r?\n/)
           .pop() ?? '';
@@ -1105,7 +1106,7 @@ export class InlineShellRunner {
         if (nextCwd) {
           this.threadCwds.set(input.threadId, nextCwd);
           runCwd = nextCwd;
-          displayOutput = nextCwd;
+          displayOutput = maskSecretsWithPlaceholders(nextCwd).text;
         }
       }
     }

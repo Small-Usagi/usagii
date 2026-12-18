@@ -505,6 +505,23 @@ describe('InlineShellRunner', () => {
     }
   });
 
+  test('a WSL cd into a secret-looking directory keeps the real path as the thread cwd', async () => {
+    const dir = '/home/u/sk-proj-abcdefghijklmnopqrstuvwxyz1234567890';
+    const runner = new InlineShellRunner({
+      processRunner: fakeProcessRunner({ chunks: [Buffer.from(`${dir}\n`)] }),
+      getWorktreePath: () => '/home/u',
+      getWslDistro: () => 'Ubuntu',
+    });
+    try {
+      const run = await runner.runInline({ threadId: 't-wsl-mask', command: `cd ${dir}` });
+      expect(run.status).toBe('completed');
+      expect(runner.getThreadCwd('t-wsl-mask')).toBe(dir);
+      expect(run.output).not.toContain('sk-proj-abcdefghijklmnop');
+    } finally {
+      runner.dispose();
+    }
+  });
+
   test('bounds the spill excerpt when the output is one huge line', async () => {
     const huge = `${'x'.repeat(400_000)}\n`;
     const runner = new InlineShellRunner({
