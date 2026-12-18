@@ -624,7 +624,7 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
     spillToolOutput(input) {
       const settings = this.getContextSettings();
       const store = createEphemeralArtifactStore(db, nowFn);
-      return maybeSpillToolOutput({
+      const result = maybeSpillToolOutput({
         store,
         threadId: input.threadId,
         toolName: input.toolName,
@@ -635,6 +635,10 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
             ? Number.POSITIVE_INFINITY
             : input.thresholdTokens,
       });
+      // Enforce the 24h TTL on every new spill too: threads that never compact would otherwise
+      // keep their artifacts forever (compaction is the only other purge point).
+      if (result.spilled) store.purgeExpired();
+      return result;
     },
 
     searchArtifact(input) {

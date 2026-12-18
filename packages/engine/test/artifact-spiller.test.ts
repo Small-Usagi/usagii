@@ -622,4 +622,30 @@ describe('ephemeral tool artifact spilling & search_artifact', () => {
       await broker.disposeAll();
     }
   });
+
+  test('ContextStore.spillToolOutput purges expired artifacts on each new spill', () => {
+    const db = openMigratedMemoryDb();
+    try {
+      let nowMs = 1_000_000;
+      const context = createContextStore(db, () => nowMs);
+      const store = createEphemeralArtifactStore(db, () => nowMs);
+      const first = context.spillToolOutput({
+        threadId: 'thread-never-compacts',
+        toolName: 'terminal_exec',
+        rawText: makeLargeLines(300),
+      });
+      expect(first.spilled).toBe(true);
+      nowMs += EPHEMERAL_ARTIFACT_TTL_MS + 60_000;
+      const second = context.spillToolOutput({
+        threadId: 'thread-other',
+        toolName: 'terminal_exec',
+        rawText: makeLargeLines(310),
+      });
+      expect(second.spilled).toBe(true);
+      expect(store.getArtifact({ artifactId: first.artifactId ?? '' })).toBeNull();
+      expect(store.getArtifact({ artifactId: second.artifactId ?? '' })).not.toBeNull();
+    } finally {
+      db.close();
+    }
+  });
 });
