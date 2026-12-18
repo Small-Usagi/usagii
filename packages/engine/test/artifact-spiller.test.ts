@@ -495,6 +495,11 @@ describe('ephemeral tool artifact spilling & search_artifact', () => {
       expect(out.output).toContain('line-0015:');
       expect(out.output).toContain('line-0320:');
       expect(out.output).toContain(`Output spilled to ephemeral artifact ${spilledIds[0]}`);
+      // ACP agents poll `terminal/output` again after exit: the same text reuses the artifact.
+      const again = broker.terminalOutput(terminalId);
+      expect(again.output).toBe(out.output);
+      expect(spilledIds.length).toBe(1);
+      expect(store.countForThread('thread-broker')).toBe(1);
       await broker.disposeAll();
     } finally {
       db.close();
@@ -566,6 +571,55 @@ describe('ephemeral tool artifact spilling & search_artifact', () => {
       expect(outcome.reason).toBe('disabled');
     } finally {
       db.close();
+    }
+  });
+
+  test('a live collapsePassingChecks getter applies a settings toggle to an existing broker', async () => {
+    const passingOutput = `${'ok '.repeat(50)}\n 12 pass\n 0 fail\nRan 12 tests across 3 files.`;
+    const fakeSpawnImpl = (() => {
+      const proc = new EventEmitter() as ChildProcess;
+      const stdout = new PassThrough();
+      const stderr = new PassThrough();
+      (proc as unknown as { stdout: PassThrough }).stdout = stdout;
+      (proc as unknown as { stderr: PassThrough }).stderr = stderr;
+      (proc as unknown as { kill: () => boolean }).kill = () => true;
+      setTimeout(() => {
+        stdout.end(passingOutput);
+        stderr.end();
+        (proc as unknown as { exitCode: number | null }).exitCode = 0;
+        proc.emit('exit', 0, null);
+        proc.emit('close', 0, null);
+      }, 5);
+      return proc;
+    }) as unknown as typeof spawn;
+    const wslRoot = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo';
+    let collapse = false;
+    const broker = new WorktreeBroker({
+      worktreeRoot: wslRoot,
+      authorizeMutation: async () => true,
+      spawnImpl: fakeSpawnImpl,
+      runWsl: async () => true,
+      fs: {
+        realpathSync: () => wslRoot,
+        existsSync: () => true,
+        statSync: () => ({ size: 0 }),
+        readFileSync: () => '',
+        writeFileSync: () => {},
+        mkdirSync: () => {},
+      } as unknown as NonNullable<ConstructorParameters<typeof WorktreeBroker>[0]['fs']>,
+      sessionKey: 'thread-toggle',
+      collapsePassingChecks: () => collapse,
+    });
+    try {
+      const { terminalId } = await broker.terminalCreate({ command: 'bun', args: ['test'] });
+      await broker.terminalWaitForExit(terminalId);
+      expect(broker.terminalOutput(terminalId).output).toBe(passingOutput);
+      collapse = true;
+      const collapsed = broker.terminalOutput(terminalId).output;
+      expect(collapsed).not.toBe(passingOutput);
+      expect(collapsed.split('\n').length).toBe(1);
+    } finally {
+      await broker.disposeAll();
     }
   });
 });

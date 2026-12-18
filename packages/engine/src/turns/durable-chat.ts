@@ -8541,7 +8541,9 @@ export class DurableChatService implements ContextChatDelegate {
               return fallback.packet?.renderedReplay ?? null;
             }
           : undefined;
-      const acpCollapsePassingChecks = this.lastContextSettings.collapsePassingChecks;
+      // Refresh the cached settings for this launch; the adapter reads `collapsePassingChecks`
+      // through a getter on every terminal output, so the refreshed value (which settles long
+      // before a command finishes) applies to this turn rather than the next one.
       void this.worker
         .contextOp<ContextSettings>('getContextSettings')
         .then((s) => {
@@ -8584,7 +8586,7 @@ export class DurableChatService implements ContextChatDelegate {
             ...permissionHooks,
             interceptToolCall,
             readHashTracker: this.readHashTracker,
-            collapsePassingChecks: acpCollapsePassingChecks,
+            collapsePassingChecks: () => this.lastContextSettings.collapsePassingChecks,
             spillToolOutput: async (spillInput) => {
               const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
                 'spillToolOutput',

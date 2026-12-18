@@ -234,7 +234,8 @@ export interface AcpAdapterOptions {
   }>;
   readonly onResumeFallback?: () => Promise<string | null>;
   readonly readHashTracker?: SessionReadHashTracker;
-  readonly collapsePassingChecks?: boolean;
+  /** See `WorktreeBrokerOptions.collapsePassingChecks`; a function is re-read per output. */
+  readonly collapsePassingChecks?: boolean | (() => boolean);
   /** Optional async spill interceptor for oversized (`>3,000` token) `terminal/output` results. */
   readonly spillToolOutput?: (input: {
     readonly threadId: string;

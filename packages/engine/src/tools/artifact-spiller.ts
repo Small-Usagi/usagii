@@ -179,6 +179,8 @@ function buildCompactPreview(
  * - Payloads `> 3,000` tokens spill once into `ephemeral_tool_artifacts` (+ FTS5 trigger sync)
  *   and return a deterministic compact envelope: top 15 lines (plus bottom 10 lines when
  *   `exitCode !== undefined && exitCode !== null && exitCode !== 0`) and an `artifactId` pointer.
+ * - Byte-identical output of the same tool on the same thread spills once (`findDuplicate`);
+ *   later reads return the existing `artifactId`.
  * - Must run *after* `collapsePassingCheckOutput` for `terminal_exec` so passing check runs stay
  *   1-line receipts and never spill.
  * @consumers `WorktreeBroker`, `AcpAdapter`, `DurableChatService`, `spillWebFetchOutput`,
@@ -206,13 +208,22 @@ export function maybeSpillToolOutput(input: MaybeSpillToolOutputInput): MaybeSpi
     throw new Error('maybeSpillToolOutput requires either `db` or `store` when spilling output');
   }
 
-  const record = store.saveArtifact({
+  // Re-reading the same output (an ACP agent polling `terminal/output` after exit) reuses the
+  // earlier artifact instead of inserting another copy of the full text.
+  const existing = store.findDuplicate({
     threadId: input.threadId,
     toolName: input.toolName,
     fullText: cleaned,
-    tokenCount: totalTokens,
   });
-  input.onSpilled?.(record);
+  const record =
+    existing ??
+    store.saveArtifact({
+      threadId: input.threadId,
+      toolName: input.toolName,
+      fullText: cleaned,
+      tokenCount: totalTokens,
+    });
+  if (!existing) input.onSpilled?.(record);
 
   const includeTail =
     input.exitCode !== undefined && input.exitCode !== null && input.exitCode !== 0;

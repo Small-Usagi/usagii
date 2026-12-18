@@ -420,7 +420,11 @@ export interface WorktreeBrokerOptions {
   readonly maxActiveTerminals?: number;
   readonly readHashTracker?: SessionReadHashTracker;
   readonly sessionKey?: string;
-  readonly collapsePassingChecks?: boolean;
+  /**
+   * Collapse passing (`exitCode === 0`) check runs to a 1-line receipt. A function is read on every
+   * `terminalOutput`, so a settings toggle applies to terminals of an already-running session.
+   */
+  readonly collapsePassingChecks?: boolean | (() => boolean);
   /** Optional SQLite ephemeral artifact store for auto-spilling `>3,000`-token terminal outputs. */
   readonly artifactStore?: EphemeralArtifactStore;
   readonly onArtifactSpilled?: (record: EphemeralArtifactRecord) => void;
@@ -522,7 +526,7 @@ export class WorktreeBroker {
   private readonly maxActiveTerminals: number;
   private readonly readHashTracker?: SessionReadHashTracker;
   private readonly sessionKey: string;
-  private readonly collapsePassingChecks: boolean;
+  private readonly collapsePassingChecks: () => boolean;
   private readonly artifactStore?: EphemeralArtifactStore;
   private readonly onArtifactSpilled?: (record: EphemeralArtifactRecord) => void;
   private readonly terminals = new Map<string, ManagedTerminal>();
@@ -569,7 +573,8 @@ export class WorktreeBroker {
     this.maxActiveTerminals = options.maxActiveTerminals ?? DEFAULT_MAX_ACTIVE_TERMINALS;
     this.readHashTracker = options.readHashTracker;
     this.sessionKey = options.sessionKey ?? options.worktreeRoot;
-    this.collapsePassingChecks = options.collapsePassingChecks ?? false;
+    const collapse = options.collapsePassingChecks ?? false;
+    this.collapsePassingChecks = typeof collapse === 'function' ? collapse : () => collapse;
     this.artifactStore = options.artifactStore;
     this.onArtifactSpilled = options.onArtifactSpilled;
     this.runWsl = options.runWsl ?? defaultRunWsl;
@@ -1012,7 +1017,7 @@ export class WorktreeBroker {
     }
     const rawOutput = buf.toString('utf8');
     const postCollapse =
-      this.collapsePassingChecks && term.exitCode === 0
+      term.exitCode === 0 && this.collapsePassingChecks()
         ? collapsePassingCheckOutput({
             command: term.command,
             args: term.args,

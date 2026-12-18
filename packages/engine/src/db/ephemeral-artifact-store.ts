@@ -27,6 +27,16 @@ export interface EphemeralArtifactStore {
     readonly artifactId: string;
     readonly threadId?: string;
   }): EphemeralArtifactRecord | null;
+  /**
+   * Returns the thread's existing artifact for byte-identical `fullText` of `toolName`, so a tool
+   * output read more than once (ACP agents poll `terminal/output`) spills only once. Rows past the
+   * 24h TTL are ignored, so an expiring artifact is never handed out again.
+   */
+  findDuplicate(input: {
+    readonly threadId: string;
+    readonly toolName: string;
+    readonly fullText: string;
+  }): EphemeralArtifactRecord | null;
   countForThread(threadId: string): number;
   purgeByThread(input: { readonly threadId: string; readonly optimize?: boolean }): number;
   purgeExpired(input?: {
@@ -136,6 +146,27 @@ export function createEphemeralArtifactStore(
                LIMIT 1`,
             )
             .get(input.artifactId);
+      if (!row) return null;
+      return {
+        artifactId: row.artifact_id,
+        threadId: row.thread_id,
+        toolName: row.tool_name,
+        fullText: row.full_text,
+        tokenCount: row.token_count,
+        createdAt: row.created_at,
+      };
+    },
+
+    findDuplicate(input) {
+      const row = db
+        .query<RawArtifactRow, [string, string, string, number]>(
+          `SELECT artifact_id, thread_id, tool_name, full_text, token_count, created_at
+           FROM ephemeral_tool_artifacts
+           WHERE thread_id = ?1 AND tool_name = ?2 AND full_text = ?3 AND created_at >= ?4
+           ORDER BY created_at DESC
+           LIMIT 1`,
+        )
+        .get(input.threadId, input.toolName, input.fullText, nowFn() - EPHEMERAL_ARTIFACT_TTL_MS);
       if (!row) return null;
       return {
         artifactId: row.artifact_id,
