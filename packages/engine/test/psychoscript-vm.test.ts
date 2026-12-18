@@ -36,8 +36,8 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
 
   afterEach(() => {
     db.close();
-    rmSync(worktree, { recursive: true, force: true });
-    rmSync(fakeHome, { recursive: true, force: true });
+    rmSync(worktree, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(fakeHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   function makeShellRunner(rules: readonly ToolPermissionRule[] = []): InlineShellRunner {
