@@ -23,6 +23,13 @@ import {
   type InlineQuestionPayload,
 } from './blocks/InlineQuestionCard';
 import {
+  ensureInlineScriptBlock,
+  INLINE_SCRIPT_BLOCK_KIND,
+  InlineScriptCard,
+  type InlineScriptCardPayload,
+  registerInlineScriptBlock,
+} from './blocks/InlineScriptCard';
+import {
   ensureInlineShellBlock,
   INLINE_SHELL_BLOCK_KIND,
   InlineShellCard,
@@ -39,13 +46,18 @@ import {
 export {
   AutoVerifyReceiptBlock,
   type AutoVerifyReceiptPayload,
+  ensureInlineScriptBlock,
   ensureInlineShellBlock,
+  INLINE_SCRIPT_BLOCK_KIND,
   INLINE_SHELL_BLOCK_KIND,
   type InlineQuestionAnswer,
   InlineQuestionCard,
   type InlineQuestionPayload,
+  InlineScriptCard,
+  type InlineScriptCardPayload,
   InlineShellCard,
   type InlineShellCardPayload,
+  registerInlineScriptBlock,
   registerInlineShellBlock,
   SubagentCard,
   type SubagentCardPayload,
@@ -534,4 +546,5 @@ export function ensureDefaultChatInlineBlocks(registry: InlineBlockRegistry): vo
   ensureSubagentInlineBlock(registry);
   ensureAutoVerifyInlineBlock(registry);
   ensureInlineShellBlock(registry);
+  ensureInlineScriptBlock(registry);
 }

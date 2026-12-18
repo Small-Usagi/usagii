@@ -292,7 +292,16 @@
     "shell:abortInline.result",
     "shell:setIncludeInPrompt",
     "shell:setIncludeInPrompt.result",
-    "shell:event"
+    "shell:event",
+    "script:listMacros",
+    "script:listMacros.result",
+    "script:runMacro",
+    "script:runMacro.result",
+    "script:abort",
+    "script:abort.result",
+    "script:setIncludeInPrompt",
+    "script:setIncludeInPrompt.result",
+    "script:event"
   ],
   "cases": [
     {

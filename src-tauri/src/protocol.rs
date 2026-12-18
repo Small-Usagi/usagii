@@ -305,6 +305,15 @@ pub const MESSAGE_TYPES: [&str; 292] = [
     "shell:setIncludeInPrompt",
     "shell:setIncludeInPrompt.result",
     "shell:event",
+    "script:listMacros",
+    "script:listMacros.result",
+    "script:runMacro",
+    "script:runMacro.result",
+    "script:abort",
+    "script:abort.result",
+    "script:setIncludeInPrompt",
+    "script:setIncludeInPrompt.result",
+    "script:event",
 ];
 
 const MAX_ID_CHARS: usize = 64;
