@@ -275,7 +275,17 @@
     "provider:fetchModels",
     "provider:fetchModels.result",
     "profile:launchCliLogin",
-    "profile:launchCliLogin.result"
+    "profile:launchCliLogin.result",
+    "app:bootstrap",
+    "app:bootstrap.result",
+    "state:setUi",
+    "state:setUi.result",
+    "state:setWorkspaceLayout",
+    "state:setWorkspaceLayout.result",
+    "state:setThreadDraft",
+    "state:setThreadDraft.result",
+    "state:flush",
+    "state:flush.result"
   ],
   "cases": [
     {

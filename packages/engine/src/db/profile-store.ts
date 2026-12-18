@@ -69,8 +69,29 @@ export class ProfileStore {
   private initSchema(): void {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
       PRAGMA foreign_keys = ON;
       PRAGMA secure_delete = ON;
+
+      CREATE TABLE IF NOT EXISTS ui_state (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS workspace_layouts (
+        workspace_id TEXT PRIMARY KEY,
+        schema_version INTEGER NOT NULL,
+        layout_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      ) WITHOUT ROWID;
+
+      CREATE TABLE IF NOT EXISTS thread_drafts (
+        thread_id TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        attachments_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      ) WITHOUT ROWID;
 
       CREATE TABLE IF NOT EXISTS profile_projects (
         id TEXT PRIMARY KEY,
@@ -94,6 +115,11 @@ export class ProfileStore {
         title TEXT NOT NULL,
         scope TEXT NOT NULL DEFAULT 'profile' CHECK (scope = 'profile'),
         last_active_profile_id TEXT NOT NULL,
+        harness_id TEXT,
+        provider_id TEXT,
+        model_id TEXT,
+        reasoning_effort TEXT,
+        approval_mode TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -626,6 +652,224 @@ export class ProfileStore {
       .query(`SELECT secret_id FROM encrypted_secrets ORDER BY secret_id ASC`)
       .all() as Array<{ secret_id: string }>;
     return rows.map((r) => r.secret_id);
+  }
+
+  // --- UI state (`ui_state` WITHOUT ROWID) ---
+
+  getAllUiStateRaw(): Record<string, unknown> {
+    const rows = this.db.query(`SELECT key, value_json FROM ui_state`).all() as Array<{
+      key: string;
+      value_json: string;
+    }>;
+    const out: Record<string, unknown> = {};
+    for (const r of rows) {
+      try {
+        out[r.key] = JSON.parse(r.value_json);
+      } catch {
+        // Ignore corrupt single entry; self-healing defaults apply.
+      }
+    }
+    return out;
+  }
+
+  hasAnyUiState(): boolean {
+    const row = this.db.query(`SELECT 1 AS ok FROM ui_state LIMIT 1`).get() as {
+      ok: number;
+    } | null;
+    return row !== null;
+  }
+
+  setUiStateEntry(key: string, value: unknown): void {
+    this.db
+      .query(
+        `INSERT INTO ui_state (key, value_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value_json = excluded.value_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(key, JSON.stringify(value), this.now());
+  }
+
+  // --- Workspace layouts (`workspace_layouts` WITHOUT ROWID) ---
+
+  getWorkspaceLayoutRaw(
+    workspaceId: string,
+  ): {
+    readonly schemaVersion: number;
+    readonly layoutJson: string;
+    readonly updatedAt: number;
+  } | null {
+    const row = this.db
+      .query(
+        `SELECT schema_version, layout_json, updated_at FROM workspace_layouts WHERE workspace_id = ?`,
+      )
+      .get(workspaceId) as {
+      schema_version: number;
+      layout_json: string;
+      updated_at: number;
+    } | null;
+    if (!row) return null;
+    return {
+      schemaVersion: row.schema_version,
+      layoutJson: row.layout_json,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  hasAnyWorkspaceLayout(): boolean {
+    const row = this.db.query(`SELECT 1 AS ok FROM workspace_layouts LIMIT 1`).get() as {
+      ok: number;
+    } | null;
+    return row !== null;
+  }
+
+  setWorkspaceLayoutRaw(workspaceId: string, schemaVersion: number, layoutJson: string): number {
+    const updatedAt = this.now();
+    this.db
+      .query(
+        `INSERT INTO workspace_layouts (workspace_id, schema_version, layout_json, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(workspace_id) DO UPDATE SET
+           schema_version = excluded.schema_version,
+           layout_json = excluded.layout_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(workspaceId, schemaVersion, layoutJson, updatedAt);
+    return updatedAt;
+  }
+
+  // --- Thread drafts (`thread_drafts` WITHOUT ROWID) ---
+
+  getThreadDraftRaw(
+    threadId: string,
+  ): {
+    readonly threadId: string;
+    readonly text: string;
+    readonly attachmentsJson: string;
+    readonly updatedAt: number;
+  } | null {
+    const row = this.db
+      .query(
+        `SELECT thread_id, text, attachments_json, updated_at FROM thread_drafts WHERE thread_id = ?`,
+      )
+      .get(threadId) as {
+      thread_id: string;
+      text: string;
+      attachments_json: string;
+      updated_at: number;
+    } | null;
+    if (!row) return null;
+    return {
+      threadId: row.thread_id,
+      text: row.text,
+      attachmentsJson: row.attachments_json,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  listAllThreadDraftsRaw(): Array<{
+    readonly threadId: string;
+    readonly text: string;
+    readonly attachmentsJson: string;
+    readonly updatedAt: number;
+  }> {
+    const rows = this.db
+      .query(`SELECT thread_id, text, attachments_json, updated_at FROM thread_drafts`)
+      .all() as Array<{
+      thread_id: string;
+      text: string;
+      attachments_json: string;
+      updated_at: number;
+    }>;
+    return rows.map((r) => ({
+      threadId: r.thread_id,
+      text: r.text,
+      attachmentsJson: r.attachments_json,
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  setThreadDraftRaw(threadId: string, text: string, attachmentsJson: string): number {
+    const updatedAt = this.now();
+    this.db
+      .query(
+        `INSERT INTO thread_drafts (thread_id, text, attachments_json, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(thread_id) DO UPDATE SET
+           text = excluded.text,
+           attachments_json = excluded.attachments_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(threadId, text, attachmentsJson, updatedAt);
+    return updatedAt;
+  }
+
+  deleteThreadDraft(threadId: string): boolean {
+    const res = this.db.query(`DELETE FROM thread_drafts WHERE thread_id = ?`).run(threadId);
+    return res.changes > 0;
+  }
+
+  // --- Per-thread model & mode persistence ---
+
+  getThreadModelConfig(threadId: string): {
+    readonly harnessId: string | null;
+    readonly providerId: string | null;
+    readonly modelId: string | null;
+    readonly reasoningEffort: string | null;
+    readonly approvalMode: 'on-request' | 'auto' | null;
+  } {
+    const row = this.db
+      .query(
+        `SELECT harness_id, provider_id, model_id, reasoning_effort, approval_mode
+         FROM threads WHERE id = ?`,
+      )
+      .get(threadId) as {
+      harness_id: string | null;
+      provider_id: string | null;
+      model_id: string | null;
+      reasoning_effort: string | null;
+      approval_mode: 'on-request' | 'auto' | null;
+    } | null;
+    return {
+      harnessId: row?.harness_id ?? null,
+      providerId: row?.provider_id ?? null,
+      modelId: row?.model_id ?? null,
+      reasoningEffort: row?.reasoning_effort ?? null,
+      approvalMode: row?.approval_mode ?? null,
+    };
+  }
+
+  setThreadModelConfig(
+    threadId: string,
+    config: {
+      readonly harnessId?: string | null;
+      readonly providerId?: string | null;
+      readonly modelId?: string | null;
+      readonly reasoningEffort?: string | null;
+      readonly approvalMode?: 'on-request' | 'auto' | null;
+    },
+  ): void {
+    this.db
+      .query(
+        `UPDATE threads SET
+           harness_id = COALESCE(?, harness_id),
+           provider_id = COALESCE(?, provider_id),
+           model_id = COALESCE(?, model_id),
+           reasoning_effort = COALESCE(?, reasoning_effort),
+           approval_mode = COALESCE(?, approval_mode),
+           updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        config.harnessId ?? null,
+        config.providerId ?? null,
+        config.modelId ?? null,
+        config.reasoningEffort ?? null,
+        config.approvalMode ?? null,
+        this.now(),
+        threadId,
+      );
   }
 
   close(): void {

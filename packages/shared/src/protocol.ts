@@ -43,6 +43,7 @@ import {
   profilesMessageSchema,
 } from './profiles';
 import { SKILLS_IMPORT_MESSAGE_TYPES, skillsImportMessageSchema } from './skills-import-protocol';
+import { STATE_MESSAGE_TYPES, stateMessageSchema } from './state';
 import { OPTIONAL_TOOLS_MESSAGE_TYPES, optionalToolsMessageSchema } from './tools';
 import {
   DURABLE_MESSAGE_TYPES,
@@ -163,6 +164,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...optionalToolsMessageSchema.options,
   ...skillsImportMessageSchema.options,
   ...profilesMessageSchema.options,
+  ...stateMessageSchema.options,
 ]);
 
 /** A validated v1 message. */
@@ -204,6 +206,7 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...OPTIONAL_TOOLS_MESSAGE_TYPES,
   ...SKILLS_IMPORT_MESSAGE_TYPES,
   ...PROFILES_MESSAGE_TYPES,
+  ...STATE_MESSAGE_TYPES,
 ];
 
 /** Parses (if a string) and validates one wire message. Throws ProtocolError on rejection. */

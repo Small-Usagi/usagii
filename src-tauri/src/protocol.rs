@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 275] = [
+pub const MESSAGE_TYPES: [&str; 285] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -288,6 +288,16 @@ pub const MESSAGE_TYPES: [&str; 275] = [
     "provider:fetchModels.result",
     "profile:launchCliLogin",
     "profile:launchCliLogin.result",
+    "app:bootstrap",
+    "app:bootstrap.result",
+    "state:setUi",
+    "state:setUi.result",
+    "state:setWorkspaceLayout",
+    "state:setWorkspaceLayout.result",
+    "state:setThreadDraft",
+    "state:setThreadDraft.result",
+    "state:flush",
+    "state:flush.result",
 ];
 
 const MAX_ID_CHARS: usize = 64;

@@ -140,7 +140,14 @@ export class GlobalStore {
   private initSchema(): void {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
       PRAGMA foreign_keys = ON;
+
+      CREATE TABLE IF NOT EXISTS app_boot_state (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      ) WITHOUT ROWID;
 
       CREATE TABLE IF NOT EXISTS profiles (
         id TEXT PRIMARY KEY,
@@ -173,6 +180,11 @@ export class GlobalStore {
         title TEXT NOT NULL,
         scope TEXT NOT NULL DEFAULT 'global' CHECK (scope = 'global'),
         last_active_profile_id TEXT NOT NULL,
+        harness_id TEXT,
+        provider_id TEXT,
+        model_id TEXT,
+        reasoning_effort TEXT,
+        approval_mode TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -822,6 +834,96 @@ export class GlobalStore {
       payloadJson: r.payload_json,
       updatedAt: r.updated_at,
     }));
+  }
+
+  // --- App boot state (`last_active_profile_id`, self-healing to 'default') ---
+
+  getLastActiveProfileId(): string {
+    const row = this.db
+      .query(`SELECT value FROM app_boot_state WHERE key = 'last_active_profile_id'`)
+      .get() as { value: string } | null;
+    if (!row) return DEFAULT_PROFILE_ID;
+    const exists = this.getProfile(row.value);
+    if (!exists) {
+      this.setLastActiveProfileId(DEFAULT_PROFILE_ID);
+      return DEFAULT_PROFILE_ID;
+    }
+    return row.value;
+  }
+
+  setLastActiveProfileId(profileId: string): void {
+    const safeId = profileIdSchema.parse(profileId);
+    this.db
+      .query(
+        `INSERT INTO app_boot_state (key, value, updated_at)
+         VALUES ('last_active_profile_id', ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value = excluded.value,
+           updated_at = excluded.updated_at`,
+      )
+      .run(safeId, this.now());
+  }
+
+  // --- Per-thread model & mode persistence ---
+
+  getThreadModelConfig(threadId: string): {
+    readonly harnessId: string | null;
+    readonly providerId: string | null;
+    readonly modelId: string | null;
+    readonly reasoningEffort: string | null;
+    readonly approvalMode: 'on-request' | 'auto' | null;
+  } {
+    const row = this.db
+      .query(
+        `SELECT harness_id, provider_id, model_id, reasoning_effort, approval_mode
+         FROM threads WHERE id = ?`,
+      )
+      .get(threadId) as {
+      harness_id: string | null;
+      provider_id: string | null;
+      model_id: string | null;
+      reasoning_effort: string | null;
+      approval_mode: 'on-request' | 'auto' | null;
+    } | null;
+    return {
+      harnessId: row?.harness_id ?? null,
+      providerId: row?.provider_id ?? null,
+      modelId: row?.model_id ?? null,
+      reasoningEffort: row?.reasoning_effort ?? null,
+      approvalMode: row?.approval_mode ?? null,
+    };
+  }
+
+  setThreadModelConfig(
+    threadId: string,
+    config: {
+      readonly harnessId?: string | null;
+      readonly providerId?: string | null;
+      readonly modelId?: string | null;
+      readonly reasoningEffort?: string | null;
+      readonly approvalMode?: 'on-request' | 'auto' | null;
+    },
+  ): void {
+    this.db
+      .query(
+        `UPDATE threads SET
+           harness_id = COALESCE(?, harness_id),
+           provider_id = COALESCE(?, provider_id),
+           model_id = COALESCE(?, model_id),
+           reasoning_effort = COALESCE(?, reasoning_effort),
+           approval_mode = COALESCE(?, approval_mode),
+           updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        config.harnessId ?? null,
+        config.providerId ?? null,
+        config.modelId ?? null,
+        config.reasoningEffort ?? null,
+        config.approvalMode ?? null,
+        this.now(),
+        threadId,
+      );
   }
 
   close(): void {

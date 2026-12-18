@@ -94,7 +94,8 @@ export class ProfileManager {
 
     this.machineStore = new MachineStore(this.dataRoot, { now: this.now });
     this.globalStore = new GlobalStore(this.dataRoot, { now: this.now });
-    this.activeProfileStore = new ProfileStore(this.dataRoot, DEFAULT_PROFILE_ID, {
+    const bootProfileId = this.globalStore.getLastActiveProfileId();
+    this.activeProfileStore = new ProfileStore(this.dataRoot, bootProfileId, {
       now: this.now,
     });
     this.router = new EventStoreRouter({
@@ -168,6 +169,7 @@ export class ProfileManager {
       this.router.setActiveProfileStore(nextStore);
       prevStore.close();
     }
+    this.globalStore.setLastActiveProfileId(targetId);
 
     const settings = this.resolveAllSettings();
     const visibleProjects = this.listVisibleProjects();
