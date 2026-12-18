@@ -1,0 +1,75 @@
+name: Avrea Draft CI
+
+# Owner-only fast feedback loop for vCel's Draft PRs (topic branch -> dev and dev -> main).
+# Runs on Avrea's 2-vCPU free-tier Linux runner (`avrea-ubuntu-latest`) to offload heavy UI/typecheck
+# runs from a 16 GB local machine while keeping regular `.github/workflows/ci.yml` intact for
+# Ready-for-Review PRs, base branch pushes, and external OSS contributors.
+
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, synchronize, reopened, converted_to_draft]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".vscode/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  draft-checks:
+    name: draft-checks
+    if: >-
+      github.event.pull_request.draft == true &&
+      github.actor == 'vCel' &&
+      github.event.pull_request.user.login == 'vCel' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.base_ref == 'dev' || (github.base_ref == 'main' && github.head_ref == 'dev'))
+    runs-on: avrea-ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.x
+
+      - name: Cache bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Cache TypeScript incremental build info
+        uses: actions/cache@v4
+        with:
+          path: |
+            packages/shared/.tsbuild
+            packages/engine/.tsbuild
+            packages/ui/.tsbuild
+            tests/.tsbuild
+            scripts/.tsbuild
+          key: tsbuild-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            tsbuild-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: UI token and motion boundary checks
+        run: bun run check:ui-tokens && bun run check:motion-boundaries
+
+      - name: Static lint checks (oxlint + Biome)
+        run: bun run lint:oxlint && bunx biome check .
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Segmented UI test suite
+        run: bun run test:ui

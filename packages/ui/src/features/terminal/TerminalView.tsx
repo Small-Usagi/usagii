@@ -115,6 +115,8 @@ export function TerminalView(props: TerminalViewProps): JSX.Element {
     fitRaf = undefined;
     focusRaf = undefined;
     resizeRaf = undefined;
+    // Sessions can outlive this view; release their WebGL contexts while nothing shows them.
+    for (const session of untrack(() => s.sessions())) session.screen.setVisible?.(false);
   });
 
   createEffect(
@@ -122,6 +124,24 @@ export function TerminalView(props: TerminalViewProps): JSX.Element {
     (ready) => {
       if (ready) {
         untrack(scheduleFit);
+      }
+    },
+  );
+
+  // Mount @xterm/addon-webgl strictly while the terminal drawer is visible & active;
+  // dispose the WebGL context immediately when collapsed, hidden, or switched away.
+  createEffect(
+    () => ({
+      isVisible: !props.hidden?.(),
+      activeId: s.activeId(),
+      sessions: s.sessions(),
+    }),
+    ({ isVisible, activeId, sessions }) => {
+      // No per-run teardown: hiding every screen before each re-run would dispose and recreate the
+      // active WebGL context whenever the session list changes. `setVisible` is idempotent, and a
+      // closed session's `screen.dispose()` releases its own context.
+      for (const session of sessions) {
+        session.screen.setVisible?.(isVisible && session.id === activeId);
       }
     },
   );

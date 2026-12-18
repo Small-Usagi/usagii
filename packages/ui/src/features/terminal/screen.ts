@@ -25,6 +25,8 @@ export interface TerminalScreen {
   onData(listener: (data: string) => void): void;
   setTheme(theme: TerminalTheme): void;
   setFont?(font: TerminalFont): void;
+  /** Mounts WebGL renderer when visible; immediately disposes WebGL context when hidden. */
+  setVisible?(visible: boolean): void;
   dispose(): void;
 }
 
@@ -68,6 +70,11 @@ export function readBufferTail(buffer: BufferRows, maxLines: number): string {
   return lines.join('\n').replace(/\s+$/, '');
 }
 
+interface DisposableAddon {
+  dispose(): void;
+  onContextLoss?: (listener: () => void) => { dispose(): void };
+}
+
 /** xterm.js-backed screen. Loaded lazily so xterm (and its CSS) only ship when a terminal opens. */
 export const createXtermScreen: ScreenFactory = async (options) => {
   const [{ Terminal }, { FitAddon }, { WebLinksAddon }, { Unicode11Addon }] = await Promise.all([
@@ -109,6 +116,55 @@ export const createXtermScreen: ScreenFactory = async (options) => {
   const host = document.createElement('div');
   host.className = 'ura-terminal-screen';
   let opened = false;
+  let visible = false;
+  let disposed = false;
+  let webglAddon: DisposableAddon | null = null;
+  let webglUnavailable = false;
+  let webglMountGen = 0;
+
+  const disposeWebgl = (): void => {
+    webglMountGen++;
+    if (!webglAddon) return;
+    const current = webglAddon;
+    webglAddon = null;
+    try {
+      current.dispose();
+    } catch {
+      // Ignore WebGL context disposal errors on teardown.
+    }
+  };
+
+  const ensureWebgl = (): void => {
+    if (disposed || !opened || !visible || webglAddon || webglUnavailable) return;
+    const gen = ++webglMountGen;
+    // A literal specifier so Vite emits the addon as its own lazy chunk (a `@vite-ignore`d bare
+    // specifier is left unresolved in the bundle and always fails to load).
+    void import('@xterm/addon-webgl')
+      .then((mod: { WebglAddon?: new () => DisposableAddon }) => {
+        if (disposed || !opened || !visible || gen !== webglMountGen || webglAddon) return;
+        const WebglAddonCtor = mod.WebglAddon;
+        if (typeof WebglAddonCtor !== 'function') {
+          webglUnavailable = true;
+          return;
+        }
+        try {
+          const addon = new WebglAddonCtor();
+          addon.onContextLoss?.(() => {
+            if (webglAddon === addon) {
+              disposeWebgl();
+            }
+          });
+          term.loadAddon(addon as unknown as Parameters<typeof term.loadAddon>[0]);
+          webglAddon = addon;
+        } catch {
+          // Graceful fallback to xterm DOM renderer if WebGL2 context creation fails.
+          webglUnavailable = true;
+        }
+      })
+      .catch(() => {
+        webglUnavailable = true;
+      });
+  };
 
   const screen: TerminalScreen = {
     attach(container) {
@@ -116,6 +172,9 @@ export const createXtermScreen: ScreenFactory = async (options) => {
       if (!opened) {
         term.open(host);
         opened = true;
+      }
+      if (visible) {
+        ensureWebgl();
       }
     },
     fit() {
@@ -141,7 +200,19 @@ export const createXtermScreen: ScreenFactory = async (options) => {
       term.options.fontFamily = font.fontFamily;
       term.options.fontSize = font.fontSize;
     },
+    setVisible(nextVisible) {
+      if (visible === nextVisible) return;
+      visible = nextVisible;
+      if (visible) {
+        ensureWebgl();
+      } else {
+        disposeWebgl();
+      }
+    },
     dispose() {
+      disposed = true;
+      visible = false;
+      disposeWebgl();
       term.dispose();
       host.remove();
     },

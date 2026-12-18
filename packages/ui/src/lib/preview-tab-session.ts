@@ -196,7 +196,20 @@ export function createPreviewTabSession({
   const [activeTabId, setActiveTabId] = createSyncedSignal<string | null>(null);
   const [errorCode, setErrorCode] = createSyncedSignal<string | null>(null);
   const [theme, setProfileTheme] = createSyncedSignal<PreviewTheme>('system');
-  const [snapshotUrl, setSnapshotUrl] = createSyncedSignal<string | null>(null);
+  const [snapshotUrl, setSnapshotUrlRaw] = createSyncedSignal<string | null>(null);
+  function setSnapshotUrl(next: string | null): void {
+    const prev = snapshotUrl();
+    if (
+      prev &&
+      prev !== next &&
+      prev.startsWith('blob:') &&
+      typeof URL !== 'undefined' &&
+      URL.revokeObjectURL
+    ) {
+      URL.revokeObjectURL(prev);
+    }
+    setSnapshotUrlRaw(next);
+  }
   const closedUrls: string[] = [];
   let unsubscribe: Unsubscribe | undefined;
   let disposed = false;
@@ -294,6 +307,12 @@ export function createPreviewTabSession({
       if (!disposed && dataUrl && activeTabId() === target) {
         setSnapshotUrl(dataUrl);
         return dataUrl;
+      }
+      // A binary capture becomes a `blob:` URL that only the snapshot signal owns and revokes; one
+      // that arrives after dispose or a tab switch would leak, so release it here.
+      if (dataUrl?.startsWith('blob:')) {
+        if (typeof URL !== 'undefined' && URL.revokeObjectURL) URL.revokeObjectURL(dataUrl);
+        return null;
       }
       return dataUrl || null;
     } catch {

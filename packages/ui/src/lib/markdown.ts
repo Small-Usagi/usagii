@@ -760,6 +760,28 @@ export function getMarkdownStreamingProbeRuns(): number {
   return streamingProbeRuns;
 }
 
+/**
+ * Evicts oldest entries from the Markdown code/diagram highlight cache down to `maxEntries`
+ * (or clears it completely when `maxEntries <= 0`) to keep JS heap bounded during thread switches
+ * or background memory trimming. Returns the number of evicted entries.
+ */
+export function trimMarkdownHighlightCache(maxEntries = 128): number {
+  const cap = Math.max(0, Math.floor(maxEntries));
+  if (cap === 0) {
+    const evicted = highlightCache.size;
+    highlightCache.clear();
+    return evicted;
+  }
+  let evicted = 0;
+  while (highlightCache.size > cap) {
+    const oldest = highlightCache.keys().next().value;
+    if (oldest === undefined) break;
+    highlightCache.delete(oldest);
+    evicted++;
+  }
+  return evicted;
+}
+
 /** Test hook: clears the highlight cache and counters for an isolated assertion. */
 export function resetMarkdownHighlightCacheForTests(): void {
   highlightCache.clear();

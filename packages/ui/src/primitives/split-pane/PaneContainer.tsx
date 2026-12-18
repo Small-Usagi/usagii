@@ -476,7 +476,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
 
         <div
           data-pane-body-shell="true"
-          style={!isHydrationReady() ? { contain: 'layout paint style' } : undefined}
+          style={{ contain: 'layout paint style' }}
           class={cn(
             'flex-1 min-h-0 flex flex-col',
             isHiddenSingleTab() || policy().role === 'primary' || policy().role === 'bottom'

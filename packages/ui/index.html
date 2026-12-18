@@ -5,23 +5,59 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Usagii</title>
     <style>
+      :root {
+        --boot-shell: #0b0a09;
+        --boot-canvas: #11100e;
+        --boot-border: rgba(244, 239, 230, 0.08);
+        --boot-fg: #f4efe6;
+      }
+      @media (prefers-color-scheme: light) {
+        html:not([data-mode="dark"]):not([data-mode="hc"]) {
+          --boot-shell: #f2efe8;
+          --boot-canvas: #faf8f3;
+          --boot-border: rgba(31, 28, 24, 0.08);
+          --boot-fg: #1f1c18;
+        }
+      }
       html,
       body {
         margin: 0;
-        background-color: #11100e;
-        color: #f4efe6;
+        height: 100%;
+        overflow: hidden;
+        background-color: var(--boot-canvas);
+        color: var(--boot-fg);
       }
-      @media (prefers-color-scheme: light) {
-        html:not([data-mode="dark"]):not([data-mode="hc"]),
-        html:not([data-mode="dark"]):not([data-mode="hc"]) body {
-          background-color: #faf8f3;
-          color: #1f1c18;
-        }
+      #root {
+        height: 100%;
+      }
+      .ura-boot-shell {
+        display: flex;
+        height: 100%;
+        width: 100%;
+        box-sizing: border-box;
+        background-color: var(--boot-shell);
+        padding: 8px 8px 8px 0;
+      }
+      .ura-boot-rail {
+        width: 56px;
+        flex-shrink: 0;
+      }
+      .ura-boot-canvas {
+        flex: 1;
+        min-width: 0;
+        border-radius: 16px;
+        border: 1px solid var(--boot-border);
+        background-color: var(--boot-canvas);
       }
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="ura-boot-shell" aria-hidden="true">
+        <div class="ura-boot-rail"></div>
+        <div class="ura-boot-canvas"></div>
+      </div>
+    </div>
     <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>

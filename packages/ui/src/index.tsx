@@ -83,11 +83,21 @@ const LazyComponentKitShowcase = isComponentKitFixture
     )
   : undefined;
 
+/**
+ * Solid's `render()` appends after existing children, so the static boot shell inlined in
+ * `index.html` must be removed first; doing it right before the synchronous mount keeps it on
+ * screen until the real shell paints in the same frame.
+ */
+function clearBootShell(): void {
+  root.replaceChildren();
+}
+
 async function bootstrap(): Promise<() => void> {
   if (detachedWindowLabel && detachedPaneIpc) {
     const payload: DetachedWindowPayload | null = await detachedPaneIpc
       .getDetachedPayload(detachedWindowLabel)
       .catch(() => null);
+    clearBootShell();
     return render(
       () => (
         <DetachedPaneShell
@@ -102,6 +112,7 @@ async function bootstrap(): Promise<() => void> {
     );
   }
 
+  clearBootShell();
   return render(
     () =>
       LazyComponentKitShowcase ? (

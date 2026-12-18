@@ -55,6 +55,7 @@ import {
   mergeGenUiBlocks,
   readBlockStateAt,
 } from './genui-store';
+import { trimMarkdownHighlightCache } from './markdown';
 import {
   jsonByteLength,
   MAX_OPS_PER_BATCH,
@@ -89,6 +90,10 @@ export interface NewSessionThreadRecord {
   readonly branch?: string;
   readonly worktree?: boolean;
 }
+
+const SHARED_TEXT_ENCODER = new TextEncoder();
+/** Maximum hydrated threads kept warm in JS RAM (1 active + up to 2 MRU). */
+export const HOT_THREAD_MRU_MAX = 3 as const;
 
 export interface HydratedToolCall {
   readonly toolCallId: string;
@@ -968,6 +973,10 @@ export interface ChatSession {
   /** The last thread a new-session draft created, with the draft's project; null until one is. */
   readonly lastNewSessionThread?: () => NewSessionThreadRecord | null;
   readonly selectThread: (threadId: string) => Promise<void>;
+  /** Evicts cold hydrated threads beyond the 1+2 MRU budget and trims Markdown highlight caches. */
+  readonly evictColdThreads?: (keepMax?: number) => number;
+  /** Currently hydrated thread IDs kept in the JS MRU cache (ordered oldest -> newest). */
+  readonly hotThreadIds?: () => readonly string[];
   readonly archiveThread: (threadId: string, archived: boolean) => Promise<void>;
   /**
    * Deletes a session for good (the engine hides it from every list). Resolves false when it could
@@ -1461,12 +1470,90 @@ export function createChatSession(
     }
   };
 
+  // Bounded MRU cache of hydrated threads (1 active + up to 2 MRU = HOT_THREAD_MRU_MAX).
+  // Threads outside this window are evicted from JS RAM and rehydrated on demand from SQLite WAL.
+  const hotThreads = new Map<string, HydratedThread>();
+
+  const pruneEvictedTurnState = (evicted: HydratedThread): void => {
+    const evictedTurnIds = new Set(evicted.turns.map((t) => t.turnId));
+    if (evictedTurnIds.size === 0) return;
+    for (const turnId of evictedTurnIds) {
+      displayBytes.delete(turnId);
+      thoughtDisplayBytes.delete(turnId);
+    }
+    setStreamingTextByTurn((prev) => {
+      let changed = false;
+      const next: Record<string, string> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (evictedTurnIds.has(k)) {
+          changed = true;
+        } else {
+          next[k] = v;
+        }
+      }
+      return changed ? next : prev;
+    });
+    setStreamingReasoningByTurn((prev) => {
+      let changed = false;
+      const next: Record<string, string> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (evictedTurnIds.has(k)) {
+          changed = true;
+        } else {
+          next[k] = v;
+        }
+      }
+      return changed ? next : prev;
+    });
+  };
+
+  const evictColdThreads = (keepMax: number = HOT_THREAD_MRU_MAX): number => {
+    const cap = Math.max(1, Math.floor(keepMax));
+    const currentId = activeThreadId();
+    let evictedCount = 0;
+    for (const [tid, cached] of hotThreads) {
+      if (hotThreads.size <= cap) break;
+      if (tid === currentId) continue;
+      hotThreads.delete(tid);
+      pruneEvictedTurnState(cached);
+      evictedCount++;
+    }
+    if (evictedCount > 0 || cap === 1) {
+      trimMarkdownHighlightCache(cap === 1 ? 0 : 128);
+    }
+    return evictedCount;
+  };
+
+  const rememberHotThread = (hydrated: HydratedThread): void => {
+    hotThreads.delete(hydrated.threadId);
+    hotThreads.set(hydrated.threadId, hydrated);
+    if (hotThreads.size > HOT_THREAD_MRU_MAX) {
+      evictColdThreads(HOT_THREAD_MRU_MAX);
+    }
+  };
+
   let hydrationSelection = 0;
   let requestedThreadId: string | null = null;
   const hydrateThread = async (threadId: string, refreshOnly = false): Promise<void> => {
     if (!refreshOnly) {
       hydrationSelection += 1;
       requestedThreadId = threadId;
+      // Instant paint from MRU cache if warm while SQLite WAL revalidates in background.
+      const warm = hotThreads.get(threadId);
+      if (warm && !disposed) {
+        hotThreads.delete(threadId);
+        hotThreads.set(threadId, warm);
+        if (activeThreadId() !== threadId) {
+          // Approvals and the checklist belong to the thread being left; never show them (or let
+          // them be answered) under the warm thread before its own copies arrive below.
+          setPendingApprovals([]);
+          setChecklistTurnId(null);
+          setChecklistItems([]);
+          setChecklistStale(false);
+        }
+        setActiveThreadId(threadId);
+        setActiveThread(warm);
+      }
     }
     const selection = hydrationSelection;
     const isCurrent = (): boolean =>
@@ -1508,14 +1595,16 @@ export function createChatSession(
 
     if (!isCurrent()) return;
 
-    const encoder = new TextEncoder();
+    const encoder = SHARED_TEXT_ENCODER;
     // Saves sent while this thread was closed go into the published turns themselves, so a block
     // that mounts during the publish seeds its controls from the saved values.
     const deferred = deferredLiveOps.get(threadId);
     deferredLiveOps.delete(threadId);
     const publishedTurns = deferred ? applyDeferredLiveOps(turns, deferred) : turns;
+    const hydrated: HydratedThread = { threadId, title, archived, pinned, turns: publishedTurns };
     setActiveThreadId(threadId);
-    setActiveThread({ threadId, title, archived, pinned, turns: publishedTurns });
+    setActiveThread(hydrated);
+    rememberHotThread(hydrated);
     setChecklistTurnId(nextChecklistTurnId);
     setChecklistItems(checklist);
     setChecklistStale(false);
@@ -1572,7 +1661,7 @@ export function createChatSession(
     }
     pollingBusy = true;
     try {
-      const encoder = new TextEncoder();
+      const encoder = SHARED_TEXT_ENCODER;
       const afterByte = displayBytes.get(openTurn.turnId) ?? openTurn.byteEnd;
       const afterThoughtByte =
         thoughtDisplayBytes.get(openTurn.turnId) ?? encoder.encode(openTurn.thoughtText).length;
@@ -1585,7 +1674,24 @@ export function createChatSession(
         (t) => t.turnId === openTurn.turnId && t.status === 'open',
       );
       if (!latestOpenTurn) return;
-      setPendingApprovals(approvals);
+      const prevApprovals = pendingApprovals();
+      const approvalsChanged =
+        prevApprovals.length !== approvals.length ||
+        approvals.some((a, i) => {
+          const prev = prevApprovals[i];
+          return (
+            !prev ||
+            prev.requestId !== a.requestId ||
+            prev.turnId !== a.turnId ||
+            prev.toolCallId !== a.toolCallId ||
+            prev.toolKey !== a.toolKey ||
+            prev.title !== a.title ||
+            prev.toolKind !== a.toolKind
+          );
+        });
+      if (approvalsChanged) {
+        setPendingApprovals(approvals);
+      }
 
       let needsHydrate = false;
       let anyDelta = false;
@@ -1955,6 +2061,7 @@ export function createChatSession(
       setErrorCode(null);
       await ipc.deleteThread(threadId);
       drafts.delete(threadId);
+      hotThreads.delete(threadId);
       // The open session went away: show its own project's new-session draft instead.
       if (activeThreadId() === threadId) startNewSession(homeProjectId ?? null);
       await refreshThreads();
@@ -3573,6 +3680,7 @@ export function createChatSession(
   const dispose = (): void => {
     disposed = true;
     stopPolling();
+    hotThreads.clear();
     unsubscribeAhp?.();
     unsubscribeGenUi?.();
     unsubscribeQueue?.();
@@ -3642,6 +3750,8 @@ export function createChatSession(
     releaseProjectDraft,
     lastNewSessionThread,
     selectThread,
+    evictColdThreads,
+    hotThreadIds: () => [...hotThreads.keys()],
     archiveThread,
     deleteThread,
     pinThread,
