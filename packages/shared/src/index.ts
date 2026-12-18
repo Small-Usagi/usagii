@@ -486,6 +486,7 @@ export {
   traceRetentionPolicySchema,
 } from './preview-protocol';
 export * from './preview-tabs';
+export * from './profiles';
 export {
   AGENT_EVENT_VERSION,
   type AgentEvent,

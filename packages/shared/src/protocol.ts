@@ -36,6 +36,12 @@ import {
   sendQueueModeSchema,
 } from './model-controls';
 import { BROWSER_TABS_MESSAGE_TYPES, browserTabsMessageSchema } from './preview-tabs';
+import {
+  PROFILES_MESSAGE_TYPES,
+  ProfileHandoffAgentEventSchema,
+  ProfileSwitchedAgentEventSchema,
+  profilesMessageSchema,
+} from './profiles';
 import { SKILLS_IMPORT_MESSAGE_TYPES, skillsImportMessageSchema } from './skills-import-protocol';
 import { OPTIONAL_TOOLS_MESSAGE_TYPES, optionalToolsMessageSchema } from './tools';
 import {
@@ -156,6 +162,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...contextMessageSchema.options,
   ...optionalToolsMessageSchema.options,
   ...skillsImportMessageSchema.options,
+  ...profilesMessageSchema.options,
 ]);
 
 /** A validated v1 message. */
@@ -196,6 +203,7 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...CONTEXT_MESSAGE_TYPES,
   ...OPTIONAL_TOOLS_MESSAGE_TYPES,
   ...SKILLS_IMPORT_MESSAGE_TYPES,
+  ...PROFILES_MESSAGE_TYPES,
 ];
 
 /** Parses (if a string) and validates one wire message. Throws ProtocolError on rejection. */
@@ -399,6 +407,8 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
     turnId: nonEmptyId,
     ...checkpointRewoundFieldsSchema.shape,
   }),
+  ProfileSwitchedAgentEventSchema,
+  ProfileHandoffAgentEventSchema,
 ]);
 
 /** Normalized downstream execution event union. */

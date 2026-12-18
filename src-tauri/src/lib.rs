@@ -19,6 +19,7 @@ pub mod preview_tabs;
 pub mod private_key;
 pub mod protocol;
 pub mod provider_keys;
+pub mod secrets;
 pub mod supervisor;
 pub mod user;
 pub mod webview2_bridge;
@@ -650,6 +651,36 @@ async fn provider_key_has(
 ) -> Result<bool, String> {
     require_main_window(&webview)?;
     vault.has(&provider_id).map_err(|e| e.code().to_string())
+}
+
+/// Encrypts and stores a profile-scoped secret into `profiles/<profile_id>/profile.db`.
+/// Zeroes plaintext RAM buffers immediately and never returns secret values over IPC (R4).
+#[tauri::command]
+async fn secret_set(
+    webview: tauri::Webview,
+    vault: State<'_, secrets::SystemProfileSecretVault>,
+    profile_id: String,
+    secret_id: String,
+    plaintext: String,
+) -> Result<(), String> {
+    require_main_window(&webview)?;
+    vault
+        .secret_set(&profile_id, &secret_id, plaintext)
+        .map_err(|e| e.code().to_string())
+}
+
+/// Deletes a profile-scoped encrypted secret from `profiles/<profile_id>/profile.db`.
+#[tauri::command]
+async fn secret_delete(
+    webview: tauri::Webview,
+    vault: State<'_, secrets::SystemProfileSecretVault>,
+    profile_id: String,
+    secret_id: String,
+) -> Result<bool, String> {
+    require_main_window(&webview)?;
+    vault
+        .secret_delete(&profile_id, &secret_id)
+        .map_err(|e| e.code().to_string())
 }
 
 /// Preview IPC DTOs and pure command helpers, public so the contract tests
@@ -2243,6 +2274,13 @@ pub fn run() {
         .manage(EngineStatusState::default())
         .manage(relay)
         .manage(provider_keys::SystemKeyVault::default())
+        .manage(secrets::SystemProfileSecretVault::new(
+            std::env::var_os("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_else(std::env::temp_dir)
+                .join("Usagii"),
+            secrets::OsKeychainMasterKeyBackend,
+        ))
         .manage(PreviewRuntimeState::new())
         .manage(TabRuntimeState::default())
         .manage(webview2_bridge::WebView2BridgeState::default())
@@ -2275,6 +2313,8 @@ pub fn run() {
             provider_key_store,
             provider_key_remove,
             provider_key_has,
+            secret_set,
+            secret_delete,
             preview_open,
             preview_navigate,
             preview_set_bounds,

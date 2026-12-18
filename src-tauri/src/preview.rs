@@ -92,6 +92,38 @@ pub fn resolve_preview_profile_dir(
     Ok(candidate)
 }
 
+/// WebView2 profile isolation configuration binding a workspace profile to its own `user_data_folder`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IsolationConfig {
+    pub profile_id: String,
+    pub user_data_folder: PathBuf,
+}
+
+impl IsolationConfig {
+    /// Builds an isolated WebView2 configuration rooted at `<data_root>/profiles/<profile_id>/webview2`.
+    pub fn for_profile(data_root: &Path, profile_id: &str) -> Result<Self, String> {
+        let user_data_folder = profile_webview2_dir(data_root, profile_id)?;
+        let safe = sanitize_profile_id(profile_id)?;
+        Ok(Self {
+            profile_id: safe,
+            user_data_folder,
+        })
+    }
+}
+
+/// Resolves `<data_root>/profiles/<profile_id>/webview2` strictly inside the profile directory.
+pub fn profile_webview2_dir(data_root: &Path, profile_id: &str) -> Result<PathBuf, String> {
+    let safe = sanitize_profile_id(profile_id)?;
+    let candidate = data_root.join("profiles").join(safe).join("webview2");
+    if candidate
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("path_traversal".to_string());
+    }
+    Ok(candidate)
+}
+
 /// Verifies `target` is a strict descendant of `preview_data_directory(base_dir)/profiles/`
 /// before any recursive delete.
 pub fn verify_safe_ephemeral_delete(base_dir: &Path, target: &Path) -> Result<(), String> {
