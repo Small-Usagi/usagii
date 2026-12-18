@@ -1481,6 +1481,13 @@ export const JA_CATALOG = {
   'context.compactor.off': 'オフ（既定 — 決定論的スナップショットのみ）',
   'context.compactor.auto': '自動（ローカル Ollama または設定済み Direct API）',
   'context.compactor.thresholdLabel': '圧縮しきい値（トークン）',
+  'context.compactor.enabledLabel': 'バックグラウンド圧縮を有効にする',
+  'context.outputFilters.heading': 'ツール出力ガード',
+  'context.outputFilters.hint':
+    '大きなコマンド出力や Web 取得結果でコンテキストウィンドウが膨らむのを防ぎます。',
+  'context.outputFilters.autoSpillLabel':
+    '大きなツール出力を自動退避（3,000 トークン超を FTS5 へ）',
+  'context.outputFilters.collapseChecksLabel': '成功したテスト・チェック出力を 1 行に折りたたむ',
   'context.cache.heading': 'ローカル SQLite キャッシュと節約量',
   'context.cache.summary': '{entries} 件 · {saved} トークン節約 · {checkpoints} チェックポイント',
   'context.cache.clearAction': 'キャッシュをクリア',

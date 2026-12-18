@@ -18,6 +18,7 @@ import {
   type ContextSettings,
   type ContextTokenBreakdown,
   type CustomAcpHarness,
+  DEFAULT_CONTEXT_SETTINGS,
   DEFAULT_SUBAGENT_PROFILES,
   type HandoffRecord,
   type HarnessSummary,
@@ -216,6 +217,12 @@ import {
   type PermissionRuleVerdict,
   type PermissionToolCall,
 } from '../security/permission-rules';
+import {
+  EphemeralArtifactRegistry,
+  type MaybeSpillToolOutputResult,
+  SEARCH_ARTIFACT_TOOL_NAME,
+  type SearchArtifactResult,
+} from '../tools/artifact-spiller';
 import { SessionReadHashTracker } from '../tools/read-hashes';
 import {
   RECALL_THREAD_HISTORY_TOOL_NAME,
@@ -1488,6 +1495,8 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly harnessPool: HarnessPool;
   private readonly handoffGitExec: GitExecFn | undefined;
   private readonly recallHistoryRegistry: RecallHistoryRegistry;
+  private readonly artifactRegistry: EphemeralArtifactRegistry;
+  private lastContextSettings: ContextSettings = DEFAULT_CONTEXT_SETTINGS;
   private readonly readHashTracker: SessionReadHashTracker;
   private readonly handoffCompiler: HandoffCompiler;
   private readonly compactor: BackgroundCompactor;
@@ -1593,6 +1602,7 @@ export class DurableChatService implements ContextChatDelegate {
         onEvent: (event) => this.journalCheckpointEvent(event),
       });
     this.recallHistoryRegistry = new RecallHistoryRegistry();
+    this.artifactRegistry = new EphemeralArtifactRegistry();
     this.readHashTracker = new SessionReadHashTracker();
     this.subagentBridgePipeName = options.subagentBridgePipeName;
     this.subagentBridgeEnvOverride = options.subagentBridgeEnvOverride ?? false;
@@ -1646,6 +1656,7 @@ export class DurableChatService implements ContextChatDelegate {
       readChecklist: (tid, rows) => this.loadLatestChecklist(tid, rows),
       onCompactionCut: (tid) => {
         this.recallHistoryRegistry.markCompacted(tid);
+        this.artifactRegistry.clearThread(tid);
         this.readHashTracker.resetSession(tid);
       },
       onCompacted: async (threadId, turnId, sourceTokens, tokens) => {
@@ -5340,6 +5351,7 @@ export class DurableChatService implements ContextChatDelegate {
             threadId,
             commandId: msg.id,
           });
+          this.artifactRegistry.clearThread(threadId);
         } finally {
           this.deletingThreads.delete(threadId);
         }
@@ -5728,12 +5740,7 @@ export class DurableChatService implements ContextChatDelegate {
 
           const settings = await this.worker
             .contextOp<ContextSettings>('getContextSettings')
-            .catch(() => ({
-              switchReplayMode: 'lean' as const,
-              switchBudgetTokens: 12_000,
-              compactionThresholdTokens: 45_000,
-              compactionModel: 'off' as const,
-            }));
+            .catch(() => DEFAULT_CONTEXT_SETTINGS);
           const effectiveMode: SwitchReplayMode = replayMode ?? settings.switchReplayMode;
           const effectiveBudget =
             budgetTokens ??
@@ -7704,12 +7711,9 @@ export class DurableChatService implements ContextChatDelegate {
   }): Promise<SwitchPreflight> {
     const [allRows, settings, binding, latestCheckpoint, pins] = await Promise.all([
       this.readAllThreadRows(input.threadId),
-      this.worker.contextOp<ContextSettings>('getContextSettings').catch(() => ({
-        switchReplayMode: 'lean' as const,
-        switchBudgetTokens: 12_000,
-        compactionThresholdTokens: 45_000,
-        compactionModel: 'off' as const,
-      })),
+      this.worker
+        .contextOp<ContextSettings>('getContextSettings')
+        .catch(() => DEFAULT_CONTEXT_SETTINGS),
       this.worker
         .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId: input.threadId })
         .catch(() => null),
@@ -8629,6 +8633,15 @@ export class DurableChatService implements ContextChatDelegate {
               return fallback.packet?.renderedReplay ?? null;
             }
           : undefined;
+      // Refresh the cached settings for this launch; the adapter reads `collapsePassingChecks`
+      // through a getter on every terminal output, so the refreshed value (which settles long
+      // before a command finishes) applies to this turn rather than the next one.
+      void this.worker
+        .contextOp<ContextSettings>('getContextSettings')
+        .then((s) => {
+          this.lastContextSettings = s;
+        })
+        .catch(() => undefined);
       adapter = this.acpAdapterFactory
         ? this.acpAdapterFactory({
             launch,
@@ -8665,7 +8678,17 @@ export class DurableChatService implements ContextChatDelegate {
             ...permissionHooks,
             interceptToolCall,
             readHashTracker: this.readHashTracker,
-            collapsePassingChecks: true,
+            collapsePassingChecks: () => this.lastContextSettings.collapsePassingChecks,
+            spillToolOutput: async (spillInput) => {
+              const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
+                'spillToolOutput',
+                spillInput,
+              );
+              if (res.spilled) {
+                this.artifactRegistry.markArtifactSpilled(spillInput.threadId);
+              }
+              return res;
+            },
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
           });
@@ -9154,9 +9177,12 @@ export class DurableChatService implements ContextChatDelegate {
               })
             : undefined;
 
-        const turnSemanticTools = this.recallHistoryRegistry.getToolSchemasForThread(
+        const turnSemanticTools = this.artifactRegistry.getToolSchemasForThread(
           input.threadId,
-          genUiBundle.tools.length > 0 && toolBridge ? staticPrefix.tools : [],
+          this.recallHistoryRegistry.getToolSchemasForThread(
+            input.threadId,
+            genUiBundle.tools.length > 0 && toolBridge ? staticPrefix.tools : [],
+          ),
         );
         for await (const ev of adapter.start(
           { turnId: input.turnId, prompt: input.prompt, seed: seedFromUuid(input.turnId) },
@@ -9216,6 +9242,37 @@ export class DurableChatService implements ContextChatDelegate {
                         tokens: recalled.tokens,
                         truncated: recalled.truncated,
                         hitCount: recalled.hits.length,
+                      };
+                    }
+                    if (toolName === SEARCH_ARTIFACT_TOOL_NAME) {
+                      const artifactId =
+                        typeof effectiveArgs.artifactId === 'string'
+                          ? effectiveArgs.artifactId
+                          : '';
+                      const query =
+                        typeof effectiveArgs.query === 'string' ? effectiveArgs.query : '';
+                      const maxTokens =
+                        typeof effectiveArgs.maxTokens === 'number' &&
+                        Number.isSafeInteger(effectiveArgs.maxTokens)
+                          ? effectiveArgs.maxTokens
+                          : undefined;
+                      const searched = await this.worker.contextOp<SearchArtifactResult>(
+                        'searchArtifact',
+                        {
+                          threadId: input.threadId,
+                          artifactId,
+                          query,
+                          ...(maxTokens !== undefined ? { maxTokens } : {}),
+                        },
+                      );
+                      return {
+                        ok: searched.ok,
+                        artifactId: searched.artifactId,
+                        content: searched.content,
+                        tokens: searched.tokens,
+                        truncated: searched.truncated,
+                        matchCount: searched.matches.length,
+                        ...(searched.error ? { error: searched.error } : {}),
                       };
                     }
                     if (!toolBridge) {

@@ -445,6 +445,9 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
           switchBudgetTokens: 12_000,
           compactionThresholdTokens: 10_000,
           compactionModel: 'auto',
+          backgroundCompactionEnabled: true,
+          autoSpillToolOutputs: true,
+          collapsePassingChecks: true,
         },
       }),
     );

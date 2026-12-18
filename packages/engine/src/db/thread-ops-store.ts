@@ -570,6 +570,15 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
           // transaction so deletion never acknowledges with orphaned subagent state behind.
           db.run('DELETE FROM subagent_file_claims WHERE parent_thread_id = ?1', [threadId]);
           db.run('DELETE FROM subagent_runs WHERE parent_thread_id = ?1', [threadId]);
+          if (
+            db
+              .query<{ name: string }, []>(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ephemeral_tool_artifacts'",
+              )
+              .get()
+          ) {
+            db.run('DELETE FROM ephemeral_tool_artifacts WHERE thread_id = ?1', [threadId]);
+          }
           return { firstSeq: inserted.seq, lastSeq: inserted.seq };
         })
         .immediate();
