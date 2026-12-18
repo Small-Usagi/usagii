@@ -378,6 +378,17 @@ test('provider names stay pinned to the top of the list while it scrolls', () =>
   expect(pinBody).not.toContain('background');
   expect(css).toContain('.ura-cmp-list[data-pinned="true"]');
   expect(css).toContain('mask-image');
+  // Rows stay invisible behind the whole pinned name, so none peeks out above it.
+  const pinned = css.slice(css.indexOf('.ura-cmp-list[data-pinned="true"] {'));
+  expect(pinned.slice(0, pinned.indexOf('}'))).toContain(
+    'transparent calc(var(--ura-space-1) + var(--ura-cmp-pin-h, 24px))',
+  );
+  // A transparent top border keeps the first pixel row of scrolled content out of the mask's
+  // rounding seam at fractional display scaling.
+  const list = css.slice(css.indexOf('\n.ura-cmp-list {'));
+  const listBody = list.slice(0, list.indexOf('}'));
+  expect(listBody).toContain('border-top: 1px solid transparent');
+  expect(listBody).toContain('padding-block: calc(var(--ura-space-1) - 1px) var(--ura-space-1)');
 });
 
 test('the harness arrows step one whole tab at a time and keep their place at the ends', () => {
