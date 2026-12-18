@@ -1289,8 +1289,10 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       if (!(footer instanceof HTMLElement)) throw new Error('expected assistant footer');
       expect(footer.querySelector('.ura-chat-status-dot') === null).toBe(true);
       expect(footer.querySelector('[data-turn-meta]')?.textContent).toBe(
-        'OpenCodeflint-v1.0:freexhigh2.1s',
+        'flint-v1.0:freeOpenCodexhigh',
       );
+      // The timer lives in the footer's hover rail, where the action buttons replace it.
+      expect(footer.querySelector('.ura-chat-rail .ura-chat-time')?.textContent).toBe('2.1s');
       const actions = footer.querySelector('.ura-chat-hover-actions');
       if (!(actions instanceof HTMLElement)) throw new Error('expected quiet action group');
       for (const name of ['Copy response', 'Split from here', 'More actions']) {
