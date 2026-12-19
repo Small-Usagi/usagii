@@ -8,7 +8,11 @@ import { FloatingScrollbar } from '../src/components/primitives/FloatingScrollba
 import { createSyncedSignal } from '../src/lib/sync-signal';
 import { MiddleTruncate } from '../src/primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../src/primitives/controls/SmartScrollArea';
-import { LAYOUT_ENTERING_ATTR, trackLayoutMotion } from '../src/primitives/motion';
+import {
+  LAYOUT_ENTERING_ATTR,
+  layoutMotionCount,
+  trackLayoutMotion,
+} from '../src/primitives/motion';
 import { SecondaryDrawerHost } from '../src/primitives/rail/SecondaryDrawerHost';
 import { RightSplitHost } from '../src/primitives/split-pane/RightSplitHost';
 import { createDrawerRegistry, createRightPaneRegistry } from '../src/registries';
@@ -566,6 +570,234 @@ describe('host keep-alive & spring motion regression suite', () => {
     const dockedReopen = animations.find((a) => a.el === host && a.name === 'flexBasis');
     expect(dockedReopen?.frames).toEqual(['0px', '400px']);
     await finishAllAnimations();
+  });
+
+  /** One right-pane column as `<RightSplitHost />` receives it. */
+  interface SharePane {
+    readonly id: string;
+    readonly activeTabId: string;
+    readonly tabs: readonly { readonly id: string; readonly kind: 'browser' }[];
+  }
+
+  interface ShareHostHarness {
+    readonly host: HTMLElement;
+    readonly group: HTMLElement;
+    readonly onePane: readonly SharePane[];
+    readonly twoPanes: readonly SharePane[];
+    readonly setPanes: (panes: readonly SharePane[]) => void;
+    readonly setContainerFlexGrow: (grow: number) => void;
+    /**
+     * Width the browser lays the host out at. A running WAAPI `flex-grow` spring renders an animated share
+     * without touching the inline style, so this models mid-spring geometry for every measurement.
+     */
+    setRenderedWidth(width: number | undefined): void;
+    /** Delivers what a real `ResizeObserver` reports for the host right now; the fake never fires on its own. */
+    notifyHostObservers(): void;
+  }
+
+  /**
+   * Mounts one pane in a fake 1000px row with the share signals of AppShell's `rightContainerFlexGrow()`: the
+   * 2-pane share while split, the 1-pane `splitRatio` (0.3) as soon as the last pane closes, dropped in the same
+   * flush as the panes empty.
+   */
+  async function mountShareHost(): Promise<ShareHostHarness> {
+    installFakeWaapi();
+    installFakeResizeObserver();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    const registry = createRightPaneRegistry([
+      {
+        kind: 'browser',
+        label: 'Browser',
+        allowMultiple: true,
+        component: () => <div>Browser</div>,
+      },
+    ]);
+    const onePane: readonly SharePane[] = [
+      { id: 'pane-a', activeTabId: 'ta', tabs: [{ id: 'ta', kind: 'browser' }] },
+    ];
+    const twoPanes: readonly SharePane[] = [
+      { id: 'pane-a', activeTabId: 'ta', tabs: [{ id: 'ta', kind: 'browser' }] },
+      { id: 'pane-b', activeTabId: 'tb', tabs: [{ id: 'tb', kind: 'browser' }] },
+    ];
+    const [panes, setPanes] = createSolidSignal<readonly SharePane[]>(onePane);
+    const [containerFlexGrow, setContainerFlexGrow] = createSolidSignal(0.3);
+
+    const rect = (width: number): DOMRect =>
+      ({
+        x: 0,
+        y: 0,
+        width,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 600,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    let host: HTMLElement | undefined;
+    let renderedWidth: number | undefined;
+    // Flexbox model of a 1000px row: a parked host is 0, a presence-pinned host is exactly its `flex` size, a
+    // rendered width stands in for a running share spring, and otherwise the inline `flex-grow` share decides,
+    // so a dropped share measures as a crushed width.
+    const hostWidth = (el: HTMLElement): number => {
+      if (el.style.flex === '0 0 0px') return 0;
+      const pinned = /^0 0 (\d+(?:\.\d+)?)px$/.exec(el.style.flex);
+      if (pinned) return Number(pinned[1]);
+      if (renderedWidth !== undefined) return renderedWidth;
+      return el.style.flexGrow === '' ? 1000 : Math.round(1000 * Number(el.style.flexGrow));
+    };
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.hasAttribute('data-right-pane-group')) {
+        const parent = this.parentElement;
+        return rect(parent ? hostWidth(parent) : 0);
+      }
+      if (this === host || this.hasAttribute('data-right-split-host')) return rect(hostWidth(this));
+      return rect(1000);
+    };
+
+    const { container } = render(() => (
+      <div data-stage="true" style={{ display: 'flex', 'flex-direction': 'row' }}>
+        <style>{'.flex { display: flex; }'}</style>
+        <div data-canvas="true" style={{ 'flex-grow': '1' }} />
+        <RightSplitHost
+          panes={panes()}
+          registry={registry}
+          containerFlexGrow={containerFlexGrow()}
+          onSelectTab={() => {}}
+          onCloseTab={() => {}}
+          onSpawnTab={() => {}}
+        />
+      </div>
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    flushSolid();
+    const element = container.querySelector<HTMLElement>('[data-right-split-host="true"]');
+    const paneGroup = element?.querySelector<HTMLElement>('[data-right-pane-group="true"]');
+    if (!element || !paneGroup) throw new Error('Expected the right split host and its pane group');
+    host = element;
+    expect(host.style.flexGrow).toBe('0.3');
+    return {
+      host,
+      group: paneGroup,
+      onePane,
+      twoPanes,
+      setPanes,
+      setContainerFlexGrow,
+      setRenderedWidth: (width) => {
+        renderedWidth = width;
+      },
+      notifyHostObservers: () => {
+        for (const observer of FakeResizeObserver.instances) {
+          if (observer.targets.includes(element)) observer.trigger();
+        }
+      },
+    };
+  }
+
+  test('closing RightSplitHost from a settled 2-pane split exits from the last open 620px width, not the crushed 1-pane share', async () => {
+    const {
+      host,
+      group,
+      onePane,
+      twoPanes,
+      setPanes,
+      setContainerFlexGrow,
+      setRenderedWidth,
+      notifyHostObservers,
+    } = await mountShareHost();
+    // Observation starts at the 1-pane rest, so the browser reports the 300px resting width once.
+    notifyHostObservers();
+
+    // Split right: AppShell widens the right group's share to 0.62, so the host springs towards 620px.
+    animations = [];
+    setPanes(twoPanes);
+    setContainerFlexGrow(0.62);
+    flushSolid();
+    // The browser's last notification carries the settled 620px, but it lands in the frame the spring ends,
+    // before the motion count drops, and nothing follows it. These are every notification a real browser
+    // delivers; nothing may be reported once the spring has settled.
+    setRenderedWidth(620);
+    notifyHostObservers();
+    await finishAllAnimations();
+    flushSolid();
+    setRenderedWidth(undefined);
+    expect(host.style.flexGrow).toBe('0.62');
+    expect(layoutMotionCount()).toBe(0);
+
+    // Close both panes: the share drops to the 1-pane `splitRatio` synchronously. Measuring now would force a
+    // layout at the crushed 300px, so the exit must slide out from the last open 620px.
+    animations = [];
+    setPanes([]);
+    setContainerFlexGrow(0.3);
+    flushSolid();
+    const exitAnim = animations.find((a) => a.el === host && a.name === 'flexBasis');
+    expect(exitAnim?.frames).toEqual(['620px', '0px']);
+    expect(host.style.flex).toBe('0 0 620px');
+    // `runExit` pins the start size before `anchorContent` measures, so the group keeps its full 2-pane width.
+    expect(group.style.flex).toBe('0 0 620px');
+    expect(group.style.minWidth).toBe('620px');
+    await finishAllAnimations();
+    flushSolid();
+    expect(host.style.flex).toBe('0 0 0px');
+    expect(host.style.visibility).toBe('hidden');
+
+    // Reopen with 1 pane: the host adopts the fresh 1-pane share again.
+    animations = [];
+    setPanes(onePane);
+    flushSolid();
+    const reopenAnim = animations.find((a) => a.el === host && a.name === 'flexBasis');
+    expect(reopenAnim?.frames).toEqual(['0px', '300px']);
+    await finishAllAnimations();
+    flushSolid();
+    expect(host.style.flexGrow).toBe('0.3');
+  });
+
+  test('closing RightSplitHost mid share-spring exits from the width the browser last reported, not the stale 1-pane rest', async () => {
+    const {
+      host,
+      group,
+      twoPanes,
+      setPanes,
+      setContainerFlexGrow,
+      setRenderedWidth,
+      notifyHostObservers,
+    } = await mountShareHost();
+    // Observation starts at the 1-pane rest, so the browser reports the 300px resting width once.
+    notifyHostObservers();
+
+    // Split right: the host's share springs from 0.3 towards 0.62 and is still running.
+    animations = [];
+    setPanes(twoPanes);
+    setContainerFlexGrow(0.62);
+    flushSolid();
+    expect(layoutMotionCount()).toBeGreaterThan(0);
+    // Mid-spring the browser lays the host out at an intermediate width and reports it while the motion runs.
+    setRenderedWidth(544);
+    notifyHostObservers();
+
+    // Close both panes mid-spring. The resting 300px is stale and Solid has already dropped the share, so the
+    // exit must slide out from the 544px the browser last reported.
+    animations = [];
+    setPanes([]);
+    setContainerFlexGrow(0.3);
+    flushSolid();
+    const exitAnim = animations.find((a) => a.el === host && a.name === 'flexBasis');
+    expect(exitAnim?.frames).toEqual(['544px', '0px']);
+    expect(host.style.flex).toBe('0 0 544px');
+    expect(group.style.flex).toBe('0 0 544px');
+    // The share spring ends before the exit does, and the exit still parks the host with no share left behind.
+    setRenderedWidth(undefined);
+    await finishAllAnimations();
+    flushSolid();
+    expect(host.style.flex).toBe('0 0 0px');
+    expect(host.style.flexGrow).toBe('0');
+    expect(host.style.visibility).toBe('hidden');
   });
 
   test('spam-toggling RightSplitHost and SecondaryDrawerHost mid-close reverses from live width without leaking resting or LAYOUT_ENTERING_ATTR', async () => {

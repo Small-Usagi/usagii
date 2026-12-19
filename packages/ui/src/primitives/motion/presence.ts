@@ -682,6 +682,16 @@ function createManagedHandle(
  *   the wrong presence handler attached.
  * - Sets `LAYOUT_ENTERING_ATTR` synchronously in `enterActive` before layout work and clears it on settle/stop;
  *   captures live geometry before `stopActive()` so mid-flight spam reversals never jump from `0px`.
+ * - In `active` mode an exit that starts from rest slides out from a remembered open size, never from a fresh
+ *   read: Solid has already re-applied the collapsed-state styles by then, and the forced layout would hand
+ *   `runExit` the crushed width to pin content at. The resting size is refreshed only while layout is idle (a
+ *   `ResizeObserver`, the enter settle, and `LAYOUT_MOTION_END_EVENT`: the browser reports the settled size in
+ *   the frame a motion ends, before `finished` drops the motion count, so the observer alone never accepts
+ *   it). While a foreign layout motion is still running (e.g. the host's share spring) that resting size is
+ *   stale, so the exit starts from the latest observed size instead, at most one frame old. An exit that
+ *   interrupts an in-flight enter still starts from the live geometry captured before `stopActive()`.
+ * - `runExit` pins the full start size on the node before `anchorContent` measures, so children are pinned at
+ *   their pre-close width.
  * @consumers `RightSplitHost`, `PaneContainer`
  */
 export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => void {
@@ -835,6 +845,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
   ): MotionHandle => {
     const axis = parentAxis(node);
     const minProp = axis === 'width' ? 'min-width' : 'min-height';
+    // Pin the start size before `anchorContent` measures: children must be pinned at the full pre-close width.
     node.style.flex = `0 0 ${size}px`;
     node.style.setProperty(minProp, '0px');
     const unpin = anchorContent(node, axis, slideAnchor(node, axis));
@@ -872,11 +883,61 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
     let activeHandle: MotionHandle | undefined;
     let resting = false;
     let lastKnownTarget = 0;
+    // Last resting size while open. An exit that starts from rest slides out from here rather than from a fresh
+    // read: by the time `exitActive` runs, Solid has already re-applied the collapsed-state styles (e.g. a
+    // smaller `flex-grow`), so measuring would force a layout at that crushed width and pin the content to it.
+    let lastOpenSize = 0;
+    // Latest size the browser reported at all (at most one frame old). A foreign layout motion, e.g. the
+    // host's share spring, can still be running when an exit starts, and `lastOpenSize` only refreshes once
+    // every layout motion has ended.
+    let lastSeenSize = 0;
+    const measure = (el: HTMLElement, axis: Axis): number =>
+      Math.max(0, el.getBoundingClientRect()[axis]);
+    // Only valid once layout is idle: a mid-motion read describes a transient size.
+    const recordOpenSize = (el: HTMLElement, axis: Axis): void => {
+      const size = measure(el, axis);
+      lastSeenSize = size;
+      if (size > 0.5) lastOpenSize = size;
+    };
+    let stopping = false;
+    const recordIfIdle = (): void => {
+      const el = element();
+      if (!el || !active() || resting || stopping || activeHandle || layoutMotionCount() > 0)
+        return;
+      recordOpenSize(el, parentAxis(el));
+    };
+    let observed: HTMLElement | undefined;
+    // Every notification refreshes the seen size, but only an idle one describes a resting size.
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            const el = element();
+            if (!el || !active() || resting) return;
+            const size = measure(el, parentAxis(el));
+            if (size <= 0.5) return;
+            lastSeenSize = size;
+            if (!stopping && !activeHandle && layoutMotionCount() === 0) lastOpenSize = size;
+          })
+        : undefined;
+    // The browser reports the settled size in the frame a motion ends, before `finished` drops the motion
+    // count, so the observer above never accepts it: refresh once every layout motion has really ended.
+    // Settle styles are applied before the event is emitted.
+    const onLayoutMotionEnd = (): void => recordIfIdle();
+    if (typeof document !== 'undefined') {
+      document.addEventListener(LAYOUT_MOTION_END_EVENT, onLayoutMotionEnd);
+    }
 
     const stopActive = (): void => {
       const handle = activeHandle;
       activeHandle = undefined;
-      handle?.stop();
+      if (!handle) return;
+      // `stop()` emits the motion-end event before the cleanup restores resting styles: don't record mid-exit.
+      stopping = true;
+      try {
+        handle.stop();
+      } finally {
+        stopping = false;
+      }
     };
 
     const enterActive = (el: HTMLElement, first: boolean): void => {
@@ -943,10 +1004,11 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       }
       const from = liveSize !== undefined ? Math.min(Math.max(liveSize, 0), target) : 0;
       if (reveal) hold(1);
-      const handle = runEnter(el, from, target, () => {
+      const handle = runEnter(el, from, target, (completed) => {
         if (reveal) hold(-1);
         el.removeAttribute(LAYOUT_ENTERING_ATTR);
         if (activeHandle === handle) activeHandle = undefined;
+        if (completed) recordOpenSize(el, axis);
       });
       activeHandle = handle;
     };
@@ -955,7 +1017,8 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       const fadeMode = isFade();
       const axis = parentAxis(el);
       const liveOpacity = fadeMode ? Number.parseFloat(getComputedStyle(el).opacity) : undefined;
-      const measured = !fadeMode ? el.getBoundingClientRect()[axis] : 0;
+      // Interrupting an in-flight enter: capture its rendered size before `stopActive()` restores resting styles.
+      const liveSize = !fadeMode && activeHandle ? el.getBoundingClientRect()[axis] : undefined;
       stopActive();
       el.removeAttribute(LAYOUT_ENTERING_ATTR);
 
@@ -987,7 +1050,19 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
         return;
       }
 
-      const size = measured > 0.5 ? measured : lastKnownTarget;
+      // From rest, never re-measure unless nothing was ever observed: Solid has already re-applied the
+      // collapsed-state styles, and the forced layout would return the crushed width. While a foreign layout
+      // motion (e.g. the share spring) is still running the resting size is stale, so start from the latest
+      // size the browser reported instead.
+      const remembered = layoutMotionCount() > 0 ? lastSeenSize : lastOpenSize;
+      const size =
+        liveSize !== undefined
+          ? liveSize > 0.5
+            ? liveSize
+            : lastKnownTarget
+          : remembered > 0.5
+            ? remembered
+            : el.getBoundingClientRect()[axis];
       if (size <= 0) {
         parkFlex(el, false);
         resting = true;
@@ -1024,8 +1099,19 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
     );
     onCleanup(() => {
       stopActive();
+      resizeObserver?.disconnect();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener(LAYOUT_MOTION_END_EVENT, onLayoutMotionEnd);
+      }
     });
-    return (el: HTMLElement) => setElement(el);
+    return (el: HTMLElement) => {
+      if (resizeObserver && el !== observed) {
+        if (observed) resizeObserver.unobserve(observed);
+        observed = el;
+        resizeObserver.observe(el);
+      }
+      setElement(el);
+    };
   }
 
   return createPresence({
