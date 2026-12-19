@@ -1643,24 +1643,34 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(within(reselectedToolbar).getByRole('button', { name: 'Add to notes' }));
 
     // Reopen passage toolbar and test By the way -> Side Chat Discard, then Promote to thread.
+    // The quoted passage opens the Side Chat right pane on its own thread; a send is a real turn.
     selectReply();
     fireEvent.click(await view.findByRole('button', { name: 'By the way…' }));
-    expect(document.querySelector('blockquote')?.textContent).toBe('selectable passage');
-    const sideInput = document.getElementById('side-chat-input') as HTMLInputElement;
+    const quotePane = await view.findByRole('region', { name: 'Side Chat' });
+    await waitFor(() =>
+      expect(quotePane.querySelector('blockquote')?.textContent).toBe('selectable passage'),
+    );
+    const sideInput = (await within(quotePane).findByPlaceholderText(
+      'Ask a side question…',
+    )) as HTMLTextAreaElement;
     fireEvent.input(sideInput, { target: { value: 'Quick ephemeral question' } });
-    fireEvent.click(view.getByRole('button', { name: 'Ask' }));
-    expect(fake.counts.sendTurn).toBe(0);
-    fireEvent.click(view.getByRole('button', { name: 'Discard' }));
-    expect(fake.counts.sendTurn).toBe(0);
+    fireEvent.click(within(quotePane).getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(fake.counts.sendTurn).toBe(1));
+    fireEvent.click(within(quotePane).getByRole('button', { name: 'Discard' }));
+    await flush();
+    expect(fake.counts.sendTurn).toBe(1);
 
     selectReply();
     fireEvent.click(await view.findByRole('button', { name: 'By the way…' }));
-    const sideInput2 = document.getElementById('side-chat-input') as HTMLInputElement;
+    const quotePane2 = await view.findByRole('region', { name: 'Side Chat' });
+    const sideInput2 = (await within(quotePane2).findByPlaceholderText(
+      'Ask a side question…',
+    )) as HTMLTextAreaElement;
     fireEvent.input(sideInput2, { target: { value: 'Promote this note' } });
-    fireEvent.click(view.getByRole('button', { name: 'Ask' }));
-    fireEvent.click(view.getByRole('button', { name: 'Promote to session' }));
-    await flush();
-    expect(fake.counts.sendTurn).toBe(1);
+    fireEvent.click(within(quotePane2).getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(fake.counts.sendTurn).toBe(2));
+    fireEvent.click(within(quotePane2).getByRole('button', { name: 'Promote to session' }));
+    await waitFor(() => expect(fake.counts.sendTurn).toBe(3));
 
     // 4. Open wired + Add menu (Context / Git sections), attach file via file input, and test Ctrl+Z / Ctrl+Y undo/redo in composer.
     fireEvent.click(view.getByRole('button', { name: /Attach or link/ }));
@@ -1692,9 +1702,13 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       fireEvent.keyDown(redoTarget, { key: 'y', ctrlKey: true });
     }
     await flush();
-    fireEvent.click(view.getByRole('button', { name: 'Send' }));
+    const mainSend = view
+      .getAllByRole('button', { name: 'Send' })
+      .find((button) => !button.closest('.ura-sidechat'));
+    if (!mainSend) throw new Error('expected the main composer Send button');
+    fireEvent.click(mainSend);
     await flush();
-    expect(fake.counts.sendTurn).toBe(2);
+    expect(fake.counts.sendTurn).toBe(4);
 
     // 5. Split from turn, filter menu sections, pin, archive, sort, Local/WSL toggle, search, create thread.
     const splitButtons = view.getAllByRole('button', { name: 'Split from here' });

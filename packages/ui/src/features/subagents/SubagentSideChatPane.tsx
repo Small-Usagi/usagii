@@ -6,10 +6,14 @@ import type {
   SubagentStep,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import { Button, Input } from '../../components/primitives';
+import { SideChatComposer } from '../../components/chat/SideChatComposer';
+import { MarkdownReplyBody } from '../../components/chat/timeline/MarkdownReplyBody';
+import { Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
-import { ArrowUp, Bot, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
+import { Bot, BrainIcon, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
+import { CollapsibleCard } from '../../primitives/inline-block';
+import { OrbitalIconSpinner, ShimmerText } from '../../primitives/motion';
 import {
   formatSubagentElapsed,
   formatSubagentModelLabel,
@@ -18,6 +22,7 @@ import {
   renderSubagentRoleIcon,
   renderSubagentToolIcon,
   type SubagentDisplayStatus,
+  type SubagentStepToolKind,
 } from './SubagentInspectorCard';
 
 export interface SubagentSideChatPaneProps {
@@ -47,6 +52,9 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
   const t = usePrimitiveTranslate();
   const [draftsByRunId, setDraftsByRunId] = createSignal<ReadonlyMap<string, string>>(new Map());
   const [nowMs, setNowMs] = createSignal(Date.now());
+  const [stepsOverride, setStepsOverride] = createSignal<
+    { readonly runId: string; readonly open: boolean } | undefined
+  >(undefined);
 
   const activeRun = createMemo((): SubagentRunState | undefined => {
     if (props.runs.length === 0) return undefined;
@@ -168,6 +176,32 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
             );
           const totalSteps = () => Math.max(1, run().totalSteps || run().steps.length);
           const elapsed = () => formatSubagentElapsed(run().startedAt, run().finishedAt, nowMs());
+          const liveLabel = () => {
+            const activity = run().activeToolActivity?.trim();
+            if (activity) return activity;
+            const step =
+              run().steps.find((candidate) => candidate.status === 'running') ??
+              run().steps.find((candidate) => candidate.index === run().currentStep);
+            return step?.label ?? t('subagents.status.running');
+          };
+          // Main-chat grammar: the step group opens while the run is live and auto-collapses once
+          // it settles, unless the person toggled it.
+          const stepsOpen = (): boolean => {
+            const override = stepsOverride();
+            return override && override.runId === run().runId ? override.open : isRunning();
+          };
+          const stepKinds = (): readonly SubagentStepToolKind[] => {
+            const seen: SubagentStepToolKind[] = [];
+            for (const step of run().steps) {
+              const kind = inferSubagentStepToolKind(step.label, undefined, step.status);
+              if (!seen.includes(kind)) seen.push(kind);
+            }
+            return seen.slice(0, 3);
+          };
+          const stepsTitle = (): string =>
+            run().steps.length === 1
+              ? t('chat.thinking.usedOneTool')
+              : t('chat.thinking.usedTools', { count: run().steps.length });
 
           return (
             <>
@@ -276,7 +310,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                   `${run().runId}:${run().currentStep}:${run().status}:${run().steps.length}`
                 }
               >
-                <div class="ura-sa-sidechat-body">
+                <div class="ura-sidechat-feed">
                   <Show when={pendingApproval()} keyed>
                     {(approval) => (
                       <div
@@ -320,91 +354,131 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                     )}
                   </Show>
 
-                  <ol
-                    class="ura-sa-sc-events"
-                    aria-label={t('subagents.card.roadmapAria', { name: roleName() })}
-                  >
-                    <For keyed={false} each={run().steps}>
-                      {(step) => {
-                        const kind = () =>
-                          inferSubagentStepToolKind(step().label, undefined, step().status);
-                        const isStepCurrent = () =>
-                          step().status === 'running' ||
-                          (step().index === run().currentStep && isRunning());
-                        return (
-                          <li
-                            class="ura-sa-sc-event"
-                            data-step-index={String(step().index)}
-                            data-step-status={step().status}
-                          >
-                            <div class="ura-sa-sc-event-top">
-                              <span class="ura-sa-sc-event-left">
-                                <span class="ura-sa-step-ic">
-                                  {renderSubagentToolIcon(kind(), step().status)}
-                                </span>
-                                <span class="ura-sa-sc-event-title">{step().label}</span>
-                              </span>
-                              <span class="ura-sa-step-dur">
-                                {`${step().index}/${totalSteps()}`}
+                  <div class="ura-sidechat-log">
+                    <article class="ura-sidechat-turn">
+                      <div class="ura-chat-assistant">
+                        <Show when={isRunning()}>
+                          <div class="ura-thinking" data-live="true" data-expanded="false">
+                            <div class="ura-thinking-header">
+                              <OrbitalIconSpinner active={true}>
+                                <BrainIcon
+                                  class="ura-thinking-icon stroke-icon size-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              </OrbitalIconSpinner>
+                              <span class="ura-thinking-label">
+                                <ShimmerText active={true}>{liveLabel()}</ShimmerText>
                               </span>
                             </div>
-                            <Show when={isStepCurrent() && run().activeToolActivity?.trim()}>
-                              {(activity) => (
-                                <div class="ura-sa-sc-event-target font-code">{activity()}</div>
-                              )}
-                            </Show>
-                            <Show when={step().summary?.trim()}>
-                              {(summary) => <p class="ura-sa-sc-event-summary">{summary()}</p>}
-                            </Show>
-                          </li>
-                        );
-                      }}
-                    </For>
-                  </ol>
+                          </div>
+                        </Show>
 
-                  <Show when={run().returnEnvelope?.trim()}>
-                    {(envelope) => (
-                      <div class="ura-sa-sc-envelope" data-subagent-sidechat-envelope="true">
-                        <strong class="ura-sa-sc-envelope-heading">
-                          {t('subagents.card.returnSummary')}
-                        </strong>
-                        <p class="ura-sa-sc-envelope-body">{envelope()}</p>
+                        <CollapsibleCard
+                          variant="inline"
+                          open={stepsOpen()}
+                          onOpenChange={(open) => setStepsOverride({ runId: run().runId, open })}
+                          title={stepsTitle()}
+                          icon={
+                            <span class="ura-tool-icon-stack" aria-hidden="true">
+                              <For keyed={false} each={stepKinds()}>
+                                {(kind) => (
+                                  <span class="ura-tool-icon-badge">
+                                    {renderSubagentToolIcon(kind())}
+                                  </span>
+                                )}
+                              </For>
+                            </span>
+                          }
+                        >
+                          <ol
+                            class="ura-tool-group-list ura-sidechat-tools"
+                            aria-label={t('subagents.card.roadmapAria', { name: roleName() })}
+                          >
+                            <For keyed={false} each={run().steps}>
+                              {(step) => {
+                                const kind = () =>
+                                  inferSubagentStepToolKind(step().label, undefined, step().status);
+                                const isStepCurrent = () =>
+                                  step().status === 'running' ||
+                                  (step().index === run().currentStep && isRunning());
+                                return (
+                                  <li
+                                    class="ura-tool-row"
+                                    data-step-index={String(step().index)}
+                                    data-step-status={step().status}
+                                  >
+                                    <div class="ura-tool-row-btn" data-expandable="false">
+                                      <span class="ura-tool-row-left">
+                                        <span class="ura-sa-step-ic">
+                                          {renderSubagentToolIcon(kind(), step().status)}
+                                        </span>
+                                        <span class="ura-tool-row-title">{step().label}</span>
+                                      </span>
+                                      <span class="ura-sa-step-dur">
+                                        {`${step().index}/${totalSteps()}`}
+                                      </span>
+                                    </div>
+                                    <Show
+                                      when={isStepCurrent() && run().activeToolActivity?.trim()}
+                                    >
+                                      {(activity) => (
+                                        <div class="ura-sa-sc-event-target font-code">
+                                          {activity()}
+                                        </div>
+                                      )}
+                                    </Show>
+                                    <Show when={step().summary?.trim()}>
+                                      {(summary) => (
+                                        <p class="ura-sa-sc-event-summary">{summary()}</p>
+                                      )}
+                                    </Show>
+                                  </li>
+                                );
+                              }}
+                            </For>
+                          </ol>
+                        </CollapsibleCard>
+
+                        <Show when={run().returnEnvelope?.trim()}>
+                          {(envelope) => (
+                            <div
+                              class="ura-sidechat-envelope"
+                              data-subagent-sidechat-envelope="true"
+                            >
+                              <span class="ura-sidechat-quote-head">
+                                {t('subagents.card.returnSummary')}
+                              </span>
+                              <MarkdownReplyBody turnId={run().runId} text={envelope()} />
+                            </div>
+                          )}
+                        </Show>
                       </div>
-                    )}
-                  </Show>
+                    </article>
+                  </div>
                 </div>
               </SmartScrollArea>
 
               <Show when={props.onSendFollowUp}>
-                <form
-                  class="ura-sa-sidechat-composer"
-                  onSubmit={(ev) => {
-                    ev.preventDefault();
-                    handleSend();
-                  }}
-                >
-                  <div class="ura-sa-sidechat-input-wrap">
-                    <Input
-                      hideLabel
-                      label={t('subagents.sideChat.followUpPlaceholder', { name: roleName() })}
-                      placeholder={t('subagents.sideChat.followUpPlaceholder', {
-                        name: roleName(),
-                      })}
-                      value={draft()}
-                      onInput={setDraft}
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="sm"
-                    iconOnly
-                    disabled={draft().trim().length === 0}
-                    ariaLabel={t('subagents.sideChat.sendFollowUp')}
-                  >
-                    <ArrowUp class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
-                  </Button>
-                </form>
+                <SideChatComposer
+                  variant="worker"
+                  value={draft()}
+                  placeholder={t('subagents.sideChat.followUpPlaceholder', { name: roleName() })}
+                  label={t('subagents.sideChat.followUpPlaceholder', { name: roleName() })}
+                  canSend={draft().trim().length > 0}
+                  busy={isRunning()}
+                  showStop={false}
+                  hint={isRunning() && props.onAbort ? t('sideChat.escToStop') : undefined}
+                  onEscape={
+                    isRunning() && props.onAbort
+                      ? () => {
+                          props.onAbort?.(run());
+                        }
+                      : undefined
+                  }
+                  onInput={setDraft}
+                  onSubmit={handleSend}
+                  sendLabel={t('subagents.sideChat.sendFollowUp')}
+                />
               </Show>
             </>
           );

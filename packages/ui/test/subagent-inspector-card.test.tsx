@@ -231,7 +231,7 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
       />
     ));
 
-    expect(container.querySelectorAll('.ura-sa-sc-event').length).toBe(5);
+    expect(container.querySelectorAll('[data-step-index]').length).toBe(5);
     expect(
       container.querySelector('[data-subagent-sidechat-envelope="true"]')?.textContent,
     ).toContain('Mapped 2 call sites cleanly.');

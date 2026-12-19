@@ -10,15 +10,17 @@ export type SubagentSideChatPlacement =
   | { readonly action: 'open-split' };
 
 /**
- * Decides how to surface the `'subagent-chat'` right-pane tab: focus an existing tab, add a tab to
- * the first open right pane (the `+` menu path, never replacing that pane's root tab), or open a
- * new split only when no right pane exists. Never adds a pane, so `MAX_RIGHT_PANES` holds.
+ * Decides how to surface the `'subagent-chat'` right-pane tab (or `kind`, e.g. `'side-chat'`):
+ * focus an existing tab, add a tab to the first open right pane (the `+` menu path, never replacing
+ * that pane's root tab), or open a new split only when no right pane exists. Never adds a pane, so
+ * `MAX_RIGHT_PANES` holds.
  */
 export function resolveSubagentSideChatPlacement(
   panes: readonly SideChatPaneLike[],
+  kind: string = 'subagent-chat',
 ): SubagentSideChatPlacement {
   for (const pane of panes) {
-    const existing = pane.tabs.find((tab) => tab.kind === 'subagent-chat');
+    const existing = pane.tabs.find((tab) => tab.kind === kind);
     if (existing) return { action: 'select', paneId: pane.id, tabId: existing.id };
   }
   const first = panes[0];
