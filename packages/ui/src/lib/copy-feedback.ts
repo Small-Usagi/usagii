@@ -17,6 +17,7 @@ export interface CopyFeedback {
 export function createCopyFeedback(): CopyFeedback {
   const [copiedKey, setCopiedKey] = createSignal<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
   const clearTimer = () => {
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -24,7 +25,10 @@ export function createCopyFeedback(): CopyFeedback {
     }
   };
 
-  onCleanup(clearTimer);
+  onCleanup(() => {
+    disposed = true;
+    clearTimer();
+  });
 
   return {
     copiedKey,
@@ -34,10 +38,12 @@ export function createCopyFeedback(): CopyFeedback {
       if (!clipboard?.writeText) return;
       void clipboard.writeText(text).then(
         () => {
+          if (disposed) return;
           setCopiedKey(key);
           clearTimer();
           timer = setTimeout(() => {
             timer = undefined;
+            if (disposed) return;
             setCopiedKey((prev) => (prev === key ? null : prev));
           }, COPY_FEEDBACK_MS);
         },

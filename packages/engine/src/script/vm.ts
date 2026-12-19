@@ -156,8 +156,7 @@ function isAbortLikeError(err: unknown): boolean {
  * - Observes every host call via `Host.observe` to separate `vmDurationMs` vs `hostIoDurationMs`.
  * - Runs `maskSecretsWithPlaceholders` on every serialized return value and error message, and
  *   spills `> 2,500`-token outputs via `maybeSpillToolOutput` into ephemeral FTS5 storage.
- * @consumers `MacroRunner`, `createRunScriptTool`, v1.1 `CodeModeRuntime`, `Host.durableFn` workflows,
- *   `packages/engine/test/psychoscript-vm.test.ts`
+ * @consumers `MacroRunner`, `createRunScriptTool` (dormant — not yet wired into production engine/UI), `packages/engine/test/psychoscript-vm.integration.test.ts`
  */
 export function createPsychoscriptVm(options: PsychoscriptVmOptions = {}): PsychoscriptVm {
   const defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_SCRIPT_TIMEOUT_MS;
@@ -208,6 +207,12 @@ export function createPsychoscriptVm(options: PsychoscriptVmOptions = {}): Psych
       const spillThresholdTokens =
         input.spillThresholdTokens ?? INLINE_SCRIPT_SPILL_TOKEN_THRESHOLD;
 
+      const MAX_ERROR_MESSAGE_CHARS = 1024;
+      const clampErrorMessage = (text: string): string =>
+        text.length <= MAX_ERROR_MESSAGE_CHARS
+          ? text
+          : `${text.slice(0, MAX_ERROR_MESSAGE_CHARS - 1)}…`;
+
       const compiled = getOrCompile(input.code);
       if (!compiled.ok) {
         const maskedErr = maskSecretsWithPlaceholders(compiled.errorMessage);
@@ -224,7 +229,7 @@ export function createPsychoscriptVm(options: PsychoscriptVmOptions = {}): Psych
             hostCallCount: 0,
             spilledArtifactId: null,
           },
-          errorMessage: maskedErr.text,
+          errorMessage: clampErrorMessage(maskedErr.text),
           cacheHit: false,
         };
       }
@@ -254,10 +259,13 @@ export function createPsychoscriptVm(options: PsychoscriptVmOptions = {}): Psych
         },
       };
 
-      const wrapSpec = (spec: ScriptHostBindingSpec): ReturnType<typeof Host.fn> => {
+      const wrapSpec = (
+        spec: ScriptHostBindingSpec,
+        observe = true,
+      ): ReturnType<typeof Host.fn> => {
         const wrappedProps = spec.properties
           ? Object.fromEntries(
-              Object.entries(spec.properties).map(([k, child]) => [k, wrapSpec(child)]),
+              Object.entries(spec.properties).map(([k, child]) => [k, wrapSpec(child, false)]),
             )
           : undefined;
 
@@ -289,7 +297,7 @@ export function createPsychoscriptVm(options: PsychoscriptVmOptions = {}): Psych
             ? { type: 'async', ...(wrappedProps ? { properties: wrappedProps } : {}) }
             : { type: 'sync-thenable', ...(wrappedProps ? { properties: wrappedProps } : {}) },
         );
-        return Host.observe(hostFn, observeHooks);
+        return observe ? Host.observe(hostFn, observeHooks) : hostFn;
       };
 
       const buildGlobals = (): Record<string, unknown> => {
@@ -356,7 +364,7 @@ export function createPsychoscriptVm(options: PsychoscriptVmOptions = {}): Psych
               hostCallCount,
               spilledArtifactId: null,
             },
-            errorMessage: maskedErr.text,
+            errorMessage: clampErrorMessage(maskedErr.text),
             cacheHit: compiled.cacheHit,
           };
         }
@@ -424,7 +432,7 @@ export function createPsychoscriptVm(options: PsychoscriptVmOptions = {}): Psych
             hostCallCount,
             spilledArtifactId: null,
           },
-          errorMessage: aborted ? 'Script aborted by user.' : maskedErr.text,
+          errorMessage: aborted ? 'Script aborted by user.' : clampErrorMessage(maskedErr.text),
           cacheHit: compiled.cacheHit,
         };
       }

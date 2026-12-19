@@ -1182,7 +1182,9 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                             onClick={() => {
                                               handleCopy(
                                                 currentTurn,
-                                                assistantBody?.textContent ?? replyText(),
+                                                assistantBody
+                                                  ? getPassageText(assistantBody)
+                                                  : replyText(),
                                               );
                                             }}
                                           >

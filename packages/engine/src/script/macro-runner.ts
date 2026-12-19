@@ -139,8 +139,12 @@ export interface MacroRunnerOptions {
   readonly defaultWorktreePath?: string;
   readonly globalMacrosDir?: string;
   readonly homeDir?: string;
+  /** Resolves the thread's shell context (worktree, distro, permission rules) before script shell calls. */
+  readonly prepareShellContext?: (threadId: string) => Promise<void>;
   readonly onEvent?: (event: InlineScriptAgentEvent) => void;
 }
+
+const MAX_RETAINED_RUNS = 200;
 
 export interface RunMacroInput {
   readonly threadId: string;
@@ -161,8 +165,8 @@ export interface RunMacroInput {
  * - Tracks pending `includeInNextPrompt` runs (default `true`) for `<user_macro_run>` user-turn
  *   envelope injection without mutating the frozen static system prefix.
  * - Wires per-run `AbortController` to `abort(threadId, runId)` so the composer Stop button
- *   interrupts running scripts cleanly.
- * @consumers `ScriptService`, `DurableChatService`, `packages/engine/test/psychoscript-vm.test.ts`
+ *   interrupts running scripts cleanly, and bounds retained completed runs to `MAX_RETAINED_RUNS`.
+ * @consumers `ScriptService` (dormant — not yet wired into `EnginePipeServer` / `DurableChatService`), `packages/engine/test/psychoscript-vm.integration.test.ts`
  */
 export class MacroRunner {
   private readonly vm: PsychoscriptVm;
@@ -174,6 +178,7 @@ export class MacroRunner {
   private readonly defaultWorktreePath?: string;
   private readonly globalMacrosDir?: string;
   private readonly homeDir?: string;
+  private readonly prepareShellContext?: (threadId: string) => Promise<void>;
   private readonly onEvent?: (event: InlineScriptAgentEvent) => void;
 
   private readonly runs = new Map<string, InlineScriptRun>();
@@ -189,7 +194,33 @@ export class MacroRunner {
     this.defaultWorktreePath = options.defaultWorktreePath;
     this.globalMacrosDir = options.globalMacrosDir;
     this.homeDir = options.homeDir;
+    this.prepareShellContext = options.prepareShellContext;
     this.onEvent = options.onEvent;
+  }
+
+  private recordRun(run: InlineScriptRun): void {
+    this.runs.set(run.runId, run);
+    if (this.runs.size <= MAX_RETAINED_RUNS) return;
+    for (const [id, entry] of this.runs) {
+      if (this.runs.size <= MAX_RETAINED_RUNS) break;
+      if (entry.status !== 'running' && !this.activeControllers.has(id)) {
+        this.runs.delete(id);
+      }
+    }
+  }
+
+  /** Aborts every currently running macro script. */
+  abortAll(): void {
+    for (const controller of this.activeControllers.values()) {
+      controller.abort();
+    }
+    this.activeControllers.clear();
+  }
+
+  /** Aborts all active runs and clears retained in-memory run records. */
+  dispose(): void {
+    this.abortAll();
+    this.runs.clear();
   }
 
   listMacros(worktreePath?: string): readonly MacroDescriptor[] {
@@ -315,7 +346,7 @@ export class MacroRunner {
       startedAt,
       completedAt: null,
     };
-    this.runs.set(runId, running);
+    this.recordRun(running);
 
     this.onEvent?.({
       v: 1,
@@ -336,6 +367,7 @@ export class MacroRunner {
         worktreePath,
         inlineShellRunner: this.inlineShellRunner,
         processRunner: this.processRunner,
+        prepareShellContext: this.prepareShellContext,
         homeDir: this.homeDir,
       });
 
@@ -373,7 +405,7 @@ export class MacroRunner {
         completedAt,
         ...(res.errorMessage ? { errorMessage: res.errorMessage } : {}),
       };
-      this.runs.set(runId, finished);
+      this.recordRun(finished);
 
       if (this.eventStoreRouter) {
         try {

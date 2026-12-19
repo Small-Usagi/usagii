@@ -110,9 +110,22 @@ describe('EnginePipeServer shell port', () => {
     expect(reply.type).toBe('shell:runInline.result');
     const run = (reply as Extract<Message, { type: 'shell:runInline.result' }>).payload.run;
     expect(run.runId).toBe(runId);
-    expect(run.status).toBe('completed');
-    expect(run.output).toContain('hello');
+    expect(run.status).toBe('running');
     expect(run.includeInNextPrompt).toBe(true);
+
+    const completedFrame = await client.waitFor(
+      (m) =>
+        m.type === 'shell:event' &&
+        (m as Extract<Message, { type: 'shell:event' }>).payload.event.runId === runId &&
+        (m as Extract<Message, { type: 'shell:event' }>).payload.event.kind ===
+          'inline_shell_completed',
+    );
+    const completedEvent = (completedFrame as Extract<Message, { type: 'shell:event' }>).payload
+      .event;
+    if (completedEvent.kind === 'inline_shell_completed') {
+      expect(completedEvent.status).toBe('completed');
+      expect(completedEvent.output).toContain('hello');
+    }
 
     const kinds = client.frames
       .filter((m) => m.type === 'shell:event')
@@ -138,6 +151,13 @@ describe('EnginePipeServer shell port', () => {
       payload: { threadId: 'thread-1', command: 'echo again', runId: 'cb:turn-1:0:n2' },
     });
     expect((await client.waitFor((m) => m.id === 'r3')).type).toBe('shell:runInline.result');
+    await client.waitFor(
+      (m) =>
+        m.type === 'shell:event' &&
+        (m as Extract<Message, { type: 'shell:event' }>).payload.event.runId === 'cb:turn-1:0:n2' &&
+        (m as Extract<Message, { type: 'shell:event' }>).payload.event.kind ===
+          'inline_shell_completed',
+    );
 
     client.send({
       v: 1,
@@ -201,6 +221,13 @@ describe('EnginePipeServer shell port', () => {
       payload: { threadId: 'thread-9', command: 'echo prepared', runId: 'cb:t:0:p1' },
     });
     expect((await client.waitFor((m) => m.id === 'p1')).type).toBe('shell:runInline.result');
+    await client.waitFor(
+      (m) =>
+        m.type === 'shell:event' &&
+        (m as Extract<Message, { type: 'shell:event' }>).payload.event.runId === 'cb:t:0:p1' &&
+        (m as Extract<Message, { type: 'shell:event' }>).payload.event.kind ===
+          'inline_shell_completed',
+    );
     expect(calls[0]).toBe('prepare:thread-9');
     expect(calls.some((c) => c === `getWorktreePath:thread-9:${tmpdir()}`)).toBe(true);
     expect(persisted.map((r) => r.runId)).toEqual(['cb:t:0:p1']);
@@ -209,6 +236,49 @@ describe('EnginePipeServer shell port', () => {
     runner.markRunsAttached('thread-9', ['cb:t:0:p1', 'unknown'], 'turn-2');
     expect(runner.getPendingPromptRuns('thread-9')).toHaveLength(0);
     expect(runner.getRun('cb:t:0:p1')?.attachedToTurnId).toBe('turn-2');
+  }, 30_000);
+
+  test('shell:runInline replies immediately on spawn so shell:abortInline stops a live run over the pipe', async () => {
+    const client = await startServer(true);
+    const runId = 'cb:turn-live:0:n1';
+    const cmd = process.platform === 'win32' ? 'Start-Sleep -Seconds 30' : 'sleep 30';
+    client.send({
+      v: 1,
+      id: 'live-start',
+      type: 'shell:runInline',
+      payload: { threadId: 'thread-live', command: cmd, runId },
+    });
+    const startReply = await client.waitFor((m) => m.id === 'live-start');
+    expect(startReply.type).toBe('shell:runInline.result');
+    const initial = (startReply as Extract<Message, { type: 'shell:runInline.result' }>).payload
+      .run;
+    expect(initial.status).toBe('running');
+
+    // While the 30s command is still running, abort it over the same pipe connection.
+    client.send({
+      v: 1,
+      id: 'live-abort',
+      type: 'shell:abortInline',
+      payload: { threadId: 'thread-live', runId },
+    });
+    const abortReply = await client.waitFor((m) => m.id === 'live-abort');
+    expect(abortReply.type).toBe('shell:abortInline.result');
+    expect(
+      (abortReply as Extract<Message, { type: 'shell:abortInline.result' }>).payload.aborted,
+    ).toBe(true);
+
+    const completedFrame = await client.waitFor(
+      (m) =>
+        m.type === 'shell:event' &&
+        (m as Extract<Message, { type: 'shell:event' }>).payload.event.runId === runId &&
+        (m as Extract<Message, { type: 'shell:event' }>).payload.event.kind ===
+          'inline_shell_completed',
+    );
+    const completedEvent = (completedFrame as Extract<Message, { type: 'shell:event' }>).payload
+      .event;
+    if (completedEvent.kind === 'inline_shell_completed') {
+      expect(completedEvent.status).toBe('aborted');
+    }
   }, 30_000);
 
   test('a fresh approved:true does not bypass ask rules and deny still wins', async () => {
@@ -267,8 +337,19 @@ describe('EnginePipeServer shell port', () => {
     client.send({ v: 1, id: 'ask-approve', type: 'shell:runInline', payload: askPayload });
     const second = await client.waitFor((m) => m.id === 'ask-approve');
     const approved = (second as Extract<Message, { type: 'shell:runInline.result' }>).payload.run;
-    expect(approved.status).toBe('completed');
-    expect(approved.output).toContain('ask-ok');
+    expect(approved.status).toBe('running');
+    const askCompleted = await client.waitFor(
+      (m) =>
+        m.type === 'shell:event' &&
+        (m as Extract<Message, { type: 'shell:event' }>).payload.event.runId === 'ask-1' &&
+        (m as Extract<Message, { type: 'shell:event' }>).payload.event.kind ===
+          'inline_shell_completed',
+    );
+    const askEvent = (askCompleted as Extract<Message, { type: 'shell:event' }>).payload.event;
+    if (askEvent.kind === 'inline_shell_completed') {
+      expect(askEvent.status).toBe('completed');
+      expect(askEvent.output).toContain('ask-ok');
+    }
 
     // A `deny` rule wins even when `approved: true` is sent.
     client.send({

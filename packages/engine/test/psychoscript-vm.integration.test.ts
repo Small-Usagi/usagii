@@ -4,10 +4,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ToolPermissionRule } from '@usagii/shared';
+import { encodeMessage, PROTOCOL_VERSION, type ToolPermissionRule } from '@usagii/shared';
 import { createEphemeralArtifactStore } from '../src/db/ephemeral-artifact-store';
 import { m0036EphemeralToolArtifacts } from '../src/db/migrations/0036-ephemeral-tool-artifacts';
-import { createScriptHostBindings } from '../src/script/host-bindings';
+import { createScriptHostBindings, quoteShellSubstitution } from '../src/script/host-bindings';
 import { MacroRunner, prependMacroRunsToPrompt } from '../src/script/macro-runner';
 import { createRunScriptTool } from '../src/script/run-script-tool';
 import { createPsychoscriptVm } from '../src/script/vm';
@@ -40,7 +40,11 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
     rmSync(fakeHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
-  function makeShellRunner(rules: readonly ToolPermissionRule[] = []): InlineShellRunner {
+  function makeShellRunner(
+    rules: readonly ToolPermissionRule[] = [
+      { id: 'test-allow-all', scope: 'project', decision: 'allow', matcher: 'Bash(*)' },
+    ],
+  ): InlineShellRunner {
     return new InlineShellRunner({
       getWorktreePath: () => worktree,
       getPermissionRules: () => rules,
@@ -122,6 +126,7 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
     const vm = createPsychoscriptVm();
     const denyRules: ToolPermissionRule[] = [
       { id: 'deny-rm', scope: 'project', decision: 'deny', matcher: 'Bash(rm -rf*)' },
+      { id: 'allow-all', scope: 'project', decision: 'allow', matcher: 'Bash(*)' },
     ];
     const shellRunner = makeShellRunner(denyRules);
     const bindings = createScriptHostBindings({
@@ -315,5 +320,104 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
     const prompt = prependMacroRunsToPrompt('Summarize the checks.', [run1]);
     expect(prompt).toContain('<user_macro_run name="greet" exit_status="completed">');
     expect(prompt).toContain('</user_macro_run>');
+  });
+
+  test('7. quotes shell substitutions per target (PowerShell vs POSIX) against apostrophe and @() payloads', () => {
+    expect(quoteShellSubstitution("It's", 'bash')).toBe("'It'\\''s'");
+    expect(quoteShellSubstitution("It's", 'powershell')).toBe("'It''s'");
+
+    const payload = "x'@(git push --force)'z";
+    expect(quoteShellSubstitution(payload, 'powershell')).toBe("'x''@(git push --force)''z'");
+    expect(quoteShellSubstitution(payload, 'bash')).toBe("'x'\\''@(git push --force)'\\''z'");
+  });
+
+  test('8. resolves thread permission context before script shell calls and rejects unmatched commands without leaking pending approvals', async () => {
+    const vm = createPsychoscriptVm();
+    const preparedThreads: string[] = [];
+    const shellRunner = makeShellRunner([]);
+    const bindings = createScriptHostBindings({
+      threadId: 'thread-no-rules',
+      worktreePath: worktree,
+      inlineShellRunner: shellRunner,
+      prepareShellContext: async (tid) => {
+        preparedThreads.push(tid);
+      },
+      homeDir: fakeHome,
+    });
+
+    const res = await vm.execute({
+      code: 'await shell.run("echo unapproved");',
+      threadId: 'thread-no-rules',
+      bindings,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errorMessage).toContain('interactive approval');
+    expect(preparedThreads).toEqual(['thread-no-rules']);
+  });
+
+  test('9. clamps long errorMessage to 1024 chars so script:event and result frames round-trip through encodeMessage', async () => {
+    const vm = createPsychoscriptVm();
+    const shellRunner = makeShellRunner();
+    const bindings = createScriptHostBindings({
+      threadId: 'thread-clamp',
+      worktreePath: worktree,
+      inlineShellRunner: shellRunner,
+      homeDir: fakeHome,
+    });
+
+    const res = await vm.execute({
+      code: 'throw new Error("x".repeat(2500));',
+      threadId: 'thread-clamp',
+      bindings,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.errorMessage).toBeDefined();
+    expect(res.errorMessage?.length ?? 0).toBeLessThanOrEqual(1024);
+
+    // Must encode cleanly through protocol schema without throwing.
+    const encodedEvent = encodeMessage({
+      v: PROTOCOL_VERSION,
+      id: 'ev-clamp',
+      type: 'script:event',
+      payload: {
+        event: {
+          v: 1,
+          kind: 'inline_script_completed',
+          threadId: 'thread-clamp',
+          runId: 'run-clamp',
+          scriptKind: 'macro',
+          name: 'boom',
+          status: res.status,
+          output: res.output,
+          outputTruncated: res.outputTruncated,
+          tokenCount: res.tokenCount,
+          maskedSecretCount: res.maskedSecretCount,
+          includeInNextPrompt: false,
+          telemetry: res.telemetry,
+          completedAt: Date.now(),
+          ...(res.errorMessage ? { errorMessage: res.errorMessage } : {}),
+        },
+      },
+    });
+    expect(encodedEvent).toContain('inline_script_completed');
+  });
+
+  test('10. counts rg.search as a single host call rather than double-observing', async () => {
+    const vm = createPsychoscriptVm();
+    const shellRunner = makeShellRunner();
+    const bindings = createScriptHostBindings({
+      threadId: 'thread-rg-count',
+      worktreePath: worktree,
+      inlineShellRunner: shellRunner,
+      homeDir: fakeHome,
+    });
+
+    const res = await vm.execute({
+      code: 'const matches = await rg.search("needle"); matches.length;',
+      threadId: 'thread-rg-count',
+      bindings,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.telemetry.hostCallCount).toBe(1);
   });
 });
