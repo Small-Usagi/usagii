@@ -1,7 +1,9 @@
+import type { SyntaxThemeSpec, SyntaxTokenLine } from '../../lib/syntax-theme';
 import {
-  executeRenderWorkerTask,
+  executeRenderWorkerTaskAsync,
   type RenderWorkerBatchRequest,
   type RenderWorkerBatchResponse,
+  type RenderWorkerOutput,
   type RenderWorkerResult,
   type RenderWorkerTask,
 } from './renderWorker';
@@ -23,8 +25,18 @@ export interface RenderWorkerClientOptions {
   readonly createWorker?: () => RenderWorkerLike | null;
 }
 
+export interface TokenizeCodeOptions {
+  readonly maxLineLength?: number;
+}
+
 export interface RenderWorkerClient {
   highlight(code: string, lang: string): Promise<string>;
+  tokenizeCode(
+    code: string,
+    lang: string,
+    theme: SyntaxThemeSpec,
+    options?: TokenizeCodeOptions,
+  ): Promise<readonly SyntaxTokenLine[]>;
   renderMarkdown(source: string): Promise<string>;
   formatJson(raw: string, indent?: number): Promise<string>;
   tokenizeDiff(lines: readonly string[], lang: string): Promise<readonly string[]>;
@@ -47,10 +59,10 @@ function defaultCreateWorker(): RenderWorkerLike | null {
 /**
  * @primitive createRenderWorkerClient
  * @invariants
- * - Domain-free off-main-thread compute primitive with 4ms micro-batched message passing so 120Hz Solid 2.0 frames never stall on syntax highlighting, Markdown rendering, diff tokenization, or large JSON parsing.
- * - Falls back gracefully to synchronous execution in headless/test runtimes without `Worker` (e.g. `happy-dom`), while keeping identical Promise contracts.
+ * - Domain-free off-main-thread compute primitive with 4ms micro-batched message passing so 120Hz Solid 2.0 frames never stall on Shiki syntax tokenization, Markdown rendering, diff tokenization, or large JSON parsing.
+ * - Falls back gracefully to in-process async execution in headless/test runtimes without `Worker` (e.g. `happy-dom`) or after a worker crash, while keeping identical Promise contracts.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports; terminates the worker and rejects pending tasks cleanly on `dispose()`.
- * @consumers `<MarkdownStream />`, `<GitWorkspace />` diff tokenization, `<GenUiCodeSnippet />`, large JSON tool-output formatting
+ * @consumers `<MarkdownStream />`, `<CodeTokenLines />`, `<GenUiCodeSnippet />`, `<GitWorkspace />`, `<FileExplorerPane />`, large JSON tool-output formatting
  */
 export function createRenderWorkerClient(
   options: RenderWorkerClientOptions = {},
@@ -69,7 +81,7 @@ export function createRenderWorkerClient(
   const pending = new Map<
     number,
     {
-      resolve: (value: string | readonly string[]) => void;
+      resolve: (value: RenderWorkerOutput) => void;
       reject: (reason: Error) => void;
     }
   >();
@@ -117,17 +129,22 @@ export function createRenderWorkerClient(
     const tasks = queuedTasks.splice(0, queuedTasks.length);
     const activeWorker = ensureWorker();
     if (activeWorker) {
-      const batchId = nextBatchId++;
-      activeWorker.postMessage({ batchId, tasks });
-      return;
+      try {
+        const batchId = nextBatchId++;
+        activeWorker.postMessage({ batchId, tasks });
+        return;
+      } catch {
+        // Worker postMessage failed (e.g. terminated/uncloneable); fall back in-process.
+        worker = null;
+      }
     }
-    // Headless / test fallback when Worker is unavailable.
+    // Headless / test / post-crash fallback when Worker is unavailable.
     for (const task of tasks) {
-      settleResult(executeRenderWorkerTask(task));
+      void executeRenderWorkerTaskAsync(task).then(settleResult);
     }
   };
 
-  const enqueue = <T extends string | readonly string[]>(
+  const enqueue = <T extends RenderWorkerOutput>(
     buildTask: (id: number) => RenderWorkerTask,
   ): Promise<T> => {
     if (disposed) {
@@ -137,7 +154,7 @@ export function createRenderWorkerClient(
     const task = buildTask(id);
     return new Promise<T>((resolve, reject) => {
       pending.set(id, {
-        resolve: resolve as (value: string | readonly string[]) => void,
+        resolve: resolve as (value: RenderWorkerOutput) => void,
         reject,
       });
       queuedTasks.push(task);
@@ -149,6 +166,17 @@ export function createRenderWorkerClient(
 
   return {
     highlight: (code, lang) => enqueue<string>((id) => ({ id, kind: 'highlight', code, lang })),
+    tokenizeCode: (code, lang, theme, tokenizeOptions) =>
+      enqueue<readonly SyntaxTokenLine[]>((id) => ({
+        id,
+        kind: 'tokenizeCode',
+        code,
+        lang,
+        theme,
+        ...(tokenizeOptions?.maxLineLength !== undefined
+          ? { maxLineLength: tokenizeOptions.maxLineLength }
+          : {}),
+      })),
     renderMarkdown: (source) => enqueue<string>((id) => ({ id, kind: 'markdown', source })),
     formatJson: (raw, indent) => enqueue<string>((id) => ({ id, kind: 'formatJson', raw, indent })),
     tokenizeDiff: (lines, lang) =>

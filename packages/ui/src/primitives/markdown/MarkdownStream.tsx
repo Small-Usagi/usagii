@@ -11,8 +11,10 @@ import {
   untrack,
 } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { getCachedHighlight, highlightCodeLines, renderSafeMarkdown } from '../../lib/markdown';
+import { highlightCodeLines, renderSafeMarkdown } from '../../lib/markdown';
+import { getActiveSyntaxTheme } from '../../lib/syntax-theme';
 import type { InlineBlockRegistry } from '../../registries/inlineBlockRegistry';
+import { CodeTokenLines } from '../code/useShikiTokens';
 import { InlineBlockHost } from '../inline-block/InlineBlockHost';
 import { isInstantMotion } from '../motion/animate';
 import { type MarkdownStreamBlock, splitMarkdownBlocks } from './block-splitter';
@@ -62,17 +64,6 @@ export interface MarkdownCodeBlockContext {
 export interface MarkdownCodeBlockAddon {
   readonly actions?: JSX.Element;
   readonly footer?: JSX.Element;
-}
-
-function defaultHighlightCode(
-  code: string,
-  lang: string,
-  options: { readonly streaming: boolean },
-): string {
-  if (options.streaming) {
-    return highlightCodeLines(code, lang, false);
-  }
-  return getCachedHighlight(code, lang);
 }
 
 function CopyGlyph(): JSX.Element {
@@ -172,7 +163,7 @@ interface MarkdownCodeBlockProps {
   readonly code: () => string;
   readonly lang: () => string;
   readonly settled: () => boolean;
-  readonly highlightCode: () => CodeHighlightFn;
+  readonly highlightCode: () => CodeHighlightFn | undefined;
   readonly index: number;
   readonly addon?: MarkdownStreamProps['codeBlockAddon'];
 }
@@ -202,12 +193,18 @@ function MarkdownCodeBlock(props: MarkdownCodeBlockProps): JSX.Element {
   );
 
   const label = createMemo(() => props.lang() || 'code');
-  const highlightedHtml = createMemo(() =>
-    props.highlightCode()(props.code(), props.lang(), { streaming: !props.settled() }),
-  );
+  const customHighlightedHtml = createMemo(() => {
+    const custom = props.highlightCode();
+    if (!custom) return null;
+    return custom(props.code(), props.lang(), { streaming: !props.settled() });
+  });
 
   return (
-    <div class="ura-code-block" data-wrapped={wrapped() ? 'true' : 'false'}>
+    <div
+      class="ura-code-block"
+      data-wrapped={wrapped() ? 'true' : 'false'}
+      data-syntax-theme={getActiveSyntaxTheme().shikiThemeName}
+    >
       <div class="ura-code-header">
         <span class="ura-code-lang">{label()}</span>
         <div class="ura-code-actions">
@@ -237,10 +234,19 @@ function MarkdownCodeBlock(props: MarkdownCodeBlockProps): JSX.Element {
         </div>
       </div>
       <pre data-lang={props.lang() || undefined}>
-        <code
-          class={props.lang() ? `language-${props.lang()}` : undefined}
-          innerHTML={highlightedHtml()}
-        />
+        <Show
+          when={customHighlightedHtml() !== null}
+          fallback={
+            <code class={props.lang() ? `language-${props.lang()}` : undefined}>
+              <CodeTokenLines code={props.code()} lang={props.lang()} enabled={props.settled()} />
+            </code>
+          }
+        >
+          <code
+            class={props.lang() ? `language-${props.lang()}` : undefined}
+            innerHTML={customHighlightedHtml() ?? ''}
+          />
+        </Show>
       </pre>
       {addon?.footer}
     </div>
@@ -348,7 +354,7 @@ interface MarkdownBlockItemProps {
   readonly block: () => MarkdownStreamBlock;
   readonly index: number;
   readonly turnId: () => string | undefined;
-  readonly highlightCode: () => CodeHighlightFn;
+  readonly highlightCode: () => CodeHighlightFn | undefined;
   readonly inlineBlockRegistry: () => InlineBlockRegistry | undefined;
   readonly specBlockKind: () => string | undefined;
   readonly renderSpecBlock: () =>
@@ -429,9 +435,7 @@ function MarkdownBlockItem(props: MarkdownBlockItemProps): JSX.Element {
  */
 export function MarkdownStream(props: MarkdownStreamProps): JSX.Element {
   const isStreaming = createMemo(() => Boolean(props.isStreaming));
-  const highlightCode = createMemo<CodeHighlightFn>(
-    () => props.highlightCode ?? defaultHighlightCode,
-  );
+  const highlightCode = createMemo<CodeHighlightFn | undefined>(() => props.highlightCode);
   const blocks = createMemo(() => splitMarkdownBlocks(props.content, isStreaming()));
   const turnId = createMemo(() => props.turnId);
   const inlineBlockRegistry = createMemo(() => props.inlineBlockRegistry);

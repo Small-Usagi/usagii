@@ -21344,6 +21344,24 @@ line.ura-genui-radar-ring[data-active="true"] {
   padding: var(--ura-space-2) var(--ura-space-3) var(--ura-space-3);
 }
 
+.ura-pierre-file-view,
+.ura-pierre-file-host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  background: transparent;
+}
+
+.ura-explorer-markdown {
+  padding: var(--ura-space-4) var(--ura-space-5);
+  color: var(--ura-fg-primary);
+}
+
+.ura-shiki-tok {
+  white-space: inherit;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ura-explorer-row,
   .ura-explorer-chevron,

@@ -10,6 +10,7 @@ import {
   resolveOpaqueCanvas,
   type ThemeColorMap,
 } from '@usagii/shared';
+import { setActiveSyntaxThemeFromResolved } from '../lib/syntax-theme';
 import {
   type MediaPreferences,
   type MediaQueryPort,
@@ -225,6 +226,7 @@ function applyResolvedAppearance(
     root.style.setProperty(tokenVar, value);
     ownedVars.add(tokenVar);
   }
+  setActiveSyntaxThemeFromResolved(resolved);
 }
 
 /**
