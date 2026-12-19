@@ -13,6 +13,7 @@ export type AppHotkeyGroupId = 'navigation' | 'layout' | 'threads' | 'composer' 
 /** Scope names used across `<HotkeysProvider>` and `<HotkeyScope>`. */
 export const HOTKEY_SCOPES = {
   global: 'global',
+  palette: 'palette',
   composer: 'composer',
   browser: 'browser',
   detached: 'detached',
@@ -40,7 +41,7 @@ export const appHotkeys = defineAppHotkeys({
   // Navigation & Global Actions
   'palette.toggle': {
     hotkey: 'Mod+K',
-    scope: HOTKEY_SCOPES.global,
+    scope: HOTKEY_SCOPES.palette,
     meta: { name: 'Command Palette', group: 'navigation' },
   },
   'settings.open': {

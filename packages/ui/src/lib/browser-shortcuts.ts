@@ -1,4 +1,4 @@
-import { triggerAppHotkey } from '../primitives/hotkeys';
+import { getHotkeyManager, matchesAppHotkey, triggerAppHotkey } from '../primitives/hotkeys';
 import type { UsagiiHotkeyId } from '../registries/appHotkeys';
 import { isIMECompositionEvent } from './ime';
 import { isMacPlatform } from './platform';
@@ -307,8 +307,30 @@ export function createBrowserShortcuts(options: {
       return isBrowserActive() && dispatch(event, inEditable);
     },
     handleRelayedKey(key) {
+      if (disposed || key.isComposing) return false;
+      const store = getHotkeyManager().appHotkeys.state;
+      if (store && typeof KeyboardEvent !== 'undefined') {
+        const synthetic = new KeyboardEvent('keydown', {
+          key: key.key,
+          code: key.code,
+          ctrlKey: Boolean(key.ctrlKey),
+          shiftKey: Boolean(key.shiftKey),
+          altKey: Boolean(key.altKey),
+          metaKey: Boolean(key.metaKey),
+        });
+        for (const [entryId, entry] of Object.entries(store.appHotkeys)) {
+          if (entry && matchesAppHotkey(synthetic, entry)) {
+            return triggerAppHotkey(entryId, synthetic);
+          }
+        }
+      }
       const id = resolveRelayedHotkeyId(key);
-      if (id && triggerAppHotkey(id)) return true;
+      if (id) {
+        const liveEntry = store?.appHotkeys[id];
+        // Explicitly unbound in user settings: do not restore via legacy fallback.
+        if (liveEntry && liveEntry.hotkey === null) return false;
+        if (triggerAppHotkey(id)) return true;
+      }
       return dispatchLayout(key, false) || dispatchExpand(key) || dispatch(key, false);
     },
     relayScript: RELAY_SCRIPT,

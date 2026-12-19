@@ -160,7 +160,10 @@ export function createHotkeySettings(
         try {
           const result = await ipc.setHotkeySettings(next);
           if (writeSeq === mySeq) {
-            syncFlush(() => rawSetSettings(result.settings));
+            syncFlush(() => {
+              rawSetSettings(result.settings);
+              if (lastError() === 'write_failed') rawSetLastError(null);
+            });
           }
         } catch {
           syncFlush(() => rawSetLastError('write_failed'));

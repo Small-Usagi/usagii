@@ -40,6 +40,10 @@ function BrowserScopeHotkeys(props: AppShellHotkeysProps): JSX.Element {
         if (event && !props.ownsNewTabKey(event.target)) return;
         void props.previewSession().openTab();
       },
+      options: {
+        enabled: () =>
+          props.ownsNewTabKey(typeof document !== 'undefined' ? document.activeElement : null),
+      },
     }),
     defineHotkey({
       hotkey: appHotkeys['browser.reopenTab'],
@@ -156,6 +160,7 @@ export function AppShellHotkeys(props: AppShellHotkeysProps): JSX.Element {
 
   return (
     <>
+      <HotkeyScope scope={HOTKEY_SCOPES.palette} enabled />
       <HotkeyScope scope={HOTKEY_SCOPES.composer} enabled />
       <HotkeyScope scope={HOTKEY_SCOPES.browser} enabled={props.isBrowserActive()}>
         <BrowserScopeHotkeys {...props} />

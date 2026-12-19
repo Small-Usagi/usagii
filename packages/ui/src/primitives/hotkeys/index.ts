@@ -89,6 +89,7 @@ export function triggerAppHotkey(appHotkeyId: string, event?: KeyboardEvent): bo
   const manager = getHotkeyManager();
   for (const reg of manager.registrations.state.values()) {
     if (reg.options.appHotkeyId === appHotkeyId) {
+      if (!manager.isScopeActive(reg.options.scope)) continue;
       if (manager.trigger(reg.id, event)) {
         return true;
       }

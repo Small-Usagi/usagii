@@ -8,10 +8,11 @@ import {
   createHotkey,
   findAppHotkeyConflicts,
   HOTKEY_PLATFORMS,
+  HotkeyScope,
   HotkeysProvider,
 } from '../src/primitives/hotkeys';
 import { ModalHost } from '../src/primitives/modal/ModalHost';
-import { appHotkeys } from '../src/registries/appHotkeys';
+import { appHotkeys, HOTKEY_SCOPES } from '../src/registries/appHotkeys';
 import { createModalRegistry } from '../src/registries/modalRegistry';
 
 describe('appHotkeys manifest & @tanstack/solid-hotkeys integration', () => {
@@ -28,12 +29,14 @@ describe('appHotkeys manifest & @tanstack/solid-hotkeys integration', () => {
     let fired = 0;
     const { unmount } = render(() => (
       <HotkeysProvider appHotkeys={appHotkeys} defaultOptions={{ platform: 'windows' }}>
-        {(() => {
-          createHotkey(appHotkeys['palette.toggle'], () => {
-            fired += 1;
-          });
-          return <div data-testid="stage" />;
-        })()}
+        <HotkeyScope scope={HOTKEY_SCOPES.palette} enabled>
+          {(() => {
+            createHotkey(appHotkeys['palette.toggle'], () => {
+              fired += 1;
+            });
+            return <div data-testid="stage" />;
+          })()}
+        </HotkeyScope>
       </HotkeysProvider>
     ));
 
@@ -79,18 +82,20 @@ describe('appHotkeys manifest & @tanstack/solid-hotkeys integration', () => {
 
     const { getByTestId, unmount } = render(() => (
       <HotkeysProvider appHotkeys={appHotkeys} defaultOptions={{ platform: 'windows' }}>
-        {(() => {
-          createHotkey('J', () => {
-            singleKeyFired += 1;
-          });
-          createHotkey(appHotkeys['palette.toggle'], () => {
-            modKeyFired += 1;
-          });
-          createHotkey('Escape', () => {
-            escapeFired += 1;
-          });
-          return <input data-testid="editor-input" type="text" />;
-        })()}
+        <HotkeyScope scope={HOTKEY_SCOPES.palette} enabled>
+          {(() => {
+            createHotkey('J', () => {
+              singleKeyFired += 1;
+            });
+            createHotkey(appHotkeys['palette.toggle'], () => {
+              modKeyFired += 1;
+            });
+            createHotkey('Escape', () => {
+              escapeFired += 1;
+            });
+            return <input data-testid="editor-input" type="text" />;
+          })()}
+        </HotkeyScope>
       </HotkeysProvider>
     ));
 

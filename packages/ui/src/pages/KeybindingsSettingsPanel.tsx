@@ -185,6 +185,28 @@ export function KeybindingsSettingsPanel(props: KeybindingsSettingsPanelProps): 
                                 size="xs"
                                 disabled={!hydrated()}
                                 onClick={() => {
+                                  const defaultBinding = item.appHotkey.defaultHotkey;
+                                  const resolvedDefault =
+                                    typeof defaultBinding === 'string' ||
+                                    Array.isArray(defaultBinding)
+                                      ? defaultBinding
+                                      : defaultBinding &&
+                                          typeof defaultBinding === 'object' &&
+                                          'default' in defaultBinding
+                                        ? defaultBinding.default
+                                        : null;
+                                  if (resolvedDefault !== null && resolvedDefault !== undefined) {
+                                    const conflicts = custom.findConflicts(id(), resolvedDefault);
+                                    if (conflicts.length > 0) {
+                                      const first = conflicts[0];
+                                      setConflictMessage(
+                                        t('settings.keybindings.conflict', {
+                                          name: first ? labelForId(first.id) : '',
+                                        }),
+                                      );
+                                      return;
+                                    }
+                                  }
                                   setConflictMessage(null);
                                   custom.resetCustomHotkey(id());
                                 }}

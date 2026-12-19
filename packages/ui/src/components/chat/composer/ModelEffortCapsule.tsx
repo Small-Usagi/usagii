@@ -195,6 +195,7 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
           anchor={() => effortTrigger}
           placement={placement()}
           showShortcut={props.effortShortcut !== false}
+          shortcutLabel={formatEffortDisplay() ?? null}
           open={openEffort()}
           onClose={() => props.setEffortOpen(false)}
           value={props.effort}

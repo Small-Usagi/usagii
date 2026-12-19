@@ -279,8 +279,13 @@ export interface AppShellProps {
 }
 
 import { KeybindingsSettingsPanel } from './pages/KeybindingsSettingsPanel';
-import { HotkeysProvider } from './primitives/hotkeys';
-import { APP_HOTKEY_I18N, APP_HOTKEY_IDS, appHotkeys } from './registries/appHotkeys';
+import { formatForDisplay, HotkeysProvider } from './primitives/hotkeys';
+import {
+  APP_HOTKEY_I18N,
+  APP_HOTKEY_IDS,
+  appHotkeys,
+  type UsagiiHotkeyId,
+} from './registries/appHotkeys';
 
 type DrawerPanel = LeftPanelId;
 type SettingsTab =
@@ -3112,6 +3117,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         void automationSession.load();
         void qualificationSession.load();
         void contextSession.load();
+        void hotkeySettings.syncFromEngine();
       });
       void secondaryPreviewTabSession.loadTabs();
       void previewTabSession.loadTabs().then(() => setBrowserTabsLoaded(true));
@@ -3540,6 +3546,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
   });
   onCleanup(() => workspaceDrag.dispose());
 
+  const shortcutLabelFor = (id: UsagiiHotkeyId): string | undefined => {
+    const overrides = hotkeySettings.customHotkeys();
+    const binding = id in overrides ? overrides[id] : appHotkeys[id].hotkey;
+    if (binding === null || binding === undefined) return undefined;
+    return formatForDisplay(binding);
+  };
+
   const renderTopRightControls = (): JSX.Element => (
     <div class="flex items-center gap-1 shrink-0">
       <InspectorTitlebarButton
@@ -3567,7 +3580,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         title={i18n.t(
           bottomDrawer.open() ? 'shell.header.terminalClose' : 'shell.header.terminalOpen',
         )}
-        shortcut="Ctrl+`"
+        shortcut={shortcutLabelFor('layout.toggleTerminal')}
         onPointerEnter={preloadHeavyPaneModules}
         onClick={handleToggleTerminalButton}
         icon={() => (
@@ -3594,7 +3607,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         title={i18n.t(
           visibleRightPanes().length > 0 ? 'shell.split.paneClose' : 'shell.split.paneOpen',
         )}
-        shortcut="Ctrl+I"
+        shortcut={shortcutLabelFor('layout.toggleInspector')}
         onPointerEnter={preloadHeavyPaneModules}
         onClick={toggleSidePanes}
         icon={() => (
@@ -3655,7 +3668,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                   quietPressed
                   ariaLabel={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
                   title={i18n.t(sidebarOpen() ? 'shell.sidebar.close' : 'shell.sidebar.open')}
-                  shortcut="Ctrl+B"
+                  shortcut={shortcutLabelFor('layout.toggleSidebar')}
                   onClick={() => layout.setLeftOpen(!sidebarOpen())}
                   icon={() => (
                     <PanelLeft
@@ -3994,7 +4007,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                             ? i18n.t('shell.split.collapse')
                             : i18n.t('shell.split.expand')
                         }
-                        data-shortcut="Ctrl+Shift+F"
+                        data-shortcut={shortcutLabelFor('layout.toggleSplitExpand')}
                         onClick={() => toggleSplitExpand()}
                         class="ura-pane-bar-btn inline-flex items-center justify-center rounded-pill border-0 bg-transparent text-fg-secondary hover:text-fg-primary hover:bg-element-fill-hover aria-pressed:bg-element-fill-selected aria-pressed:text-fg-primary transition-colors duration-fast cursor-pointer shrink-0 focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring"
                       >

@@ -123,7 +123,11 @@ export function ModalHost(props: ModalHostProps): JSX.Element {
                         onClose={() => props.onClose(id)}
                         onExitComplete={() => release(id)}
                       >
-                        <HotkeyScope scope={`modal:${id}`} exclusive enabled={open()}>
+                        <HotkeyScope
+                          scope={`modal:${id}`}
+                          exclusive={{ allow: ['palette'] }}
+                          enabled={open()}
+                        >
                           <ErrorBoundaryCard title={`${reg.title} crashed`}>
                             <ModalBody
                               modalId={entry()?.modalId ?? reg.id}

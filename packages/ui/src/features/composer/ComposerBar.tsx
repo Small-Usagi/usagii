@@ -17,7 +17,11 @@ import {
   type InsertChipInput,
   type SerializedComposerTurn,
 } from '../../primitives/editor';
-import { createHotkey } from '../../primitives/hotkeys';
+import {
+  createFormatForDisplay,
+  createHotkey,
+  useOptionalAppHotkeys,
+} from '../../primitives/hotkeys';
 import { CornerDownLeft, SquareTerminal, X } from '../../primitives/icon';
 import { appHotkeys } from '../../registries/appHotkeys';
 import type { MentionCandidate, MentionProviderRegistry } from '../../registries/mentionRegistry';
@@ -193,6 +197,24 @@ export function ComposerBar(props: ComposerBarProps): JSX.Element {
         editorHandle?.focus();
       });
     }
+  };
+
+  const effectiveHotkeys = useOptionalAppHotkeys();
+  const formatForDisplay = createFormatForDisplay();
+  const inlineShellShortcut = (): string | undefined => {
+    const entry =
+      effectiveHotkeys()?.['composer.inlineShell'] ?? appHotkeys['composer.inlineShell'];
+    return entry && entry.hotkey !== null ? formatForDisplay(entry.hotkey) : undefined;
+  };
+  const inlineShellAriaLabel = (): string => {
+    const sc = inlineShellShortcut();
+    return sc ? `Toggle Inline Shell Mode (${sc})` : 'Toggle Inline Shell Mode';
+  };
+  const inlineShellTitle = (): string => {
+    const sc = inlineShellShortcut();
+    return sc
+      ? `Run shell command inline (${sc}, /sh , or !!)`
+      : 'Run shell command inline (/sh , or !!)';
   };
 
   // Mod+Shift+B shortcut while mounted inside ComposerBar via canonical appHotkeys manifest.
@@ -425,9 +447,9 @@ export function ComposerBar(props: ComposerBarProps): JSX.Element {
           variant="secondary"
           size="sm"
           disabled={props.disabled}
-          ariaLabel="Toggle Inline Shell Mode (Mod+Shift+B)"
+          ariaLabel={inlineShellAriaLabel()}
           ariaPressed={false}
-          title="Run shell command inline (Mod+Shift+B, /sh , or !!)"
+          title={inlineShellTitle()}
           onClick={() => setShellMode(true)}
         >
           <SquareTerminal class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
