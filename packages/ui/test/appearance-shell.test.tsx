@@ -39,6 +39,7 @@ import {
   QUERY_REDUCED_TRANSPARENCY,
 } from '../src/theme/media-queries';
 import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
+import { flushMacrotasks } from './helpers/timing';
 
 // happy-dom only: real Windows settings and the NSIS installer are covered by S4.19 and the P4 manual matrix.
 
@@ -241,11 +242,7 @@ afterEach(() => {
   }
 });
 
-async function flush(): Promise<void> {
-  for (let i = 0; i < 3; i += 1) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  }
-}
+const flush = (): Promise<void> => flushMacrotasks(3);
 
 type View = ReturnType<typeof render>;
 

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTIN_OPTIONAL_TOOLS } from '@usagii/shared';
 import {
@@ -9,20 +8,13 @@ import {
   sanitizeChildEnv,
 } from '../src/process/env-sanitizer';
 import { loadNativeRuntimeLock, ToolManager, verifyFileSha256 } from '../src/tools/tool-manager';
+import { createTempDirTracker } from './helpers/temp-dir';
 
-const tempDirs: string[] = [];
-
-function makeTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
+const temps = createTempDirTracker();
+const makeTempDir = temps.make;
 
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
 describe('EnvSanitizer, cli-home isolation & embedded native-runtime lock', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { BaselineKey, RunTimings, TraceRetentionPolicy } from '@usagii/shared';
+import { redactSensitiveText } from '../src/preview/trace-redaction';
 
 interface BaselinesModule {
   assertPinnedBaselineKey(key: BaselineKey): BaselineKey;
@@ -235,5 +236,68 @@ describe('S5.12 Pinned baselines, recorded timings, trace redaction & retention 
     const retention = mod.enforceRetentionPolicy(entries, policy, 5000);
     expect(retention.kept.map((e) => e.traceId)).toEqual(['keep-1', 'keep-2']);
     expect(retention.evictedIds).toEqual(['expired', 'old-over-cap']);
+  });
+});
+
+describe('redactSensitiveText spans and overlapping canaries', () => {
+  test('a canary overlapping a credential label cannot leave its value behind', () => {
+    // Merging the canary first would redact `api_key=abc` and leave `def123456` unrecognizable.
+    expect(redactSensitiveText('api_key=abcdef123456', ['api_key=abc'])).toBe('[REDACTED]');
+  });
+
+  test('credential patterns still redact the value and keep the label', () => {
+    expect(redactSensitiveText('password=hunter2')).toBe('password=[REDACTED]');
+    expect(redactSensitiveText('Authorization: Bearer abc.def-123')).toBe(
+      'Authorization: Bearer [REDACTED]',
+    );
+  });
+
+  test('overlapping canaries merge into one span', () => {
+    expect(redactSensitiveText('xxabcdefXYZ1ghijkl', ['abcdefXYZ1', 'XYZ1ghijkl'])).toBe(
+      'xx[REDACTED]',
+    );
+  });
+
+  test('a long repeated-character canary is matched in linear time', () => {
+    const text = 'a'.repeat(256 * 1024);
+    const started = performance.now();
+    expect(redactSensitiveText(text, ['a'.repeat(64 * 1024)])).toBe('[REDACTED]');
+    // The per-position re-search took seconds here; a linear matcher takes milliseconds.
+    expect(performance.now() - started).toBeLessThan(1_500);
+  });
+
+  test('every overlapping occurrence is still redacted (matches a brute-force reference)', () => {
+    const brute = (text: string, canaries: string[]): string => {
+      const hit = new Array<boolean>(text.length).fill(false);
+      for (const c of canaries) {
+        if (!c) continue;
+        for (let i = 0; i + c.length <= text.length; i += 1) {
+          if (text.startsWith(c, i)) for (let j = i; j < i + c.length; j += 1) hit[j] = true;
+        }
+      }
+      let out = '';
+      for (let i = 0; i < text.length; ) {
+        if (!hit[i]) {
+          out += text[i];
+          i += 1;
+          continue;
+        }
+        while (i < text.length && hit[i]) i += 1;
+        out += '[REDACTED]';
+      }
+      return out;
+    };
+    let seed = 7;
+    const rand = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed % n;
+    };
+    const pick = (len: number): string =>
+      Array.from({ length: len }, () => 'abx'[rand(3)] as string).join('');
+    for (let round = 0; round < 300; round += 1) {
+      const text = pick(1 + rand(40));
+      const canaries = [pick(1 + rand(4)), pick(1 + rand(6))];
+      expect(redactSensitiveText(text, canaries)).toBe(brute(text, canaries));
+    }
   });
 });

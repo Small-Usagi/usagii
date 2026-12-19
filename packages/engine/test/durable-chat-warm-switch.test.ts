@@ -21,6 +21,7 @@ import {
   DurableChatService,
   type DurableInboundMessage,
 } from '../src/turns/durable-chat';
+import { waitIdle } from './helpers/timing';
 
 interface CapturedLaunch {
   readonly harnessId: string;
@@ -103,15 +104,6 @@ function payloadOf<T extends Message['type']>(msg: Message, type: T): PayloadOf<
     throw new Error(`expected ${type} but got ${msg.type}: ${JSON.stringify(msg.payload)}`);
   }
   return Reflect.get(msg, 'payload') as PayloadOf<T>;
-}
-
-async function waitIdle(chat: DurableChatService): Promise<void> {
-  const internals = chat as unknown as { activeTurns: Map<string, unknown> };
-  const start = Date.now();
-  while (internals.activeTurns.size > 0) {
-    if (Date.now() - start > 5_000) throw new Error('waitIdle timed out');
-    await Bun.sleep(10);
-  }
 }
 
 function fakeGit(opts: { readonly failDiff?: boolean } = {}) {

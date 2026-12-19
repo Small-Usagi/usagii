@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { UiSpecPatchSchema } from '@usagii/shared';
+import { parseMacroSpec, parsePartialMacroSpec } from '../src/genui/baml-sap';
 import { extractMcpUiResource, normalizeMcpUiToolResult } from '../src/genui/mcp-ui-resource';
 import { GenerativeUiStreamTransformer } from '../src/genui/stream-parser';
 
@@ -377,5 +379,74 @@ describe('GenerativeUiStreamTransformer and MCP ui:// resource sanitizer', () =>
     const lastContent = patches[patches.length - 2];
     const finalOp = lastContent?.patches[0];
     expect(finalOp && 'value' in finalOp ? finalOp.value : '').toBe(lines.join('\n'));
+  });
+
+  test('local BAML SAP parses all 6 compact macro types, repairs malformed JSON, and preserves AsyncLocalStorage', async () => {
+    const fixtures = [
+      { type: 'Diagram', props: { kind: 'flowchart', code: 'A-->B' } },
+      { type: 'Table', props: { cols: ['Name'], rows: [['Ada']], sortable: true } },
+      { type: 'Choice', props: { q: 'Which?', opts: [{ id: 'a', label: 'A', desc: 'First' }] } },
+      {
+        type: 'Form',
+        props: {
+          title: 'Details',
+          fields: [
+            { name: 'name', label: 'Name', type: 'text', def: 'Ada' },
+            { name: 'age', label: 'Age', type: 'number', def: 20 },
+            { name: 'active', label: 'Active', type: 'boolean', def: true },
+            { name: 'role', label: 'Role', type: 'select', opts: ['Author'] },
+          ],
+        },
+      },
+      { type: 'Tabs', props: { items: [{ label: 'Overview', body: 'Hello' }] } },
+      { type: 'KeyValueCard', props: { title: 'Person', items: [{ k: 'Name', v: 'Ada' }] } },
+    ];
+    for (const fixture of fixtures) {
+      expect(parseMacroSpec(JSON.stringify(fixture))).toMatchObject(fixture);
+    }
+
+    const malformed = [
+      {
+        text: '{"type":"Diagram","props":{"kind":"flowchart","code":"A["Hello"]-->B"}}',
+        expected: { type: 'Diagram', props: { kind: 'flowchart', code: 'A["Hello"]-->B' } },
+      },
+      {
+        text: '{"type":"Choice","props":{"q":"Which?","opts":[{"id":"a","label":"A",}],}}',
+        expected: { type: 'Choice', props: { q: 'Which?', opts: [{ id: 'a', label: 'A' }] } },
+      },
+      {
+        text: '{"type":"Table","props":{"cols":["Name"],"rows":[["Ada"]',
+        expected: { type: 'Table', props: { cols: ['Name'], rows: [['Ada']] } },
+      },
+    ];
+    for (const fixture of malformed) {
+      expect(parseMacroSpec(fixture.text)).toMatchObject(fixture.expected);
+    }
+
+    expect(
+      parsePartialMacroSpec('{"type":"Diagram","props":{"kind":"flowchart","code":"A-->'),
+    ).toMatchObject({ type: 'Diagram', props: { kind: 'flowchart' } });
+    expect(() => parseMacroSpec('x'.repeat(65_537))).toThrow('genui_input_too_large');
+    expect(() => parseMacroSpec('{"type":"Diagram"]')).toThrow('genui_ambiguous_json');
+
+    const caller = new AsyncLocalStorage<string>();
+    caller.run('turn-context', () => {
+      parseMacroSpec(JSON.stringify(fixtures[0]));
+      expect(caller.getStore()).toBe('turn-context');
+      parsePartialMacroSpec('{"type":"Diagram","props":{"kind":"flowchart"');
+      expect(caller.getStore()).toBe('turn-context');
+    });
+    expect(caller.getStore()).toBeUndefined();
+
+    const { createSpecStreamCompiler } = await import('@json-render/core');
+    const compiler = createSpecStreamCompiler();
+    compiler.push('{"op":"add","path":"/root","value":"main"}\n');
+    compiler.push(
+      '{"op":"add","path":"/elements","value":{"main":{"type":"Diagram","props":{"kind":"er","code":"A"}}}}\n',
+    );
+    expect(compiler.getResult()).toMatchObject({
+      root: 'main',
+      elements: { main: { type: 'Diagram', props: { kind: 'er', code: 'A' } } },
+    });
   });
 });

@@ -1,10 +1,24 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
-import { UiActionResultSchema, UiSpecPatchSchema } from '@usagii/shared';
+import { createHash } from 'node:crypto';
+import {
+  CHOICE_CUSTOM_ANSWER_ID,
+  MAX_INLINE_ATTACHMENT_DATA_URL_CHARS,
+  UiActionResultSchema,
+  UiSpecPatchSchema,
+} from '@usagii/shared';
+import { encode } from 'gpt-tokenizer';
 import { AstWorkingSetLedger } from '../src/context/ast-ledger';
 import { HandoffCompiler } from '../src/context/handoff-compiler';
 import { TokenCounter } from '../src/context/tokenizer';
 import {
+  assembleStaticSystemPrefix,
+  compileGenerativeUiPrompt,
+  compileGenUiCatalogBundle,
+  measureGenUiBundleTokens,
+} from '../src/genui/catalog-compiler';
+import {
   GenUiInteractionCoordinator,
+  type PendingInteractiveMacro,
   redactSecretSubmission,
 } from '../src/genui/interaction-coordinator';
 import {
@@ -599,5 +613,346 @@ describe('GenUiToolBridge, GenUiInteractionCoordinator, and HandoffCompiler pref
     expect(redacted.inputRef).toBeUndefined();
     expect(redacted.redacted).toBe(true);
     expect(redacted.maskedPreview).toBe('••••••••••••1234');
+  });
+});
+
+const budgetTiers = ['frontier-spec', 'guided-tools', 'markdown-only'] as const;
+const budgetModes = ['auto', 'cards', 'text-only'] as const;
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+describe('GenUI frozen catalog budgets', () => {
+  for (const tier of budgetTiers) {
+    for (const mode of budgetModes) {
+      test(`${tier}/${mode} fits its full serialized budget and stays immutable`, () => {
+        const bundle = compileGenUiCatalogBundle(tier, mode);
+        const disabled = tier === 'markdown-only' || mode === 'text-only';
+        const promptTokens = encode(bundle.systemBlock).length;
+        const toolTokens =
+          bundle.tools.length === 0 ? 0 : encode(JSON.stringify(bundle.tools)).length;
+        // Expanded 10-macro visual-first catalog with 1-line example fits under 380 BPE tokens
+        // (369 since the Calculator's live controls and read-outs joined the name list).
+        const budget = disabled ? 0 : 380;
+        expect(promptTokens + toolTokens).toBeLessThanOrEqual(budget);
+        expect(measureGenUiBundleTokens(bundle)).toEqual({
+          promptBpeTokens: promptTokens,
+          serializedToolsBpeTokens: toolTokens,
+          totalBpeTokens: promptTokens + toolTokens,
+        });
+        expect(bundle.tools).toHaveLength(!disabled && tier === 'guided-tools' ? 3 : 0);
+        if (disabled) {
+          expect(bundle.systemBlock).toBe('');
+        } else {
+          expect(bundle.systemBlock.length).toBeGreaterThan(0);
+        }
+        if (!disabled && tier === 'frontier-spec') {
+          // 530 since the Calculator frame, Segmented and the live controls and read-outs joined (512 today).
+          expect(
+            new TokenCounter().countTokens(bundle.systemBlock, 'anthropic'),
+          ).toBeLessThanOrEqual(530);
+          for (const macro of ['Diagram', 'Table', 'Choice', 'Form', 'Tabs', 'KeyValueCard']) {
+            expect(bundle.systemBlock).toContain(macro);
+          }
+        }
+        const before = digest(bundle);
+        for (let turn = 0; turn < 20; turn += 1) {
+          expect(digest(compileGenUiCatalogBundle(tier, mode))).toBe(before);
+          expect(digest(compileGenerativeUiPrompt(tier, mode))).toBe(before);
+        }
+        expect(Object.isFrozen(bundle)).toBe(true);
+        expect(Object.isFrozen(bundle.tools)).toBe(true);
+      });
+    }
+  }
+
+  test('guided schema bytes preserve every compact semantic parameter and mandatory rules', () => {
+    const bundle = compileGenUiCatalogBundle('guided-tools', 'auto');
+    const schemas = JSON.stringify(bundle.tools);
+    for (const name of ['ask_user_choice', 'request_user_form', 'render_diagram']) {
+      expect(schemas).toContain(name);
+    }
+    for (const field of [
+      'q',
+      'opts',
+      'id',
+      'label',
+      'desc',
+      'title',
+      'fields',
+      'name',
+      'type',
+      'def',
+      'kind',
+      'code',
+      'text',
+      'number',
+      'segmented',
+      'checkbox',
+      'flowchart',
+      'sequence',
+      'er',
+    ]) {
+      expect(schemas).toContain(`"${field}"`);
+    }
+    expect(bundle.systemBlock).toMatch(/must|required|always/i);
+    expect(bundle.systemBlock).toMatch(/choice|choose/i);
+    expect(bundle.systemBlock).toMatch(/form|fields/i);
+    expect(bundle.systemBlock).toMatch(/diagram/i);
+  });
+
+  test('unbridged ACP never advertises tools that it cannot execute', () => {
+    const bundle = compileGenUiCatalogBundle('guided-tools', 'cards', {
+      routeSupportsSemanticTools: false,
+    });
+    expect(bundle.effectiveTier).toBe('frontier-spec');
+    expect(bundle.degradedReason).toBe('acp_guided_tools_unbridged');
+    expect(bundle.systemBlock.length).toBeGreaterThan(0);
+    expect(bundle.tools).toEqual([]);
+    expect(measureGenUiBundleTokens(bundle).totalBpeTokens).toBeGreaterThan(0);
+  });
+
+  test('static GenUI block follows instructions and precedes dynamic context', () => {
+    const bundle = compileGenUiCatalogBundle('frontier-spec', 'auto');
+    const prefix = assembleStaticSystemPrefix(['BASE', 'AGENTS', 'SKILLS'], bundle);
+    expect(prefix).toBe(`BASE\n\nAGENTS\n\nSKILLS\n\n${bundle.systemBlock}`);
+    for (const dynamic of ['TURN ONE', 'TURN TWO']) {
+      const prompt = `${prefix}\n\n${dynamic}`;
+      expect(prompt.indexOf(bundle.systemBlock)).toBeLessThan(prompt.indexOf(dynamic));
+      expect(prompt.startsWith(prefix)).toBe(true);
+    }
+  });
+});
+
+describe('GenUiInteractionCoordinator custom answers and attachments', () => {
+  const screenshot = {
+    name: 'pasted-image.png',
+    mimeType: 'image/png',
+    sizeBytes: 12,
+    dataUrl: 'data:image/png;base64,AAAA',
+  };
+
+  function choice(props: Partial<Extract<PendingInteractiveMacro, { type: 'Choice' }>['props']>) {
+    return {
+      type: 'Choice',
+      props: {
+        q: 'Pick a strategy',
+        opts: [
+          { id: 'a', label: 'Option A' },
+          { id: 'b', label: 'Option B' },
+        ],
+        ...props,
+      },
+    } as PendingInteractiveMacro;
+  }
+
+  function setupCustom(macro: PendingInteractiveMacro, blockId: string) {
+    const coordinator = new GenUiInteractionCoordinator();
+    const answer = coordinator.awaitInteraction({ threadId, turnId, blockId, macro });
+    let seq = 0;
+    const submit = (value: unknown) => {
+      seq += 1;
+      return coordinator.handleInteraction({
+        threadId,
+        turnId,
+        blockId,
+        actionId: `act-${blockId}-${seq}`,
+        interaction: { kind: 'submit', value },
+      } as Parameters<GenUiInteractionCoordinator['handleInteraction']>[0]);
+    };
+    return { answer, submit };
+  }
+
+  test('single Choice accepts the "Other" pick with a typed answer when allowCustomAnswer is on', async () => {
+    const { answer, submit } = setupCustom(choice({ allowCustomAnswer: true }), 'blk-other');
+    expect(submit({ choiceId: CHOICE_CUSTOM_ANSWER_ID })).toMatchObject({
+      status: 'rejected',
+      code: 'invalid_value',
+    });
+    expect(
+      submit({ choiceId: CHOICE_CUSTOM_ANSWER_ID, customAnswer: '  Use a canary rollout  ' }),
+    ).toMatchObject({ status: 'ok' });
+    expect(await answer).toEqual({
+      choiceId: CHOICE_CUSTOM_ANSWER_ID,
+      label: 'Use a canary rollout',
+      customAnswer: 'Use a canary rollout',
+    });
+  });
+
+  test('single Choice accepts "Other" with only an attached file', async () => {
+    const { answer, submit } = setupCustom(choice({ allowCustomAnswer: true }), 'blk-other-file');
+    expect(submit({ choiceId: CHOICE_CUSTOM_ANSWER_ID, attachments: [screenshot] })).toMatchObject({
+      status: 'ok',
+    });
+    expect(await answer).toEqual({
+      choiceId: CHOICE_CUSTOM_ANSWER_ID,
+      label: 'Other',
+      attachments: [screenshot],
+    });
+  });
+
+  test('custom answers are rejected when the card did not offer "Other"', () => {
+    const { submit } = setupCustom(choice({}), 'blk-no-other');
+    expect(
+      submit({ choiceId: CHOICE_CUSTOM_ANSWER_ID, customAnswer: 'Something else' }),
+    ).toMatchObject({ status: 'rejected', code: 'invalid_value' });
+    expect(submit({ choiceId: 'a', customAnswer: 'Something else' })).toMatchObject({
+      status: 'rejected',
+      code: 'invalid_value',
+    });
+  });
+
+  test('multi Choice accepts "Other" alone and alongside listed options', async () => {
+    const first = setupCustom(
+      choice({ multiple: true, allowCustomAnswer: true }),
+      'blk-multi-other',
+    );
+    expect(first.submit({ choiceIds: [] })).toMatchObject({ status: 'rejected' });
+    expect(first.submit({ choiceIds: [], customAnswer: 'Tablet' })).toMatchObject({
+      status: 'ok',
+    });
+    expect(await first.answer).toEqual({ choiceIds: [], labels: [], customAnswer: 'Tablet' });
+
+    const second = setupCustom(
+      choice({ multiple: true, allowCustomAnswer: true }),
+      'blk-multi-mixed',
+    );
+    expect(
+      second.submit({ choiceIds: ['b'], customAnswer: 'Tablet', note: 'Both please' }),
+    ).toMatchObject({ status: 'ok' });
+    expect(await second.answer).toEqual({
+      choiceIds: ['b'],
+      labels: ['Option B'],
+      customAnswer: 'Tablet',
+      note: 'Both please',
+    });
+  });
+
+  test('note attachments pass through on a listed pick and on Dismiss when the card offers files', async () => {
+    const picked = setupCustom(choice({ allowCustomAnswer: true }), 'blk-note-file');
+    expect(
+      picked.submit({ choiceId: 'a', note: 'See screenshot', attachments: [screenshot] }),
+    ).toMatchObject({ status: 'ok' });
+    expect(await picked.answer).toEqual({
+      choiceId: 'a',
+      label: 'Option A',
+      attachments: [screenshot],
+      note: 'See screenshot',
+    });
+
+    const dismissed = setupCustom(choice({ allowCustomAnswer: true }), 'blk-dismiss-file');
+    expect(dismissed.submit({ dismissed: true, attachments: [screenshot] })).toMatchObject({
+      status: 'ok',
+    });
+    expect(await dismissed.answer).toEqual({ dismissed: true, attachments: [screenshot] });
+  });
+
+  test('files are rejected from a card that did not offer them', () => {
+    const reject = { status: 'rejected', code: 'invalid_value' };
+    const plain = setupCustom(choice({}), 'blk-plain-files');
+    expect(plain.submit({ choiceId: 'a', attachments: [screenshot] })).toMatchObject(reject);
+    expect(plain.submit({ dismissed: true, attachments: [screenshot] })).toMatchObject(reject);
+    expect(plain.submit({ choiceId: 'a', note: 'fine' })).toMatchObject({ status: 'ok' });
+
+    const form = setupCustom(
+      {
+        type: 'Form',
+        props: { title: 'Details', fields: [{ name: 'n', label: 'Name', type: 'text' }] },
+      } as PendingInteractiveMacro,
+      'blk-form-files',
+    );
+    expect(form.submit({ dismissed: true, attachments: [screenshot] })).toMatchObject(reject);
+
+    const paged = setupCustom(
+      {
+        type: 'PagedPrompt',
+        props: {
+          title: 'Pick',
+          pages: [{ id: 'p', question: 'Which?', kind: 'choice', opts: [{ id: 'x', label: 'X' }] }],
+        },
+      } as PendingInteractiveMacro,
+      'blk-paged-choice-files',
+    );
+    expect(paged.submit({ answers: { p: 'x' }, attachments: { p: [screenshot] } })).toMatchObject(
+      reject,
+    );
+  });
+
+  test('a deferred submit for a known streamed block follows the same card rules', () => {
+    const coordinator = new GenUiInteractionCoordinator();
+    const blockId = 'blk-streamed';
+    coordinator.registerKnownBlockPatch(threadId, turnId, blockId, [
+      { op: 'add', path: '/root', value: 'main' },
+      { op: 'add', path: '/elements/main', value: choice({}) },
+    ]);
+    let seq = 0;
+    const submit = (value: unknown, id = blockId) => {
+      seq += 1;
+      return coordinator.handleInteraction({
+        threadId,
+        turnId,
+        blockId: id,
+        actionId: `act-deferred-${seq}`,
+        interaction: { kind: 'submit', value },
+      } as Parameters<GenUiInteractionCoordinator['handleInteraction']>[0]);
+    };
+    const reject = { status: 'rejected', code: 'invalid_value' };
+    expect(submit({ choiceId: 'a', attachments: [screenshot] })).toMatchObject(reject);
+    expect(submit({ choiceId: 'zzz' })).toMatchObject(reject);
+    expect(submit({ choiceId: 'a' })).toMatchObject({ status: 'ok' });
+
+    // A block whose macro is not known still gets the size and shape limits.
+    coordinator.registerKnownBlock(threadId, turnId, 'blk-opaque');
+    expect(submit({ customAnswer: 'x'.repeat(5000) }, 'blk-opaque')).toMatchObject(reject);
+    expect(submit({ attachments: [{ name: 'x' }] }, 'blk-opaque')).toMatchObject(reject);
+    expect(submit({ attachments: { page: [screenshot] } }, 'blk-opaque')).toMatchObject({
+      status: 'ok',
+    });
+  });
+
+  test('malformed or oversized attachments are rejected', () => {
+    const { submit } = setupCustom(choice({ allowCustomAnswer: true }), 'blk-bad-files');
+    const reject = { status: 'rejected', code: 'invalid_value' };
+    expect(submit({ choiceId: 'a', attachments: 'nope' })).toMatchObject(reject);
+    expect(submit({ choiceId: 'a', attachments: [{ ...screenshot, extra: 1 }] })).toMatchObject(
+      reject,
+    );
+    expect(
+      submit({ choiceId: 'a', attachments: [{ ...screenshot, dataUrl: 'https://example.com' }] }),
+    ).toMatchObject(reject);
+    expect(
+      submit({
+        choiceId: 'a',
+        attachments: [
+          {
+            ...screenshot,
+            dataUrl: `data:image/png;base64,${'A'.repeat(MAX_INLINE_ATTACHMENT_DATA_URL_CHARS)}`,
+          },
+        ],
+      }),
+    ).toMatchObject(reject);
+    expect(
+      submit({ choiceId: 'a', attachments: Array.from({ length: 7 }, () => screenshot) }),
+    ).toMatchObject(reject);
+    expect(submit({ dismissed: true, attachments: [{ name: 'x' }] })).toMatchObject(reject);
+  });
+
+  test('PagedPrompt passes per-page attachments through and rejects unknown pages', async () => {
+    const macro = {
+      type: 'PagedPrompt',
+      props: {
+        title: 'Bug report',
+        pages: [{ id: 'steps', question: 'What happened?', kind: 'text' }],
+      },
+    } as PendingInteractiveMacro;
+    const { answer, submit } = setupCustom(macro, 'blk-paged-files');
+    expect(
+      submit({ answers: { steps: 'It crashed' }, attachments: { other: [screenshot] } }),
+    ).toMatchObject({ status: 'rejected', code: 'invalid_value' });
+    expect(
+      submit({ answers: { steps: 'It crashed' }, attachments: { steps: [screenshot] } }),
+    ).toMatchObject({ status: 'ok' });
+    expect(await answer).toEqual({
+      answers: { steps: 'It crashed' },
+      attachments: { steps: [screenshot] },
+    });
   });
 });

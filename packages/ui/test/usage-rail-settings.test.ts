@@ -4,10 +4,9 @@ import {
   createUsageRailSettings,
   type UsageRailSettingsIpcPort,
 } from '../src/lib/usage-rail-settings';
+import { flushMicrotasks } from './helpers/timing';
 
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 8; i += 1) await Promise.resolve();
-};
+const flush = (): Promise<void> => flushMicrotasks(8);
 
 function fakeIpc(initial: UsageRailSettings, isDefault = false) {
   let stored = initial;

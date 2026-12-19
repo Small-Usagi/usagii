@@ -1,10 +1,6 @@
 import { expect, test } from 'bun:test';
 import { fireEvent, render, waitFor, within } from '@solidjs/testing-library';
-import {
-  DEFAULT_APPEARANCE_SETTINGS,
-  type PreviewTabSnapshot,
-  type ProjectRecord,
-} from '@usagii/shared';
+import type { PreviewTabSnapshot, ProjectRecord } from '@usagii/shared';
 import { flush } from 'solid-js';
 import {
   AppShell,
@@ -13,35 +9,15 @@ import {
   createNoopWorkspaceIpc,
 } from '../src/AppShell';
 import { createMemoryLayoutStorage, createWorkspaceLayout } from '../src/lib/workspace-layout';
+import { createFakeAppearanceIpc, createStaticMediaPort } from './helpers/appearance-ipc';
 
 function mountShell(overrides: Partial<AppShellProps> = {}) {
-  const appearance = { settings: DEFAULT_APPEARANCE_SETTINGS, themes: [] };
   return render(() => (
     <AppShell
-      ipc={{
-        attach: async () => ({
-          pid: 1,
-          engineVersion: '0.1.0',
-          reattached: false,
-          pipeName: 'test',
-        }),
-        getAppearance: async () => appearance,
-        updateSettings: async (settings) => ({ ...appearance, settings }),
-        scanThemes: async () => [],
-        importTheme: async () => {
-          throw new Error('unused');
-        },
-      }}
+      ipc={createFakeAppearanceIpc()}
       layoutStorage={createMemoryLayoutStorage()}
       restoreSidePaneOnLaunch
-      mediaPort={{
-        matchMedia: (media) => ({
-          media,
-          matches: false,
-          addEventListener: () => {},
-          removeEventListener: () => {},
-        }),
-      }}
+      mediaPort={createStaticMediaPort()}
       pickFile={async () => null}
       themeRoot={document.createElement('div')}
       locale="en"

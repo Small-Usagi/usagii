@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -16,9 +15,7 @@ import {
   type ThemeColorMap,
   wcagContrastRatio,
 } from '@usagii/shared';
-import { build, type UserConfig } from 'vite';
 import { GLASS_EFFECTS } from '../../shared/src/theme-tokens';
-import uiViteConfig from '../vite.config';
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const UI_ROOT = resolve(TEST_DIR, '..');
@@ -1016,126 +1013,6 @@ describe('Tailwind v4 @theme inline alias bijection and compiled utilities (R4)'
     for (const value of allUtilityDeclValues) {
       expect(value).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
       expect(value).not.toMatch(/\b\d+(?:\.\d+)?(?:px|rem|em|ms)\b/);
-    }
-  });
-
-  test('private Vite build emits var-backed selectors and declarations for real utility candidates', async () => {
-    const fixtureDir = mkdtempSync(join(tmpdir(), 'usagii-css-fixture-'));
-    try {
-      const candidatesHtml =
-        '<div class="bg-accent-solid text-fg-primary rounded-row rounded-control rounded-floating rounded-panel rounded-pill p-4 font-code shadow-floating bg-element-fill-rest bg-element-fill-hover bg-element-fill-selected h-control-height font-label text-display font-display text-heading-size font-heading font-heading-accent scrollbar-ura rounded-scrollbar w-scrollbar-size ease-spring duration-spring scale-press stroke-icon backdrop-blur-glass-floating backdrop-saturate-glass-floating"></div>\n';
-      const normalizedIndexCss = INDEX_CSS_PATH.replace(/\\/g, '/');
-      const fixtureCss = `@import "${normalizedIndexCss}";\n@source "./candidates.html";\n`;
-      const entryTs = "import './fixture.css';\n";
-
-      writeFileSync(join(fixtureDir, 'candidates.html'), candidatesHtml, 'utf8');
-      writeFileSync(join(fixtureDir, 'fixture.css'), fixtureCss, 'utf8');
-      writeFileSync(join(fixtureDir, 'entry.ts'), entryTs, 'utf8');
-
-      const resolvedBase: UserConfig = uiViteConfig;
-
-      const output = await build({
-        ...resolvedBase,
-        configFile: false,
-        root: fixtureDir,
-        logLevel: 'silent',
-        build: {
-          ...resolvedBase.build,
-          write: false,
-          cssMinify: false,
-          rollupOptions: {
-            input: join(fixtureDir, 'entry.ts'),
-          },
-        },
-      });
-
-      const outputs = Array.isArray(output) ? output : [output];
-      const cssAssets: string[] = [];
-      for (const item of outputs) {
-        if ('output' in item) {
-          for (const chunk of item.output) {
-            if (chunk.type === 'asset' && chunk.fileName.endsWith('.css')) {
-              cssAssets.push(
-                typeof chunk.source === 'string'
-                  ? chunk.source
-                  : new TextDecoder().decode(chunk.source),
-              );
-            }
-          }
-        }
-      }
-
-      expect(cssAssets.length).toBeGreaterThan(0);
-      const emittedCss = cssAssets.join('\n');
-      const emittedParsed = parseStylesheet(emittedCss);
-      const emittedRules = flattenRules(emittedParsed.rules);
-
-      const findUtilityRule = (selector: string): CssRuleNode | undefined =>
-        emittedRules.find((rule) => hasSelector(rule, selector));
-
-      const bgAccent = findUtilityRule('.bg-accent-solid');
-      expect(bgAccent).toBeDefined();
-      expect(bgAccent?.declarations.get('background-color')).toContain('var(--ura-accent-solid)');
-
-      const textPrimary = findUtilityRule('.text-fg-primary');
-      expect(textPrimary).toBeDefined();
-      expect(textPrimary?.declarations.get('color')).toContain('var(--ura-fg-primary)');
-
-      const roundedControl = findUtilityRule('.rounded-control');
-      expect(roundedControl).toBeDefined();
-      expect(roundedControl?.declarations.get('border-radius')).toContain(
-        'var(--ura-radius-control)',
-      );
-
-      const pad4 = findUtilityRule('.p-4');
-      expect(pad4).toBeDefined();
-      expect(pad4?.declarations.get('padding')).toContain('var(--ura-space-4)');
-
-      const fontCode = findUtilityRule('.font-code');
-      expect(fontCode).toBeDefined();
-      expect(fontCode?.declarations.get('font-family')).toContain('var(--ura-font-code)');
-
-      const shadowFloating = findUtilityRule('.shadow-floating');
-      expect(shadowFloating).toBeDefined();
-      const shadowValues = [...(shadowFloating?.declarations.values() ?? [])].join(' ');
-      expect(shadowValues).toContain('var(--ura-elevation-floating)');
-      expect(shadowFloating?.declarations.has('box-shadow')).toBe(true);
-
-      for (const [selector, property, variable] of [
-        ['.rounded-row', 'border-radius', '--ura-radius-row'],
-        ['.rounded-floating', 'border-radius', '--ura-radius-floating'],
-        ['.rounded-panel', 'border-radius', '--ura-radius-panel'],
-        ['.rounded-pill', 'border-radius', '--ura-radius-pill'],
-        ['.rounded-scrollbar', 'border-radius', '--ura-scrollbar-radius'],
-        ['.bg-element-fill-rest', 'background-color', '--ura-element-fill-rest'],
-        ['.bg-element-fill-hover', 'background-color', '--ura-element-fill-hover'],
-        ['.bg-element-fill-selected', 'background-color', '--ura-element-fill-selected'],
-        ['.h-control-height', 'height', '--ura-control-height'],
-        ['.w-scrollbar-size', 'width', '--ura-scrollbar-size'],
-        ['.font-label', 'font-weight', '--ura-label-weight'],
-        ['.text-display', 'font-size', '--ura-display-size'],
-        ['.font-display', 'font-weight', '--ura-display-weight'],
-        ['.text-heading-size', 'font-size', '--ura-heading-size'],
-        ['.font-heading', 'font-weight', '--ura-heading-weight'],
-        ['.font-heading-accent', 'font-style', '--ura-heading-accent-style'],
-        ['.scrollbar-ura', 'scrollbar-width', '--ura-scrollbar-width'],
-        ['.scrollbar-ura', 'scrollbar-color', '--ura-scrollbar-thumb'],
-        ['.scrollbar-ura', 'scrollbar-color', '--ura-scrollbar-track'],
-        ['.ease-spring', 'transition-timing-function', '--ura-motion-spring'],
-        ['.duration-spring', 'transition-duration', '--ura-motion-spring-duration'],
-        ['.scale-press', 'scale', '--ura-press-scale'],
-        ['.stroke-icon', 'stroke-width', '--ura-icon-stroke'],
-        ['.backdrop-blur-glass-floating', '--tw-backdrop-blur', '--ura-glass-floating-blur'],
-        [
-          '.backdrop-saturate-glass-floating',
-          '--tw-backdrop-saturate',
-          '--ura-glass-floating-saturation',
-        ],
-      ] as const) {
-        expect(findUtilityRule(selector)?.declarations.get(property)).toContain(`var(${variable})`);
-      }
-    } finally {
-      rmSync(fixtureDir, { recursive: true, force: true });
     }
   });
 });

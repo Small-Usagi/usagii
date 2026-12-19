@@ -1,13 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   buildSubagentWorktreePath,
@@ -17,34 +9,25 @@ import {
   resolveSubagentWorktreePath,
   snapshotWorkingTreeBase,
 } from '../src/parallel/worktrees';
+import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
+import { createTempDirTracker } from './helpers/temp-dir';
 
-const dirs: string[] = [];
+const temps = createTempDirTracker({ realpath: true });
 
 afterEach(() => {
-  while (dirs.length > 0) {
-    const dir = dirs.pop();
-    if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
-function git(cwd: string, ...args: string[]): string {
-  const res = Bun.spawnSync(['git', '-C', cwd, ...args], { stdout: 'pipe', stderr: 'pipe' });
-  if (res.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${res.stderr.toString()}`);
-  return res.stdout.toString();
-}
-
 function makeRepo(): string {
-  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'usagii-sub-merge-')));
-  dirs.push(repo);
-  git(repo, 'init', '-q');
-  git(repo, 'config', 'user.email', 'test@example.invalid');
-  git(repo, 'config', 'user.name', 'test');
-  git(repo, 'config', 'core.autocrlf', 'false');
-  writeFileSync(join(repo, 'a.txt'), 'a\nb\nc\n');
-  writeFileSync(join(repo, 'other.txt'), 'other\n');
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-qm', 'init');
-  return repo;
+  return createGitRepo({
+    prefix: 'usagii-sub-merge-',
+    realpath: true,
+    tracker: temps,
+    files: {
+      'a.txt': 'a\nb\nc\n',
+      'other.txt': 'other\n',
+    },
+  });
 }
 
 describe('buildSubagentWorktreePath', () => {

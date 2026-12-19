@@ -188,6 +188,16 @@ export function checkFeatureFile(filePath: string, content: string): TokenViolat
         message: `Direct "${specifier}" import is forbidden in features/; use packages/ui/src/primitives/* instead.`,
       });
     }
+    const recipeRe = /UnstyledButton\.recipes['"]/g;
+    for (let match = recipeRe.exec(stripped); match !== null; match = recipeRe.exec(stripped)) {
+      violations.push({
+        file: filePath,
+        line: lineNumberAt(stripped, match.index),
+        rule: 'no-feature-recipe-import',
+        message:
+          'Direct UnstyledButton.recipes import is forbidden in features/; use UnstyledButton variant props instead.',
+      });
+    }
   }
   return violations;
 }
@@ -379,22 +389,72 @@ export function runUiTokenChecks(rootDir: string): TokenViolation[] {
   }
 
   const tokensCssPath = join(resolvedRoot, 'packages/ui/src/styles/tokens.css');
-  if (existsSync(tokensCssPath)) {
+  const tokensCss = existsSync(tokensCssPath) ? readFileSync(tokensCssPath, 'utf8') : null;
+  if (tokensCss !== null) {
     violations.push(
-      ...checkRadiusTokensFile(
-        toPosixRelative(resolvedRoot, tokensCssPath),
-        readFileSync(tokensCssPath, 'utf8'),
-      ),
+      ...checkRadiusTokensFile(toPosixRelative(resolvedRoot, tokensCssPath), tokensCss),
     );
+    const restScale = Number(tokensCss.match(/--ura-glass-rest-scale:\s*([\d.]+)\s*;/)?.[1]);
+    if (!(restScale > 1.000001 && restScale < 1.0001)) {
+      violations.push({
+        file: toPosixRelative(resolvedRoot, tokensCssPath),
+        line: 1,
+        rule: 'invalid-glass-rest-scale',
+        message: '--ura-glass-rest-scale must sit strictly between 1.000001 and 1.0001.',
+      });
+    }
   }
   const indexCssPath = join(resolvedRoot, 'packages/ui/src/styles/index.css');
   if (existsSync(indexCssPath)) {
-    violations.push(
-      ...checkRadiusOverridesFile(
-        toPosixRelative(resolvedRoot, indexCssPath),
-        readFileSync(indexCssPath, 'utf8'),
-      ),
+    const indexCss = readFileSync(indexCssPath, 'utf8');
+    const indexRel = toPosixRelative(resolvedRoot, indexCssPath);
+    violations.push(...checkRadiusOverridesFile(indexRel, indexCss));
+    const restRule = indexCss.match(
+      /:where\(([^{]*)\)\s*\{\s*scale:\s*var\(--ura-glass-rest-scale\);\s*\}/,
     );
+    const selectors = restRule?.[1] ?? '';
+    for (const root of [
+      '[data-motion-bloom="true"]',
+      '.ura-modal-shell:not([data-layout="split"])',
+      '[role="menu"].rounded-floating',
+      '[role="listbox"].rounded-floating',
+      '[data-popover-surface="true"].rounded-floating',
+      '[role="tooltip"].rounded-row',
+      '[data-global-tooltip="true"].rounded-row',
+    ]) {
+      if (!selectors.includes(root)) {
+        violations.push({
+          file: indexRel,
+          line: 1,
+          rule: 'missing-glass-rest-scale-selector',
+          message: `Glass rest-scale rule must cover "${root}".`,
+        });
+      }
+    }
+    const curtain =
+      indexCss.match(/@keyframes uraCurtainUnfold\s*\{[\s\S]*?100%\s*\{([^}]*)\}/)?.[1] ?? '';
+    if (!curtain.includes('scale: var(--ura-glass-rest-scale)')) {
+      violations.push({
+        file: indexRel,
+        line: 1,
+        rule: 'invalid-curtain-rest-scale',
+        message:
+          '@keyframes uraCurtainUnfold 100% must land on scale: var(--ura-glass-rest-scale).',
+      });
+    }
+  }
+  const motionCssPath = join(resolvedRoot, 'packages/ui/src/styles/motion.css');
+  if (existsSync(motionCssPath)) {
+    const motionCss = readFileSync(motionCssPath, 'utf8');
+    const accordionRule = motionCss.match(/\.ura-accordion\s*\{[^}]*\}/)?.[0] ?? '';
+    if (accordionRule.includes('backdrop-filter')) {
+      violations.push({
+        file: toPosixRelative(resolvedRoot, motionCssPath),
+        line: 1,
+        rule: 'no-accordion-backdrop-filter',
+        message: 'Animated accordions (.ura-accordion) must never carry backdrop-filter rules.',
+      });
+    }
   }
   return violations;
 }

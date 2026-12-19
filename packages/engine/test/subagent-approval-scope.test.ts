@@ -11,6 +11,7 @@ import {
   type ApprovalRequestInput,
 } from '../src/acp/approvals';
 import { SubagentApprovalScope, subagentPolicyNamesForCall } from '../src/turns/durable-chat';
+import { flushMicrotasks as settle } from './helpers/timing';
 
 const SCOPE = { runId: 'run-1', threadId: 'thread-1', turnId: 'turn-1' } as const;
 
@@ -54,10 +55,6 @@ function readOnlyScope(parent: ApprovalPolicyEngine, policy: SubagentToolPolicy,
     readOnly: true,
     toolPolicy: () => policy,
   });
-}
-
-async function settle(): Promise<void> {
-  for (let i = 0; i < 4; i += 1) await Promise.resolve();
 }
 
 describe('SubagentApprovalScope (read-only): inherited reads follow the parent', () => {

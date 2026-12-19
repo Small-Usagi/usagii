@@ -15,7 +15,7 @@ import {
 } from '@usagii/shared';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { dialectForHarness } from '../src/acp/dialects';
-import { HarnessRegistry, type LaunchResolution } from '../src/acp/registry';
+import { HarnessRegistry } from '../src/acp/registry';
 import {
   AcpAdapter,
   type AcpAdapterOptions,
@@ -67,6 +67,8 @@ import {
   DurableChatService,
   type DurableInboundMessage,
 } from '../src/turns/durable-chat';
+import { makeLaunch } from './helpers/launch';
+import { waitForValue as waitFor } from './helpers/timing';
 
 // ------------------------------------------------------------------------------------ helpers
 
@@ -75,16 +77,6 @@ function cmd<T extends DurableInboundMessage['type']>(
   payload: Extract<DurableInboundMessage, { type: T }>['payload'],
 ): DurableInboundMessage {
   return { v: 1, id: randomUUID(), type, payload } as unknown as DurableInboundMessage;
-}
-
-async function waitFor<T>(probe: () => T | undefined, timeoutMs = 5_000): Promise<T> {
-  const start = Date.now();
-  for (;;) {
-    const value = probe();
-    if (value !== undefined) return value;
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timed out');
-    await Bun.sleep(5);
-  }
 }
 
 class Deferred<T = void> {
@@ -686,22 +678,6 @@ function createFakeSpawn(script: FakeAgentScript) {
     return proc;
   }) as unknown as typeof import('node:child_process').spawn;
   return { spawnImpl, state };
-}
-
-function makeLaunch(harnessId: string): LaunchResolution {
-  const manifest = manifestOf(harnessId);
-  return {
-    manifest,
-    routeConfig: {
-      kind: 'officialBinary',
-      harnessId,
-      binaryPath: manifest.executableCandidates.win32[0] ?? harnessId,
-      loginOwner: 'vendor-cli',
-    },
-    binaryPath: manifest.executableCandidates.win32[0] ?? harnessId,
-    args: manifest.acpArgs,
-    envAllowlist: manifest.envAllowlist,
-  };
 }
 
 async function runAdapter(input: {

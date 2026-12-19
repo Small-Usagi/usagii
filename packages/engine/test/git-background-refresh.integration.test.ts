@@ -1,34 +1,20 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GitBackgroundRefresher } from '../src/git/background-refresh';
 import { GitService } from '../src/git/service';
+import { runGit } from './helpers/git-repo';
+import { createTempDirTracker } from './helpers/temp-dir';
 
-const tempDirs: string[] = [];
-
-function makeTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
+const temps = createTempDirTracker();
+const makeTempDir = temps.make;
 
 function runGitSync(cwd: string, args: string[]): void {
-  const proc = Bun.spawnSync(['git', ...args], {
-    cwd,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  if (proc.exitCode !== 0) {
-    throw new Error(`git ${args.join(' ')} failed: ${proc.stderr.toString()}`);
-  }
+  runGit(cwd, ...args);
 }
 
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
 describe('GitService FETCH_HEAD preservation & GitBackgroundRefresher', () => {

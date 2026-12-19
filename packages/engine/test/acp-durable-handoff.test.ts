@@ -23,6 +23,7 @@ import type { StoredHandoffPacket } from '../src/db/acp-store';
 import { estimateEventTokens } from '../src/db/event-metadata';
 import { SqliteWorkerClient } from '../src/db/worker-client';
 import { DurableChatService, type DurableInboundMessage } from '../src/turns/durable-chat';
+import { waitFor, waitIdle } from './helpers/timing';
 
 interface ScriptCtx {
   readonly launch: LaunchResolution;
@@ -117,19 +118,6 @@ function payloadOf<T extends Message['type']>(msg: Message, type: T): PayloadOf<
 
 function errorCode(msg: Message): string {
   return msg.type === 'error' ? (msg.payload as { code: string }).code : `not-error:${msg.type}`;
-}
-
-async function waitFor(check: () => boolean | Promise<boolean>, timeoutMs = 5_000): Promise<void> {
-  const start = Date.now();
-  while (!(await check())) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timed out');
-    await Bun.sleep(10);
-  }
-}
-
-function waitIdle(chat: DurableChatService): Promise<void> {
-  const internals = chat as unknown as { activeTurns: Map<string, unknown> };
-  return waitFor(() => internals.activeTurns.size === 0);
 }
 
 interface SnapshotRow {
