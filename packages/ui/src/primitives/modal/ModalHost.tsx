@@ -10,6 +10,7 @@ import {
 } from 'solid-js';
 import type { ModalId, ModalRegistry } from '../../registries/modalRegistry';
 import { ErrorBoundaryCard } from '../controls/ErrorBoundaryCard';
+import { HotkeyScope } from '../hotkeys';
 import type { BloomRect } from '../motion';
 import { ModalShell } from './ModalShell';
 import { isModalOverlayActive, subscribeModalOverlayActive } from './modal-overlay-bridge';
@@ -122,13 +123,15 @@ export function ModalHost(props: ModalHostProps): JSX.Element {
                         onClose={() => props.onClose(id)}
                         onExitComplete={() => release(id)}
                       >
-                        <ErrorBoundaryCard title={`${reg.title} crashed`}>
-                          <ModalBody
-                            modalId={entry()?.modalId ?? reg.id}
-                            payload={entry()?.payload}
-                            onClose={() => props.onClose(id)}
-                          />
-                        </ErrorBoundaryCard>
+                        <HotkeyScope scope={`modal:${id}`} exclusive enabled={open()}>
+                          <ErrorBoundaryCard title={`${reg.title} crashed`}>
+                            <ModalBody
+                              modalId={entry()?.modalId ?? reg.id}
+                              payload={entry()?.payload}
+                              onClose={() => props.onClose(id)}
+                            />
+                          </ErrorBoundaryCard>
+                        </HotkeyScope>
                       </ModalShell>
                     );
                   }}

@@ -109,6 +109,30 @@
           }
         }
       }
+    },
+    {
+      "includes": ["packages/ui/src/**", "!packages/ui/src/primitives/hotkeys/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@tanstack/solid-hotkeys": "Import hotkey primitives from packages/ui/src/primitives/hotkeys instead of @tanstack/solid-hotkeys directly.",
+                  "@tanstack/hotkeys": "Import hotkey helpers from packages/ui/src/primitives/hotkeys instead of @tanstack/hotkeys directly."
+                },
+                "patterns": [
+                  {
+                    "group": ["@tanstack/solid-hotkeys/*", "@tanstack/hotkeys/*"],
+                    "message": "Direct @tanstack/solid-hotkeys and @tanstack/hotkeys imports are restricted to packages/ui/src/primitives/hotkeys/**."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

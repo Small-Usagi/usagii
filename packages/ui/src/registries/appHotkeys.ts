@@ -1,0 +1,253 @@
+import type { CatalogKey } from '../i18n/types';
+import {
+  type AppHotkey,
+  type CustomHotkeys,
+  defineAppHotkeys,
+  type HotkeyPlatform,
+  matchesAppHotkey,
+} from '../primitives/hotkeys';
+
+/** Logical groups displayed in Settings → Keybindings and Command Palette metadata. */
+export type AppHotkeyGroupId = 'navigation' | 'layout' | 'threads' | 'composer' | 'browser';
+
+/** Scope names used across `<HotkeysProvider>` and `<HotkeyScope>`. */
+export const HOTKEY_SCOPES = {
+  global: 'global',
+  composer: 'composer',
+  browser: 'browser',
+  detached: 'detached',
+  modal: 'modal',
+} as const;
+
+export type HotkeyScopeId = (typeof HOTKEY_SCOPES)[keyof typeof HOTKEY_SCOPES];
+
+/**
+ * @primitive appHotkeys
+ * @invariants
+ * - Single canonical manifest of all app-owned DOM shortcuts declared via `defineAppHotkeys`.
+ * - Zero cross-platform collisions (`findAppHotkeyConflicts(appHotkeys)` must return `[]`).
+ * - Disjoint non-global scopes (`composer`, `browser`, `detached`) allow contextual chords
+ *   (`Mod+T` in composer vs browser, `Mod+W` in browser vs detached window) without collisions.
+ * - Feeds runtime handlers (`createHotkey`), Command Palette labels/triggers, `aria-keyshortcuts`,
+ *   Settings → Keybindings rebinding UI, `@xterm/xterm` passthrough, and WebView2 key relay.
+ * - Locale-reactive labels and group headings are resolved through `APP_HOTKEY_I18N` and
+ *   `APP_HOTKEY_GROUP_I18N` across `en`, `ja`, `zh-Hans`, and `zh-Hant`.
+ * @consumers `AppShell.tsx`, `DetachedPaneShell.tsx`, `CommandPalette.tsx`,
+ *   `KeybindingsSettingsPanel.tsx`, `features/terminal/screen.ts`, `lib/browser-shortcuts.ts`,
+ *   `packages/ui/test/hotkeys.test.tsx`
+ */
+export const appHotkeys = defineAppHotkeys({
+  // Navigation & Global Actions
+  'palette.toggle': {
+    hotkey: 'Mod+K',
+    scope: HOTKEY_SCOPES.global,
+    meta: { name: 'Command Palette', group: 'navigation' },
+  },
+  'settings.open': {
+    hotkey: 'Mod+,',
+    scope: HOTKEY_SCOPES.global,
+    meta: { name: 'Open Settings', group: 'navigation' },
+  },
+
+  // Workspace Layout
+  'layout.toggleSidebar': {
+    hotkey: 'Mod+B',
+    scope: HOTKEY_SCOPES.global,
+    meta: { name: 'Toggle Sidebar', group: 'layout' },
+  },
+  'layout.toggleTerminal': {
+    hotkey: 'Mod+`',
+    scope: HOTKEY_SCOPES.global,
+    meta: { name: 'Toggle Bottom Terminal', group: 'layout' },
+  },
+  'layout.toggleInspector': {
+    hotkey: 'Mod+I',
+    scope: HOTKEY_SCOPES.global,
+    meta: { name: 'Toggle Side Panes', group: 'layout' },
+  },
+  'layout.toggleSplit': {
+    hotkey: 'Mod+\\',
+    scope: HOTKEY_SCOPES.global,
+    meta: { name: 'Toggle Split View', group: 'layout' },
+  },
+  'layout.toggleSplitExpand': {
+    hotkey: 'Mod+Shift+F',
+    scope: HOTKEY_SCOPES.global,
+    meta: { name: 'Expand / Restore Split View', group: 'layout' },
+  },
+
+  // Threads
+  'thread.new': {
+    hotkey: 'Mod+N',
+    scope: HOTKEY_SCOPES.global,
+    meta: { name: 'New Session', group: 'threads' },
+  },
+
+  // Composer (scoped so Mod+T does not collide with browser.newTab)
+  'composer.effort': {
+    hotkey: 'Mod+T',
+    scope: HOTKEY_SCOPES.composer,
+    meta: { name: 'Cycle Reasoning Effort', group: 'composer' },
+  },
+  'composer.inlineShell': {
+    hotkey: 'Mod+Shift+B',
+    scope: HOTKEY_SCOPES.composer,
+    meta: { name: 'Toggle Inline Shell Mode', group: 'composer' },
+  },
+
+  // Browser Preview Pane (scoped to active preview pane)
+  'browser.newTab': {
+    hotkey: 'Mod+T',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'New Browser Tab', group: 'browser' },
+  },
+  'browser.reopenTab': {
+    hotkey: 'Mod+Shift+T',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Reopen Closed Tab', group: 'browser' },
+  },
+  'browser.closeTab': {
+    hotkey: 'Mod+W',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Close Browser Tab', group: 'browser' },
+  },
+  'browser.focusAddress': {
+    hotkey: 'Mod+L',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Focus Address Bar', group: 'browser' },
+  },
+  'browser.find': {
+    hotkey: 'Mod+F',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Find in Page', group: 'browser' },
+  },
+  'browser.reload': {
+    hotkey: { default: 'Mod+R', alternates: ['F5'] },
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Reload Page', group: 'browser' },
+  },
+  'browser.hardReload': {
+    hotkey: 'Mod+Shift+R',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Hard Reload Page', group: 'browser' },
+  },
+  'browser.nextTab': {
+    hotkey: 'Mod+Tab',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Next Browser Tab', group: 'browser' },
+  },
+  'browser.prevTab': {
+    hotkey: 'Mod+Shift+Tab',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Previous Browser Tab', group: 'browser' },
+  },
+  'browser.back': {
+    hotkey: 'Alt+ArrowLeft',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Navigate Back', group: 'browser' },
+  },
+  'browser.forward': {
+    hotkey: 'Alt+ArrowRight',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Navigate Forward', group: 'browser' },
+  },
+  'browser.stopOrCloseFind': {
+    hotkey: 'Escape',
+    scope: HOTKEY_SCOPES.browser,
+    meta: { name: 'Stop Loading / Close Find', group: 'browser' },
+  },
+
+  // Detached Window (scoped to role: 'detached')
+  'detached.closeTab': {
+    hotkey: 'Mod+W',
+    scope: HOTKEY_SCOPES.detached,
+    meta: { name: 'Close Detached Tab', group: 'layout' },
+  },
+});
+
+/** Union of all canonical app hotkey IDs declared in {@link appHotkeys}. */
+export type UsagiiHotkeyId = keyof typeof appHotkeys;
+
+/** Typed custom overrides map keyed by {@link UsagiiHotkeyId}. */
+export type UsagiiCustomHotkeys = CustomHotkeys<typeof appHotkeys>;
+
+/** Ordered list of all canonical app hotkey IDs. */
+export const APP_HOTKEY_IDS = Object.keys(appHotkeys) as readonly UsagiiHotkeyId[];
+
+/** Ordered list of groups for Settings → Keybindings. */
+export const APP_HOTKEY_GROUP_ORDER: readonly AppHotkeyGroupId[] = [
+  'navigation',
+  'layout',
+  'threads',
+  'composer',
+  'browser',
+];
+
+/** Locale-reactive i18n message key for each hotkey group heading. */
+export const APP_HOTKEY_GROUP_I18N: Readonly<Record<AppHotkeyGroupId, CatalogKey>> = {
+  navigation: 'settings.keybindings.group.navigation',
+  layout: 'settings.keybindings.group.layout',
+  threads: 'settings.keybindings.group.threads',
+  composer: 'settings.keybindings.group.composer',
+  browser: 'settings.keybindings.group.browser',
+};
+
+/** Locale-reactive i18n message key for each canonical app hotkey label. */
+export const APP_HOTKEY_I18N: Readonly<Record<UsagiiHotkeyId, CatalogKey>> = {
+  'palette.toggle': 'hotkeys.action.paletteToggle',
+  'settings.open': 'hotkeys.action.settingsOpen',
+  'layout.toggleSidebar': 'hotkeys.action.toggleSidebar',
+  'layout.toggleTerminal': 'hotkeys.action.toggleTerminal',
+  'layout.toggleInspector': 'hotkeys.action.toggleInspector',
+  'layout.toggleSplit': 'hotkeys.action.toggleSplit',
+  'layout.toggleSplitExpand': 'hotkeys.action.toggleSplitExpand',
+  'thread.new': 'hotkeys.action.newThread',
+  'composer.effort': 'hotkeys.action.composerEffort',
+  'composer.inlineShell': 'hotkeys.action.composerInlineShell',
+  'browser.newTab': 'hotkeys.action.browserNewTab',
+  'browser.reopenTab': 'hotkeys.action.browserReopenTab',
+  'browser.closeTab': 'hotkeys.action.browserCloseTab',
+  'browser.focusAddress': 'hotkeys.action.browserFocusAddress',
+  'browser.find': 'hotkeys.action.browserFind',
+  'browser.reload': 'hotkeys.action.browserReload',
+  'browser.hardReload': 'hotkeys.action.browserHardReload',
+  'browser.nextTab': 'hotkeys.action.browserNextTab',
+  'browser.prevTab': 'hotkeys.action.browserPrevTab',
+  'browser.back': 'hotkeys.action.browserBack',
+  'browser.forward': 'hotkeys.action.browserForward',
+  'browser.stopOrCloseFind': 'hotkeys.action.browserStopOrCloseFind',
+  'detached.closeTab': 'hotkeys.action.detachedCloseTab',
+};
+
+/**
+ * Manifest IDs that should pass through a focused `@xterm/xterm` terminal so app chrome
+ * shortcuts work while shell keys (`Ctrl+C`, `Ctrl+D`, `Ctrl+L`, `Ctrl+R`, etc.) stay PTY-owned.
+ */
+export const TERMINAL_PASSTHROUGH_HOTKEY_IDS: readonly UsagiiHotkeyId[] = [
+  'palette.toggle',
+  'settings.open',
+  'layout.toggleSidebar',
+  'layout.toggleTerminal',
+  'layout.toggleInspector',
+  'layout.toggleSplit',
+  'layout.toggleSplitExpand',
+  'thread.new',
+];
+
+/**
+ * Returns `true` when `event` matches any manifest chord that should pass out of `@xterm/xterm`
+ * to `@tanstack/solid-hotkeys` (taking user custom overrides into account when supplied).
+ */
+export function isTerminalPassthroughHotkey(
+  event: KeyboardEvent,
+  effectiveHotkeys: Readonly<Record<UsagiiHotkeyId, AppHotkey>> = appHotkeys,
+  platform?: HotkeyPlatform,
+): boolean {
+  for (const id of TERMINAL_PASSTHROUGH_HOTKEY_IDS) {
+    const entry = effectiveHotkeys[id];
+    if (entry && matchesAppHotkey(event, entry, platform)) {
+      return true;
+    }
+  }
+  return false;
+}

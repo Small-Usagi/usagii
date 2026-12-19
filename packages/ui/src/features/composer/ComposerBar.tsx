@@ -17,7 +17,9 @@ import {
   type InsertChipInput,
   type SerializedComposerTurn,
 } from '../../primitives/editor';
+import { createHotkey } from '../../primitives/hotkeys';
 import { CornerDownLeft, SquareTerminal, X } from '../../primitives/icon';
+import { appHotkeys } from '../../registries/appHotkeys';
 import type { MentionCandidate, MentionProviderRegistry } from '../../registries/mentionRegistry';
 import { ComposerTriggerPopover } from './ComposerTriggerPopover';
 
@@ -193,22 +195,13 @@ export function ComposerBar(props: ComposerBarProps): JSX.Element {
     }
   };
 
-  // Global Mod+Shift+B shortcut while mounted inside ComposerBar.
-  createEffect(
-    () => [anchorEl(), Boolean(props.disabled)] as const,
-    ([container, disabled]) => {
-      if (!container || disabled) return;
-      const onKeyDown = (event: KeyboardEvent): void => {
-        if (isModKey(event) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'b') {
-          event.preventDefault();
-          setShellMode(!isShellMode());
-        }
-      };
-      container.addEventListener('keydown', onKeyDown);
-      return () => {
-        container.removeEventListener('keydown', onKeyDown);
-      };
+  // Mod+Shift+B shortcut while mounted inside ComposerBar via canonical appHotkeys manifest.
+  createHotkey(
+    appHotkeys['composer.inlineShell'],
+    () => {
+      setShellMode(!isShellMode());
     },
+    () => ({ target: anchorEl() ?? null, enabled: !props.disabled }),
   );
 
   const triggerKey = createMemo(() => {

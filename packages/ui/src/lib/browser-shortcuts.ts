@@ -1,3 +1,5 @@
+import { triggerAppHotkey } from '../primitives/hotkeys';
+import type { UsagiiHotkeyId } from '../registries/appHotkeys';
 import { isIMECompositionEvent } from './ime';
 import { isMacPlatform } from './platform';
 import type { createPreviewTabSession } from './preview-tab-session';
@@ -41,15 +43,16 @@ export interface BrowserShortcuts {
   dispose(): void;
 }
 
-// Mirrors KEY_RELAY_SCRIPT in src-tauri/src/preview_events.rs: only the R12 chord set
-// and the layout chords leave the page, never ordinary typing. Escape keeps its page
-// default; layout chords stay with editable page fields, the browser set does not.
+// Mirrors KEY_RELAY_SCRIPT in src-tauri/src/preview_events.rs: only the manifest-backed
+// browser and shell chords leave the page with exact modifier matching, never ordinary typing.
+// Escape keeps its page default; layout chords stay with editable page fields.
 const RELAY_SCRIPT = `(() => {
   const host = (window.chrome && window.chrome.webview) || window.ipc;
   if (!host || typeof host.postMessage !== 'function') return;
-  const primaryKeys = ['t', 'w', 'l', 'r', 'f', 'tab'];
+  const primaryShiftableKeys = ['t', 'r', 'f', 'tab'];
+  const primaryPlainKeys = ['w', 'l'];
   const historyKeys = ['ArrowLeft', 'ArrowRight'];
-  const layoutKeys = ['b', 'i', '\\\\', '\`'];
+  const layoutKeys = ['b', 'i', '\\\\', '\`', 'k', 'n', ','];
   const isEditable = (target) => {
     if (!target) return false;
     if (target.isContentEditable) return true;
@@ -59,13 +62,21 @@ const RELAY_SCRIPT = `(() => {
   const isShortcut = (event) => {
     if (event.isComposing || event.keyCode === 229) return false;
     const key = String(event.key);
-    if (key === 'F5' || key === 'Escape') return true;
     const primary = event.ctrlKey || event.metaKey;
-    if (historyKeys.includes(key)) return event.altKey && !primary;
-    if (primary && layoutKeys.includes(key.toLowerCase())) {
+    if (key === 'F5' || key === 'Escape') {
+      return !primary && !event.shiftKey && !event.altKey;
+    }
+    if (historyKeys.includes(key)) {
+      return event.altKey && !primary && !event.shiftKey;
+    }
+    const lower = key.toLowerCase();
+    if (primary && layoutKeys.includes(lower)) {
       return !event.shiftKey && !event.altKey && !isEditable(event.target);
     }
-    return primary && primaryKeys.includes(key.toLowerCase());
+    if (primary && primaryPlainKeys.includes(lower)) {
+      return !event.shiftKey && !event.altKey;
+    }
+    return primary && !event.altKey && primaryShiftableKeys.includes(lower);
   };
   window.addEventListener('keydown', (event) => {
     if (!isShortcut(event)) return;
@@ -219,6 +230,67 @@ export function createBrowserShortcuts(options: {
     return false;
   }
 
+  function resolveRelayedHotkeyId(key: BrowserShortcutKey): UsagiiHotkeyId | null {
+    if (disposed || key.isComposing) return null;
+    const ctrl = Boolean(key.ctrlKey) || (Boolean(key.metaKey) && isMacPlatform());
+    const shift = Boolean(key.shiftKey);
+    const alt = Boolean(key.altKey);
+    const name = key.key.length === 1 ? key.key.toLowerCase() : key.key;
+    if (ctrl && !alt) {
+      if (!shift) {
+        switch (name) {
+          case 'k':
+            return 'palette.toggle';
+          case ',':
+            return 'settings.open';
+          case 'n':
+            return 'thread.new';
+          case 'b':
+            return 'layout.toggleSidebar';
+          case '`':
+            return 'layout.toggleTerminal';
+          case 'i':
+            return 'layout.toggleInspector';
+          case '\\':
+            return 'layout.toggleSplit';
+          case 't':
+            return 'browser.newTab';
+          case 'w':
+            return 'browser.closeTab';
+          case 'l':
+            return 'browser.focusAddress';
+          case 'f':
+            return 'browser.find';
+          case 'r':
+            return 'browser.reload';
+          case 'Tab':
+            return 'browser.nextTab';
+          default:
+            return null;
+        }
+      }
+      switch (name) {
+        case 'f':
+          return 'layout.toggleSplitExpand';
+        case 't':
+          return 'browser.reopenTab';
+        case 'r':
+          return 'browser.hardReload';
+        case 'Tab':
+          return 'browser.prevTab';
+        default:
+          return null;
+      }
+    }
+    if (ctrl || key.metaKey) return null;
+    if (alt && !shift && name === 'ArrowLeft') return 'browser.back';
+    if (alt && !shift && name === 'ArrowRight') return 'browser.forward';
+    if (alt || shift) return null;
+    if (name === 'F5') return 'browser.reload';
+    if (name === 'Escape') return 'browser.stopOrCloseFind';
+    return null;
+  }
+
   return {
     handleKeyDown(event) {
       if (isIMECompositionEvent(event)) return false;
@@ -235,6 +307,8 @@ export function createBrowserShortcuts(options: {
       return isBrowserActive() && dispatch(event, inEditable);
     },
     handleRelayedKey(key) {
+      const id = resolveRelayedHotkeyId(key);
+      if (id && triggerAppHotkey(id)) return true;
       return dispatchLayout(key, false) || dispatchExpand(key) || dispatch(key, false);
     },
     relayScript: RELAY_SCRIPT,
