@@ -16,6 +16,7 @@ export type SplitPanelId =
   | 'git-history'
   | 'parallel'
   | 'side-chat'
+  | 'parallel-chat'
   | 'file-explorer'
   | 'context-inspector'
   | 'subagent-chat'
@@ -52,6 +53,7 @@ const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set([
   'git-history',
   'parallel',
   'side-chat',
+  'parallel-chat',
   'file-explorer',
   'context-inspector',
   'subagent-chat',

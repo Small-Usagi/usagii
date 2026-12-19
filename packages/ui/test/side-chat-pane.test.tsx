@@ -1,0 +1,260 @@
+import './setup-dom';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import type { JSX } from '@solidjs/web';
+import type { CommittedRow, PendingApprovalItem } from '@usagii/shared';
+import { SideChatPane } from '../src/components/chat/SideChatPane';
+import { PrimitiveI18nProvider } from '../src/components/primitives';
+import { createI18n } from '../src/i18n/catalog';
+import type { ChatSessionIpc } from '../src/lib/engine-ipc';
+import { createNoopChatIpc } from '../src/lib/noop-ipc';
+import type { PassageAnchor } from '../src/lib/passage-anchor';
+import { createSideThreadStore } from '../src/lib/side-thread';
+
+const TID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const TURN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+
+const ANCHOR: PassageAnchor = {
+  messageId: 'm-1',
+  revision: 1,
+  partOrdinal: 0,
+  utf16Start: 0,
+  utf16End: 26,
+  text: 'The row always sums to 1',
+  prefix: '',
+  suffix: '',
+};
+
+interface FakeState {
+  rows: CommittedRow[];
+  deltas: Array<{ startByte: number; text: string }>;
+  sent: Array<Parameters<ChatSessionIpc['sendTurn']>[0]>;
+  stopped: string[];
+  responded: Array<{ threadId: string; requestId: string; decision: string }>;
+  pending: PendingApprovalItem[];
+  createdTitles: string[];
+  title: string;
+}
+
+const row = (
+  seq: number,
+  kind: string,
+  turnId: string,
+  payload: Record<string, unknown>,
+): CommittedRow =>
+  ({
+    seq: String(seq),
+    turnId,
+    kind,
+    presetId: 'builder',
+    presetVersion: 1,
+    createdAt: seq,
+    payloadJson: JSON.stringify(payload),
+  }) as CommittedRow;
+
+function createFakeIpc(): { ipc: ChatSessionIpc; state: FakeState } {
+  const state: FakeState = {
+    rows: [],
+    deltas: [],
+    sent: [],
+    stopped: [],
+    responded: [],
+    pending: [],
+    createdTitles: [],
+    title: 'Parallel chat',
+  };
+  const base = createNoopChatIpc();
+  const ipc: ChatSessionIpc = {
+    ...base,
+    async createThread(title) {
+      state.createdTitles.push(title);
+      return { threadId: TID, turnId: null, firstSeq: '0', lastSeq: '0' };
+    },
+    async openThread(threadId) {
+      return {
+        threadId,
+        title: state.title,
+        archived: false,
+        pinned: false,
+        rows: state.rows,
+        nextAfterSeq: null,
+      };
+    },
+    async sendTurn(input) {
+      state.sent.push(input);
+      state.rows = [
+        ...state.rows,
+        row(state.rows.length + 1, 'turn.started', TURN, {
+          prompt: input.prompt,
+          model: 'claude-sonnet-4-5',
+        }),
+      ];
+      return { threadId: input.threadId, turnId: TURN, firstSeq: '1', lastSeq: '1' };
+    },
+    async getTurnDisplay(threadId, turnId) {
+      const delta = state.deltas.shift();
+      return {
+        threadId,
+        turnId,
+        batch: delta ? 1 : 0,
+        committedSeq: null,
+        delivery: delta
+          ? { kind: 'delta' as const, startByte: delta.startByte, text: delta.text }
+          : { kind: 'unchanged' as const },
+      };
+    },
+    async listApprovals() {
+      return state.pending;
+    },
+    async stopTurn(threadId, turnId) {
+      state.stopped.push(turnId);
+      state.rows = [
+        ...state.rows,
+        row(state.rows.length + 1, 'turn.ended', TURN, { status: 'stopped' }),
+      ];
+      return { threadId, turnId, firstSeq: '2', lastSeq: '2' };
+    },
+    async respondApproval(input) {
+      state.responded.push({
+        threadId: input.threadId,
+        requestId: input.requestId,
+        decision: input.decision,
+      });
+      return { ...input, applied: true };
+    },
+  };
+  return { ipc, state };
+}
+
+afterEach(() => cleanup());
+
+function renderWithI18n(ui: () => JSX.Element) {
+  const i18n = createI18n('en');
+  return render(() => <PrimitiveI18nProvider i18n={i18n}>{ui()}</PrimitiveI18nProvider>);
+}
+
+describe('SideChatPane quote', () => {
+  test('opens the thread, shows the quote card, prefixes the first send and strips it from the bubble', async () => {
+    const { ipc, state } = createFakeIpc();
+    const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
+    let promoted = 0;
+    let discarded = 0;
+    const { container, getByPlaceholderText, getByRole } = renderWithI18n(() => (
+      <SideChatPane
+        store={store}
+        variant="quote"
+        anchor={ANCHOR}
+        onPromote={() => {
+          promoted += 1;
+        }}
+        onDiscard={() => {
+          discarded += 1;
+        }}
+      />
+    ));
+    try {
+      await waitFor(() => expect(state.createdTitles).toEqual(['Quick question']));
+      expect(container.querySelector('.ura-sidechat-quote-text')?.textContent).toBe(ANCHOR.text);
+      expect(container.textContent).toContain('From Main');
+      expect(container.textContent).toContain('Ask a side question. Answers stay in this thread.');
+
+      const input = getByPlaceholderText('Ask a side question…') as HTMLTextAreaElement;
+      fireEvent.input(input, { target: { value: 'Why does it sum to 1?' } });
+      fireEvent.click(getByRole('button', { name: 'Send' }));
+      expect(state.sent).toHaveLength(1);
+      expect(state.sent[0]?.prompt).toBe(`> ${ANCHOR.text}\n\nWhy does it sum to 1?`);
+
+      await waitFor(() => {
+        const bubble = container.querySelector('.ura-chat-user-bubble');
+        expect(bubble?.textContent).toBe('Why does it sum to 1?');
+      });
+
+      // Streaming delta lands in the assistant body.
+      state.deltas.push({ startByte: 0, text: 'Because it is pinned.' });
+      await waitFor(() =>
+        expect(container.querySelector('.ura-chat-markdown')?.textContent).toContain(
+          'Because it is pinned.',
+        ),
+      );
+
+      // While the turn is open the send button becomes Stop.
+      fireEvent.click(getByRole('button', { name: 'Stop' }));
+      await waitFor(() => expect(state.stopped).toEqual([TURN]));
+
+      fireEvent.click(getByRole('button', { name: 'Promote to session' }));
+      fireEvent.click(getByRole('button', { name: 'Discard' }));
+      expect(promoted).toBe(1);
+      expect(discarded).toBe(1);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('renders pending approvals and answers through the store', async () => {
+    const { ipc, state } = createFakeIpc();
+    const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
+    state.pending = [
+      {
+        requestId: 'req-7',
+        threadId: TID,
+        turnId: TURN,
+        toolCallId: 'tc-1',
+        toolKey: 'run_shell',
+        title: 'Run shell command',
+        toolKind: 'execute',
+      } as unknown as PendingApprovalItem,
+    ];
+    const { container, getByRole } = renderWithI18n(() => (
+      <SideChatPane store={store} variant="quote" anchor={ANCHOR} />
+    ));
+    try {
+      await waitFor(() => expect(container.querySelector('.ura-sa-sc-approval')).not.toBeNull());
+      expect(container.textContent).toContain('Run shell command');
+      fireEvent.click(getByRole('button', { name: 'Allow' }));
+      await waitFor(() =>
+        expect(state.responded).toEqual([
+          { threadId: TID, requestId: 'req-7', decision: 'allow_once' },
+        ]),
+      );
+      fireEvent.click(getByRole('button', { name: 'Decline' }));
+      await waitFor(() =>
+        expect(state.responded[1]).toEqual({
+          threadId: TID,
+          requestId: 'req-7',
+          decision: 'reject_once',
+        }),
+      );
+    } finally {
+      store.dispose();
+    }
+  });
+});
+
+describe('SideChatPane parallel', () => {
+  test('shows the thread title, the Side thread chip, and starts a fresh thread on demand', async () => {
+    const { ipc, state } = createFakeIpc();
+    const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
+    let newThreads = 0;
+    const { container, getByRole } = renderWithI18n(() => (
+      <SideChatPane
+        store={store}
+        variant="parallel"
+        onNewThread={() => {
+          newThreads += 1;
+          store.reset();
+        }}
+      />
+    ));
+    try {
+      await waitFor(() => expect(state.createdTitles).toEqual(['Parallel chat']));
+      expect(container.querySelector('.ura-sidechat-quote')).toBeNull();
+      expect(container.querySelector('.ura-sidechat-title')?.textContent).toBe('Parallel chat');
+      expect(container.textContent).toContain('Side thread');
+      fireEvent.click(getByRole('button', { name: 'New side thread' }));
+      expect(newThreads).toBe(1);
+      await waitFor(() => expect(state.createdTitles.length).toBe(2));
+    } finally {
+      store.dispose();
+    }
+  });
+});
