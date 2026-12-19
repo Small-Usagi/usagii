@@ -141,8 +141,17 @@ const flushMicrotasks = async (): Promise<void> => {
 };
 
 async function finishAllAnimations(): Promise<void> {
-  for (const anim of animations.filter((entry) => !entry.cancelled && entry.onfinish)) {
-    anim.finishNow();
+  // Late-mounted companions (e.g. the Inspector attached by the reveal sync `MutationObserver` after
+  // `onActiveChange(true)`) register animations during the microtask drain, after the first finish
+  // pass. Keep settling until a full pass creates nothing new (bounded so a self-perpetuating
+  // animation cannot hang the suite).
+  for (let pass = 0; pass < 10; pass++) {
+    const pending = animations.filter(
+      (entry) => !entry.cancelled && entry.playState === 'running' && entry.onfinish,
+    );
+    if (pending.length === 0) break;
+    for (const anim of pending) anim.finishNow();
+    await flushMicrotasks();
   }
   await flushMicrotasks();
 }
@@ -1037,6 +1046,301 @@ describe('host keep-alive & spring motion regression suite', () => {
     await flushMicrotasks();
     flushSolid();
     expect(revealActive()).toBe(false);
+  });
+
+  test('opening RightSplitHost covers Inspector in place with --ura-right-pane-reveal attached directly to .ura-inspector-reveal', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: 400,
+        bottom: 600,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const registry = createRightPaneRegistry([
+      {
+        kind: 'browser',
+        label: 'Browser',
+        allowMultiple: true,
+        component: () => <div>Browser</div>,
+      },
+    ]);
+    const onePane = [
+      { id: 'pane-a', activeTabId: 'ta', tabs: [{ id: 'ta', kind: 'browser' as const }] },
+    ];
+    const [panes, setPanes] = createSolidSignal<readonly (typeof onePane)[number][]>([]);
+    const [revealActive, setRevealActive] = createSolidSignal(false);
+
+    const { container } = render(() => (
+      <div data-stage="true" style={{ display: 'flex', 'flex-direction': 'row' }}>
+        <div data-canvas="true" style={{ 'flex-grow': '1' }}>
+          <Show when={panes().length === 0 || revealActive()}>
+            <div class="ura-inspector-reveal" data-testid="inspector" />
+          </Show>
+        </div>
+        <RightSplitHost
+          panes={panes()}
+          registry={registry}
+          onRevealActiveChange={(active) => setRevealActive(active)}
+          onSelectTab={() => {}}
+          onCloseTab={() => {}}
+          onSpawnTab={() => {}}
+        />
+      </div>
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    expect(container.querySelector('.ura-inspector-reveal')).not.toBeNull();
+
+    animations = [];
+    setPanes(onePane);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+
+    const inspector = container.querySelector<HTMLElement>('.ura-inspector-reveal');
+    expect(inspector).not.toBeNull();
+    const inspectorAnim = animations.find(
+      (a) => a.el === inspector && a.name === '--ura-right-pane-reveal',
+    );
+    expect(inspectorAnim).toBeDefined();
+    expect(inspectorAnim?.frames).toEqual(['0px', '400px']);
+
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    expect(revealActive()).toBe(false);
+    expect(inspector?.style.getPropertyValue('--ura-right-pane-reveal')).toBe('');
+  });
+
+  test('reveal sync observer disconnects in cleanup when .ura-inspector-reveal never mounts (narrow)', async () => {
+    installFakeWaapi();
+    const OriginalMutationObserver = globalThis.MutationObserver;
+    interface TrackedObserver {
+      target: Node | undefined;
+      subtree: boolean;
+      disconnected: boolean;
+    }
+    const tracked: TrackedObserver[] = [];
+    class TrackingMutationObserver extends OriginalMutationObserver {
+      target: Node | undefined = undefined;
+      subtree = false;
+      disconnected = false;
+      constructor(callback: MutationCallback) {
+        super(callback);
+        tracked.push(this);
+      }
+      override observe(target: Node, options?: MutationObserverInit): void {
+        this.target = target;
+        this.subtree = options?.subtree === true;
+        super.observe(target, options);
+      }
+      override disconnect(): void {
+        this.disconnected = true;
+        super.disconnect();
+      }
+    }
+    globalThis.MutationObserver = TrackingMutationObserver as typeof MutationObserver;
+    try {
+      document.documentElement.removeAttribute('data-instant-motion');
+      document.documentElement.setAttribute('data-reduced-motion', 'false');
+      await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+      await nextFrame();
+      await nextFrame();
+
+      HTMLElement.prototype.getBoundingClientRect = () =>
+        ({
+          x: 0,
+          y: 0,
+          width: 400,
+          height: 600,
+          top: 0,
+          left: 0,
+          right: 400,
+          bottom: 600,
+          toJSON: () => ({}),
+        }) as DOMRect;
+
+      const registry = createRightPaneRegistry([
+        {
+          kind: 'browser',
+          label: 'Browser',
+          allowMultiple: true,
+          component: () => <div>Browser</div>,
+        },
+      ]);
+      const onePane = [
+        { id: 'pane-a', activeTabId: 'ta', tabs: [{ id: 'ta', kind: 'browser' as const }] },
+      ];
+      const [panes, setPanes] = createSolidSignal<readonly (typeof onePane)[number][]>([]);
+
+      const { container } = render(() => (
+        <div data-stage="true" style={{ display: 'flex', 'flex-direction': 'row' }}>
+          <div data-canvas="true" style={{ 'flex-grow': '1' }} />
+          <RightSplitHost
+            panes={panes()}
+            registry={registry}
+            onSelectTab={() => {}}
+            onCloseTab={() => {}}
+            onSpawnTab={() => {}}
+          />
+        </div>
+      ));
+      flushSolid();
+      await finishAllAnimations();
+      await flushMicrotasks();
+      flushSolid();
+
+      const stage = container.querySelector('[data-stage="true"]');
+      tracked.length = 0;
+      animations = [];
+      setPanes(onePane);
+      flushSolid();
+      await flushMicrotasks();
+      flushSolid();
+      await finishAllAnimations();
+      await flushMicrotasks();
+      flushSolid();
+
+      const syncObservers = tracked.filter((o) => o.subtree && o.target === stage);
+      expect(syncObservers.length).toBeGreaterThan(0);
+      for (const observer of syncObservers) expect(observer.disconnected).toBe(true);
+
+      // Behavioral half of the leak check: an Inspector mounting after settle gets no reveal.
+      const late = document.createElement('div');
+      late.className = 'ura-inspector-reveal';
+      container.querySelector('[data-canvas="true"]')?.appendChild(late);
+      await flushMicrotasks();
+      flushSolid();
+      expect(
+        animations.find((a) => a.el === late && a.name === '--ura-right-pane-reveal'),
+      ).toBeUndefined();
+      expect(late.style.getPropertyValue('--ura-right-pane-reveal')).toBe('');
+    } finally {
+      globalThis.MutationObserver = OriginalMutationObserver;
+    }
+  });
+
+  async function mountTwoPaneHostForGhost() {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: 400,
+        bottom: 600,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const registry = createRightPaneRegistry([
+      {
+        kind: 'browser',
+        label: 'Browser',
+        allowMultiple: true,
+        component: () => <div>Browser</div>,
+      },
+    ]);
+    const primaryPane = {
+      id: 'primary',
+      activeTabId: 'tp',
+      tabs: [{ id: 'tp', kind: 'browser' as const }],
+    };
+    const secondaryPane = {
+      id: 'secondary',
+      activeTabId: 'ts',
+      tabs: [{ id: 'ts', kind: 'browser' as const }],
+    };
+    const twoPanes = [primaryPane, secondaryPane];
+    const [panes, setPanes] = createSolidSignal<readonly (typeof twoPanes)[number][]>(twoPanes);
+
+    const { container } = render(() => (
+      <div data-stage="true" style={{ display: 'flex', 'flex-direction': 'row' }}>
+        <div data-canvas="true" style={{ 'flex-grow': '1' }} />
+        <RightSplitHost
+          panes={panes()}
+          registry={registry}
+          onSelectTab={() => {}}
+          onCloseTab={() => {}}
+          onSpawnTab={() => {}}
+        />
+      </div>
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    animations = [];
+    return { container, setPanes, primaryPane, secondaryPane };
+  }
+
+  test('closing the left split pane places its exit ghost before the surviving pane, not after it', async () => {
+    const { container, setPanes, secondaryPane } = await mountTwoPaneHostForGhost();
+
+    setPanes([secondaryPane]);
+    flushSolid();
+    await flushMicrotasks();
+    await flushMicrotasks();
+    flushSolid();
+
+    const group = container.querySelector<HTMLElement>('[data-right-pane-group="true"]');
+    const ghost = group?.querySelector<HTMLElement>('[data-motion-ghost="true"]');
+    const secondary = group?.querySelector<HTMLElement>('[data-right-pane-id="secondary"]');
+    if (!group || !ghost || !secondary) {
+      throw new Error('Expected the primary exit ghost and the surviving secondary pane');
+    }
+    const children = Array.from(group.children);
+    expect(children.indexOf(ghost)).toBeLessThan(children.indexOf(secondary));
+
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+  });
+
+  test('closing the right split pane places its exit ghost after the surviving pane', async () => {
+    const { container, setPanes, primaryPane } = await mountTwoPaneHostForGhost();
+
+    setPanes([primaryPane]);
+    flushSolid();
+    await flushMicrotasks();
+    await flushMicrotasks();
+    flushSolid();
+
+    const group = container.querySelector<HTMLElement>('[data-right-pane-group="true"]');
+    const ghost = group?.querySelector<HTMLElement>('[data-motion-ghost="true"]');
+    const primary = group?.querySelector<HTMLElement>('[data-right-pane-id="primary"]');
+    if (!group || !ghost || !primary) {
+      throw new Error('Expected the secondary exit ghost and the surviving primary pane');
+    }
+    const children = Array.from(group.children);
+    expect(children.indexOf(ghost)).toBeGreaterThan(children.indexOf(primary));
+
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
   });
 
   test('RightSplitHost preserves PaneContainer keep-alive views while collapsed and parks views hidden', () => {

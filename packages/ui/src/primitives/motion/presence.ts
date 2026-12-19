@@ -156,7 +156,13 @@ export function createPresence(options: PresenceOptions): (el: HTMLElement) => v
         : null;
     resizeObserver?.observe(el);
 
-    const runExitForRemoval = (parent: Node, prev: Node | null, next: Node | null): void => {
+    const runExitForRemoval = (
+      parent: Node,
+      prev: Node | null,
+      next: Node | null,
+      nextAfterRemoved: ReadonlyMap<Node, Node | null>,
+      prevBeforeRemoved: ReadonlyMap<Node, Node | null>,
+    ): void => {
       if (cleanedUp) return;
       cleanedUp = true;
       resizeObserver?.disconnect();
@@ -180,10 +186,45 @@ export function createPresence(options: PresenceOptions): (el: HTMLElement) => v
       const scroll = collectScroll(el);
       const clone = el.cloneNode(true) as HTMLElement;
       sanitizeGhost(clone);
-      if (prev?.parentNode === parent) parent.insertBefore(clone, prev.nextSibling);
-      else if (next?.parentNode === parent) parent.insertBefore(clone, next);
-      else if (parent.isConnected) parent.appendChild(clone);
-      else return;
+      // Siblings removed in the same flush (e.g. the neighbouring column's `<Splitter>`) are already
+      // detached, so chain past them through the batch maps to the nearest surviving anchor. Without
+      // this, closing the left split column would append its exit ghost after the right column.
+      let placed = false;
+      const nextVisited = new Set<Node>();
+      let cursor: Node | null = next;
+      while (
+        cursor &&
+        cursor.parentNode !== parent &&
+        nextAfterRemoved.has(cursor) &&
+        !nextVisited.has(cursor)
+      ) {
+        nextVisited.add(cursor);
+        cursor = nextAfterRemoved.get(cursor) ?? null;
+      }
+      if (cursor?.parentNode === parent) {
+        parent.insertBefore(clone, cursor);
+        placed = true;
+      } else {
+        const prevVisited = new Set<Node>();
+        cursor = prev;
+        while (
+          cursor &&
+          cursor.parentNode !== parent &&
+          prevBeforeRemoved.has(cursor) &&
+          !prevVisited.has(cursor)
+        ) {
+          prevVisited.add(cursor);
+          cursor = prevBeforeRemoved.get(cursor) ?? null;
+        }
+        if (cursor?.parentNode === parent) {
+          parent.insertBefore(clone, cursor.nextSibling);
+          placed = true;
+        } else if (prev === null) {
+          parent.insertBefore(clone, parent.firstChild);
+          placed = true;
+        }
+      }
+      if (!placed) parent.appendChild(clone);
       ghost = clone;
       applyScroll(clone, scroll);
       const handle = options.exit?.(clone, { rect });
@@ -203,13 +244,37 @@ export function createPresence(options: PresenceOptions): (el: HTMLElement) => v
     const removalObserver =
       options.exit && parent && typeof MutationObserver !== 'undefined'
         ? new MutationObserver((records) => {
+            // Neighbour chains across every node removed in this batch, so a ghost whose immediate
+            // sibling unmounted in the same flush can still find its surviving anchor. Multi-node
+            // removals chain through `removedNodes`; the ends fall back to the record's siblings.
+            const nextAfterRemoved = new Map<Node, Node | null>();
+            const prevBeforeRemoved = new Map<Node, Node | null>();
             for (const record of records) {
-              for (const removed of record.removedNodes) {
-                if (removed === el) {
-                  runExitForRemoval(parent, record.previousSibling, record.nextSibling);
-                  return;
-                }
+              for (let i = 0; i < record.removedNodes.length; i++) {
+                const removedNode = record.removedNodes[i] as Node;
+                nextAfterRemoved.set(removedNode, record.removedNodes[i + 1] ?? record.nextSibling);
+                prevBeforeRemoved.set(
+                  removedNode,
+                  record.removedNodes[i - 1] ?? record.previousSibling,
+                );
               }
+            }
+            for (const record of records) {
+              let found = false;
+              for (const removed of record.removedNodes) {
+                if (removed === el) found = true;
+              }
+              if (!found) continue;
+              runExitForRemoval(
+                parent,
+                prevBeforeRemoved.has(el)
+                  ? (prevBeforeRemoved.get(el) ?? null)
+                  : record.previousSibling,
+                nextAfterRemoved.has(el) ? (nextAfterRemoved.get(el) ?? null) : record.nextSibling,
+                nextAfterRemoved,
+                prevBeforeRemoved,
+              );
+              return;
             }
           })
         : null;
@@ -674,7 +739,8 @@ function createManagedHandle(
  * @invariants
  * - Animates `flex-basis` directly on the panel using `spring: 'pane'` by default (or an explicit `timing`
  *   override) forwarded in lockstep to the single growing sibling and any mounted `syncSelector` target
- *   (`.ura-inspector-reveal`, including a microtask check when mounted in response to `onActiveChange(true)`).
+ *   (`.ura-inspector-reveal`, watched with a stage `MutationObserver` when it mounts in response to
+ *   `onActiveChange(true)`, disconnected on attach or in cleanup so narrow stages never leak it).
  * - In `active` keep-alive mode, never uses `display: none`: parks at rest with `flex: 0 0 0px`,
  *   `visibility: hidden`, `overflow: hidden`, `pointer-events: none`, `inert`, and `aria-hidden="true"`,
  *   only applying resting styles on natural `primary.completed()` finish (never on `stop()` cancellation).
@@ -760,6 +826,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
     const targets: HTMLElement[] = [];
     const handles: MotionHandle[] = [];
     let cancelled = false;
+    let syncObserver: MutationObserver | null = null;
 
     const attachTarget = (target: HTMLElement): void => {
       targets.push(target);
@@ -784,20 +851,29 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       const sync = stage.querySelector<HTMLElement>(syncSelector);
       if (sync) {
         attachTarget(sync);
-      } else {
-        queueMicrotask(() => {
+      } else if (typeof MutationObserver !== 'undefined') {
+        // The sync target (Inspector) mounts in reaction to `onActiveChange`, possibly after this
+        // search. Watch the stage and attach in the same microtask checkpoint it appears — before
+        // first paint — then stop watching. `cleanup()` always disconnects it, so stages where the
+        // target never mounts (narrow windows) and mid-flight interruptions never leak observers.
+        syncObserver = new MutationObserver(() => {
           if (cancelled) return;
           const mountedSync = stage.querySelector<HTMLElement>(syncSelector);
           if (mountedSync && !targets.includes(mountedSync)) {
             attachTarget(mountedSync);
+            syncObserver?.disconnect();
+            syncObserver = null;
           }
         });
+        syncObserver.observe(stage, { childList: true, subtree: true });
       }
     }
     return {
       handles,
       cleanup: () => {
         cancelled = true;
+        syncObserver?.disconnect();
+        syncObserver = null;
         for (const target of targets) target.style.removeProperty(reveal.varName);
       },
     };
@@ -1003,9 +1079,10 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
         return;
       }
       const from = liveSize !== undefined ? Math.min(Math.max(liveSize, 0), target) : 0;
-      if (reveal) hold(1);
+      const shouldHold = Boolean(reveal && canAnimate(el));
+      if (shouldHold) hold(1, true);
       const handle = runEnter(el, from, target, (completed) => {
-        if (reveal) hold(-1);
+        if (shouldHold) hold(-1);
         el.removeAttribute(LAYOUT_ENTERING_ATTR);
         if (activeHandle === handle) activeHandle = undefined;
         if (completed) recordOpenSize(el, axis);
@@ -1070,9 +1147,10 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
         return;
       }
       // Fire 0 -> 1 synchronously on exit so Solid can mount `.ura-inspector-reveal` before the reveal runs.
-      if (reveal) hold(1, true);
+      const shouldHold = Boolean(reveal && canAnimate(el));
+      if (shouldHold) hold(1, true);
       const handle = runExit(el, size, true, (completed) => {
-        if (reveal) hold(-1);
+        if (shouldHold) hold(-1);
         if (activeHandle === handle) activeHandle = undefined;
         if (!completed) return;
         resting = true;
