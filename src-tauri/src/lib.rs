@@ -2406,6 +2406,7 @@ pub fn run() {
         .manage(webview2_bridge::WebView2BridgeState::default())
         .manage(attachment_picker::AttachmentPickState::default())
         .manage(preview_com::PreviewWindowLifecycleState::new())
+        .manage(MainWindowMinimizedState::default())
         .manage(detached_pane::DetachedPaneState::default())
         .manage(memory_governance::MemoryGovernanceState::default())
         .on_page_load(|webview, payload| {
@@ -2528,6 +2529,20 @@ pub fn run() {
                             action,
                         );
                     }
+                    if *focused && !window.is_minimized().unwrap_or(false) {
+                        if let Some(min_state) =
+                            window.app_handle().try_state::<MainWindowMinimizedState>()
+                        {
+                            if let Some(next_minimized) = min_state.update(false) {
+                                let _ = tauri::Emitter::emit_to(
+                                    window.app_handle(),
+                                    "main",
+                                    WINDOW_MINIMIZED_EVENT,
+                                    serde_json::json!({ "minimized": next_minimized }),
+                                );
+                            }
+                        }
+                    }
                 }
                 WindowEvent::Moved(_) => {
                     webview2_bridge::notify_parent_window_moved(window.app_handle());
@@ -2556,6 +2571,18 @@ pub fn run() {
                             gov.inner(),
                             action,
                         );
+                    }
+                    if let Some(min_state) =
+                        window.app_handle().try_state::<MainWindowMinimizedState>()
+                    {
+                        if let Some(next_minimized) = min_state.update(minimized) {
+                            let _ = tauri::Emitter::emit_to(
+                                window.app_handle(),
+                                "main",
+                                WINDOW_MINIMIZED_EVENT,
+                                serde_json::json!({ "minimized": next_minimized }),
+                            );
+                        }
                     }
                     if let Some(lifecycle) = window
                         .app_handle()
@@ -2617,5 +2644,40 @@ pub fn run() {
     if let Err(err) = result {
         eprintln!("usagii: failed to start: {err}");
         std::process::exit(1);
+    }
+}
+
+/// Event emitted to `"main"` whenever the main window's minimized state transitions.
+pub const WINDOW_MINIMIZED_EVENT: &str = "ura:window-minimized";
+
+/// Tracks `"main"` window minimized state so `WINDOW_MINIMIZED_EVENT` emits strictly on transitions.
+#[derive(Default)]
+pub struct MainWindowMinimizedState(std::sync::atomic::AtomicBool);
+
+impl MainWindowMinimizedState {
+    pub fn update(&self, minimized: bool) -> Option<bool> {
+        let prev = self
+            .0
+            .swap(minimized, std::sync::atomic::Ordering::AcqRel);
+        if prev != minimized {
+            Some(minimized)
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod main_window_minimized_tests {
+    use super::MainWindowMinimizedState;
+
+    #[test]
+    fn emits_only_on_minimize_and_restore_transitions() {
+        let state = MainWindowMinimizedState::default();
+        assert_eq!(state.update(false), None);
+        assert_eq!(state.update(true), Some(true));
+        assert_eq!(state.update(true), None);
+        assert_eq!(state.update(false), Some(false));
+        assert_eq!(state.update(false), None);
     }
 }

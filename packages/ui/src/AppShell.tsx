@@ -220,7 +220,13 @@ import {
   Terminal,
   Workflow,
 } from './primitives/icon';
-import { isInstantMotion } from './primitives/motion';
+import {
+  initHostViewportFreeze,
+  isInstantMotion,
+  isViewportFrozen,
+  subscribeViewportRestore,
+  syncViewportFreeze,
+} from './primitives/motion';
 import {
   createBottomPaneRegistry,
   createDrawerRegistry,
@@ -715,17 +721,21 @@ export function AppShell(props: AppShellProps): JSX.Element {
   createEffect(
     () => undefined,
     () => {
+      const disposeHostFreeze = initHostViewportFreeze();
       const syncWidth = (): void => {
-        if (window.innerWidth <= 0 || document.visibilityState === 'hidden') return;
+        if (isViewportFrozen()) return;
         setNarrowWindow(window.innerWidth < SPLIT_OVERLAY_BREAKPOINT_PX);
       };
       const onVisibilityChange = (): void => {
-        if (document.visibilityState === 'visible') syncWidth();
+        if (!syncViewportFreeze()) syncWidth();
       };
       syncWidth();
+      const offRestore = subscribeViewportRestore(syncWidth);
       window.addEventListener('resize', syncWidth);
       document.addEventListener('visibilitychange', onVisibilityChange);
       return () => {
+        disposeHostFreeze();
+        offRestore();
         window.removeEventListener('resize', syncWidth);
         document.removeEventListener('visibilitychange', onVisibilityChange);
       };
@@ -904,12 +914,19 @@ export function AppShell(props: AppShellProps): JSX.Element {
     () => stageEl(),
     (el) => {
       if (!el || typeof ResizeObserver === 'undefined') return;
-      setStageHeightPx(el.getBoundingClientRect().height || undefined);
-      const observer = new ResizeObserver(() => {
-        setStageHeightPx(el.getBoundingClientRect().height || undefined);
-      });
+      const syncHeight = (): void => {
+        if (isViewportFrozen()) return;
+        const h = el.getBoundingClientRect().height;
+        if (h > 0) setStageHeightPx(h);
+      };
+      syncHeight();
+      const observer = new ResizeObserver(syncHeight);
       observer.observe(el);
-      return () => observer.disconnect();
+      const offRestore = subscribeViewportRestore(syncHeight);
+      return () => {
+        observer.disconnect();
+        offRestore();
+      };
     },
   );
   const mainStageHeightPx = (): number | undefined =>

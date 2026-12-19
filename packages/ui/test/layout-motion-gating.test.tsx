@@ -14,9 +14,12 @@ import { BottomDrawerHost } from '../src/primitives/bottom-drawer/BottomDrawerHo
 import { MiddleTruncate } from '../src/primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../src/primitives/controls/SmartScrollArea';
 import {
+  isViewportFrozen,
   LAYOUT_ENTERING_ATTR,
   layoutMotionCount,
   motionAnimate,
+  resetViewportFreezeForTest,
+  setHostWindowMinimized,
   trackLayoutMotion,
 } from '../src/primitives/motion';
 import { SecondaryDrawerHost } from '../src/primitives/rail/SecondaryDrawerHost';
@@ -170,6 +173,7 @@ async function finishAllAnimations(): Promise<void> {
 
 afterEach(() => {
   cleanup();
+  resetViewportFreezeForTest();
   globalThis.ResizeObserver = originalResizeObserver;
   HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
   restoreFakeGlobals?.();
@@ -2829,5 +2833,342 @@ describe('host keep-alive & spring motion regression suite', () => {
     } finally {
       globalThis.getComputedStyle = origGetComputedStyle;
     }
+  });
+
+  test('AppShell minimize -> restore preserves expanded split state and replays zero animations', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    const innerWidthDesc = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const innerHeightDesc = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    const visibilityDesc = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    const tauriDesc = Object.getOwnPropertyDescriptor(window, '__TAURI_INTERNALS__');
+
+    let currentWidth = 1440;
+    let currentHeight = 900;
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      get: () => currentWidth,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      get: () => currentHeight,
+    });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible' as DocumentVisibilityState,
+    });
+    Object.defineProperty(window, '__TAURI_INTERNALS__', {
+      configurable: true,
+      value: {},
+    });
+
+    try {
+      const appearance = { settings: DEFAULT_APPEARANCE_SETTINGS, themes: [] };
+      const storage = createMemoryLayoutStorage({
+        version: 1,
+        leftPanel: 'threads',
+        leftOpen: false,
+        splitTab: 'git',
+        splitOpen: true,
+        splitRatio: 0.4,
+      });
+      const { container } = render(() => (
+        <AppShell
+          ipc={{
+            attach: async () => ({
+              pid: 1,
+              engineVersion: '0.1.0',
+              reattached: false,
+              pipeName: 'test',
+            }),
+            getAppearance: async () => appearance,
+            updateSettings: async (settings) => ({ ...appearance, settings }),
+            scanThemes: async () => [],
+            importTheme: async () => {
+              throw new Error('unused');
+            },
+          }}
+          layoutStorage={storage}
+          restoreSidePaneOnLaunch
+          mediaPort={{
+            matchMedia: (media) => ({
+              media,
+              matches: false,
+              addEventListener: () => {},
+              removeEventListener: () => {},
+            }),
+          }}
+          pickFile={async () => null}
+          themeRoot={document.createElement('div')}
+          locale="en"
+        />
+      ));
+      flushSolid();
+      await finishAllAnimations();
+      await flushMicrotasks();
+      flushSolid();
+
+      const expandBtn = container.querySelector<HTMLButtonElement>(
+        '[data-shortcut="Ctrl+Shift+F"]',
+      );
+      expect(expandBtn).not.toBeNull();
+      expandBtn?.click();
+      flushSolid();
+      await finishAllAnimations();
+      await flushMicrotasks();
+      await nextFrame();
+      flushSolid();
+
+      const group = container.querySelector<HTMLElement>('[data-right-pane-group="true"]');
+      const main = container.querySelector<HTMLElement>('main[data-main-compact="true"]');
+      expect(group).not.toBeNull();
+      expect(expandBtn?.getAttribute('aria-pressed')).toBe('true');
+      expect(main).not.toBeNull();
+
+      const baseMotionCount = layoutMotionCount();
+      animations = [];
+
+      // Case A: Tauri desktop Win32 iconic minimize rect (160x28) while visibilityState stays 'visible'.
+      currentWidth = 160;
+      currentHeight = 28;
+      window.dispatchEvent(new Event('resize'));
+      flushSolid();
+
+      expect(isViewportFrozen()).toBe(true);
+      expect(document.documentElement.getAttribute('data-viewport-frozen')).toBe('true');
+      expect(layoutMotionCount()).toBeGreaterThan(baseMotionCount);
+      expect(group?.classList.contains('absolute')).toBe(false);
+      expect(expandBtn?.getAttribute('aria-pressed')).toBe('true');
+
+      // Case B: Authoritative host minimize event + restore back to 1440x900.
+      setHostWindowMinimized(true);
+      currentWidth = 1440;
+      currentHeight = 900;
+      window.dispatchEvent(new Event('resize'));
+      flushSolid();
+      // Still frozen while host minimized flag is true.
+      expect(isViewportFrozen()).toBe(true);
+
+      setHostWindowMinimized(false);
+      flushSolid();
+      await flushMicrotasks();
+      flushSolid();
+
+      expect(isViewportFrozen()).toBe(false);
+      expect(document.documentElement.getAttribute('data-viewport-frozen')).toBeNull();
+      expect(layoutMotionCount()).toBe(baseMotionCount);
+      expect(group?.classList.contains('absolute')).toBe(false);
+      expect(container.querySelector('main[data-main-compact="true"]')).not.toBeNull();
+      expect(expandBtn?.getAttribute('aria-pressed')).toBe('true');
+      expect(animations.filter((a) => a.name === 'flexBasis' || a.name === 'flexGrow')).toEqual([]);
+    } finally {
+      if (innerWidthDesc) Object.defineProperty(window, 'innerWidth', innerWidthDesc);
+      if (innerHeightDesc) Object.defineProperty(window, 'innerHeight', innerHeightDesc);
+      if (visibilityDesc) Object.defineProperty(document, 'visibilityState', visibilityDesc);
+      if (tauriDesc) Object.defineProperty(window, '__TAURI_INTERNALS__', tauriDesc);
+      else delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    }
+  });
+
+  test('background motionAnimate settles immediately while viewport is frozen and resumes on restore', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    try {
+      setHostWindowMinimized(true);
+      animations = [];
+      const frozenHandle = motionAnimate(
+        el,
+        { opacity: [0, 1] },
+        { spring: 'soft', settle: 'keep' },
+      );
+      expect(animations.length).toBe(0);
+      expect(frozenHandle.completed()).toBe(true);
+      expect(el.style.opacity).toBe('1');
+
+      setHostWindowMinimized(false);
+      animations = [];
+      motionAnimate(el, { opacity: [0, 1] }, { spring: 'soft', settle: 'keep' });
+      expect(animations.length).toBe(1);
+      await finishAllAnimations();
+    } finally {
+      el.remove();
+    }
+  });
+
+  test('useInspectorNarrow ignores Tauri desktop iconic 160x28 matchMedia change and re-syncs on restore', () => {
+    const originalMatchMedia = window.matchMedia;
+    const innerWidthDesc = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const innerHeightDesc = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    const visibilityDesc = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    const tauriDesc = Object.getOwnPropertyDescriptor(window, '__TAURI_INTERNALS__');
+
+    let currentWidth = 1440;
+    let currentHeight = 900;
+    let currentMatches = false;
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      get: () => currentWidth,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      get: () => currentHeight,
+    });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible' as DocumentVisibilityState,
+    });
+    Object.defineProperty(window, '__TAURI_INTERNALS__', {
+      configurable: true,
+      value: {},
+    });
+    window.matchMedia = ((query: string) =>
+      ({
+        media: query,
+        get matches() {
+          return currentMatches;
+        },
+        addEventListener: (_type: string, fn: (event: MediaQueryListEvent) => void) => {
+          listeners.add(fn);
+        },
+        removeEventListener: (_type: string, fn: (event: MediaQueryListEvent) => void) => {
+          listeners.delete(fn);
+        },
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
+    const emitChange = (nextMatches: boolean): void => {
+      currentMatches = nextMatches;
+      for (const listener of listeners) {
+        listener({ matches: nextMatches } as MediaQueryListEvent);
+      }
+      flushSolid();
+    };
+
+    try {
+      const Probe = () => {
+        const narrow = useInspectorNarrow();
+        return <div data-inspector-narrow={narrow() ? 'true' : 'false'} />;
+      };
+      const { container } = render(() => <Probe />);
+      flushSolid();
+      const probe = container.querySelector('[data-inspector-narrow]');
+      expect(probe?.getAttribute('data-inspector-narrow')).toBe('false');
+
+      // Iconic minimize rect with visibilityState still 'visible': must NOT flip narrow.
+      currentWidth = 160;
+      currentHeight = 28;
+      emitChange(true);
+      expect(isViewportFrozen()).toBe(true);
+      expect(probe?.getAttribute('data-inspector-narrow')).toBe('false');
+
+      // Restoring to a genuinely narrow desktop window (900x600) re-syncs once.
+      currentWidth = 900;
+      currentHeight = 600;
+      currentMatches = true;
+      window.dispatchEvent(new Event('resize'));
+      flushSolid();
+      expect(isViewportFrozen()).toBe(false);
+      expect(probe?.getAttribute('data-inspector-narrow')).toBe('true');
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      if (innerWidthDesc) Object.defineProperty(window, 'innerWidth', innerWidthDesc);
+      if (innerHeightDesc) Object.defineProperty(window, 'innerHeight', innerHeightDesc);
+      if (visibilityDesc) Object.defineProperty(document, 'visibilityState', visibilityDesc);
+      if (tauriDesc) Object.defineProperty(window, '__TAURI_INTERNALS__', tauriDesc);
+      else delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    }
+  });
+
+  test('flexPresence ResizeObserver ignores minimized/iconic widths so lastOpenSize stays intact', async () => {
+    installFakeWaapi();
+    installFakeResizeObserver();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    let reportedWidth = 620;
+    const rect = (width: number): DOMRect =>
+      ({
+        x: 0,
+        y: 0,
+        width,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 600,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    HTMLElement.prototype.getBoundingClientRect = () => rect(reportedWidth);
+
+    const registry = createRightPaneRegistry([
+      {
+        kind: 'browser',
+        label: 'Browser',
+        allowMultiple: true,
+        component: () => <div>Browser</div>,
+      },
+    ]);
+    const onePane = [
+      { id: 'pane-a', activeTabId: 'ta', tabs: [{ id: 'ta', kind: 'browser' as const }] },
+    ];
+    const [panes, setPanes] = createSolidSignal<readonly (typeof onePane)[number][]>(onePane);
+
+    const { container } = render(() => (
+      <div style={{ display: 'flex', 'flex-direction': 'row' }}>
+        <div data-canvas="true" style={{ 'flex-grow': '1' }} />
+        <RightSplitHost
+          panes={panes()}
+          registry={registry}
+          containerFlexGrow={0.5}
+          onSelectTab={() => {}}
+          onCloseTab={() => {}}
+          onSpawnTab={() => {}}
+        />
+      </div>
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+
+    const host = container.querySelector<HTMLElement>('[data-right-split-host="true"]');
+    expect(host).not.toBeNull();
+    if (!host) return;
+    const ro = observerFor(host);
+
+    // Record true open width (620px), then minimize and fire a crushed ResizeObserver width (120px).
+    ro.trigger();
+    setHostWindowMinimized(true);
+    reportedWidth = 120;
+    ro.trigger();
+
+    // Restore back to normal (window is back at 620px when restore fires) and close:
+    // exit MUST still start from 620px, not the minimized 120px width.
+    reportedWidth = 620;
+    setHostWindowMinimized(false);
+    animations = [];
+    setPanes([]);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+
+    const exitAnim = animations.find((a) => a.el === host && a.name === 'flexBasis');
+    expect(exitAnim?.frames).toEqual(['620px', '0px']);
   });
 });

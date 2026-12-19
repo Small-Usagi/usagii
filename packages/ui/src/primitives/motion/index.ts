@@ -77,3 +77,18 @@ export {
   springCss,
   springTransition,
 } from './springs';
+export {
+  initHostViewportFreeze,
+  isViewportFrozen,
+  MIN_DESKTOP_VIEWPORT_HEIGHT_PX,
+  MIN_DESKTOP_VIEWPORT_WIDTH_PX,
+  markHostWindowMinimizing,
+  resetViewportFreezeForTest,
+  setHostWindowMinimized,
+  subscribeViewportFreeze,
+  subscribeViewportRestore,
+  syncViewportFreeze,
+  VIEWPORT_FROZEN_ATTR,
+  VIEWPORT_RESTORE_EVENT,
+  WINDOW_MINIMIZED_EVENT,
+} from './viewport-freeze';

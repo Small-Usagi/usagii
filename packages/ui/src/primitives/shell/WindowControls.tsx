@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { Copy, Minus, Square, X } from '../icon';
+import { markHostWindowMinimizing, setHostWindowMinimized } from '../motion/viewport-freeze';
 
 export interface WindowControlsLabels {
   readonly minimize: string;
@@ -18,6 +19,7 @@ interface AppWindow {
   toggleMaximize(): Promise<void>;
   close(): Promise<void>;
   isMaximized(): Promise<boolean>;
+  isMinimized?(): Promise<boolean>;
   onResized(handler: () => void): Promise<() => void>;
 }
 
@@ -67,7 +69,10 @@ export function WindowControls(props: WindowControlsProps): JSX.Element {
       void currentWindow().then(async (win) => {
         if (!win || disposed) return;
         try {
-          const sync = async () => setMaximized(await win.isMaximized());
+          const sync = async () => {
+            if (await win.isMinimized?.()) return;
+            setMaximized(await win.isMaximized());
+          };
           await sync();
           const off = await win.onResized(() => void sync());
           if (disposed) off();
@@ -91,7 +96,17 @@ export function WindowControls(props: WindowControlsProps): JSX.Element {
         aria-label={props.labels.minimize}
         title={props.labels.minimize}
         class={BUTTON_CLASS}
-        onClick={() => run((w) => w.minimize())}
+        onClick={() => {
+          markHostWindowMinimizing();
+          run(async (w) => {
+            try {
+              await w.minimize();
+            } catch (err) {
+              setHostWindowMinimized(false);
+              throw err;
+            }
+          });
+        }}
       >
         <Minus class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
       </button>

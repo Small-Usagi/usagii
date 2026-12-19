@@ -9,6 +9,7 @@ import {
   stopMotionProps,
 } from './animate';
 import type { SpringPresetName } from './springs';
+import { isViewportFrozen } from './viewport-freeze';
 
 /** Context handed to presence enter hooks. */
 export interface PresenceEnterContext {
@@ -1027,7 +1028,15 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
     let stopping = false;
     const recordIfIdle = (): void => {
       const el = element();
-      if (!el || !active() || resting || stopping || activeHandle || layoutMotionCount() > 0)
+      if (
+        !el ||
+        !active() ||
+        resting ||
+        stopping ||
+        activeHandle ||
+        layoutMotionCount() > 0 ||
+        isViewportFrozen()
+      )
         return;
       recordOpenSize(el, parentAxis(el));
     };
@@ -1037,7 +1046,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
             const el = element();
-            if (!el || !active() || resting) return;
+            if (!el || !active() || resting || isViewportFrozen()) return;
             const size = measure(el, parentAxis(el));
             if (size <= 0.5) return;
             lastSeenSize = size;
