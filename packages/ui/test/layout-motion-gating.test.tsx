@@ -20,6 +20,8 @@ import {
   motionAnimate,
   resetViewportFreezeForTest,
   setHostWindowMinimized,
+  subscribeViewportFreeze,
+  subscribeViewportRestore,
   trackLayoutMotion,
 } from '../src/primitives/motion';
 import { SecondaryDrawerHost } from '../src/primitives/rail/SecondaryDrawerHost';
@@ -3070,6 +3072,7 @@ describe('host keep-alive & spring motion regression suite', () => {
       // Iconic minimize rect with visibilityState still 'visible': must NOT flip narrow.
       currentWidth = 160;
       currentHeight = 28;
+      window.dispatchEvent(new Event('resize'));
       emitChange(true);
       expect(isViewportFrozen()).toBe(true);
       expect(probe?.getAttribute('data-inspector-narrow')).toBe('false');
@@ -3170,5 +3173,108 @@ describe('host keep-alive & spring motion regression suite', () => {
 
     const exitAnim = animations.find((a) => a.el === host && a.name === 'flexBasis');
     expect(exitAnim?.frames).toEqual(['620px', '0px']);
+  });
+
+  test('isViewportFrozen is a pure read and only resize/visibility/host events notify listeners', () => {
+    const innerWidthDesc = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const innerHeightDesc = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    const visibilityDesc = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+
+    let currentWidth = 1440;
+    const currentHeight = 900;
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      get: () => currentWidth,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      get: () => currentHeight,
+    });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible' as DocumentVisibilityState,
+    });
+
+    const freezeEvents: boolean[] = [];
+    let restoreCalls = 0;
+    const offFreeze = subscribeViewportFreeze((next) => freezeEvents.push(next));
+    const offRestore = subscribeViewportRestore(() => {
+      restoreCalls += 1;
+    });
+
+    try {
+      // Collapsed width without dispatching resize: pure read returns true without notifying or mutating attr.
+      currentWidth = 0;
+      expect(isViewportFrozen()).toBe(true);
+      expect(freezeEvents).toEqual([]);
+      expect(restoreCalls).toBe(0);
+      expect(document.documentElement.getAttribute('data-viewport-frozen')).toBeNull();
+
+      // Explicit resize transition commits frozen state and notifies once.
+      window.dispatchEvent(new Event('resize'));
+      expect(freezeEvents).toEqual([true]);
+      expect(document.documentElement.getAttribute('data-viewport-frozen')).toBe('true');
+
+      // Restoring width without resize still does not notify until resize fires.
+      currentWidth = 1440;
+      expect(isViewportFrozen()).toBe(false);
+      expect(restoreCalls).toBe(0);
+
+      window.dispatchEvent(new Event('resize'));
+      expect(freezeEvents).toEqual([true, false]);
+      expect(restoreCalls).toBe(1);
+      expect(document.documentElement.getAttribute('data-viewport-frozen')).toBeNull();
+    } finally {
+      offFreeze();
+      offRestore();
+      if (innerWidthDesc) Object.defineProperty(window, 'innerWidth', innerWidthDesc);
+      if (innerHeightDesc) Object.defineProperty(window, 'innerHeight', innerHeightDesc);
+      if (visibilityDesc) Object.defineProperty(document, 'visibilityState', visibilityDesc);
+    }
+  });
+
+  test('recoverIfNotMinimized does not unfreeze on Tauri IPC error', async () => {
+    const innerWidthDesc = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const innerHeightDesc = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    const visibilityDesc = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    const tauriDesc = Object.getOwnPropertyDescriptor(window, '__TAURI_INTERNALS__');
+
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      get: () => 1440,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      get: () => 900,
+    });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible' as DocumentVisibilityState,
+    });
+    Object.defineProperty(window, '__TAURI_INTERNALS__', {
+      configurable: true,
+      value: {},
+    });
+
+    try {
+      setHostWindowMinimized(true);
+      expect(isViewportFrozen()).toBe(true);
+
+      // Focus triggers `recoverIfNotMinimized`; `@tauri-apps/api/window` rejects without a real host.
+      window.dispatchEvent(new Event('focus'));
+      await flushMicrotasks();
+      await new Promise((resolveWait) => setTimeout(resolveWait, 20));
+      await flushMicrotasks();
+
+      // Must remain frozen instead of falsely unfreezing on IPC error.
+      expect(isViewportFrozen()).toBe(true);
+      expect(document.documentElement.getAttribute('data-viewport-frozen')).toBe('true');
+    } finally {
+      if (innerWidthDesc) Object.defineProperty(window, 'innerWidth', innerWidthDesc);
+      if (innerHeightDesc) Object.defineProperty(window, 'innerHeight', innerHeightDesc);
+      if (visibilityDesc) Object.defineProperty(document, 'visibilityState', visibilityDesc);
+      if (tauriDesc) Object.defineProperty(window, '__TAURI_INTERNALS__', tauriDesc);
+      else delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    }
   });
 });

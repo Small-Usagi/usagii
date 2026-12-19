@@ -78,9 +78,7 @@ function recoverIfNotMinimized(): void {
     .then((minimized) => {
       if (!minimized) setHostWindowMinimized(false);
     })
-    .catch(() => {
-      setHostWindowMinimized(false);
-    })
+    .catch(() => undefined)
     .finally(() => {
       restoreCheckInFlight = false;
     });
@@ -100,6 +98,7 @@ function ensureDomListeners(): void {
   window.addEventListener('focus', recoverIfNotMinimized, { passive: true });
   window.addEventListener('pointerdown', recoverIfNotMinimized, { passive: true });
   window.addEventListener('keydown', recoverIfNotMinimized, { passive: true });
+  syncViewportFreeze();
 }
 
 /**
@@ -112,6 +111,10 @@ function ensureDomListeners(): void {
  *   (including Tauri Windows iconic rects like `160x28` where `CalculateNativeWinOcclusion` is
  *   disabled so `document.visibilityState` stays `'visible'`). Background chat streaming, engine
  *   IPC, terminal PTYs, and subagents keep running live.
+ * - `isViewportFrozen()` is a pure, side-effect-free read (safe inside `ResizeObserver` callbacks
+ *   and `canAnimate()` with zero re-entrant notifications). Transitions commit and notify strictly
+ *   through `syncViewportFreeze()` and host minimize updates; `recoverIfNotMinimized` never
+ *   unfreezes on a transient Tauri IPC error.
  * - Sets `data-viewport-frozen="true"` on `document.documentElement` while frozen, notifies
  *   freeze subscribers (letting `animate.ts` hold a paired `trackLayoutMotion()` lease), and
  *   fires restore subscribers + `ura:viewportrestore` on the `frozen -> active` transition.
@@ -124,9 +127,9 @@ export function syncViewportFreeze(): boolean {
   return frozen;
 }
 
-/** Returns `true` when the viewport is minimized, hidden, or at an iconic/collapsed size. */
+/** Pure read of whether the viewport is currently minimized, hidden, or at an iconic/collapsed size. */
 export function isViewportFrozen(): boolean {
-  return syncViewportFreeze();
+  return hostMinimized || isCollapsedViewport();
 }
 
 /** Updates the authoritative host window minimized flag and immediately syncs freeze state. */
