@@ -27,6 +27,7 @@ import {
   type BrowserTabsInboundMessage,
 } from './preview/browser-tabs-service';
 import { PROVIDER_INBOUND_TYPES, type ProviderInboundMessage } from './providers/service';
+import { SHELL_INBOUND_TYPES, type ShellInboundMessage } from './shell/service';
 import { type ThemeImportRequest, toAppearanceWireError } from './theme/appearance-service';
 import { OPTIONAL_TOOLS_INBOUND_TYPES, type OptionalToolsInboundMessage } from './tools/service';
 import { DURABLE_INBOUND_TYPES, type DurableInboundMessage } from './turns/durable-chat';
@@ -125,6 +126,22 @@ export interface EnginePipeSkillsImportPort {
   readonly handleCommand: (msg: SkillsImportInboundMessage) => Promise<Message>;
 }
 
+/**
+ * @primitive EnginePipeShellPort
+ * @invariants
+ * - Dispatches `SHELL_INBOUND_TYPES` (`shell:runInline`, `shell:abortInline`,
+ *   `shell:setIncludeInPrompt`). An absent port answers `shell_unavailable`; a thrown handler
+ *   answers `worker_failed` without leaking exception messages.
+ * - `subscribePush` frames (`shell:event`) are broadcast to every connection. The owner-only pipe
+ *   is single-tenant (every connection is the same user's UI), like GenUI and workspace pushes;
+ *   `shell:event` carries the run's `threadId` so clients scope output to their own threads.
+ * @consumers `EnginePipeServer`, `main.ts`, `InlineShellService`
+ */
+export interface EnginePipeShellPort {
+  readonly handleCommand: (msg: ShellInboundMessage) => Promise<Message>;
+  readonly subscribePush?: (listener: (msg: Message) => void) => () => void;
+}
+
 /** Configuration options for {@link EnginePipeServer}. */
 export interface EnginePipeServerOptions {
   readonly pipeName: string;
@@ -154,6 +171,8 @@ export interface EnginePipeServerOptions {
   readonly optionalTools?: EnginePipeOptionalToolsPort;
   /** Optional shared skills listing and external project import service. */
   readonly skillsImport?: EnginePipeSkillsImportPort;
+  /** Optional inline shell runner port (`shell:*` frames and `shell:event` pushes). */
+  readonly shell?: EnginePipeShellPort;
 }
 
 interface ActiveStream {
@@ -189,6 +208,7 @@ export class EnginePipeServer {
   private readonly context?: EnginePipeContextPort;
   private readonly optionalTools?: EnginePipeOptionalToolsPort;
   private readonly skillsImport?: EnginePipeSkillsImportPort;
+  private readonly shell?: EnginePipeShellPort;
   private readonly server: net.Server;
   private readonly sockets = new Set<net.Socket>();
   /** Per-connection close signal (aborted on `close`/`error`); weakly held, no cleanup needed. */
@@ -199,6 +219,7 @@ export class EnginePipeServer {
   private seqCounter = 0;
   private unsubscribeGenUi?: () => void;
   private unsubscribeWorkspacePush?: () => void;
+  private unsubscribeShellPush?: () => void;
 
   constructor(options: EnginePipeServerOptions) {
     this.pipeName = options.pipeName;
@@ -215,6 +236,7 @@ export class EnginePipeServer {
     this.context = options.context;
     this.optionalTools = options.optionalTools;
     this.skillsImport = options.skillsImport;
+    this.shell = options.shell;
     this.server = net.createServer((socket) => this.handleConnection(socket));
   }
 
@@ -233,6 +255,7 @@ export class EnginePipeServer {
           this.unsubscribeWorkspacePush = this.workspace?.subscribePush?.((msg) =>
             this.broadcast(msg),
           );
+          this.unsubscribeShellPush = this.shell?.subscribePush?.((msg) => this.broadcast(msg));
           resolve();
         } catch (error) {
           this.server.close();
@@ -252,6 +275,8 @@ export class EnginePipeServer {
     this.unsubscribeGenUi = undefined;
     this.unsubscribeWorkspacePush?.();
     this.unsubscribeWorkspacePush = undefined;
+    this.unsubscribeShellPush?.();
+    this.unsubscribeShellPush = undefined;
     await this.abortAll();
     for (const sock of this.sockets) {
       sock.end();
@@ -691,6 +716,32 @@ export class EnginePipeServer {
               id: msg.id,
               type: 'error',
               payload: { code: 'worker_failed', message: 'optional tools operation failed' },
+            });
+          }
+          return;
+        }
+        if (SHELL_INBOUND_TYPES.has(msg.type)) {
+          if (this.shell === undefined) {
+            this.send(socket, {
+              v: PROTOCOL_VERSION,
+              id: msg.id,
+              type: 'error',
+              payload: {
+                code: 'shell_unavailable',
+                message: 'Inline shell service is unavailable.',
+              },
+            });
+            return;
+          }
+          try {
+            const reply = await this.shell.handleCommand(msg as ShellInboundMessage);
+            this.send(socket, reply);
+          } catch {
+            this.send(socket, {
+              v: PROTOCOL_VERSION,
+              id: msg.id,
+              type: 'error',
+              payload: { code: 'worker_failed', message: 'inline shell operation failed' },
             });
           }
           return;

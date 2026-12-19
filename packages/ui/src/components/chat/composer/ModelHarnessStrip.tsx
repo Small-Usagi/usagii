@@ -1,7 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, For, Show } from 'solid-js';
 import { ChevronLeft, ChevronRight } from '../../../primitives/icon';
-import { createFlipList, isInstantMotion } from '../../../primitives/motion';
+import {
+  createFlipList,
+  createLayoutMotionGate,
+  isInstantMotion,
+} from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface PickerHarness {
@@ -123,13 +127,18 @@ export function ModelHarnessStrip(props: ModelHarnessStripProps): JSX.Element {
         wheelDelta = 0;
       };
       let wheelDelta = 0;
-      const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fit);
+      const gate = createLayoutMotionGate(fit);
+      const observer =
+        typeof ResizeObserver === 'undefined'
+          ? undefined
+          : new ResizeObserver(() => gate.request());
       observer?.observe(wrap);
       fit();
       strip.addEventListener('wheel', wheel, { passive: false });
       return () => {
         observer?.disconnect();
         strip.removeEventListener('wheel', wheel);
+        gate.dispose();
       };
     },
   );

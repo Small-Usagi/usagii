@@ -1,6 +1,15 @@
 import type { JSX } from '@solidjs/web';
 import { render as renderPele } from 'pele';
-import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+  untrack,
+} from 'solid-js';
 import { cn } from '../../lib/cn';
 import { getCachedHighlight, highlightCodeLines, renderSafeMarkdown } from '../../lib/markdown';
 import type { InlineBlockRegistry } from '../../registries/inlineBlockRegistry';
@@ -32,6 +41,32 @@ export interface MarkdownStreamProps {
   readonly specBlockKind?: string;
   /** Optional direct render override for ```spec fences when no registry kind is bound. */
   readonly renderSpecBlock?: (specText: string, isStreaming: boolean) => JSX.Element;
+  /**
+   * Optional per-fence extension for top-level code blocks: extra header actions (placed before
+   * Wrap and Copy) and a footer under the code. Called once when the block mounts; return `null`
+   * to leave the block unchanged. Nested fences (inside lists or quotes) never get one.
+   */
+  readonly codeBlockAddon?: (ctx: MarkdownCodeBlockContext) => MarkdownCodeBlockAddon | null;
+}
+
+/** What a {@link MarkdownStreamProps.codeBlockAddon} learns about the fence it extends. */
+export interface MarkdownCodeBlockContext {
+  /** Position of the fence among the message's top-level blocks (stable while streaming). */
+  readonly index: number;
+  /**
+   * Language tag of the fence. Can be empty or partial at mount while streaming (e.g. bare
+   * backticks arriving before `bash`), so addons must read `lang()` reactively rather than
+   * snapshotting it once.
+   */
+  readonly lang: () => string;
+  readonly code: () => string;
+  /** False while the fence is still streaming. */
+  readonly settled: () => boolean;
+}
+
+export interface MarkdownCodeBlockAddon {
+  readonly actions?: JSX.Element;
+  readonly footer?: JSX.Element;
 }
 
 function defaultHighlightCode(
@@ -143,11 +178,24 @@ interface MarkdownCodeBlockProps {
   readonly lang: () => string;
   readonly settled: () => boolean;
   readonly highlightCode: () => CodeHighlightFn;
+  readonly index: number;
+  readonly addon?: MarkdownStreamProps['codeBlockAddon'];
 }
 
 function MarkdownCodeBlock(props: MarkdownCodeBlockProps): JSX.Element {
   const [wrapped, setWrapped] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
+  const addonFactory = props.addon;
+  const addon = addonFactory
+    ? untrack(() =>
+        addonFactory({
+          index: props.index,
+          lang: props.lang,
+          code: props.code,
+          settled: props.settled,
+        }),
+      )
+    : null;
 
   createEffect(
     () => copied(),
@@ -168,6 +216,7 @@ function MarkdownCodeBlock(props: MarkdownCodeBlockProps): JSX.Element {
       <div class="ura-code-header">
         <span class="ura-code-lang">{label()}</span>
         <div class="ura-code-actions">
+          {addon?.actions}
           <button
             type="button"
             class={cn('ura-code-btn')}
@@ -198,6 +247,7 @@ function MarkdownCodeBlock(props: MarkdownCodeBlockProps): JSX.Element {
           innerHTML={highlightedHtml()}
         />
       </pre>
+      {addon?.footer}
     </div>
   );
 }
@@ -309,6 +359,7 @@ interface MarkdownBlockItemProps {
   readonly renderSpecBlock: () =>
     | ((specText: string, isStreaming: boolean) => JSX.Element)
     | undefined;
+  readonly codeBlockAddon: () => MarkdownStreamProps['codeBlockAddon'];
 }
 
 function MarkdownBlockItem(props: MarkdownBlockItemProps): JSX.Element {
@@ -354,6 +405,8 @@ function MarkdownBlockItem(props: MarkdownBlockItemProps): JSX.Element {
           lang={lang}
           settled={settled}
           highlightCode={props.highlightCode}
+          index={props.index}
+          addon={props.codeBlockAddon()}
         />
       </Match>
     </Switch>
@@ -372,6 +425,8 @@ function MarkdownBlockItem(props: MarkdownBlockItemProps): JSX.Element {
  * - Routes ```` ```mermaid ```` blocks to `pele` (zero `mermaid.js` bundle) with source toggle and
  *   error fallback, fenced code blocks to the cached highlighter (or injectable worker highlighter),
  *   and optional ```` ```spec ```` blocks to `<InlineBlockHost />`.
+ * - `codeBlockAddon` lets a consumer add header actions and a footer to top-level code fences
+ *   (e.g. Run for shell languages) without the primitive knowing the domain.
  * - Escapes raw HTML by default (no `rehype-raw`) and restricts links to `http:`, `https:`,
  *   `mailto:`, and safe `#fragment` links; images are never loaded (`[image: …]` placeholder).
  * - Zero `features/*` imports, zero `classList`, zero hardcoded hex/px literals.
@@ -387,6 +442,7 @@ export function MarkdownStream(props: MarkdownStreamProps): JSX.Element {
   const inlineBlockRegistry = createMemo(() => props.inlineBlockRegistry);
   const specBlockKind = createMemo(() => props.specBlockKind);
   const renderSpecBlock = createMemo(() => props.renderSpecBlock);
+  const codeBlockAddon = createMemo(() => props.codeBlockAddon);
 
   const handleClick: JSX.EventHandler<HTMLDivElement, MouseEvent> = (event) => {
     const target = event.target;
@@ -433,6 +489,7 @@ export function MarkdownStream(props: MarkdownStreamProps): JSX.Element {
               inlineBlockRegistry={inlineBlockRegistry}
               specBlockKind={specBlockKind}
               renderSpecBlock={renderSpecBlock}
+              codeBlockAddon={codeBlockAddon}
             />
           )}
         </For>

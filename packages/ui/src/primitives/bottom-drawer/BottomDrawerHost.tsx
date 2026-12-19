@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createMemo, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
 import { Splitter } from '../../components/primitives/Splitter';
 import { isIMECompositionEvent } from '../../lib/ime';
 import type { BottomPaneKind, BottomPaneRegistry } from '../../registries/bottomPaneRegistry';
@@ -77,8 +77,12 @@ function clampDrawerHeight(px: number | undefined, minPx: number, maxPx: number)
  * - Its `<PaneTabBar />` header is `bg-bg-subtle`; the card sets `--ura-tab-active-bg: var(--ura-bg-surface)`
  *   so the active bottom-flush tab merges into the drawer body. Clicking `+` spawns directly when `'terminal'`
  *   is the only registered bottom entry, and hides when nothing can spawn.
- * - Auto-collapses whenever `open === false` or `tabs.length === 0`; open/close springs its height on the outer
- *   frame (`sizePresence`, `pane` spring in both directions) with an inert ghost on close.
+ * - Auto-collapses whenever `open === false` or `tabs.length === 0`; lazily mounts on first open (`hasOpened`)
+ *   and stays warm in keep-alive (`sizePresence({ axis: 'height', spring: 'pane', active })` parking at
+ *   `height: 0px`, `visibility: hidden`, `inert`, views parked via `<PaneContainer hidden={restCollapsed()} />`),
+ *   retaining the last non-empty `tabs`/`activeTabId` snapshot while `!restCollapsed()` so closing the last tab
+ *   slides its content out and disposes it once parked at rest; the `<Splitter />` and any `floatingAccessory`
+ *   render only while visible.
  * - The active view's `headerActions` render in the tab bar's trailing slot and optional `floatingAccessory`
  *   floats above the drawer's top-right edge; intra-bar tab reordering stays confined to the bottom tray.
  * @consumers Main Chat column (`AppShell.tsx`), `BottomPaneRegistry` views (`Terminal`, future `Auto-Verify Logs`, `Code Mode Playground`)
@@ -89,7 +93,48 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
   const maxHeight = (): number => props.maxHeightPx ?? BOTTOM_DRAWER_MAX_HEIGHT_PX;
   const resolvedHeight = (): number => clampDrawerHeight(props.heightPx, minHeight(), maxHeight());
   const isVisible = (): boolean => props.open && props.tabs.length > 0;
-  const presence = sizePresence({ axis: 'height' });
+  const [hasOpened, setHasOpened] = createSignal(untrack(isVisible));
+  const [restCollapsed, setRestCollapsed] = createSignal(untrack(() => !isVisible()));
+  const [retainedSnapshot, setRetainedSnapshot] = createSignal<{
+    readonly tabs: readonly BottomDrawerTabState[];
+    readonly activeTabId: string | null;
+  }>(
+    untrack(() =>
+      props.tabs.length > 0
+        ? { tabs: props.tabs, activeTabId: props.activeTabId }
+        : { tabs: [], activeTabId: null },
+    ),
+  );
+  createEffect(isVisible, (visible) => {
+    if (visible) setHasOpened(true);
+  });
+  createEffect(
+    () => ({
+      tabs: props.tabs,
+      activeTabId: props.activeTabId,
+      collapsed: restCollapsed(),
+    }),
+    ({ tabs, activeTabId, collapsed }) => {
+      if (tabs.length > 0) {
+        setRetainedSnapshot((prev) =>
+          prev.tabs === tabs && prev.activeTabId === activeTabId ? prev : { tabs, activeTabId },
+        );
+      } else if (collapsed) {
+        setRetainedSnapshot((prev) =>
+          prev.tabs.length === 0 && prev.activeTabId === null
+            ? prev
+            : { tabs: [], activeTabId: null },
+        );
+      }
+    },
+  );
+  const presence = sizePresence({
+    axis: 'height',
+    edge: 'end',
+    spring: 'pane',
+    active: isVisible,
+    onRestChange: setRestCollapsed,
+  });
 
   const activeTab = createMemo(() => {
     if (props.tabs.length === 0) return undefined;
@@ -101,11 +146,21 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
     return current ? props.registry.get(current.kind) : undefined;
   });
 
-  const paneColumn = createMemo<PaneColumnState>(() => ({
-    id: paneId(),
-    activeTabId: props.activeTabId,
-    tabs: props.tabs,
-  }));
+  const paneColumn = createMemo<PaneColumnState>(() => {
+    if (props.tabs.length > 0) {
+      return {
+        id: paneId(),
+        activeTabId: props.activeTabId,
+        tabs: props.tabs,
+      };
+    }
+    const retained = retainedSnapshot();
+    return {
+      id: paneId(),
+      activeTabId: !restCollapsed() ? retained.activeTabId : null,
+      tabs: !restCollapsed() ? retained.tabs : [],
+    };
+  });
 
   const drawerPolicy = createMemo<PaneSlotPolicy>(() => BOTTOM_PANE_POLICY);
 
@@ -133,75 +188,84 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
   );
 
   return (
-    <Show when={isVisible()}>
-      <Show when={activeTab()} keyed>
-        {(currentTab) => (
-          <Show when={activeRegistration()?.floatingAccessory} keyed>
-            {(Floating) => (
-              <div class="relative h-0 shrink-0 z-20 px-2">
-                <div data-bottom-drawer-floating="true" class="ura-bottom-drawer-floating">
-                  <Floating
-                    paneId={paneId()}
-                    tabId={currentTab.id}
-                    kind={currentTab.kind}
-                    meta={currentTab.meta}
-                    onClose={() => props.onCloseTab(currentTab.id)}
-                  />
+    <>
+      <Show when={isVisible()}>
+        <Show when={activeTab()} keyed>
+          {(currentTab) => (
+            <Show when={activeRegistration()?.floatingAccessory} keyed>
+              {(Floating) => (
+                <div class="relative h-0 shrink-0 z-20 px-2">
+                  <div data-bottom-drawer-floating="true" class="ura-bottom-drawer-floating">
+                    <Floating
+                      paneId={paneId()}
+                      tabId={currentTab.id}
+                      kind={currentTab.kind}
+                      meta={currentTab.meta}
+                      onClose={() => props.onCloseTab(currentTab.id)}
+                    />
+                  </div>
                 </div>
-              </div>
-            )}
-          </Show>
-        )}
+              )}
+            </Show>
+          )}
+        </Show>
       </Show>
-      <Splitter
-        seam
-        orientation="horizontal"
-        ariaLabel={props.resizeLabel ?? 'Resize bottom drawer'}
-        value={resolvedHeight()}
-        min={minHeight()}
-        max={maxHeight()}
-        step={16}
-        shiftStep={64}
-        onChange={(next, commit) => props.onResizeHeight?.(next, commit)}
-        onReset={() => props.onResetHeight?.()}
-        onDragStateChange={props.onDragStateChange}
-      />
-      <div
-        ref={presence}
-        data-bottom-drawer-frame="true"
-        style={{ '--ura-drawer-height-px': String(resolvedHeight()) }}
-        class="ura-bottom-drawer shrink-0 min-h-0 flex flex-col px-2 overflow-hidden"
-      >
-        <section
-          data-bottom-drawer-host="true"
-          aria-label={props.ariaLabel ?? 'Bottom drawer'}
-          class="flex-1 min-h-0 mb-2 flex flex-col rounded-panel border border-solid border-border-subtle bg-bg-surface shadow-floating overflow-hidden"
+      <Show when={isVisible()}>
+        <Splitter
+          seam
+          orientation="horizontal"
+          ariaLabel={props.resizeLabel ?? 'Resize bottom drawer'}
+          value={resolvedHeight()}
+          min={minHeight()}
+          max={maxHeight()}
+          step={16}
+          shiftStep={64}
+          onChange={(next, commit) => props.onResizeHeight?.(next, commit)}
+          onReset={() => props.onResetHeight?.()}
+          onDragStateChange={props.onDragStateChange}
+        />
+      </Show>
+      <Show when={hasOpened()}>
+        <div
+          ref={presence}
+          data-bottom-drawer-frame="true"
+          aria-hidden={!isVisible() ? 'true' : undefined}
+          inert={restCollapsed()}
+          style={{ '--ura-drawer-height-px': String(resolvedHeight()) }}
+          class="ura-bottom-drawer shrink-0 min-h-0 flex flex-col px-2 overflow-hidden"
         >
-          <PaneContainer
-            pane={paneColumn()}
-            registry={props.registry as PaneRegistry}
-            policy={drawerPolicy()}
-            ariaLabel={props.ariaLabel ?? 'Bottom drawer tabs'}
-            addLabel={props.addLabel}
-            closeTabLabel={props.closeTabLabel}
-            hideTabBar={props.hideTabBar}
-            focused={props.focused}
-            contentInert={props.contentInert}
-            resolveSpawnEntries={(pane, tab, defaults) => {
-              const resolved = props.resolveSpawnEntries
-                ? props.resolveSpawnEntries(pane, tab, defaults)
-                : defaults;
-              // Nothing left to spawn: drop the `+` entirely instead of showing a dead button.
-              return resolved.some((entry) => !entry.disabled) ? resolved : [];
-            }}
-            onSelectTab={(_pid, tabId) => props.onSelectTab(tabId)}
-            onCloseTab={(_pid, tabId) => props.onCloseTab(tabId)}
-            onSpawnTab={(_pid, kind) => props.onSpawnTab(kind)}
-            onFocusPane={props.onFocusPane}
-            onTabPointerDown={props.onTabPointerDown}
-          />
-        </section>
-      </div>
-    </Show>
+          <section
+            data-bottom-drawer-host="true"
+            aria-label={props.ariaLabel ?? 'Bottom drawer'}
+            class="flex-1 min-h-0 mb-2 flex flex-col rounded-panel border border-solid border-border-subtle bg-bg-surface shadow-floating overflow-hidden"
+          >
+            <PaneContainer
+              pane={paneColumn()}
+              registry={props.registry as PaneRegistry}
+              policy={drawerPolicy()}
+              ariaLabel={props.ariaLabel ?? 'Bottom drawer tabs'}
+              addLabel={props.addLabel}
+              closeTabLabel={props.closeTabLabel}
+              hideTabBar={props.hideTabBar}
+              focused={props.focused}
+              contentInert={props.contentInert}
+              hidden={restCollapsed()}
+              resolveSpawnEntries={(pane, tab, defaults) => {
+                const resolved = props.resolveSpawnEntries
+                  ? props.resolveSpawnEntries(pane, tab, defaults)
+                  : defaults;
+                // Nothing left to spawn: drop the `+` entirely instead of showing a dead button.
+                return resolved.some((entry) => !entry.disabled) ? resolved : [];
+              }}
+              onSelectTab={(_pid, tabId) => props.onSelectTab(tabId)}
+              onCloseTab={(_pid, tabId) => props.onCloseTab(tabId)}
+              onSpawnTab={(_pid, kind) => props.onSpawnTab(kind)}
+              onFocusPane={props.onFocusPane}
+              onTabPointerDown={props.onTabPointerDown}
+            />
+          </section>
+        </div>
+      </Show>
+    </>
   );
 }

@@ -18,6 +18,7 @@ import type { ChatSession } from '../lib/chat-session';
 import type { ContextSession } from '../lib/context-session';
 import type { PayloadOf } from '../lib/engine-ipc';
 import type { FilePickerFn } from '../lib/file-picker';
+import type { InlineShellSession } from '../lib/inline-shell-session';
 import type { MockPreviewReceipt } from '../lib/mock-preview-controller';
 import { createOrderedDraft, insertTextAt, type OrderedDraftState } from '../lib/ordered-draft';
 import type { WorkspaceSession } from '../lib/workspace-session';
@@ -35,6 +36,9 @@ export interface ChatWorkspaceProps {
   readonly onOpenGit?: () => void;
   readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
+  /** Inline shell runs for Run on shell code fences. */
+  readonly inlineShell?: InlineShellSession;
+  readonly onOpenTerminal?: () => void;
   readonly subagents?: readonly InspectorSubagentItem[];
   readonly onFocusSubagent?: (id: string) => void;
   readonly subagentRuns?: readonly SubagentRunState[];
@@ -343,6 +347,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             onOpenGit={props.onOpenGit}
             onOpenParallel={props.onOpenParallel}
             onOpenFile={props.onOpenFile}
+            inlineShell={props.inlineShell}
+            onOpenTerminal={props.onOpenTerminal}
             onOpenSettings={props.composerModels?.onAddProvider}
             followStreaming={props.followStreaming}
             collapseLongUserMessages={props.collapseLongUserMessages}

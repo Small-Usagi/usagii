@@ -5,6 +5,7 @@ import {
   createSignal,
   createUniqueId,
   For,
+  flush,
   onCleanup,
   Show,
 } from 'solid-js';
@@ -17,7 +18,12 @@ import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 import { type EffortLevelId, effortMeta } from './effort-levels';
 import { ModelHarnessStrip, type PickerHarness } from './ModelHarnessStrip';
-import { type LevelsTrigger, ModelPickerGroup, type PickerModel } from './ModelPickerGroup';
+import {
+  fallbackRowHeight,
+  type LevelsTrigger,
+  ModelPickerGroup,
+  type PickerModel,
+} from './ModelPickerGroup';
 import { ProviderMark } from './ProviderMark';
 
 export { getHarnessOverflow, type PickerHarness } from './ModelHarnessStrip';
@@ -121,6 +127,15 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
   let providerMenu: HTMLDivElement | undefined;
   let filter!: HTMLInputElement;
   let list!: HTMLDivElement;
+  const [listNode, setListNode] = createSignal<HTMLDivElement | undefined>(undefined);
+  createEffect(listNode, (element) => {
+    if (!element) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.target === element) moveRow(event);
+    };
+    element.addEventListener('keydown', onKey);
+    return () => element.removeEventListener('keydown', onKey);
+  });
 
   let pin!: HTMLDivElement;
 
@@ -398,6 +413,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       ? new ResizeObserver(() => {
           if (!resizing && drawnHeight !== undefined)
             drawnHeight = list.getBoundingClientRect().height;
+          // A taller or shorter list shows more or fewer rows of each windowed group.
+          scheduleViewport();
         })
       : undefined;
   onCleanup(() => heightWatch?.disconnect());
@@ -482,6 +499,70 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       else map.set(key, [item]);
     }
     return favorites.length > 0 ? new Map([[FAVORITES, favorites], ...map]) : map;
+  });
+
+  /**
+   * Where the list is scrolled, for the groups' row windows. A provider like OpenRouter brings hundreds
+   * of models; each long group mounts only the rows near the visible part, with spacers for the rest,
+   * so opening stays fast and the scrollbar keeps the list's real length. Each read publishes a fresh
+   * snapshot object so groups re-place their windows when rows above them changed.
+   */
+  const [viewport, setViewport] = createSignal<{
+    readonly root: HTMLElement | undefined;
+    readonly top: number;
+    readonly height: number;
+  }>({ root: undefined, top: 0, height: 0 });
+  let viewportFrame: number | undefined;
+  function readViewport() {
+    viewportFrame = undefined;
+    if (!list) return;
+    const doc = list.ownerDocument;
+    const active = doc.activeElement;
+    const hadRowFocus =
+      active instanceof HTMLElement &&
+      list.contains(active) &&
+      active.closest('[role="option"]') !== null;
+    setViewport({
+      root: list,
+      top: list.scrollTop,
+      height: list.clientHeight,
+    });
+    if (hadRowFocus) {
+      queueMicrotask(() => {
+        // Rescue focus if wheel-scrolling unmounted the focused row and dropped focus to body.
+        if (!active.isConnected && (doc.activeElement === doc.body || doc.activeElement === null)) {
+          list.focus({ preventScroll: true });
+        }
+      });
+    }
+  }
+  /** At most one viewport read per frame while scrolling. */
+  function scheduleViewport() {
+    if (viewportFrame !== undefined) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      readViewport();
+      return;
+    }
+    viewportFrame = requestAnimationFrame(readViewport);
+  }
+  onCleanup(() => {
+    if (viewportFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(viewportFrame);
+    }
+  });
+
+  /** Flat index map over every expanded group's rows, so keyboard navigation spans unmounted rows. */
+  const rowLayout = createMemo(() => {
+    const offsets = new Map<string | symbol, number>();
+    const sections: Array<{ readonly flatStart: number; readonly count: number }> = [];
+    let total = 0;
+    for (const [key, items] of groups()) {
+      if (collapsed().has(key)) continue;
+      offsets.set(key, total);
+      sections.push({ flatStart: total, count: items.length });
+      total += items.length;
+    }
+    return { total, offsets, sections };
   });
 
   /** Every provider of the current harness, with how many models it has, for the filter menu. */
@@ -604,24 +685,98 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     });
   }
 
+  function focusFlatRow(targetFlatIndex: number) {
+    const { total, sections } = rowLayout();
+    if (total === 0) return;
+    const index = Math.max(0, Math.min(total - 1, targetFlatIndex));
+    const existing = list.querySelector<HTMLButtonElement>(
+      `[role="option"][data-flat-index="${index}"]`,
+    );
+    if (existing) {
+      existing.focus();
+      existing.scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
+    const section = sections.find(
+      (entry) => index >= entry.flatStart && index < entry.flatStart + entry.count,
+    );
+    if (!section) return;
+    const indexInGroup = index - section.flatStart;
+    const groupList = list.querySelector<HTMLElement>(
+      `.ura-cmp-model-list[data-flat-start="${section.flatStart}"]`,
+    );
+    const sample = groupList?.querySelector<HTMLElement>('.ura-cmp-model-row');
+    const rowH =
+      (sample ? sample.offsetHeight || sample.getBoundingClientRect().height : 0) ||
+      fallbackRowHeight(groupList ?? list);
+    const groupRect = groupList?.getBoundingClientRect();
+    const rootRect = list.getBoundingClientRect();
+    const hasLayout = Boolean(groupRect && (groupRect.height > 0 || rootRect.height > 0));
+    const groupOffset = hasLayout && groupRect ? groupRect.top - rootRect.top + list.scrollTop : 0;
+    const viewH = list.clientHeight > 0 ? list.clientHeight : 480;
+    const rowTop = groupOffset + indexInGroup * rowH;
+    const rowBottom = rowTop + rowH;
+    if (index === 0) {
+      list.scrollTop = 0;
+    } else if (rowTop < list.scrollTop) {
+      list.scrollTop = Math.max(0, rowTop);
+    } else if (rowBottom > list.scrollTop + viewH) {
+      list.scrollTop = Math.max(0, rowBottom - viewH);
+    } else {
+      list.scrollTop = Math.max(0, rowTop);
+    }
+    readViewport();
+    flush();
+    const mounted = list.querySelector<HTMLButtonElement>(
+      `[role="option"][data-flat-index="${index}"]`,
+    );
+    mounted?.focus();
+    mounted?.scrollIntoView?.({ block: 'nearest' });
+  }
+
   function moveRow(event: KeyboardEvent) {
-    const rows = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="option"]'));
-    if (rows.length === 0) return;
-    const current = rows.indexOf(event.target as HTMLButtonElement);
-    if (event.key === 'Enter' && current >= 0) {
+    const { total } = rowLayout();
+    if (total === 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target === filter) {
+      const next = { ArrowDown: 0, ArrowUp: total - 1 }[event.key];
+      if (typeof next !== 'number') return;
       event.preventDefault();
-      rows[current]?.click();
+      focusFlatRow(next);
+      return;
+    }
+    if (target === list) {
+      const mounted = list.querySelectorAll<HTMLButtonElement>('[role="option"]');
+      const firstMounted = Number(mounted[0]?.dataset.flatIndex ?? 0);
+      const lastMounted = Number(mounted[mounted.length - 1]?.dataset.flatIndex ?? total - 1);
+      const next = {
+        ArrowDown: Number.isInteger(firstMounted) ? firstMounted : 0,
+        ArrowUp: Number.isInteger(lastMounted) ? lastMounted : total - 1,
+        Home: 0,
+        End: total - 1,
+      }[event.key];
+      if (typeof next !== 'number') return;
+      event.preventDefault();
+      focusFlatRow(next);
+      return;
+    }
+    const currentRaw = target?.dataset.flatIndex;
+    const current = currentRaw !== undefined ? Number(currentRaw) : -1;
+    if (current < 0 || !Number.isInteger(current)) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      target?.click();
       return;
     }
     const next = {
-      ArrowDown: (current + 1) % rows.length,
-      ArrowUp: current <= 0 ? rows.length - 1 : current - 1,
-      Home: current >= 0 ? 0 : undefined,
-      End: current >= 0 ? rows.length - 1 : undefined,
+      ArrowDown: (current + 1) % total,
+      ArrowUp: current <= 0 ? total - 1 : current - 1,
+      Home: 0,
+      End: total - 1,
     }[event.key];
     if (typeof next !== 'number') return;
     event.preventDefault();
-    rows[next]?.focus();
+    focusFlatRow(next);
   }
 
   function select(model: PickerModel) {
@@ -638,6 +793,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
       // A collapsed group's chevron turns, so drop old copies before drawing again.
       copies.clear();
       queueMicrotask(() => {
+        readViewport();
         syncPin();
         playFlip();
         playResize();
@@ -761,13 +917,17 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
         <div
           ref={(element: HTMLDivElement) => {
             list = element;
+            setListNode(element);
             heightWatch?.observe(element);
           }}
           id={panelId}
+          tabindex={-1}
           {...panelAria()}
           class="ura-cmp-list"
           data-settled={settled() ? 'true' : undefined}
           onScroll={() => {
+            if (list.scrollTop > 0 && !settled()) setSettled(true);
+            scheduleViewport();
             syncPin();
             if (levels()) closeLevels();
           }}
@@ -817,6 +977,8 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
                   favorite={key === FAVORITES}
                   providerId={key === FAVORITES ? undefined : groups().get(key)?.[0]?.providerId}
                   models={groups().get(key) ?? []}
+                  viewport={viewport}
+                  flatStart={rowLayout().offsets.get(key)}
                   collapsed={collapsed().has(key)}
                   onCollapse={() => toggle(key)}
                   selectedModelId={props.selectedModelId}
