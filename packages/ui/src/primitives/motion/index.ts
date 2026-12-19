@@ -15,6 +15,7 @@ export {
   type MotionSettle,
   motionAnimate,
   stopMotion,
+  stopMotionProps,
   trackLayoutMotion,
 } from './animate';
 export {
@@ -49,6 +50,7 @@ export {
   fillSiblingGrow,
   flexPresence,
   LAYOUT_ENTERING_ATTR,
+  LAYOUT_GROWER_ATTR,
   leaseStyles,
   liveSiblingCount,
   MOTION_CLIP_ATTR,
@@ -75,3 +77,18 @@ export {
   springCss,
   springTransition,
 } from './springs';
+export {
+  initHostViewportFreeze,
+  isViewportFrozen,
+  MIN_DESKTOP_VIEWPORT_HEIGHT_PX,
+  MIN_DESKTOP_VIEWPORT_WIDTH_PX,
+  markHostWindowMinimizing,
+  resetViewportFreezeForTest,
+  setHostWindowMinimized,
+  subscribeViewportFreeze,
+  subscribeViewportRestore,
+  syncViewportFreeze,
+  VIEWPORT_FROZEN_ATTR,
+  VIEWPORT_RESTORE_EVENT,
+  WINDOW_MINIMIZED_EVENT,
+} from './viewport-freeze';

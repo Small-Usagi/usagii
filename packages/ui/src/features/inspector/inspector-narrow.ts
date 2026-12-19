@@ -1,4 +1,9 @@
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
+import {
+  isViewportFrozen,
+  subscribeViewportRestore,
+  syncViewportFreeze,
+} from '../../primitives/motion';
 
 /**
  * Single source for the width at which the Inspector leaves its docked column and
@@ -12,26 +17,26 @@ export function useInspectorNarrow(): Accessor<boolean> {
     return () => false;
   }
   const mql = window.matchMedia(INSPECTOR_NARROW_QUERY);
-  const isCollapsedOrHidden = (): boolean =>
-    window.innerWidth <= 0 ||
-    (typeof document !== 'undefined' && document.visibilityState === 'hidden');
   // Seeded, not written: this hook runs in a component body, where Solid 2.0 forbids owned writes.
-  const [narrow, setNarrow] = createSignal(isCollapsedOrHidden() ? false : Boolean(mql.matches));
+  const [narrow, setNarrow] = createSignal(isViewportFrozen() ? false : Boolean(mql.matches));
   const onChange = (event: MediaQueryListEvent): void => {
-    if (isCollapsedOrHidden()) return;
+    if (isViewportFrozen()) return;
     setNarrow(Boolean(event.matches));
   };
   const onVisibilityChange = (): void => {
-    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-      if (window.innerWidth <= 0) return;
+    if (!syncViewportFreeze()) {
       setNarrow(Boolean(mql.matches));
     }
   };
+  const offRestore = subscribeViewportRestore(() => {
+    if (!isViewportFrozen()) setNarrow(Boolean(mql.matches));
+  });
   mql.addEventListener('change', onChange);
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibilityChange);
   }
   onCleanup(() => {
+    offRestore();
     mql.removeEventListener('change', onChange);
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibilityChange);

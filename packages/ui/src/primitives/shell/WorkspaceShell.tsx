@@ -1,8 +1,14 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, flush, onCleanup, Show, untrack } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { canAnimate, motionAnimate } from '../motion/animate';
-import { anchorContent, LAYOUT_ENTERING_ATTR, leaseStyles, pinRemainder } from '../motion/presence';
+import { canAnimate, type MotionHandle, motionAnimate } from '../motion/animate';
+import {
+  anchorContent,
+  LAYOUT_ENTERING_ATTR,
+  LAYOUT_GROWER_ATTR,
+  leaseStyles,
+  pinRemainder,
+} from '../motion/presence';
 
 /** Props for {@link WorkspaceShell}. */
 export interface WorkspaceShellProps {
@@ -24,6 +30,8 @@ export interface WorkspaceShellProps {
    * `--ura-chat-compact-width` but stays visible. Animated as one push from the split.
    */
   readonly splitFocused?: boolean;
+  /** Whether a docked right split is currently open; lets split-focus release pins immediately on mid-unexpand close. */
+  readonly splitOpen?: boolean;
   /** True while a split divider drag is active; sets `data-resizing="true"` on the stage row to disable layout transitions. */
   readonly resizing?: boolean;
 }
@@ -48,6 +56,7 @@ function cssPx(el: HTMLElement, name: string, fallback: number): number {
  */
 function createSplitFocus(
   focused: () => boolean,
+  splitOpen: () => boolean | undefined,
   els: () => { canvas?: HTMLElement; drawer?: HTMLElement },
 ): () => boolean {
   const [settled, setSettled] = createSignal(untrack(focused));
@@ -112,7 +121,30 @@ function createSplitFocus(
     void Promise.all(handles.map((handle) => handle.finished)).then(() => {
       if (token !== generation) return;
       onDone();
+      flush();
       cleanup?.();
+      cleanup = undefined;
+    });
+  };
+
+  const restoreDrawerOnly = (drawer: HTMLElement, fromD: number, toD: number): void => {
+    const drawerToken = generation;
+    const unDrawer = anchorContent(drawer, 'width', 'end');
+    drawer.style.flex = `0 0 ${fromD}px`;
+    const handle = motionAnimate(
+      drawer,
+      { flexBasis: [`${fromD}px`, `${toD}px`] },
+      { spring: 'pane', layout: true, settle: 'keep' },
+    );
+    cleanup = () => {
+      handle.stop();
+      unDrawer();
+      drawer.style.removeProperty('flex');
+    };
+    void handle.finished.then(() => {
+      if (drawerToken !== generation) return;
+      unDrawer();
+      drawer.style.removeProperty('flex');
       cleanup = undefined;
     });
   };
@@ -167,7 +199,11 @@ function createSplitFocus(
                   child.matches('[data-right-split-host="true"]'),
               )
             : undefined;
-          if (!splitHost || splitHost.getAttribute('data-pane-count') === '0') {
+          if (
+            splitOpen() === false ||
+            !splitHost ||
+            splitHost.getAttribute('data-pane-count') === '0'
+          ) {
             // The split is closing (or gone) together with the un-focus: its own exit slide owns the
             // width now. Running the push would pin the host via `pinRemainder` and freeze that slide,
             // and pinning the canvas would squeeze Main Chat on frame 1 of the exit. Only restore a
@@ -175,25 +211,8 @@ function createSplitFocus(
             // above already unhid its slot, so `lastD` is its real width when it was open).
             const D = lastD;
             if (D > 0) {
-              const drawerToken = generation;
-              const unDrawer = anchorContent(drawer, 'width', 'end');
-              drawer.style.flex = '0 0 0px';
-              const handle = motionAnimate(
-                drawer,
-                { flexBasis: ['0px', `${D}px`] },
-                { spring: 'pane', layout: true, settle: 'keep' },
-              );
-              cleanup = () => {
-                handle.stop();
-                unDrawer();
-                drawer.style.removeProperty('flex');
-              };
-              void handle.finished.then(() => {
-                if (drawerToken !== generation) return;
-                unDrawer();
-                drawer.style.removeProperty('flex');
-                cleanup = undefined;
-              });
+              const startD = interruptedAt !== null ? Math.max(0, D - interruptedAt) : 0;
+              if (startD < D - 0.5) restoreDrawerOnly(drawer, startD, D);
             }
             return;
           }
@@ -202,6 +221,27 @@ function createSplitFocus(
           run(canvas, drawer, from, 0, () => {});
         });
       })(v);
+    });
+  })();
+  // Closing the split while an un-expand push is already running leaves `splitFocused` unchanged
+  // (false -> false). Cancel the push immediately so `pinRemainder` never freezes the host's exit slide.
+  const splitOpenMemo = createMemo(() => splitOpen());
+  (() => {
+    let _ran = false;
+    createEffect(splitOpenMemo, (open) => {
+      if (!_ran) {
+        _ran = true;
+        return;
+      }
+      if (open !== false || !cleanup) return;
+      const { drawer } = els();
+      const currentDrawerW = lastD > 0 && drawer ? drawer.getBoundingClientRect().width : 0;
+      generation += 1;
+      cleanup();
+      cleanup = undefined;
+      if (lastD > 0 && drawer && currentDrawerW < lastD - 0.5 && canAnimate(drawer)) {
+        restoreDrawerOnly(drawer, currentDrawerW, lastD);
+      }
     });
   })();
   onCleanup(() => {
@@ -222,9 +262,14 @@ function createSplitFocus(
  *   and Main Chat stays visible, filling it (`flex-1 min-w-0`, `data-main-compact="true"`). Paired `pane`
  *   springs animate the non-inherited `--ura-shell-push` directly on `drawer`, `canvas` and `rightSplit`
  *   without propagating it into `<Timeline />` (skipping `drawer` pins/animation when `lastD <= 0`, so opening
- *   the left drawer while expanded lets `<SecondaryDrawerHost />` slide in unclipped). Reversals resume at the
+ *   the left drawer while expanded lets `<SecondaryDrawerHost />` slide in unclipped). Settle calls `flush()`
+ *   before releasing inline width pins so `.ura-main-compact` is in the DOM before pins clear. Passing
+ *   `splitOpen` lets closing a split mid-unexpand cancel the push immediately (releasing `pinRemainder` on
+ *   the exiting host while smoothly resuming any partially restored drawer). Reversals resume at the
  *   rendered push; interruption and disposal release the width pins and close the matching layout-motion event.
- * - `mainStyle` (Solid-owned chat/split `flex-grow`) applies to the canvas; the sibling `rightSplit` takes the rest of `stageRef`.
+ * - `[data-workspace-canvas]` carries `LAYOUT_GROWER_ATTR` so `pinRemainder` and reveal companions still
+ *   find it while `.ura-main-compact` temporarily sets `flex-grow: 0`.
+ * - `mainStyle` (Solid-owned chat/split `flex-grow`) applies to the canvas; the sibling `rightSplit` takes the rest of `stageRef`. Competing canvas `flexGrow` share springs are tracked and cancelled when focusing, resizing, entering, toggling ownership, or disposing.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers Root app layout (`AppShell.tsx`)
  */
@@ -234,6 +279,7 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
   const [canvasEl, setCanvasEl] = createSignal<HTMLDivElement>();
   const focused = createSplitFocus(
     () => Boolean(props.splitFocused),
+    () => props.splitOpen,
     () => ({ canvas: canvasRef, drawer: drawerRef }),
   );
 
@@ -241,6 +287,13 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
   // it so the canvas shrinks or grows in step with the right split's host and columns.
   let previousCanvasGrow: number | undefined;
   let previousCanvasOwned = false;
+  let canvasGrowHandle: MotionHandle | undefined;
+  const cancelCanvasGrow = (): void => {
+    const handle = canvasGrowHandle;
+    canvasGrowHandle = undefined;
+    handle?.stop();
+  };
+  onCleanup(cancelCanvasGrow);
   createEffect(
     () => {
       const raw = props.mainStyle ? props.mainStyle['flex-grow'] : undefined;
@@ -253,6 +306,7 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
     ({ el, grow, target, owned }) => {
       if (!el) return;
       if (grow === undefined) {
+        cancelCanvasGrow();
         previousCanvasGrow = undefined;
         if (owned) el.style.flexGrow = String(target);
         return;
@@ -264,26 +318,37 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
       if (previous === undefined || Math.abs(previous - grow) < 1e-4) return;
       // First split open / last close: the right host's reveal presence measures its target against
       // the canvas's final grow, so the canvas must jump there at once or the host slides short and snaps.
-      if (wasOwned !== owned) return;
+      if (wasOwned !== owned) {
+        cancelCanvasGrow();
+        return;
+      }
       // A host that just remounted (reopening a two-pane split) reports its shares over several
       // updates; its slide owns the motion until it settles.
-      if (el.parentElement?.querySelector(`[${LAYOUT_ENTERING_ATTR}]`)) return;
+      if (el.parentElement?.querySelector(`[${LAYOUT_ENTERING_ATTR}]`)) {
+        cancelCanvasGrow();
+        return;
+      }
       if (el.closest('[data-resizing="true"]')) {
+        cancelCanvasGrow();
         if (owned) el.style.flexGrow = String(grow);
         return;
       }
-      motionAnimate(
+      cancelCanvasGrow();
+      let handle: MotionHandle | undefined;
+      handle = motionAnimate(
         el,
         { flexGrow: [previous, grow] },
         {
           spring: 'pane',
           layout: true,
           settle: (node) => {
+            if (canvasGrowHandle === handle) canvasGrowHandle = undefined;
             if (owned) node.style.flexGrow = String(grow);
             else node.style.removeProperty('flex-grow');
           },
         },
       );
+      canvasGrowHandle = handle;
     },
   );
 
@@ -308,6 +373,7 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
               setCanvasEl(el);
             }}
             data-workspace-canvas="true"
+            {...{ [LAYOUT_GROWER_ATTR]: 'true' }}
             style={{
               ...props.mainStyle,
               '--ura-sidebar-reveal': `${focused() ? 0 : (props.drawerRevealPx ?? 0)}px`,

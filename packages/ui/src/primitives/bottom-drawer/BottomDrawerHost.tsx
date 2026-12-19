@@ -130,6 +130,7 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
   );
   const presence = sizePresence({
     axis: 'height',
+    edge: 'end',
     spring: 'pane',
     active: isVisible,
     onRestChange: setRestCollapsed,

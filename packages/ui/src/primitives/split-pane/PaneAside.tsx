@@ -42,7 +42,7 @@ export function PaneAside(props: PaneAsideProps): JSX.Element {
   const min = (): number => props.minWidthPx ?? PANE_ASIDE_MIN_WIDTH_PX;
   const max = (): number => props.maxWidthPx ?? PANE_ASIDE_MAX_WIDTH_PX;
   const width = (): number => clamp(props.widthPx ?? PANE_ASIDE_DEFAULT_WIDTH_PX, min(), max());
-  const presence = sizePresence({ axis: 'width' });
+  const presence = sizePresence({ axis: 'width', edge: 'end' });
   let rootEl: HTMLDivElement | undefined;
 
   return (

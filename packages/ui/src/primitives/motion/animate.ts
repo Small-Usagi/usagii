@@ -1,5 +1,6 @@
 import { animate } from 'motion/mini';
 import { motionTimeScale, type SpringPresetName, springTransition } from './springs';
+import { isViewportFrozen, subscribeViewportFreeze } from './viewport-freeze';
 
 /** A keyframe track: `[from, to]` (or more stops). Keys are camelCase style names or `--css-vars`. */
 export type MotionKeyframes = Record<string, readonly (string | number)[]>;
@@ -204,15 +205,30 @@ export function isInstantMotion(): boolean {
   );
 }
 
-/** Whether `el` can run a WAAPI animation right now (connected, WAAPI present, motion allowed). */
+/** Whether `el` can run a WAAPI animation right now (connected, WAAPI present, motion allowed, viewport active). */
 export function canAnimate(el: Element | null | undefined): boolean {
   return (
     !!el &&
     el.isConnected &&
     typeof (el as HTMLElement).animate === 'function' &&
-    !isInstantMotion()
+    !isInstantMotion() &&
+    !isViewportFrozen()
   );
 }
+
+// While the window is minimized/hidden/iconic, hold one paired layout-motion lease so every gated
+// ResizeObserver (Timeline, createVirtualizer, TerminalView, WebView2Surface, etc.) defers DOM
+// reflows while keeping background state updates live, then flushes once cleanly on restore.
+let endViewportFreezeMotion: (() => void) | undefined;
+subscribeViewportFreeze((nextFrozen) => {
+  if (nextFrozen) {
+    if (!endViewportFreezeMotion) endViewportFreezeMotion = trackLayoutMotion();
+  } else if (endViewportFreezeMotion) {
+    const end = endViewportFreezeMotion;
+    endViewportFreezeMotion = undefined;
+    end();
+  }
+});
 
 function toKebab(name: string): string {
   return name.startsWith('--') ? name : name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -349,8 +365,9 @@ class MotionHandleImpl implements MotionHandle {
  * - Callbacks of a replaced animation never settle styles: finish/cleanup is guarded by handle identity.
  * - `will-change` is set only while transform/opacity motions run and restored when the last one ends.
  * - Layout motions keep `ura:layoutmotionstart`/`end` paired across completion, cancellation and disposal.
- * - Instant motion (`data-instant-motion`, `data-reduced-motion`, OS reduced motion) / no WAAPI (tests):
- *   applies the end state instantly and resolves.
+ * - Instant motion (`data-instant-motion`, `data-reduced-motion`, OS reduced motion), frozen/minimized
+ *   viewports (`isViewportFrozen()`), or no WAAPI (tests): applies the end state instantly and resolves so
+ *   background chat/tool updates never queue WAAPI animations to burst-play on refocus.
  * - Settles inline styles on natural finish so Solid/CSS stay the owners of resting values.
  * @consumers `presence`, `Presence`, `animateOriginBloom`, `createFlipList`, `Collapse`, `DetentSlider`,
  *   `Switch`, layout hosts
@@ -430,6 +447,19 @@ export function stopMotion(el: HTMLElement): void {
   const set = running.get(el);
   if (!set) return;
   for (const handle of [...set]) handle.stop();
+}
+
+/**
+ * Stops every running motion on `el` that animates any of `props` (leaving unrelated tracks running).
+ * Used by presence transitions so competing `flexGrow` share springs never override an enter/exit slide
+ * or overwrite resting styles in a late `settle` callback.
+ */
+export function stopMotionProps(el: HTMLElement, props: readonly string[]): void {
+  const set = running.get(el);
+  if (!set) return;
+  for (const handle of [...set]) {
+    if (handle.overlaps(props)) handle.stop();
+  }
 }
 
 /** Current translate offset (px) of a running transform animation, read from computed style. */
