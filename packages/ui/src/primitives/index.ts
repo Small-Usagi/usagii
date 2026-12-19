@@ -26,6 +26,7 @@ export {
   type DataTableSort,
 } from './genui/DataTable';
 export * from './genui/openui-solid';
+export * from './hotkeys';
 export * from './icon';
 export * from './inline-block';
 export * from './list-detail';

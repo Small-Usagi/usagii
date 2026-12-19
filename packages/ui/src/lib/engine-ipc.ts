@@ -432,6 +432,14 @@ export interface UsageSettingsIpc {
   ): Promise<PayloadOf<'usage.settings.result'>>;
 }
 
+/** User keybinding overrides (`hotkeys.settings.*`, SQLite v37). Never stored in localStorage. */
+export interface HotkeySettingsIpc {
+  getHotkeySettings(): Promise<PayloadOf<'hotkeys.settings.result'>>;
+  setHotkeySettings(
+    settings: PayloadOf<'hotkeys.settings.set'>['settings'],
+  ): Promise<PayloadOf<'hotkeys.settings.result'>>;
+}
+
 /** Per-project settings (`project.settings.*`, SQLite v34): the `Stop` Auto-Verify gate config. */
 export interface ProjectSettingsIpc {
   getProjectSettings(rootPath: string): Promise<PayloadOf<'project.settings.result'>>;
@@ -445,6 +453,7 @@ export interface EngineIpc
   extends AppearanceSessionIpc,
     ChatSessionIpc,
     WorkspaceSessionIpc,
+    HotkeySettingsIpc,
     ProviderSessionIpc,
     ParallelSessionIpc,
     ExtensibilitySessionIpc,
@@ -1493,6 +1502,16 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       settings: PayloadOf<'usage.settings.set'>['settings'],
     ): Promise<PayloadOf<'usage.settings.result'>> {
       return request('usage.settings.set', { settings }, 'usage.settings.result');
+    },
+
+    getHotkeySettings(): Promise<PayloadOf<'hotkeys.settings.result'>> {
+      return request('hotkeys.settings.get', {}, 'hotkeys.settings.result');
+    },
+
+    setHotkeySettings(
+      settings: PayloadOf<'hotkeys.settings.set'>['settings'],
+    ): Promise<PayloadOf<'hotkeys.settings.result'>> {
+      return request('hotkeys.settings.set', { settings }, 'hotkeys.settings.result');
     },
 
     getProjectSettings(rootPath: string): Promise<PayloadOf<'project.settings.result'>> {

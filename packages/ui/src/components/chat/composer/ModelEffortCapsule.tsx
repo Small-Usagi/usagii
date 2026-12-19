@@ -1,6 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import { createUniqueId, Show } from 'solid-js';
+import {
+  createFormatForAria,
+  createFormatForDisplay,
+  useOptionalAppHotkeys,
+} from '../../../primitives/hotkeys';
 import { ChevronDown, Gauge } from '../../../primitives/icon';
+import { appHotkeys } from '../../../registries/appHotkeys';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { EffortPopover } from './EffortPopover';
 import { EFFORT_LEVEL_IDS, effortIdAt, effortMeta } from './effort-levels';
@@ -63,6 +69,19 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
 
   const isFormSurface = () => props.surface === 'field' || props.surface === 'row';
   const placement = () => props.popoverPlacement ?? (isFormSurface() ? 'down' : 'up');
+  const effectiveHotkeys = useOptionalAppHotkeys();
+  const formatAria = createFormatForAria();
+  const formatDisplay = createFormatForDisplay();
+  const effortHotkey = () =>
+    effectiveHotkeys()?.['composer.effort'] ?? appHotkeys['composer.effort'];
+  const formatEffortAria = (): string | undefined => {
+    const binding = effortHotkey()?.hotkey;
+    return binding ? formatAria(binding) : undefined;
+  };
+  const formatEffortDisplay = (): string | undefined => {
+    const binding = effortHotkey()?.hotkey;
+    return binding ? formatDisplay(binding) : undefined;
+  };
 
   return (
     <div
@@ -142,9 +161,9 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
           aria-haspopup="dialog"
           aria-expanded={openEffort() ? 'true' : 'false'}
           aria-controls={openEffort() ? effortId : undefined}
-          aria-keyshortcuts={shortcut() ? 'Control+t' : undefined}
+          aria-keyshortcuts={shortcut() ? formatEffortAria() : undefined}
           aria-label={t('chat.composer.effort.trigger', { level: t(meta().labelKey) })}
-          data-shortcut={shortcut() ? 'Ctrl+T' : undefined}
+          data-shortcut={shortcut() ? formatEffortDisplay() : undefined}
           data-tooltip={t(
             props.effortDisabled
               ? 'chat.composer.effort.unsupported'
@@ -176,6 +195,7 @@ export function ModelEffortCapsule(props: ModelEffortCapsuleProps): JSX.Element 
           anchor={() => effortTrigger}
           placement={placement()}
           showShortcut={props.effortShortcut !== false}
+          shortcutLabel={formatEffortDisplay() ?? null}
           open={openEffort()}
           onClose={() => props.setEffortOpen(false)}
           value={props.effort}

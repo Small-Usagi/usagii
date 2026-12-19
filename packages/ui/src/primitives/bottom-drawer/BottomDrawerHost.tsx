@@ -1,9 +1,9 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
 import { Splitter } from '../../components/primitives/Splitter';
-import { isIMECompositionEvent } from '../../lib/ime';
 import type { BottomPaneKind, BottomPaneRegistry } from '../../registries/bottomPaneRegistry';
 import type { PaneRegistry } from '../../registries/paneRegistry';
+import { createHotkey } from '../hotkeys';
 import { sizePresence } from '../motion/presence';
 import {
   BOTTOM_PANE_POLICY,
@@ -164,27 +164,12 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
 
   const drawerPolicy = createMemo<PaneSlotPolicy>(() => BOTTOM_PANE_POLICY);
 
-  createEffect(
-    () => undefined,
+  createHotkey(
+    'Mod+`',
     () => {
-      if (typeof document === 'undefined' || !props.onToggleShortcut) return;
-      const handleKeyDown = (event: KeyboardEvent): void => {
-        if (isIMECompositionEvent(event)) return;
-        if (
-          (event.ctrlKey || event.metaKey) &&
-          !event.altKey &&
-          !event.shiftKey &&
-          event.key === '`'
-        ) {
-          event.preventDefault();
-          props.onToggleShortcut?.();
-        }
-      };
-      document.addEventListener('keydown', handleKeyDown);
-      return () => {
-        document.removeEventListener('keydown', handleKeyDown);
-      };
+      props.onToggleShortcut?.();
     },
+    () => ({ enabled: Boolean(props.onToggleShortcut) }),
   );
 
   return (

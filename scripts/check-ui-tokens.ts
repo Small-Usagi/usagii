@@ -18,7 +18,7 @@ const ADHOC_MOTION_RE = /(?<![\w-])(?:transition|animate)-[a-z0-9-]+|@keyframes\
 const RAW_PX_RE = /\b\d+(?:\.\d+)?px\b/i;
 const PRIMITIVE_CLASSLIST_RE = /\bclassList\s*=/;
 const FORBIDDEN_FEATURE_IMPORT_RE =
-  /\b(?:import|export)\s+(?:type\s+)?[\s\S]*?\bfrom\s*['"](@kobalte\/core(?:\/[^'"]+)?|motion(?:\/[^'"]+)?)['"]|\bimport\s*\(\s*['"](@kobalte\/core(?:\/[^'"]+)?|motion(?:\/[^'"]+)?)['"]\s*\)/g;
+  /\b(?:import|export)\s+(?:type\s+)?[\s\S]*?\bfrom\s*['"](@kobalte\/core(?:\/[^'"]+)?|motion(?:\/[^'"]+)?|@tanstack\/(?:solid-)?hotkeys(?:\/[^'"]+)?)['"]|\bimport\s*\(\s*['"](@kobalte\/core(?:\/[^'"]+)?|motion(?:\/[^'"]+)?|@tanstack\/(?:solid-)?hotkeys(?:\/[^'"]+)?)['"]\s*\)/g;
 
 const FORBIDDEN_PRIMITIVE_PATH_RE =
   /(?:^|\/)(?:features|adapters|schemas|protocol|subagents|acp-manifest|generative-ui|browser-settings|ahp|m[46789]-protocol|m10-protocol|durable-protocol|turn-protocol|context-protocol|preview-protocol|preview-tabs)(?:\/|\.[cm]?tsx?$|$)/;

@@ -351,6 +351,9 @@ test('injected relay installs one keydown listener and posts only allowlisted ch
     ctrl('i'),
     ctrl('\\'),
     ctrl('`'),
+    ctrl('k'),
+    ctrl('n'),
+    ctrl(','),
   ];
   for (const [index, key] of allowed.entries()) {
     press(key);
@@ -361,8 +364,13 @@ test('injected relay installs one keydown listener and posts only allowlisted ch
   const characters = Array.from({ length: 95 }, (_, index) => String.fromCharCode(32 + index));
   for (const key of [...characters, 'あ', 'é', 'Enter']) {
     press({ key });
-    if (!/^[bfilrtw\\`]$/i.test(key)) press(ctrl(key));
+    if (!/^[bfiklnrtw\\`,]$/i.test(key)) press(ctrl(key));
   }
+  // Exact modifier checks: stray Shift/Alt must never be hijacked
+  press({ key: 'k', ctrlKey: true, shiftKey: true });
+  press({ key: 'w', ctrlKey: true, altKey: true });
+  press({ key: 'l', ctrlKey: true, shiftKey: true });
+  press({ key: 'Escape', altKey: true });
   press({ ...ctrl('t'), isComposing: true });
   const ime = new KeyboardEvent('keydown', ctrl('t'));
   Object.defineProperty(ime, 'keyCode', { value: 229 });
