@@ -314,7 +314,7 @@ export function createCodeBlockRunAddon(
   options: CodeBlockRunOptions,
 ): (ctx: MarkdownCodeBlockContext) => MarkdownCodeBlockAddon | null {
   return (ctx) => {
-    const runnable = RUNNABLE_CODE_LANGS.has(ctx.lang().toLowerCase());
+    const runnable = () => RUNNABLE_CODE_LANGS.has(ctx.lang().toLowerCase());
     const prefix = codeBlockRunPrefix(options.turnId, ctx.index);
     const view = () => options.shell.latest(prefix);
     const canRun = () =>
@@ -348,7 +348,7 @@ export function createCodeBlockRunAddon(
     const openTerminal = options.onOpenTerminal;
     return {
       actions: (
-        <Show when={runnable}>
+        <Show when={runnable()}>
           <CodeRunActions
             view={view}
             canRun={canRun}
@@ -360,7 +360,7 @@ export function createCodeBlockRunAddon(
         </Show>
       ),
       footer: (
-        <Show when={runnable}>
+        <Show when={runnable()}>
           <CodeRunFooter
             view={view}
             t={options.t}

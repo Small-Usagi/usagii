@@ -530,7 +530,7 @@ test('motionAnimate applies data-animating="true" during flight and strips it on
   }
 });
 
-test('sizePresence and flexPresence animate synchronized layout reveal with P4 Whip-Slide easing', async () => {
+test('sizePresence and flexPresence default to spring: "pane" and forward custom timing overrides in lockstep with reveal companions', async () => {
   installFakeWaapi();
   document.documentElement.removeAttribute('data-instant-motion');
   document.documentElement.setAttribute('data-reduced-motion', 'false');
@@ -538,11 +538,21 @@ test('sizePresence and flexPresence animate synchronized layout reveal with P4 W
 
   const [openSize, setOpenSize] = createSignal(false);
   const [openFlex, setOpenFlex] = createSignal(false);
+  const [openCustom, setOpenCustom] = createSignal(false);
   const view = render(() => {
     const sizeRef = sizePresence({ axis: 'height' });
     const flexRef = flexPresence({});
+    const customSizeRef = sizePresence({
+      axis: 'width',
+      timing: { duration: 0.4, ease: [0.08, 0.96, 0.22, 1] },
+      reveal: {
+        varName: '--ura-sidebar-reveal',
+        target: (el) => el.closest<HTMLElement>('[data-workspace-canvas="true"]'),
+      },
+      active: openCustom,
+    });
     return (
-      <div style={{ display: 'flex', 'flex-direction': 'row' }}>
+      <div data-workspace-canvas="true" style={{ display: 'flex', 'flex-direction': 'row' }}>
         <Show when={openSize()}>
           <div
             ref={(el) => {
@@ -559,6 +569,12 @@ test('sizePresence and flexPresence animate synchronized layout reveal with P4 W
             }}
           />
         </Show>
+        <div
+          ref={(el) => {
+            el.getBoundingClientRect = () => rect(0, 0, 264, 400);
+            customSizeRef(el);
+          }}
+        />
       </div>
     );
   });
@@ -568,15 +584,45 @@ test('sizePresence and flexPresence animate synchronized layout reveal with P4 W
     setOpenFlex(true);
     await flush();
 
-    const names = animations.map((a) => a.name);
+    const defaultAnims = [...animations];
+    const names = defaultAnims.map((a) => a.name);
     expect(names).toContain('height');
     expect(names).toContain('flexBasis');
-    for (const anim of animations) {
-      expect(anim.easing).toMatch(/^cubic-bezier\(/);
+    for (const anim of defaultAnims) {
+      expect(anim.easing).toMatch(/^(linear\(.+\)|ease-out)$/);
     }
+    await finishAll();
+
+    animations = [];
+    setOpenCustom(true);
+    await flush();
+    const widthAnim = animations.find((a) => a.name === 'width');
+    const revealAnim = animations.find((a) => a.name === '--ura-sidebar-reveal');
+    expect(widthAnim?.easing).toMatch(/^cubic-bezier\(/);
+    expect(revealAnim?.easing).toBe(widthAnim?.easing);
     await finishAll();
   } finally {
     view.unmount();
+    restoreFakeGlobals?.();
+    document.documentElement.removeAttribute('data-reduced-motion');
+  }
+});
+
+test('animateOriginBloom close defaults to spring: "exit" (non-bezier spring curve)', async () => {
+  installFakeWaapi();
+  document.documentElement.removeAttribute('data-instant-motion');
+  document.documentElement.setAttribute('data-reduced-motion', 'false');
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  try {
+    animateOriginBloom(el, { open: false });
+    expect(animations.length).toBeGreaterThanOrEqual(2);
+    for (const anim of animations) {
+      expect(anim.easing).toMatch(/^(linear\(.+\)|ease-out)$/);
+    }
+    await finishAll();
+  } finally {
+    el.remove();
     restoreFakeGlobals?.();
     document.documentElement.removeAttribute('data-reduced-motion');
   }

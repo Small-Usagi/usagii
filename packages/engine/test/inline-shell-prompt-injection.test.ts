@@ -63,4 +63,27 @@ describe('prependTerminalRunsToPrompt', () => {
     expect(parsed.prompt).toBe(literal);
     expect(parsed.terminalRuns).toHaveLength(1);
   });
+
+  test('fits multiple large or spilled runs within the 16 KB turn prompt limit', () => {
+    const largeRun1 = run({
+      runId: 'r-big-1',
+      command: 'npm test',
+      output: 'A'.repeat(10_000),
+      spilledArtifactId: 'art_1',
+    });
+    const largeRun2 = run({
+      runId: 'r-big-2',
+      command: 'npm run build',
+      output: 'B'.repeat(10_000),
+      llmExcerpt: `${'H'.repeat(16_000)}\n${'T'.repeat(16_000)}`,
+      spilledArtifactId: 'art_2',
+    });
+    const combined = prependTerminalRunsToPrompt('fix the build', [largeRun1, largeRun2]);
+    expect(Buffer.byteLength(combined, 'utf8')).toBeLessThanOrEqual(16_384);
+    expect(combined).toContain('artifact_id="art_1"');
+    expect(combined).toContain('artifact_id="art_2"');
+    const parsed = parseUserTurnEnvelope(combined);
+    expect(parsed.prompt).toBe('fix the build');
+    expect(parsed.terminalRuns).toHaveLength(2);
+  });
 });

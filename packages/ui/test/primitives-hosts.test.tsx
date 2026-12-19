@@ -291,7 +291,7 @@ describe('RightSplitHost & PaneTabBar invariants', () => {
 });
 
 describe('BottomDrawerHost', () => {
-  test('renders docked tabs from BottomPaneRegistry and auto-collapses when empty', () => {
+  test('renders docked tabs from BottomPaneRegistry and parks mounted when empty or closed', () => {
     const registry = createBottomPaneRegistry([
       {
         kind: 'terminal',
@@ -322,11 +322,16 @@ describe('BottomDrawerHost', () => {
     );
 
     setTabs([]);
-    expect(container.querySelector('[data-bottom-drawer-host="true"]')).toBeNull();
+    // Keep-alive: the frame stays mounted parked at 0px instead of unmounting (terminal tabs stay warm).
+    expect(container.querySelector('[data-bottom-drawer-host="true"]')).not.toBeNull();
+    const frame = container.querySelector<HTMLElement>('[data-bottom-drawer-frame="true"]');
+    expect(frame?.style.height).toBe('0px');
+    expect(frame?.style.visibility).toBe('hidden');
 
     setTabs([{ id: 'term-2', kind: 'terminal' }]);
     setOpen(false);
-    expect(container.querySelector('[data-bottom-drawer-host="true"]')).toBeNull();
+    expect(container.querySelector('[data-bottom-drawer-host="true"]')).not.toBeNull();
+    expect(container.querySelector('[data-bottom-drawer-frame="true"]')).toBe(frame);
   });
 });
 

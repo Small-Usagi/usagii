@@ -7,7 +7,7 @@
  * A `*.test.ts` file that needs DOM isolation must be renamed to `*.test.tsx`.
  */
 import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 const lane = process.argv[2];
 if (lane !== 'logic' && lane !== 'dom') {
@@ -27,7 +27,7 @@ const files = walk(root)
   .filter((f) => /\.(test|spec)\.tsx?$/.test(f))
   .filter((f) => !f.endsWith('.integration.test.ts'))
   .filter((f) => (lane === 'dom' ? f.endsWith('.tsx') : f.endsWith('.ts')))
-  .map((f) => (f.startsWith('/') ? f : `./${f}`));
+  .map((f) => (isAbsolute(f) ? f : `./${f}`));
 
 if (files.length === 0) {
   console.log(`no ${lane} UI tests found`);

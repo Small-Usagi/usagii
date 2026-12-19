@@ -1829,21 +1829,21 @@ body,
 /* How far a focusing right split has pushed the drawer + Main Chat left (WorkspaceShell); 0 at rest. */
 @property --ura-shell-push {
   syntax: "<length>";
-  inherits: true;
+  inherits: false;
   initial-value: 0px;
 }
 
 /* Live width of the right split host while it slides (primitives/motion flexPresence reveal); 0 at rest. */
 @property --ura-right-pane-reveal {
   syntax: "<length>";
-  inherits: true;
+  inherits: false;
   initial-value: 0px;
 }
 
 /* Live width of the left secondary drawer while it slides (SecondaryDrawerHost / WorkspaceShell). */
 @property --ura-sidebar-reveal {
   syntax: "<length>";
-  inherits: true;
+  inherits: false;
   initial-value: 0px;
 }
 
@@ -2145,17 +2145,32 @@ body,
   overflow-wrap: anywhere;
 }
 
-.ura-chat-user-time {
+.ura-chat-user-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
   margin: var(--ura-space-1) var(--ura-space-1) 0;
-  color: var(--ura-fg-muted);
-  font: var(--ura-chat-detail-size) var(--ura-font-code);
   opacity: 0;
+  pointer-events: none;
   transition: opacity var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
-.ura-chat-user:hover .ura-chat-user-time,
-.ura-chat-user:focus-within .ura-chat-user-time {
+.ura-chat-user-time {
+  color: var(--ura-fg-muted);
+  font: var(--ura-chat-detail-size) var(--ura-font-code);
+}
+
+.ura-chat-user:hover .ura-chat-user-meta,
+.ura-chat-user:focus-within .ura-chat-user-meta {
   opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .ura-chat-user-meta {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .ura-chat-assistant {
@@ -2236,7 +2251,6 @@ body,
 }
 
 .ura-chat-footer,
-.ura-chat-meta,
 .ura-chat-harness,
 .ura-chat-footer-controls,
 .ura-chat-hover-actions {
@@ -2245,14 +2259,15 @@ body,
 }
 
 .ura-chat-footer {
+  /* One step below `--ura-fg-muted` (mix keeps >= 5:1 on both themes); every meta item shares it. */
+  --ura-chat-footer-fg: color-mix(in srgb, var(--ura-fg-muted) 65%, var(--ura-fg-disabled));
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--ura-space-1) var(--ura-space-3);
   padding-top: var(--ura-space-1);
   font-size: var(--ura-chat-meta-size);
-  color: var(--ura-fg-muted);
-  opacity: 0.62;
-  transition: opacity var(--ura-motion-base) var(--ura-ease-expo-out);
+  color: var(--ura-chat-footer-fg);
+  user-select: none;
 }
 
 .ura-chat-turn-error {
@@ -2468,16 +2483,61 @@ body,
   color: var(--ura-accent-on-solid);
 }
 
-.ura-chat-footer:hover,
-.ura-chat-footer:focus-within {
-  opacity: 1;
-}
-
 .ura-chat-meta {
   flex: 1 1 auto;
   min-width: 0;
-  flex-wrap: wrap;
-  gap: var(--ura-space-1) calc(var(--ura-space-1) * 1.5);
+  display: block;
+}
+
+.ura-chat-meta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ura-chat-meta-line {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ura-space-1) * 1.5);
+  min-width: 0;
+  color: var(--ura-chat-footer-fg);
+  font-size: var(--ura-chat-meta-size);
+}
+
+.ura-chat-model {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-chat-footer-fg);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-chat-effort {
+  color: var(--ura-chat-footer-fg);
+  font-family: inherit;
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.ura-chat-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-width: 0;
+  color: var(--ura-chat-footer-fg);
+}
+
+.ura-chat-status[data-status="approval"],
+.ura-chat-status[data-status="stopped"] {
+  color: color-mix(in srgb, var(--ura-safety-warning-fg) 45%, var(--ura-chat-footer-fg));
+}
+
+.ura-chat-status[data-status="failed"] {
+  color: color-mix(in srgb, var(--ura-safety-error-fg) 45%, var(--ura-chat-footer-fg));
 }
 
 .ura-chat-status-dot {
@@ -2493,15 +2553,6 @@ body,
   animation: uraChatPulse var(--ura-chat-pulse-duration) ease-in-out infinite;
 }
 
-.ura-chat-status-dot[data-status="approval"],
-.ura-chat-status-dot[data-status="stopped"] {
-  background: var(--ura-safety-warning-fg);
-}
-
-.ura-chat-status-dot[data-status="failed"] {
-  background: var(--ura-safety-error-fg);
-}
-
 @keyframes uraChatPulse {
   50% {
     opacity: 0.35;
@@ -2509,35 +2560,19 @@ body,
 }
 
 .ura-chat-harness {
+  display: inline-flex;
+  align-items: center;
   gap: var(--ura-space-1);
-  color: var(--ura-fg-secondary);
-  font-weight: 500;
-  --ura-chat-harness-icon-size: var(--ura-space-3);
+  min-width: 0;
+  color: var(--ura-chat-footer-fg);
+  font-weight: 400;
+  white-space: nowrap;
+  --ura-chat-harness-icon-size: calc(var(--ura-space-3) - 1px);
 }
 
 .ura-chat-meta-field {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.ura-chat-meta
-  :is(.ura-chat-harness, .ura-chat-meta-field, .ura-chat-effort)
-  ~ .ura-chat-meta-field::before {
-  content: "·";
-  margin-inline-end: calc(var(--ura-space-1) * 1.5);
-  color: var(--ura-fg-muted);
-}
-
-.ura-chat-model {
-  color: var(--ura-fg-secondary);
-}
-
-.ura-chat-effort {
-  padding-inline: calc(var(--ura-space-1) * 1.5);
-  border-radius: var(--ura-space-1);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-cmp-cyan);
-  font-size: var(--ura-chat-detail-size);
 }
 
 .ura-chat-footer-controls {
@@ -2546,21 +2581,76 @@ body,
   gap: var(--ura-space-1);
 }
 
+.ura-chat-rail {
+  position: relative;
+  display: grid;
+  justify-items: end;
+  align-items: center;
+  min-block-size: var(--ura-space-6);
+}
+
+.ura-chat-rail > * {
+  grid-area: 1 / 1;
+}
+
+.ura-chat-time {
+  justify-self: end;
+  color: var(--ura-chat-footer-fg);
+  font-size: var(--ura-chat-meta-size);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    transform var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
 .ura-chat-hover-actions {
   gap: var(--ura-space-1);
   opacity: 0;
-  transition: opacity var(--ura-motion-fast) var(--ura-motion-ease);
+  pointer-events: none;
+  transform: translateX(var(--ura-space-1));
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    transform var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-chat-assistant:hover .ura-chat-time,
+.ura-chat-footer:focus-within .ura-chat-time,
+.ura-chat-assistant:has(.ura-chat-hover-actions [aria-expanded="true"]) .ura-chat-time {
+  opacity: 0;
+  transform: translateX(calc(var(--ura-space-1) * -1.5));
 }
 
 .ura-chat-assistant:hover .ura-chat-hover-actions,
+.ura-chat-footer:focus-within .ura-chat-hover-actions,
 .ura-chat-hover-actions:focus-within,
 .ura-chat-hover-actions:has([aria-expanded="true"]) {
   opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
 }
 
 @media (hover: none) {
+  .ura-chat-rail {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--ura-space-2);
+  }
+
   .ura-chat-hover-actions {
     opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+
+  .ura-chat-assistant:hover .ura-chat-time,
+  .ura-chat-footer:focus-within .ura-chat-time,
+  .ura-chat-assistant:has(.ura-chat-hover-actions [aria-expanded="true"]) .ura-chat-time,
+  .ura-chat-time {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -2638,6 +2728,16 @@ body,
 .ura-chat-quiet-action[aria-expanded="true"] {
   background: var(--ura-quiet-action-hover-bg);
   color: var(--ura-quiet-action-hover-fg);
+}
+
+.ura-chat-quiet-action:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.ura-chat-quiet-action:disabled:hover {
+  background: transparent;
+  color: var(--ura-quiet-action-fg);
 }
 
 .ura-scrollbar-frame {
@@ -18323,23 +18423,17 @@ span.ura-thinking-detail {
 .ura-checkpoint-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 var(--ura-space-2);
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-muted);
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-chat-meta-size);
-  font-weight: var(--ura-label-weight);
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--ura-accent-solid);
+  opacity: 0.8;
 }
 
-.ura-checkpoint-badge-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-accent-solid);
-  flex: none;
+.ura-checkpoint-badge-icon {
+  width: 12px;
+  height: 12px;
 }
 
 /* ===================================================================== */
@@ -21248,6 +21342,24 @@ line.ura-genui-radar-ring[data-active="true"] {
 
 .ura-explorer-more-lines {
   padding: var(--ura-space-2) var(--ura-space-3) var(--ura-space-3);
+}
+
+.ura-pierre-file-view,
+.ura-pierre-file-host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  background: transparent;
+}
+
+.ura-explorer-markdown {
+  padding: var(--ura-space-4) var(--ura-space-5);
+  color: var(--ura-fg-primary);
+}
+
+.ura-shiki-tok {
+  white-space: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {

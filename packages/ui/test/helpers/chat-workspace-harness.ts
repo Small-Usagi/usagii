@@ -34,6 +34,9 @@ export interface StoredTurn
   replyText: string;
   status: 'open' | 'completed' | 'stopped';
   needsReview: boolean;
+  reason?: string;
+  errorMessage?: string | null;
+  errorCode?: string | null;
   seqStart: number;
   extraEvents?: Array<{ kind: string; payload: Record<string, unknown> }>;
 }
@@ -238,7 +241,9 @@ export function createStatefulChatIpc(options?: {
             payloadJson: JSON.stringify({
               status: turn.status,
               needsReview: turn.needsReview,
-              reason: turn.status === 'stopped' ? 'requested' : 'completed',
+              reason: turn.reason ?? (turn.status === 'stopped' ? 'requested' : 'completed'),
+              errorMessage: turn.errorMessage ?? null,
+              errorCode: turn.errorCode ?? null,
               usage: null,
             }),
           });

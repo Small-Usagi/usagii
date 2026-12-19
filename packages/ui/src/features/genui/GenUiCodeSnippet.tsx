@@ -2,7 +2,8 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { Badge, Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
-import { escapeHtml, highlightCodeToLineHtml } from '../../lib/markdown';
+import { inferSyntaxLanguageFromPath } from '../../lib/syntax-theme';
+import { SyntaxTokenLineContent, useShikiTokenLines } from '../../primitives/code';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { MiddleTruncate } from '../../primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
@@ -31,9 +32,8 @@ const MAX_HIGHLIGHT_CHARS = 100_000;
 
 /**
  * Embedded GenUI `CodeSnippet` for code composed inside GenUI layouts (`Tabs`, `Card`, `Grid`)
- * with filename/language header, syntax colors (the same `ura-tok-*` tokenizer as markdown code
- * blocks), optional highlighted lines, a wrap toggle (wrapped by default), one-click `Copy`, and
- * `Quote`.
+ * with filename/language header, theme-reactive Shiki syntax colors via the shared render worker,
+ * optional highlighted lines, a wrap toggle (wrapped by default), one-click `Copy`, and `Quote`.
  */
 export function GenUiCodeSnippet(props: GenUiCodeSnippetProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -44,11 +44,15 @@ export function GenUiCodeSnippet(props: GenUiCodeSnippetProps): JSX.Element {
   const allLines = createMemo(() => props.code.replace(/\r\n/g, '\n').split('\n'));
   const lineLimit = createMemo(() => (expanded() ? MAX_EXPANDED_LINES : DEFAULT_PREVIEW_LINES));
   const visibleLines = createMemo(() => allLines().slice(0, lineLimit()));
+  const visibleText = createMemo(() => visibleLines().join('\n'));
+  const resolvedLang = createMemo(
+    () => props.language ?? inferSyntaxLanguageFromPath(props.filename) ?? '',
+  );
   // Highlight only what is mounted, so a huge snippet never tokenizes hidden lines.
-  const visibleHtml = createMemo(() => {
-    const text = visibleLines().join('\n');
-    if (text.length > MAX_HIGHLIGHT_CHARS) return visibleLines().map((line) => escapeHtml(line));
-    return highlightCodeToLineHtml(text, props.language ?? '');
+  const shiki = useShikiTokenLines({
+    code: visibleText,
+    lang: resolvedLang,
+    enabled: () => visibleText().length <= MAX_HIGHLIGHT_CHARS,
   });
   const firstLine = (): number => Math.max(1, Math.floor(props.startLine ?? 1));
   const hiddenLineCount = createMemo(() => Math.max(0, allLines().length - visibleLines().length));
@@ -110,19 +114,25 @@ export function GenUiCodeSnippet(props: GenUiCodeSnippetProps): JSX.Element {
         </>
       }
     >
-      <div class="ura-genui-snippet-box" data-wrapped={wrapped() ? 'true' : 'false'}>
+      <div
+        class="ura-genui-snippet-box"
+        data-wrapped={wrapped() ? 'true' : 'false'}
+        data-syntax-theme={shiki.theme().shikiThemeName}
+      >
         <SmartScrollArea viewportClass={wrapped() ? 'overflow-x-hidden' : 'overflow-x-auto'}>
           <div class="ura-genui-snippet-lines">
-            <For each={visibleHtml()}>
-              {(html, idx) => (
+            <For keyed={false} each={shiki.lines()}>
+              {(tokens, idx) => (
                 <div
                   class="ura-genui-snippet-line"
-                  data-highlighted={highlighted().has(firstLine() + idx()) ? 'true' : undefined}
+                  data-highlighted={highlighted().has(firstLine() + idx) ? 'true' : undefined}
                 >
                   <span class="ura-genui-snippet-ln" aria-hidden="true">
-                    {firstLine() + idx()}
+                    {firstLine() + idx}
                   </span>
-                  <code class="ura-genui-snippet-code" innerHTML={html} />
+                  <code class="ura-genui-snippet-code">
+                    <SyntaxTokenLineContent tokens={tokens()} />
+                  </code>
                 </div>
               )}
             </For>

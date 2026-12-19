@@ -11,29 +11,111 @@ export interface InlineShellPromptSource {
   markRunsAttached(threadId: string, runIds: readonly string[], turnId: string): void;
 }
 
-function toEnvelopeInput(run: InlineShellRun): UserTerminalRunEnvelopeInput {
+/** Maximum persisted user-turn prompt size in UTF-8 bytes (matches `turn-store.ts`). */
+export const MAX_TURN_PROMPT_BYTES = 16_384;
+
+const BUDGET_TRUNCATION_SUFFIX = '\n[... truncated to fit turn prompt budget ...]';
+
+function truncateUtf8ToBytes(text: string, maxBytes: number): string {
+  if (maxBytes <= 0) return '';
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
+  const buf = Buffer.from(text, 'utf8');
+  let end = Math.min(maxBytes, buf.length);
+  while (end > 0 && ((buf[end] ?? 0) & 0xc0) === 0x80) end -= 1;
+  return buf.subarray(0, end).toString('utf8');
+}
+
+function toEnvelopeInput(run: InlineShellRun, maxBodyBytes?: number): UserTerminalRunEnvelopeInput {
+  const rawBody = run.llmExcerpt !== undefined ? run.llmExcerpt : run.output;
+  if (maxBodyBytes === undefined) {
+    return {
+      command: run.command,
+      cwd: run.cwd,
+      exitCode: run.exitCode,
+      output: run.output,
+      ...(run.llmExcerpt !== undefined ? { llmExcerpt: run.llmExcerpt } : {}),
+      ...(run.spilledArtifactId ? { spilledArtifactId: run.spilledArtifactId } : {}),
+    };
+  }
+  const suffixBytes = Buffer.byteLength(BUDGET_TRUNCATION_SUFFIX, 'utf8');
+  let trimmedBody = rawBody;
+  if (Buffer.byteLength(rawBody, 'utf8') > maxBodyBytes) {
+    if (maxBodyBytes > suffixBytes) {
+      trimmedBody = `${truncateUtf8ToBytes(rawBody, maxBodyBytes - suffixBytes)}${BUDGET_TRUNCATION_SUFFIX}`;
+    } else {
+      trimmedBody = truncateUtf8ToBytes(rawBody, maxBodyBytes);
+    }
+  }
   return {
     command: run.command,
     cwd: run.cwd,
     exitCode: run.exitCode,
-    output: run.output,
-    ...(run.llmExcerpt !== undefined ? { llmExcerpt: run.llmExcerpt } : {}),
+    output: trimmedBody,
     ...(run.spilledArtifactId ? { spilledArtifactId: run.spilledArtifactId } : {}),
   };
 }
 
 /**
- * Puts `runs` as `<user_terminal_run>` blocks at the head of the user turn envelope. A prompt that
- * already carries an envelope keeps it: the run blocks join it with one newline (envelope blocks
- * are contiguous); a plain prompt gets the blank line that ends the envelope. No runs: unchanged.
+ * @primitive prependTerminalRunsToPrompt
+ * @invariants
+ * - Prepends `<user_terminal_run>` blocks at the head of the user turn envelope (joining an
+ *   existing envelope with one newline, or a plain prompt with a blank line).
+ * - Fits serialized blocks within `maxTotalBytes` (default `16_384` UTF-8 bytes, matching
+ *   `turn-store.ts`), truncating per-run output/excerpts proportionally and dropping oldest runs
+ *   if even their headers exceed the remaining budget, so attached runs never push a valid user
+ *   prompt past the persistence limit.
+ * - Preserves `spilledArtifactId` attributes even when body text is trimmed to fit the budget.
+ * @consumers `DurableChatService` (`packages/engine/src/turns/durable-chat.ts`),
+ *   `packages/engine/test/inline-shell-prompt-injection.test.ts`
  */
 export function prependTerminalRunsToPrompt(
   prompt: string,
   runs: readonly InlineShellRun[],
+  maxTotalBytes: number = MAX_TURN_PROMPT_BYTES,
 ): string {
   if (runs.length === 0) return prompt;
-  const blocks = serializeUserTerminalRuns(runs.map(toEnvelopeInput));
   const parsed = parseUserTurnEnvelope(prompt);
   const hasEnvelope = parsed.prompt !== prompt;
-  return hasEnvelope ? `${blocks}\n${prompt.trimStart()}` : `${blocks}\n\n${prompt}`;
+  const tail = hasEnvelope ? prompt.trimStart() : prompt;
+  const separator = hasEnvelope ? '\n' : '\n\n';
+  const remainingBudget =
+    maxTotalBytes - Buffer.byteLength(tail, 'utf8') - Buffer.byteLength(separator, 'utf8');
+  if (remainingBudget <= 0) return prompt;
+
+  const fullBlocks = serializeUserTerminalRuns(runs.map((run) => toEnvelopeInput(run)));
+  if (Buffer.byteLength(fullBlocks, 'utf8') <= remainingBudget) {
+    return `${fullBlocks}${separator}${tail}`;
+  }
+
+  // Keep the most recent runs whose minimal (empty-body) envelopes fit in the remaining budget,
+  // then distribute the leftover byte budget evenly across their bodies.
+  const kept: Array<{ readonly run: InlineShellRun; readonly overhead: number }> = [];
+  let usedOverhead = 0;
+  for (let i = runs.length - 1; i >= 0; i -= 1) {
+    const run = runs[i];
+    if (!run) continue;
+    const emptyBlock = serializeUserTerminalRuns([toEnvelopeInput(run, 0)]);
+    const joinBytes = kept.length > 0 ? 1 : 0;
+    const needed = Buffer.byteLength(emptyBlock, 'utf8') + joinBytes;
+    if (usedOverhead + needed > remainingBudget) continue;
+    usedOverhead += needed;
+    kept.unshift({ run, overhead: needed });
+  }
+  if (kept.length === 0) return prompt;
+
+  const bodyBudgetTotal = Math.max(0, remainingBudget - usedOverhead);
+  const perRunBodyBudget = Math.floor(bodyBudgetTotal / kept.length);
+  const fittedInputs = kept.map(({ run }) => toEnvelopeInput(run, perRunBodyBudget));
+  let blocks = serializeUserTerminalRuns(fittedInputs);
+  // Closing-tag escaping can slightly expand the body; shrink conservatively if still over.
+  if (Buffer.byteLength(blocks, 'utf8') > remainingBudget) {
+    const excess = Buffer.byteLength(blocks, 'utf8') - remainingBudget;
+    const tighter = Math.max(0, perRunBodyBudget - Math.ceil(excess / kept.length) - 16);
+    blocks = serializeUserTerminalRuns(kept.map(({ run }) => toEnvelopeInput(run, tighter)));
+  }
+  if (Buffer.byteLength(blocks, 'utf8') > remainingBudget) {
+    blocks = serializeUserTerminalRuns(kept.map(({ run }) => toEnvelopeInput(run, 0)));
+  }
+  if (Buffer.byteLength(blocks, 'utf8') > remainingBudget) return prompt;
+  return `${blocks}${separator}${tail}`;
 }

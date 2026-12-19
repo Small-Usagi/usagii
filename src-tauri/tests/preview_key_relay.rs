@@ -206,12 +206,12 @@ fn the_layout_chords_are_relayed_only_with_control_alone_and_outside_editable_fi
         composing.is_composing = true;
         assert!(!is_relayed_shortcut(&composing), "{chord}");
     }
-    assert!(KEY_RELAY_SCRIPT.contains(r"const layoutKeys = ['b', 'i', '\\', '`'];"));
+    assert!(KEY_RELAY_SCRIPT.contains(r"const layoutKeys = ['b', 'i', '\\', '`', 'k', 'n', ','];"));
     assert!(KEY_RELAY_SCRIPT.contains("isContentEditable"));
     let sink = Arc::new(RecordingEventSink::default());
     let state = TabEventState::new(sink.clone());
     let token = mint_relay_token("preview-3").expect("preview tab token");
-    for chord in ["b", "i", "\\", "`"] {
+    for chord in ["b", "i", "\\", "`", "k", "n", ","] {
         assert!(
             relay_key(&state, "preview-3", &tokened(&token, chord, true)),
             "{chord}"
@@ -222,7 +222,7 @@ fn the_layout_chords_are_relayed_only_with_control_alone_and_outside_editable_fi
         .into_iter()
         .map(|(_, _, payload)| payload.key)
         .collect();
-    assert_eq!(keys, ["b", "i", "\\", "`"]);
+    assert_eq!(keys, ["b", "i", "\\", "`", "k", "n", ","]);
 }
 
 #[test]

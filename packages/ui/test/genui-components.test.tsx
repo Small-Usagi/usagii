@@ -1297,7 +1297,7 @@ describe('Slice 4 GenUI components', () => {
     expect(view.getByRole('button', { name: 'Submit all (1/1)' })).toBeTruthy();
   });
 
-  test('StatRow, Chart (bar/line/donut/radar), InfoCardGrid, MediaCards, and CodeSnippet render cleanly', () => {
+  test('StatRow, Chart (bar/line/donut/radar), InfoCardGrid, MediaCards, and CodeSnippet render cleanly', async () => {
     const stat = renderSlice4Block({
       type: 'StatRow',
       props: {
@@ -1510,8 +1510,18 @@ describe('Slice 4 GenUI components', () => {
     expect(numbers).toEqual(['12', '13', '14']);
     const marked = midFile.container.querySelector('[data-highlighted="true"]');
     expect(marked?.querySelector('.ura-genui-snippet-ln')?.textContent).toBe('13');
-    expect(midFile.container.querySelector('.ura-tok-keyword')?.textContent).toBe('export');
-    expect(midFile.container.querySelector('.ura-tok-string')?.textContent).toBe("'a'");
+    await waitFor(
+      () => {
+        flush();
+        const tokens = Array.from(
+          midFile.container.querySelectorAll('.ura-shiki-tok[data-token-color]'),
+          (element) => element.textContent,
+        );
+        expect(tokens).toContain('export');
+        expect(tokens).toContain('a');
+      },
+      { timeout: 8000 },
+    );
     const wrap = midFile.getByRole('button', { name: 'Wrap lines' });
     expect(wrap.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(wrap);

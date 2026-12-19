@@ -521,7 +521,7 @@ function OpenModelPicker(props: ModelPickerProps & { bloom: PopoverBloom }): JSX
     const hadRowFocus =
       active instanceof HTMLElement &&
       list.contains(active) &&
-      active.getAttribute('role') === 'option';
+      active.closest('[role="option"]') !== null;
     setViewport({
       root: list,
       top: list.scrollTop,

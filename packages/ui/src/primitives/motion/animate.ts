@@ -1,5 +1,6 @@
 import { animate } from 'motion/mini';
 import { motionTimeScale, type SpringPresetName, springTransition } from './springs';
+import { isViewportFrozen, subscribeViewportFreeze } from './viewport-freeze';
 
 /** A keyframe track: `[from, to]` (or more stops). Keys are camelCase style names or `--css-vars`. */
 export type MotionKeyframes = Record<string, readonly (string | number)[]>;
@@ -75,6 +76,79 @@ export function layoutMotionCount(): number {
   return activeLayoutMotions;
 }
 
+/** Runs work immediately when idle, or once in a single rAF after the last layout motion ends. */
+export interface LayoutMotionGate {
+  /** Run `flush` now when no layout motion is active, otherwise defer it until `ura:layoutmotionend`. */
+  request(): void;
+  /** Cancel any pending rAF and remove the document listener. */
+  dispose(): void;
+}
+
+/**
+ * @primitive createLayoutMotionGate
+ * @invariants
+ * - While `layoutMotionCount() > 0`, `request()` only marks work pending; ResizeObserver work never forces a
+ *   synchronous layout mid-slide.
+ * - Pending work flushes at most once, in one `requestAnimationFrame` after `LAYOUT_MOTION_END_EVENT`; if a
+ *   motion is still running when that frame lands, the flush waits for the next end event.
+ * - `dispose()` cancels the pending rAF and removes the document listener.
+ * @consumers Timeline `observeElementRect`, SmartScrollArea, FloatingScrollbar, MiddleTruncate, ModelHarnessStrip
+ */
+export function createLayoutMotionGate(flush: () => void): LayoutMotionGate {
+  let pending = false;
+  let rafId: number | undefined;
+
+  const cancelRaf = (): void => {
+    if (rafId !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = undefined;
+  };
+
+  const run = (): void => {
+    rafId = undefined;
+    if (!pending || layoutMotionCount() > 0) return;
+    pending = false;
+    flush();
+  };
+
+  const schedule = (): void => {
+    if (typeof requestAnimationFrame !== 'function') {
+      run();
+      return;
+    }
+    cancelRaf();
+    rafId = requestAnimationFrame(run);
+  };
+
+  const onMotionEnd = (): void => {
+    if (pending) schedule();
+  };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener(LAYOUT_MOTION_END_EVENT, onMotionEnd);
+  }
+
+  return {
+    request(): void {
+      if (layoutMotionCount() > 0) {
+        pending = true;
+        return;
+      }
+      pending = false;
+      cancelRaf();
+      flush();
+    },
+    dispose(): void {
+      pending = false;
+      cancelRaf();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener(LAYOUT_MOTION_END_EVENT, onMotionEnd);
+      }
+    },
+  };
+}
+
 /**
  * Counts one layout-affecting motion that is not driven by {@link motionAnimate} (e.g. a bespoke WAAPI height
  * animation) so native overlays still get `ura:layoutmotionstart`/`end`. Returns an idempotent `end` function;
@@ -131,15 +205,30 @@ export function isInstantMotion(): boolean {
   );
 }
 
-/** Whether `el` can run a WAAPI animation right now (connected, WAAPI present, motion allowed). */
+/** Whether `el` can run a WAAPI animation right now (connected, WAAPI present, motion allowed, viewport active). */
 export function canAnimate(el: Element | null | undefined): boolean {
   return (
     !!el &&
     el.isConnected &&
     typeof (el as HTMLElement).animate === 'function' &&
-    !isInstantMotion()
+    !isInstantMotion() &&
+    !isViewportFrozen()
   );
 }
+
+// While the window is minimized/hidden/iconic, hold one paired layout-motion lease so every gated
+// ResizeObserver (Timeline, createVirtualizer, TerminalView, WebView2Surface, etc.) defers DOM
+// reflows while keeping background state updates live, then flushes once cleanly on restore.
+let endViewportFreezeMotion: (() => void) | undefined;
+subscribeViewportFreeze((nextFrozen) => {
+  if (nextFrozen) {
+    if (!endViewportFreezeMotion) endViewportFreezeMotion = trackLayoutMotion();
+  } else if (endViewportFreezeMotion) {
+    const end = endViewportFreezeMotion;
+    endViewportFreezeMotion = undefined;
+    end();
+  }
+});
 
 function toKebab(name: string): string {
   return name.startsWith('--') ? name : name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -276,8 +365,9 @@ class MotionHandleImpl implements MotionHandle {
  * - Callbacks of a replaced animation never settle styles: finish/cleanup is guarded by handle identity.
  * - `will-change` is set only while transform/opacity motions run and restored when the last one ends.
  * - Layout motions keep `ura:layoutmotionstart`/`end` paired across completion, cancellation and disposal.
- * - Instant motion (`data-instant-motion`, `data-reduced-motion`, OS reduced motion) / no WAAPI (tests):
- *   applies the end state instantly and resolves.
+ * - Instant motion (`data-instant-motion`, `data-reduced-motion`, OS reduced motion), frozen/minimized
+ *   viewports (`isViewportFrozen()`), or no WAAPI (tests): applies the end state instantly and resolves so
+ *   background chat/tool updates never queue WAAPI animations to burst-play on refocus.
  * - Settles inline styles on natural finish so Solid/CSS stay the owners of resting values.
  * @consumers `presence`, `Presence`, `animateOriginBloom`, `createFlipList`, `Collapse`, `DetentSlider`,
  *   `Switch`, layout hosts
@@ -357,6 +447,23 @@ export function stopMotion(el: HTMLElement): void {
   const set = running.get(el);
   if (!set) return;
   for (const handle of [...set]) handle.stop();
+}
+
+/**
+ * @primitive stopMotionProps
+ * @invariants
+ * - Stops every running motion on `el` whose animated properties overlap `props`, leaving
+ *   unrelated motion tracks on `el` untouched.
+ * - Prevents competing `flexGrow` share springs from overriding an enter/exit slide or writing
+ *   stale resting styles in a late `settle` callback.
+ * @consumers `flexPresence` (`packages/ui/src/primitives/motion/presence.ts`)
+ */
+export function stopMotionProps(el: HTMLElement, props: readonly string[]): void {
+  const set = running.get(el);
+  if (!set) return;
+  for (const handle of [...set]) {
+    if (handle.overlaps(props)) handle.stop();
+  }
 }
 
 /** Current translate offset (px) of a running transform animation, read from computed style. */

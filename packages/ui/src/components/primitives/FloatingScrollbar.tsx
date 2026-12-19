@@ -1,7 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createSignal, untrack } from 'solid-js';
+import { createLayoutMotionGate } from '../../primitives/motion/animate';
 
-/** Overlay for a native vertical scroller; scrolling by wheel, touch and keyboard stays native. */
+/**
+ * Overlay for a native vertical scroller; scrolling by wheel, touch and keyboard stays native.
+ * Its `ResizeObserver` sync defers while `layoutMotionCount() > 0` and flushes once in a single rAF
+ * after `ura:layoutmotionend`.
+ */
 export function FloatingScrollbar(props: {
   readonly viewport: () => HTMLElement | undefined;
   readonly watch?: () => unknown;
@@ -34,8 +39,12 @@ export function FloatingScrollbar(props: {
     () => undefined,
     () => {
       const viewport = props.viewport();
-      if (!viewport) return;
-      const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : undefined;
+      const gate = createLayoutMotionGate(sync);
+      if (!viewport) {
+        return () => gate.dispose();
+      }
+      const resize =
+        typeof ResizeObserver === 'function' ? new ResizeObserver(() => gate.request()) : undefined;
       resize?.observe(viewport);
       if (viewport.firstElementChild) resize?.observe(viewport.firstElementChild);
       viewport.addEventListener('scroll', sync, { passive: true });
@@ -48,6 +57,7 @@ export function FloatingScrollbar(props: {
         mutation.disconnect();
         viewport.removeEventListener('scroll', sync);
         viewport.removeEventListener('input', sync);
+        gate.dispose();
       };
     },
   );

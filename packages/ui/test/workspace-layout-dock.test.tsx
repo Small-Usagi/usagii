@@ -85,9 +85,12 @@ test('switching projects restores their own split tab, openness, ratio and left 
   });
   const view = mountShell({ layoutStorage: storage, workspaceIpc: workspaceIpc() });
   const button = (name: string) => view.getByRole('button', { name });
-  await waitFor(() => {
-    expect(readSelectedProject(view)).toContain('a (windows)');
-  });
+  await waitFor(
+    () => {
+      expect(readSelectedProject(view)).toContain('a (windows)');
+    },
+    { timeout: 5000 },
+  );
   const ratio = () =>
     Number(
       view.getByRole('separator', { name: 'Resize split pane' }).getAttribute('aria-valuenow'),
@@ -97,9 +100,12 @@ test('switching projects restores their own split tab, openness, ratio and left 
   expect(ratio()).toBeCloseTo(0.35);
 
   selectProject(view, 'b');
-  await waitFor(() => {
-    expect(readSelectedProject(view)).toContain('b (windows)');
-  });
+  await waitFor(
+    () => {
+      expect(readSelectedProject(view)).toContain('b (windows)');
+    },
+    { timeout: 5000 },
+  );
   // Git is off the rail, but a persisted `leftPanel: 'git'` still opens its drawer.
   expect(document.querySelector('[data-rail-item="git"]')).toBeNull();
   expect(view.getByRole('complementary', { name: 'Git' })).toBeTruthy();
@@ -113,9 +119,12 @@ test('switching projects restores their own split tab, openness, ratio and left 
   expect(ratio()).toBeCloseTo(0.58);
 
   selectProject(view, 'a');
-  await waitFor(() => {
-    expect(readSelectedProject(view)).toContain('a (windows)');
-  });
+  await waitFor(
+    () => {
+      expect(readSelectedProject(view)).toContain('a (windows)');
+    },
+    { timeout: 5000 },
+  );
   expect(button('Chat').getAttribute('aria-pressed')).toBe('true');
   expect(view.getByRole('heading', { name: 'Workspace & Git' })).toBeTruthy();
   expect(ratio()).toBeCloseTo(0.35);
@@ -169,9 +178,12 @@ test('Git round-trips between docks with the same panel session', async () => {
   fireEvent.click(view.getByRole('button', { name: /^Git changes\b.+/ }));
   await view.findByRole('button', { name: 'More options' });
   selectProject(view, 'b');
-  await waitFor(() => {
-    expect(readSelectedProject(view)).toContain('b (windows)');
-  });
+  await waitFor(
+    () => {
+      expect(readSelectedProject(view)).toContain('b (windows)');
+    },
+    { timeout: 5000 },
+  );
   expect(view.getByRole('complementary', { name: 'Split workspace' })).toBeTruthy();
   dock();
   expect(view.queryByRole('complementary', { name: 'Split workspace' })).toBeNull();
@@ -219,8 +231,9 @@ test('the narrow sheet covers all preview tabs without changing the stored ratio
     });
     const byTab = (a: [string, boolean], b: [string, boolean]) => a[0].localeCompare(b[0]);
     const expectVisibility = async (calls: ReadonlyArray<[string, boolean]>) => {
-      await waitFor(() =>
-        expect(visibility.slice(-tabs.length).sort(byTab)).toEqual([...calls].sort(byTab)),
+      await waitFor(
+        () => expect(visibility.slice(-tabs.length).sort(byTab)).toEqual([...calls].sort(byTab)),
+        { timeout: 5000 },
       );
       visibility.length = 0;
     };

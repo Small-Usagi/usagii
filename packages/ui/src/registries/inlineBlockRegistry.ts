@@ -13,6 +13,7 @@ export type InlineBlockKind =
   | 'jit_install'
   | 'mcp-ui'
   | 'genui-block'
+  | 'inline_script_run'
   | (string & {});
 
 /** Props passed to every component mounted inside `<InlineBlockHost />`. */

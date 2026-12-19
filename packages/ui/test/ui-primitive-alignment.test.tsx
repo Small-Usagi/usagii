@@ -513,7 +513,8 @@ describe('UI Primitive & Registry Alignment', () => {
       expect(openedFiles).toEqual(['README.md']);
       expect(
         view.container.querySelector('[data-explorer-preview="README.md"]')?.textContent,
-      ).toContain('# usagii');
+      ).toContain('usagii');
+      expect(view.container.querySelector('[data-explorer-markdown-preview="true"]')).toBeTruthy();
     });
 
     fireEvent.click(
