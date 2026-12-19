@@ -169,6 +169,7 @@ export function createInlineShellSession(ipc: InlineShellSessionIpc): InlineShel
                 ...prev,
                 status: event.status,
                 exitCode: event.exitCode,
+                ...(event.output !== undefined ? { output: event.output } : {}),
                 durationMs: event.durationMs,
                 maskedSecretCount: event.maskedSecretCount,
                 spilledArtifactId: event.spilledArtifactId,
@@ -235,7 +236,19 @@ export function createInlineShellSession(ipc: InlineShellSessionIpc): InlineShel
       );
       try {
         const result = await ipc.runInlineShell({ threadId, command, runId });
-        put(runId, () => fromRun(result.run, true));
+        const incoming = fromRun(result.run, true);
+        put(runId, (prev) => {
+          // `shell:runInline` replies as soon as the process spawns (`status: 'running'`).
+          // Never clobber live chunks or an `inline_shell_completed` event that already landed.
+          if (incoming.status === 'running' && prev) {
+            if (prev.status !== 'running') return prev;
+            return {
+              ...incoming,
+              output: prev.output.length > 0 ? prev.output : incoming.output,
+            };
+          }
+          return incoming;
+        });
       } catch (error) {
         put(runId, (prev) =>
           prev

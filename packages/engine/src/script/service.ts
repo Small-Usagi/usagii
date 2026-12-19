@@ -26,7 +26,7 @@ export type ScriptInboundMessage = Extract<
  * - Maps `script:listMacros`, `script:runMacro`, `script:abort`, and `script:setIncludeInPrompt`
  *   onto one shared `MacroRunner` and answers with the matching `.result` frame.
  * - Broadcasts `inline_script_started` / `inline_script_completed` events as `script:event` push frames.
- * @consumers `EnginePipeServer`, `main.ts`, `packages/engine/test/psychoscript-vm.test.ts`
+ * @consumers Dormant (not yet wired into `EnginePipeServer` / `main.ts`), `packages/engine/test/psychoscript-vm.integration.test.ts`
  */
 export class ScriptService {
   private readonly listeners = new Set<(msg: Message) => void>();

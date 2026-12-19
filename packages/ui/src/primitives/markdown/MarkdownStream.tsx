@@ -53,6 +53,11 @@ export interface MarkdownStreamProps {
 export interface MarkdownCodeBlockContext {
   /** Position of the fence among the message's top-level blocks (stable while streaming). */
   readonly index: number;
+  /**
+   * Language tag of the fence. Can be empty or partial at mount while streaming (e.g. bare
+   * backticks arriving before `bash`), so addons must read `lang()` reactively rather than
+   * snapshotting it once.
+   */
   readonly lang: () => string;
   readonly code: () => string;
   /** False while the fence is still streaming. */

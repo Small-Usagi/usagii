@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
-import type { InlineShellRun } from '@usagii/shared';
+import type { InlineShellRun, InlineShellTarget } from '@usagii/shared';
 import { z } from 'zod';
 import { resolveGit, toProcessArgv } from '../git/which-git';
 import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
@@ -50,6 +50,8 @@ export interface ScriptHostBindingsContext {
   readonly worktreePath: string;
   readonly inlineShellRunner: InlineShellRunner;
   readonly processRunner?: ProcessRunner;
+  /** Resolves the thread's shell context (worktree, distro, permission rules) before each shell call. */
+  readonly prepareShellContext?: (threadId: string) => Promise<void>;
   /** Optional home directory override (used in tests to verify vendor auth path blocking). */
   readonly homeDir?: string;
 }
@@ -108,11 +110,21 @@ function formatZodHint(bindingName: string, issues: readonly z.core.$ZodIssue[])
   return `Invalid arguments for ${bindingName}: ${details}`;
 }
 
-/** Safely quotes a tagged-template substitution for shell execution without metacharacter injection. */
-export function quoteShellSubstitution(value: unknown): string {
+/**
+ * Safely quotes a tagged-template substitution for shell execution without metacharacter injection.
+ * Uses PowerShell single-quoted escaping (`''`) for `'powershell'` targets and POSIX single-quoted
+ * escaping (`'\''`) for `'bash'` / `'sh'` / `'wsl'` targets.
+ */
+export function quoteShellSubstitution(
+  value: unknown,
+  shellTarget: InlineShellTarget = 'bash',
+): string {
   const raw = String(value ?? '');
   if (raw.length === 0) return "''";
   if (/^[a-zA-Z0-9_./:@%+=,-]+$/.test(raw)) return raw;
+  if (shellTarget === 'powershell') {
+    return `'${raw.replaceAll("'", "''")}'`;
+  }
   return `'${raw.replaceAll("'", "'\\''")}'`;
 }
 
@@ -469,6 +481,8 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
     signal: AbortSignal,
   ): Promise<ShellRunResult> => {
     if (signal.aborted) throw createAbortError('shell.run aborted');
+    await ctx.prepareShellContext?.(ctx.threadId);
+    if (signal.aborted) throw createAbortError('shell.run aborted');
     const resolvedCwd = opts?.cwd
       ? resolveJailedWorktreePath(ctx.worktreePath, opts.cwd, homeDir)
       : ctx.worktreePath;
@@ -483,7 +497,8 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
         command,
         cwd: resolvedCwd,
         runId: subRunId,
-        ...(opts?.approved !== undefined ? { approved: opts.approved } : {}),
+        defaultDecision: 'ask',
+        recordPendingApproval: false,
       });
       if (signal.aborted || run.status === 'aborted') {
         throw createAbortError('shell command aborted');
@@ -498,8 +513,9 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
       if (run.status === 'pending_approval') {
         throw new ScriptHostError(
           'approval_required',
-          run.errorMessage ?? `Command requires explicit user approval: ${command}`,
-          ['Ask the user to approve this command before running it from a script.'],
+          run.errorMessage ??
+            `Scripts cannot run commands that require interactive approval (no matching allow rule): ${command}`,
+          ['Only commands covered by a Bash allow rule can run from scripts.'],
         );
       }
       return {
@@ -517,9 +533,10 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
     type: 'async',
     handler: async (args, signal) => {
       const { strings, values } = parseTaggedTemplate(args, 'sh');
+      const shellTarget = ctx.inlineShellRunner.getShellTarget(ctx.threadId, ctx.worktreePath);
       let built = strings[0] ?? '';
       for (let i = 0; i < values.length; i += 1) {
-        built += quoteShellSubstitution(values[i]) + (strings[i + 1] ?? '');
+        built += quoteShellSubstitution(values[i], shellTarget) + (strings[i + 1] ?? '');
       }
       const trimmed = built.trim();
       if (!trimmed) {

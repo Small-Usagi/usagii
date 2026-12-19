@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { INLINE_SHELL_MAX_UI_OUTPUT_BYTES, type InlineShellRun } from '@usagii/shared';
-import { flush } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import {
   commandFromFence,
   createCodeBlockRunAddon,
@@ -241,6 +241,38 @@ describe('Run on shell code fences', () => {
     expect(view?.status).toBe('failed');
     expect(view?.live).toBe(false);
     expect(view?.errorMessage).toBeTruthy();
+    shell.dispose();
+  });
+
+  test('renders Run button when a streaming fence gains its bash language tag after mount', () => {
+    const fake = fakeIpc();
+    const shell = createInlineShellSession(fake.ipc);
+    const [content, setContent] = createSignal('```\necho streamed\n');
+    const [streaming, setStreaming] = createSignal(true);
+
+    const { container } = render(() => (
+      <MarkdownStream
+        content={content()}
+        isStreaming={streaming()}
+        codeBlockAddon={createCodeBlockRunAddon({
+          turnId: 'turn-stream',
+          threadId: () => 'thread-1',
+          shell,
+          t: (key) => key,
+        })}
+      />
+    ));
+    flush();
+
+    expect(container.querySelector('[data-code-action="run"]')).toBeNull();
+
+    setContent('```bash\necho streamed\n```');
+    setStreaming(false);
+    flush();
+
+    const runBtn = container.querySelector<HTMLButtonElement>('[data-code-action="run"]');
+    expect(runBtn).not.toBeNull();
+    expect(runBtn?.disabled).toBe(false);
     shell.dispose();
   });
 });

@@ -62,18 +62,20 @@ export class InlineShellService {
       case 'shell:runInline': {
         const { threadId, command, cwd, runId, approved } = msg.payload;
         await this.prepare?.(threadId);
-        const run = await this.runner.runInline({
+        const { initial, completion } = this.runner.startInline({
           threadId,
           command,
           ...(cwd !== undefined ? { cwd } : {}),
           ...(runId !== undefined ? { runId } : {}),
           ...(approved !== undefined ? { approved } : {}),
         });
+        // Run executes in the background and delivers its terminal record via `inline_shell_completed`.
+        void completion.catch(() => undefined);
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,
           type: 'shell:runInline.result',
-          payload: { run },
+          payload: { run: initial },
         };
       }
       case 'shell:abortInline': {

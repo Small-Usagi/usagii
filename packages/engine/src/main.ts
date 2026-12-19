@@ -213,14 +213,29 @@ async function main(): Promise<void> {
     >();
     inlineShell = new InlineShellRunner({
       processRunner,
-      getWorktreePath: (threadId) => shellContexts.get(threadId)?.worktreePath ?? process.cwd(),
+      getWorktreePath: (threadId) => {
+        const worktreePath = shellContexts.get(threadId)?.worktreePath;
+        if (!worktreePath) {
+          throw new Error(
+            'Cannot run shell command: this thread is not bound to a project worktree.',
+          );
+        }
+        return worktreePath;
+      },
       getWslDistro: (threadId) => shellContexts.get(threadId)?.wslDistro,
       getPermissionRules: (threadId) => shellContexts.get(threadId)?.permissionRules ?? [],
       onEvent: (event) => shellService?.publish(event),
       persistRun: (run) => chatService.persistInlineShellRun(run),
     });
     shellService = new InlineShellService(inlineShell, async (threadId) => {
-      shellContexts.set(threadId, await chatService.resolveInlineShellContext(threadId));
+      const ctx = await chatService.resolveInlineShellContext(threadId);
+      if (!ctx.worktreePath) {
+        shellContexts.delete(threadId);
+        throw new Error(
+          'Cannot run shell command: this thread is not bound to a project worktree.',
+        );
+      }
+      shellContexts.set(threadId, ctx);
     });
     chatService.attachInlineShellPrompts(inlineShell);
 

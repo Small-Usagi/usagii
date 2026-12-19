@@ -543,9 +543,13 @@ export const MOTION_CLIP_ATTR = 'data-motion-clip';
  */
 export const LAYOUT_ENTERING_ATTR = 'data-layout-entering';
 /**
- * Marks a sibling column that owns the flexible remainder of a stage row even while temporarily pinned
- * to `flex-grow: 0` (e.g. `.ura-main-compact` during expanded split exit), so `pinRemainder` and reveal
- * companions still locate it without guessing from transient computed `flex-grow`.
+ * @primitive LAYOUT_GROWER_ATTR
+ * @invariants
+ * - Marks a sibling column that owns the flexible remainder of a stage row even while temporarily
+ *   pinned to `flex-grow: 0` (e.g. `.ura-main-compact` during expanded split exit), so
+ *   `pinRemainder` and reveal companions still locate it without guessing from transient computed
+ *   `flex-grow`.
+ * @consumers `WorkspaceShell` (`packages/ui/src/primitives/shell/WorkspaceShell.tsx`), `flexPresence`
  */
 export const LAYOUT_GROWER_ATTR = 'data-layout-grower';
 

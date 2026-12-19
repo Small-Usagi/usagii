@@ -450,9 +450,13 @@ export function stopMotion(el: HTMLElement): void {
 }
 
 /**
- * Stops every running motion on `el` that animates any of `props` (leaving unrelated tracks running).
- * Used by presence transitions so competing `flexGrow` share springs never override an enter/exit slide
- * or overwrite resting styles in a late `settle` callback.
+ * @primitive stopMotionProps
+ * @invariants
+ * - Stops every running motion on `el` whose animated properties overlap `props`, leaving
+ *   unrelated motion tracks on `el` untouched.
+ * - Prevents competing `flexGrow` share springs from overriding an enter/exit slide or writing
+ *   stale resting styles in a late `settle` callback.
+ * @consumers `flexPresence` (`packages/ui/src/primitives/motion/presence.ts`)
  */
 export function stopMotionProps(el: HTMLElement, props: readonly string[]): void {
   const set = running.get(el);
