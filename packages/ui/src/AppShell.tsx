@@ -715,10 +715,20 @@ export function AppShell(props: AppShellProps): JSX.Element {
   createEffect(
     () => undefined,
     () => {
-      const syncWidth = () => setNarrowWindow(window.innerWidth < SPLIT_OVERLAY_BREAKPOINT_PX);
+      const syncWidth = (): void => {
+        if (window.innerWidth <= 0 || document.visibilityState === 'hidden') return;
+        setNarrowWindow(window.innerWidth < SPLIT_OVERLAY_BREAKPOINT_PX);
+      };
+      const onVisibilityChange = (): void => {
+        if (document.visibilityState === 'visible') syncWidth();
+      };
       syncWidth();
       window.addEventListener('resize', syncWidth);
-      return () => window.removeEventListener('resize', syncWidth);
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      return () => {
+        window.removeEventListener('resize', syncWidth);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      };
     },
   );
   const leftWidthPx = layout.leftWidthPx;
@@ -742,7 +752,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
     () => !layout.splitOpen() && !extraRightPane(),
     (allClosed) => {
       // Once the first column is gone and nothing else is open, start fresh with the canonical ids.
-      if (allClosed) setPrimaryPaneKey('primary');
+      if (allClosed) {
+        setPrimaryPaneKey('primary');
+        setPrimaryRootTabId('primary-root');
+        setPrimaryActiveTabId('primary-root');
+      }
     },
   );
   const [activePaneId, setActivePaneId] = createSignal<string>('main');
@@ -1255,7 +1269,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     () => [layout.splitOpen(), layout.splitTab()] as const,
     ([open]) => {
       if (open) {
-        setPrimaryActiveTabId('primary-root');
+        setPrimaryActiveTabId(primaryRootTabId());
       } else {
         setPrimaryExtraTabs([]);
         setExtraRightPane(null);
@@ -1466,7 +1480,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 }
                 setRightPanesCollapsed(false);
                 layout.openSplit('file-explorer');
-                setPrimaryActiveTabId('primary-root');
+                setPrimaryActiveTabId(primaryRootTabId());
               });
             }}
             onOpenHistory={() => {
@@ -1551,7 +1565,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             }
             setRightPanesCollapsed(false);
             layout.openSplit('file-explorer');
-            setPrimaryActiveTabId('primary-root');
+            setPrimaryActiveTabId(primaryRootTabId());
           });
         }}
         onOpenParallel={() => openDrawer('threads')}
@@ -1788,7 +1802,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 }
                 setRightPanesCollapsed(false);
                 layout.openSplit('file-explorer');
-                setPrimaryActiveTabId('primary-root');
+                setPrimaryActiveTabId(primaryRootTabId());
               });
             }}
             onOpenHistory={() => {
@@ -2416,7 +2430,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 if (rightPanes().length === 0) {
                   layout.openSplit(paneId as SplitPanelId);
                   setPrimaryExtraTabs([]);
-                  setPrimaryActiveTabId('primary-root');
+                  setPrimaryActiveTabId(primaryRootTabId());
                   return;
                 }
                 nextPaneTabSeq += 1;
@@ -2706,15 +2720,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
 
   const handleCloseRightTab = (paneId: string, tabId: string): void => {
     if (isPrimaryPane(paneId)) {
-      if (tabId === 'primary-root') {
+      if (tabId === primaryRootTabId()) {
         const extras = primaryExtraTabs();
         if (extras.length > 0) {
           const [nextRoot, ...rest] = extras;
           setPrimaryExtraTabs(rest);
           if (nextRoot) {
+            setPrimaryRootTabId(nextRoot.id);
+            setPrimaryActiveTabId(nextRoot.id);
             layout.openSplit(nextRoot.kind as SplitPanelId);
           }
-          setPrimaryActiveTabId('primary-root');
           cleanupPreviewIfNoPaneHasPreview();
         } else {
           closeRightPane(primaryPaneKey());
@@ -2724,7 +2739,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       const nextExtras = primaryExtraTabs().filter((t) => t.id !== tabId);
       setPrimaryExtraTabs(nextExtras);
       if (primaryActiveTabId() === tabId) {
-        setPrimaryActiveTabId('primary-root');
+        setPrimaryActiveTabId(primaryRootTabId());
       }
       cleanupPreviewIfNoPaneHasPreview();
       return;
@@ -2763,7 +2778,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         if (isPrimaryPane(paneId)) {
           layout.openSplit('preview');
           setPrimaryExtraTabs([]);
-          setPrimaryActiveTabId('primary-root');
+          setPrimaryActiveTabId(primaryRootTabId());
         } else {
           setExtraRightPane((prev) =>
             prev && prev.id === paneId
@@ -2777,7 +2792,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       if (isPrimaryPane(paneId)) {
         layout.openSplit(kind as SplitPanelId);
         setPrimaryExtraTabs([]);
-        setPrimaryActiveTabId('primary-root');
+        setPrimaryActiveTabId(primaryRootTabId());
         cleanupPreviewIfNoPaneHasPreview();
       } else {
         setExtraRightPane((prev) =>
@@ -2811,7 +2826,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     if (!layout.splitOpen()) {
       layout.openSplit('new-tab');
       setPrimaryExtraTabs([]);
-      setPrimaryActiveTabId('primary-root');
+      setPrimaryActiveTabId(primaryRootTabId());
       setActivePaneId(primaryPaneKey());
       return;
     }
@@ -2862,7 +2877,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     } else if (placement.action === 'spawn-tab') {
       handleSpawnRightTab(placement.paneId, 'subagent-chat');
     } else {
-      setPrimaryActiveTabId('primary-root');
+      setPrimaryActiveTabId(primaryRootTabId());
       layout.openSplit('subagent-chat');
     }
   };
@@ -2887,7 +2902,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     } else if (panes.length > 0) {
       handleSpawnRightTab(primaryPaneKey(), 'preview');
     } else {
-      setPrimaryActiveTabId('primary-root');
+      setPrimaryActiveTabId(primaryRootTabId());
       layout.openSplit('preview');
     }
     if (previewIpc.openTab) {
@@ -3220,7 +3235,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
     if (isPrimaryPane(paneId)) {
       // The root tab is derived from the persisted split tab and always sits first; only the extras move.
-      if (tabId === 'primary-root') return;
+      if (tabId === primaryRootTabId()) return;
       setPrimaryExtraTabs((prev) => reorderTabList(prev, tabId, Math.max(0, insertIndex - 1)));
       return;
     }
@@ -3417,7 +3432,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       if (isSplitPanelId(movedTab.kind)) {
         layout.openSplit(movedTab.kind);
         setPrimaryExtraTabs([]);
-        setPrimaryActiveTabId('primary-root');
+        setPrimaryActiveTabId(primaryRootTabId());
       } else {
         // Kinds that cannot be the persisted root tab (e.g. 'browser') ride along after a launcher root.
         layout.openSplit('new-tab');

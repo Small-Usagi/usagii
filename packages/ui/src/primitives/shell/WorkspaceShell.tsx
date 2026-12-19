@@ -66,8 +66,11 @@ function createSplitFocus(
     const token = ++generation;
     const D = lastD;
     const W = lastW;
-    const unDrawer = anchorContent(drawer, 'width', 'end');
-    drawer.style.flex = `0 0 max(0px, calc(${D}px - var(${PUSH_VAR})))`;
+    const animateDrawer = D > 0;
+    const unDrawer = animateDrawer ? anchorContent(drawer, 'width', 'end') : undefined;
+    if (animateDrawer) {
+      drawer.style.flex = `0 0 max(0px, calc(${D}px - var(${PUSH_VAR})))`;
+    }
     // min/max instead of `flex`: Solid owns the Main Card's inline flex-grow (the chat/split ratio).
     const canvasWidth = `max(0px, calc(${D + W}px - var(${PUSH_VAR})))`;
     // Leased: a pane reveal may pin the same column at the same time; the last owner restores it.
@@ -83,7 +86,11 @@ function createSplitFocus(
         )
       : undefined;
     // `--ura-shell-push` is non-inherited, so every column that reads it animates its own copy in lockstep.
-    const targets: HTMLElement[] = splitSibling ? [drawer, canvas, splitSibling] : [drawer, canvas];
+    const targets: HTMLElement[] = [
+      ...(animateDrawer ? [drawer] : []),
+      canvas,
+      ...(splitSibling ? [splitSibling] : []),
+    ];
     for (const node of targets) node.style.setProperty(PUSH_VAR, `${from}px`);
     const handles = targets.map((node) =>
       motionAnimate(
@@ -96,8 +103,10 @@ function createSplitFocus(
       for (const handle of handles) handle.stop();
       unSplit();
       unCanvas();
-      unDrawer();
-      drawer.style.removeProperty('flex');
+      if (animateDrawer) {
+        unDrawer?.();
+        drawer.style.removeProperty('flex');
+      }
       for (const node of targets) node.style.removeProperty(PUSH_VAR);
     };
     void Promise.all(handles.map((handle) => handle.finished)).then(() => {
@@ -212,8 +221,9 @@ function createSplitFocus(
  *   mounted, then hidden), then the canvas (not `<main>`) narrows to `--ura-chat-compact-width` (`.ura-main-compact`)
  *   and Main Chat stays visible, filling it (`flex-1 min-w-0`, `data-main-compact="true"`). Paired `pane`
  *   springs animate the non-inherited `--ura-shell-push` directly on `drawer`, `canvas` and `rightSplit`
- *   without propagating it into `<Timeline />`. Reversals resume at the rendered push; interruption and
- *   disposal release the width pins and close the matching layout-motion event.
+ *   without propagating it into `<Timeline />` (skipping `drawer` pins/animation when `lastD <= 0`, so opening
+ *   the left drawer while expanded lets `<SecondaryDrawerHost />` slide in unclipped). Reversals resume at the
+ *   rendered push; interruption and disposal release the width pins and close the matching layout-motion event.
  * - `mainStyle` (Solid-owned chat/split `flex-grow`) applies to the canvas; the sibling `rightSplit` takes the rest of `stageRef`.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers Root app layout (`AppShell.tsx`)

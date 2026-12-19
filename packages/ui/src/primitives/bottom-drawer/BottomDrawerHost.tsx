@@ -80,8 +80,9 @@ function clampDrawerHeight(px: number | undefined, minPx: number, maxPx: number)
  * - Auto-collapses whenever `open === false` or `tabs.length === 0`; lazily mounts on first open (`hasOpened`)
  *   and stays warm in keep-alive (`sizePresence({ axis: 'height', spring: 'pane', active })` parking at
  *   `height: 0px`, `visibility: hidden`, `inert`, views parked via `<PaneContainer hidden={restCollapsed()} />`),
- *   so terminal sessions survive close/reopen with no blank xterm canvas ghosts; the `<Splitter />` and any
- *   `floatingAccessory` render only while visible.
+ *   retaining the last non-empty `tabs`/`activeTabId` snapshot while `!restCollapsed()` so closing the last tab
+ *   slides its content out and disposes it once parked at rest; the `<Splitter />` and any `floatingAccessory`
+ *   render only while visible.
  * - The active view's `headerActions` render in the tab bar's trailing slot and optional `floatingAccessory`
  *   floats above the drawer's top-right edge; intra-bar tab reordering stays confined to the bottom tray.
  * @consumers Main Chat column (`AppShell.tsx`), `BottomPaneRegistry` views (`Terminal`, future `Auto-Verify Logs`, `Code Mode Playground`)
@@ -94,9 +95,39 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
   const isVisible = (): boolean => props.open && props.tabs.length > 0;
   const [hasOpened, setHasOpened] = createSignal(untrack(isVisible));
   const [restCollapsed, setRestCollapsed] = createSignal(untrack(() => !isVisible()));
+  const [retainedSnapshot, setRetainedSnapshot] = createSignal<{
+    readonly tabs: readonly BottomDrawerTabState[];
+    readonly activeTabId: string | null;
+  }>(
+    untrack(() =>
+      props.tabs.length > 0
+        ? { tabs: props.tabs, activeTabId: props.activeTabId }
+        : { tabs: [], activeTabId: null },
+    ),
+  );
   createEffect(isVisible, (visible) => {
     if (visible) setHasOpened(true);
   });
+  createEffect(
+    () => ({
+      tabs: props.tabs,
+      activeTabId: props.activeTabId,
+      collapsed: restCollapsed(),
+    }),
+    ({ tabs, activeTabId, collapsed }) => {
+      if (tabs.length > 0) {
+        setRetainedSnapshot((prev) =>
+          prev.tabs === tabs && prev.activeTabId === activeTabId ? prev : { tabs, activeTabId },
+        );
+      } else if (collapsed) {
+        setRetainedSnapshot((prev) =>
+          prev.tabs.length === 0 && prev.activeTabId === null
+            ? prev
+            : { tabs: [], activeTabId: null },
+        );
+      }
+    },
+  );
   const presence = sizePresence({
     axis: 'height',
     spring: 'pane',
@@ -114,11 +145,21 @@ export function BottomDrawerHost(props: BottomDrawerHostProps): JSX.Element {
     return current ? props.registry.get(current.kind) : undefined;
   });
 
-  const paneColumn = createMemo<PaneColumnState>(() => ({
-    id: paneId(),
-    activeTabId: props.activeTabId,
-    tabs: props.tabs,
-  }));
+  const paneColumn = createMemo<PaneColumnState>(() => {
+    if (props.tabs.length > 0) {
+      return {
+        id: paneId(),
+        activeTabId: props.activeTabId,
+        tabs: props.tabs,
+      };
+    }
+    const retained = retainedSnapshot();
+    return {
+      id: paneId(),
+      activeTabId: !restCollapsed() ? retained.activeTabId : null,
+      tabs: !restCollapsed() ? retained.tabs : [],
+    };
+  });
 
   const drawerPolicy = createMemo<PaneSlotPolicy>(() => BOTTOM_PANE_POLICY);
 
