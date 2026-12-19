@@ -76,6 +76,7 @@ export function SecondaryDrawerHost(props: SecondaryDrawerHostProps): JSX.Elemen
   const resolvedWidthPx = (): number => clampDrawerWidth(props.widthPx);
   const presence = sizePresence({
     axis: 'width',
+    edge: 'start',
     spring: 'pane',
     active: isOpen,
     reveal: {

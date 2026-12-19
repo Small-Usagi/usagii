@@ -1,4 +1,4 @@
-import { createEffect, createSignal, getOwner, onCleanup } from 'solid-js';
+import { createEffect, createSignal, flush, getOwner, onCleanup } from 'solid-js';
 import {
   canAnimate,
   isInstantMotion,
@@ -6,6 +6,7 @@ import {
   layoutMotionCount,
   type MotionHandle,
   motionAnimate,
+  stopMotionProps,
 } from './animate';
 import type { SpringPresetName } from './springs';
 
@@ -374,6 +375,11 @@ export function slideAnchor(el: HTMLElement, axis: Axis): Anchor {
   return edgeAnchor(el, axis) === 'end' ? 'start' : 'end';
 }
 
+function resolveSlideAnchor(el: HTMLElement, axis: Axis, edge?: Anchor): Anchor {
+  if (edge) return edge === 'end' ? 'start' : 'end';
+  return slideAnchor(el, axis);
+}
+
 /**
  * Pins `el`'s children at their current size along `axis` and anchors them to `anchor`, so while `el`
  * grows/shrinks its content stays rigid (no reflow) and is clipped on the other side. Returns a function
@@ -485,7 +491,7 @@ export function fillSiblingGrow(el: HTMLElement): () => void {
   };
 }
 
-/** The single growing sibling of `el` (`flex-grow > 0`), if there is exactly one. */
+/** The single growing sibling of `el` (`flex-grow > 0`), falling back to a single `LAYOUT_GROWER_ATTR` marker. */
 function singleGrowingSibling(el: HTMLElement): HTMLElement | undefined {
   const parent = el.parentElement;
   if (!parent || typeof getComputedStyle !== 'function') return undefined;
@@ -496,7 +502,12 @@ function singleGrowingSibling(el: HTMLElement): HTMLElement | undefined {
   const growers = siblings.filter(
     (child) => (Number.parseFloat(getComputedStyle(child).flexGrow) || 0) > 0,
   );
-  return growers.length === 1 ? growers[0] : undefined;
+  if (growers.length === 1) return growers[0];
+  if (growers.length === 0) {
+    const marked = siblings.filter((child) => child.hasAttribute(LAYOUT_GROWER_ATTR));
+    if (marked.length === 1) return marked[0];
+  }
+  return undefined;
 }
 
 /**
@@ -530,6 +541,12 @@ export const MOTION_CLIP_ATTR = 'data-motion-clip';
  * its target against the final shares.
  */
 export const LAYOUT_ENTERING_ATTR = 'data-layout-entering';
+/**
+ * Marks a sibling column that owns the flexible remainder of a stage row even while temporarily pinned
+ * to `flex-grow: 0` (e.g. `.ura-main-compact` during expanded split exit), so `pinRemainder` and reveal
+ * companions still locate it without guessing from transient computed `flex-grow`.
+ */
+export const LAYOUT_GROWER_ATTR = 'data-layout-grower';
 
 /** Main axis of `el`'s parent flex container. */
 function parentAxis(el: HTMLElement): Axis {
@@ -595,6 +612,12 @@ export interface FlexPresenceOptions {
   readonly fade?: boolean | (() => boolean);
   /** With `active`: called with `true` when the element rests collapsed/hidden, `false` when shown or animating. */
   readonly onRestChange?: (resting: boolean) => void;
+  /** Explicit docked edge along the parent axis so content anchoring never guesses from transient `0x0` rects. */
+  readonly edge?: Anchor;
+  /** With `active`: called with `true` while an enter slide is actively animating, `false` when settled/interrupted. */
+  readonly onEnterChange?: (entering: boolean) => void;
+  /** With `active`: when this flips true while an enter slide is running, cancel the enter and hand control to the caller. */
+  readonly interruptEnter?: () => boolean;
 }
 
 export const PANE_OPEN_DURATION_MS = 525;
@@ -738,24 +761,36 @@ function createManagedHandle(
  * @primitive flexPresence
  * @invariants
  * - Animates `flex-basis` directly on the panel using `spring: 'pane'` by default (or an explicit `timing`
- *   override) forwarded in lockstep to the single growing sibling and any mounted `syncSelector` target
+ *   override) forwarded in lockstep to the single growing sibling (matched by computed `flex-grow > 0` or
+ *   `LAYOUT_GROWER_ATTR` fallback when temporarily compact) and any mounted `syncSelector` target
  *   (`.ura-inspector-reveal`, watched with a stage `MutationObserver` when it mounts in response to
  *   `onActiveChange(true)`, disconnected on attach or in cleanup so narrow stages never leak it).
+ * - Uses explicit `edge` (`'start' | 'end'`) when provided so content anchoring never drifts from transient
+ *   `0x0` or shifted bounding rects; falls back to `slideAnchor` otherwise.
+ * - Cancels competing `flexGrow`/`flexBasis`/`flex` WAAPI tracks via `stopMotionProps` before starting any
+ *   enter/exit slide so share-change springs never override the slide or write stale `flex-grow` on settle.
  * - In `active` keep-alive mode, never uses `display: none`: parks at rest with `flex: 0 0 0px`,
  *   `visibility: hidden`, `overflow: hidden`, `pointer-events: none`, `inert`, and `aria-hidden="true"`,
  *   only applying resting styles on natural `primary.completed()` finish (never on `stop()` cancellation).
  * - Evaluates `fade` dynamically so breakpoint switches (`overlay` <-> `docked`) while mounted never leave
  *   the wrong presence handler attached.
  * - Sets `LAYOUT_ENTERING_ATTR` synchronously in `enterActive` before layout work and clears it on settle/stop;
- *   captures live geometry before `stopActive()` so mid-flight spam reversals never jump from `0px`.
+ *   captures live geometry before `stopActive()` so mid-flight spam reversals never jump from `0px`, and does
+ *   not clamp `liveSize` to `target` on mid-close reopen (skipping `anchorContent` when `from > target`).
+ * - Releases the reveal hold synchronously via `flush()` before clearing `--ura-right-pane-reveal` on natural
+ *   enter completion so covered edge content unmounts before its width var clears; interrupted holds stay
+ *   microtask-deferred to avoid mount/unmount churn during rapid toggles.
+ * - Supports `onEnterChange` (so hosts keep `flex-grow: 0` while entering) and `interruptEnter` (cancels an
+ *   in-flight enter when another layout transition such as split-focus expansion takes over).
  * - In `active` mode an exit that starts from rest slides out from a remembered open size, never from a fresh
  *   read: Solid has already re-applied the collapsed-state styles by then, and the forced layout would hand
  *   `runExit` the crushed width to pin content at. The resting size is refreshed only while layout is idle (a
- *   `ResizeObserver`, the enter settle, and `LAYOUT_MOTION_END_EVENT`: the browser reports the settled size in
- *   the frame a motion ends, before `finished` drops the motion count, so the observer alone never accepts
- *   it). While a foreign layout motion is still running (e.g. the host's share spring) that resting size is
- *   stale, so the exit starts from the latest observed size instead, at most one frame old. An exit that
- *   interrupts an in-flight enter still starts from the live geometry captured before `stopActive()`.
+ *   `ResizeObserver`, the enter settle, `first && booting` / `skipEnter`, and `LAYOUT_MOTION_END_EVENT`: the
+ *   browser reports the settled size in the frame a motion ends, before `finished` drops the motion count, so
+ *   the observer alone never accepts it). While a foreign layout motion is still running (e.g. the host's
+ *   share spring) that resting size is stale, so the exit starts from the latest observed size instead, at most
+ *   one frame old. An exit that interrupts an in-flight enter still starts from the live geometry captured
+ *   before `stopActive()`.
  * - `runExit` pins the full start size on the node before `anchorContent` measures, so children are pinned at
  *   their pre-close width.
  * @consumers `RightSplitHost`, `PaneContainer`
@@ -787,6 +822,14 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       notified = active;
       reveal?.onActiveChange?.(active);
     });
+  };
+  const releaseHoldSync = (): void => {
+    activeCount = Math.max(0, activeCount - 1);
+    if (activeCount === 0 && notified) {
+      notified = false;
+      reveal?.onActiveChange?.(false);
+      flush();
+    }
   };
   const restoreGrow = (node: HTMLElement): void => {
     const value = opts.inlineGrow?.();
@@ -884,10 +927,13 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
     from: number,
     target: number,
     onFinish?: (completed: boolean) => void,
+    onBeforeCompanionCleanup?: (completed: boolean) => void,
   ): MotionHandle => {
     const axis = parentAxis(el);
+    stopMotionProps(el, ['flexGrow', 'flexBasis', 'flex']);
     el.style.flex = `0 0 ${target}px`;
-    const unpin = anchorContent(el, axis, slideAnchor(el, axis));
+    const unpin =
+      from <= target ? anchorContent(el, axis, resolveSlideAnchor(el, axis, opts.edge)) : () => {};
     const unfill = reveal ? pinRemainder(el, `var(${reveal.varName})`) : fillSiblingGrow(el);
     el.style.flex = `0 0 ${from}px`;
     if (reveal) lift(el);
@@ -901,6 +947,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
     enterInFlight += 1;
     return createManagedHandle(primary, companions.handles, (completed) => {
       enterInFlight = Math.max(0, enterInFlight - 1);
+      onBeforeCompanionCleanup?.(completed);
       unpin();
       unfill();
       companions.cleanup();
@@ -921,10 +968,11 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
   ): MotionHandle => {
     const axis = parentAxis(node);
     const minProp = axis === 'width' ? 'min-width' : 'min-height';
+    stopMotionProps(node, ['flexGrow', 'flexBasis', 'flex']);
     // Pin the start size before `anchorContent` measures: children must be pinned at the full pre-close width.
     node.style.flex = `0 0 ${size}px`;
     node.style.setProperty(minProp, '0px');
-    const unpin = anchorContent(node, axis, slideAnchor(node, axis));
+    const unpin = anchorContent(node, axis, resolveSlideAnchor(node, axis, opts.edge));
     const unfill = reveal ? pinRemainder(node, `var(${reveal.varName})`) : fillSiblingGrow(node);
     node.style.setProperty(minProp, '0px');
     if (reveal) lift(node);
@@ -957,6 +1005,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
     const [element, setElement] = createSignal<HTMLElement>();
     let lastActive: boolean | undefined;
     let activeHandle: MotionHandle | undefined;
+    let activeKind: 'enter' | 'exit' | null = null;
     let resting = false;
     let lastKnownTarget = 0;
     // Last resting size while open. An exit that starts from rest slides out from here rather than from a fresh
@@ -1006,6 +1055,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
     const stopActive = (): void => {
       const handle = activeHandle;
       activeHandle = undefined;
+      activeKind = null;
       if (!handle) return;
       // `stop()` emits the motion-end event before the cleanup restores resting styles: don't record mid-exit.
       stopping = true;
@@ -1030,6 +1080,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       unparkFlex(el);
 
       if (opts.skip?.(el)) {
+        opts.onEnterChange?.(false);
         el.style.removeProperty('opacity');
         if (!fadeMode) restoreGrow(el);
         el.removeAttribute(LAYOUT_ENTERING_ATTR);
@@ -1039,6 +1090,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       if (fadeMode) {
         const skipAnimation = first && booting;
         if (skipAnimation) {
+          opts.onEnterChange?.(false);
           el.style.removeProperty('opacity');
           el.removeAttribute(LAYOUT_ENTERING_ATTR);
           return;
@@ -1049,6 +1101,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
             : first || wasResting
               ? 0
               : 0;
+        opts.onEnterChange?.(true);
         const primary = motionAnimate(
           el,
           { opacity: [from, 1] },
@@ -1057,11 +1110,16 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
             settle: (node) => node.style.removeProperty('opacity'),
           },
         );
-        const handle = createManagedHandle(primary, [], () => {
+        const handle = createManagedHandle(primary, [], (completed) => {
           el.removeAttribute(LAYOUT_ENTERING_ATTR);
-          if (activeHandle === handle) activeHandle = undefined;
+          if (activeHandle === handle) {
+            activeHandle = undefined;
+            activeKind = null;
+          }
+          if (completed) opts.onEnterChange?.(false);
         });
         activeHandle = handle;
+        activeKind = 'enter';
         return;
       }
 
@@ -1070,24 +1128,48 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       const measured = el.getBoundingClientRect()[axis];
       const target = measured > 0.5 ? measured : lastKnownTarget;
       if (target <= 0) {
+        opts.onEnterChange?.(false);
         el.removeAttribute(LAYOUT_ENTERING_ATTR);
         return;
       }
       lastKnownTarget = target;
       if (opts.skipEnter?.(el) || (first && booting)) {
+        opts.onEnterChange?.(false);
+        if (target > 0.5) {
+          lastOpenSize = target;
+          lastSeenSize = target;
+        }
         el.removeAttribute(LAYOUT_ENTERING_ATTR);
         return;
       }
-      const from = liveSize !== undefined ? Math.min(Math.max(liveSize, 0), target) : 0;
+      const from = liveSize !== undefined ? Math.max(liveSize, 0) : 0;
       const shouldHold = Boolean(reveal && canAnimate(el));
       if (shouldHold) hold(1, true);
-      const handle = runEnter(el, from, target, (completed) => {
-        if (shouldHold) hold(-1);
-        el.removeAttribute(LAYOUT_ENTERING_ATTR);
-        if (activeHandle === handle) activeHandle = undefined;
-        if (completed) recordOpenSize(el, axis);
-      });
+      opts.onEnterChange?.(true);
+      const handle = runEnter(
+        el,
+        from,
+        target,
+        (completed) => {
+          el.removeAttribute(LAYOUT_ENTERING_ATTR);
+          if (activeHandle === handle) {
+            activeHandle = undefined;
+            activeKind = null;
+          }
+          if (completed) {
+            opts.onEnterChange?.(false);
+            recordOpenSize(el, axis);
+          }
+        },
+        shouldHold
+          ? (completed) => {
+              if (completed) releaseHoldSync();
+              else hold(-1);
+            }
+          : undefined,
+      );
       activeHandle = handle;
+      activeKind = 'enter';
     };
 
     const exitActive = (el: HTMLElement): void => {
@@ -1097,6 +1179,7 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       // Interrupting an in-flight enter: capture its rendered size before `stopActive()` restores resting styles.
       const liveSize = !fadeMode && activeHandle ? el.getBoundingClientRect()[axis] : undefined;
       stopActive();
+      opts.onEnterChange?.(false);
       el.removeAttribute(LAYOUT_ENTERING_ATTR);
 
       if (opts.skip?.(el)) {
@@ -1117,13 +1200,17 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
           { ...resolvedTiming, settle: 'keep' },
         );
         const handle = createManagedHandle(primary, [], (completed) => {
-          if (activeHandle === handle) activeHandle = undefined;
+          if (activeHandle === handle) {
+            activeHandle = undefined;
+            activeKind = null;
+          }
           if (!completed) return;
           parkFlex(el, true);
           resting = true;
           opts.onRestChange?.(true);
         });
         activeHandle = handle;
+        activeKind = 'exit';
         return;
       }
 
@@ -1151,12 +1238,16 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       if (shouldHold) hold(1, true);
       const handle = runExit(el, size, true, (completed) => {
         if (shouldHold) hold(-1);
-        if (activeHandle === handle) activeHandle = undefined;
+        if (activeHandle === handle) {
+          activeHandle = undefined;
+          activeKind = null;
+        }
         if (!completed) return;
         resting = true;
         opts.onRestChange?.(true);
       });
       activeHandle = handle;
+      activeKind = 'exit';
     };
 
     createEffect(
@@ -1175,6 +1266,22 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
         else exitActive(el);
       },
     );
+    if (opts.interruptEnter) {
+      const interruptEnter = opts.interruptEnter;
+      createEffect(
+        () => Boolean(interruptEnter()),
+        (shouldInterrupt) => {
+          if (!shouldInterrupt || activeKind !== 'enter') return;
+          const el = element();
+          stopActive();
+          if (el) {
+            el.removeAttribute(LAYOUT_ENTERING_ATTR);
+            if (!isFade()) restoreGrow(el);
+          }
+          opts.onEnterChange?.(false);
+        },
+      );
+    }
     onCleanup(() => {
       stopActive();
       resizeObserver?.disconnect();
@@ -1273,6 +1380,8 @@ export interface SizePresenceOptions {
   readonly active?: () => boolean;
   /** With `active`: called with `true` when the element rests collapsed/hidden, `false` when shown or animating. */
   readonly onRestChange?: (resting: boolean) => void;
+  /** Explicit docked edge along `axis` so content anchoring never guesses from transient `0x0` rects. */
+  readonly edge?: Anchor;
 }
 
 /**
@@ -1280,12 +1389,14 @@ export interface SizePresenceOptions {
  * @invariants
  * - Animates intrinsic CSS size (`width` / `height`) with `spring: 'pane'` by default (or an explicit `timing`
  *   override) forwarded in lockstep to any `reveal` target var (`--ura-sidebar-reveal`).
- * - Pins child content rigid to the moving edge (`anchorContent` + `slideAnchor`) so neighbouring flex content
- *   glides smoothly without text reflow.
+ * - Pins child content rigid to the moving edge (`anchorContent` + explicit `edge` when provided, or
+ *   `slideAnchor` fallback) so neighbouring flex content glides smoothly without text reflow; skips pinning
+ *   on mid-close reopen when `from > target`.
  * - In `active` keep-alive mode, never uses `display: none`: parks at `[axis]: 0px`, `min-width/height: 0px`,
  *   `visibility: hidden`, `overflow: hidden`, `pointer-events: none`, `inert`, `aria-hidden="true"` only on
- *   natural `primary.completed()` finish, captures live rendered size before `stop()` for spam-safe reversals,
- *   and clears inline `[axis]` + `minProp` on enter settle so CSS drag-resize tracks 1:1.
+ *   natural `primary.completed()` finish, captures live rendered size before `stop()` for spam-safe reversals
+ *   (parking immediately at `liveSize <= 0.5px` instead of flashing to `lastKnownTarget`), and clears inline
+ *   `[axis]` + `minProp` on enter settle so CSS drag-resize tracks 1:1.
  * - In `active` mode inside a `display: none` subtree (`el.getClientRects().length === 0`) enter/exit settle
  *   immediately (unpark/park) without WAAPI and without writing the reveal var onto its host.
  * @consumers `SecondaryDrawerHost`, `BottomDrawerHost`, `PaneAside`
@@ -1352,8 +1463,11 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
         return;
       }
 
-      const from = liveSize !== undefined ? Math.min(Math.max(liveSize, 0), target) : 0;
-      const unpin = anchorContent(el, axis, slideAnchor(el, axis));
+      const from = liveSize !== undefined ? Math.max(liveSize, 0) : 0;
+      const unpin =
+        from <= target
+          ? anchorContent(el, axis, resolveSlideAnchor(el, axis, opts.edge))
+          : () => {};
       el.setAttribute(MOTION_CLIP_ATTR, 'true');
       el.style.setProperty(minProp, '0px');
       el.style.setProperty(axis, `${from}px`);
@@ -1403,11 +1517,12 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
         opts.onRestChange?.(true);
         return;
       }
+      const liveSize = activeHandle ? el.getBoundingClientRect()[axis] : undefined;
       const measured = el.getBoundingClientRect()[axis];
       stopActive();
       const revealHost = reveal ? (reveal.target?.(el) ?? el.parentElement) : null;
-      const size = measured > 0.5 ? measured : lastKnownTarget;
-      if (size <= 0) {
+      const size = liveSize !== undefined ? liveSize : measured > 0.5 ? measured : lastKnownTarget;
+      if (size <= 0.5) {
         parkSize(el);
         if (reveal && revealHost) revealHost.style.setProperty(reveal.varName, '0px');
         opts.onRestChange?.(true);
@@ -1416,7 +1531,7 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
       if (lastKnownTarget <= 0) lastKnownTarget = size;
       el.style.setProperty(axis, `${size}px`);
       el.style.setProperty(minProp, '0px');
-      const unpin = anchorContent(el, axis, slideAnchor(el, axis));
+      const unpin = anchorContent(el, axis, resolveSlideAnchor(el, axis, opts.edge));
       el.setAttribute(MOTION_CLIP_ATTR, 'true');
 
       const companions: MotionHandle[] = [];
@@ -1484,7 +1599,7 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
       const target = el.getBoundingClientRect()[axis];
       if (target <= 0) return;
       const from = interruptedRect ? Math.min(interruptedRect[axis], target) : 0;
-      const unpin = anchorContent(el, axis, slideAnchor(el, axis));
+      const unpin = anchorContent(el, axis, resolveSlideAnchor(el, axis, opts.edge));
       el.setAttribute(MOTION_CLIP_ATTR, 'true');
       el.style.setProperty(minProp, '0px');
       const revealHost = reveal ? (reveal.target?.(el) ?? el.parentElement) : null;
@@ -1533,7 +1648,7 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
       ghost.style.flexBasis = 'auto';
       ghost.style.setProperty(axis, `${size}px`);
       ghost.style.setProperty(minProp, '0px');
-      anchorContent(ghost, axis, slideAnchor(ghost, axis));
+      anchorContent(ghost, axis, resolveSlideAnchor(ghost, axis, opts.edge));
       const revealHost = reveal ? (reveal.target?.(ghost) ?? ghost.parentElement) : null;
       const revealHandle =
         reveal && revealHost

@@ -15,6 +15,7 @@ export {
   type MotionSettle,
   motionAnimate,
   stopMotion,
+  stopMotionProps,
   trackLayoutMotion,
 } from './animate';
 export {
@@ -49,6 +50,7 @@ export {
   fillSiblingGrow,
   flexPresence,
   LAYOUT_ENTERING_ATTR,
+  LAYOUT_GROWER_ATTR,
   leaseStyles,
   liveSiblingCount,
   MOTION_CLIP_ATTR,

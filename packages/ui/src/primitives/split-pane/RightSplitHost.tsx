@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { Splitter } from '../../components/primitives/Splitter';
 import { cn } from '../../lib/cn';
 import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
-import { motionAnimate } from '../motion/animate';
-import { flexPresence, LAYOUT_ENTERING_ATTR } from '../motion/presence';
+import { type MotionHandle, motionAnimate } from '../motion/animate';
+import { flexPresence, LAYOUT_ENTERING_ATTR, LAYOUT_GROWER_ATTR } from '../motion/presence';
 import type { PaneSpawnEntry } from '../tabs/PaneTabBar';
 import {
   AUXILIARY_PANE_POLICY,
@@ -109,14 +109,19 @@ export const RIGHT_PANE_REVEAL_VAR = '--ura-right-pane-reveal';
  * - The host stays mounted (hidden at rest) when `visiblePanes()` drops to `0`, preserving each
  *   `<PaneContainer />`'s keep-alive views across collapse/reopen while passing `hidden` so native
  *   WebView2 views park instead of clipping or staying visible.
- * - While collapsed (closing or parked) `containerStyle()` keeps the last open `flex-grow` share instead of
- *   `containerFlexGrow`: Solid never re-applies the 1-pane `splitRatio` under a running exit or on top of the
- *   parked `flex: 0 0 0px`, so the exit slides out from the full open width and the hidden host never claims row
- *   space. The next open adopts the current share again.
- * - Docked open/close slides the host in from / out to the right edge (content pinned to that edge) above its
- *   left neighbour: `flex-basis` animates on the host, a paired non-inherited `--ura-right-pane-reveal`
- *   animation drives the growing canvas sibling, and only the mounted `.ura-inspector-reveal` receives the
- *   same paired var (DESIGN_SYSTEM Rule 7), reporting `onRevealActiveChange`; overlay mode fades.
+ * - While collapsed, closing, parked, or mid-enter (`!isOpen() || restCollapsed() || enterAnimating()`)
+ *   `containerStyle()` returns `{ 'flex-grow': 0 }`: Solid never re-applies a non-zero `flex-grow` (such as
+ *   `containerFlexGrow` or `expanded`'s `1`) on top of `flexPresence`'s `flex: 0 0 ...` slide/park, so the
+ *   exit never freezes at a share width and the hidden host never claims row space. `displayExpanded()`
+ *   stays frozen while closing so `<Splitter>` and `pl-2` do not pop in mid-exit.
+ * - Docked open/close slides the host in from / out to the right edge (`edge: 'end'`, content pinned to the
+ *   moving edge) above its left neighbour (`LAYOUT_GROWER_ATTR` marks the host while visible): `flex-basis`
+ *   animates on the host, a paired non-inherited `--ura-right-pane-reveal` animation drives the growing
+ *   canvas sibling, and only the mounted `.ura-inspector-reveal` receives the same paired var
+ *   (DESIGN_SYSTEM Rule 7), reporting `onRevealActiveChange`; overlay mode fades.
+ * - Competing host `flexGrow` share-change springs are tracked and cancelled whenever closing, entering,
+ *   expanding, switching to overlay, resizing, or disposing; `interruptEnter` stops an in-flight enter slide
+ *   if `expanded` takes over.
  * - Disables `Split Right` on `<PaneTabBar />` once `MAX_RIGHT_PANES` columns are open.
  * - Framing has one source, `framing()` derived from `paneClass`: absent = `'none'` (unframed columns, gutter
  *   splitters); present = `'cards'`, a framed split (`data-split-header` on every pane's `<PaneTabBar />`) as separate
@@ -140,14 +145,13 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
       if (panes.length > 0) setRetainedPanes(panes);
     },
   );
-  // Retain the last open flex share alongside them: while collapsed (closing or parked) the host must not adopt
-  // the 1-pane `splitRatio` AppShell passes for zero panes. Solid would otherwise re-apply it synchronously on
-  // close and the exit would start from, and pin its content at, that crushed width. Released on the next open.
-  const [retainedFlexGrow, setRetainedFlexGrow] = createSignal<number>();
+  // Retain the last open expanded flag while closing so `<Splitter>`, `pl-2`, and the expand icon stay
+  // frozen through the exit slide instead of popping back in mid-flight.
+  const [retainedExpanded, setRetainedExpanded] = createSignal(false);
   createEffect(
-    () => (visiblePanes().length > 0 ? props.containerFlexGrow : undefined),
-    (grow) => {
-      if (grow !== undefined) setRetainedFlexGrow(grow);
+    () => (visiblePanes().length > 0 ? Boolean(props.expanded) : undefined),
+    (exp) => {
+      if (exp !== undefined) setRetainedExpanded(exp);
     },
   );
   const displayPanes = (): readonly PaneColumnState[] =>
@@ -155,6 +159,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
   // Stable string keys: `<For>` over ids keeps slot identity even when pane objects are recreated (e.g. resize).
   const visiblePaneIds = createMemo(() => displayPanes().map((pane) => pane.id));
   const isOpen = (): boolean => visiblePanes().length > 0;
+  const displayExpanded = (): boolean => (isOpen() ? Boolean(props.expanded) : retainedExpanded());
 
   // Single source for framing: the split-header marker and fused framing both derive from `paneClass`,
   // so they cannot drift (fused is only a sub-mode of a framed split).
@@ -187,14 +192,18 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
   };
 
   const [restCollapsed, setRestCollapsed] = createSignal(false);
-  const containerStyle = (): JSX.CSSProperties | undefined => {
-    // Parked: agree with `flexPresence`'s imperative `flex: 0 0 0px` park. Re-applying the retained
-    // (or expanded) grow here would override the shorthand's grow component, resurrecting the host
-    // box at share width for a frame after settle (closing-pane flash + canvas snap).
-    if (restCollapsed()) return { 'flex-grow': 0 };
+  const [enterAnimating, setEnterAnimating] = createSignal(false);
+  const openFlexGrow = (): number | undefined => {
     if (props.overlay) return undefined;
-    if (props.expanded) return { 'flex-grow': 1 };
-    const grow = isOpen() ? props.containerFlexGrow : retainedFlexGrow();
+    if (props.expanded) return 1;
+    return props.containerFlexGrow;
+  };
+  const containerStyle = (): JSX.CSSProperties | undefined => {
+    // Closing, parked, or mid-enter: agree with `flexPresence`'s `flex: 0 0 ...` slide/park. Re-applying
+    // a non-zero `flex-grow` here (e.g. when `expanded` clears on flush 2 or a share updates mid-slide)
+    // overrides the shorthand's grow component and freezes the pane at a share width mid-exit.
+    if (!isOpen() || restCollapsed() || enterAnimating()) return { 'flex-grow': 0 };
+    const grow = openFlexGrow();
     return grow === undefined ? undefined : { 'flex-grow': grow };
   };
 
@@ -205,11 +214,11 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
   const hostPresence = flexPresence({
     active: () => visiblePanes().length > 0,
     fade: () => Boolean(props.overlay),
-    inlineGrow: () => {
-      const grow = containerStyle()?.['flex-grow'];
-      return grow === undefined ? undefined : Number(grow);
-    },
+    edge: 'end',
+    inlineGrow: openFlexGrow,
     spring: 'pane',
+    onEnterChange: setEnterAnimating,
+    interruptEnter: () => Boolean(props.expanded),
     reveal: {
       varName: RIGHT_PANE_REVEAL_VAR,
       syncSelector: '.ura-inspector-reveal',
@@ -241,6 +250,13 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
   const [hostEl, setHostEl] = createSignal<HTMLElement>();
   let previousHostGrow: number | undefined;
   let previousHostCount = 0;
+  let hostGrowHandle: MotionHandle | undefined;
+  const cancelHostGrow = (): void => {
+    const handle = hostGrowHandle;
+    hostGrowHandle = undefined;
+    handle?.stop();
+  };
+  onCleanup(cancelHostGrow);
 
   // Adding/removing the second split column changes the right group's share: spring it in step with
   // the canvas (WorkspaceShell) and the column springs so nothing snaps. First open / last close are
@@ -255,6 +271,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     },
     ({ el, grow, count }) => {
       if (!el || grow === undefined) {
+        cancelHostGrow();
         // Expanded/overlay (or no share): drop the stale spring baseline so un-expanding after a pane
         // count change never fires a `flexGrow` spring on top of the shell's split-focus push.
         previousHostGrow = undefined;
@@ -265,24 +282,35 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
       const prevGrow = previousHostGrow;
       previousHostCount = count;
       previousHostGrow = grow;
-      if (count === 0 || prevCount === 0 || prevGrow === undefined) return;
+      if (count === 0 || prevCount === 0 || prevGrow === undefined) {
+        cancelHostGrow();
+        return;
+      }
       if (Math.abs(prevGrow - grow) < 1e-4) return;
-      if (el.hasAttribute(LAYOUT_ENTERING_ATTR)) return;
+      if (el.hasAttribute(LAYOUT_ENTERING_ATTR)) {
+        cancelHostGrow();
+        return;
+      }
       if (el.closest('[data-resizing="true"]')) {
+        cancelHostGrow();
         el.style.flexGrow = String(grow);
         return;
       }
-      motionAnimate(
+      cancelHostGrow();
+      let handle: MotionHandle | undefined;
+      handle = motionAnimate(
         el,
         { flexGrow: [prevGrow, grow] },
         {
           spring: 'pane',
           layout: true,
           settle: (node) => {
+            if (hostGrowHandle === handle) hostGrowHandle = undefined;
             node.style.flexGrow = String(grow);
           },
         },
       );
+      hostGrowHandle = handle;
     },
   );
 
@@ -295,6 +323,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
           hostPresence(el);
         }}
         data-right-split-host={isOpen() || !restCollapsed() ? 'true' : undefined}
+        {...{ [LAYOUT_GROWER_ATTR]: isOpen() || !restCollapsed() ? 'true' : undefined }}
         data-pane-count={isOpen() ? visiblePanes().length : 0}
         data-resizing={dragging() ? 'true' : undefined}
         aria-hidden={!isOpen() ? 'true' : undefined}
@@ -303,11 +332,11 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
         class={cn(
           'min-w-0 min-h-0 flex',
           !props.overlay && 'flex-1 basis-0 overflow-hidden',
-          !props.overlay && props.expanded === true && (isOpen() || !restCollapsed()) && 'pl-2',
+          !props.overlay && displayExpanded() && (isOpen() || !restCollapsed()) && 'pl-2',
           !isOpen() && !restCollapsed() && 'pointer-events-none',
         )}
       >
-        <Show when={!props.overlay && !props.expanded && props.primarySplitter}>
+        <Show when={!props.overlay && !displayExpanded() && props.primarySplitter}>
           {(cfg) => (
             <Splitter
               gutter={!fused()}
@@ -384,7 +413,7 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
                     contentInert={props.contentInert}
                     hidden={restCollapsed()}
                     overlay={props.overlay}
-                    expanded={isPrimary() ? props.expanded : false}
+                    expanded={isPrimary() ? displayExpanded() : false}
                     fused={fused()}
                     seamEdge={seamEdge()}
                     dataSplitHeader={framing() !== 'none'}

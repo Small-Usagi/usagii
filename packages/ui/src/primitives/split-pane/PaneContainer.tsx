@@ -1,10 +1,10 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { isIMECompositionEvent } from '../../lib/ime';
 import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
 import { ErrorBoundaryCard } from '../controls/ErrorBoundaryCard';
-import { motionAnimate } from '../motion/animate';
+import { type MotionHandle, motionAnimate } from '../motion/animate';
 import {
   createDeferredAfterLayoutMotion,
   flexPresence,
@@ -349,6 +349,13 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
 
   const [columnEl, setColumnEl] = createSignal<HTMLElement>();
   let previousColumnFlex: number | undefined;
+  let columnGrowHandle: MotionHandle | undefined;
+  const cancelColumnGrow = (): void => {
+    const handle = columnGrowHandle;
+    columnGrowHandle = undefined;
+    handle?.stop();
+  };
+  onCleanup(cancelColumnGrow);
 
   createEffect(
     () => {
@@ -359,13 +366,20 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
       };
     },
     (result) => {
-      if (!result) return;
+      if (!result) {
+        cancelColumnGrow();
+        return;
+      }
       const { el, target } = result;
-      if (!el) return;
+      if (!el) {
+        cancelColumnGrow();
+        return;
+      }
       const previous = previousColumnFlex;
       previousColumnFlex = target;
       const hasSibling = liveSiblingCount(el, '[data-right-pane-id]') > 1;
       if (previous === undefined && !hasSibling) {
+        cancelColumnGrow();
         el.style.removeProperty('flex-grow');
         return;
       }
@@ -375,19 +389,26 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
         el.closest('[data-resizing="true"]') ||
         el.closest(`[${LAYOUT_ENTERING_ATTR}]`)
       ) {
+        cancelColumnGrow();
         el.style.removeProperty('flex-grow');
         return;
       }
       const from = previous ?? 0;
-      motionAnimate(
+      cancelColumnGrow();
+      let handle: MotionHandle | undefined;
+      handle = motionAnimate(
         el,
         { flexGrow: [from, target] },
         {
           spring: 'pane',
           layout: true,
-          settle: (node) => node.style.removeProperty('flex-grow'),
+          settle: (node) => {
+            if (columnGrowHandle === handle) columnGrowHandle = undefined;
+            node.style.removeProperty('flex-grow');
+          },
         },
       );
+      columnGrowHandle = handle;
     },
   );
 

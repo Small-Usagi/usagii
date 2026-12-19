@@ -3619,6 +3619,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         }
         mainDataChatPane
         splitFocused={isSplitExpanded()}
+        splitOpen={visibleRightPanes().length > 0}
         resizing={resizing()}
         mainStyle={chatStyle()}
         rail={
@@ -3796,7 +3797,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             activePaneId={activePaneId()}
             contentInert={resizing()}
             overlay={narrowWindow()}
-            expanded={splitExpanded()}
+            expanded={isSplitExpanded()}
             containerFlexGrow={rightContainerFlexGrow()}
             onRevealActiveChange={setRightPaneRevealing}
             paneAriaLabel={i18n.t('shell.split.label')}

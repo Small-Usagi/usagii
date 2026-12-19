@@ -432,6 +432,19 @@ export function stopMotion(el: HTMLElement): void {
   for (const handle of [...set]) handle.stop();
 }
 
+/**
+ * Stops every running motion on `el` that animates any of `props` (leaving unrelated tracks running).
+ * Used by presence transitions so competing `flexGrow` share springs never override an enter/exit slide
+ * or overwrite resting styles in a late `settle` callback.
+ */
+export function stopMotionProps(el: HTMLElement, props: readonly string[]): void {
+  const set = running.get(el);
+  if (!set) return;
+  for (const handle of [...set]) {
+    if (handle.overlaps(props)) handle.stop();
+  }
+}
+
 /** Current translate offset (px) of a running transform animation, read from computed style. */
 export function currentTranslate(el: HTMLElement): { x: number; y: number } {
   if (typeof getComputedStyle !== 'function') return { x: 0, y: 0 };
