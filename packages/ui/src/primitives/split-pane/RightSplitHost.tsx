@@ -109,6 +109,10 @@ export const RIGHT_PANE_REVEAL_VAR = '--ura-right-pane-reveal';
  * - The host stays mounted (hidden at rest) when `visiblePanes()` drops to `0`, preserving each
  *   `<PaneContainer />`'s keep-alive views across collapse/reopen while passing `hidden` so native
  *   WebView2 views park instead of clipping or staying visible.
+ * - While collapsed (closing or parked) `containerStyle()` keeps the last open `flex-grow` share instead of
+ *   `containerFlexGrow`: Solid never re-applies the 1-pane `splitRatio` under a running exit or on top of the
+ *   parked `flex: 0 0 0px`, so the exit slides out from the full open width and the hidden host never claims row
+ *   space. The next open adopts the current share again.
  * - Docked open/close slides the host in from / out to the right edge (content pinned to that edge) above its
  *   left neighbour: `flex-basis` animates on the host, a paired non-inherited `--ura-right-pane-reveal`
  *   animation drives the growing canvas sibling, and only the mounted `.ura-inspector-reveal` receives the
@@ -134,6 +138,16 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     () => visiblePanes(),
     (panes) => {
       if (panes.length > 0) setRetainedPanes(panes);
+    },
+  );
+  // Retain the last open flex share alongside them: while collapsed (closing or parked) the host must not adopt
+  // the 1-pane `splitRatio` AppShell passes for zero panes. Solid would otherwise re-apply it synchronously on
+  // close and the exit would start from, and pin its content at, that crushed width. Released on the next open.
+  const [retainedFlexGrow, setRetainedFlexGrow] = createSignal<number>();
+  createEffect(
+    () => (visiblePanes().length > 0 ? props.containerFlexGrow : undefined),
+    (grow) => {
+      if (grow !== undefined) setRetainedFlexGrow(grow);
     },
   );
   const displayPanes = (): readonly PaneColumnState[] =>
@@ -175,8 +189,8 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
   const containerStyle = (): JSX.CSSProperties | undefined => {
     if (props.overlay) return undefined;
     if (props.expanded) return { 'flex-grow': 1 };
-    if (props.containerFlexGrow !== undefined) return { 'flex-grow': props.containerFlexGrow };
-    return undefined;
+    const grow = isOpen() ? props.containerFlexGrow : retainedFlexGrow();
+    return grow === undefined ? undefined : { 'flex-grow': grow };
   };
 
   let revealActive = false;
