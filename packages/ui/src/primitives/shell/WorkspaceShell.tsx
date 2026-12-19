@@ -43,6 +43,8 @@ function cssPx(el: HTMLElement, name: string, fallback: number): number {
  * animate the non-inherited `--ura-shell-push` directly on `drawer`, `canvas` and the sibling `rightSplit`
  * (no inherited var propagation into `<Timeline />`). Main Chat's content reflows like a resize (it stays
  * visible at the end, so pinning it would only defer the jump); the drawer's content rides its right edge out.
+ * Un-focusing while the split itself is closing (host `data-pane-count="0"`) skips the push entirely — the
+ * host's exit slide owns the width, and only a pre-expansion drawer slides back in on its own.
  */
 function createSplitFocus(
   focused: () => boolean,
@@ -148,6 +150,44 @@ function createSplitFocus(
         queueMicrotask(() => {
           if (token !== generation || isFocusedMemo()) return;
           if (interruptedAt === null) measure();
+          const splitHost = canvas.parentElement
+            ? [...canvas.parentElement.children].find(
+                (child): child is HTMLElement =>
+                  child !== canvas &&
+                  child instanceof HTMLElement &&
+                  child.matches('[data-right-split-host="true"]'),
+              )
+            : undefined;
+          if (!splitHost || splitHost.getAttribute('data-pane-count') === '0') {
+            // The split is closing (or gone) together with the un-focus: its own exit slide owns the
+            // width now. Running the push would pin the host via `pinRemainder` and freeze that slide,
+            // and pinning the canvas would squeeze Main Chat on frame 1 of the exit. Only restore a
+            // drawer that was open before expanding, sliding it in on its own (`setSettled(false)`
+            // above already unhid its slot, so `lastD` is its real width when it was open).
+            const D = lastD;
+            if (D > 0) {
+              const drawerToken = generation;
+              const unDrawer = anchorContent(drawer, 'width', 'end');
+              drawer.style.flex = '0 0 0px';
+              const handle = motionAnimate(
+                drawer,
+                { flexBasis: ['0px', `${D}px`] },
+                { spring: 'pane', layout: true, settle: 'keep' },
+              );
+              cleanup = () => {
+                handle.stop();
+                unDrawer();
+                drawer.style.removeProperty('flex');
+              };
+              void handle.finished.then(() => {
+                if (drawerToken !== generation) return;
+                unDrawer();
+                drawer.style.removeProperty('flex');
+                cleanup = undefined;
+              });
+            }
+            return;
+          }
           const from = interruptedAt ?? lastD + Math.max(0, lastW - compact);
           if (from <= 0) return;
           run(canvas, drawer, from, 0, () => {});

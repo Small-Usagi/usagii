@@ -186,7 +186,12 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     return total > 0 ? (weight / total) * panes.length : 1;
   };
 
+  const [restCollapsed, setRestCollapsed] = createSignal(false);
   const containerStyle = (): JSX.CSSProperties | undefined => {
+    // Parked: agree with `flexPresence`'s imperative `flex: 0 0 0px` park. Re-applying the retained
+    // (or expanded) grow here would override the shorthand's grow component, resurrecting the host
+    // box at share width for a frame after settle (closing-pane flash + canvas snap).
+    if (restCollapsed()) return { 'flex-grow': 0 };
     if (props.overlay) return undefined;
     if (props.expanded) return { 'flex-grow': 1 };
     const grow = isOpen() ? props.containerFlexGrow : retainedFlexGrow();
@@ -194,7 +199,6 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
   };
 
   let revealActive = false;
-  const [restCollapsed, setRestCollapsed] = createSignal(false);
   const handleRestChange = (resting: boolean): void => {
     setRestCollapsed(resting);
   };
@@ -251,10 +255,10 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     },
     ({ el, grow, count }) => {
       if (!el || grow === undefined) {
-        if (count === 0) {
-          previousHostCount = 0;
-          previousHostGrow = undefined;
-        }
+        // Expanded/overlay (or no share): drop the stale spring baseline so un-expanding after a pane
+        // count change never fires a `flexGrow` spring on top of the shell's split-focus push.
+        previousHostGrow = undefined;
+        if (count === 0) previousHostCount = 0;
         return;
       }
       const prevCount = previousHostCount;

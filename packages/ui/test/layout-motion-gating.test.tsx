@@ -6,6 +6,7 @@ import { createSignal as createSolidSignal, flush as flushSolid, Show } from 'so
 import { observeTimelineElementRect } from '../src/components/chat/Timeline';
 import { FloatingScrollbar } from '../src/components/primitives/FloatingScrollbar';
 import { createSyncedSignal } from '../src/lib/sync-signal';
+import { BottomDrawerHost } from '../src/primitives/bottom-drawer/BottomDrawerHost';
 import { MiddleTruncate } from '../src/primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../src/primitives/controls/SmartScrollArea';
 import {
@@ -14,8 +15,13 @@ import {
   trackLayoutMotion,
 } from '../src/primitives/motion';
 import { SecondaryDrawerHost } from '../src/primitives/rail/SecondaryDrawerHost';
+import { WorkspaceShell } from '../src/primitives/shell/WorkspaceShell';
 import { RightSplitHost } from '../src/primitives/split-pane/RightSplitHost';
-import { createDrawerRegistry, createRightPaneRegistry } from '../src/registries';
+import {
+  createBottomPaneRegistry,
+  createDrawerRegistry,
+  createRightPaneRegistry,
+} from '../src/registries';
 
 class FakeResizeObserver {
   static instances: FakeResizeObserver[] = [];
@@ -1341,6 +1347,301 @@ describe('host keep-alive & spring motion regression suite', () => {
     await finishAllAnimations();
     await flushMicrotasks();
     flushSolid();
+  });
+
+  test('closing an expanded RightSplitHost inside WorkspaceShell lets the host exit slide run without split-focus pins', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    const rect = (width: number): DOMRect =>
+      ({
+        x: 0,
+        y: 0,
+        width,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 600,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.hasAttribute('data-right-split-host')) {
+        const pinned = /^0 0 (\d+(?:\.\d+)?)px$/.exec(this.style.flex);
+        return rect(pinned ? Number(pinned[1]) : 700);
+      }
+      if (this.hasAttribute('data-right-pane-group')) {
+        const parent = this.parentElement;
+        const pinned = parent ? /^0 0 (\d+(?:\.\d+)?)px$/.exec(parent.style.flex) : null;
+        return rect(pinned ? Number(pinned[1]) : 700);
+      }
+      if (this.hasAttribute('data-shell-drawer-slot')) {
+        return rect(this.classList.contains('hidden') ? 0 : 264);
+      }
+      if (this.hasAttribute('data-workspace-canvas')) return rect(300);
+      return rect(1000);
+    };
+
+    const registry = createRightPaneRegistry([
+      {
+        kind: 'browser',
+        label: 'Browser',
+        allowMultiple: true,
+        component: () => <div>Browser</div>,
+      },
+    ]);
+    const twoPanes = [
+      { id: 'primary', activeTabId: 'tp', tabs: [{ id: 'tp', kind: 'browser' as const }] },
+      { id: 'secondary', activeTabId: 'ts', tabs: [{ id: 'ts', kind: 'browser' as const }] },
+    ];
+    const [focused, setFocused] = createSolidSignal(true);
+    const [panes, setPanes] = createSolidSignal<readonly (typeof twoPanes)[number][]>(twoPanes);
+
+    const { container } = render(() => (
+      <WorkspaceShell
+        rail={<div />}
+        splitFocused={focused()}
+        drawer={<div>Drawer</div>}
+        main={<div>Main</div>}
+        rightSplit={
+          <RightSplitHost
+            panes={panes()}
+            registry={registry}
+            expanded={true}
+            onSelectTab={() => {}}
+            onCloseTab={() => {}}
+            onSpawnTab={() => {}}
+          />
+        }
+      />
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    const host = container.querySelector<HTMLElement>('[data-right-split-host="true"]');
+    expect(host).not.toBeNull();
+    if (!host) return;
+
+    animations = [];
+    // Un-focus and close every pane in the same flush, as AppShell does when the last pane closes.
+    setFocused(false);
+    setPanes([]);
+    flushSolid();
+    await flushMicrotasks();
+    await flushMicrotasks();
+    flushSolid();
+
+    // The split-focus push must not lease its remainder pins onto the host: that would override the
+    // host's `flex-basis` and freeze its exit slide. The host's own exit only zeroes its min-width.
+    expect(host.style.maxWidth).toBe('');
+    expect(host.style.minWidth).not.toContain('calc(100%');
+    const exitAnim = animations.find((a) => a.el === host && a.name === 'flexBasis');
+    expect(exitAnim?.frames).toEqual(['700px', '0px']);
+    // The pre-expansion drawer (264px once unhidden) slides back in on its own, canvas untouched.
+    const drawerSlot = container.querySelector<HTMLElement>('[data-shell-drawer-slot="true"]');
+    const drawerAnim = animations.find((a) => a.el === drawerSlot && a.name === 'flexBasis');
+    expect(drawerAnim?.frames).toEqual(['0px', '264px']);
+
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    // Parked agreement: Solid's re-applied `flex-grow` must be 0, not the expanded/retained share,
+    // or it overrides the presence park's `flex: 0 0 0px` and resurrects the host box at settle.
+    expect(host.style.flexGrow).toBe('0');
+    expect(host.style.flexBasis).toBe('0px');
+  });
+
+  test('double-toggling RightSplitHost at liveSize 0 parks immediately without animating from the last target', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    const rect = (width: number): DOMRect =>
+      ({
+        x: 0,
+        y: 0,
+        width,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 600,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.hasAttribute('data-right-split-host')) {
+        const pinned = /^0 0 (\d+(?:\.\d+)?)px$/.exec(this.style.flex);
+        return rect(pinned ? Number(pinned[1]) : 400);
+      }
+      return rect(400);
+    };
+
+    const registry = createRightPaneRegistry([
+      {
+        kind: 'browser',
+        label: 'Browser',
+        allowMultiple: true,
+        component: () => <div>Browser</div>,
+      },
+    ]);
+    const onePane = [
+      { id: 'pane-a', activeTabId: 'ta', tabs: [{ id: 'ta', kind: 'browser' as const }] },
+    ];
+    const [panes, setPanes] = createSolidSignal<readonly (typeof onePane)[number][]>([]);
+    const [revealActive, setRevealActive] = createSolidSignal(false);
+
+    const { container } = render(() => (
+      <div data-stage="true" style={{ display: 'flex', 'flex-direction': 'row' }}>
+        <div data-canvas="true" style={{ 'flex-grow': '1' }} />
+        <RightSplitHost
+          panes={panes()}
+          registry={registry}
+          onRevealActiveChange={(active) => setRevealActive(active)}
+          onSelectTab={() => {}}
+          onCloseTab={() => {}}
+          onSpawnTab={() => {}}
+        />
+      </div>
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+
+    // Open: the enter starts pinned at `flex: 0 0 0px` (its first frame), still running.
+    setPanes(onePane);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+    const host = container.querySelector<HTMLElement>('[data-right-split-host="true"]');
+    expect(host).not.toBeNull();
+    if (!host) return;
+    expect(host.style.flex).toBe('0 0 0px');
+
+    animations = [];
+    // Close mid-double-toggle: liveSize is 0, so exit parks at once instead of flashing to 400px.
+    setPanes([]);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+
+    expect(animations.filter((a) => a.el === host && a.name === 'flexBasis')).toEqual([]);
+    expect(host.style.visibility).toBe('hidden');
+    expect(revealActive()).toBe(false);
+  });
+
+  test('BottomDrawerHost stays mounted parked across close/reopen instead of unmounting', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 220,
+        top: 0,
+        left: 0,
+        right: 400,
+        bottom: 220,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const registry = createBottomPaneRegistry([
+      {
+        kind: 'terminal',
+        label: 'Terminal',
+        allowMultiple: true,
+        component: (props) => (
+          <div
+            data-terminal-tab={props.tabId}
+            data-view-hidden={props.hidden?.() ? 'true' : 'false'}
+          >
+            Terminal Output
+          </div>
+        ),
+      },
+    ]);
+    const [open, setOpen] = createSolidSignal(true);
+    const tabs = [{ id: 'term-1', kind: 'terminal' as const }];
+
+    const { container } = render(() => (
+      <BottomDrawerHost
+        open={open()}
+        tabs={tabs}
+        activeTabId="term-1"
+        registry={registry}
+        onSelectTab={() => {}}
+        onCloseTab={() => {}}
+        onSpawnTab={() => {}}
+      />
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    // The terminal view hydrates after layout motion settles (`createDeferredAfterLayoutMotion`).
+    // Earlier tests in this file leave `layoutMotionCount() > 0`, so under a full-file run hydration
+    // rides the deferred fallback timer (585ms) instead of the motion-end event: poll until it lands.
+    for (
+      let waited = 0;
+      waited < 2000 && !container.querySelector('[data-terminal-tab="term-1"]');
+      waited += 25
+    ) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 25));
+      await nextFrame();
+      await flushMicrotasks();
+      flushSolid();
+      await finishAllAnimations();
+    }
+    const frame = container.querySelector<HTMLElement>('[data-bottom-drawer-frame="true"]');
+    expect(frame).not.toBeNull();
+    if (!frame) return;
+    expect(
+      container.querySelector('[data-terminal-tab="term-1"]')?.getAttribute('data-view-hidden'),
+    ).toBe('false');
+
+    setOpen(false);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+
+    expect(container.querySelector('[data-bottom-drawer-frame="true"]')).toBe(frame);
+    expect(frame.style.height).toBe('0px');
+    expect(frame.style.visibility).toBe('hidden');
+    expect(
+      container.querySelector('[data-terminal-tab="term-1"]')?.getAttribute('data-view-hidden'),
+    ).toBe('true');
+    expect(container.querySelector('[data-motion-ghost="true"]')).toBeNull();
+
+    setOpen(true);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+
+    expect(container.querySelector('[data-bottom-drawer-frame="true"]')).toBe(frame);
+    expect(frame.style.height).toBe('');
+    expect(
+      container.querySelector('[data-terminal-tab="term-1"]')?.getAttribute('data-view-hidden'),
+    ).toBe('false');
   });
 
   test('RightSplitHost preserves PaneContainer keep-alive views while collapsed and parks views hidden', () => {

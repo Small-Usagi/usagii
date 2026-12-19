@@ -707,6 +707,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
       if (mustCollapse) setSplitExpanded(false);
     },
   );
+  // Opening the left drawer while the split is expanded would keep the drawer slot hidden behind the
+  // compact canvas: un-expand so the drawer is actually revealed.
+  createEffect(layout.leftOpen, (leftOpen) => {
+    if (leftOpen && untrack(splitExpanded)) setSplitExpanded(false);
+  });
   createEffect(
     () => undefined,
     () => {
@@ -722,6 +727,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const [rightPaneRevealing, setRightPaneRevealing] = createSignal(false);
   const [primaryExtraTabs, setPrimaryExtraTabs] = createSignal<readonly RightPaneTabState[]>([]);
   const [primaryActiveTabId, setPrimaryActiveTabId] = createSignal<string>('primary-root');
+  // Root tab id of the primary right pane: follows the promoted tab when the left pane closes so the
+  // surviving pane's active view keeps its identity (no unmount/remount).
+  const [primaryRootTabId, setPrimaryRootTabId] = createSignal<string>('primary-root');
   const [extraRightPane, setExtraRightPane] = createSignal<RightPaneColumnState | null>(null);
   // Pane ids follow the pane, not its position: when the first column closes while a second exists, the survivor
   // keeps its id and becomes the first column, so RightSplitHost removes (and animates out) the column that was
@@ -773,7 +781,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     if (layout.splitOpen()) {
       const storedTab = layout.splitTab();
       const rootTab: RightPaneTabState = {
-        id: 'primary-root',
+        id: primaryRootTabId(),
         kind: storedTab === 'parallel' ? 'git' : storedTab,
         closable: true,
       };
@@ -2678,12 +2686,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
         setExtraRightPane(null);
         setPrimaryExtraTabs(rest);
         if (promoted) {
-          setPrimaryActiveTabId('primary-root');
+          setPrimaryActiveTabId(secondary.activeTabId || promoted.id);
+          setPrimaryRootTabId(promoted.id);
           layout.openSplit(promoted.kind as 'preview' | 'git' | 'parallel' | 'side-chat');
         }
       } else {
         setPrimaryExtraTabs([]);
         setPrimaryActiveTabId('primary-root');
+        setPrimaryRootTabId('primary-root');
         layout.closeSplit();
       }
 
