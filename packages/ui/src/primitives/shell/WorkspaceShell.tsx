@@ -43,6 +43,8 @@ function cssPx(el: HTMLElement, name: string, fallback: number): number {
  * animate the non-inherited `--ura-shell-push` directly on `drawer`, `canvas` and the sibling `rightSplit`
  * (no inherited var propagation into `<Timeline />`). Main Chat's content reflows like a resize (it stays
  * visible at the end, so pinning it would only defer the jump); the drawer's content rides its right edge out.
+ * Un-focusing while the split itself is closing (host `data-pane-count="0"`) skips the push entirely — the
+ * host's exit slide owns the width, and only a pre-expansion drawer slides back in on its own.
  */
 function createSplitFocus(
   focused: () => boolean,
@@ -64,8 +66,11 @@ function createSplitFocus(
     const token = ++generation;
     const D = lastD;
     const W = lastW;
-    const unDrawer = anchorContent(drawer, 'width', 'end');
-    drawer.style.flex = `0 0 max(0px, calc(${D}px - var(${PUSH_VAR})))`;
+    const animateDrawer = D > 0;
+    const unDrawer = animateDrawer ? anchorContent(drawer, 'width', 'end') : undefined;
+    if (animateDrawer) {
+      drawer.style.flex = `0 0 max(0px, calc(${D}px - var(${PUSH_VAR})))`;
+    }
     // min/max instead of `flex`: Solid owns the Main Card's inline flex-grow (the chat/split ratio).
     const canvasWidth = `max(0px, calc(${D + W}px - var(${PUSH_VAR})))`;
     // Leased: a pane reveal may pin the same column at the same time; the last owner restores it.
@@ -81,7 +86,11 @@ function createSplitFocus(
         )
       : undefined;
     // `--ura-shell-push` is non-inherited, so every column that reads it animates its own copy in lockstep.
-    const targets: HTMLElement[] = splitSibling ? [drawer, canvas, splitSibling] : [drawer, canvas];
+    const targets: HTMLElement[] = [
+      ...(animateDrawer ? [drawer] : []),
+      canvas,
+      ...(splitSibling ? [splitSibling] : []),
+    ];
     for (const node of targets) node.style.setProperty(PUSH_VAR, `${from}px`);
     const handles = targets.map((node) =>
       motionAnimate(
@@ -94,8 +103,10 @@ function createSplitFocus(
       for (const handle of handles) handle.stop();
       unSplit();
       unCanvas();
-      unDrawer();
-      drawer.style.removeProperty('flex');
+      if (animateDrawer) {
+        unDrawer?.();
+        drawer.style.removeProperty('flex');
+      }
       for (const node of targets) node.style.removeProperty(PUSH_VAR);
     };
     void Promise.all(handles.map((handle) => handle.finished)).then(() => {
@@ -148,6 +159,44 @@ function createSplitFocus(
         queueMicrotask(() => {
           if (token !== generation || isFocusedMemo()) return;
           if (interruptedAt === null) measure();
+          const splitHost = canvas.parentElement
+            ? [...canvas.parentElement.children].find(
+                (child): child is HTMLElement =>
+                  child !== canvas &&
+                  child instanceof HTMLElement &&
+                  child.matches('[data-right-split-host="true"]'),
+              )
+            : undefined;
+          if (!splitHost || splitHost.getAttribute('data-pane-count') === '0') {
+            // The split is closing (or gone) together with the un-focus: its own exit slide owns the
+            // width now. Running the push would pin the host via `pinRemainder` and freeze that slide,
+            // and pinning the canvas would squeeze Main Chat on frame 1 of the exit. Only restore a
+            // drawer that was open before expanding, sliding it in on its own (`setSettled(false)`
+            // above already unhid its slot, so `lastD` is its real width when it was open).
+            const D = lastD;
+            if (D > 0) {
+              const drawerToken = generation;
+              const unDrawer = anchorContent(drawer, 'width', 'end');
+              drawer.style.flex = '0 0 0px';
+              const handle = motionAnimate(
+                drawer,
+                { flexBasis: ['0px', `${D}px`] },
+                { spring: 'pane', layout: true, settle: 'keep' },
+              );
+              cleanup = () => {
+                handle.stop();
+                unDrawer();
+                drawer.style.removeProperty('flex');
+              };
+              void handle.finished.then(() => {
+                if (drawerToken !== generation) return;
+                unDrawer();
+                drawer.style.removeProperty('flex');
+                cleanup = undefined;
+              });
+            }
+            return;
+          }
           const from = interruptedAt ?? lastD + Math.max(0, lastW - compact);
           if (from <= 0) return;
           run(canvas, drawer, from, 0, () => {});
@@ -172,8 +221,9 @@ function createSplitFocus(
  *   mounted, then hidden), then the canvas (not `<main>`) narrows to `--ura-chat-compact-width` (`.ura-main-compact`)
  *   and Main Chat stays visible, filling it (`flex-1 min-w-0`, `data-main-compact="true"`). Paired `pane`
  *   springs animate the non-inherited `--ura-shell-push` directly on `drawer`, `canvas` and `rightSplit`
- *   without propagating it into `<Timeline />`. Reversals resume at the rendered push; interruption and
- *   disposal release the width pins and close the matching layout-motion event.
+ *   without propagating it into `<Timeline />` (skipping `drawer` pins/animation when `lastD <= 0`, so opening
+ *   the left drawer while expanded lets `<SecondaryDrawerHost />` slide in unclipped). Reversals resume at the
+ *   rendered push; interruption and disposal release the width pins and close the matching layout-motion event.
  * - `mainStyle` (Solid-owned chat/split `flex-grow`) applies to the canvas; the sibling `rightSplit` takes the rest of `stageRef`.
  * - Zero imports from `features/*`, `adapters/*`, or domain schemas.
  * @consumers Root app layout (`AppShell.tsx`)

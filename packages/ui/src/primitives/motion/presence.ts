@@ -1132,15 +1132,15 @@ export function flexPresence(opts: FlexPresenceOptions): (el: HTMLElement) => vo
       // motion (e.g. the share spring) is still running the resting size is stale, so start from the latest
       // size the browser reported instead.
       const remembered = layoutMotionCount() > 0 ? lastSeenSize : lastOpenSize;
+      // An interrupted enter at its `0px` first frame has `liveSize === 0`: exit from there directly
+      // (park below) instead of flashing open to `lastKnownTarget` for one frame before sliding out.
       const size =
         liveSize !== undefined
-          ? liveSize > 0.5
-            ? liveSize
-            : lastKnownTarget
+          ? liveSize
           : remembered > 0.5
             ? remembered
             : el.getBoundingClientRect()[axis];
-      if (size <= 0) {
+      if (size <= 0.5) {
         parkFlex(el, false);
         resting = true;
         opts.onRestChange?.(true);
@@ -1286,6 +1286,8 @@ export interface SizePresenceOptions {
  *   `visibility: hidden`, `overflow: hidden`, `pointer-events: none`, `inert`, `aria-hidden="true"` only on
  *   natural `primary.completed()` finish, captures live rendered size before `stop()` for spam-safe reversals,
  *   and clears inline `[axis]` + `minProp` on enter settle so CSS drag-resize tracks 1:1.
+ * - In `active` mode inside a `display: none` subtree (`el.getClientRects().length === 0`) enter/exit settle
+ *   immediately (unpark/park) without WAAPI and without writing the reveal var onto its host.
  * @consumers `SecondaryDrawerHost`, `BottomDrawerHost`, `PaneAside`
  */
 export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => void {
@@ -1331,6 +1333,11 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
       stopActive();
       opts.onRestChange?.(false);
       unparkSize(el);
+
+      // Inside a `display: none` subtree there is no box to animate (e.g. a drawer slot hidden while
+      // the split is focused): settle straight into the unparked end state without WAAPI or writing
+      // the reveal var, so the slide plays from the host once the ancestor is shown again.
+      if (el.getClientRects().length === 0) return;
 
       const measured = el.getBoundingClientRect()[axis];
       const target = measured > 0.5 ? measured : lastKnownTarget;
@@ -1388,6 +1395,14 @@ export function sizePresence(opts: SizePresenceOptions): (el: HTMLElement) => vo
     };
 
     const exitActive = (el: HTMLElement): void => {
+      // See `enterActive`: no box inside a `display: none` subtree, so park immediately without
+      // WAAPI or writing the reveal var onto its host.
+      if (el.getClientRects().length === 0) {
+        stopActive();
+        parkSize(el);
+        opts.onRestChange?.(true);
+        return;
+      }
       const measured = el.getBoundingClientRect()[axis];
       stopActive();
       const revealHost = reveal ? (reveal.target?.(el) ?? el.parentElement) : null;

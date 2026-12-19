@@ -2,10 +2,15 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, render } from '@solidjs/testing-library';
+import { DEFAULT_APPEARANCE_SETTINGS } from '@usagii/shared';
 import { createSignal as createSolidSignal, flush as flushSolid, Show } from 'solid-js';
+import { AppShell } from '../src/AppShell';
 import { observeTimelineElementRect } from '../src/components/chat/Timeline';
 import { FloatingScrollbar } from '../src/components/primitives/FloatingScrollbar';
+import { useInspectorNarrow } from '../src/features/inspector/inspector-narrow';
 import { createSyncedSignal } from '../src/lib/sync-signal';
+import { createMemoryLayoutStorage } from '../src/lib/workspace-layout';
+import { BottomDrawerHost } from '../src/primitives/bottom-drawer/BottomDrawerHost';
 import { MiddleTruncate } from '../src/primitives/controls/MiddleTruncate';
 import { SmartScrollArea } from '../src/primitives/controls/SmartScrollArea';
 import {
@@ -14,8 +19,13 @@ import {
   trackLayoutMotion,
 } from '../src/primitives/motion';
 import { SecondaryDrawerHost } from '../src/primitives/rail/SecondaryDrawerHost';
+import { WorkspaceShell } from '../src/primitives/shell/WorkspaceShell';
 import { RightSplitHost } from '../src/primitives/split-pane/RightSplitHost';
-import { createDrawerRegistry, createRightPaneRegistry } from '../src/registries';
+import {
+  createBottomPaneRegistry,
+  createDrawerRegistry,
+  createRightPaneRegistry,
+} from '../src/registries';
 
 class FakeResizeObserver {
   static instances: FakeResizeObserver[] = [];
@@ -1343,6 +1353,301 @@ describe('host keep-alive & spring motion regression suite', () => {
     flushSolid();
   });
 
+  test('closing an expanded RightSplitHost inside WorkspaceShell lets the host exit slide run without split-focus pins', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    const rect = (width: number): DOMRect =>
+      ({
+        x: 0,
+        y: 0,
+        width,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 600,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.hasAttribute('data-right-split-host')) {
+        const pinned = /^0 0 (\d+(?:\.\d+)?)px$/.exec(this.style.flex);
+        return rect(pinned ? Number(pinned[1]) : 700);
+      }
+      if (this.hasAttribute('data-right-pane-group')) {
+        const parent = this.parentElement;
+        const pinned = parent ? /^0 0 (\d+(?:\.\d+)?)px$/.exec(parent.style.flex) : null;
+        return rect(pinned ? Number(pinned[1]) : 700);
+      }
+      if (this.hasAttribute('data-shell-drawer-slot')) {
+        return rect(this.classList.contains('hidden') ? 0 : 264);
+      }
+      if (this.hasAttribute('data-workspace-canvas')) return rect(300);
+      return rect(1000);
+    };
+
+    const registry = createRightPaneRegistry([
+      {
+        kind: 'browser',
+        label: 'Browser',
+        allowMultiple: true,
+        component: () => <div>Browser</div>,
+      },
+    ]);
+    const twoPanes = [
+      { id: 'primary', activeTabId: 'tp', tabs: [{ id: 'tp', kind: 'browser' as const }] },
+      { id: 'secondary', activeTabId: 'ts', tabs: [{ id: 'ts', kind: 'browser' as const }] },
+    ];
+    const [focused, setFocused] = createSolidSignal(true);
+    const [panes, setPanes] = createSolidSignal<readonly (typeof twoPanes)[number][]>(twoPanes);
+
+    const { container } = render(() => (
+      <WorkspaceShell
+        rail={<div />}
+        splitFocused={focused()}
+        drawer={<div>Drawer</div>}
+        main={<div>Main</div>}
+        rightSplit={
+          <RightSplitHost
+            panes={panes()}
+            registry={registry}
+            expanded={true}
+            onSelectTab={() => {}}
+            onCloseTab={() => {}}
+            onSpawnTab={() => {}}
+          />
+        }
+      />
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    const host = container.querySelector<HTMLElement>('[data-right-split-host="true"]');
+    expect(host).not.toBeNull();
+    if (!host) return;
+
+    animations = [];
+    // Un-focus and close every pane in the same flush, as AppShell does when the last pane closes.
+    setFocused(false);
+    setPanes([]);
+    flushSolid();
+    await flushMicrotasks();
+    await flushMicrotasks();
+    flushSolid();
+
+    // The split-focus push must not lease its remainder pins onto the host: that would override the
+    // host's `flex-basis` and freeze its exit slide. The host's own exit only zeroes its min-width.
+    expect(host.style.maxWidth).toBe('');
+    expect(host.style.minWidth).not.toContain('calc(100%');
+    const exitAnim = animations.find((a) => a.el === host && a.name === 'flexBasis');
+    expect(exitAnim?.frames).toEqual(['700px', '0px']);
+    // The pre-expansion drawer (264px once unhidden) slides back in on its own, canvas untouched.
+    const drawerSlot = container.querySelector<HTMLElement>('[data-shell-drawer-slot="true"]');
+    const drawerAnim = animations.find((a) => a.el === drawerSlot && a.name === 'flexBasis');
+    expect(drawerAnim?.frames).toEqual(['0px', '264px']);
+
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    // Parked agreement: Solid's re-applied `flex-grow` must be 0, not the expanded/retained share,
+    // or it overrides the presence park's `flex: 0 0 0px` and resurrects the host box at settle.
+    expect(host.style.flexGrow).toBe('0');
+    expect(host.style.flexBasis).toBe('0px');
+  });
+
+  test('double-toggling RightSplitHost at liveSize 0 parks immediately without animating from the last target', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    const rect = (width: number): DOMRect =>
+      ({
+        x: 0,
+        y: 0,
+        width,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 600,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.hasAttribute('data-right-split-host')) {
+        const pinned = /^0 0 (\d+(?:\.\d+)?)px$/.exec(this.style.flex);
+        return rect(pinned ? Number(pinned[1]) : 400);
+      }
+      return rect(400);
+    };
+
+    const registry = createRightPaneRegistry([
+      {
+        kind: 'browser',
+        label: 'Browser',
+        allowMultiple: true,
+        component: () => <div>Browser</div>,
+      },
+    ]);
+    const onePane = [
+      { id: 'pane-a', activeTabId: 'ta', tabs: [{ id: 'ta', kind: 'browser' as const }] },
+    ];
+    const [panes, setPanes] = createSolidSignal<readonly (typeof onePane)[number][]>([]);
+    const [revealActive, setRevealActive] = createSolidSignal(false);
+
+    const { container } = render(() => (
+      <div data-stage="true" style={{ display: 'flex', 'flex-direction': 'row' }}>
+        <div data-canvas="true" style={{ 'flex-grow': '1' }} />
+        <RightSplitHost
+          panes={panes()}
+          registry={registry}
+          onRevealActiveChange={(active) => setRevealActive(active)}
+          onSelectTab={() => {}}
+          onCloseTab={() => {}}
+          onSpawnTab={() => {}}
+        />
+      </div>
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+
+    // Open: the enter starts pinned at `flex: 0 0 0px` (its first frame), still running.
+    setPanes(onePane);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+    const host = container.querySelector<HTMLElement>('[data-right-split-host="true"]');
+    expect(host).not.toBeNull();
+    if (!host) return;
+    expect(host.style.flex).toBe('0 0 0px');
+
+    animations = [];
+    // Close mid-double-toggle: liveSize is 0, so exit parks at once instead of flashing to 400px.
+    setPanes([]);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+
+    expect(animations.filter((a) => a.el === host && a.name === 'flexBasis')).toEqual([]);
+    expect(host.style.visibility).toBe('hidden');
+    expect(revealActive()).toBe(false);
+  });
+
+  test('BottomDrawerHost stays mounted parked across close/reopen instead of unmounting', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 220,
+        top: 0,
+        left: 0,
+        right: 400,
+        bottom: 220,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const registry = createBottomPaneRegistry([
+      {
+        kind: 'terminal',
+        label: 'Terminal',
+        allowMultiple: true,
+        component: (props) => (
+          <div
+            data-terminal-tab={props.tabId}
+            data-view-hidden={props.hidden?.() ? 'true' : 'false'}
+          >
+            Terminal Output
+          </div>
+        ),
+      },
+    ]);
+    const [open, setOpen] = createSolidSignal(true);
+    const tabs = [{ id: 'term-1', kind: 'terminal' as const }];
+
+    const { container } = render(() => (
+      <BottomDrawerHost
+        open={open()}
+        tabs={tabs}
+        activeTabId="term-1"
+        registry={registry}
+        onSelectTab={() => {}}
+        onCloseTab={() => {}}
+        onSpawnTab={() => {}}
+      />
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    // The terminal view hydrates after layout motion settles (`createDeferredAfterLayoutMotion`).
+    // Earlier tests in this file leave `layoutMotionCount() > 0`, so under a full-file run hydration
+    // rides the deferred fallback timer (585ms) instead of the motion-end event: poll until it lands.
+    for (
+      let waited = 0;
+      waited < 2000 && !container.querySelector('[data-terminal-tab="term-1"]');
+      waited += 25
+    ) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 25));
+      await nextFrame();
+      await flushMicrotasks();
+      flushSolid();
+      await finishAllAnimations();
+    }
+    const frame = container.querySelector<HTMLElement>('[data-bottom-drawer-frame="true"]');
+    expect(frame).not.toBeNull();
+    if (!frame) return;
+    expect(
+      container.querySelector('[data-terminal-tab="term-1"]')?.getAttribute('data-view-hidden'),
+    ).toBe('false');
+
+    setOpen(false);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+
+    expect(container.querySelector('[data-bottom-drawer-frame="true"]')).toBe(frame);
+    expect(frame.style.height).toBe('0px');
+    expect(frame.style.visibility).toBe('hidden');
+    expect(
+      container.querySelector('[data-terminal-tab="term-1"]')?.getAttribute('data-view-hidden'),
+    ).toBe('true');
+    expect(container.querySelector('[data-motion-ghost="true"]')).toBeNull();
+
+    setOpen(true);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+
+    expect(container.querySelector('[data-bottom-drawer-frame="true"]')).toBe(frame);
+    expect(frame.style.height).toBe('');
+    expect(
+      container.querySelector('[data-terminal-tab="term-1"]')?.getAttribute('data-view-hidden'),
+    ).toBe('false');
+  });
+
   test('RightSplitHost preserves PaneContainer keep-alive views while collapsed and parks views hidden', () => {
     let mounts = 0;
     const registry = createRightPaneRegistry([
@@ -1392,5 +1697,387 @@ describe('host keep-alive & spring motion regression suite', () => {
       'false',
     );
     expect(mounts).toBe(1);
+  });
+
+  test('useInspectorNarrow ignores 0-width and hidden-document matchMedia changes and re-syncs when visible', () => {
+    const originalMatchMedia = window.matchMedia;
+    const innerWidthDesc = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const visibilityDesc = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+
+    let currentWidth = 1440;
+    let currentVisibility: DocumentVisibilityState = 'visible';
+    let currentMatches = false;
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      get: () => currentWidth,
+    });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => currentVisibility,
+    });
+    window.matchMedia = ((query: string) =>
+      ({
+        media: query,
+        get matches() {
+          return currentMatches;
+        },
+        addEventListener: (_type: string, fn: (event: MediaQueryListEvent) => void) => {
+          listeners.add(fn);
+        },
+        removeEventListener: (_type: string, fn: (event: MediaQueryListEvent) => void) => {
+          listeners.delete(fn);
+        },
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
+    const emitChange = (nextMatches: boolean): void => {
+      currentMatches = nextMatches;
+      for (const listener of listeners) {
+        listener({ matches: nextMatches } as MediaQueryListEvent);
+      }
+      flushSolid();
+    };
+
+    try {
+      const Probe = () => {
+        const narrow = useInspectorNarrow();
+        return <div data-inspector-narrow={narrow() ? 'true' : 'false'} />;
+      };
+      const { container } = render(() => <Probe />);
+      flushSolid();
+      const probe = container.querySelector('[data-inspector-narrow]');
+      expect(probe?.getAttribute('data-inspector-narrow')).toBe('false');
+
+      // Windows minimize / 0x0 resize glitch: must not flip narrow to true.
+      currentWidth = 0;
+      emitChange(true);
+      expect(probe?.getAttribute('data-inspector-narrow')).toBe('false');
+
+      // Hidden document transition: must not flip narrow to true.
+      currentWidth = 800;
+      currentVisibility = 'hidden';
+      emitChange(true);
+      expect(probe?.getAttribute('data-inspector-narrow')).toBe('false');
+
+      // Returning visible at a genuinely narrow width re-syncs narrow to true.
+      currentVisibility = 'visible';
+      currentMatches = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+      flushSolid();
+      expect(probe?.getAttribute('data-inspector-narrow')).toBe('true');
+
+      // Returning visible at desktop width re-syncs narrow back to false.
+      currentWidth = 1440;
+      currentMatches = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      flushSolid();
+      expect(probe?.getAttribute('data-inspector-narrow')).toBe('false');
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      if (innerWidthDesc) {
+        Object.defineProperty(window, 'innerWidth', innerWidthDesc);
+      }
+      if (visibilityDesc) {
+        Object.defineProperty(document, 'visibilityState', visibilityDesc);
+      }
+    }
+  });
+
+  test('AppShell ignores 0-width and hidden-document resize events so right split panes stay docked until visible', () => {
+    const innerWidthDesc = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const visibilityDesc = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+
+    let currentWidth = 1440;
+    let currentVisibility: DocumentVisibilityState = 'visible';
+
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      get: () => currentWidth,
+    });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => currentVisibility,
+    });
+
+    try {
+      const appearance = { settings: DEFAULT_APPEARANCE_SETTINGS, themes: [] };
+      const storage = createMemoryLayoutStorage({
+        version: 1,
+        leftPanel: 'threads',
+        splitTab: 'git',
+        splitOpen: true,
+        splitRatio: 0.4,
+      });
+      const { container } = render(() => (
+        <AppShell
+          ipc={{
+            attach: async () => ({
+              pid: 1,
+              engineVersion: '0.1.0',
+              reattached: false,
+              pipeName: 'test',
+            }),
+            getAppearance: async () => appearance,
+            updateSettings: async (settings) => ({ ...appearance, settings }),
+            scanThemes: async () => [],
+            importTheme: async () => {
+              throw new Error('unused');
+            },
+          }}
+          layoutStorage={storage}
+          restoreSidePaneOnLaunch
+          mediaPort={{
+            matchMedia: (media) => ({
+              media,
+              matches: false,
+              addEventListener: () => {},
+              removeEventListener: () => {},
+            }),
+          }}
+          pickFile={async () => null}
+          themeRoot={document.createElement('div')}
+          locale="en"
+        />
+      ));
+      flushSolid();
+
+      const group = container.querySelector<HTMLElement>('[data-right-pane-group="true"]');
+      expect(group).not.toBeNull();
+      expect(group?.classList.contains('absolute')).toBe(false);
+
+      // 0-width Windows minimize resize must not flip RightSplitHost into overlay mode.
+      currentWidth = 0;
+      window.dispatchEvent(new Event('resize'));
+      flushSolid();
+      expect(group?.classList.contains('absolute')).toBe(false);
+
+      // Hidden-document narrow resize must also be ignored.
+      currentWidth = 800;
+      currentVisibility = 'hidden';
+      window.dispatchEvent(new Event('resize'));
+      flushSolid();
+      expect(group?.classList.contains('absolute')).toBe(false);
+
+      // Becoming visible again at a narrow width re-syncs overlay mode.
+      currentVisibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      flushSolid();
+      expect(group?.classList.contains('absolute')).toBe(true);
+    } finally {
+      if (innerWidthDesc) {
+        Object.defineProperty(window, 'innerWidth', innerWidthDesc);
+      }
+      if (visibilityDesc) {
+        Object.defineProperty(document, 'visibilityState', visibilityDesc);
+      }
+    }
+  });
+
+  test('opening left drawer while split is expanded does not pin drawerSlot to 0px during un-focus', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    const rect = (width: number): DOMRect =>
+      ({
+        x: 0,
+        y: 0,
+        width,
+        height: 600,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 600,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const drawerRegistry = createDrawerRegistry([
+      {
+        id: 'threads',
+        label: 'Sessions',
+        icon: () => <span>S</span>,
+        order: 1,
+        component: () => <div data-drawer-body="threads">Threads</div>,
+      },
+    ]);
+    const rightRegistry = createRightPaneRegistry([
+      {
+        kind: 'browser',
+        label: 'Browser',
+        allowMultiple: true,
+        component: () => <div>Browser</div>,
+      },
+    ]);
+    const onePane = [
+      { id: 'primary', activeTabId: 'tp', tabs: [{ id: 'tp', kind: 'browser' as const }] },
+    ];
+    const [focused, setFocused] = createSolidSignal(true);
+    const [drawerOpen, setDrawerOpen] = createSolidSignal(false);
+
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      // On frame 1 of SecondaryDrawerHost opening from closed, the slot still measures 0px.
+      if (this.hasAttribute('data-shell-drawer-slot')) return rect(0);
+      if (this.hasAttribute('data-layout-left-pane')) {
+        return rect(this.style.width === '0px' ? 0 : 264);
+      }
+      if (this.hasAttribute('data-right-split-host')) return rect(400);
+      if (this.hasAttribute('data-workspace-canvas')) return rect(600);
+      return rect(1000);
+    };
+
+    const { container } = render(() => (
+      <WorkspaceShell
+        rail={<div />}
+        splitFocused={focused()}
+        drawer={
+          <SecondaryDrawerHost
+            open={drawerOpen()}
+            activeDrawerId="threads"
+            registry={drawerRegistry}
+            onClose={() => {}}
+          />
+        }
+        main={<div>Main</div>}
+        rightSplit={
+          <RightSplitHost
+            panes={onePane}
+            registry={rightRegistry}
+            expanded={focused()}
+            onSelectTab={() => {}}
+            onCloseTab={() => {}}
+            onSpawnTab={() => {}}
+          />
+        }
+      />
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+
+    const canvas = container.querySelector<HTMLElement>('[data-workspace-canvas="true"]');
+    const drawerSlot = container.querySelector<HTMLElement>('[data-shell-drawer-slot="true"]');
+    expect(canvas).not.toBeNull();
+    expect(drawerSlot).not.toBeNull();
+    if (!canvas || !drawerSlot) return;
+
+    animations = [];
+    // Opening the left drawer auto-un-expands the split in the same flush.
+    setDrawerOpen(true);
+    setFocused(false);
+    flushSolid();
+    await flushMicrotasks();
+    await flushMicrotasks();
+    flushSolid();
+
+    // drawerSlot must NOT be pinned to 0px or animated with --ura-shell-push while lastD <= 0.
+    expect(drawerSlot.style.flex).toBe('');
+    expect(drawerSlot.style.getPropertyValue('--ura-shell-push')).toBe('');
+    expect(animations.some((a) => a.el === drawerSlot && a.name === '--ura-shell-push')).toBe(
+      false,
+    );
+    // Canvas still runs the un-focus push cleanly.
+    expect(animations.some((a) => a.el === canvas && a.name === '--ura-shell-push')).toBe(true);
+
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    expect(drawerSlot.style.flex).toBe('');
+  });
+
+  test('BottomDrawerHost keeps last-tab content rendered during exit and clears it at rest', async () => {
+    installFakeWaapi();
+    document.documentElement.removeAttribute('data-instant-motion');
+    document.documentElement.setAttribute('data-reduced-motion', 'false');
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40));
+    await nextFrame();
+    await nextFrame();
+
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 220,
+        top: 0,
+        left: 0,
+        right: 400,
+        bottom: 220,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const registry = createBottomPaneRegistry([
+      {
+        kind: 'terminal',
+        label: 'Terminal',
+        allowMultiple: true,
+        component: (props) => (
+          <div
+            data-terminal-tab={props.tabId}
+            data-view-hidden={props.hidden?.() ? 'true' : 'false'}
+          >
+            Terminal Output
+          </div>
+        ),
+      },
+    ]);
+    const [tabs, setTabs] = createSolidSignal<
+      readonly { readonly id: string; readonly kind: 'terminal' }[]
+    >([{ id: 'term-1', kind: 'terminal' }]);
+    const [activeTabId, setActiveTabId] = createSolidSignal<string | null>('term-1');
+
+    const { container } = render(() => (
+      <BottomDrawerHost
+        open={true}
+        tabs={tabs()}
+        activeTabId={activeTabId()}
+        registry={registry}
+        onSelectTab={() => {}}
+        onCloseTab={() => {}}
+        onSpawnTab={() => {}}
+      />
+    ));
+    flushSolid();
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    for (
+      let waited = 0;
+      waited < 2000 && !container.querySelector('[data-terminal-tab="term-1"]');
+      waited += 25
+    ) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 25));
+      await nextFrame();
+      await flushMicrotasks();
+      flushSolid();
+      await finishAllAnimations();
+    }
+    expect(container.querySelector('[data-terminal-tab="term-1"]')).not.toBeNull();
+
+    animations = [];
+    // Close the last tab: drawer starts exiting while still !restCollapsed().
+    setTabs([]);
+    setActiveTabId(null);
+    flushSolid();
+    await flushMicrotasks();
+    flushSolid();
+
+    // During exit, the last tab's content must remain rendered so it slides out instead of an empty shell.
+    const frame = container.querySelector<HTMLElement>('[data-bottom-drawer-frame="true"]');
+    expect(frame).not.toBeNull();
+    expect(animations.some((a) => a.el === frame && a.name === 'height')).toBe(true);
+    expect(container.querySelector('[data-terminal-tab="term-1"]')).not.toBeNull();
+
+    // Once the exit settles at rest, the retained snapshot clears and the closed view disposes.
+    await finishAllAnimations();
+    await flushMicrotasks();
+    flushSolid();
+    expect(frame?.style.height).toBe('0px');
+    expect(frame?.style.visibility).toBe('hidden');
+    expect(container.querySelector('[data-terminal-tab="term-1"]')).toBeNull();
   });
 });
