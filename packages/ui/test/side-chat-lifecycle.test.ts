@@ -4,7 +4,11 @@ import { createSignal } from 'solid-js';
 import type { HydratedTurn, SideChatState } from '../src/lib/chat-session';
 import type { ChatSessionIpc } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
-import { createOrderedDraft, type OrderedDraftState } from '../src/lib/ordered-draft';
+import {
+  createOrderedDraft,
+  type OrderedDraftState,
+  toPlainPrompt,
+} from '../src/lib/ordered-draft';
 import type { PassageAnchor } from '../src/lib/passage-anchor';
 import {
   createSideChatLifecycle,
@@ -18,7 +22,9 @@ const ANCHOR_A: PassageAnchor = {
   partOrdinal: 0,
   utf16Start: 0,
   utf16End: 12,
-  quotedText: 'Hello world!',
+  text: 'Hello world!',
+  prefix: '',
+  suffix: '',
 };
 
 const ANCHOR_B: PassageAnchor = {
@@ -27,7 +33,9 @@ const ANCHOR_B: PassageAnchor = {
   partOrdinal: 0,
   utf16Start: 0,
   utf16End: 10,
-  quotedText: 'Next quote',
+  text: 'Next quote',
+  prefix: '',
+  suffix: '',
 };
 
 function makeTurn(overrides: Partial<HydratedTurn> = {}): HydratedTurn {
@@ -61,7 +69,7 @@ function makeFakeSession(options: {
 
   const bridge: SideChatSessionBridge = {
     preset: () => 'builder',
-    route: () => 'openrouter',
+    route: () => 'acp',
     selectedHarnessId: () => null,
     modelId: () => 'claude-sonnet-4-5',
     providerId: () => 'anthropic',
@@ -71,7 +79,7 @@ function makeFakeSession(options: {
     sideChat,
     updateCurrentDraft: (updater) => setDraft((prev) => updater(prev)),
     sendCurrentDraft: async () => {
-      sentPrompts.push(draft().text);
+      sentPrompts.push(toPlainPrompt(draft()));
       const outcome = options.sendOutcome ? await options.sendOutcome() : 'accepted';
       if (outcome === 'accepted') {
         setDraft(createOrderedDraft(''));
@@ -98,7 +106,7 @@ describe('formatSideChatTranscript', () => {
     const transcript = formatSideChatTranscript(
       ANCHOR_A,
       [makeTurn({ prompt: 'Why?', assistantText: '', status: 'open' })],
-      'Because of the cache.',
+      { 'turn-1': 'Because of the cache.' },
     );
     expect(transcript).toContain('Question: Why?');
     expect(transcript).toContain('Note: Because of the cache.');
@@ -108,7 +116,7 @@ describe('formatSideChatTranscript', () => {
     const transcript = formatSideChatTranscript(
       null,
       [makeTurn({ prompt: 'Done?', assistantText: 'Yes, done.', status: 'completed' })],
-      'Ignored live text',
+      { 'turn-1': 'Ignored live text' },
     );
     expect(transcript).toBe('Question: Done?\nNote: Yes, done.');
   });
@@ -116,11 +124,7 @@ describe('formatSideChatTranscript', () => {
 
 describe('createSideChatLifecycle', () => {
   test('preserves Main unsent draft on both promotion acceptance and rejection', async () => {
-    const ipc: ChatSessionIpc = {
-      ...createNoopChatIpc(),
-      createThread: async () => ({ threadId: 'tid-1' }),
-      deleteThread: async () => {},
-    };
+    const ipc: ChatSessionIpc = createNoopChatIpc();
     const original = createOrderedDraft('Keep my unsent draft');
     const session = makeFakeSession({
       initialDraft: original,
@@ -147,11 +151,7 @@ describe('createSideChatLifecycle', () => {
   });
 
   test('does not close or reset when a newer quote opens while promotion is in flight', async () => {
-    const ipc: ChatSessionIpc = {
-      ...createNoopChatIpc(),
-      createThread: async () => ({ threadId: 'tid-1' }),
-      deleteThread: async () => {},
-    };
+    const ipc: ChatSessionIpc = createNoopChatIpc();
     let resolveSend: ((v: 'accepted') => void) | undefined;
     const session = makeFakeSession({
       initialAnchor: ANCHOR_A,
@@ -205,8 +205,9 @@ describe('createSideChatLifecycle', () => {
     let deleted = 0;
     const ipc: ChatSessionIpc = {
       ...createNoopChatIpc(),
-      deleteThread: async () => {
+      deleteThread: async (threadId) => {
         deleted += 1;
+        return { threadId, turnId: null, firstSeq: '1', lastSeq: '1' };
       },
     };
     const session = makeFakeSession({});

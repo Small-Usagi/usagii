@@ -142,7 +142,9 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
   // Reset quote collapse when a new passage anchor is attached.
   createEffect(
     () => props.anchor,
-    () => setQuoteCollapsed(false),
+    () => {
+      setQuoteCollapsed(false);
+    },
   );
 
   const handleSend = (): void => {

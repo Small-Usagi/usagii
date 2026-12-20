@@ -6,9 +6,10 @@
  */
 import type { PermissionLevel, ReasoningEffort } from '@usagii/shared';
 import { type Accessor, flush as solidFlush } from 'solid-js';
-import type { ComposerRoute, HydratedTurn, SideChatState } from './chat-session';
+import type { HydratedTurn, SideChatState } from './chat-session';
+import type { ComposerRoute } from './composer-preferences';
 import type { ChatSessionIpc } from './engine-ipc';
-import { createOrderedDraft, type OrderedDraftState } from './ordered-draft';
+import { createOrderedDraft, type OrderedDraftState, toPlainPrompt } from './ordered-draft';
 import { formatAnchoredPassageQuote, type PassageAnchor } from './passage-anchor';
 import {
   createSideThreadStore,
@@ -65,7 +66,7 @@ export interface SideChatLifecycle {
 export function formatSideChatTranscript(
   anchor: PassageAnchor | null,
   turns: readonly HydratedTurn[],
-  liveStreamingText = '',
+  liveStreamingText: Readonly<Record<string, string>> = {},
 ): string {
   const lines: string[] = [];
   const prefix = anchor ? formatAnchoredPassageQuote(anchor) : '';
@@ -74,8 +75,8 @@ export function formatSideChatTranscript(
     const prompt =
       prefix && turn.prompt.startsWith(prefix) ? turn.prompt.slice(prefix.length) : turn.prompt;
     if (prompt.trim()) lines.push(`Question: ${prompt.trim()}`);
-    const answer =
-      turn.assistantText.trim() || (turn.status === 'open' ? liveStreamingText.trim() : '');
+    const liveText = liveStreamingText[turn.turnId]?.trim() ?? '';
+    const answer = turn.assistantText.trim() || (turn.status === 'open' ? liveText : '');
     if (answer) lines.push(`Note: ${answer}`);
   }
   return lines.join('\n').trim();
@@ -83,7 +84,14 @@ export function formatSideChatTranscript(
 
 export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLifecycle {
   const flushSync = deps.flush ?? solidFlush;
-  const storeOptions = deps.onThreadCreated ? { onThreadCreated: deps.onThreadCreated } : undefined;
+  const onThreadCreated = deps.onThreadCreated;
+  const storeOptions = onThreadCreated
+    ? {
+        onThreadCreated: async (threadId: string): Promise<void> => {
+          await onThreadCreated(threadId);
+        },
+      }
+    : undefined;
   const sideChatStore = createSideThreadStore(deps.ipc, storeOptions);
   const parallelChatStores = new Map<string, SideThreadStore>();
   let activeQuoteKey: string | null = null;
@@ -145,7 +153,7 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
     const outcome = await deps.chatSession.sendCurrentDraft();
 
     // Restore Main's unsent draft, attachments, and undo history unless the user typed anew.
-    const afterText = deps.chatSession.currentDraft().text;
+    const afterText = toPlainPrompt(deps.chatSession.currentDraft());
     if (afterText === '' || afterText === prompt) {
       deps.chatSession.updateCurrentDraft(() => previousDraft);
     }
