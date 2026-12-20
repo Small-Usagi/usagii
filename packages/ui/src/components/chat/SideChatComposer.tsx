@@ -19,7 +19,7 @@ export interface SideChatComposerProps {
   readonly hint?: string;
   /** Note under the shell (e.g. the quote thread's "answers stay in this thread"). */
   readonly note?: string;
-  /** Trailing toolbar element before the send action (the model + effort capsule). */
+  /** Trailing toolbar element before the send action (the sandboxed model + effort capsule). */
   readonly capsule?: JSX.Element;
   readonly attachLabel?: string;
   readonly onAttachFile?: (file: File) => void;
@@ -35,8 +35,7 @@ export interface SideChatComposerProps {
 /**
  * One composer grammar for every side-chat surface: the main chat's floating shell (16px panel,
  * elevated fill, hairline, floating elevation + top specular, accent focus ring), a borderless
- * composer textarea, and the pill toolbar below it. Quote and worker keep the compact single-line
- * height; parallel carries the attach pill and the model/effort capsule.
+ * composer textarea, and the pill toolbar below it.
  */
 export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -45,12 +44,13 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
   const sendSize = (): 'sm' | 'md' => (props.variant === 'parallel' ? 'md' : 'sm');
 
   const handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.isComposing) return;
     if (event.key === 'Escape' && props.onEscape) {
       event.preventDefault();
       props.onEscape();
       return;
     }
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    if (event.key !== 'Enter' || event.shiftKey) return;
     event.preventDefault();
     if (props.canSend) props.onSubmit();
   };

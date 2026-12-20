@@ -8,7 +8,7 @@ import {
   harnessTabs,
   visibleHarnessTabs,
 } from '../../lib/model-catalog';
-import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
+import type { SideModelSelection } from '../../lib/side-thread';
 import { usePrimitiveTranslate } from '../primitives/shared';
 import type { ComposerModelSource } from './Composer';
 import { EFFORT_LEVEL_IDS, effortIdAt, effortIndexOf } from './composer/effort-levels';
@@ -20,15 +20,17 @@ import type { PickerHarness } from './composer/ModelHarnessStrip';
 const HARNESS_DEFAULT_MODEL = '__harness-default__';
 
 export interface SideChatModelCapsuleProps {
-  /** The main chat session whose composer selection the side composer inherits and edits. */
+  /** Read-only catalog source (harnesses, picker preferences, favorites). Never mutated for model selection. */
   readonly session: ChatSession;
+  /** Sandboxed per-pane model + effort state isolated from Main and other side panes. */
+  readonly selection: SideModelSelection;
   readonly models?: ComposerModelSource;
 }
 
 /**
- * The side chat's model + effort capsule: the composer's own `<ModelEffortCapsule />` wired with
- * the same catalog, tab and effort rules as the main composer, bound to the shared composer
- * selection that side-thread sends inherit.
+ * Sandboxed model + effort capsule for a side chat pane: reuses `<ModelEffortCapsule />` with the
+ * same catalog, tab, and effort rules as the main composer, but reads and updates strictly its own
+ * `SideModelSelection` so changing models in a side pane never affects Main or other side chats.
  */
 export function SideChatModelCapsule(props: SideChatModelCapsuleProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -36,9 +38,9 @@ export function SideChatModelCapsule(props: SideChatModelCapsuleProps): JSX.Elem
   const [effortOpen, setEffortOpen] = createSignal(false);
 
   const currentTabId = (): string =>
-    props.session.route() === 'acp'
-      ? (props.session.selectedHarnessId() ?? '')
-      : props.session.route();
+    props.selection.route() === 'acp'
+      ? (props.selection.harnessId() ?? '')
+      : props.selection.route();
   const [browsedTabId, setPickerTabId] = createSignal(currentTabId());
   const providers = () => props.models?.providers?.() ?? [];
   const catalogFor = (tab: HarnessTab | undefined): CatalogModel[] =>
@@ -69,14 +71,14 @@ export function SideChatModelCapsule(props: SideChatModelCapsuleProps): JSX.Elem
   const tabById = (id: string) => tabs().find((tab) => tab.id === id);
   const currentCatalog = createMemo(() => catalogFor(tabById(currentTabId())));
   const currentModelId = (): string | undefined =>
-    props.session.modelId() ??
+    props.selection.modelId() ??
     currentCatalog().find((model) => model.default)?.modelId ??
     currentCatalog()[0]?.modelId;
   const currentModel = () =>
     currentCatalog().find(
       (model) =>
         model.modelId === currentModelId() &&
-        (model.providerId ?? null) === props.session.providerId(),
+        (model.providerId ?? null) === props.selection.providerId(),
     );
   const effortDisabled = () => currentModel()?.reasoningEffort === 'unsupported';
   const pickerModels = createMemo(() => {
@@ -102,24 +104,16 @@ export function SideChatModelCapsule(props: SideChatModelCapsuleProps): JSX.Elem
     const tab = tabById(tabId);
     if (!tab?.available) return;
     const normalizedModelId = modelId === HARNESS_DEFAULT_MODEL ? null : modelId;
-    withoutSyncFlush(() => {
-      if (tab.route !== props.session.route()) props.session.setRoute(tab.route);
-      if (tab.route === 'acp' && tab.harnessId) props.session.setSelectedHarnessId(tab.harnessId);
-      props.session.setModelSelection(
-        { modelId: normalizedModelId, providerId },
-        { route: tab.route, harnessId: tab.harnessId ?? null },
-      );
-      props.session.setDefaultNewSession?.({
-        route: tab.route,
-        harnessId: tab.route === 'acp' ? (tab.harnessId ?? null) : null,
-        modelId: normalizedModelId,
-        providerId: providerId ?? null,
-      });
+    props.selection.setSelection({
+      route: tab.route,
+      harnessId: tab.route === 'acp' ? (tab.harnessId ?? null) : null,
+      modelId: normalizedModelId,
+      providerId: providerId ?? null,
     });
-    syncFlush();
     setPickerOpen(false);
   };
   const toggleFavorite = (tabId: string, modelId: string, providerId?: string): void => {
+    if (modelId === HARNESS_DEFAULT_MODEL) return;
     const tab = tabById(tabId);
     if (!tab) return;
     const catalog = tab.id === pickerTabId() ? pickerModels() : catalogFor(tab);
@@ -139,12 +133,13 @@ export function SideChatModelCapsule(props: SideChatModelCapsuleProps): JSX.Elem
 
   return (
     <ModelEffortCapsule
+      effortShortcut={false}
       harnesses={pickerHarnesses()}
       activeHarnessId={pickerTabId()}
       onSelectTab={setPickerTabId}
       models={pickerRows()}
       selectedModelId={pickerTabId() === currentTabId() ? currentModelId() : undefined}
-      selectedProviderId={props.session.providerId() ?? undefined}
+      selectedProviderId={props.selection.providerId() ?? undefined}
       onSelectModel={selectModel}
       onToggleFavorite={toggleFavorite}
       onAddProvider={() => {
@@ -168,8 +163,8 @@ export function SideChatModelCapsule(props: SideChatModelCapsuleProps): JSX.Elem
           : undefined
       }
       modelName={currentModel()?.displayName}
-      effort={effortIndexOf(props.session.effort())}
-      onEffortChange={(index) => props.session.setEffort(effortIdAt(index))}
+      effort={effortIndexOf(props.selection.effort())}
+      onEffortChange={(index) => props.selection.setEffort(effortIdAt(index))}
       effortDisabled={effortDisabled()}
       pickerOpen={pickerOpen()}
       effortOpen={effortOpen()}

@@ -1,20 +1,29 @@
 import type { JSX } from '@solidjs/web';
 import type { PendingApprovalItem } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
 import type { ChatSession, HydratedTurn } from '../../lib/chat-session';
 import { type CopyFeedback, createCopyFeedback } from '../../lib/copy-feedback';
 import { formatAnchoredPassageQuote, type PassageAnchor } from '../../lib/passage-anchor';
-import type { SideThreadSendSelection, SideThreadStore } from '../../lib/side-thread';
+import {
+  getOrCreateSideModelSelection,
+  type SideModelSelection,
+  type SideThreadSendSelection,
+  type SideThreadStore,
+} from '../../lib/side-thread';
 import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
+  CornerDownLeft,
   MessageSquare,
   MessageSquareQuote,
   Plus,
   RefreshCw,
   ShieldAlert,
+  Trash2,
 } from '../../primitives/icon';
 import { Button } from '../primitives';
 import { usePrimitiveTranslate } from '../primitives/shared';
@@ -33,9 +42,11 @@ export interface SideChatPaneProps {
   readonly anchor?: PassageAnchor | null;
   /** Optional explicit header title; defaults to the variant's localized title (or the thread title). */
   readonly heading?: string;
-  /** Send-side fields inherited from the main composer's current selection. */
+  /** Fallback send-side fields when no `session` is provided (e.g. isolated unit tests). */
   readonly selection?: () => SideThreadSendSelection;
-  /** The main chat session the parallel composer's model capsule reflects and edits. */
+  /** Optional explicit sandboxed model selection; defaults to a per-store sandboxed selection. */
+  readonly modelSelection?: SideModelSelection;
+  /** Read-only catalog source (harnesses, picker preferences, favorites) for the model capsule. */
   readonly session?: ChatSession;
   /** Provider-registry hooks for the model capsule (same source as the main composer). */
   readonly models?: ComposerModelSource;
@@ -52,27 +63,47 @@ export interface SideChatPaneProps {
  * @invariants
  * - Domain view mounted strictly inside `shellRightPaneRegistry` (`'side-chat'`, `'parallel-chat'`); owns zero
  *   pane shell, tab strip, or resize chrome — `<RightSplitHost />` + `<PaneTabBar />` provide those.
- * - One conversation grammar shared by quote (`'quote'`) and parallel (`'parallel'`) side chats; only the header
- *   and composer chrome differ: quote shows the `From Main` chip, the quoted-passage card and Promote / Discard,
- *   its composer is the compact shell with the "answers stay in this thread" note; parallel shows the thread
- *   title, a `Side thread` chip and New side thread, with the main composer's attach pill and model/effort
- *   capsule in its shell.
- * - Thinking + tool calls render through the main chat's `<ThinkingBlock />` (auto-open while live,
- *   auto-collapse on completion, tool-card badges and rows), approvals as the pane-scoped approval card.
- * - The conversation is a real engine thread owned by `SideThreadStore`; a send while a turn is open queues a
- *   follow-up (`queueMode: 'queue'`). A first quote-mode send prefixes the quoted passage once; later turns
- *   send plain text, and the first bubble strips that prefix back to the typed question.
- * - Turn footers keep the main chat's `model · harness · time` meta with 24px ghost Copy (and Retry on stopped
- *   turns) actions.
+ * - One clean conversation grammar shared by quote (`'quote'`) and parallel (`'parallel'`) side chats:
+ *   icon-led single-row header with icon-only actions (no pill-badge or text-button clutter), collapsible
+ *   quoted-passage card in quote mode, main-chat `<ThinkingBlock />` + `<MarkdownReplyBody />` + footer,
+ *   and a unified `<SideChatComposer />` carrying a sandboxed `<SideChatModelCapsule />` per store.
  * - Composes strictly from primitives (`<SmartScrollArea />`, `<Button />`, `<InlineAlert />`,
  *   `<MarkdownReplyBody />`, `<ThinkingBlock />`, `<SideChatComposer />`, `<SideChatModelCapsule />`,
- *   `<Collapse />`, `<OrbitalIconSpinner />`, `<ShimmerText />`, `<StreamingText />` and `<Icon />`).
+ *   and `<Icon />`).
  * @consumers `AppShell.tsx` (`shellRightPaneRegistry` `'side-chat'`, `'parallel-chat'`, `chat` fallback)
  */
 export function SideChatPane(props: SideChatPaneProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [draft, setDraft] = createSignal('');
+  const [quoteCollapsed, setQuoteCollapsed] = createSignal(false);
   const copy = createCopyFeedback();
+
+  // Each SideThreadStore gets its own sandboxed model/effort selection seeded once from Main.
+  const sandboxedModel = createMemo<SideModelSelection | undefined>(() => {
+    if (props.modelSelection) return props.modelSelection;
+    const session = props.session;
+    if (!session) return undefined;
+    return getOrCreateSideModelSelection(props.store, () =>
+      untrack(() => ({
+        route: session.route(),
+        harnessId: session.route() === 'acp' ? session.selectedHarnessId() : null,
+        modelId: session.modelId(),
+        providerId: session.providerId(),
+        effort: session.effort(),
+      })),
+    );
+  });
+
+  const effectiveSelection = (): SideThreadSendSelection | undefined => {
+    const local = sandboxedModel();
+    if (local) {
+      return local.toSendSelection({
+        presetId: props.session?.preset(),
+        permission: props.session?.permission(),
+      });
+    }
+    return props.selection?.();
+  };
 
   const turns = () => props.store.turns();
   const hasOpenTurn = () => turns().some((turn) => turn.status === 'open');
@@ -96,9 +127,8 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
   const threadTitle = createMemo(() =>
     props.variant === 'parallel' ? t('sideChat.parallelTitle') : t('sideChat.quoteTitle'),
   );
-  // The pane owns no thread until asked: open one on first mount (and again after a discard).
-  // Opening lands in a microtask: the store writes synced signals, and a flush inside an effect
-  // apply is a no-op (Solid dev guard).
+  // Open a thread on first mount (and again after a reset). Opening lands in a microtask because
+  // the store writes synced signals, and a flush inside an effect apply is a no-op (Solid dev guard).
   createEffect(
     () => ({ threadId: props.store.threadId(), title: threadTitle() }),
     ({ threadId, title }) => {
@@ -109,16 +139,24 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     },
   );
 
+  // Reset quote collapse when a new passage anchor is attached.
+  createEffect(
+    () => props.anchor,
+    () => setQuoteCollapsed(false),
+  );
+
   const handleSend = (): void => {
-    const text = draft().trim();
+    if (props.store.threadId() === null) return;
+    const rawDraft = draft();
+    const text = rawDraft.trim();
     if (!text) return;
     const prefix = turns().length === 0 ? quotePrefix() : '';
     setDraft('');
-    void props.store.send(prefix ? `${prefix}${text}` : text, props.selection?.());
-  };
-
-  const handleAttachFile = (file: File): void => {
-    setDraft((prev) => `${prev}${prev.length > 0 && !/\s$/.test(prev) ? ' ' : ''}@${file.name}`);
+    void props.store.send(prefix ? `${prefix}${text}` : text, effectiveSelection()).then((ok) => {
+      if (!ok) {
+        setDraft((current) => (current.length === 0 ? rawDraft : current));
+      }
+    });
   };
 
   const errorText = (): string | null => {
@@ -155,6 +193,11 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     return `${turns().length}:${sizes}:${thoughtSizes}:${props.store.pendingApprovals().length}`;
   };
 
+  const quoteToggleLabel = (): string =>
+    quoteCollapsed()
+      ? t('subagents.inspector.expandCard', { name: t('sideChat.quotedFromMain') })
+      : t('subagents.inspector.collapseCard', { name: t('sideChat.quotedFromMain') });
+
   return (
     <section
       class="ura-sidechat"
@@ -166,33 +209,47 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
           when={props.variant === 'quote'}
           fallback={
             <span class="ura-sidechat-head-group">
+              <MessageSquare
+                class="ura-sidechat-head-icon size-4 shrink-0 text-[var(--ura-fg-muted)]"
+                aria-hidden="true"
+              />
               <span class="ura-sidechat-title">
                 {props.heading ?? (props.store.title() || t('sideChat.parallelTitle'))}
-              </span>
-              <span class="ura-sidechat-chip">
-                <MessageSquare class="size-3 shrink-0" aria-hidden="true" />
-                {t('sideChat.sideThread')}
               </span>
             </span>
           }
         >
           <span class="ura-sidechat-head-group">
+            <MessageSquareQuote
+              class="ura-sidechat-head-icon size-4 shrink-0 text-[var(--ura-fg-muted)]"
+              aria-hidden="true"
+            />
             <span class="ura-sidechat-title">{props.heading ?? t('sideChat.quoteTitle')}</span>
-            <span class="ura-sidechat-chip">
-              <MessageSquareQuote class="size-3 shrink-0" aria-hidden="true" />
-              {t('sideChat.fromMain')}
-            </span>
           </span>
         </Show>
         <span class="ura-sidechat-header-actions">
           <Show when={props.variant === 'quote' && props.onPromote}>
-            <Button variant="ghost" size="xs" onClick={() => props.onPromote?.()}>
-              {t('chat.sideChat.promote')}
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              ariaLabel={t('chat.sideChat.promote')}
+              title={t('chat.sideChat.promote')}
+              onClick={() => props.onPromote?.()}
+            >
+              <CornerDownLeft class="size-4 shrink-0" aria-hidden="true" />
             </Button>
           </Show>
           <Show when={props.variant === 'quote' && props.onDiscard}>
-            <Button variant="ghost" size="xs" onClick={() => props.onDiscard?.()}>
-              {t('chat.sideChat.discard')}
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              ariaLabel={t('chat.sideChat.discard')}
+              title={t('chat.sideChat.discard')}
+              onClick={() => props.onDiscard?.()}
+            >
+              <Trash2 class="size-4 shrink-0" aria-hidden="true" />
             </Button>
           </Show>
           <Show when={props.variant === 'parallel' && props.onNewThread}>
@@ -226,12 +283,40 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
         <div class="ura-sidechat-feed">
           <Show when={props.variant === 'quote' && props.anchor}>
             {(anchor) => (
-              <figure class="ura-sidechat-quote">
-                <figcaption class="ura-sidechat-quote-head">
-                  <MessageSquareQuote class="size-3 shrink-0" aria-hidden="true" />
-                  {t('sideChat.quotedFromMain')}
+              <figure
+                class="ura-sidechat-quote border-l-2 border-l-[var(--ura-accent-solid)]"
+                data-collapsed={quoteCollapsed() ? 'true' : undefined}
+              >
+                <figcaption class="ura-sidechat-quote-head justify-between">
+                  <span class="inline-flex items-center gap-1.5">
+                    <MessageSquareQuote class="size-3 shrink-0" aria-hidden="true" />
+                    {t('sideChat.quotedFromMain')}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    ariaLabel={quoteToggleLabel()}
+                    title={quoteToggleLabel()}
+                    onClick={() => setQuoteCollapsed((prev) => !prev)}
+                  >
+                    <Show
+                      when={quoteCollapsed()}
+                      fallback={<ChevronDown class="size-3.5 shrink-0" aria-hidden="true" />}
+                    >
+                      <ChevronRight class="size-3.5 shrink-0" aria-hidden="true" />
+                    </Show>
+                  </Button>
                 </figcaption>
-                <blockquote class="ura-sidechat-quote-text">{anchor().text}</blockquote>
+                <blockquote
+                  class={
+                    quoteCollapsed()
+                      ? 'ura-sidechat-quote-text line-clamp-1'
+                      : 'ura-sidechat-quote-text'
+                  }
+                >
+                  {anchor().text}
+                </blockquote>
               </figure>
             )}
           </Show>
@@ -277,7 +362,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
         value={draft()}
         placeholder={placeholder()}
         label={placeholder()}
-        canSend={draft().trim().length > 0}
+        canSend={draft().trim().length > 0 && props.store.threadId() !== null}
         busy={hasOpenTurn()}
         onInput={setDraft}
         onSubmit={handleSend}
@@ -286,12 +371,14 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
         }}
         note={props.variant === 'quote' ? t('sideChat.quoteNote') : undefined}
         capsule={
-          props.variant === 'parallel' && props.session ? (
-            <SideChatModelCapsule session={props.session} models={props.models} />
+          props.session && sandboxedModel() ? (
+            <SideChatModelCapsule
+              session={props.session}
+              selection={sandboxedModel()!}
+              models={props.models}
+            />
           ) : undefined
         }
-        attachLabel={props.variant === 'parallel' ? t('sideChat.attach') : undefined}
-        onAttachFile={props.variant === 'parallel' ? handleAttachFile : undefined}
       />
     </section>
   );
@@ -309,7 +396,6 @@ function SideChatTurnView(props: {
   const t = usePrimitiveTranslate();
 
   const isOpen = (): boolean => props.turn.status === 'open';
-  // Live deltas only win while the turn is open; a settled turn always reads its committed rows.
   const assistantText = (): string =>
     isOpen()
       ? (props.store.streamingText()[props.turn.turnId] ?? props.turn.assistantText)

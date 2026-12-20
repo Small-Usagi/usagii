@@ -9,9 +9,9 @@ import type {
 import type { Accessor } from 'solid-js';
 import { type HydratedTurn, parseRowsIntoTurns } from './chat-session';
 import type { ChatSessionIpc } from './engine-ipc';
-import { createSyncedSignal } from './sync-signal';
+import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
-/** The send-side fields the side pane inherits from the main composer's current selection. */
+/** The send-side fields a side pane passes to `thread.send`. */
 export interface SideThreadSendSelection {
   readonly presetId?: 'builder' | 'reviewer';
   readonly route?: 'fake' | 'openrouter' | 'acp';
@@ -22,11 +22,115 @@ export interface SideThreadSendSelection {
   readonly permission?: PermissionLevel;
 }
 
+/** Per-pane sandboxed model + effort selection (never mutates Main's `ChatSession`). */
+export interface SideModelSelection {
+  readonly route: Accessor<'fake' | 'openrouter' | 'acp'>;
+  readonly harnessId: Accessor<string | null>;
+  readonly modelId: Accessor<string | null>;
+  readonly providerId: Accessor<string | null>;
+  readonly effort: Accessor<ReasoningEffort>;
+  readonly setSelection: (next: {
+    readonly route: 'fake' | 'openrouter' | 'acp';
+    readonly harnessId: string | null;
+    readonly modelId: string | null;
+    readonly providerId: string | null;
+  }) => void;
+  readonly setEffort: (effort: ReasoningEffort) => void;
+  readonly toSendSelection: (defaults?: {
+    readonly presetId?: 'builder' | 'reviewer';
+    readonly permission?: PermissionLevel | null;
+  }) => SideThreadSendSelection;
+}
+
+export interface SideModelSelectionInit {
+  readonly route?: 'fake' | 'openrouter' | 'acp';
+  readonly harnessId?: string | null;
+  readonly modelId?: string | null;
+  readonly providerId?: string | null;
+  readonly effort?: ReasoningEffort;
+}
+
+/** Creates an isolated model/effort selection store seeded once from an initial snapshot. */
+export function createSideModelSelection(initial?: SideModelSelectionInit): SideModelSelection {
+  const [route, setRoute] = createSyncedSignal<'fake' | 'openrouter' | 'acp'>(
+    initial?.route ?? 'acp',
+  );
+  const [harnessId, setHarnessId] = createSyncedSignal<string | null>(initial?.harnessId ?? null);
+  const [modelId, setModelId] = createSyncedSignal<string | null>(initial?.modelId ?? null);
+  const [providerId, setProviderId] = createSyncedSignal<string | null>(
+    initial?.providerId ?? null,
+  );
+  const [effort, setEffort] = createSyncedSignal<ReasoningEffort>(initial?.effort ?? 'medium');
+
+  const setSelection: SideModelSelection['setSelection'] = (next) => {
+    withoutSyncFlush(() => {
+      setRoute(next.route);
+      setHarnessId(next.route === 'acp' ? next.harnessId : null);
+      setModelId(next.modelId);
+      setProviderId(next.route !== 'fake' ? next.providerId : null);
+    });
+    syncFlush();
+  };
+
+  const toSendSelection: SideModelSelection['toSendSelection'] = (defaults) => {
+    const activeRoute = route();
+    const chosenModel = modelId();
+    const chosenProvider = providerId();
+    const chosenPermission = defaults?.permission ?? null;
+    return {
+      presetId: defaults?.presetId ?? 'builder',
+      route: activeRoute,
+      harnessId: activeRoute === 'acp' ? harnessId() : null,
+      ...(chosenModel !== null ? { modelId: chosenModel } : {}),
+      ...(chosenModel !== null && chosenProvider !== null && activeRoute !== 'fake'
+        ? { providerId: chosenProvider }
+        : {}),
+      effort: effort(),
+      ...(chosenPermission !== null ? { permission: chosenPermission } : {}),
+    };
+  };
+
+  return {
+    route,
+    harnessId,
+    modelId,
+    providerId,
+    effort,
+    setSelection,
+    setEffort,
+    toSendSelection,
+  };
+}
+
+const storeModelSelections = new WeakMap<SideThreadStore, SideModelSelection>();
+
+/**
+ * Returns the sandboxed `SideModelSelection` bound to `store`, creating it once from `seed()` on
+ * first access so each side pane maintains independent model/effort state from Main and other tabs.
+ */
+export function getOrCreateSideModelSelection(
+  store: SideThreadStore,
+  seed: () => SideModelSelectionInit,
+): SideModelSelection {
+  let selection = storeModelSelections.get(store);
+  if (!selection) {
+    selection = createSideModelSelection(seed());
+    storeModelSelections.set(store, selection);
+  }
+  return selection;
+}
+
 export interface SideThreadStoreOptions {
   /** Streaming poll interval; the main session polls at 50ms, a side thread does not need that. */
   readonly pollIntervalMs?: number;
   /** Throttle for the persisted-completion recheck while no deltas arrive; the main session uses 1s. */
   readonly completionRecheckMs?: number;
+  /**
+   * Optional hook invoked right after `thread.create` and before `threadId` is published, e.g. to
+   * bind the new side thread to Main's active workspace checkout. If it throws, the empty thread is
+   * deleted and `open()` fails safely.
+   */
+  readonly onThreadCreated?: (threadId: string) => Promise<void>;
 }
 
 /**
@@ -69,27 +173,28 @@ export interface SideThreadStore {
 }
 
 const ENCODER = new TextEncoder();
-const ROW_PAGE_LIMIT = 16;
-const MAX_PAGES = 64;
+const ROW_PAGE_LIMIT = 64;
 
 const codeOf = (err: unknown): string =>
   typeof err === 'object' && err !== null && 'code' in err
     ? String((err as { readonly code: unknown }).code)
     : 'unknown';
 
-/** Reads every committed row of the side thread, paginating `thread.open` like the main session. */
+/** Reads every committed row of the side thread, paginating `thread.open` without silent truncation. */
 async function fetchAllRows(
   ipc: ChatSessionIpc,
   threadId: string,
 ): Promise<{ title: string; rows: readonly CommittedRow[] }> {
   let afterSeq: string | null = null;
   const rows: CommittedRow[] = [];
+  const seenCursors = new Set<string>();
   let title = '';
-  for (let page = 0; page < MAX_PAGES; page++) {
+  while (true) {
     const snap = await ipc.openThread(threadId, afterSeq, ROW_PAGE_LIMIT);
     title = snap.title;
     rows.push(...snap.rows);
-    if (!snap.nextAfterSeq) break;
+    if (!snap.nextAfterSeq || seenCursors.has(snap.nextAfterSeq)) break;
+    seenCursors.add(snap.nextAfterSeq);
     afterSeq = snap.nextAfterSeq;
   }
   return { title, rows };
@@ -102,9 +207,12 @@ export function createSideThreadStore(
   const pollIntervalMs = options.pollIntervalMs ?? 150;
   const completionRecheckMs = options.completionRecheckMs ?? 1000;
   let disposed = false;
+  let lifecycleGen = 0;
   let pollHandle: ReturnType<typeof setInterval> | undefined;
   let pollingBusy = false;
   let lastCompletionCheckAt = 0;
+  let queuedFollowUps = 0;
+  let lastTurnCount = 0;
   const displayBytes = new Map<string, number>();
   const thoughtDisplayBytes = new Map<string, number>();
 
@@ -124,7 +232,8 @@ export function createSideThreadStore(
   const [openTurnRunning, setOpenTurnRunning] = createSyncedSignal(false);
   const [errorCode, setErrorCode] = createSyncedSignal<string | null>(null);
 
-  const isCurrent = (): boolean => !disposed;
+  const isCurrent = (gen?: number): boolean =>
+    !disposed && (gen === undefined || gen === lifecycleGen);
 
   const stopPolling = (): void => {
     if (pollHandle !== undefined) {
@@ -134,43 +243,73 @@ export function createSideThreadStore(
   };
 
   /** Re-reads the thread rows and republishes turns; seeds live streaming for open turns. */
-  const hydrate = async (): Promise<void> => {
+  const hydrate = async (gen: number = lifecycleGen): Promise<void> => {
     const tid = threadId();
-    if (!tid) return;
+    if (!tid || !isCurrent(gen)) return;
     const { title: nextTitle, rows } = await fetchAllRows(ipc, tid);
-    if (!isCurrent() || threadId() !== tid) return;
+    if (!isCurrent(gen) || threadId() !== tid) return;
     setTitle(nextTitle);
     const parsed = parseRowsIntoTurns(rows, new Map(), tid);
+    if (parsed.length > lastTurnCount && queuedFollowUps > 0) {
+      queuedFollowUps = Math.max(0, queuedFollowUps - (parsed.length - lastTurnCount));
+    }
+    lastTurnCount = parsed.length;
     for (const turn of parsed) {
       if (turn.status !== 'open') continue;
-      const currentLive = streamingText()[turn.turnId] ?? turn.assistantText;
-      if (ENCODER.encode(currentLive).length < turn.byteEnd) {
+      const existingLive = streamingText()[turn.turnId];
+      const existingBytes =
+        existingLive !== undefined ? ENCODER.encode(existingLive).length : -1;
+      if (existingBytes < turn.byteEnd) {
         setStreamingText((prev) => ({ ...prev, [turn.turnId]: turn.assistantText }));
         displayBytes.set(turn.turnId, turn.byteEnd);
+      } else if (
+        !displayBytes.has(turn.turnId) ||
+        (displayBytes.get(turn.turnId) ?? 0) < existingBytes
+      ) {
+        displayBytes.set(turn.turnId, existingBytes);
       }
       const thoughtByteEnd = ENCODER.encode(turn.thoughtText).length;
-      const currentThought = streamingReasoning()[turn.turnId] ?? turn.thoughtText;
-      if (ENCODER.encode(currentThought).length < thoughtByteEnd) {
+      const existingThought = streamingReasoning()[turn.turnId];
+      const existingThoughtBytes =
+        existingThought !== undefined ? ENCODER.encode(existingThought).length : -1;
+      if (existingThoughtBytes < thoughtByteEnd) {
         setStreamingReasoning((prev) => ({ ...prev, [turn.turnId]: turn.thoughtText }));
         thoughtDisplayBytes.set(turn.turnId, thoughtByteEnd);
+      } else if (
+        !thoughtDisplayBytes.has(turn.turnId) ||
+        (thoughtDisplayBytes.get(turn.turnId) ?? 0) < existingThoughtBytes
+      ) {
+        thoughtDisplayBytes.set(turn.turnId, existingThoughtBytes);
       }
     }
     setTurns(parsed);
-    setOpenTurnRunning(parsed.some((t) => t.status === 'open'));
+    const hasOpen = parsed.some((t) => t.status === 'open');
+    setOpenTurnRunning(hasOpen || queuedFollowUps > 0);
     const approvals = await ipc
       .listApprovals(tid)
       .catch(() => [] as readonly PendingApprovalItem[]);
-    if (!isCurrent() || threadId() !== tid) return;
+    if (!isCurrent(gen) || threadId() !== tid) return;
     setPendingApprovals(approvals);
-    if (parsed.some((t) => t.status === 'open')) ensurePolling(tid);
+    if (hasOpen || queuedFollowUps > 0) ensurePolling(tid, gen);
     else stopPolling();
   };
 
   /** Streams the open turn's display deltas, mirroring the main session's `pollActiveTurn`. */
-  const poll = async (tid: string): Promise<void> => {
-    if (disposed || pollingBusy || threadId() !== tid) return;
+  const poll = async (tid: string, gen: number): Promise<void> => {
+    if (!isCurrent(gen) || pollingBusy || threadId() !== tid) return;
     const openTurn = turns().find((t) => t.status === 'open');
     if (!openTurn) {
+      if (queuedFollowUps > 0) {
+        pollingBusy = true;
+        try {
+          await hydrate(gen);
+        } catch {
+          // Transient poll error; retry on next tick.
+        } finally {
+          pollingBusy = false;
+        }
+        return;
+      }
       stopPolling();
       return;
     }
@@ -183,11 +322,10 @@ export function createSideThreadStore(
         ipc.getTurnDisplay(tid, openTurn.turnId, afterByte, afterThoughtByte),
         ipc.listApprovals(tid).catch(() => [] as readonly PendingApprovalItem[]),
       ]);
-      if (disposed || threadId() !== tid) return;
+      if (!isCurrent(gen) || threadId() !== tid) return;
       const latest = turns().find((t) => t.turnId === openTurn.turnId && t.status === 'open');
       if (!latest) {
-        // The turn settled between reads: republish the final rows and stop.
-        await hydrate();
+        await hydrate(gen);
         return;
       }
       setPendingApprovals(approvals);
@@ -232,13 +370,12 @@ export function createSideThreadStore(
         needsHydrate = true;
       }
       if (needsHydrate) {
-        await hydrate();
+        await hydrate(gen);
       } else if (anyDelta) {
         lastCompletionCheckAt = Date.now();
       } else if (Date.now() - lastCompletionCheckAt >= completionRecheckMs) {
-        // Throttled persisted-completion recheck: deltas stopped, so the turn likely ended.
         lastCompletionCheckAt = Date.now();
-        await hydrate();
+        await hydrate(gen);
       }
     } catch {
       // Transient poll error; the next tick or a manual action recovers.
@@ -247,28 +384,46 @@ export function createSideThreadStore(
     }
   };
 
-  const ensurePolling = (tid: string): void => {
+  const ensurePolling = (tid: string, gen: number): void => {
     stopPolling();
     pollHandle = setInterval(() => {
-      void poll(tid);
+      void poll(tid, gen);
     }, pollIntervalMs);
   };
 
   const open = async (defaultTitle?: string): Promise<string | null> => {
+    const gen = lifecycleGen;
     try {
       setErrorCode(null);
       const accepted = await ipc.createThread(defaultTitle?.trim() || 'Side chat');
-      if (!isCurrent()) return null;
+      if (!isCurrent(gen)) {
+        void ipc.deleteThread?.(accepted.threadId).catch(() => undefined);
+        return null;
+      }
+      if (options.onThreadCreated) {
+        try {
+          await options.onThreadCreated(accepted.threadId);
+        } catch (err) {
+          void ipc.deleteThread?.(accepted.threadId).catch(() => undefined);
+          if (isCurrent(gen)) setErrorCode(codeOf(err));
+          return null;
+        }
+      }
+      if (!isCurrent(gen)) {
+        void ipc.deleteThread?.(accepted.threadId).catch(() => undefined);
+        return null;
+      }
       setThreadId(accepted.threadId);
-      await hydrate();
-      return isCurrent() ? accepted.threadId : null;
+      await hydrate(gen);
+      return isCurrent(gen) ? accepted.threadId : null;
     } catch (err) {
-      setErrorCode(codeOf(err));
+      if (isCurrent(gen)) setErrorCode(codeOf(err));
       return null;
     }
   };
 
   const send = async (prompt: string, selection?: SideThreadSendSelection): Promise<boolean> => {
+    const gen = lifecycleGen;
     const tid = threadId();
     const clean = prompt.trim();
     if (!tid || !clean) return false;
@@ -288,67 +443,88 @@ export function createSideThreadStore(
         ...(selection?.permission !== undefined ? { permission: selection.permission } : {}),
         ...(hasOpenTurn ? { queueMode: 'queue' satisfies SendQueueMode } : {}),
       });
-      if (accepted.turnId) {
+      if (!isCurrent(gen)) {
+        if (accepted.turnId) {
+          void ipc.stopTurn(tid, accepted.turnId).catch(() => undefined);
+        }
+        return false;
+      }
+      if (hasOpenTurn) {
+        queuedFollowUps += 1;
+      } else if (accepted.turnId) {
         displayBytes.set(accepted.turnId, 0);
         thoughtDisplayBytes.set(accepted.turnId, 0);
       }
-      await hydrate();
-      return isCurrent();
+      await hydrate(gen);
+      return isCurrent(gen);
     } catch (err) {
-      setErrorCode(codeOf(err));
+      if (isCurrent(gen)) setErrorCode(codeOf(err));
       return false;
     } finally {
-      if (isCurrent()) setSending(false);
+      if (isCurrent(gen)) setSending(false);
     }
   };
 
   const stop = async (): Promise<void> => {
+    const gen = lifecycleGen;
     const tid = threadId();
     if (!tid) return;
     const openTurn = turns().find((t) => t.status === 'open');
     if (!openTurn) return;
     try {
       setErrorCode(null);
+      queuedFollowUps = 0;
       await ipc.stopTurn(tid, openTurn.turnId);
-      await hydrate();
+      await hydrate(gen);
     } catch (err) {
-      setErrorCode(codeOf(err));
+      if (isCurrent(gen)) setErrorCode(codeOf(err));
     }
   };
 
   const retry = async (turnId: string): Promise<void> => {
+    const gen = lifecycleGen;
     const tid = threadId();
     if (!tid) return;
     try {
       setErrorCode(null);
       const accepted = await ipc.retryTurn(tid, turnId);
-      if (accepted.turnId) {
-        displayBytes.set(accepted.turnId, 0);
-        thoughtDisplayBytes.set(accepted.turnId, 0);
+      if (!isCurrent(gen)) {
+        if (accepted.turnId) {
+          void ipc.stopTurn(tid, accepted.turnId).catch(() => undefined);
+        }
+        return;
       }
-      await hydrate();
+      if (accepted.turnId) {
+        displayBytes.delete(accepted.turnId);
+        thoughtDisplayBytes.delete(accepted.turnId);
+      }
+      await hydrate(gen);
     } catch (err) {
-      setErrorCode(codeOf(err));
+      if (isCurrent(gen)) setErrorCode(codeOf(err));
     }
   };
 
   const respondApproval = async (requestId: string, decision: ApprovalDecision): Promise<void> => {
+    const gen = lifecycleGen;
     const tid = threadId();
     if (!tid) return;
     try {
       setErrorCode(null);
       await ipc.respondApproval({ threadId: tid, requestId, decision });
-      await hydrate();
+      await hydrate(gen);
     } catch (err) {
-      setErrorCode(codeOf(err));
+      if (isCurrent(gen)) setErrorCode(codeOf(err));
     }
   };
 
   const reset = (): void => {
+    lifecycleGen += 1;
     const tid = threadId();
-    const hadTurns = turns().length > 0;
+    const hadTurns = turns().length > 0 || sending();
     const openTurn = turns().find((t) => t.status === 'open');
     stopPolling();
+    queuedFollowUps = 0;
+    lastTurnCount = 0;
     if (tid && openTurn) {
       void ipc.stopTurn(tid, openTurn.turnId).catch(() => undefined);
     }
@@ -370,6 +546,7 @@ export function createSideThreadStore(
 
   const dispose = (): void => {
     disposed = true;
+    lifecycleGen += 1;
     stopPolling();
   };
 
