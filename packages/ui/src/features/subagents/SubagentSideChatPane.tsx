@@ -364,7 +364,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                             <div class="ura-thinking-header">
                               <OrbitalIconSpinner active={true}>
                                 <BrainIcon
-                                  class="ura-thinking-icon stroke-icon size-3.5 shrink-0"
+                                  class="stroke-icon size-3.5 shrink-0"
                                   aria-hidden="true"
                                 />
                               </OrbitalIconSpinner>

@@ -3,9 +3,11 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { JSX } from '@solidjs/web';
 import type { CommittedRow, PendingApprovalItem } from '@usagii/shared';
+import { createSignal, flush } from 'solid-js';
 import { SideChatPane } from '../src/components/chat/SideChatPane';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
+import type { ChatSession } from '../src/lib/chat-session';
 import type { ChatSessionIpc } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
 import type { PassageAnchor } from '../src/lib/passage-anchor';
@@ -309,6 +311,67 @@ describe('SideChatPane parallel', () => {
       fireEvent.click(getByRole('button', { name: 'Clear chat' }));
       expect(cleared).toBe(1);
       await waitFor(() => expect(state.createdTitles.length).toBe(2));
+    } finally {
+      store.dispose();
+    }
+  });
+});
+
+describe('SideChatPane reactive wiring', () => {
+  test('keeps each turn row mounted when the store re-hydrates its turns', async () => {
+    const SECOND_TURN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const { ipc, state } = createFakeIpc();
+    const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
+    state.rows = [
+      row(1, 'turn.started', TURN, { prompt: 'First question', model: 'claude-sonnet-4-5' }),
+      row(2, 'turn.ended', TURN, { status: 'completed' }),
+    ];
+    const { container } = renderWithI18n(() => <SideChatPane store={store} variant="parallel" />);
+    try {
+      await waitFor(() => expect(container.querySelectorAll('.ura-sidechat-turn').length).toBe(1));
+      const firstRow = container.querySelector('.ura-sidechat-turn');
+
+      // A later turn lands and the store re-reads every row: the parser hands back new turn objects.
+      state.rows = [
+        ...state.rows,
+        row(3, 'turn.started', SECOND_TURN, {
+          prompt: 'Second question',
+          model: 'claude-sonnet-4-5',
+        }),
+        row(4, 'turn.ended', SECOND_TURN, { status: 'completed' }),
+      ];
+      await store.respondApproval('req-none', 'reject_once');
+
+      expect(container.querySelectorAll('.ura-sidechat-turn').length).toBe(2);
+      expect(container.querySelector('.ura-sidechat-turn')).toBe(firstRow);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('shows the sandboxed model capsule as soon as a session is available', async () => {
+    const { ipc } = createFakeIpc();
+    const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
+    const [session, setSession] = createSignal<ChatSession>();
+    const { container } = renderWithI18n(() => (
+      <SideChatPane store={store} variant="parallel" session={session()} />
+    ));
+    try {
+      expect(container.querySelector('.ura-cmp-capsule')).toBeNull();
+      setSession({
+        route: () => 'acp',
+        selectedHarnessId: () => null,
+        modelId: () => 'claude-sonnet-4-5',
+        providerId: () => null,
+        effort: () => 'medium',
+        permission: () => 'ask',
+        harnesses: () => [],
+        harnessPicker: () => ({ order: [], hidden: [] }),
+        isLocalFavorite: () => false,
+        setLocalFavorite: () => undefined,
+      } as unknown as ChatSession);
+      flush();
+      expect(container.querySelector('.ura-cmp-capsule')).not.toBeNull();
     } finally {
       store.dispose();
     }

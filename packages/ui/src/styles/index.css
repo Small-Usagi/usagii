@@ -17663,7 +17663,8 @@ span.ura-thinking-detail {
   background: transparent;
   color: var(--ura-fg-muted);
   cursor: pointer;
-  transition: color var(--ura-motion-fast) var(--ura-ease-expo-out),
+  transition:
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
     background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 

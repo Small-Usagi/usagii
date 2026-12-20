@@ -903,12 +903,21 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
             </div>
           </>
         }
-        capsule={(() => {
-          const local = sandboxedModel();
-          return props.session && local ? (
-            <SideChatModelCapsule session={props.session} selection={local} models={props.models} />
-          ) : undefined;
-        })()}
+        capsule={
+          <Show when={sandboxedModel()}>
+            {(local) => (
+              <Show when={props.session}>
+                {(session) => (
+                  <SideChatModelCapsule
+                    session={session()}
+                    selection={local()}
+                    models={props.models}
+                  />
+                )}
+              </Show>
+            )}
+          </Show>
+        }
       />
     </section>
   );

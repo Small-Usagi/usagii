@@ -2782,9 +2782,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
-  const closeRightPane = (paneId: string): void => {
-    for (const tab of rightPanes().find((pane) => pane.id === paneId)?.tabs ?? []) {
-      sideChatLifecycle.disposeParallelChatStore(tab.id);
+  const closeRightPane = (paneId: string, options?: { readonly disposeStore?: boolean }): void => {
+    // A tab move closes its source pane without dropping the store it is about to transfer, and
+    // `handleCloseRightTab` has already handled the closing tab itself.
+    if (options?.disposeStore !== false) {
+      for (const tab of rightPanes().find((pane) => pane.id === paneId)?.tabs ?? []) {
+        sideChatLifecycle.disposeParallelChatStore(tab.id);
+      }
     }
     // Keep the split direction while the closing column animates out (a lone column looks the same in
     // either direction); the next split sets it explicitly.
@@ -2836,7 +2840,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }
           cleanupPreviewIfNoPaneHasPreview();
         } else {
-          closeRightPane(primaryPaneKey());
+          closeRightPane(primaryPaneKey(), options);
         }
         return;
       }

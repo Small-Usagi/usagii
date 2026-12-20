@@ -1669,8 +1669,19 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.input(sideInput2, { target: { value: 'Promote this note' } });
     fireEvent.click(within(quotePane2).getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(fake.counts.sendTurn).toBe(2));
-    fireEvent.click(within(quotePane2).getByRole('button', { name: 'Promote to session' }));
+    // Promote stays disabled until the side thread's first turn hydrates, a few ticks after the send lands.
+    const promoteButton = within(quotePane2).getByRole('button', {
+      name: 'Promote to session',
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(promoteButton.disabled).toBe(false));
+    fireEvent.click(promoteButton);
     await waitFor(() => expect(fake.counts.sendTurn).toBe(3));
+    // Main closes the quote pane only after accepting the transcript. Poll with plain timers:
+    // a second observing `waitFor` over the pane teardown starves happy-dom's event loop.
+    for (let i = 0; view.container.querySelector('[aria-label="Side Chat"]') && i < 200; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(view.container.querySelector('[aria-label="Side Chat"]')).toBeNull();
 
     // 4. Open wired + Add menu (Context / Git sections), attach file via file input, and test Ctrl+Z / Ctrl+Y undo/redo in composer.
     fireEvent.click(view.getByRole('button', { name: /Attach or link/ }));
