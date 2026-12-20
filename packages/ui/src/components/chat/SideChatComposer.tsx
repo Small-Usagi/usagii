@@ -5,7 +5,7 @@ import { Button } from '../primitives';
 import { usePrimitiveTranslate } from '../primitives/shared';
 
 export interface SideChatComposerProps {
-  /** `parallel`: full shell (attach + model capsule). `quote` / `worker`: compact single input. */
+  /** `parallel`: full shell (attach + permissions + context + model). `quote` / `worker`: compact shell. */
   readonly variant: 'quote' | 'parallel' | 'worker';
   readonly value: string;
   readonly placeholder: string;
@@ -19,10 +19,15 @@ export interface SideChatComposerProps {
   readonly hint?: string;
   /** Note under the shell (e.g. the quote thread's "answers stay in this thread"). */
   readonly note?: string;
+  /** Attachment chips rendered above the textarea inside the composer shell. */
+  readonly attachments?: JSX.Element;
+  /** Leading toolbar controls (attach menu, sandboxed permission selector, context view). */
+  readonly leadingTools?: JSX.Element;
   /** Trailing toolbar element before the send action (the sandboxed model + effort capsule). */
   readonly capsule?: JSX.Element;
   readonly attachLabel?: string;
   readonly onAttachFile?: (file: File) => void;
+  readonly onPaste?: (event: ClipboardEvent) => void;
   readonly onInput: (value: string) => void;
   readonly onSubmit: () => void;
   readonly onStop?: () => void;
@@ -34,8 +39,8 @@ export interface SideChatComposerProps {
 
 /**
  * One composer grammar for every side-chat surface: the main chat's floating shell (16px panel,
- * elevated fill, hairline, floating elevation + top specular, accent focus ring), a borderless
- * composer textarea, and the pill toolbar below it.
+ * elevated fill, hairline, floating elevation + top specular, accent focus ring), optional
+ * attachment chips, a borderless composer textarea, and the pill toolbar below it.
  */
 export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
   const t = usePrimitiveTranslate();
@@ -65,6 +70,9 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
       }}
     >
       <div class="ura-chat-composer-shell ura-sidechat-composer-shell">
+        <Show when={props.attachments}>
+          <div class="ura-sidechat-draft-chips">{props.attachments}</div>
+        </Show>
         <textarea
           class="ura-chat-textarea ura-sidechat-composer-input"
           data-compact={props.variant === 'parallel' ? undefined : 'true'}
@@ -74,10 +82,12 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
           value={props.value}
           onInput={(event) => props.onInput(event.currentTarget.value)}
           onKeyDown={handleKeyDown}
+          onPaste={(event) => props.onPaste?.(event)}
         />
         <div class="ura-chat-composer-toolbar">
-          <div class="ura-chat-composer-actions">
-            <Show when={props.attachLabel && props.onAttachFile}>
+          <div class="ura-chat-composer-actions ura-cmp-dock">
+            {props.leadingTools}
+            <Show when={!props.leadingTools && props.attachLabel && props.onAttachFile}>
               <Button
                 variant="ghost"
                 size="sm"
@@ -104,12 +114,12 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
                 }}
               />
             </Show>
-            {props.capsule}
             <Show when={props.hint}>
               <span class="ura-sidechat-composer-hint">{props.hint}</span>
             </Show>
           </div>
           <div class="ura-chat-composer-controls">
+            {props.capsule}
             <Show
               when={props.busy && props.showStop !== false}
               fallback={

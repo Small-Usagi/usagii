@@ -1,8 +1,18 @@
 import type { JSX } from '@solidjs/web';
-import type { PendingApprovalItem } from '@usagii/shared';
-import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
+import type { MessagePartDescriptor, PendingApprovalItem, PermissionLevel } from '@usagii/shared';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  Show,
+  untrack,
+} from 'solid-js';
 import type { ChatSession, HydratedTurn } from '../../lib/chat-session';
 import { type CopyFeedback, createCopyFeedback } from '../../lib/copy-feedback';
+import type { FilePickerFn } from '../../lib/file-picker';
+import { imageMediaTypeForPath } from '../../lib/image-media-type';
 import { formatAnchoredPassageQuote, type PassageAnchor } from '../../lib/passage-anchor';
 import {
   getOrCreateSideModelSelection,
@@ -10,6 +20,7 @@ import {
   type SideThreadSendSelection,
   type SideThreadStore,
 } from '../../lib/side-thread';
+import type { WorkspaceSession } from '../../lib/workspace-session';
 import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import {
@@ -18,21 +29,81 @@ import {
   ChevronRight,
   Copy,
   CornerDownLeft,
+  File,
+  GitPullRequest,
+  Image,
   MessageSquare,
   MessageSquareQuote,
-  Plus,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
+  X,
 } from '../../primitives/icon';
 import { Button } from '../primitives';
-import { usePrimitiveTranslate } from '../primitives/shared';
+import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 import type { ComposerModelSource } from './Composer';
+import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
+import { ComposerContextRing } from './composer/ComposerContextRing';
+import { ComposerPopover } from './composer/ComposerPopover';
 import { HarnessIcon } from './composer/harness-icons';
+import { type ComposerTone, IconPillMenu, type IconPillMenuGroup } from './composer/IconPillMenu';
 import { SideChatComposer } from './SideChatComposer';
 import { SideChatModelCapsule } from './SideChatModelCapsule';
 import { ThinkingBlock } from './thinking/ThinkingBlock';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
+
+type SupportedImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+
+type SideDraftAttachment =
+  | {
+      readonly kind: 'ref';
+      readonly id: string;
+      readonly refId: string;
+      readonly label: string;
+      readonly kindTag: 'file' | 'session' | 'pr';
+    }
+  | {
+      readonly kind: 'image';
+      readonly id: string;
+      readonly label: string;
+      readonly mediaType: SupportedImageMediaType;
+      readonly status: 'uploading' | 'ready' | 'failed';
+      readonly digest?: string;
+      readonly width?: number;
+      readonly height?: number;
+    };
+
+const PERMISSION_TONES: Readonly<Record<PermissionLevel, ComposerTone>> = {
+  full: 'amber',
+  ask: 'sky',
+  read_only: 'emerald',
+};
+
+const SUPPORTED_IMAGE_TYPES: readonly SupportedImageMediaType[] = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+];
+const MAX_LOCAL_IMAGE_BYTES = 16 * 1024 * 1024;
+const CONTEXT_RING_CIRCUMFERENCE = 50.27;
+const DEFAULT_CONTEXT_LIMIT = 200_000;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i] ?? 0);
+  }
+  return btoa(binary);
+}
+
+function formatCompactTokens(tokens: number): string {
+  if (tokens >= 1000) {
+    return `${Math.round(tokens / 1000)}k`;
+  }
+  return String(tokens);
+}
 
 export interface SideChatPaneProps {
   readonly store: SideThreadStore;
@@ -44,17 +115,23 @@ export interface SideChatPaneProps {
   readonly heading?: string;
   /** Fallback send-side fields when no `session` is provided (e.g. isolated unit tests). */
   readonly selection?: () => SideThreadSendSelection;
-  /** Optional explicit sandboxed model selection; defaults to a per-store sandboxed selection. */
+  /** Optional explicit sandboxed model/permission selection; defaults to a per-store sandboxed selection. */
   readonly modelSelection?: SideModelSelection;
-  /** Read-only catalog source (harnesses, picker preferences, favorites) for the model capsule. */
+  /** Read-only catalog source (harnesses, picker preferences, favorites, other threads) for composer controls. */
   readonly session?: ChatSession;
+  /** Optional workspace session for active git branch / PR attachment and context view. */
+  readonly workspaceSession?: WorkspaceSession;
+  /** Optional native file picker (falls back to hidden `<input type="file">`). */
+  readonly pickFile?: FilePickerFn;
   /** Provider-registry hooks for the model capsule (same source as the main composer). */
   readonly models?: ComposerModelSource;
-  /** Quote mode: compile the side thread into a turn on the main chat. */
+  /** Promote the side conversation into a turn on the main session. */
   readonly onPromote?: () => void;
   /** Quote mode: discard the side thread and its quoted passage. */
   readonly onDiscard?: () => void;
-  /** Parallel mode: start a fresh side thread. */
+  /** Clear the current side chat in place and start a fresh thread. */
+  readonly onClear?: () => void;
+  /** @deprecated Alias for `onClear`. */
   readonly onNewThread?: () => void;
 }
 
@@ -64,21 +141,30 @@ export interface SideChatPaneProps {
  * - Domain view mounted strictly inside `shellRightPaneRegistry` (`'side-chat'`, `'parallel-chat'`); owns zero
  *   pane shell, tab strip, or resize chrome — `<RightSplitHost />` + `<PaneTabBar />` provide those.
  * - One clean conversation grammar shared by quote (`'quote'`) and parallel (`'parallel'`) side chats:
- *   icon-led single-row header with icon-only actions (no pill-badge or text-button clutter), collapsible
+ *   icon-led single-row header with unified Promote-to-Main and Clear/Discard icon actions, collapsible
  *   quoted-passage card in quote mode, main-chat `<ThinkingBlock />` + `<MarkdownReplyBody />` + footer,
- *   and a unified `<SideChatComposer />` carrying a sandboxed `<SideChatModelCapsule />` per store.
+ *   and a unified `<SideChatComposer />` carrying `<ComposerAttachMenu />`, sandboxed permission selector
+ *   (`<IconPillMenu />`), interactive `<ComposerContextRing />` context popover, and sandboxed
+ *   `<SideChatModelCapsule />` per store.
  * - Composes strictly from primitives (`<SmartScrollArea />`, `<Button />`, `<InlineAlert />`,
  *   `<MarkdownReplyBody />`, `<ThinkingBlock />`, `<SideChatComposer />`, `<SideChatModelCapsule />`,
+ *   `<ComposerAttachMenu />`, `<IconPillMenu />`, `<ComposerContextRing />`, `<ComposerPopover />`,
  *   and `<Icon />`).
  * @consumers `AppShell.tsx` (`shellRightPaneRegistry` `'side-chat'`, `'parallel-chat'`, `chat` fallback)
  */
 export function SideChatPane(props: SideChatPaneProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const [draft, setDraft] = createSignal('');
+  const [attachments, setAttachments] = createSignal<readonly SideDraftAttachment[]>([]);
   const [quoteCollapsed, setQuoteCollapsed] = createSignal(false);
+  const [contextOpen, setContextOpen] = createSignal(false);
+  const contextPopoverId = createUniqueId();
   const copy = createCopyFeedback();
+  let fileInputRef: HTMLInputElement | undefined;
+  let contextTriggerRef: HTMLButtonElement | undefined;
+  let attachmentSeq = 0;
 
-  // Each SideThreadStore gets its own sandboxed model/effort selection seeded once from Main.
+  // Each SideThreadStore gets its own sandboxed model/effort/permission selection seeded once from Main.
   const sandboxedModel = createMemo<SideModelSelection | undefined>(() => {
     if (props.modelSelection) return props.modelSelection;
     const session = props.session;
@@ -90,19 +176,24 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
         modelId: session.modelId(),
         providerId: session.providerId(),
         effort: session.effort(),
+        permission: session.permission() ?? 'ask',
       })),
     );
   });
 
-  const effectiveSelection = (): SideThreadSendSelection | undefined => {
+  const effectiveSelection = (
+    parts?: readonly MessagePartDescriptor[],
+  ): SideThreadSendSelection | undefined => {
     const local = sandboxedModel();
     if (local) {
       return local.toSendSelection({
         presetId: props.session?.preset(),
-        permission: props.session?.permission(),
+        parts,
       });
     }
-    return props.selection?.();
+    const base = props.selection?.();
+    if (!parts || parts.length === 0) return base;
+    return { ...base, parts };
   };
 
   const turns = () => props.store.turns();
@@ -147,19 +238,292 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     },
   );
 
+  const nextAttachmentId = (): string => {
+    attachmentSeq += 1;
+    return `side-att-${attachmentSeq}`;
+  };
+
+  const removeAttachment = (id: string): void => {
+    setAttachments((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const addRefAttachment = (
+    refId: string,
+    label: string,
+    kindTag: 'file' | 'session' | 'pr',
+  ): void => {
+    setAttachments((prev) => {
+      if (prev.some((item) => item.kind === 'ref' && item.refId === refId)) return prev;
+      return [...prev, { kind: 'ref', id: nextAttachmentId(), refId, label, kindTag }];
+    });
+  };
+
+  const attachImageBase64 = (
+    mediaType: SupportedImageMediaType,
+    contentBase64: string,
+    label: string,
+  ): void => {
+    const id = nextAttachmentId();
+    setAttachments((prev) => [
+      ...prev,
+      { kind: 'image', id, label, mediaType, status: 'uploading' },
+    ]);
+    void props.store
+      .uploadImage({ mediaType, contentBase64, width: 1, height: 1 })
+      .then((uploaded) => {
+        setAttachments((prev) =>
+          prev.map((item) => {
+            if (item.id !== id || item.kind !== 'image') return item;
+            if (!uploaded) return { ...item, status: 'failed' };
+            return {
+              ...item,
+              status: 'ready',
+              digest: uploaded.digest,
+              width: uploaded.width,
+              height: uploaded.height,
+            };
+          }),
+        );
+      });
+  };
+
+  const attachLocalFile = (file: globalThis.File): void => {
+    const isImage = SUPPORTED_IMAGE_TYPES.includes(file.type as SupportedImageMediaType);
+    if (isImage && typeof FileReader !== 'undefined') {
+      if (file.size > MAX_LOCAL_IMAGE_BYTES) {
+        spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
+        return;
+      }
+      const reader = new FileReader();
+      reader.addEventListener('load', () => {
+        if (typeof reader.result !== 'string') return;
+        const comma = reader.result.indexOf(',');
+        const contentBase64 = comma >= 0 ? reader.result.slice(comma + 1) : '';
+        if (!contentBase64) return;
+        attachImageBase64(file.type as SupportedImageMediaType, contentBase64, file.name);
+      });
+      reader.readAsDataURL(file);
+      return;
+    }
+    addRefAttachment(`file:${file.name}`, file.name, 'file');
+  };
+
+  const handleAttachFileClick = async (): Promise<void> => {
+    if (props.pickFile) {
+      const pickedPath = await props.pickFile(t('sideChat.attach'), t('sideChat.attach'));
+      if (!pickedPath) return;
+      const label = pickedPath.split(/[\\/]/).pop() || pickedPath;
+      const mediaType = imageMediaTypeForPath(pickedPath);
+      if (mediaType && props.pickFile.readBytes) {
+        try {
+          const bytes = await props.pickFile.readBytes(pickedPath);
+          if (bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
+            spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
+            return;
+          }
+          attachImageBase64(mediaType, bytesToBase64(bytes), label);
+          return;
+        } catch {
+          // Fall through to attaching as a file reference if image bytes cannot be read.
+        }
+      }
+      addRefAttachment(`file:${pickedPath}`, label, 'file');
+      return;
+    }
+    fileInputRef?.click();
+  };
+
+  const handlePaste = (event: ClipboardEvent): void => {
+    const items = event.clipboardData?.items;
+    if (!items) return;
+    let handledImage = false;
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item?.kind !== 'file') continue;
+      const file = item.getAsFile();
+      if (!file) continue;
+      if (SUPPORTED_IMAGE_TYPES.includes(file.type as SupportedImageMediaType)) {
+        attachLocalFile(file);
+        handledImage = true;
+      }
+    }
+    if (handledImage) event.preventDefault();
+  };
+
+  const hasPendingImages = (): boolean =>
+    attachments().some((item) => item.kind === 'image' && item.status !== 'ready');
+
+  const canSend = (): boolean =>
+    props.store.threadId() !== null &&
+    !hasPendingImages() &&
+    (draft().trim().length > 0 || attachments().length > 0);
+
   const handleSend = (): void => {
-    if (props.store.threadId() === null) return;
+    if (!canSend()) return;
     const rawDraft = draft();
+    const currentAttachments = attachments();
     const text = rawDraft.trim();
-    if (!text) return;
     const prefix = turns().length === 0 ? quotePrefix() : '';
+
+    const parts: MessagePartDescriptor[] = [];
+    const inlineTags: string[] = [];
+    let caret = 0;
+
+    if (prefix || text) {
+      const fullText = prefix ? `${prefix}${text}` : text;
+      parts.push({ kind: 'text', text: fullText });
+      caret += fullText.length;
+    }
+
+    for (const att of currentAttachments) {
+      if (att.kind === 'image' && att.status === 'ready' && att.digest && att.width && att.height) {
+        parts.push({
+          kind: 'image',
+          digest: att.digest,
+          mediaType: att.mediaType,
+          width: att.width,
+          height: att.height,
+          label: att.label,
+        });
+        caret += `[image: ${att.label}]`.length;
+      } else if (att.kind === 'ref') {
+        if (att.kindTag === 'pr') {
+          parts.push({
+            kind: 'forge_ref',
+            refId: att.refId,
+            label: att.label,
+            resourceKind: 'pr',
+            caret,
+          });
+          inlineTags.push(`[pr ${att.refId}: ${att.label}]`);
+          caret += `[pr ${att.refId}: ${att.label}]`.length;
+        } else {
+          const tag = `[${att.kindTag} ${att.refId}: ${att.label}]`;
+          parts.push({ kind: 'text', text: tag });
+          inlineTags.push(tag);
+          caret += tag.length;
+        }
+      }
+    }
+
+    const basePrompt = prefix ? `${prefix}${text}` : text;
+    const promptWithTags =
+      inlineTags.length > 0
+        ? [basePrompt, inlineTags.join(' ')].filter((s) => s.length > 0).join('\n')
+        : basePrompt;
+
     setDraft('');
-    void props.store.send(prefix ? `${prefix}${text}` : text, effectiveSelection()).then((ok) => {
+    setAttachments([]);
+    const wireParts = currentAttachments.length > 0 ? parts : undefined;
+    void props.store.send(promptWithTags, effectiveSelection(wireParts)).then((ok) => {
       if (!ok) {
         setDraft((current) => (current.length === 0 ? rawDraft : current));
+        setAttachments((current) => (current.length === 0 ? currentAttachments : current));
       }
     });
   };
+
+  const handleClear = (): void => {
+    setDraft('');
+    setAttachments([]);
+    setContextOpen(false);
+    if (props.variant === 'quote' && props.onDiscard) {
+      props.onDiscard();
+      return;
+    }
+    if (props.onClear) {
+      props.onClear();
+      return;
+    }
+    if (props.onNewThread) {
+      props.onNewThread();
+      return;
+    }
+    props.store.reset();
+  };
+
+  const hasGitRepo = (): boolean =>
+    Boolean(props.workspaceSession?.activeWorktreePath() || props.workspaceSession?.gitStatus());
+  const activeRepoBranch = (): string => props.workspaceSession?.gitStatus()?.branch ?? 'HEAD';
+  const otherSessions = () => {
+    const session = props.session;
+    if (!session) return [];
+    const currentId = props.store.threadId();
+    return session.threads().filter((item) => item.threadId !== currentId);
+  };
+
+  const selectedHarnessReadOnlyUnsupported = (): boolean => {
+    const local = sandboxedModel();
+    const session = props.session;
+    if (!local || !session || local.route() !== 'acp') return false;
+    const harness = session.harnesses().find((h) => h.harnessId === local.harnessId());
+    return harness?.enforceableReadOnly === false;
+  };
+
+  const permissionMenu: IconPillMenuGroup<PermissionLevel> = {
+    get sectionLabel() {
+      return t('chat.composer.permission.label');
+    },
+    get value() {
+      return sandboxedModel()?.permission() ?? props.selection?.()?.permission ?? 'ask';
+    },
+    get options() {
+      return [
+        {
+          value: 'full',
+          label: t('chat.composer.permission.full'),
+          description: t('chat.composer.permission.fullDescription'),
+          tone: 'amber',
+        },
+        {
+          value: 'ask',
+          label: t('chat.composer.permission.ask'),
+          description: t('chat.composer.permission.askDescription'),
+          tone: 'sky',
+        },
+        {
+          value: 'read_only',
+          label: t('chat.composer.permission.readOnly'),
+          description: t('chat.composer.permission.readOnlyDescription'),
+          tone: 'emerald',
+          ...(selectedHarnessReadOnlyUnsupported()
+            ? { disabledReason: t('chat.composer.permission.readOnlyUnsupported') }
+            : {}),
+        },
+      ] as const;
+    },
+    onChange: (value) => {
+      sandboxedModel()?.setPermission(value);
+    },
+  };
+
+  const contextStats = createMemo(() => {
+    let chars = quotePrefix().length + draft().length;
+    const liveText = props.store.streamingText();
+    const liveThought = props.store.streamingReasoning();
+    for (const turn of turns()) {
+      const assistant =
+        turn.status === 'open' ? (liveText[turn.turnId] ?? turn.assistantText) : turn.assistantText;
+      const thought =
+        turn.status === 'open' ? (liveThought[turn.turnId] ?? turn.thoughtText) : turn.thoughtText;
+      chars += turn.prompt.length + assistant.length + thought.length;
+    }
+    const attachmentTokens = attachments().reduce(
+      (sum, item) => sum + (item.kind === 'image' ? 1600 : 1200),
+      0,
+    );
+    const usedTokens = Math.max(1200, Math.round(chars / 4) + attachmentTokens);
+    const pct = Math.min(100, Math.max(1, Math.round((usedTokens / DEFAULT_CONTEXT_LIMIT) * 100)));
+    const dashOffset = CONTEXT_RING_CIRCUMFERENCE * (1 - pct / 100);
+    return { usedTokens, pct, dashOffset };
+  });
+
+  const contextLabel = (): string =>
+    t('chat.composer.contextLabel', {
+      used: formatCompactTokens(contextStats().usedTokens),
+      limit: formatCompactTokens(DEFAULT_CONTEXT_LIMIT),
+      pct: contextStats().pct,
+    });
 
   const errorText = (): string | null => {
     const code = props.store.errorCode();
@@ -200,6 +564,15 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
       ? t('subagents.inspector.expandCard', { name: t('sideChat.quotedFromMain') })
       : t('subagents.inspector.collapseCard', { name: t('sideChat.quotedFromMain') });
 
+  const hasClearableContent = (): boolean =>
+    turns().length > 0 ||
+    draft().trim().length > 0 ||
+    attachments().length > 0 ||
+    Boolean(props.variant === 'quote' && props.anchor);
+
+  const clearButtonLabel = (): string =>
+    props.variant === 'quote' && props.onDiscard ? t('chat.sideChat.discard') : t('sideChat.clear');
+
   return (
     <section
       class="ura-sidechat"
@@ -230,11 +603,12 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
           </span>
         </Show>
         <span class="ura-sidechat-header-actions">
-          <Show when={props.variant === 'quote' && props.onPromote}>
+          <Show when={props.onPromote}>
             <Button
               variant="ghost"
               size="sm"
               iconOnly
+              disabled={turns().length === 0}
               ariaLabel={t('chat.sideChat.promote')}
               title={t('chat.sideChat.promote')}
               onClick={() => props.onPromote?.()}
@@ -242,30 +616,17 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
               <CornerDownLeft class="size-4 shrink-0" aria-hidden="true" />
             </Button>
           </Show>
-          <Show when={props.variant === 'quote' && props.onDiscard}>
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              ariaLabel={t('chat.sideChat.discard')}
-              title={t('chat.sideChat.discard')}
-              onClick={() => props.onDiscard?.()}
-            >
-              <Trash2 class="size-4 shrink-0" aria-hidden="true" />
-            </Button>
-          </Show>
-          <Show when={props.variant === 'parallel' && props.onNewThread}>
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              ariaLabel={t('sideChat.newThread')}
-              title={t('sideChat.newThread')}
-              onClick={() => props.onNewThread?.()}
-            >
-              <Plus class="size-4 shrink-0" aria-hidden="true" />
-            </Button>
-          </Show>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            disabled={!hasClearableContent()}
+            ariaLabel={clearButtonLabel()}
+            title={clearButtonLabel()}
+            onClick={handleClear}
+          >
+            <Trash2 class="size-4 shrink-0" aria-hidden="true" />
+          </Button>
         </span>
       </header>
 
@@ -359,28 +720,195 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
         </div>
       </SmartScrollArea>
 
+      {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: Solid 2.0 uses lowercase tabindex={-1} */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        class="sr-only"
+        tabindex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const files = event.currentTarget.files;
+          if (!files) return;
+          for (let i = 0; i < files.length; i += 1) {
+            const file = files.item(i);
+            if (file) attachLocalFile(file);
+          }
+          event.currentTarget.value = '';
+        }}
+      />
+
       <SideChatComposer
         variant={props.variant}
         value={draft()}
         placeholder={placeholder()}
         label={placeholder()}
-        canSend={draft().trim().length > 0 && props.store.threadId() !== null}
+        canSend={canSend()}
         busy={hasOpenTurn()}
         onInput={setDraft}
+        onPaste={handlePaste}
         onSubmit={handleSend}
         onStop={() => {
           void props.store.stop();
         }}
         note={props.variant === 'quote' ? t('sideChat.quoteNote') : undefined}
-        capsule={
-          props.session && sandboxedModel() ? (
-            <SideChatModelCapsule
-              session={props.session}
-              selection={sandboxedModel()!}
-              models={props.models}
-            />
+        attachments={
+          attachments().length > 0 ? (
+            <For keyed={false} each={attachments()}>
+              {(item) => {
+                const status = () => {
+                  const att = item();
+                  return att.kind === 'image' ? att.status : undefined;
+                };
+                const icon = (): JSX.Element => {
+                  const att = item();
+                  if (att.kind === 'image') {
+                    return <Image class="size-3 shrink-0" aria-hidden="true" />;
+                  }
+                  if (att.kindTag === 'pr') {
+                    return <GitPullRequest class="size-3 shrink-0" aria-hidden="true" />;
+                  }
+                  if (att.kindTag === 'session') {
+                    return <MessageSquare class="size-3 shrink-0" aria-hidden="true" />;
+                  }
+                  return <File class="size-3 shrink-0" aria-hidden="true" />;
+                };
+                return (
+                  <span class="ura-sidechat-chip-item" data-status={status()}>
+                    {icon()}
+                    <span class="ura-sidechat-chip-label">{item().label}</span>
+                    <button
+                      type="button"
+                      class="ura-sidechat-chip-remove"
+                      aria-label={t('sideChat.removeAttachment', { label: item().label })}
+                      onClick={() => removeAttachment(item().id)}
+                    >
+                      <X class="size-3" aria-hidden="true" />
+                    </button>
+                  </span>
+                );
+              }}
+            </For>
           ) : undefined
         }
+        leadingTools={
+          <>
+            <ComposerAttachMenu
+              otherSessions={otherSessions()}
+              hasGitRepo={hasGitRepo()}
+              activeRepoBranch={activeRepoBranch()}
+              onAttachFileClick={handleAttachFileClick}
+              onAttachSession={(item) => {
+                addRefAttachment(`session:${item.threadId}`, item.title, 'session');
+              }}
+              onAttachPr={() => {
+                const branch = activeRepoBranch();
+                addRefAttachment(
+                  `pr:${branch}`,
+                  `${t('chat.composer.attachPr')} (${branch})`,
+                  'pr',
+                );
+              }}
+            />
+            <Show when={sandboxedModel()}>
+              <IconPillMenu<PermissionLevel>
+                {...permissionMenu}
+                icon={<ShieldCheck aria-hidden="true" />}
+                iconTone={(value) => PERMISSION_TONES[value]}
+                tintedTrigger
+                label={permissionMenu.sectionLabel}
+                placement="up"
+                align="start"
+              />
+            </Show>
+            <div class="ura-cmp-anchor">
+              <button
+                ref={contextTriggerRef}
+                type="button"
+                class="ura-sidechat-ctx-trigger"
+                aria-label={t('sideChat.contextView')}
+                title={contextLabel()}
+                aria-haspopup="dialog"
+                aria-expanded={contextOpen() ? 'true' : 'false'}
+                aria-controls={contextOpen() ? contextPopoverId : undefined}
+                onClick={() => setContextOpen((prev) => !prev)}
+              >
+                <ComposerContextRing
+                  label={contextLabel()}
+                  circumference={CONTEXT_RING_CIRCUMFERENCE}
+                  dashOffset={contextStats().dashOffset}
+                />
+              </button>
+              <ComposerPopover
+                id={contextPopoverId}
+                role="dialog"
+                label={t('sideChat.contextView')}
+                class="ura-cmp-menu ura-sidechat-ctx-popover"
+                open={contextOpen()}
+                onClose={() => setContextOpen(false)}
+                align="start"
+                anchor={() => contextTriggerRef}
+              >
+                <div class="ura-cmp-section">{t('sideChat.contextView')}</div>
+                <div class="ura-sidechat-ctx-meter">
+                  <div class="ura-sidechat-ctx-meter-row">
+                    <span>{contextLabel()}</span>
+                    <span class="ura-sidechat-ctx-mono">{contextStats().pct}%</span>
+                  </div>
+                  <div class="ura-sidechat-ctx-track">
+                    <div
+                      class="ura-sidechat-ctx-fill"
+                      style={{ width: `${contextStats().pct}%` }}
+                    />
+                  </div>
+                </div>
+                <div class="ura-cmp-section">{t('sideChat.contextSources')}</div>
+                <div class="ura-sidechat-ctx-list">
+                  <Show when={props.variant === 'quote' && props.anchor}>
+                    <div class="ura-sidechat-ctx-row">
+                      <span>{t('sideChat.quotedFromMain')}</span>
+                      <span class="ura-sidechat-ctx-mono">{t('sideChat.fromMain')}</span>
+                    </div>
+                  </Show>
+                  <Show when={hasGitRepo()}>
+                    <div class="ura-sidechat-ctx-row">
+                      <span>{t('sideChat.contextWorkspace')}</span>
+                      <span class="ura-sidechat-ctx-mono">{activeRepoBranch()}</span>
+                    </div>
+                  </Show>
+                  <div class="ura-sidechat-ctx-row">
+                    <span>{t('sideChat.contextTurns', { count: turns().length })}</span>
+                    <span class="ura-sidechat-ctx-mono">
+                      {formatCompactTokens(contextStats().usedTokens)}
+                    </span>
+                  </div>
+                  <For keyed={false} each={attachments()}>
+                    {(item) => (
+                      <div class="ura-sidechat-ctx-row">
+                        <span class="ura-sidechat-ctx-row-label">{item().label}</span>
+                        <button
+                          type="button"
+                          class="ura-sidechat-chip-remove"
+                          aria-label={t('sideChat.removeAttachment', { label: item().label })}
+                          onClick={() => removeAttachment(item().id)}
+                        >
+                          <X class="size-3" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </ComposerPopover>
+            </div>
+          </>
+        }
+        capsule={(() => {
+          const local = sandboxedModel();
+          return props.session && local ? (
+            <SideChatModelCapsule session={props.session} selection={local} models={props.models} />
+          ) : undefined;
+        })()}
       />
     </section>
   );

@@ -198,13 +198,17 @@ const PREVIEW_PREWARM_DELAY_MS: u64 = 1_000;
 struct ShellGate {
     engine_ready: std::sync::atomic::AtomicBool,
     ui_ready: std::sync::atomic::AtomicBool,
+    revealed: std::sync::atomic::AtomicBool,
     prewarm_scheduled: std::sync::atomic::AtomicBool,
 }
 
 impl ShellGate {
     fn reveal_if_ready(&self, app: &tauri::AppHandle) {
         use std::sync::atomic::Ordering;
-        if self.engine_ready.load(Ordering::SeqCst) && self.ui_ready.load(Ordering::SeqCst) {
+        if self.engine_ready.load(Ordering::SeqCst)
+            && self.ui_ready.load(Ordering::SeqCst)
+            && !self.revealed.swap(true, Ordering::SeqCst)
+        {
             show_main_window(app);
             if !self.prewarm_scheduled.swap(true, Ordering::SeqCst) {
                 let prewarm_handle = app.clone();
@@ -2194,11 +2198,15 @@ async fn open_external(webview: tauri::Webview, url: String) -> Result<(), Strin
 
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_window("main") {
+        // Never leave the main window pinned above other applications (WS_EX_TOPMOST).
+        let _ = window.set_always_on_top(false);
         let _ = window.unminimize();
+        // Reveal before maximizing so Windows DWM computes work-area bounds on a visible
+        // undecorated window rather than treating it as borderless fullscreen/topmost.
+        let _ = window.show();
         if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>() {
             win_state.apply_pending_maximize(&window);
         }
-        let _ = window.show();
         let _ = window.set_focus();
     }
 }
@@ -2283,6 +2291,7 @@ pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_window("main") {
+                let _ = window.set_always_on_top(false);
                 let _ = window.show();
                 let _ = window.set_focus();
             }
@@ -2320,6 +2329,7 @@ pub fn run() {
                 .unwrap_or_else(|_| std::env::temp_dir().join("usagii"));
             let win_state = std::sync::Arc::new(window_state::WindowStateManager::new(state_dir));
             if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_always_on_top(false);
                 win_state.restore_bounds(&window);
             }
             app.manage(win_state);

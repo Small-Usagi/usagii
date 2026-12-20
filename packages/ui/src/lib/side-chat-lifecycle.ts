@@ -53,6 +53,7 @@ export interface SideChatLifecycle {
   readonly transferParallelChatStore: (fromTabId: string, toTabId: string) => void;
   readonly sideThreadSelection: () => SideThreadSendSelection;
   readonly promoteSideChatThread: () => Promise<void>;
+  readonly promoteParallelChatThread: (tabId: string) => Promise<void>;
   readonly discardSideChatThread: () => void;
   readonly resetSideChatInPlace: () => void;
   readonly syncQuoteAnchor: (anchor: PassageAnchor | null) => void;
@@ -138,6 +139,21 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
     };
   };
 
+  const sendTranscriptToMain = async (
+    prompt: string,
+  ): Promise<'accepted' | 'rejected' | 'unknown' | undefined> => {
+    const previousDraft = deps.chatSession.currentDraft();
+    deps.chatSession.updateCurrentDraft(() => createOrderedDraft(prompt));
+    const outcome = await deps.chatSession.sendCurrentDraft();
+
+    // Restore Main's unsent draft, attachments, and undo history unless the user typed anew.
+    const afterText = toPlainPrompt(deps.chatSession.currentDraft());
+    if (afterText === '' || afterText === prompt) {
+      deps.chatSession.updateCurrentDraft(() => previousDraft);
+    }
+    return outcome;
+  };
+
   const promoteSideChatThread = async (): Promise<void> => {
     const promotedAnchor = deps.chatSession.sideChat().anchor;
     const promotedThreadId = sideChatStore.threadId();
@@ -148,26 +164,40 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
     );
     if (!prompt) return;
 
-    const previousDraft = deps.chatSession.currentDraft();
-    deps.chatSession.updateCurrentDraft(() => createOrderedDraft(prompt));
-    const outcome = await deps.chatSession.sendCurrentDraft();
-
-    // Restore Main's unsent draft, attachments, and undo history unless the user typed anew.
-    const afterText = toPlainPrompt(deps.chatSession.currentDraft());
-    if (afterText === '' || afterText === prompt) {
-      deps.chatSession.updateCurrentDraft(() => previousDraft);
-    }
+    const outcome = await sendTranscriptToMain(prompt);
 
     const stillPromotedPane =
       deps.chatSession.sideChat().anchor === promotedAnchor &&
       sideChatStore.threadId() === promotedThreadId;
     if ((outcome === 'accepted' || outcome === 'unknown') && stillPromotedPane) {
-      deps.closeSideChatPane();
-      // Unmount the pane before resetting so its mount effect cannot open another thread.
-      flushSync();
-      deps.chatSession.discardSideChat();
-      sideChatStore.reset();
-      activeQuoteKey = null;
+      if (promotedAnchor) {
+        deps.closeSideChatPane();
+        // Unmount the pane before resetting so its mount effect cannot open another thread.
+        flushSync();
+        deps.chatSession.discardSideChat();
+        sideChatStore.reset();
+        activeQuoteKey = null;
+      } else {
+        sideChatStore.reset();
+      }
+    }
+  };
+
+  const promoteParallelChatThread = async (tabId: string): Promise<void> => {
+    const store = parallelChatStores.get(tabId);
+    if (!store) return;
+    const promotedThreadId = store.threadId();
+    const prompt = formatSideChatTranscript(null, store.turns(), store.streamingText());
+    if (!prompt) return;
+
+    const outcome = await sendTranscriptToMain(prompt);
+
+    if (
+      (outcome === 'accepted' || outcome === 'unknown') &&
+      parallelChatStores.get(tabId) === store &&
+      store.threadId() === promotedThreadId
+    ) {
+      store.reset();
     }
   };
 
@@ -212,6 +242,7 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
     transferParallelChatStore,
     sideThreadSelection,
     promoteSideChatThread,
+    promoteParallelChatThread,
     discardSideChatThread,
     resetSideChatInPlace,
     syncQuoteAnchor,

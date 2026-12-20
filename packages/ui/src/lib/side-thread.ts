@@ -1,6 +1,7 @@
 import type {
   ApprovalDecision,
   CommittedRow,
+  MessagePartDescriptor,
   PendingApprovalItem,
   PermissionLevel,
   ReasoningEffort,
@@ -8,7 +9,7 @@ import type {
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import { type HydratedTurn, parseRowsIntoTurns } from './chat-session';
-import type { ChatSessionIpc } from './engine-ipc';
+import type { ChatSessionIpc, PayloadOf } from './engine-ipc';
 import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
 
 /** The send-side fields a side pane passes to `thread.send`. */
@@ -20,15 +21,17 @@ export interface SideThreadSendSelection {
   readonly providerId?: string;
   readonly effort?: ReasoningEffort;
   readonly permission?: PermissionLevel;
+  readonly parts?: readonly MessagePartDescriptor[];
 }
 
-/** Per-pane sandboxed model + effort selection (never mutates Main's `ChatSession`). */
+/** Per-pane sandboxed model, effort, and permission selection (never mutates Main's `ChatSession`). */
 export interface SideModelSelection {
   readonly route: Accessor<'fake' | 'openrouter' | 'acp'>;
   readonly harnessId: Accessor<string | null>;
   readonly modelId: Accessor<string | null>;
   readonly providerId: Accessor<string | null>;
   readonly effort: Accessor<ReasoningEffort>;
+  readonly permission: Accessor<PermissionLevel>;
   readonly setSelection: (next: {
     readonly route: 'fake' | 'openrouter' | 'acp';
     readonly harnessId: string | null;
@@ -36,9 +39,11 @@ export interface SideModelSelection {
     readonly providerId: string | null;
   }) => void;
   readonly setEffort: (effort: ReasoningEffort) => void;
+  readonly setPermission: (permission: PermissionLevel) => void;
   readonly toSendSelection: (defaults?: {
     readonly presetId?: 'builder' | 'reviewer';
     readonly permission?: PermissionLevel | null;
+    readonly parts?: readonly MessagePartDescriptor[];
   }) => SideThreadSendSelection;
 }
 
@@ -48,9 +53,10 @@ export interface SideModelSelectionInit {
   readonly modelId?: string | null;
   readonly providerId?: string | null;
   readonly effort?: ReasoningEffort;
+  readonly permission?: PermissionLevel | null;
 }
 
-/** Creates an isolated model/effort selection store seeded once from an initial snapshot. */
+/** Creates an isolated model/effort/permission selection store seeded once from an initial snapshot. */
 export function createSideModelSelection(initial?: SideModelSelectionInit): SideModelSelection {
   const [route, setRoute] = createSyncedSignal<'fake' | 'openrouter' | 'acp'>(
     initial?.route ?? 'acp',
@@ -61,6 +67,9 @@ export function createSideModelSelection(initial?: SideModelSelectionInit): Side
     initial?.providerId ?? null,
   );
   const [effort, setEffort] = createSyncedSignal<ReasoningEffort>(initial?.effort ?? 'medium');
+  const [permission, setPermission] = createSyncedSignal<PermissionLevel>(
+    initial?.permission ?? 'ask',
+  );
 
   const setSelection: SideModelSelection['setSelection'] = (next) => {
     withoutSyncFlush(() => {
@@ -76,7 +85,8 @@ export function createSideModelSelection(initial?: SideModelSelectionInit): Side
     const activeRoute = route();
     const chosenModel = modelId();
     const chosenProvider = providerId();
-    const chosenPermission = defaults?.permission ?? null;
+    const chosenPermission = permission();
+    const parts = defaults?.parts;
     return {
       presetId: defaults?.presetId ?? 'builder',
       route: activeRoute,
@@ -86,7 +96,8 @@ export function createSideModelSelection(initial?: SideModelSelectionInit): Side
         ? { providerId: chosenProvider }
         : {}),
       effort: effort(),
-      ...(chosenPermission !== null ? { permission: chosenPermission } : {}),
+      permission: chosenPermission,
+      ...(parts && parts.length > 0 ? { parts } : {}),
     };
   };
 
@@ -96,8 +107,10 @@ export function createSideModelSelection(initial?: SideModelSelectionInit): Side
     modelId,
     providerId,
     effort,
+    permission,
     setSelection,
     setEffort,
+    setPermission,
     toSendSelection,
   };
 }
@@ -106,7 +119,7 @@ const storeModelSelections = new WeakMap<SideThreadStore, SideModelSelection>();
 
 /**
  * Returns the sandboxed `SideModelSelection` bound to `store`, creating it once from `seed()` on
- * first access so each side pane maintains independent model/effort state from Main and other tabs.
+ * first access so each side pane maintains independent model/effort/permission state from Main and other tabs.
  */
 export function getOrCreateSideModelSelection(
   store: SideThreadStore,
@@ -155,10 +168,12 @@ export interface SideThreadStore {
   /** Creates (or adopts) the side thread and hydrates its rows. */
   open(defaultTitle?: string): Promise<string | null>;
   /**
-   * Sends `prompt` on the side thread. While a turn is open the send carries `queueMode: 'queue'`,
-   * so the engine buffers it as a follow-up exactly like the main chat's mid-stream queue.
+   * Sends `prompt` (and optional structured attachment `parts`) on the side thread. While a turn is
+   * open the send carries `queueMode: 'queue'`, so the engine buffers it as a follow-up.
    */
   send(prompt: string, selection?: SideThreadSendSelection): Promise<boolean>;
+  /** Uploads an image attachment blob via `blob.put` for inclusion in `parts`. */
+  uploadImage(input: PayloadOf<'blob.put'>): Promise<PayloadOf<'blob.put.result'> | null>;
   /** Stops the open turn, if any. */
   stop(): Promise<void>;
   /** Retries a stopped/failed turn on the side thread (`turn.retry`), then re-hydrates. */
@@ -257,8 +272,7 @@ export function createSideThreadStore(
     for (const turn of parsed) {
       if (turn.status !== 'open') continue;
       const existingLive = streamingText()[turn.turnId];
-      const existingBytes =
-        existingLive !== undefined ? ENCODER.encode(existingLive).length : -1;
+      const existingBytes = existingLive !== undefined ? ENCODER.encode(existingLive).length : -1;
       if (existingBytes < turn.byteEnd) {
         setStreamingText((prev) => ({ ...prev, [turn.turnId]: turn.assistantText }));
         displayBytes.set(turn.turnId, turn.byteEnd);
@@ -426,14 +440,16 @@ export function createSideThreadStore(
     const gen = lifecycleGen;
     const tid = threadId();
     const clean = prompt.trim();
-    if (!tid || !clean) return false;
+    const parts = selection?.parts;
+    const hasParts = Boolean(parts && parts.length > 0);
+    if (!tid || (!clean && !hasParts)) return false;
     setSending(true);
     setErrorCode(null);
     try {
       const hasOpenTurn = turns().some((t) => t.status === 'open');
       const accepted = await ipc.sendTurn({
         threadId: tid,
-        prompt: clean,
+        prompt: clean || '[attachment]',
         presetId: selection?.presetId ?? 'builder',
         route: selection?.route ?? 'acp',
         harnessId: selection?.harnessId ?? null,
@@ -441,6 +457,7 @@ export function createSideThreadStore(
         ...(selection?.providerId !== undefined ? { providerId: selection.providerId } : {}),
         ...(selection?.effort !== undefined ? { effort: selection.effort } : {}),
         ...(selection?.permission !== undefined ? { permission: selection.permission } : {}),
+        ...(hasParts && parts ? { parts } : {}),
         ...(hasOpenTurn ? { queueMode: 'queue' satisfies SendQueueMode } : {}),
       });
       if (!isCurrent(gen)) {
@@ -462,6 +479,19 @@ export function createSideThreadStore(
       return false;
     } finally {
       if (isCurrent(gen)) setSending(false);
+    }
+  };
+
+  const uploadImage = async (
+    input: PayloadOf<'blob.put'>,
+  ): Promise<PayloadOf<'blob.put.result'> | null> => {
+    const gen = lifecycleGen;
+    try {
+      const result = await ipc.putBlob(input);
+      return isCurrent(gen) ? result : null;
+    } catch (err) {
+      if (isCurrent(gen)) setErrorCode(codeOf(err));
+      return null;
     }
   };
 
@@ -561,6 +591,7 @@ export function createSideThreadStore(
     errorCode,
     open,
     send,
+    uploadImage,
     stop,
     retry,
     respondApproval,

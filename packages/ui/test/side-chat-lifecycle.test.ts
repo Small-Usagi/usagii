@@ -1,6 +1,6 @@
 import './setup-dom';
 import { describe, expect, test } from 'bun:test';
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import type { HydratedTurn, SideChatState } from '../src/lib/chat-session';
 import type { ChatSessionIpc } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
@@ -77,12 +77,16 @@ function makeFakeSession(options: {
     permission: () => null,
     currentDraft: draft,
     sideChat,
-    updateCurrentDraft: (updater) => setDraft((prev) => updater(prev)),
+    updateCurrentDraft: (updater) => {
+      setDraft((prev) => updater(prev));
+      flush();
+    },
     sendCurrentDraft: async () => {
       sentPrompts.push(toPlainPrompt(draft()));
       const outcome = options.sendOutcome ? await options.sendOutcome() : 'accepted';
       if (outcome === 'accepted') {
         setDraft(createOrderedDraft(''));
+        flush();
       }
       return outcome;
     },
@@ -226,5 +230,70 @@ describe('createSideChatLifecycle', () => {
     lifecycle.dispose();
     // Shell unmount disposes stores without deleting engine threads.
     expect(deleted).toBe(0);
+  });
+
+  test('promoteParallelChatThread promotes transcript to Main, preserves Main draft, and resets the parallel store', async () => {
+    let seq = 0;
+    const rows: Array<Record<string, unknown>> = [];
+    const ipc: ChatSessionIpc = {
+      ...createNoopChatIpc(),
+      async createThread() {
+        return { threadId: 'parallel-tid', turnId: null, firstSeq: '0', lastSeq: '0' };
+      },
+      async openThread(threadId) {
+        return {
+          threadId,
+          title: 'Parallel chat',
+          archived: false,
+          pinned: false,
+          rows: rows as never,
+          nextAfterSeq: null,
+        };
+      },
+      async sendTurn(input) {
+        seq += 1;
+        rows.push({
+          seq: String(seq),
+          turnId: 'turn-p1',
+          kind: 'turn.started',
+          presetId: 'builder',
+          presetVersion: 1,
+          createdAt: seq,
+          payloadJson: JSON.stringify({ prompt: input.prompt, model: 'claude-sonnet-4-5' }),
+        });
+        seq += 1;
+        rows.push({
+          seq: String(seq),
+          turnId: 'turn-p1',
+          kind: 'turn.ended',
+          presetId: 'builder',
+          presetVersion: 1,
+          createdAt: seq,
+          payloadJson: JSON.stringify({ status: 'completed', assistantText: 'Checked it.' }),
+        });
+        return { threadId: input.threadId, turnId: 'turn-p1', firstSeq: '1', lastSeq: '2' };
+      },
+    };
+    const originalDraft = createOrderedDraft('Keep main draft');
+    const session = makeFakeSession({ initialDraft: originalDraft });
+    const lifecycle = createSideChatLifecycle({
+      ipc,
+      chatSession: session.bridge,
+      closeSideChatPane: () => {},
+      openSideChatPane: () => {},
+      flush: () => {},
+    });
+
+    const store = lifecycle.getParallelChatStore('tab-p1');
+    await store.open('Parallel chat');
+    await store.send('Check cache TTL');
+    await lifecycle.promoteParallelChatThread('tab-p1');
+
+    expect(session.sentPrompts).toHaveLength(1);
+    expect(session.sentPrompts[0]).toContain('Question: Check cache TTL');
+    expect(session.getDraft()).toEqual(originalDraft);
+    expect(store.turns()).toHaveLength(0);
+    expect(store.threadId()).toBeNull();
+    lifecycle.dispose();
   });
 });

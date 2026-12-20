@@ -1669,9 +1669,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
               store={sideChatLifecycle.getParallelChatStore(paneProps.tabId)}
               variant="parallel"
               session={chatSession}
+              workspaceSession={workspaceSession}
+              pickFile={props.pickFile}
               models={composerModels}
               selection={sideChatLifecycle.sideThreadSelection}
-              onNewThread={() => sideChatLifecycle.getParallelChatStore(paneProps.tabId).reset()}
+              onPromote={() => void sideChatLifecycle.promoteParallelChatThread(paneProps.tabId)}
+              onClear={() => sideChatLifecycle.getParallelChatStore(paneProps.tabId).reset()}
             />
           }
         >
@@ -1804,11 +1807,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
           variant={chatSession.sideChat().anchor ? 'quote' : 'parallel'}
           anchor={chatSession.sideChat().anchor}
           session={chatSession}
+          workspaceSession={workspaceSession}
+          pickFile={props.pickFile}
           models={composerModels}
           selection={sideChatLifecycle.sideThreadSelection}
           onPromote={() => void sideChatLifecycle.promoteSideChatThread()}
           onDiscard={sideChatLifecycle.discardSideChatThread}
-          onNewThread={sideChatLifecycle.resetSideChatInPlace}
+          onClear={sideChatLifecycle.resetSideChatInPlace}
         />
       ),
     },
@@ -1822,9 +1827,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
           store={sideChatLifecycle.getParallelChatStore(paneProps.tabId)}
           variant="parallel"
           session={chatSession}
+          workspaceSession={workspaceSession}
+          pickFile={props.pickFile}
           models={composerModels}
           selection={sideChatLifecycle.sideThreadSelection}
-          onNewThread={() => sideChatLifecycle.getParallelChatStore(paneProps.tabId).reset()}
+          onPromote={() => void sideChatLifecycle.promoteParallelChatThread(paneProps.tabId)}
+          onClear={() => sideChatLifecycle.getParallelChatStore(paneProps.tabId).reset()}
         />
       ),
     },

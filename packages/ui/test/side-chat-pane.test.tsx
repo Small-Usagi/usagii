@@ -234,16 +234,28 @@ describe('SideChatPane quote', () => {
 });
 
 describe('SideChatPane parallel', () => {
-  test('shows the thread title with icon header and starts a fresh thread on demand', async () => {
+  test('shows the thread title, supports attachments, sandboxed permissions, context view, promote, and clear', async () => {
     const { ipc, state } = createFakeIpc();
     const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
-    let newThreads = 0;
-    const { container, getByRole } = renderWithI18n(() => (
+    const { createSideModelSelection } = await import('../src/lib/side-thread');
+    const modelSelection = createSideModelSelection({
+      route: 'acp',
+      modelId: 'claude-sonnet-4-5',
+      permission: 'ask',
+    });
+    let cleared = 0;
+    let promoted = 0;
+    const { container, getByPlaceholderText, getByRole } = renderWithI18n(() => (
       <SideChatPane
         store={store}
         variant="parallel"
-        onNewThread={() => {
-          newThreads += 1;
+        modelSelection={modelSelection}
+        pickFile={async () => 'src/auth.ts'}
+        onPromote={() => {
+          promoted += 1;
+        }}
+        onClear={() => {
+          cleared += 1;
           store.reset();
         }}
       />
@@ -253,8 +265,49 @@ describe('SideChatPane parallel', () => {
       expect(container.querySelector('.ura-sidechat-quote')).toBeNull();
       expect(container.querySelector('.ura-sidechat-title')?.textContent).toBe('Parallel chat');
       expect(container.querySelector('.ura-sidechat-head-icon')).not.toBeNull();
-      fireEvent.click(getByRole('button', { name: 'New side thread' }));
-      expect(newThreads).toBe(1);
+
+      // Promote and Clear start disabled when empty.
+      expect(
+        (getByRole('button', { name: 'Promote to session' }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+      expect((getByRole('button', { name: 'Clear chat' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+
+      // Switch sandboxed permission to Read-only.
+      fireEvent.click(getByRole('button', { name: 'Permissions' }));
+      fireEvent.click(getByRole('menuitemradio', { name: /Read-only/i }));
+      expect(modelSelection.permission()).toBe('read_only');
+
+      // Attach a file via the composer attach menu.
+      fireEvent.click(getByRole('button', { name: 'Attach or link' }));
+      fireEvent.click(getByRole('menuitem', { name: /Attach file/i }));
+      await waitFor(() => expect(container.textContent).toContain('auth.ts'));
+
+      // Open the interactive Context View popover and verify it lists the attachment.
+      fireEvent.click(getByRole('button', { name: 'Side chat context' }));
+      const dialog = document.body.querySelector('.ura-sidechat-ctx-popover');
+      expect(dialog?.textContent).toContain('auth.ts');
+
+      // Send a message with the attached file and verify permission + parts are forwarded.
+      const input = getByPlaceholderText('Message the side thread…') as HTMLTextAreaElement;
+      fireEvent.input(input, { target: { value: 'Review auth.ts' } });
+      fireEvent.click(getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(state.sent).toHaveLength(1));
+      expect(state.sent[0]?.permission).toBe('read_only');
+      expect(state.sent[0]?.parts?.length).toBeGreaterThanOrEqual(2);
+
+      // Promote and Clear become enabled once the sent turn hydrates.
+      await waitFor(() =>
+        expect(
+          (getByRole('button', { name: 'Promote to session' }) as HTMLButtonElement).disabled,
+        ).toBe(false),
+      );
+      fireEvent.click(getByRole('button', { name: 'Promote to session' }));
+      expect(promoted).toBe(1);
+
+      fireEvent.click(getByRole('button', { name: 'Clear chat' }));
+      expect(cleared).toBe(1);
       await waitFor(() => expect(state.createdTitles.length).toBe(2));
     } finally {
       store.dispose();
