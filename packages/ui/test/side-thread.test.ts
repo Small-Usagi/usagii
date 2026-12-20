@@ -3,7 +3,11 @@ import { describe, expect, test } from 'bun:test';
 import type { CommittedRow } from '@usagii/shared';
 import type { ChatSessionIpc, PayloadOf } from '../src/lib/engine-ipc';
 import { createNoopChatIpc } from '../src/lib/noop-ipc';
-import { createSideThreadStore } from '../src/lib/side-thread';
+import {
+  createSideModelSelection,
+  createSideThreadStore,
+  getOrCreateSideModelSelection,
+} from '../src/lib/side-thread';
 
 const TID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const TURN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -175,7 +179,6 @@ describe('side-thread store', () => {
       );
       await wait(80);
       expect(store.streamingText()[TURN]).toContain('It pins the remainder.');
-      // The engine commits the final rows and ends the turn; the recheck hydrates it closed.
       state.rows = [
         ...state.rows,
         row(state.rows.length + 1, 'text.range', TURN, {
@@ -275,7 +278,6 @@ describe('side-thread store', () => {
       expect(store.turns()).toEqual([]);
       await wait(10);
       expect(deleted).toEqual([TID]);
-      // A thread that already had a turn is kept when the pane is reset.
       await store.open();
       await store.send('keep me');
       state.rows = [
@@ -302,6 +304,83 @@ describe('side-thread store', () => {
       expect(state.stopped).toEqual([TURN]);
       expect(store.turns()).toEqual([]);
       expect(store.busy()).toBe(false);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('createSideModelSelection and getOrCreateSideModelSelection sandbox model/effort per store', () => {
+    const { ipc } = createFakeIpc();
+    const storeA = createSideThreadStore(ipc, { pollIntervalMs: 5 });
+    const storeB = createSideThreadStore(ipc, { pollIntervalMs: 5 });
+    try {
+      const seed = () => ({
+        route: 'acp' as const,
+        harnessId: 'claude-code',
+        modelId: 'claude-opus-4-5',
+        providerId: null,
+        effort: 'high' as const,
+      });
+      const selA = getOrCreateSideModelSelection(storeA, seed);
+      const selB = getOrCreateSideModelSelection(storeB, seed);
+      const standalone = createSideModelSelection(seed());
+
+      selA.setSelection({
+        route: 'openrouter',
+        harnessId: null,
+        modelId: 'gpt-5.2-mini',
+        providerId: 'openrouter',
+      });
+      selA.setEffort('low');
+
+      expect(selA.toSendSelection()).toMatchObject({
+        route: 'openrouter',
+        harnessId: null,
+        modelId: 'gpt-5.2-mini',
+        providerId: 'openrouter',
+        effort: 'low',
+      });
+      expect(selB.toSendSelection()).toMatchObject({
+        route: 'acp',
+        harnessId: 'claude-code',
+        modelId: 'claude-opus-4-5',
+        effort: 'high',
+      });
+      expect(standalone.modelId()).toBe('claude-opus-4-5');
+    } finally {
+      storeA.dispose();
+      storeB.dispose();
+    }
+  });
+
+  test('open discards stale createThread responses that resolve after reset', async () => {
+    const { ipc } = createFakeIpc();
+    const deleted: string[] = [];
+    let releaseCreate!: () => void;
+    const createGate = new Promise<void>((resolve) => {
+      releaseCreate = resolve;
+    });
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        createThread: async () => {
+          await createGate;
+          return { threadId: TID, turnId: null, firstSeq: '0', lastSeq: '0' };
+        },
+        deleteThread: async (threadId) => {
+          deleted.push(threadId);
+          return { threadId, turnId: null, firstSeq: '1', lastSeq: '1' };
+        },
+      },
+      { pollIntervalMs: 5 },
+    );
+    try {
+      const pending = store.open('Stale');
+      store.reset();
+      releaseCreate();
+      expect(await pending).toBeNull();
+      expect(store.threadId()).toBeNull();
+      expect(deleted).toEqual([TID]);
     } finally {
       store.dispose();
     }

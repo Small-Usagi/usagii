@@ -134,7 +134,7 @@ function renderWithI18n(ui: () => JSX.Element) {
 }
 
 describe('SideChatPane quote', () => {
-  test('opens the thread, shows the quote card, prefixes the first send and strips it from the bubble', async () => {
+  test('opens the thread, shows the collapsible quote card, prefixes the first send and strips it from the bubble', async () => {
     const { ipc, state } = createFakeIpc();
     const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
     let promoted = 0;
@@ -155,8 +155,13 @@ describe('SideChatPane quote', () => {
     try {
       await waitFor(() => expect(state.createdTitles).toEqual(['Quick question']));
       expect(container.querySelector('.ura-sidechat-quote-text')?.textContent).toBe(ANCHOR.text);
-      expect(container.textContent).toContain('From Main');
+      expect(container.querySelector('.ura-sidechat-head-icon')).not.toBeNull();
       expect(container.textContent).toContain('Ask a side question. Answers stay in this thread.');
+
+      fireEvent.click(getByRole('button', { name: 'Collapse Quoted from Main' }));
+      expect(container.querySelector('.ura-sidechat-quote')?.getAttribute('data-collapsed')).toBe(
+        'true',
+      );
 
       const input = getByPlaceholderText('Ask a side question…') as HTMLTextAreaElement;
       fireEvent.input(input, { target: { value: 'Why does it sum to 1?' } });
@@ -169,7 +174,6 @@ describe('SideChatPane quote', () => {
         expect(bubble?.textContent).toBe('Why does it sum to 1?');
       });
 
-      // Streaming delta lands in the assistant body.
       state.deltas.push({ startByte: 0, text: 'Because it is pinned.' });
       await waitFor(() =>
         expect(container.querySelector('.ura-chat-markdown')?.textContent).toContain(
@@ -177,7 +181,6 @@ describe('SideChatPane quote', () => {
         ),
       );
 
-      // While the turn is open the send button becomes Stop.
       fireEvent.click(getByRole('button', { name: 'Stop' }));
       await waitFor(() => expect(state.stopped).toEqual([TURN]));
 
@@ -231,7 +234,7 @@ describe('SideChatPane quote', () => {
 });
 
 describe('SideChatPane parallel', () => {
-  test('shows the thread title, the Side thread chip, and starts a fresh thread on demand', async () => {
+  test('shows the thread title with icon header and starts a fresh thread on demand', async () => {
     const { ipc, state } = createFakeIpc();
     const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
     let newThreads = 0;
@@ -249,7 +252,7 @@ describe('SideChatPane parallel', () => {
       await waitFor(() => expect(state.createdTitles).toEqual(['Parallel chat']));
       expect(container.querySelector('.ura-sidechat-quote')).toBeNull();
       expect(container.querySelector('.ura-sidechat-title')?.textContent).toBe('Parallel chat');
-      expect(container.textContent).toContain('Side thread');
+      expect(container.querySelector('.ura-sidechat-head-icon')).not.toBeNull();
       fireEvent.click(getByRole('button', { name: 'New side thread' }));
       expect(newThreads).toBe(1);
       await waitFor(() => expect(state.createdTitles.length).toBe(2));
