@@ -5,7 +5,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  flush,
   Loading,
   lazy,
   onCleanup,
@@ -43,7 +42,7 @@ import { createAutomationSession } from './lib/automation-session';
 import { createBrowserSettings } from './lib/browser-settings';
 import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
-import { createChatSession, type HydratedTurn, type NewSessionCheckout } from './lib/chat-session';
+import { createChatSession, type NewSessionCheckout } from './lib/chat-session';
 import { createContextSession } from './lib/context-session';
 import {
   type DetachedPaneIpcPort,
@@ -87,9 +86,8 @@ import {
   resolveWorkspaceIpc,
   type ShellIpcInput,
 } from './lib/noop-ipc';
-import { createOrderedDraft, insertTextAt, updateDiffComment } from './lib/ordered-draft';
+import { insertTextAt, updateDiffComment } from './lib/ordered-draft';
 import { createParallelSession } from './lib/parallel-session';
-import { formatAnchoredPassageQuote, type PassageAnchor } from './lib/passage-anchor';
 import { createPreviewHistory } from './lib/preview-history';
 import { connectKeyRelay, type PreviewIpcPort } from './lib/preview-ipc';
 import { createPreviewSession } from './lib/preview-session';
@@ -97,11 +95,7 @@ import { createPreviewTabOwnership, createPreviewTabSession } from './lib/previe
 import { createProjectSettings } from './lib/project-settings';
 import { createProviderSession } from './lib/provider-session';
 import { createQualificationSession } from './lib/qualification-session';
-import {
-  createSideThreadStore,
-  type SideThreadSendSelection,
-  type SideThreadStore,
-} from './lib/side-thread';
+import { createSideChatLifecycle } from './lib/side-chat-lifecycle';
 import { bindSpawnSlashCommands } from './lib/spawn-slash-commands';
 import { type SubagentPromptPort, sendSubagentPrompt } from './lib/subagent-prompt';
 import { createSubagentSession, type SubagentSessionIpcPort } from './lib/subagent-session';
@@ -847,58 +841,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
     rightPanesCollapsed() ? [] : rightPanes(),
   );
 
-  // Side chat conversations (quote + parallel) each live on their own engine thread in this session.
-  // The engine admits turns per thread, so a side thread streams while the main turn keeps running.
-  const sideChatStore = createSideThreadStore(chatIpc);
-  const parallelChatStores = new Map<string, SideThreadStore>();
-  const getParallelChatStore = (tabId: string): SideThreadStore => {
-    let store = parallelChatStores.get(tabId);
-    if (!store) {
-      store = createSideThreadStore(chatIpc);
-      parallelChatStores.set(tabId, store);
-    }
-    return store;
-  };
-  const disposeParallelChatStore = (tabId: string): void => {
-    const store = parallelChatStores.get(tabId);
-    if (!store) return;
-    store.dispose();
-    parallelChatStores.delete(tabId);
-  };
-  const sideThreadSelection = (): SideThreadSendSelection => {
-    const activeRoute = chatSession.route();
-    const chosenModel = chatSession.modelId();
-    const chosenProvider = chatSession.providerId();
-    const chosenPermission = chatSession.permission();
-    return {
-      presetId: chatSession.preset(),
-      route: activeRoute,
-      harnessId: activeRoute === 'acp' ? chatSession.selectedHarnessId() : null,
-      ...(chosenModel !== null ? { modelId: chosenModel } : {}),
-      ...(chosenModel !== null && chosenProvider !== null && activeRoute !== 'fake'
-        ? { providerId: chosenProvider }
-        : {}),
-      effort: chatSession.effort(),
-      ...(chosenPermission !== null ? { permission: chosenPermission } : {}),
-    };
-  };
-  let activeQuoteKey: string | null = null;
-  const formatSideChatTranscript = (
-    anchor: PassageAnchor | null,
-    turns: readonly HydratedTurn[],
-  ): string => {
-    const lines: string[] = [];
-    const prefix = anchor ? formatAnchoredPassageQuote(anchor) : '';
-    if (prefix) lines.push(prefix.trimEnd());
-    for (const turn of turns) {
-      const prompt =
-        prefix && turn.prompt.startsWith(prefix) ? turn.prompt.slice(prefix.length) : turn.prompt;
-      if (prompt.trim()) lines.push(`Question: ${prompt.trim()}`);
-      const answer = turn.assistantText.trim();
-      if (answer) lines.push(`Note: ${answer}`);
-    }
-    return lines.join('\n').trim();
-  };
   /** Closes the Side Chat right-pane tab (if open), so Discard / Promote leave no stray pane. */
   function closeSideChatPane(): void {
     for (const pane of rightPanes()) {
@@ -909,28 +851,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
       }
     }
   }
-  const promoteSideChatThread = async (): Promise<void> => {
-    const prompt = formatSideChatTranscript(chatSession.sideChat().anchor, sideChatStore.turns());
-    if (!prompt) return;
-    chatSession.updateCurrentDraft(() => createOrderedDraft(prompt));
-    const outcome = await chatSession.sendCurrentDraft();
-    if (outcome === 'accepted' || outcome === 'unknown') {
-      closeSideChatPane();
-      // Unmount the pane before resetting so its mount effect cannot open another thread.
-      flush();
-      chatSession.discardSideChat();
-      sideChatStore.reset();
-      activeQuoteKey = null;
-    }
-  };
-  const discardSideChatThread = (): void => {
-    closeSideChatPane();
-    // Unmount the pane before resetting so its mount effect cannot open another thread.
-    flush();
-    chatSession.discardSideChat();
-    sideChatStore.reset();
-    activeQuoteKey = null;
-  };
+  // Side chat conversations (quote + parallel) each live on their own engine thread in this session.
+  // Lifecycle, promotion draft preservation, tab-move store transfer, and cleanup live in side-chat-lifecycle.ts.
+  const sideChatLifecycle = createSideChatLifecycle({
+    ipc: chatIpc,
+    chatSession,
+    closeSideChatPane,
+    openSideChatPane: () => openSideChatPane(),
+  });
 
   // Proportional docked 1D horizontal column count (1 Main + up to 2 Right columns = 3 columns max).
   const dockedHorizontalColumnCount = createMemo(() => {
@@ -1738,12 +1666,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
           when={paneProps.paneId === 'main'}
           fallback={
             <SideChatPane
-              store={getParallelChatStore(paneProps.tabId)}
+              store={sideChatLifecycle.getParallelChatStore(paneProps.tabId)}
               variant="parallel"
               session={chatSession}
               models={composerModels}
-              selection={sideThreadSelection}
-              onNewThread={() => getParallelChatStore(paneProps.tabId).reset()}
+              selection={sideChatLifecycle.sideThreadSelection}
+              onNewThread={() => sideChatLifecycle.getParallelChatStore(paneProps.tabId).reset()}
             />
           }
         >
@@ -1872,15 +1800,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
       allowMultiple: false,
       component: () => (
         <SideChatPane
-          store={sideChatStore}
+          store={sideChatLifecycle.sideChatStore}
           variant={chatSession.sideChat().anchor ? 'quote' : 'parallel'}
           anchor={chatSession.sideChat().anchor}
           session={chatSession}
           models={composerModels}
-          selection={sideThreadSelection}
-          onPromote={() => void promoteSideChatThread()}
-          onDiscard={discardSideChatThread}
-          onNewThread={discardSideChatThread}
+          selection={sideChatLifecycle.sideThreadSelection}
+          onPromote={() => void sideChatLifecycle.promoteSideChatThread()}
+          onDiscard={sideChatLifecycle.discardSideChatThread}
+          onNewThread={sideChatLifecycle.resetSideChatInPlace}
         />
       ),
     },
@@ -1891,12 +1819,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
       allowMultiple: true,
       component: (paneProps) => (
         <SideChatPane
-          store={getParallelChatStore(paneProps.tabId)}
+          store={sideChatLifecycle.getParallelChatStore(paneProps.tabId)}
           variant="parallel"
           session={chatSession}
           models={composerModels}
-          selection={sideThreadSelection}
-          onNewThread={() => getParallelChatStore(paneProps.tabId).reset()}
+          selection={sideChatLifecycle.sideThreadSelection}
+          onNewThread={() => sideChatLifecycle.getParallelChatStore(paneProps.tabId).reset()}
         />
       ),
     },
@@ -2848,7 +2776,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
 
   const closeRightPane = (paneId: string): void => {
     for (const tab of rightPanes().find((pane) => pane.id === paneId)?.tabs ?? []) {
-      disposeParallelChatStore(tab.id);
+      sideChatLifecycle.disposeParallelChatStore(tab.id);
     }
     // Keep the split direction while the closing column animates out (a lone column looks the same in
     // either direction); the next split sets it explicitly.
@@ -2879,8 +2807,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
     cleanupPreviewIfNoPaneHasPreview();
   };
 
-  const handleCloseRightTab = (paneId: string, tabId: string): void => {
-    disposeParallelChatStore(tabId);
+  const handleCloseRightTab = (
+    paneId: string,
+    tabId: string,
+    options?: { readonly disposeStore?: boolean },
+  ): void => {
+    if (options?.disposeStore !== false) {
+      sideChatLifecycle.disposeParallelChatStore(tabId);
+    }
     if (isPrimaryPane(paneId)) {
       if (tabId === primaryRootTabId()) {
         const extras = primaryExtraTabs();
@@ -2998,7 +2932,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       const activeTab =
         sourcePane.tabs.find((t) => t.id === sourcePane.activeTabId) ?? sourcePane.tabs.at(-1);
       if (activeTab) {
-        handleCloseRightTab(sourceId, activeTab.id);
+        handleCloseRightTab(sourceId, activeTab.id, { disposeStore: false });
         setExtraRightPane({
           id: secondaryPaneKey(),
           activeTabId: activeTab.id,
@@ -3060,18 +2994,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   // A quoted passage from Main opens (or focuses) the Side Chat right pane; a new quote starts a fresh thread.
   createEffect(
     () => chatSession.sideChat().anchor,
-    (anchor) => {
-      if (!anchor) {
-        activeQuoteKey = null;
-        return;
-      }
-      const key = `${anchor.messageId}:${anchor.revision}:${anchor.partOrdinal}:${anchor.utf16Start}:${anchor.utf16End}`;
-      if (activeQuoteKey !== key) {
-        sideChatStore.reset();
-        activeQuoteKey = key;
-      }
-      openSideChatPane();
-    },
+    (anchor) => sideChatLifecycle.syncQuoteAnchor(anchor),
   );
 
   const openMockPreviewInRightSplit = (url: string, _title: string): void => {
@@ -3310,6 +3233,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     browserShortcuts.dispose();
     previewTabSession.dispose();
     secondaryPreviewTabSession.dispose();
+    sideChatLifecycle.dispose();
   });
 
   const allVisibleDockedPanes = createMemo<readonly PaneColumnState[]>(() => [
@@ -3438,7 +3362,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
     );
   };
 
-  const removeTabFromSourcePane = (sourcePaneId: string, tabId: string): PaneTabState | null => {
+  const removeTabFromSourcePane = (
+    sourcePaneId: string,
+    tabId: string,
+    options?: { readonly disposeStore?: boolean },
+  ): PaneTabState | null => {
     if (sourcePaneId === 'main') {
       const found = mainTabs().find((t) => t.id === tabId) ?? null;
       if (found) handleCloseMainTab('main', tabId);
@@ -3454,7 +3382,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
     const pane = rightPanes().find((p) => p.id === sourcePaneId);
     const found = pane?.tabs.find((t) => t.id === tabId) ?? null;
-    if (found) handleCloseRightTab(sourcePaneId, tabId);
+    if (found) handleCloseRightTab(sourcePaneId, tabId, options);
     return found;
   };
 
@@ -3687,10 +3615,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
 
       // The plan is valid, so the tab can leave its source now. It takes a fresh id: ids like 'primary-root' or
       // 'terminal-main' carry meaning in their source pane and must not appear twice.
-      const removed = removeTabFromSourcePane(payload.sourcePaneId, payload.tabId);
+      const removed = removeTabFromSourcePane(payload.sourcePaneId, payload.tabId, {
+        disposeStore: false,
+      });
       if (!removed) return;
       nextPaneTabSeq += 1;
       const movedTab: PaneTabState = { ...removed, id: `moved-tab-${nextPaneTabSeq}` };
+      sideChatLifecycle.transferParallelChatStore(payload.tabId, movedTab.id);
 
       if (plan.destination === 'pane') {
         appendTabsToDockedPane(plan.paneId, [movedTab], movedTab.id);
