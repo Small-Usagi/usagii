@@ -198,10 +198,12 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
             }
             return seen.slice(0, 3);
           };
-          const stepsTitle = (): string =>
-            run().steps.length === 1
-              ? t('chat.thinking.usedOneTool')
-              : t('chat.thinking.usedTools', { count: run().steps.length });
+          const stepsTitle = (): string => {
+            const total = totalSteps();
+            const completed = run().steps.filter((step) => step.status === 'completed').length;
+            const index = Math.min(total, Math.max(1, run().currentStep || completed || 1));
+            return t('subagents.inspector.stepOf', { index, total });
+          };
 
           return (
             <>
