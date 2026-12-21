@@ -486,13 +486,18 @@ export interface EngineIpc
 /** Injecting `invoke` lets unit tests run without a WebView. */
 export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc {
   let requestSeq = 0;
+  // The engine keeps a durable command's envelope id as its receipt (thread.create, thread.delete,
+  // turn.send, …) across restarts. A bare counter restarts at 1 every launch, so `ui-req-12` would
+  // match an older launch's receipt for another command and fail as `journal_conflict`. A per-instance
+  // nonce keeps ids unique across launches (`ui-req-` + 32 hex + `-` + seq stays under the 64 cap).
+  const requestNonce = crypto.randomUUID().replaceAll('-', '');
 
   async function sendAndDecode<Q extends Message['type']>(
     type: Q,
     payload: PayloadOf<Q>,
   ): Promise<Message> {
     requestSeq += 1;
-    const id = `ui-req-${requestSeq}`;
+    const id = `ui-req-${requestNonce}-${requestSeq}`;
     const rawJson = encodeMessage({ v: PROTOCOL_VERSION, id, type, payload } as Message);
     const reply = decodeMessage(await invoke('engine_send', { rawJson }));
     if (reply.id !== id) {
