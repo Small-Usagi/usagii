@@ -12,7 +12,7 @@ use usagii_lib::preview_com::{
     set_color_scheme, ActiveTabBrokerBinding, FakePreviewCom, FeatureAvailability,
     PreviewFeatureSupport, RuntimeFeatureFlags,
 };
-use usagii_lib::preview_tabs::{tab_open, tab_switch, TabRegistry};
+use usagii_lib::preview_tabs::{random_nonce, tab_open, tab_switch, TabRegistry};
 
 #[derive(Default)]
 struct RecordingCdpBackend {
@@ -150,7 +150,7 @@ fn broker_and_annotation_path_reaches_the_active_tab_after_a_switch() {
     let first = tab_open(&mut registry, "https://example.test/one", 16).unwrap();
     let second = tab_open(&mut registry, "https://example.test/two", 16).unwrap();
 
-    let mut binding = ActiveTabBrokerBinding::new("nonce-init".to_string());
+    let mut binding = ActiveTabBrokerBinding::new(random_nonce("test-").expect("OS random source"));
     let mut rebound: Option<(String, String)> = None;
     tab_switch(&mut registry, &first, &mut |active, nonce| {
         rebound = Some((active.to_string(), nonce.to_string()));

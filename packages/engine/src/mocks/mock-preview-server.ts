@@ -99,8 +99,17 @@ const ALLOWED_MOCK_MIME_TYPES: Readonly<Record<string, string>> = {
   '.json': 'application/json; charset=utf-8',
 };
 
+function serializeJsStringForHtmlScript(value: string): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 function buildLiveReloadSnippet(eventsPath: string): string {
-  return `<script data-usagii-live-reload="true">(()=>{try{const es=new EventSource(${JSON.stringify(eventsPath)});es.addEventListener("reload",()=>{window.location.reload();});}catch{}})();</script>`;
+  return `<script data-usagii-live-reload="true">(()=>{try{const es=new EventSource(${serializeJsStringForHtmlScript(eventsPath)});es.addEventListener("reload",()=>{window.location.reload();});}catch{}})();</script>`;
 }
 
 export interface MockPreviewServerOptions {

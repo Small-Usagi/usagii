@@ -21,6 +21,7 @@ import { TokenCounter } from '../context/tokenizer';
 import type { EventStoreRouter } from '../db/event-store-router';
 import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import { type ManagedChildHandle, ProcessRunner } from '../process/process-runner';
+import { windowsPowerShellExe } from '../process/windows-cmd';
 import { evaluatePermissionRules } from '../security/permission-rules';
 import { DisplayBatchScheduler } from '../stream/scheduler';
 
@@ -374,7 +375,7 @@ function resolveShellInvocation(
   }
   if (platform === 'win32') {
     return {
-      executable: 'powershell.exe',
+      executable: windowsPowerShellExe(),
       args: ['-NoProfile', '-NonInteractive', '-Command', command],
       shellTarget: 'powershell',
     };

@@ -303,10 +303,20 @@ export class ProcessRunner {
       ? ['/d', '/s', '/c', buildCmdShimCommandLine(spec.command, spec.args)]
       : [...spec.args];
 
+    if (!command || command.includes('\0')) {
+      throw new Error('Process command must be non-empty and must not contain NUL');
+    }
+    for (const arg of args) {
+      if (arg.includes('\0')) {
+        throw new Error('Process arguments must not contain NUL');
+      }
+    }
+
     const proc = this.spawnImpl(command, args, {
       cwd: spec.cwd,
       env: { ...input.env },
       stdio: input.stdio ?? ['pipe', 'pipe', 'pipe'],
+      shell: false,
       windowsHide: true,
       ...(input.detached && this.platform !== 'win32' ? { detached: true } : {}),
       ...(isWinCmdShim || (input.windowsVerbatimArguments && spec.kind === 'windows')

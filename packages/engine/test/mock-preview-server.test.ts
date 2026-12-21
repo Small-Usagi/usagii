@@ -396,5 +396,13 @@ describe('MockPreviewServer (loopback Tailwind v4 + Tier 2 page hosting)', () =>
 
     const injected = injectMockLiveReload('<div>no body tag</div>');
     expect(injected).toContain('EventSource("/events")');
+
+    const malicious = injectMockLiveReload(
+      '<body><p>ok</p></body>',
+      '/events</script><script>alert(1)</script><!--',
+    );
+    expect(malicious).not.toContain('</script><script>');
+    expect(malicious).not.toContain('<!--');
+    expect(malicious).toContain('\\u003c/script\\u003e\\u003cscript\\u003e');
   });
 });

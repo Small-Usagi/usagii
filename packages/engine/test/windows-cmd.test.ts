@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { windowsCmdExe } from '../src/process/windows-cmd';
+import { windowsCmdExe, windowsPowerShellExe } from '../src/process/windows-cmd';
 
 describe('windowsCmdExe', () => {
   test('builds cmd.exe from the queried system directory', () => {
@@ -18,5 +18,19 @@ describe('windowsCmdExe', () => {
       if (saved === undefined) delete process.env.ComSpec;
       else process.env.ComSpec = saved;
     }
+  });
+});
+
+describe('windowsPowerShellExe', () => {
+  test('builds powershell.exe from the queried system directory with fallback', () => {
+    expect(windowsPowerShellExe(() => 'D:\\Win\\System32')).toBe(
+      'D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+    );
+    expect(windowsPowerShellExe(() => null)).toBe(
+      'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+    );
+    expect(windowsPowerShellExe()).toMatch(
+      /^[A-Za-z]:\\.+\\WindowsPowerShell\\v1\.0\\powershell\.exe$/,
+    );
   });
 });

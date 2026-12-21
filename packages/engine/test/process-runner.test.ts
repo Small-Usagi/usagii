@@ -225,4 +225,33 @@ describe('ProcessRunner & Windows Job Object supervision', () => {
     expect(ledger.load()).toEqual([{ pid: 43, processStartTime: '654321', spawnedAt: 200 }]);
     expect(readdirSync(dir)).toEqual(['ledger.json']);
   });
+
+  test('spawnManaged passes shell: false and rejects empty or NUL-bearing commands and args', () => {
+    const dir = makeTempDir('usagii-nul-');
+    const fakeProc = Object.assign(new EventEmitter(), {
+      pid: undefined,
+      kill: () => true,
+    }) as unknown as ChildProcess;
+    let capturedShell: boolean | string | undefined;
+    const runner = new ProcessRunner({
+      spawnImpl: ((_cmd: string, _args: readonly string[], opts?: { shell?: boolean | string }) => {
+        capturedShell = opts?.shell;
+        return fakeProc;
+      }) as unknown as typeof spawn,
+      queryStartTime: () => null,
+    });
+
+    runner.spawnManaged({ worktreeRoot: dir, command: 'git', args: ['status'], env: {} });
+    expect(capturedShell).toBe(false);
+
+    expect(() =>
+      runner.spawnManaged({ worktreeRoot: dir, command: '', args: [], env: {} }),
+    ).toThrow(/non-empty/);
+    expect(() =>
+      runner.spawnManaged({ worktreeRoot: dir, command: 'git\0evil', args: [], env: {} }),
+    ).toThrow(/NUL/);
+    expect(() =>
+      runner.spawnManaged({ worktreeRoot: dir, command: 'git', args: ['status\0'], env: {} }),
+    ).toThrow(/NUL/);
+  });
 });
