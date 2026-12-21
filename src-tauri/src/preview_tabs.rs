@@ -544,7 +544,7 @@ pub fn tab_visibility(
 /// them from the process id, a counter, the clock or `RandomState` hashes. Returns
 /// `Err("nonce_unavailable")` (never panics) if the OS random source fails, so callers can refuse
 /// the operation before changing any state.
-pub(crate) fn random_nonce(prefix: &str) -> Result<String, &'static str> {
+pub fn random_nonce(prefix: &str) -> Result<String, &'static str> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| "nonce_unavailable")?;
     let mut out = String::with_capacity(prefix.len() + 32);
