@@ -32,8 +32,10 @@ export type EngineLinkStatus = 'reconnecting' | 'online';
  */
 export const ENGINE_RECONNECTED_EVENT = 'usagii:engine-reconnected';
 
-/** How many recent `context.compaction.state` envelope ids `subscribeCompaction` remembers. */
-const COMPACTION_STATE_DEDUPE_WINDOW = 32;
+/** How many recent `context.compaction.state` envelope ids `subscribeCompaction` remembers. Live
+ * running frames come up to 4 a second, so this covers a buffered replay of a long compaction:
+ * a window shorter than the replay let a duplicate done through and reload history twice. */
+const COMPACTION_STATE_DEDUPE_WINDOW = 1024;
 /** How many recent `subagent.update` envelope ids `subscribeSubagent` remembers for dedupe. */
 export const SUBAGENT_UPDATE_DEDUPE_WINDOW = 256;
 

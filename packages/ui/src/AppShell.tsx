@@ -826,6 +826,18 @@ export function AppShell(props: AppShellProps): JSX.Element {
     setCompactionSummaryPick(target);
     setRightPanesCollapsed(false);
     layout.openSplit('compaction-summary');
+    // Opening onto a split that already has this pane as its root writes the same values, so the
+    // split effect does not rerun; select the root tab here, as the explorer and Git openers do.
+    setPrimaryActiveTabId(primaryRootTabId());
+  };
+  // The Summary pill shows as pressed only while its pane is the tab on screen.
+  const visibleCompactionSummaryTarget = (): CompactionSummaryTarget | null => {
+    const shown =
+      layout.splitOpen() &&
+      layout.splitTab() === 'compaction-summary' &&
+      !rightPanesCollapsed() &&
+      primaryActiveTabId() === primaryRootTabId();
+    return shown ? (compactionSummaryView()?.target ?? null) : null;
   };
   // True while the right split slides over the context panel; the panel stays mounted underneath until covered.
   const [rightPaneRevealing, setRightPaneRevealing] = createSignal(false);
@@ -1708,7 +1720,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           layout.openSplit('git');
         }}
         onOpenCompactionSummary={openCompactionSummary}
-        activeCompactionSummary={compactionSummaryView()?.target ?? null}
+        activeCompactionSummary={visibleCompactionSummaryTarget()}
         onOpenFile={(relPath) => {
           void workspaceSession.openExplorerFile(relPath).then((ok) => {
             if (!ok) {
