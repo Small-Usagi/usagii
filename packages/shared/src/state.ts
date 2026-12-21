@@ -28,7 +28,7 @@ const messageId = z.string().min(1).max(64);
 export const STATE_SCHEMA_VERSION = 1 as const;
 export const MAX_RIGHT_PANES = 2 as const;
 
-export const PersistedTabKindSchema = z.enum([
+const PERSISTED_TAB_KINDS = z.enum([
   'chat',
   'browser',
   'terminal',
@@ -43,7 +43,29 @@ export const PersistedTabKindSchema = z.enum([
   'subagent-chat',
   'new-tab',
 ]);
-export type PersistedTabKind = z.infer<typeof PersistedTabKindSchema>;
+
+/**
+ * Tab kinds that no longer exist, mapped to the kind that replaced them, so saved layouts written
+ * by an older build still load: `'parallel-chat'` folded into the one `'side-chat'` pane.
+ */
+export const LEGACY_PERSISTED_TAB_KINDS: Readonly<Record<string, PersistedTabKind>> = {
+  'parallel-chat': 'side-chat',
+};
+
+/**
+ * @primitive `PersistedTabKindSchema`
+ * @invariants Accepts every current pane kind; legacy kinds in {@link LEGACY_PERSISTED_TAB_KINDS}
+ * are rewritten on parse (never written back as legacy), anything else fails.
+ * @consumers `PersistedTabSchema`, `WorkspaceLayoutSnapshotSchema`, `StateService`
+ */
+export const PersistedTabKindSchema = z.preprocess(
+  (value) =>
+    typeof value === 'string' && Object.hasOwn(LEGACY_PERSISTED_TAB_KINDS, value)
+      ? LEGACY_PERSISTED_TAB_KINDS[value]
+      : value,
+  PERSISTED_TAB_KINDS,
+);
+export type PersistedTabKind = z.infer<typeof PERSISTED_TAB_KINDS>;
 
 const persistedMetaValueSchema = z.union([
   z.string().max(2048),

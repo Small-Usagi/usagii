@@ -1,6 +1,6 @@
 import './setup-dom';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import type { ProjectRecord, ThreadListItem } from '@usagii/shared';
 import { resolveSidebarDrop } from '../src/components/chat/sidebar/sidebar-drag';
 import {
@@ -91,11 +91,18 @@ interface SidebarOptions {
   readonly active?: string;
   readonly drafts?: unknown[];
   readonly savedFilter?: string;
+  readonly hiddenThreadIds?: ReadonlySet<string>;
+  /** Puts the list in search mode with these hits. */
+  readonly searchHits?: readonly { threadId: string; title: string; excerpt: string }[];
 }
 
 function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
   const { session, workspace } = makeSessions(options.archived, options.savedFilter);
   if (options.active) void session.selectThread(options.active);
+  if (options.searchHits) {
+    const hits = options.searchHits;
+    Object.assign(session, { searchQuery: () => 'hit', searchHits: () => hits });
+  }
   if (options.drafts) {
     const drafts = options.drafts;
     (session as unknown as { updateCurrentDraft: unknown }).updateCurrentDraft = (
@@ -121,6 +128,7 @@ function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
         onToggleEnv={() => {}}
         onCollapse={onCollapse}
         onDeleteThread={options.onDeleteThread}
+        hiddenThreadIds={options.hiddenThreadIds}
         onRemoveProject={options.onRemoveProject}
         mode={options.mode}
         onToggleArchive={options.onToggleArchive}
@@ -377,16 +385,32 @@ describe('ThreadSidebar redesign', () => {
     const del = getByRole('menuitem', { name: 'Delete session' });
     expect(del.classList.contains('is-danger')).toBe(true);
     fireEvent.click(del);
-    // Deleting asks first; nothing is deleted until the person confirms.
-    const confirm = await waitFor(() => getByRole('dialog'));
-    expect(deleted).toEqual([]);
-    expect(confirm.textContent).toContain('Main folder session');
-    const confirmButton = [...confirm.querySelectorAll('button')].find(
-      (el) => el.textContent === 'Delete session',
-    );
-    if (!confirmButton) throw new Error('no confirm button');
-    fireEvent.click(confirmButton);
+    // One click deletes, with no confirm dialog: the host offers Undo in a toast instead.
+    expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(deleted).toEqual(['t-main']));
+  });
+
+  test('a session deleted a moment ago (still undoable) leaves the list', () => {
+    const shown = renderSidebar(undefined, { onDeleteThread: () => {} });
+    expect(shown.queryByText('Main folder session')).not.toBeNull();
+    cleanup();
+    const hidden = renderSidebar(undefined, {
+      onDeleteThread: () => {},
+      hiddenThreadIds: new Set(['t-main']),
+    });
+    expect(hidden.queryByText('Main folder session')).toBeNull();
+  });
+
+  test('search hits leave out a session deleted a moment ago too', () => {
+    const view = renderSidebar(undefined, {
+      hiddenThreadIds: new Set(['t-main']),
+      searchHits: [
+        { threadId: 't-main', title: 'Main folder session', excerpt: 'gone hit' },
+        { threadId: 't-docs', title: 'Docs hit', excerpt: 'kept hit' },
+      ],
+    });
+    expect(view.queryByText('gone hit')).toBeNull();
+    expect(view.queryByText('kept hit')).not.toBeNull();
   });
 
   test('without onDeleteThread the menu has no Delete', async () => {
@@ -514,7 +538,7 @@ describe('ThreadSidebar redesign', () => {
     expect(last?.textContent).toBe('Remove project');
     expect(last?.classList.contains('is-danger')).toBe(true);
     if (last) fireEvent.click(last);
-    const confirm = await waitFor(() => getByRole('dialog'));
+    const confirm = await waitFor(() => screen.getByRole('dialog'));
     expect(removed).toEqual([]);
     const cancel = [...confirm.querySelectorAll('button')].find(
       (el) => el.textContent === 'Cancel',
@@ -525,7 +549,7 @@ describe('ThreadSidebar redesign', () => {
     const again = await waitFor(() => getByRole('menu', { name: 'Options for site' }));
     const items2 = [...again.querySelectorAll('[role="menuitem"]')];
     fireEvent.click(items2[items2.length - 1] as HTMLElement);
-    const confirm2 = await waitFor(() => getByRole('dialog'));
+    const confirm2 = await waitFor(() => screen.getByRole('dialog'));
     const removeButton = [...confirm2.querySelectorAll('button')].find(
       (el) => el.textContent === 'Remove project',
     );

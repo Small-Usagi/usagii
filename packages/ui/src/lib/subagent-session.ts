@@ -35,6 +35,12 @@ export interface SubagentSession {
   readonly getRun: (runId: string | null) => SubagentRunState | undefined;
   readonly activeSideChatRunId: () => string | null;
   readonly openSideChat: (runId: string) => void;
+  /**
+   * Keeps `runId` open across the next switch of the active thread to `threadId` (where
+   * `bindActiveThread` would otherwise clear it): for opening another session's run, such as from
+   * the sessions pane. Pair it with `openSideChat(runId)` and the thread switch.
+   */
+  readonly keepSideChatAcrossSwitch: (threadId: string, runId: string) => void;
   readonly closeSideChat: () => void;
   readonly loadThread: (threadId: string) => Promise<void>;
   /**
@@ -95,7 +101,9 @@ function errorMessage(err: unknown): string {
  * - IPC failures never throw to callers: they log via `console.debug` and set `lastError`.
  * - Tracks `activeSideChatRunId` for the Right Split Side Chat Pane (`rightPaneRegistry` `'subagent-chat'`).
  *   `bindActiveThread` clears it whenever the active thread id changes (even if the selected run
- *   belongs to the new thread) and loads the new thread; the same id never clears it.
+ *   belongs to the new thread) and loads the new thread; the same id never clears it. The one
+ *   exception is `keepSideChatAcrossSwitch(threadId, runId)`: the next switch to that thread keeps
+ *   (or sets) that run, once.
  * - On `onEngineReconnected` (Rust `usagii:engine-reconnected`) every thread previously passed to
  *   `loadThread`, plus any thread holding a `pending`/`running` run, is reloaded so the engine list
  *   replaces state that went stale while disconnected (e.g. runs stuck `running`).
@@ -196,11 +204,17 @@ export function createSubagentSession(ipc?: SubagentSessionIpcPort): SubagentSes
 
   const unsubscribeReconnect = ipc?.onEngineReconnected?.(reloadAfterReconnect) ?? (() => {});
 
+  /** A run to keep open when the active thread next becomes `threadId`. */
+  let keptAcrossSwitch: { readonly threadId: string; readonly runId: string } | null = null;
+
   const bindActiveThread = (threadId: Accessor<string | null>): void => {
     createEffect(threadId, (tid, prevTid) => {
       if (tid === prevTid) return;
-      // The side chat follows the active thread: a run from the previous thread never lingers.
-      setActiveSideChatRunId(null);
+      // The side chat follows the active thread: a run from the previous thread never lingers,
+      // unless it was opened from that new thread's own list.
+      const kept = keptAcrossSwitch?.threadId === tid ? keptAcrossSwitch.runId : null;
+      keptAcrossSwitch = null;
+      setActiveSideChatRunId(kept);
       if (tid) void loadThread(tid);
     });
   };
@@ -234,9 +248,15 @@ export function createSubagentSession(ipc?: SubagentSessionIpcPort): SubagentSes
     },
     activeSideChatRunId,
     openSideChat(runId) {
+      // Opening another run (or closing) supersedes a kept one whose switch never came.
+      if (keptAcrossSwitch?.runId !== runId) keptAcrossSwitch = null;
       setActiveSideChatRunId(runId);
     },
+    keepSideChatAcrossSwitch(threadId, runId) {
+      keptAcrossSwitch = { threadId, runId };
+    },
     closeSideChat() {
+      keptAcrossSwitch = null;
       setActiveSideChatRunId(null);
     },
     loadThread,

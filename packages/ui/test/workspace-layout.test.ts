@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { fireEvent, render } from '@solidjs/testing-library';
-import { type AppearanceState, DEFAULT_APPEARANCE_SETTINGS } from '@usagii/shared';
-import { createComponent, createRoot } from 'solid-js';
-import { AppShell } from '../src/AppShell';
-import type { AppearanceSessionIpc } from '../src/lib/appearance-session';
+import { fireEvent, type render } from '@solidjs/testing-library';
+import { createRoot } from 'solid-js';
 import {
   clampLeftWidth,
   clampSplitRatio,
@@ -18,7 +15,8 @@ import {
   type WorkspaceLayoutSnapshot,
   type WorkspaceLayoutStore,
 } from '../src/lib/workspace-layout';
-import type { MediaQueryListLike, MediaQueryPort } from '../src/theme/media-queries';
+import { mountLayoutShell as mountShell } from './helpers/appearance-ipc';
+import { flushMacrotasks as flush } from './helpers/timing';
 
 function withStore<T>(storage: LayoutStoragePort, fn: (store: WorkspaceLayoutStore) => T): T {
   return createRoot((dispose) => {
@@ -247,60 +245,6 @@ describe('workspace layout persistence', () => {
     });
   });
 });
-
-function createStaticMediaPort(): MediaQueryPort {
-  const list = (media: string): MediaQueryListLike => ({
-    media,
-    matches: false,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  });
-  return { matchMedia: list };
-}
-
-function createFakeAppearanceIpc(): AppearanceSessionIpc {
-  const state: AppearanceState = { settings: { ...DEFAULT_APPEARANCE_SETTINGS }, themes: [] };
-  return {
-    attach: async () => ({ pid: 1, engineVersion: '0.1.0', reattached: false, pipeName: 'test' }),
-    getAppearance: async () => state,
-    updateSettings: async (settings) => ({ ...state, settings }),
-    scanThemes: async () => [],
-    importTheme: async () => {
-      throw new Error('unused');
-    },
-  };
-}
-
-async function flush(): Promise<void> {
-  for (let i = 0; i < 4; i++) {
-    await new Promise((r) => setTimeout(r, 0));
-  }
-}
-
-async function mountShell(layoutStorage: LayoutStoragePort, restoreSidePaneOnLaunch = true) {
-  const themeRoot = document.createElement('div');
-  document.body.appendChild(themeRoot);
-  const view = render(() =>
-    createComponent(AppShell, {
-      showDiagnostics: false,
-      ipc: createFakeAppearanceIpc(),
-      pickFile: async () => null,
-      mediaPort: createStaticMediaPort(),
-      themeRoot,
-      locale: 'en',
-      layoutStorage,
-      restoreSidePaneOnLaunch,
-    }),
-  );
-  await flush();
-  return {
-    view,
-    dispose: () => {
-      view.unmount();
-      themeRoot.remove();
-    },
-  };
-}
 
 function pressed(view: ReturnType<typeof render>, name: string): string | null {
   return view.getByRole('button', { name }).getAttribute('aria-pressed');

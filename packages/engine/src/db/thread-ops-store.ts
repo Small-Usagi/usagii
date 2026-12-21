@@ -148,6 +148,23 @@ export interface ThreadOpsStore {
     commandId: string;
   }): { readonly firstSeq: string; readonly lastSeq: string };
   /**
+   * Marks the owner's thread an ephemeral side chat (`kind = 'side'`, migration v38): the list and
+   * search leave it out. `parentThreadId` is kept only when it names another thread of the owner.
+   * Idempotent: a replayed `thread.create` marks it again.
+   */
+  markSideThread(input: {
+    principalId: string;
+    threadId: string;
+    parentThreadId: string | null;
+  }): void;
+  /**
+   * Deletes the owner's side threads (`kind = 'side'`) untouched since `olderThan` (ms) and with no
+   * open turn, through `deleteThread` (one `side-sweep:<threadId>` command each). Side chats are
+   * ephemeral and their ids are never saved, so one left behind by a quit or crash (the UI deletes
+   * its own on close/clear) can't be reopened. Returns how many it deleted.
+   */
+  sweepSideThreads(input: { principalId: string; olderThan: number }): number;
+  /**
    * Deletes a session for its owner: sets `thread.deleted_at` and logs `thread.deleted`. A deleted
    * thread is hidden from every list and search and reads as `not_found` afterwards. Idempotent
    * per command id.
@@ -455,15 +472,17 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             updated_at: number;
             created_seq: number;
             active_turn_id: string | null;
+            subagent_count: number;
           },
           [string, number, number]
         >(
           `SELECT t.thread_id, t.title, tf.archived_at, tf.pinned_rank, t.updated_at,
                   t.rowid AS created_seq,
-                  (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id
+                  (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id,
+                  (SELECT COUNT(*) FROM subagent_runs WHERE parent_thread_id = t.thread_id) AS subagent_count
            FROM thread t
            LEFT JOIN thread_filter tf ON tf.thread_id = t.thread_id
-           WHERE t.owner_id = ?1 AND t.deleted_at IS NULL AND ${filterClause}
+           WHERE t.owner_id = ?1 AND t.deleted_at IS NULL AND t.kind = 'session' AND ${filterClause}
            ORDER BY (tf.pinned_rank IS NULL) ASC, tf.pinned_rank ASC, t.updated_at DESC, t.thread_id ASC
            LIMIT ?2 OFFSET ?3`,
         )
@@ -480,6 +499,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
           updatedAt: r.updated_at,
           createdSeq: r.created_seq,
           activeTurnId: r.active_turn_id,
+          ...(r.subagent_count > 0 ? { subagentCount: r.subagent_count } : {}),
         })),
         nextCursor: hasMore ? String(offset + sliced.length) : null,
       };
@@ -563,6 +583,40 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
           return { firstSeq: inserted.seq, lastSeq: inserted.seq };
         })
         .immediate();
+    },
+
+    markSideThread({ principalId, threadId, parentThreadId }) {
+      assertOwnedThread(principalId, threadId);
+      const parent =
+        parentThreadId !== null && parentThreadId !== threadId
+          ? (db
+              .query<{ thread_id: string }, [string, string]>(
+                'SELECT thread_id FROM thread WHERE thread_id = ?1 AND owner_id = ?2',
+              )
+              .get(parentThreadId, principalId)?.thread_id ?? null)
+          : null;
+      db.run("UPDATE thread SET kind = 'side', parent_thread_id = ?2 WHERE thread_id = ?1", [
+        threadId,
+        parent,
+      ]);
+    },
+
+    sweepSideThreads({ principalId, olderThan }) {
+      const stale = db
+        .query<{ thread_id: string }, [string, number]>(
+          `SELECT t.thread_id FROM thread t
+           WHERE t.owner_id = ?1 AND t.kind = 'side' AND t.deleted_at IS NULL AND t.updated_at < ?2
+             AND NOT EXISTS (SELECT 1 FROM turn WHERE thread_id = t.thread_id AND status = 'open')`,
+        )
+        .all(principalId, olderThan);
+      for (const { thread_id } of stale) {
+        this.deleteThread({
+          principalId,
+          threadId: thread_id,
+          commandId: `side-sweep:${thread_id}`,
+        });
+      }
+      return stale.length;
     },
 
     deleteThread({ principalId, threadId, commandId }) {
@@ -895,7 +949,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
            FROM search_fts f
            JOIN search_doc sd ON sd.source_id = f.source_id
            JOIN thread t ON t.thread_id = sd.thread_id
-           WHERE search_fts MATCH ?1 AND t.owner_id = ?2 AND t.deleted_at IS NULL
+           WHERE search_fts MATCH ?1 AND t.owner_id = ?2 AND t.deleted_at IS NULL AND t.kind = 'session'
            ORDER BY bm25(search_fts) ASC
            LIMIT ?3`,
         )

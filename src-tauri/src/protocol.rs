@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 301] = [
+pub const MESSAGE_TYPES: [&str; 307] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -252,6 +252,9 @@ pub const MESSAGE_TYPES: [&str; 301] = [
     "subagent.spawn.result",
     "genui.bridge.call",
     "genui.bridge.result",
+    "sidechat.bridge.call",
+    "sidechat.bridge.result",
+    "sidechat.pane.action",
     "subagents.settings.get",
     "subagents.settings.set",
     "subagents.settings.result",
@@ -266,6 +269,9 @@ pub const MESSAGE_TYPES: [&str; 301] = [
     "project.settings.get",
     "project.settings.set",
     "project.settings.result",
+    "hotkeys.settings.get",
+    "hotkeys.settings.set",
+    "hotkeys.settings.result",
     "skills.list",
     "skills.list.result",
     "projects.importExternal",
@@ -608,7 +614,11 @@ fn require_uuid(obj: &serde_json::Map<String, Value>, key: &str) -> Result<(), P
 /// send. `subagent.spawn` and `genui.bridge.call` are issued only by the engine's
 /// `--mcp-spawn-bridge` subprocess (bridge-token authenticated), which connects to the engine
 /// pipe directly and never goes through this Rust shell.
-pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 2] = ["subagent.spawn", "genui.bridge.call"];
+pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 3] = [
+    "subagent.spawn",
+    "genui.bridge.call",
+    "sidechat.bridge.call",
+];
 
 /// True when `kind` is a request the webview must not send (see
 /// `WEBVIEW_FORBIDDEN_REQUEST_TYPES`).
@@ -663,7 +673,16 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
     let obj = payload.as_object().ok_or_else(durable_rejected)?;
     match kind {
         "thread.create" => {
-            require_only(obj, &["title"])?;
+            // `kind: "side"` (+ optional `parentThreadId`) opens an ephemeral side-chat thread.
+            require_only(obj, &["title", "kind", "parentThreadId"])?;
+            match obj.get("kind") {
+                None => {}
+                Some(Value::String(kind)) if kind == "side" => {}
+                _ => return Err(durable_rejected()),
+            }
+            if obj.contains_key("parentThreadId") {
+                require_uuid(obj, "parentThreadId")?;
+            }
             if bounded_text(obj.get("title"), 1, 256) {
                 Ok(())
             } else {
@@ -937,6 +956,11 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "project.settings.set" => validate_project_settings_set(obj),
+        "hotkeys.settings.get" => {
+            require_only(obj, &[])?;
+            Ok(())
+        }
+        "hotkeys.settings.set" => validate_hotkeys_settings_set(obj),
         "turn.stop" | "turn.retry" | "turn.display.get" => {
             if kind == "turn.display.get" {
                 require_only(obj, &["threadId", "turnId", "afterByte"])?;
@@ -2061,13 +2085,79 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "subagent.abort.result"
         | "subagent.spawn.result"
         | "genui.bridge.result"
+        | "sidechat.bridge.result"
+        | "sidechat.pane.action"
         | "subagents.settings.result"
         | "subagent.dispatch.result"
         | "subagents.repoAgents.scan.result"
         | "usage.settings.result"
-        | "project.settings.result" => Ok(()),
+        | "project.settings.result"
+        | "hotkeys.settings.result" => Ok(()),
         _ => Err(durable_rejected()),
     }
+}
+
+/// Mirror of the TS `hotkeySettingsSchema`: strict `{ version?: 1, overrides?: Record<string, string | string[] | null> }`.
+fn validate_hotkeys_settings_set(
+    obj: &serde_json::Map<String, Value>,
+) -> Result<(), ProtocolError> {
+    const MAX_OVERRIDES: usize = 128;
+    const MAX_ID_LEN: usize = 128;
+    const MAX_CHORD_LEN: usize = 64;
+    require_only(obj, &["settings"])?;
+    let settings = obj
+        .get("settings")
+        .and_then(Value::as_object)
+        .ok_or_else(durable_rejected)?;
+    require_only(settings, &["version", "overrides"])?;
+    if let Some(version) = settings.get("version") {
+        if version.as_i64() != Some(1) {
+            return Err(durable_rejected());
+        }
+    }
+    if let Some(overrides_val) = settings.get("overrides") {
+        let overrides = overrides_val.as_object().ok_or_else(durable_rejected)?;
+        if overrides.len() > MAX_OVERRIDES {
+            return Err(durable_rejected());
+        }
+        let valid_chord = |s: &str| {
+            let trimmed = s.trim();
+            let len = trimmed.chars().count();
+            len > 0 && len <= MAX_CHORD_LEN && !s.contains('\0') && !s.contains('\r') && !s.contains('\n')
+        };
+        for (id, value) in overrides {
+            let trimmed_id = id.trim();
+            let id_len = trimmed_id.chars().count();
+            if id_len == 0
+                || id_len > MAX_ID_LEN
+                || id.contains('\0')
+                || matches!(trimmed_id, "__proto__" | "constructor" | "prototype")
+            {
+                return Err(durable_rejected());
+            }
+            match value {
+                Value::Null => {}
+                Value::String(s) => {
+                    if !valid_chord(s) {
+                        return Err(durable_rejected());
+                    }
+                }
+                Value::Array(steps) => {
+                    if steps.is_empty() || steps.len() > 4 {
+                        return Err(durable_rejected());
+                    }
+                    for step in steps {
+                        let s = step.as_str().ok_or_else(durable_rejected)?;
+                        if !valid_chord(s) {
+                            return Err(durable_rejected());
+                        }
+                    }
+                }
+                _ => return Err(durable_rejected()),
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Mirror of the TS `project.settings.set` payload: strict `{ rootPath, autoVerify }` where
@@ -2858,6 +2948,22 @@ mod tests {
         )
         .unwrap();
         assert!(validate_durable_request("thread.send", &bad).is_err());
+    }
+
+    #[test]
+    fn thread_create_accepts_a_side_kind_and_parent_but_nothing_else() {
+        let ok = |v: Value| validate_durable_request("thread.create", &v).is_ok();
+        assert!(ok(serde_json::json!({ "title": "Session" })));
+        assert!(ok(serde_json::json!({ "title": "Side chat", "kind": "side" })));
+        assert!(ok(serde_json::json!({
+            "title": "Side chat",
+            "kind": "side",
+            "parentThreadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        })));
+        assert!(!ok(serde_json::json!({ "title": "x", "kind": "session" })));
+        assert!(!ok(serde_json::json!({ "title": "x", "kind": 1 })));
+        assert!(!ok(serde_json::json!({ "title": "x", "parentThreadId": "not-a-uuid" })));
+        assert!(!ok(serde_json::json!({ "title": "x", "extra": true })));
     }
 
     #[test]
@@ -3995,7 +4101,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 301);
+        assert_eq!(MESSAGE_TYPES.len(), 307);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

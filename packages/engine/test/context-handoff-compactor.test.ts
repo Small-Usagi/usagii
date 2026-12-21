@@ -29,6 +29,7 @@ import { SqliteWorkerClient } from '../src/db/worker-client';
 import { ProviderKeyStore } from '../src/providers/key-store';
 import { ProviderRegistryService } from '../src/providers/service';
 import { DurableChatService } from '../src/turns/durable-chat';
+import { waitIdle as waitForIdle } from './helpers/timing';
 
 const CERT = (verifiedVersion: string) => ({
   state: 'available' as const,
@@ -118,15 +119,8 @@ class RecordingAcpAdapter implements AdapterContract {
   }
 }
 
-async function waitIdle(chat: DurableChatService): Promise<void> {
-  for (let i = 0; i < 80; i += 1) {
-    if ((chat as unknown as { activeTurns: Map<string, unknown> }).activeTurns.size === 0) {
-      await new Promise((r) => setTimeout(r, 20));
-      return;
-    }
-    await new Promise((r) => setTimeout(r, 20));
-  }
-}
+const waitIdle = (chat: DurableChatService): Promise<void> =>
+  waitForIdle(chat, { intervalMs: 20, settleMs: 20 });
 
 describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompactor & ContextService', () => {
   const dirs: string[] = [];

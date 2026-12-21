@@ -8,6 +8,8 @@ import {
   GENUI_BRIDGE_TOOL_NAMES,
   type Message,
   PROTOCOL_VERSION,
+  SIDECHAT_BRIDGE_TOOL_NAMES,
+  SIDECHAT_QUOTE_MAX_BYTES,
 } from '@usagii/shared';
 import { readEnvWithLegacy } from '../adapters/env-access';
 import type { AcpMcpServerEntry } from '../context/mcp-gate';
@@ -27,17 +29,27 @@ export const SUBAGENT_BRIDGE_TOKEN_ENV = 'USAGII_SUBAGENT_TOKEN';
 export const SUBAGENT_BRIDGE_TOOLS_ENV = 'USAGII_SUBAGENT_TOOLS';
 
 export type GenUiBridgeToolName = (typeof GENUI_BRIDGE_TOOL_NAMES)[number];
-export type BridgeToolName = 'spawn_subagent' | GenUiBridgeToolName;
+export type SideChatBridgeToolName = (typeof SIDECHAT_BRIDGE_TOOL_NAMES)[number];
+export type BridgeToolName = 'spawn_subagent' | GenUiBridgeToolName | SideChatBridgeToolName;
 /** The GenUI tools the bridge can serve, in catalog order. */
 export const GENUI_BRIDGE_MCP_TOOL_NAMES: readonly GenUiBridgeToolName[] = GENUI_BRIDGE_TOOL_NAMES;
+/** The side-chat & pane tools the bridge can serve, in catalog order. */
+export const SIDECHAT_BRIDGE_MCP_TOOL_NAMES: readonly SideChatBridgeToolName[] =
+  SIDECHAT_BRIDGE_TOOL_NAMES;
 const CANONICAL_BRIDGE_TOOLS: readonly BridgeToolName[] = [
   'spawn_subagent',
   ...GENUI_BRIDGE_TOOL_NAMES,
+  ...SIDECHAT_BRIDGE_TOOL_NAMES,
 ];
 const GENUI_TOOL_SET: ReadonlySet<string> = new Set(GENUI_BRIDGE_TOOL_NAMES);
+const SIDECHAT_TOOL_SET: ReadonlySet<string> = new Set(SIDECHAT_BRIDGE_TOOL_NAMES);
 
 function isGenUiBridgeTool(name: unknown): name is GenUiBridgeToolName {
   return typeof name === 'string' && GENUI_TOOL_SET.has(name);
+}
+
+function isSideChatBridgeTool(name: unknown): name is SideChatBridgeToolName {
+  return typeof name === 'string' && SIDECHAT_TOOL_SET.has(name);
 }
 
 /**
@@ -49,6 +61,30 @@ export function parseBridgeTools(raw: string | undefined): readonly BridgeToolNa
   const requested = new Set(raw.split(',').map((part) => part.trim()));
   return CANONICAL_BRIDGE_TOOLS.filter((name) => requested.has(name));
 }
+
+export interface SideChatBridgeRequest {
+  readonly action: SideChatBridgeToolName;
+  readonly title?: string;
+  /** `open_side_chat`: passage pinned on top of the new Side chat. */
+  readonly quote?: string;
+  readonly prompt?: string;
+  readonly threadId?: string;
+  readonly runId?: string;
+}
+
+export interface SideChatBridgeReply {
+  readonly ok: boolean;
+  readonly action: SideChatBridgeToolName;
+  readonly threadId?: string;
+  readonly turnId?: string;
+  readonly runId?: string;
+  readonly errorCode?: string;
+  readonly summary: string;
+}
+
+export type SideChatBridgeTransport = (
+  request: SideChatBridgeRequest,
+) => Promise<SideChatBridgeReply>;
 
 export interface GenUiBridgeRequest {
   readonly tool: GenUiBridgeToolName;
@@ -466,6 +502,164 @@ function parseSpawnArgs(raw: unknown): SpawnBridgeRequest | null {
   };
 }
 
+const SIDECHAT_MCP_TOOL_DESCRIPTORS = {
+  open_side_chat: Object.freeze({
+    name: 'open_side_chat' as const,
+    description:
+      'Opens a new Side chat tab beside Main Chat on its own engine thread, so Main keeps running. Optionally pin a quote (a passage the side chat is about) on top, and pass a first prompt to start it immediately.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        title: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 120,
+          description: 'Optional title for the side chat thread.',
+        },
+        quote: {
+          type: 'string',
+          minLength: 1,
+          maxLength: SIDECHAT_QUOTE_MAX_BYTES,
+          description:
+            'Optional passage to pin on top of the side chat; the first prompt carries it as a quote.',
+        },
+        prompt: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 16384,
+          description: 'Optional first prompt to send in the side chat.',
+        },
+      },
+    },
+  }),
+  send_side_chat: Object.freeze({
+    name: 'send_side_chat' as const,
+    description:
+      'Sends a follow-up prompt to an existing side chat threadId (queuing if busy) and focuses its tab.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['threadId', 'prompt'],
+      properties: {
+        threadId: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 64,
+          description: 'UUID of the existing side chat thread.',
+        },
+        prompt: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 16384,
+          description: 'Message to send to the side chat thread.',
+        },
+      },
+    },
+  }),
+  open_subagent_pane: Object.freeze({
+    name: 'open_subagent_pane' as const,
+    description:
+      'Opens or focuses the Subagent Side Chat pane in the right split, optionally targeting a specific subagent runId.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        runId: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 128,
+          description: 'Optional subagent runId to focus in the subagent pane.',
+        },
+      },
+    },
+  }),
+} as const;
+
+/** Returns frozen MCP tool descriptors for the requested side-chat/pane tools. */
+export function buildSideChatMcpTools(names: readonly SideChatBridgeToolName[]) {
+  return names.map((name) => SIDECHAT_MCP_TOOL_DESCRIPTORS[name]);
+}
+
+function parseSideChatArgs(
+  action: SideChatBridgeToolName,
+  raw: unknown,
+): SideChatBridgeRequest | null {
+  if (raw !== undefined && (typeof raw !== 'object' || raw === null || Array.isArray(raw))) {
+    return null;
+  }
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : undefined;
+  const quote =
+    action === 'open_side_chat' && typeof obj.quote === 'string' && obj.quote.trim()
+      ? obj.quote.trim()
+      : undefined;
+  if (
+    quote !== undefined &&
+    new TextEncoder().encode(quote).byteLength > SIDECHAT_QUOTE_MAX_BYTES
+  ) {
+    return null;
+  }
+  const prompt =
+    typeof obj.prompt === 'string' && obj.prompt.trim() ? obj.prompt.trim() : undefined;
+  const threadId =
+    typeof obj.threadId === 'string' && obj.threadId.trim() ? obj.threadId.trim() : undefined;
+  const runId = typeof obj.runId === 'string' && obj.runId.trim() ? obj.runId.trim() : undefined;
+  if (action === 'send_side_chat' && (!threadId || !prompt)) return null;
+  return {
+    action,
+    ...(title !== undefined ? { title } : {}),
+    ...(quote !== undefined ? { quote } : {}),
+    ...(prompt !== undefined ? { prompt } : {}),
+    ...(threadId !== undefined ? { threadId } : {}),
+    ...(runId !== undefined ? { runId } : {}),
+  };
+}
+
+/** Sends one authenticated `sidechat.bridge.call` over the engine pipe. */
+export function callEngineSideChatPipe(input: {
+  readonly pipeName: string;
+  readonly token: string;
+  readonly request: SideChatBridgeRequest;
+  readonly timeoutMs?: number;
+}): Promise<SideChatBridgeReply> {
+  const frameId = `sidechat-${randomUUID()}`;
+  const frame: Message = {
+    v: PROTOCOL_VERSION,
+    id: frameId,
+    type: 'sidechat.bridge.call',
+    payload: {
+      token: input.token,
+      action: input.request.action,
+      ...(input.request.title !== undefined ? { title: input.request.title } : {}),
+      ...(input.request.quote !== undefined ? { quote: input.request.quote } : {}),
+      ...(input.request.prompt !== undefined ? { prompt: input.request.prompt } : {}),
+      ...(input.request.threadId !== undefined ? { threadId: input.request.threadId } : {}),
+      ...(input.request.runId !== undefined ? { runId: input.request.runId } : {}),
+    },
+  };
+  return requestEnginePipe<SideChatBridgeReply>({
+    pipeName: input.pipeName,
+    message: frame,
+    timeoutMs: input.timeoutMs ?? 30_000,
+    timeoutMessage: 'sidechat bridge request timed out',
+    closedMessage: 'engine pipe closed before sidechat.bridge.result',
+    accept: (msg) => {
+      if (msg.id !== frameId) return undefined;
+      if (msg.type === 'sidechat.bridge.result') return msg.payload;
+      if (msg.type === 'error') {
+        return {
+          ok: false,
+          action: input.request.action,
+          errorCode: msg.payload.code,
+          summary: `Engine rejected ${input.request.action} (${msg.payload.code}).`,
+        };
+      }
+      return undefined;
+    },
+  });
+}
+
 /** Interval of MCP `notifications/progress` sent while a blocking GenUI call waits (Claude Code resets its idle timeout on progress). */
 export const MCP_BRIDGE_PROGRESS_INTERVAL_MS = 30_000;
 
@@ -475,6 +669,8 @@ export interface McpSpawnBridgeHandlerOptions {
   readonly tools?: readonly BridgeToolName[];
   /** Transport for the GenUI tools; without it they answer `isError` (never listed as working). */
   readonly genUiTransport?: GenUiBridgeTransport;
+  /** Transport for the side-chat / subagent-pane tools. */
+  readonly sideChatTransport?: SideChatBridgeTransport;
   /** Out-of-band line writer for `notifications/progress` (serialized by `runMcpSpawnBridge`). */
   readonly notify?: (line: string) => void;
   /** Aborts every in-flight GenUI call (bridge stdin closed). */
@@ -526,9 +722,11 @@ function idKey(id: unknown): string {
 /**
  * @primitive createMcpSpawnBridgeHandler
  * @invariants Pure JSON-RPC 2.0 MCP handler for the `usagii-subagents` server. Lists and accepts
- * exactly `options.tools` (default `spawn_subagent` only): `spawn_subagent` via `transport`, and
- * the GenUI tools (`ask_user_choice`, `request_user_form`, `render_diagram`, schemas shared with
- * `catalog-compiler.ts` through `buildGenUiMcpTools`) via `genUiTransport`. No other engine tools,
+ * exactly `options.tools` (default `spawn_subagent` only): `spawn_subagent` via `transport`,
+ * GenUI tools (`ask_user_choice`, `request_user_form`, `render_diagram`, schemas shared with
+ * `catalog-compiler.ts` through `buildGenUiMcpTools`) via `genUiTransport`, and side-chat / pane
+ * tools (`open_side_chat`, `send_side_chat`, `open_subagent_pane`) via
+ * `sideChatTransport`. No other engine tools,
  * resources or prompts; unknown methods/tools are rejected without echoing input. GenUI results
  * are text content holding the answer JSON (`structuredContent` mirrors it); cancelled/refused
  * calls are `isError` and never carry a fabricated answer. `notifications/cancelled` aborts the
@@ -550,6 +748,7 @@ export function createMcpSpawnBridgeHandler(
   const listedTools = [
     ...(enabledSet.has('spawn_subagent') ? [spawnTool] : []),
     ...buildGenUiMcpTools(enabled.filter(isGenUiBridgeTool)),
+    ...buildSideChatMcpTools(enabled.filter(isSideChatBridgeTool)),
   ];
   const unknownToolMessage =
     enabled.length === 0
@@ -706,6 +905,23 @@ export function createMcpSpawnBridgeHandler(
               : undefined;
           return runGenUiCall(id, name, params?.arguments, meta?.progressToken);
         }
+        if (isSideChatBridgeTool(name)) {
+          const sideChatTransport = options?.sideChatTransport;
+          if (!sideChatTransport) {
+            return toolTextResult(id, true, `${name} is unavailable on this bridge.`);
+          }
+          const parsedSideChat = parseSideChatArgs(name, params?.arguments);
+          if (!parsedSideChat) {
+            return toolTextResult(id, true, `Invalid arguments for ${name}.`);
+          }
+          try {
+            const reply = await sideChatTransport(parsedSideChat);
+            return toolTextResult(id, !reply.ok, reply.summary, reply);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : `${name} transport error`;
+            return toolTextResult(id, true, message);
+          }
+        }
         const parsed = parseSpawnArgs(params?.arguments);
         if (!parsed) {
           return toolTextResult(id, true, 'Invalid arguments for spawn_subagent.');
@@ -774,6 +990,7 @@ export async function runMcpSpawnBridge(options?: {
   readonly token?: string;
   readonly transport?: SpawnBridgeTransport;
   readonly genUiTransport?: GenUiBridgeTransport;
+  readonly sideChatTransport?: SideChatBridgeTransport;
   /** Served tools; default from `USAGII_SUBAGENT_TOOLS` (absent = `spawn_subagent` only). */
   readonly tools?: readonly BridgeToolName[];
   /** Test seam: overrides the per-line JSON-RPC handler built from `transport`. */
@@ -809,6 +1026,14 @@ export async function runMcpSpawnBridge(options?: {
           return (request, signal) => callEngineGenUiPipe({ pipeName, token, request, signal });
         })()
       : undefined);
+  const sideChatTransport: SideChatBridgeTransport | undefined =
+    options?.sideChatTransport ??
+    (tools.some(isSideChatBridgeTool)
+      ? (() => {
+          const { pipeName, token } = resolvePipeAuth();
+          return (request) => callEngineSideChatPipe({ pipeName, token, request });
+        })()
+      : undefined);
   /** Aborted on stdin EOF: cancels every in-flight GenUI call. */
   const lifetime = new AbortController();
 
@@ -834,6 +1059,7 @@ export async function runMcpSpawnBridge(options?: {
       maxParallel: normalizeMaxParallel(maxParallelEnv),
       tools,
       ...(genUiTransport ? { genUiTransport } : {}),
+      ...(sideChatTransport ? { sideChatTransport } : {}),
       notify: writeLine,
       signal: lifetime.signal,
       ...(options?.progressIntervalMs !== undefined

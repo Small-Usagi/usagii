@@ -63,8 +63,10 @@ import {
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { InlineAlert } from '../../primitives/controls';
+import { createHotkey } from '../../primitives/hotkeys';
 import { Ellipsis, ShieldCheck } from '../../primitives/icon';
 import { ShimmerText } from '../../primitives/motion';
+import { appHotkeys } from '../../registries/appHotkeys';
 import {
   type MentionCandidate,
   type MentionProviderRegistry,
@@ -992,25 +994,25 @@ export function Composer(props: ComposerProps): JSX.Element {
     presetMenu,
   ];
 
-  // Ctrl+T opens the effort popover, and steps to the next level while it is open (spec Q4).
+  // Mod+T opens the effort popover, and steps to the next level while it is open (spec Q4).
+  createHotkey(
+    appHotkeys['composer.effort'],
+    (event) => {
+      if (focusInBrowserPane(event.target)) return;
+      if (effortOpen()) {
+        props.session.setEffort(nextEffortLevel(props.session.effort()));
+      } else {
+        setPickerOpen(false);
+        setEffortOpen(true);
+      }
+    },
+    () => ({ enabled: !effortDisabled() }),
+  );
+
+  // Modifier-hold indicator for steer-vs-queue hint (widget affordance, not a command hotkey).
   createEffect(
     () => undefined,
     () => {
-      const onKeyDown = (event: KeyboardEvent): void => {
-        if (isIMECompositionEvent(event)) return;
-        const mod = event.ctrlKey || event.metaKey;
-        if (!mod || event.shiftKey || event.altKey || event.key.toLowerCase() !== 't') return;
-        if (focusInBrowserPane(event.target)) return;
-        if (effortDisabled()) return;
-        event.preventDefault();
-        if (effortOpen()) {
-          props.session.setEffort(nextEffortLevel(props.session.effort()));
-        } else {
-          setPickerOpen(false);
-          setEffortOpen(true);
-        }
-      };
-      document.addEventListener('keydown', onKeyDown);
       const onCtrlDown = (event: KeyboardEvent): void => {
         if (event.key === 'Control' || event.key === 'Meta') setCtrlHeld(true);
       };
@@ -1029,7 +1031,6 @@ export function Composer(props: ComposerProps): JSX.Element {
       window.addEventListener('blur', resetCtrl);
       document.addEventListener('visibilitychange', onVisibility);
       return () => {
-        document.removeEventListener('keydown', onKeyDown);
         window.removeEventListener('keydown', onCtrlDown);
         window.removeEventListener('keyup', onCtrlUp);
         window.removeEventListener('blur', resetCtrl);

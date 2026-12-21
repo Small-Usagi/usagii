@@ -4,10 +4,7 @@ import { createSignal, Show } from 'solid-js';
 import { createDeferredAfterLayoutMotion, trackLayoutMotion } from '../src/primitives/motion';
 import { PANE_KEEP_ALIVE_MAX, PaneContainer } from '../src/primitives/split-pane/PaneContainer';
 import { createRightPaneRegistry } from '../src/registries/rightPaneRegistry';
-
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 6; i += 1) await Promise.resolve();
-};
+import { flushMicrotasks as flush } from './helpers/timing';
 
 const nextFrame = async (): Promise<void> => {
   await new Promise<void>((resolve) => {

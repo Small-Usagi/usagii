@@ -72,7 +72,11 @@ export class AppearanceIpcError extends Error {
 }
 
 export interface ChatSessionIpc {
-  createThread(title: string): Promise<PayloadOf<'thread.accepted'>>;
+  /** `side` opens an ephemeral side-chat thread (out of the list and search) beside `parentThreadId`. */
+  createThread(
+    title: string,
+    options?: { readonly side?: { readonly parentThreadId: string | null } },
+  ): Promise<PayloadOf<'thread.accepted'>>;
   listThreads(cursor?: string | null, limit?: number): Promise<PayloadOf<'thread.list.result'>>;
   /** `peek` reads rows only: it never resumes the thread's queued follow-ups. */
   openThread(
@@ -187,6 +191,10 @@ export interface ChatSessionIpc {
   cancelQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   promoteQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   subscribeQueue?(listener: (payload: PayloadOf<'queue.updated'>) => void): () => void;
+  /** Unsolicited engine pushes from AI model side-chat / subagent-pane tools. */
+  subscribeSideChatPaneAction?(
+    listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
+  ): () => void;
   /** Engine crash/restart notifications from the shell watchdog. */
   subscribeEngineStatus?(listener: (status: EngineLinkStatus) => void): () => void;
   /** Queries the current shell watchdog link state so a reloaded UI never misses `"online"`. */
@@ -432,6 +440,14 @@ export interface UsageSettingsIpc {
   ): Promise<PayloadOf<'usage.settings.result'>>;
 }
 
+/** User keybinding overrides (`hotkeys.settings.*`, SQLite v37). Never stored in localStorage. */
+export interface HotkeySettingsIpc {
+  getHotkeySettings(): Promise<PayloadOf<'hotkeys.settings.result'>>;
+  setHotkeySettings(
+    settings: PayloadOf<'hotkeys.settings.set'>['settings'],
+  ): Promise<PayloadOf<'hotkeys.settings.result'>>;
+}
+
 /** Per-project settings (`project.settings.*`, SQLite v34): the `Stop` Auto-Verify gate config. */
 export interface ProjectSettingsIpc {
   getProjectSettings(rootPath: string): Promise<PayloadOf<'project.settings.result'>>;
@@ -445,6 +461,7 @@ export interface EngineIpc
   extends AppearanceSessionIpc,
     ChatSessionIpc,
     WorkspaceSessionIpc,
+    HotkeySettingsIpc,
     ProviderSessionIpc,
     ParallelSessionIpc,
     ExtensibilitySessionIpc,
@@ -473,13 +490,18 @@ export interface EngineIpc
 /** Injecting `invoke` lets unit tests run without a WebView. */
 export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc {
   let requestSeq = 0;
+  // The engine keeps a durable command's envelope id as its receipt (thread.create, thread.delete,
+  // turn.send, …) across restarts. A bare counter restarts at 1 every launch, so `ui-req-12` would
+  // match an older launch's receipt for another command and fail as `journal_conflict`. A per-instance
+  // nonce keeps ids unique across launches (`ui-req-` + 32 hex + `-` + seq stays under the 64 cap).
+  const requestNonce = crypto.randomUUID().replaceAll('-', '');
 
   async function sendAndDecode<Q extends Message['type']>(
     type: Q,
     payload: PayloadOf<Q>,
   ): Promise<Message> {
     requestSeq += 1;
-    const id = `ui-req-${requestSeq}`;
+    const id = `ui-req-${requestNonce}-${requestSeq}`;
     const rawJson = encodeMessage({ v: PROTOCOL_VERSION, id, type, payload } as Message);
     const reply = decodeMessage(await invoke('engine_send', { rawJson }));
     if (reply.id !== id) {
@@ -528,8 +550,22 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('theme.delete', { themeId } as PayloadOf<'theme.delete'>, 'appearance.state');
     },
 
-    createThread(title: string): Promise<PayloadOf<'thread.accepted'>> {
-      return request('thread.create', { title }, 'thread.accepted');
+    createThread(
+      title: string,
+      options?: { readonly side?: { readonly parentThreadId: string | null } },
+    ): Promise<PayloadOf<'thread.accepted'>> {
+      const side = options?.side;
+      return request(
+        'thread.create',
+        side
+          ? {
+              title,
+              kind: 'side',
+              ...(side.parentThreadId ? { parentThreadId: side.parentThreadId } : {}),
+            }
+          : { title },
+        'thread.accepted',
+      );
     },
 
     listThreads(
@@ -937,6 +973,45 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
         try {
           const msg = decodeMessage(raw);
           if (msg.type === 'queue.updated') {
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    subscribeSideChatPaneAction(
+      listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      const seenIds = new Set<string>();
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'sidechat.pane.action') {
+            if (seenIds.has(msg.id)) return;
+            seenIds.add(msg.id);
+            if (seenIds.size > 128) {
+              const oldest = seenIds.values().next().value;
+              if (oldest !== undefined) seenIds.delete(oldest);
+            }
             listener(msg.payload);
           }
         } catch {
@@ -1493,6 +1568,16 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       settings: PayloadOf<'usage.settings.set'>['settings'],
     ): Promise<PayloadOf<'usage.settings.result'>> {
       return request('usage.settings.set', { settings }, 'usage.settings.result');
+    },
+
+    getHotkeySettings(): Promise<PayloadOf<'hotkeys.settings.result'>> {
+      return request('hotkeys.settings.get', {}, 'hotkeys.settings.result');
+    },
+
+    setHotkeySettings(
+      settings: PayloadOf<'hotkeys.settings.set'>['settings'],
+    ): Promise<PayloadOf<'hotkeys.settings.result'>> {
+      return request('hotkeys.settings.set', { settings }, 'hotkeys.settings.result');
     },
 
     getProjectSettings(rootPath: string): Promise<PayloadOf<'project.settings.result'>> {

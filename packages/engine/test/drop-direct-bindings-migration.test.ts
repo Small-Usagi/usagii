@@ -1,16 +1,13 @@
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { providerBindingsOf, providerRecordSchema } from '@usagii/shared';
 import { currentSchemaVersion, runMigrations } from '../src/db/migrations';
 import { m0029DropDirectBindings } from '../src/db/migrations/0029-drop-direct-bindings';
 import { MIGRATIONS } from '../src/db/migrations/index';
 import { createProviderStore } from '../src/db/provider-store';
+import { rawMemoryDb as memoryDb } from './helpers/db';
 
 const PRE_V29 = MIGRATIONS.slice(0, 28);
-
-function memoryDb(): Database {
-  return new Database(':memory:', { strict: true });
-}
 
 function insertProvider(db: Database, id: string, useWith: string, useWiths: string): void {
   db.run(

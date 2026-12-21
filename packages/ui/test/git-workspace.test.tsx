@@ -1,14 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
-import {
-  type AppearanceState,
-  DEFAULT_APPEARANCE_SETTINGS,
-  encodeMessage,
-  PROTOCOL_VERSION,
-  type ProjectRecord,
-} from '@usagii/shared';
+import { encodeMessage, PROTOCOL_VERSION, type ProjectRecord } from '@usagii/shared';
 import { AppShell, createNoopChatIpc, createNoopWorkspaceIpc } from '../src/AppShell';
-import type { AppearanceSessionIpc } from '../src/lib/appearance-session';
 import { createEngineIpc, type WorkspaceSessionIpc } from '../src/lib/engine-ipc';
 import {
   createOrderedDraft,
@@ -17,33 +10,8 @@ import {
   updateDiffComment,
 } from '../src/lib/ordered-draft';
 import { createWorkspaceSession } from '../src/lib/workspace-session';
-import type { MediaQueryListLike, MediaQueryPort } from '../src/theme/media-queries';
-
-function createStaticMediaPort(): MediaQueryPort {
-  const list = (media: string): MediaQueryListLike => ({
-    media,
-    matches: false,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  });
-  return { matchMedia: list };
-}
-
-function createFakeAppearanceIpc(): AppearanceSessionIpc {
-  const state: AppearanceState = {
-    settings: { ...DEFAULT_APPEARANCE_SETTINGS },
-    themes: [],
-  };
-  return {
-    attach: async () => ({ pid: 1, engineVersion: '0.1.0', reattached: false, pipeName: 'test' }),
-    getAppearance: async () => state,
-    updateSettings: async (settings) => ({ ...state, settings }),
-    scanThemes: async () => [],
-    importTheme: async () => {
-      throw new Error('unused');
-    },
-  };
-}
+import { createFakeAppearanceIpc, createStaticMediaPort } from './helpers/appearance-ipc';
+import { flushMacrotasks as flush } from './helpers/timing';
 
 const IDX_A = 'a'.repeat(64);
 const IDX_B = 'b'.repeat(64);
@@ -274,12 +242,6 @@ afterEach(() => {
     r.remove();
   }
 });
-
-async function flush(): Promise<void> {
-  for (let i = 0; i < 4; i += 1) {
-    await new Promise((r) => setTimeout(r, 0));
-  }
-}
 
 describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
   test('outdated scopes and details cannot replace current results or clear loading', async () => {

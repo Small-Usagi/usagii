@@ -19,11 +19,15 @@ export interface EffortPopoverProps extends EffortSliderProps {
   align?: 'start' | 'end';
   placement?: 'up' | 'down';
   showShortcut?: boolean;
+  /** Resolved effective shortcut label; when explicitly `null`, hides the shortcut pill (unbound). */
+  shortcutLabel?: string | null;
 }
 
 export function EffortPopover(props: EffortPopoverProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const meta = () => effortMeta(effortIdAt(props.value));
+  const resolvedShortcut = (): string | null =>
+    props.shortcutLabel !== undefined ? props.shortcutLabel : t('chat.composer.effort.shortcut');
   return (
     <ComposerPopover
       open={props.open}
@@ -46,8 +50,8 @@ export function EffortPopover(props: EffortPopoverProps): JSX.Element {
             )}
           </Show>
         </div>
-        <Show when={props.showShortcut !== false}>
-          <kbd class="ura-cmp-kbd">{t('chat.composer.effort.shortcut')}</kbd>
+        <Show when={props.showShortcut !== false && resolvedShortcut()}>
+          {(label) => <kbd class="ura-cmp-kbd">{label()}</kbd>}
         </Show>
       </div>
       <EffortSlider value={props.value} onChange={props.onChange} />

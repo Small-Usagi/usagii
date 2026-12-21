@@ -546,3 +546,28 @@ describe('6. buildSafeChildEnv explicit overrides', () => {
     expect(rejected.sort()).toEqual(['MY_SESSION_COOKIE', 'OPENAI_API_KEY']);
   });
 });
+
+describe('7. process tree reaping', () => {
+  test('killAndReapProcess does not signal a stale PID after the direct child already exited', async () => {
+    const killedPids: number[] = [];
+    const child = Object.assign(new EventEmitter(), {
+      pid: 4242,
+      exitCode: 0,
+      stdin: null,
+      stdout: null,
+      stderr: null,
+      kill: () => true,
+    });
+    const res = await killAndReapProcess(child as never, {
+      platform: 'linux',
+      killFn: (pid) => {
+        killedPids.push(pid);
+        return true;
+      },
+      isAlive: () => false,
+    });
+    expect(res.exited).toBe(true);
+    // Avoids signaling a potentially recycled PID/PGID on a retained handle after exit.
+    expect(killedPids).toEqual([]);
+  });
+});

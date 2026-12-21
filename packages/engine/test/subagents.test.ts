@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ACP_CERTIFIABLE_HARNESS_IDS,
@@ -1276,5 +1277,69 @@ describe('Subagent refinements: enableSubagents gate, hooks, repo agents, /spawn
     expect(stripGenUiBlocksFromSubagentOutput(mixedWithBlankLines)).toBe(
       `${codeWithBlankLines}\n\nEnd.`,
     );
+  });
+
+  test('subagentProfileSchema migrates legacy allowedTools into strict toolPolicies', () => {
+    const parsed = subagentProfileSchema.parse({
+      id: 'custom-reader',
+      name: 'Custom Reader',
+      role: 'Reads only selected files',
+      harnessId: 'inherit',
+      providerId: 'openrouter',
+      modelId: 'default',
+      reasoningEffort: 'low',
+      workspaceMode: 'read_only',
+      allowedTools: ['read_file', 'grep_search'],
+      maxTurns: 4,
+    });
+    expect(parsed.toolPolicies?.read_file).toBe('allow');
+    expect(parsed.toolPolicies?.grep_search).toBe('allow');
+    expect(parsed.toolPolicies?.write_file).toBe('deny');
+    expect(parsed.toolPolicies?.run_command).toBe('deny');
+    expect('allowedTools' in parsed).toBe(false);
+  });
+
+  test('allowedTools: [Read] still allows read_file in the runner; unlisted canonical tools stay denied', () => {
+    const profile = subagentProfileSchema.parse({
+      id: 'legacy-reader',
+      name: 'Legacy Reader',
+      role: 'Reads',
+      harnessId: 'inherit',
+      providerId: 'openrouter',
+      modelId: 'default',
+      reasoningEffort: 'low',
+      workspaceMode: 'read_only',
+      allowedTools: ['Read', 'MultiEdit'],
+      maxTurns: 4,
+    });
+    expect(profile.toolPolicies?.read_file).toBe('allow');
+    expect(profile.toolPolicies?.edit_file).toBe('allow');
+    expect(profile.toolPolicies?.write_file).toBe('deny');
+    const runner = new AgentHookRunner({ profile, cwd: tmpdir() });
+    expect(runner.toolPolicyFor(['fs/read_text_file', 'Read'])).toBe('allow');
+    expect(runner.toolPolicyFor(['run_command'])).toBe('deny');
+    // Already-canonical lists are unchanged.
+    expect(strictToolPolicies(['read_file'])).toEqual(
+      strictToolPolicies(['read_file', 'read_file']),
+    );
+  });
+
+  test('AgentHookRunner does not misclassify descriptive read title containing "command" as a write', () => {
+    const profile = subagentProfileSchema.parse({
+      id: 'explore',
+      name: 'Explore',
+      role: 'Read-only exploration',
+      roleKind: 'explore',
+      harnessId: 'inherit',
+      providerId: 'openrouter',
+      modelId: 'default',
+      reasoningEffort: 'low',
+      workspaceMode: 'read_only',
+      maxTurns: 4,
+    });
+    const runner = new AgentHookRunner({ profile, cwd: tmpdir(), sandboxPolicy: 'read-only' });
+    expect(runner.checkBuiltins('read', 'permission', 'Read src/command.ts').allowed).toBe(true);
+    expect(runner.checkBuiltins('execute', 'permission', 'Run command').allowed).toBe(false);
+    expect(runner.checkBuiltins('other', 'permission', 'Bash: rm -rf /').allowed).toBe(false);
   });
 });

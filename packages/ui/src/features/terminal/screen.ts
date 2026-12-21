@@ -1,3 +1,9 @@
+import { type AppHotkey, getHotkeyManager } from '../../primitives/hotkeys';
+import {
+  appHotkeys,
+  isTerminalPassthroughHotkey,
+  type UsagiiHotkeyId,
+} from '../../registries/appHotkeys';
 import type { TerminalFont, TerminalTheme } from './xtermTheme';
 
 /** Grid size in character cells. */
@@ -230,8 +236,23 @@ export const createXtermScreen: ScreenFactory = async (options) => {
     }
     // Paste: let the browser fire `paste` on xterm's textarea (xterm forwards it as input).
     if (mod && !event.altKey && event.key.toLowerCase() === 'v') return false;
+    // App-owned chords declared in the canonical appHotkeys manifest (including user overrides)
+    // propagate out to @tanstack/solid-hotkeys while shell chords (Ctrl+C, Ctrl+D, Ctrl+L, Ctrl+R)
+    // stay owned by the PTY.
+    if (isXtermAppShortcutPassthrough(event)) return false;
     return options.onKey ? options.onKey(event, screen) : true;
   });
 
   return screen;
 };
+
+/**
+ * Returns `true` when `event` matches an app-owned shortcut from the live `appHotkeys` manifest
+ * that should propagate out of `@xterm/xterm` (`attachCustomKeyEventHandler` returns `false`).
+ */
+export function isXtermAppShortcutPassthrough(event: KeyboardEvent): boolean {
+  const published = getHotkeyManager().appHotkeys.state?.appHotkeys as
+    | Readonly<Record<UsagiiHotkeyId, AppHotkey>>
+    | undefined;
+  return isTerminalPassthroughHotkey(event, published ?? appHotkeys);
+}

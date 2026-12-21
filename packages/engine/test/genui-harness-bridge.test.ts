@@ -12,10 +12,11 @@ import {
   harnessAllowsBlockingMcpTools,
   harnessSupportsMcpTools,
   type Message,
+  SIDECHAT_BRIDGE_TOOL_NAMES,
 } from '@usagii/shared';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { dialectForHarness } from '../src/acp/dialects';
-import { HarnessRegistry, type LaunchResolution } from '../src/acp/registry';
+import { HarnessRegistry } from '../src/acp/registry';
 import {
   AcpAdapter,
   type AcpAdapterOptions,
@@ -67,6 +68,8 @@ import {
   DurableChatService,
   type DurableInboundMessage,
 } from '../src/turns/durable-chat';
+import { makeLaunch } from './helpers/launch';
+import { waitForValue as waitFor } from './helpers/timing';
 
 // ------------------------------------------------------------------------------------ helpers
 
@@ -75,16 +78,6 @@ function cmd<T extends DurableInboundMessage['type']>(
   payload: Extract<DurableInboundMessage, { type: T }>['payload'],
 ): DurableInboundMessage {
   return { v: 1, id: randomUUID(), type, payload } as unknown as DurableInboundMessage;
-}
-
-async function waitFor<T>(probe: () => T | undefined, timeoutMs = 5_000): Promise<T> {
-  const start = Date.now();
-  for (;;) {
-    const value = probe();
-    if (value !== undefined) return value;
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timed out');
-    await Bun.sleep(5);
-  }
 }
 
 class Deferred<T = void> {
@@ -686,22 +679,6 @@ function createFakeSpawn(script: FakeAgentScript) {
     return proc;
   }) as unknown as typeof import('node:child_process').spawn;
   return { spawnImpl, state };
-}
-
-function makeLaunch(harnessId: string): LaunchResolution {
-  const manifest = manifestOf(harnessId);
-  return {
-    manifest,
-    routeConfig: {
-      kind: 'officialBinary',
-      harnessId,
-      binaryPath: manifest.executableCandidates.win32[0] ?? harnessId,
-      loginOwner: 'vendor-cli',
-    },
-    binaryPath: manifest.executableCandidates.win32[0] ?? harnessId,
-    args: manifest.acpArgs,
-    envAllowlist: manifest.envAllowlist,
-  };
 }
 
 async function runAdapter(input: {
@@ -1650,14 +1627,21 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
     await t.idle();
 
     expect(t.chat.getTurnGenUiMetadata(turnId)).toEqual({ effectiveTier: 'guided-tools' });
+    // Side-chat tools are always on (d1daac9a), after the GenUI tools.
     expect(bridgeOf(t.launches.at(-1)?.mcpServers).env?.[SUBAGENT_BRIDGE_TOOLS_ENV]).toBe(
-      'ask_user_choice,request_user_form,render_diagram',
+      [
+        'ask_user_choice',
+        'request_user_form',
+        'render_diagram',
+        ...SIDECHAT_BRIDGE_TOOL_NAMES,
+      ].join(','),
     );
     const list = results.list as unknown as { result: { tools: Array<{ name: string }> } };
     expect(list.result.tools.map((x) => x.name)).toEqual([
       'ask_user_choice',
       'request_user_form',
       'render_diagram',
+      ...SIDECHAT_BRIDGE_TOOL_NAMES,
     ]);
     expect(results.diagram?.result).toMatchObject({
       isError: false,
@@ -1802,13 +1786,14 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
     ]);
   });
 
-  test('tool listing: subagents flag and GenUI routing decide the bridge and its tools', async () => {
+  test('tool listing: subagents flag and GenUI routing decide the bridge tools; side-chat tools are always on', async () => {
     const off = await setup();
     await off.send('claude-sonnet-4-5');
     await off.idle();
-    expect(
-      off.launches.at(-1)?.mcpServers?.some((s) => s.name === SUBAGENT_BRIDGE_SERVER_NAME) ?? false,
-    ).toBe(false);
+    // Subagents off: the bridge still starts, carrying only the always-on side-chat tools.
+    expect(bridgeOf(off.launches.at(-1)?.mcpServers).env?.[SUBAGENT_BRIDGE_TOOLS_ENV]).toBe(
+      SIDECHAT_BRIDGE_TOOL_NAMES.join(','),
+    );
 
     const codexTurn = await off.send('deepseek/deepseek-v3', 'codex');
     await off.idle();
@@ -1817,19 +1802,25 @@ describe('DurableChatService + EnginePipeServer: GenUI over the MCP bridge and A
       degradedReason: 'acp_guided_tools_unbridged',
     });
     expect(bridgeOf(off.launches.at(-1)?.mcpServers).env?.[SUBAGENT_BRIDGE_TOOLS_ENV]).toBe(
-      'render_diagram',
+      ['render_diagram', ...SIDECHAT_BRIDGE_TOOL_NAMES].join(','),
     );
 
     const on = await setup({ envOverride: true });
     await on.send('claude-sonnet-4-5');
     await on.idle();
     expect(bridgeOf(on.launches.at(-1)?.mcpServers).env?.[SUBAGENT_BRIDGE_TOOLS_ENV]).toBe(
-      'spawn_subagent',
+      ['spawn_subagent', ...SIDECHAT_BRIDGE_TOOL_NAMES].join(','),
     );
     await on.send('deepseek/deepseek-v3');
     await on.idle();
     expect(bridgeOf(on.launches.at(-1)?.mcpServers).env?.[SUBAGENT_BRIDGE_TOOLS_ENV]).toBe(
-      'spawn_subagent,ask_user_choice,request_user_form,render_diagram',
+      [
+        'spawn_subagent',
+        'ask_user_choice',
+        'request_user_form',
+        'render_diagram',
+        ...SIDECHAT_BRIDGE_TOOL_NAMES,
+      ].join(','),
     );
   });
 });

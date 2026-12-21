@@ -190,6 +190,18 @@ export {
   worktreeInfoSchema,
 } from './git';
 export {
+  DEFAULT_HOTKEY_SETTINGS,
+  HOTKEY_SETTINGS_MAX_OVERRIDES,
+  HOTKEY_SETTINGS_VERSION,
+  type HotkeyOverrideValue,
+  type HotkeySettings,
+  type HotkeySettingsInput,
+  hotkeyChordStringSchema,
+  hotkeyIdSchema,
+  hotkeyOverrideValueSchema,
+  hotkeySettingsSchema,
+} from './hotkeys';
+export {
   digestJournalBatch,
   type JournalBatchInput,
   type JournalEntry,
@@ -676,7 +688,10 @@ export {
   pendingApprovalItemSchema,
   REWIND_FILE_LIST_CAP,
   type SearchHitItem,
+  SIDECHAT_BRIDGE_TOOL_NAMES,
+  SIDECHAT_QUOTE_MAX_BYTES,
   searchHitItemSchema,
+  THREAD_OPEN_MAX_LIMIT,
   type ThreadDiffStats,
   type ThreadFilter,
   type ThreadListItem,

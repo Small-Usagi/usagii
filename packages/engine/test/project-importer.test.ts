@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { projectRecordSchema } from '@usagii/shared';
@@ -8,20 +8,13 @@ import { runMigrations } from '../src/db/migrations';
 import { MIGRATIONS } from '../src/db/migrations/index';
 import { createProjectStore } from '../src/db/project-store';
 import { importExternalProjects } from '../src/import/project-importer';
+import { createTempDirTracker } from './helpers/temp-dir';
 
-const tempDirs: string[] = [];
-
-function makeTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
+const temps = createTempDirTracker();
+const { dirs: tempDirs, make: makeTempDir } = temps;
 
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
 describe('ProjectImporter (~/.claude & ~/.codex -> bun:sqlite WAL)', () => {

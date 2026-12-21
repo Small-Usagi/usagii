@@ -6136,6 +6136,108 @@ aside[data-dragging] * {
   flex-shrink: 0;
 }
 
+/* DisclosurePill (primitives/controls): a 20px pill that shows and hides a region. */
+.ura-disclosure-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  block-size: var(--ura-space-5);
+  padding: 0 6px 0 4px;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-disclosure-pill:hover,
+.ura-disclosure-pill[aria-expanded="true"] {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-disclosure-pill:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-disclosure-pill-chev {
+  --ura-chevron-open-angle: 90deg;
+  inline-size: 10px;
+  block-size: 10px;
+  flex-shrink: 0;
+}
+
+.ura-disclosure-pill-icon {
+  inline-size: 11px;
+  block-size: 11px;
+  flex-shrink: 0;
+}
+
+/* A session's subagents, in an <li> after its row: one small step in, 28px rows. The <li>
+   leaves the list entirely while closed, so it adds no gap. */
+.ura-thread-subagents:has(> [hidden]) {
+  display: none;
+}
+
+.ura-thread-subagent-list {
+  margin-inline-start: var(--ura-space-2);
+}
+
+.ura-thread-row.ura-thread-subagent-row {
+  min-block-size: 28px;
+  padding-inline-end: var(--ura-space-2);
+}
+
+.ura-thread-subagent-icon {
+  inline-size: 12px;
+  block-size: 12px;
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-thread-subagent-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex-shrink: 0;
+}
+
+.ura-thread-subagent-meta {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+}
+
+.ura-thread-subagent-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.ura-thread-subagent-mark svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.ura-thread-subagent-mark [data-tone="success"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-thread-subagent-mark [data-tone="error"] {
+  color: var(--ura-safety-error-fg);
+}
+
 .ura-thread-trail-slot {
   position: relative;
   display: inline-flex;
@@ -17288,6 +17390,43 @@ span.ura-thinking-detail {
   padding: var(--ura-space-3);
 }
 
+/* Subagent side pane: bottom bar where a composer would sit. A subagent takes no messages, so the
+   bar says why and holds Stop / Retry on the right; a waiting permission sits just above it. */
+.ura-sa-sidechat-footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-3) 14px;
+}
+
+.ura-sa-sidechat-readonly {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-height: 44px;
+  padding: var(--ura-space-2) var(--ura-space-2) var(--ura-space-2) var(--ura-space-3);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-sidechat-readonly-copy {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ura-chat-meta-size);
+  line-height: 1.4;
+}
+
+.ura-sa-sidechat-readonly-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+
 .ura-sa-sc-approval {
   display: flex;
   flex-direction: column;
@@ -17324,57 +17463,6 @@ span.ura-thinking-detail {
   word-break: break-word;
 }
 
-.ura-sa-sc-events {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-}
-
-.ura-sa-sc-event {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 9px 10px;
-  border-radius: 8px;
-  background: var(--ura-bg-surface);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-}
-
-.ura-sa-sc-event[data-step-status="running"] {
-  background: var(--ura-bg-subtle);
-  border-color: color-mix(in srgb, var(--ura-status-info-border) 48%, var(--ura-border-subtle));
-}
-
-.ura-sa-sc-event[data-step-status="failed"] {
-  border-color: color-mix(in srgb, var(--ura-safety-error-border) 50%, var(--ura-border-subtle));
-}
-
-.ura-sa-sc-event-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ura-space-2);
-}
-
-.ura-sa-sc-event-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.ura-sa-sc-event-title {
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-heading-weight);
-  color: var(--ura-fg-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .ura-sa-sc-event-target {
   font-size: 11px;
   color: var(--ura-fg-muted);
@@ -17393,31 +17481,6 @@ span.ura-thinking-detail {
   color: var(--ura-fg-secondary);
 }
 
-.ura-sa-sc-envelope {
-  padding: 9px 11px;
-  border-radius: 8px;
-  background: var(--ura-status-success-bg);
-  border: var(--ura-hairline) solid
-    color-mix(in srgb, var(--ura-status-success-border) 38%, transparent);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-1);
-}
-
-.ura-sa-sc-envelope-heading {
-  font-size: 11px;
-  font-weight: var(--ura-heading-weight);
-  color: var(--ura-status-success-fg);
-}
-
-.ura-sa-sc-envelope-body {
-  margin: 0;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
-  color: var(--ura-fg-primary);
-  white-space: pre-wrap;
-}
-
 .ura-sa-sidechat-composer {
   display: flex;
   align-items: center;
@@ -17430,6 +17493,325 @@ span.ura-thinking-detail {
 .ura-sa-sidechat-input-wrap {
   flex: 1;
   min-width: 0;
+}
+
+/* Side chat conversation pane (quote / parallel): main-chat grammar, side-pane header */
+.ura-sidechat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--ura-bg-canvas);
+}
+
+.ura-sidechat-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-block-size: var(--ura-control-height);
+  padding: var(--ura-space-2) var(--ura-space-4);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-sidechat-head-group {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-sidechat-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
+.ura-sidechat-header-actions {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex: none;
+}
+
+.ura-sidechat-alert {
+  padding: var(--ura-space-2) var(--ura-space-4) 0;
+}
+
+.ura-sidechat-feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-4);
+  padding: var(--ura-space-3) var(--ura-space-4) var(--ura-space-4);
+}
+
+.ura-sidechat-quote {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1_5);
+  padding: var(--ura-space-2_5) var(--ura-space-3);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-subtle);
+}
+
+.ura-sidechat-quote-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  font-size: 11px;
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sidechat-quote-text {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--ura-type-caption);
+  line-height: 1.55;
+  color: var(--ura-fg-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ura-sidechat-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-4);
+}
+
+.ura-sidechat-turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  min-width: 0;
+}
+
+.ura-sidechat-empty {
+  margin: 0;
+  padding: var(--ura-space-4) 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sidechat-tools {
+  margin: 0;
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.ura-sidechat-tools .ura-tool-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  min-width: 0;
+}
+
+.ura-sidechat-tools .ura-tool-row-btn {
+  width: 100%;
+  margin: 0;
+  padding-inline: var(--ura-space-1);
+}
+
+.ura-sidechat-tools .ura-sa-sc-event-target,
+.ura-sidechat-tools .ura-sa-sc-event-summary {
+  margin-inline: var(--ura-space-2);
+}
+
+/* Side chat composer: the main chat's floating shell, one grammar for quote / parallel / worker */
+.ura-sidechat-composer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: var(--ura-space-2) var(--ura-space-3) 14px;
+}
+
+.ura-sidechat-composer-shell {
+  width: 100%;
+  max-width: none;
+}
+
+.ura-sidechat-composer-input {
+  min-height: 52px;
+  padding: calc(var(--ura-space-3) + 2px) var(--ura-space-4) var(--ura-space-1);
+}
+
+.ura-sidechat-composer-hint {
+  padding-inline: var(--ura-space-1);
+  font-family: var(--ura-font-code);
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sidechat-composer-note {
+  margin: 6px 0 0;
+  padding-inline: 6px;
+  font-size: var(--ura-chat-meta-size);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sidechat-draft-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1_5);
+  padding: var(--ura-space-2_5) var(--ura-space-3) 0;
+}
+
+.ura-sidechat-chip-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  max-width: 100%;
+  height: 24px;
+  padding: 0 var(--ura-space-2);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-surface);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-sidechat-chip-item[data-status="uploading"] {
+  opacity: 0.7;
+}
+
+.ura-sidechat-chip-item[data-status="failed"] {
+  border-color: var(--ura-status-danger);
+  color: var(--ura-status-danger);
+}
+
+.ura-sidechat-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-sidechat-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-sidechat-chip-remove:hover {
+  color: var(--ura-fg-primary);
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-sidechat-ctx-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ura-sidechat-ctx-popover {
+  min-width: 230px;
+  max-width: 300px;
+}
+
+.ura-sidechat-ctx-meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1_5);
+  padding: var(--ura-space-1_5) var(--ura-space-2) var(--ura-space-2);
+}
+
+.ura-sidechat-ctx-meter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-sidechat-ctx-track {
+  height: 5px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-selected);
+  overflow: hidden;
+}
+
+.ura-sidechat-ctx-fill {
+  height: 100%;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+  transition: width var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-sidechat-ctx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ura-sidechat-ctx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-1_5) var(--ura-space-2);
+  border-radius: 8px;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-sidechat-ctx-row-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ura-sidechat-ctx-mono {
+  flex: none;
+  font-family: var(--ura-font-code);
+  font-size: 11px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-sidechat-envelope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1_5);
+  padding: var(--ura-space-2_5) var(--ura-space-3);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-subtle);
+}
+
+.ura-sidechat-envelope .ura-chat-markdown p {
+  margin-block: var(--ura-space-1);
+}
+
+.ura-sidechat-approvals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -17544,6 +17926,15 @@ span.ura-thinking-detail {
 }
 .ura-kit-max-w-420 {
   max-width: 420px;
+}
+/* Component kit's side chat pages: the right pane's width in a real window. */
+.ura-kit-side-pane {
+  width: 400px;
+  max-width: 100%;
+}
+/* The hairline between the stand-in main chat and the side pane, as in the app's split. */
+.ura-kit-side-pane-edge {
+  border-left: 1px solid var(--ura-border-subtle);
 }
 .ura-kit-max-w-560 {
   max-width: 560px;
@@ -21342,6 +21733,24 @@ line.ura-genui-radar-ring[data-active="true"] {
 
 .ura-explorer-more-lines {
   padding: var(--ura-space-2) var(--ura-space-3) var(--ura-space-3);
+}
+
+.ura-pierre-file-view,
+.ura-pierre-file-host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  background: transparent;
+}
+
+.ura-explorer-markdown {
+  padding: var(--ura-space-4) var(--ura-space-5);
+  color: var(--ura-fg-primary);
+}
+
+.ura-shiki-tok {
+  white-space: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {

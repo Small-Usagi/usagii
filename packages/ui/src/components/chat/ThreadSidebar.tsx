@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type {
   SearchHitItem,
+  SubagentRunState,
   ThreadFilter,
   ThreadListItem,
   ThreadReviewStatus,
@@ -50,6 +51,7 @@ import {
   Search,
   X,
 } from '../../primitives/icon';
+import { ModalShell } from '../../primitives/modal';
 import {
   Collapse,
   canAnimate,
@@ -63,7 +65,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../primitives/overlay';
-import { Dialog, SegmentedControl } from '../primitives';
+import { SegmentedControl } from '../primitives';
 import { FloatingScrollbar } from '../primitives/FloatingScrollbar';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
@@ -71,6 +73,7 @@ import { ProjectFolderBlock } from './sidebar/ProjectFolderBlock';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
 import { SidebarFooter } from './sidebar/SidebarFooter';
 import { SidebarGroupBlock } from './sidebar/SidebarGroupBlock';
+import { SubagentRows } from './sidebar/SubagentRows';
 import {
   createSidebarDrag,
   type SidebarDragItem,
@@ -102,6 +105,21 @@ import {
 } from './sidebar/sidebar-layout';
 import { type ThreadMoveTarget, ThreadRow } from './sidebar/ThreadRow';
 
+/** Where the sessions pane gets the subagents it nests under their session. */
+export interface ThreadSidebarSubagents {
+  /** The runs known for a session, oldest first (live updates included). */
+  readonly runsFor: (threadId: string) => readonly SubagentRunState[];
+  /** Fetches a session's runs; called when its list is first shown. */
+  readonly load: (threadId: string) => void;
+  /** The run shown in the Subagent Side Chat pane (null: none). */
+  readonly activeRunId: () => string | null;
+  /** Opens a run in the Subagent Side Chat pane, switching Main to its session first if needed. */
+  readonly open: (threadId: string, runId: string) => void;
+}
+
+/** Sessions whose subagent list is shown; every other session's list starts collapsed. */
+const SUBAGENTS_OPEN_KEY = 'usagii.sidebarSubagentsOpen';
+
 export interface ThreadSidebarProps {
   readonly session: ChatSession;
   readonly workspaceSession?: WorkspaceSession;
@@ -117,9 +135,15 @@ export interface ThreadSidebarProps {
   readonly onToggleEnv: () => void;
   /** Shows a collapse button at the pane's top right that hides the sidebar. */
   readonly onCollapse?: () => void;
-  /** Shows "Delete session" (destructive, last) in each session's menu when given. */
-  /** `projectId` is the session's own project (null: none), for the draft shown in its place. */
-  readonly onDeleteThread?: (threadId: string, projectId: string | null) => void;
+  /**
+   * Shows "Delete session" (destructive, last) in each session's menu when given. It deletes on one
+   * click, without a confirm: the host offers Undo (a toast) and hides the row via `hiddenThreadIds`.
+   * `projectId` is the session's own project (null: none), for the draft shown in its place; `title`
+   * is the name the row shows (a pending rename included), for the toast.
+   */
+  readonly onDeleteThread?: (threadId: string, projectId: string | null, title: string) => void;
+  /** Sessions left out of the list, such as ones deleted a moment ago that can still be undone. */
+  readonly hiddenThreadIds?: ReadonlySet<string>;
   /** Shows "Remove project" (destructive, last) in each project's menu when given. */
   readonly onRemoveProject?: (projectId: string) => void;
   /**
@@ -137,6 +161,11 @@ export interface ThreadSidebarProps {
   readonly onSessionPointerDown?: (sessionId: string, event: PointerEvent) => void;
   /** Sessions currently open in another visible docked pane (renders subtle secondary indicator). */
   readonly secondaryOpenSessionIds?: () => ReadonlySet<string>;
+  /**
+   * Nests each session's subagents under its row, behind a disclosure pill (collapsed by default;
+   * the open ones are remembered). Omitted: no subagents are shown.
+   */
+  readonly subagents?: ThreadSidebarSubagents;
 }
 
 const localStore = (): Storage | undefined => {
@@ -293,6 +322,48 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       return updated;
     });
   };
+  // Subagent lists: collapsed unless the person opened one (remembered per session).
+  const [subagentsOpen, setSubagentsOpen] = createSignal<Record<string, string>>(
+    readStoredMap(SUBAGENTS_OPEN_KEY),
+  );
+  /** Sessions whose runs were already fetched this visit (live updates keep them current). */
+  const loadedSubagentThreads = new Set<string>();
+  const loadSubagents = (threadId: string): void => {
+    if (!props.subagents || loadedSubagentThreads.has(threadId)) return;
+    loadedSubagentThreads.add(threadId);
+    props.subagents.load(threadId);
+  };
+  // Lists remembered as open fetch their runs once, as their session appears in the list (a deleted
+  // session's id never reaches the engine).
+  createEffect(
+    () => {
+      if (!props.subagents) return [];
+      const open = subagentsOpen();
+      return props.session
+        .threads()
+        .map((item) => item.threadId)
+        .filter((threadId) => open[threadId]);
+    },
+    (threadIds) => {
+      for (const threadId of threadIds) loadSubagents(threadId);
+    },
+  );
+  const toggleSubagents = (threadId: string): void => {
+    const opening = !subagentsOpen()[threadId];
+    setSubagentsOpen((prev) => {
+      const { [threadId]: _wasOpen, ...rest } = prev;
+      const updated = opening ? { ...prev, [threadId]: '1' } : rest;
+      writeStoredMap(SUBAGENTS_OPEN_KEY, updated);
+      return updated;
+    });
+    if (opening) loadSubagents(threadId);
+  };
+  /** Runs the engine counted for the session, or the live ones when more arrived since. */
+  const subagentCountOf = (item: ThreadListItem): number =>
+    props.subagents
+      ? Math.max(item.subagentCount ?? 0, props.subagents.runsFor(item.threadId).length)
+      : 0;
+  const subagentsRegionPrefix = createUniqueId();
   const [displayMode, setDisplayModeSignal] = createSignal<SidebarDisplayMode>(
     readStoredString(DISPLAY_MODE_KEY) === 'segmented' ? 'segmented' : 'grouped',
   );
@@ -380,20 +451,25 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const [openMenuGroupId, setOpenMenuGroupId] = createSignal<string | null>(null);
   const [renamingGroupId, setRenamingGroupId] = createSignal<string | null>(null);
   const [groupDraft, setGroupDraft] = createSignal('');
-  // Delete session and Remove project ask first, in one shared dialog.
+  // Remove project asks first (it takes every session in it). Delete session doesn't: it offers Undo.
   const [pendingRemoval, setPendingRemoval] = createSignal<{
-    readonly kind: 'thread' | 'project';
     readonly id: string;
     readonly label: string;
   } | null>(null);
   const confirmRemoval = (): void => {
     const pending = pendingRemoval();
     setPendingRemoval(null);
-    if (!pending) return;
-    if (pending.kind === 'thread') {
-      const home = threadProjects()[pending.id] ?? null;
-      props.onDeleteThread?.(pending.id, home && projectIds().has(home) ? home : null);
-    } else props.onRemoveProject?.(pending.id);
+    if (pending) props.onRemoveProject?.(pending.id);
+  };
+  const deleteThread = (item: ThreadListItem): void => {
+    // The remembered-open subagent list goes with the session (Undo brings it back collapsed).
+    if (subagentsOpen()[item.threadId]) toggleSubagents(item.threadId);
+    const home = threadProjects()[item.threadId] ?? null;
+    props.onDeleteThread?.(
+      item.threadId,
+      home && projectIds().has(home) ? home : null,
+      displayTitle(item),
+    );
   };
   let listEl: HTMLDivElement | undefined;
   const topFlipRef = createFlipList();
@@ -764,7 +840,17 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     return copy;
   };
 
-  const visibleThreads = props.session.threads;
+  // Search hits leave out a session deleted a moment ago too, so it can't be jumped into mid-undo.
+  const visibleSearchHits = (): ReturnType<typeof props.session.searchHits> => {
+    const hidden = props.hiddenThreadIds;
+    const hits = props.session.searchHits();
+    return hidden && hidden.size > 0 ? hits.filter((hit) => !hidden.has(hit.threadId)) : hits;
+  };
+  const visibleThreads = (): ReturnType<typeof props.session.threads> => {
+    const hidden = props.hiddenThreadIds;
+    const all = props.session.threads();
+    return hidden && hidden.size > 0 ? all.filter((item) => !hidden.has(item.threadId)) : all;
+  };
 
   const threadReviewStatus = (item: ThreadListItem): ThreadReviewStatus => {
     if (item.reviewStatus) return item.reviewStatus;
@@ -886,9 +972,35 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     </For>
   );
 
-  const renderThreadRow = (item: ThreadListItem): JSX.Element => (
+  const renderThreadRow = (item: ThreadListItem): JSX.Element => {
+    const regionId = `${subagentsRegionPrefix}-${item.threadId}`;
+    const subagentsShown = (): boolean => Boolean(subagentsOpen()[item.threadId]);
+    return (
+      <>
+        {renderSessionRow(item, regionId)}
+        <Show when={props.subagents && subagentCountOf(item) > 0 ? props.subagents : undefined}>
+          {(subagents) => (
+            <SubagentRows
+              id={regionId}
+              parentTitle={displayTitle(item)}
+              open={subagentsShown()}
+              runs={subagents().runsFor(item.threadId)}
+              activeRunId={subagents().activeRunId()}
+              onOpenRun={(runId) => subagents().open(item.threadId, runId)}
+            />
+          )}
+        </Show>
+      </>
+    );
+  };
+
+  const renderSessionRow = (item: ThreadListItem, regionId: string): JSX.Element => (
     <ThreadRow
       item={item}
+      subagentCount={subagentCountOf(item)}
+      subagentsExpanded={Boolean(subagentsOpen()[item.threadId])}
+      onToggleSubagents={props.subagents ? () => toggleSubagents(item.threadId) : undefined}
+      subagentsRegionId={regionId}
       title={displayTitle(item)}
       branch={threadBranch(item)?.branch ?? null}
       worktree={threadBranch(item)?.worktree ?? false}
@@ -933,10 +1045,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       }
       // A running session can't be deleted; the person stops it first.
       onDelete={
-        props.onDeleteThread && item.activeTurnId === null
-          ? () =>
-              setPendingRemoval({ kind: 'thread', id: item.threadId, label: displayTitle(item) })
-          : undefined
+        props.onDeleteThread && item.activeTurnId === null ? () => deleteThread(item) : undefined
       }
     />
   );
@@ -973,7 +1082,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           onMoveToGroup={(target) => moveProjectTo(projectId, target)}
           onRemoveProject={
             props.onRemoveProject
-              ? () => setPendingRemoval({ kind: 'project', id: projectId, label: proj().name })
+              ? () => setPendingRemoval({ id: projectId, label: proj().name })
               : undefined
           }
           onSelectProject={() => void props.workspaceSession?.selectProject(projectId)}
@@ -1431,12 +1540,12 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             }
           >
             <Show
-              when={props.session.searchHits().length > 0}
+              when={visibleSearchHits().length > 0}
               fallback={
                 <p class="m-0 text-caption text-fg-muted">{t('chat.threads.searchEmpty')}</p>
               }
             >
-              <For each={props.session.searchHits()}>
+              <For each={visibleSearchHits()}>
                 {(hit: SearchHitItem) => (
                   <button
                     type="button"
@@ -1480,28 +1589,20 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         }
       />
 
-      <Dialog
+      <ModalShell
         open={pendingRemoval() !== null}
-        title={
-          pendingRemoval()?.kind === 'project'
-            ? t('chat.threads.removeProjectConfirmTitle', { name: pendingRemoval()?.label ?? '' })
-            : t('chat.threads.deleteConfirmTitle', { title: pendingRemoval()?.label ?? '' })
-        }
-        description={
-          pendingRemoval()?.kind === 'project'
-            ? t('chat.threads.removeProjectConfirmBody')
-            : t('chat.threads.deleteConfirmBody')
-        }
+        size="sm"
+        closeLabel={t('primitive.close')}
+        title={t('chat.threads.removeProjectConfirmTitle', { name: pendingRemoval()?.label ?? '' })}
+        description={t('chat.threads.removeProjectConfirmBody')}
         onClose={() => setPendingRemoval(null)}
-        actions={
+        footer={
           <>
             <Button size="xs" variant="secondary" onClick={() => setPendingRemoval(null)}>
               {t('chat.threads.removalCancel')}
             </Button>
             <Button size="xs" variant="destructive" onClick={confirmRemoval}>
-              {pendingRemoval()?.kind === 'project'
-                ? t('chat.threads.removeProject')
-                : t('chat.threads.deleteSession')}
+              {t('chat.threads.removeProject')}
             </Button>
           </>
         }

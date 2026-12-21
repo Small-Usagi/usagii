@@ -34,8 +34,12 @@ export interface ModalShellProps {
   /** Fires once the retained exit has settled (synchronously when motion cannot run). */
   readonly onExitComplete?: () => void;
   readonly footer?: JSX.Element;
-  readonly children: JSX.Element;
+  /** Body content. Optional: a confirm dialog can be title + description + footer only. */
+  readonly children?: JSX.Element;
 }
+
+// Kobalte derives `${id}-title` / `${id}-content`; an explicit `id={undefined}` yields `undefined-title` on every modal.
+let modalShellIdSeq = 0;
 
 const SPLIT_FRAME_CLASS =
   'ura-modal-shell pointer-events-auto relative w-full flex flex-col gap-0 p-0 rounded-panel concentric-panel bg-glass-floating-bg backdrop-blur-glass-floating backdrop-saturate-glass-floating border-glass-hairline border-solid border-border-subtle shadow-floating text-fg-primary font-ui overflow-hidden focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
@@ -58,15 +62,19 @@ const SPLIT_FRAME_STYLE: JSX.CSSProperties = {
  * - Automatically signals `setModalOverlayActive(true)` while visible, including its retained exit (and `false` once the exit settles or on unmount). The bridge registers an element-less `kind: 'modal'` overlay in `OverlayBoundsRegistry`; a `WebView2` preview tab it handles stays uncovered and shows a live CDP-screencast `<canvas>` under the backdrop while its native HWND is parked off-screen. Tabs the bridge does not handle fall back to a one-shot snapshot and hide. Invariant: native panes never clip over an open modal.
  * - Retained exit: `open={false}` closes the Kobalte dialog at once (focus trap, `aria-hidden` outside, outside-pointer blocking and dismissal all release), while `forceMount` keeps the same backdrop and frame mounted, inert and non hit-testable, until `animateOriginBloom` (frame) and the backdrop fade settle. Reopening mid-exit reverses on the same elements; a generation guard stops a stale exit from unmounting them. Without WAAPI or under instant motion the exit settles synchronously.
  * - Closing never leaves a visual overlay after the native-view bridge releases.
+ * - The close control is always the 32×32 icon-only pill beside the title (never a text pill). `children` is optional, so a confirm dialog is title + description + `footer` actions with no empty body.
  * - Enforces `size` (`sm | md | lg | xl | palette`) and `dismissible` guard via CSS classes (zero raw literals).
  * - `layout: 'split'` keeps the dialog title for assistive tech only (visually hidden), floats the single close at the frame's top-right over the body's own page header, bounds the split frame via `--ura-modal-split-frame-width` / `--ura-modal-split-frame-height` (while `.ura-modal-positioner` uses `--ura-modal-gutter`), and gives the body the whole frame edge to edge (it owns padding, headings and scrolling); `default` keeps the visible header and padded, scrollable wrapper.
- * @consumers `<ModalHost />`, `ModalRegistry` (`Command Palette`, `Settings Hub`, `Confirm Gate`, `Mods Disclaimer`, `Custom Provider Wizard`, `Onboarding`)
+ * @consumers `<ModalHost />`, `ModalRegistry` (`Command Palette`, `Settings Hub`, `Confirm Gate`, `Mods Disclaimer`, `Custom Provider Wizard`, `Onboarding`), `ThreadSidebar` (delete session / remove project confirm), `AnnotationSendPreviewDialog`
  */
 export function ModalShell(props: ModalShellProps): JSX.Element {
   const dismissible = (): boolean => props.dismissible !== false;
   const size = (): ModalShellSize => props.size ?? 'md';
   const isModal = (): boolean => props.modal !== false;
   const isSplit = (): boolean => props.layout === 'split';
+  modalShellIdSeq += 1;
+  const fallbackId = `ura-modal-${modalShellIdSeq}`;
+  const dialogId = (): string => props.id ?? fallbackId;
 
   const [retained, setRetained] = createSignal(untrack(() => props.open));
   const [exitingState, setExitingState] = createSignal(false);
@@ -234,7 +242,7 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
 
   return (
     <Dialog
-      id={props.id}
+      id={dialogId()}
       open={props.open}
       forceMount={retained()}
       modal={isModal()}
@@ -290,7 +298,9 @@ export function ModalShell(props: ModalShellProps): JSX.Element {
                     {titleBlock()}
                     <Show when={dismissible()}>{closeButton('shrink-0')}</Show>
                   </div>
-                  <div class="min-h-0 flex-1 overflow-y-auto scrollbar-ura">{props.children}</div>
+                  <Show when={props.children !== undefined}>
+                    <div class="min-h-0 flex-1 overflow-y-auto scrollbar-ura">{props.children}</div>
+                  </Show>
                 </>
               }
             >

@@ -35,6 +35,8 @@ import { m0033CheckpointIgnoredAtCapture } from './0033-checkpoint-ignored-at-ca
 import { m0034ProjectSettings } from './0034-project-settings';
 import { m0035ThreadDeleted } from './0035-thread-deleted';
 import { m0036EphemeralToolArtifacts } from './0036-ephemeral-tool-artifacts';
+import { m0037HotkeySettings } from './0037-hotkey-settings';
+import { m0038ThreadSideKind } from './0038-thread-side-kind';
 
 /** Every migration, in order. Append only; never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
@@ -74,4 +76,6 @@ export const MIGRATIONS: readonly Migration[] = [
   m0034ProjectSettings,
   m0035ThreadDeleted,
   m0036EphemeralToolArtifacts,
+  m0037HotkeySettings,
+  m0038ThreadSideKind,
 ];

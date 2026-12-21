@@ -353,4 +353,95 @@ describe('runMcpSpawnBridge concurrency and caps', () => {
     expect(MCP_SPAWN_BRIDGE_MAX_LINE_BYTES).toBe(1024 * 1024);
     expect(MCP_SPAWN_BRIDGE_MAX_IN_FLIGHT_CALLS).toBe(8);
   });
+
+  test('lists and dispatches the side-chat and subagent-pane tools', async () => {
+    const calls: unknown[] = [];
+    const handler = createMcpSpawnBridgeHandler(
+      async () => ({ ok: true, status: 'completed', summary: 'ok' }),
+      {
+        tools: ['open_side_chat', 'send_side_chat', 'open_subagent_pane'],
+        sideChatTransport: async (req) => {
+          calls.push(req);
+          return {
+            ok: true,
+            action: req.action,
+            threadId: '11111111-1111-4111-8111-111111111111',
+            summary: `dispatched:${req.action}`,
+          };
+        },
+      },
+    );
+
+    const listRaw = await handler(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
+    const listParsed = JSON.parse(listRaw ?? '{}');
+    const listed = listParsed.result.tools as {
+      name: string;
+      inputSchema: { properties: object };
+    }[];
+    expect(listed.map((t) => t.name)).toEqual([
+      'open_side_chat',
+      'send_side_chat',
+      'open_subagent_pane',
+    ]);
+    // One Side chat tool: an optional quote and an optional first prompt.
+    expect(Object.keys(listed[0]?.inputSchema.properties ?? {})).toEqual([
+      'title',
+      'quote',
+      'prompt',
+    ]);
+
+    // The retired `start_parallel_chat` is not a tool any more.
+    const retired = await handler(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 20,
+        method: 'tools/call',
+        params: { name: 'start_parallel_chat', arguments: { prompt: 'Check caches' } },
+      }),
+    );
+    expect(calls).toHaveLength(0);
+    expect(JSON.parse(retired ?? '{}').result?.isError ?? true).toBe(true);
+
+    const openRaw = await handler(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'open_side_chat',
+          arguments: { title: 'Audit', quote: '  The cache TTL is 5 minutes.  ', prompt: 'Why?' },
+        },
+      }),
+    );
+    const openParsed = JSON.parse(openRaw ?? '{}');
+    expect(openParsed.result.isError).toBe(false);
+    expect(openParsed.result.content[0].text).toBe('dispatched:open_side_chat');
+    expect(calls[0]).toEqual({
+      action: 'open_side_chat',
+      title: 'Audit',
+      quote: 'The cache TTL is 5 minutes.',
+      prompt: 'Why?',
+    });
+
+    // Without a quote it is the plain Side chat (what start_parallel_chat used to open).
+    await handler(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: { name: 'open_side_chat', arguments: { prompt: 'Check caches' } },
+      }),
+    );
+    expect(calls[1]).toEqual({ action: 'open_side_chat', prompt: 'Check caches' });
+
+    const invalidSend = await handler(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'send_side_chat', arguments: { prompt: 'missing threadId' } },
+      }),
+    );
+    expect(JSON.parse(invalidSend ?? '{}').result.isError).toBe(true);
+  });
 });

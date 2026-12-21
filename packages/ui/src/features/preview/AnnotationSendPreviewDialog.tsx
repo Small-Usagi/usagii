@@ -1,9 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import type { AnnotationSendPreview } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { Button, Dialog } from '../../components/primitives';
+import { Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { CatalogKey, SupportedLocale } from '../../i18n/types';
+import { ModalShell } from '../../primitives/modal';
 
 export interface AnnotationSendPreviewDialogProps {
   readonly open: boolean;
@@ -28,13 +29,13 @@ export function AnnotationSendPreviewDialog(props: AnnotationSendPreviewDialogPr
     });
 
   return (
-    <Dialog
+    <ModalShell
       open={props.open}
+      closeLabel={t(key('primitive.close'))}
       title={t(key('preview.dialog.title'))}
       description={t(key('preview.dialog.description'))}
-      locale={props.locale}
       onClose={props.onCancel}
-      actions={
+      footer={
         <>
           <Button variant="ghost" locale={props.locale} onClick={props.onCancel}>
             {t(key('preview.dialog.cancel'))}
@@ -74,6 +75,6 @@ export function AnnotationSendPreviewDialog(props: AnnotationSendPreviewDialogPr
           </div>
         )}
       </Show>
-    </Dialog>
+    </ModalShell>
   );
 }

@@ -361,6 +361,60 @@ describe('createSubagentSession', () => {
     });
   });
 
+  test('keepSideChatAcrossSwitch keeps a run open through one switch to its own thread', async () => {
+    const ipc: SubagentSessionIpcPort = {
+      listSubagents: async (threadId) => ({ threadId, runs: [] }),
+      abortSubagent: async (threadId, runId) => ({ threadId, runId, aborted: true }),
+    };
+
+    await createRoot(async (dispose) => {
+      const [threadId, setThreadId] = createSignal<string | null>('t-1');
+      const session = createSubagentSession(ipc);
+      session.bindActiveThread(threadId);
+      await Promise.resolve();
+
+      // Opened from t-2's list in the sessions pane while t-1 is active.
+      session.keepSideChatAcrossSwitch('t-2', 'run-t2');
+      session.openSideChat('run-t2');
+      setThreadId('t-2');
+      await Promise.resolve();
+      expect(session.activeSideChatRunId()).toBe('run-t2');
+
+      // Only once: the next switch clears as usual.
+      setThreadId('t-1');
+      await Promise.resolve();
+      setThreadId('t-2');
+      await Promise.resolve();
+      expect(session.activeSideChatRunId()).toBeNull();
+
+      // Kept for another thread: a switch elsewhere clears it and drops the kept run.
+      session.keepSideChatAcrossSwitch('t-3', 'run-t3');
+      session.openSideChat('run-t3');
+      setThreadId('t-1');
+      await Promise.resolve();
+      expect(session.activeSideChatRunId()).toBeNull();
+      setThreadId('t-3');
+      await Promise.resolve();
+      expect(session.activeSideChatRunId()).toBeNull();
+
+      // Closing the pane (or opening another run) drops a kept run whose switch never came.
+      session.keepSideChatAcrossSwitch('t-2', 'run-t2');
+      session.openSideChat('run-t2');
+      session.closeSideChat();
+      setThreadId('t-2');
+      await Promise.resolve();
+      expect(session.activeSideChatRunId()).toBeNull();
+      session.keepSideChatAcrossSwitch('t-1', 'run-t1');
+      session.openSideChat('run-other');
+      setThreadId('t-1');
+      await Promise.resolve();
+      expect(session.activeSideChatRunId()).toBeNull();
+
+      session.dispose();
+      dispose();
+    });
+  });
+
   test('abortRun failure returns false and records lastError', async () => {
     const ipc: SubagentSessionIpcPort = {
       listSubagents: async (threadId) => ({ threadId, runs: [] }),

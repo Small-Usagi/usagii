@@ -14,12 +14,14 @@ import '@fontsource/jetbrains-mono/600.css';
 import { AppShell } from './AppShell';
 import { DetachedPaneShell } from './DetachedPaneShell';
 import { resolveLocale } from './i18n/catalog';
+import { createAppCloseBridge } from './lib/app-close';
 import { createTauriDetachedPaneIpc, type DetachedWindowPayload } from './lib/detached-pane';
 import { shouldShowDiagnostics } from './lib/diagnostics-gate';
 import { createEngineIpc } from './lib/engine-ipc';
 import { createDirectoryPicker, createFilePicker } from './lib/file-picker';
 import { migrateLegacyLocalStorageKeys } from './lib/legacy-storage-migration';
 import { createTauriPreviewIpc } from './lib/preview-ipc';
+import { createStoragePendingDeleteStore } from './lib/undoable-thread-delete';
 import { installSpringTokens } from './primitives/motion/springs';
 import { paneRegistry } from './registries';
 import './styles/index.css';
@@ -76,6 +78,24 @@ const detachedPaneIpc = inTauri
       (event, handler) => listen<unknown>(event, (e) => handler(e.payload as never)),
     )
   : undefined;
+
+/** The UI side of the close handshake: registered work (pending deletes) finishes, then Rust is told. */
+const appClose = detachedWindowLabel
+  ? undefined
+  : createAppCloseBridge({
+      listen: inTauri ? (event, handler) => listen(event, () => handler()) : undefined,
+      ack: inTauri ? () => invoke('app_close_flush_ack') : undefined,
+      target: window,
+    });
+
+/** Unconfirmed session deletes, kept across launches; storage that can't be reached only loses that. */
+const pendingDeleteStore = (() => {
+  try {
+    return createStoragePendingDeleteStore(localStorage);
+  } catch {
+    return undefined;
+  }
+})();
 
 const LazyComponentKitShowcase = isComponentKitFixture
   ? lazy(() =>
@@ -138,6 +158,8 @@ async function bootstrap(): Promise<() => void> {
           }
           previewIpc={createTauriPreviewIpc((cmd, args) => invoke(cmd, args))}
           detachedPaneIpc={DETACHED_PANES_ENABLED ? detachedPaneIpc : undefined}
+          appClose={appClose}
+          pendingDeleteStore={pendingDeleteStore}
           pickFile={createFilePicker(
             undefined,
             inTauri ? (cmd, args) => invoke(cmd, args) : undefined,
@@ -167,5 +189,8 @@ if (inTauri && !detachedWindowLabel) {
 }
 
 if (import.meta.hot) {
-  import.meta.hot.dispose(() => dispose?.());
+  import.meta.hot.dispose(() => {
+    dispose?.();
+    appClose?.dispose();
+  });
 }

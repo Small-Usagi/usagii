@@ -20,6 +20,7 @@ import {
   type DurableInboundMessage,
   withTurnArgs,
 } from '../src/turns/durable-chat';
+import { waitIdle } from './helpers/timing';
 
 /** Spec composer-model-effort-permissions R9 / Q2 / Q3. */
 
@@ -116,15 +117,6 @@ function cmd(type: string, payload: Record<string, unknown>): DurableInboundMess
 function accepted(msg: Message): { threadId: string; turnId: string | null } {
   if (msg.type !== 'thread.accepted') throw new Error(`unexpected ${JSON.stringify(msg)}`);
   return msg.payload as { threadId: string; turnId: string | null };
-}
-
-async function waitIdle(chat: DurableChatService): Promise<void> {
-  const internals = chat as unknown as { activeTurns: Map<string, unknown> };
-  const start = Date.now();
-  while (internals.activeTurns.size > 0) {
-    if (Date.now() - start > 5_000) throw new Error('waitIdle timed out');
-    await Bun.sleep(10);
-  }
 }
 
 describe('per-turn model / effort / permission', () => {

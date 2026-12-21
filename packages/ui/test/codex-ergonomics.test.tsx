@@ -13,130 +13,17 @@ import {
 } from '../src/features/chat/ChatInlineBlocks';
 import { DiffHunkActions, formatHunkReference } from '../src/features/diff/DiffHunkActions';
 import { createI18n } from '../src/i18n/catalog';
-import type { ChatSession, HydratedTurn } from '../src/lib/chat-session';
+import type { HydratedTurn } from '../src/lib/chat-session';
 import type { PayloadOf } from '../src/lib/engine-ipc';
-import { createOrderedDraft, type OrderedDraftState } from '../src/lib/ordered-draft';
+import { createOrderedDraft } from '../src/lib/ordered-draft';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import { ChatWorkspace } from '../src/pages/ChatWorkspace';
 import { InlineBlockHost } from '../src/primitives';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
+import { makeBaseChatSession } from './helpers/chat-session';
+import { waitForCondition } from './helpers/timing';
 
 afterEach(cleanup);
-
-async function waitForCondition(check: () => boolean, tries = 50): Promise<void> {
-  for (let i = 0; i < tries; i += 1) {
-    if (check()) return;
-    await new Promise((r) => setTimeout(r, 0));
-  }
-  throw new Error('condition not reached');
-}
-
-function makeBaseChatSession(
-  options: {
-    readonly threads?: readonly ThreadListItem[];
-    readonly activeTurns?: readonly HydratedTurn[];
-    readonly permission?: 'full' | 'ask' | 'read_only';
-    readonly initialDraftText?: string;
-  } = {},
-): {
-  session: ChatSession;
-  getDraftText: () => string;
-  setPermissionSignal: (p: 'full' | 'ask' | 'read_only') => void;
-} {
-  const [draft, setDraft] = createSignal<OrderedDraftState>(
-    createOrderedDraft(options.initialDraftText ?? ''),
-  );
-  const [permission, setPermission] = createSignal<'full' | 'ask' | 'read_only' | null>(
-    options.permission ?? 'ask',
-  );
-  const threads = options.threads ?? [];
-  const turns = options.activeTurns ?? [];
-
-  const session = {
-    harnesses: () => [
-      {
-        harnessId: 'opencode',
-        displayName: 'OpenCode',
-        availability: 'available',
-        blocker: null,
-        verifiedVersion: '2.1.0',
-        enforceableReadOnly: true,
-        isCustom: false,
-        supportsModel: false,
-        supportsEffort: false,
-        customEndpointStyles: [],
-      },
-    ],
-    modelsByHarness: () => ({}),
-    threads: () => threads,
-    threadFilter: () => 'active',
-    activeThreadId: () => threads[0]?.threadId ?? 'thread-1',
-    activeThread: () => ({
-      threadId: threads[0]?.threadId ?? 'thread-1',
-      title: 'Test Thread',
-      archived: false,
-      pinned: false,
-      turns,
-    }),
-    streamingTextByTurn: () => ({}),
-    pendingApprovals: () => [],
-    checklistItems: () => [],
-    checklistStale: () => false,
-    highlightedAnchor: () => null,
-    savedNotes: () => [],
-    sideChat: () => [],
-    thumbsUp: () => ({}),
-    searchQuery: () => '',
-    searchHits: () => [],
-    preset: () => 'builder',
-    route: () => 'fake',
-    selectedHarnessId: () => null,
-    modelId: () => null,
-    providerId: () => null,
-    effort: () => 'default',
-    permission,
-    renderMode: () => 'auto',
-    errorCode: () => null,
-    contextTokens: () => 1000,
-    localFavorites: () => ({}),
-    isLocalFavorite: () => false,
-    harnessPicker: () => ({ order: [], hidden: [] }),
-    setHarnessPicker: () => {},
-    defaultNewSession: () => null,
-    currentDraft: draft,
-    updateCurrentDraft: (updater: (prev: OrderedDraftState) => OrderedDraftState) => {
-      setDraft((prev) => updater(prev));
-    },
-    setPermission: (next: 'full' | 'ask' | 'read_only' | null) => setPermission(next),
-    setPreset: () => {},
-    setEffort: () => {},
-    setRoute: () => {},
-    setSelectedHarnessId: () => {},
-    setModelId: () => {},
-    setProviderId: () => {},
-    setLocalFavorite: () => {},
-    setDefaultNewSession: () => {},
-    sendCurrentDraft: async () => null,
-    stopActiveTurn: async () => {},
-    selectThread: async () => {},
-    createAndOpenThread: async () => 'thread-2',
-    startNewSession: () => {},
-    filter: () => 'active',
-    setFilter: async () => {},
-    search: async () => {},
-    setThreadArchived: async () => {},
-    setThreadPinned: async () => {},
-  } as unknown as ChatSession;
-
-  return {
-    session,
-    getDraftText: () =>
-      draft()
-        .parts.map((p) => (p.kind === 'text' ? p.text : ''))
-        .join(''),
-    setPermissionSignal: (p) => setPermission(p),
-  };
-}
 
 describe('Codex-inspired ergonomics & execution UI', () => {
   test('InlineQuestionCard mounts via InlineBlockHost and submits option chip or free text', () => {
@@ -889,5 +776,38 @@ describe('ChatWorkspace rewind result toasts', () => {
       'No brokered file edits were captured',
     );
     expect(done.classList.contains('border-border-subtle')).toBe(true);
+  });
+
+  test('a bare hunk body keeps a first "--- " deletion and "+++ " addition', () => {
+    const registry = createInlineBlockRegistry();
+    registerDefaultChatInlineBlocks(registry);
+    const view = render(() => (
+      <PrimitiveI18nProvider i18n={createI18n('en')}>
+        <InlineBlockHost<InlineDiffPayload>
+          id="diff-bare"
+          kind="inline-diff"
+          registry={registry}
+          payload={{
+            toolCallId: 'tc-bare',
+            title: 'query.sql',
+            summary: '',
+            filePath: 'query.sql',
+            hunks: [
+              {
+                hunkId: 'h-1',
+                header: '',
+                startLine: 1,
+                endLine: 2,
+                patch: '--- old comment\n+++ new comment\n kept\n',
+              },
+            ],
+          }}
+        />
+      </PrimitiveI18nProvider>
+    ));
+    const kinds = [...view.container.querySelectorAll('.ura-inline-diff-line')].map((el) =>
+      el.getAttribute('data-kind'),
+    );
+    expect(kinds).toEqual(['del', 'add', 'ctx']);
   });
 });

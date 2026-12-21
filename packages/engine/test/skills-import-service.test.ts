@@ -1,9 +1,8 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   decodeMessage,
@@ -23,14 +22,10 @@ import {
 } from '../src/ipc/skills-import-service';
 import { EnginePipeServer } from '../src/pipe-server';
 import type { AggregatedSkill } from '../src/skills/skill-aggregator';
+import { createTempDirTracker } from './helpers/temp-dir';
 
-const tempDirs: string[] = [];
-
-function makeTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
+const temps = createTempDirTracker();
+const makeTempDir = temps.make;
 
 function writeFile(path: string, content: string): void {
   mkdirSync(join(path, '..'), { recursive: true });
@@ -38,7 +33,7 @@ function writeFile(path: string, content: string): void {
 }
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  temps.cleanup();
 });
 
 /** Encodes the request and decodes the reply through the shared Zod contract, as the pipe does. */
@@ -222,8 +217,13 @@ describe('SkillsImportService: projects.importExternal', () => {
     seedClaudeHistory(home, repo);
     const dbPath = join(makeTempDir('usagii-import-db-'), 'profile.sqlite');
     const setup = new Database(dbPath, { strict: true });
-    runMigrations(setup, MIGRATIONS);
-    setup.close();
+    try {
+      setup.run('PRAGMA journal_mode = WAL');
+      setup.run('PRAGMA synchronous = NORMAL');
+      runMigrations(setup, MIGRATIONS);
+    } finally {
+      setup.close();
+    }
 
     let opened = 0;
     let closed = 0;
@@ -234,6 +234,7 @@ describe('SkillsImportService: projects.importExternal', () => {
       openImportDb: () => {
         opened += 1;
         const db = new Database(dbPath, { strict: true });
+        db.run('PRAGMA synchronous = NORMAL');
         const close = db.close.bind(db);
         db.close = (...args: Parameters<typeof db.close>) => {
           closed += 1;
@@ -265,9 +266,12 @@ describe('SkillsImportService: projects.importExternal', () => {
     expect(closed).toBe(2);
 
     const check = new Database(dbPath, { readonly: true });
-    const projects = createProjectStore(check, () => 0).listProjects();
-    expect(projects.map((project) => project.rootPath)).toEqual([repo]);
-    check.close();
+    try {
+      const projects = createProjectStore(check, () => 0).listProjects();
+      expect(projects.map((project) => project.rootPath)).toEqual([repo]);
+    } finally {
+      check.close();
+    }
   });
 
   test('concurrent imports share one in-flight run', async () => {

@@ -1,13 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -36,6 +29,7 @@ import {
   SUBAGENT_BRIDGE_PIPE_ENV,
   SUBAGENT_BRIDGE_SERVER_NAME,
   SUBAGENT_BRIDGE_TOKEN_ENV,
+  SUBAGENT_BRIDGE_TOOLS_ENV,
 } from '../src/orchestrator/mcp-spawn-bridge';
 import {
   SubagentOrchestrator,
@@ -47,6 +41,18 @@ import {
   DurableChatService,
   type DurableInboundMessage,
 } from '../src/turns/durable-chat';
+import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
+import { waitIdle, waitFor as waitUntil } from './helpers/timing';
+
+/**
+ * Side-chat tools are always on, so the bridge entry exists even with subagents off; the gating under
+ * test decides only whether the bridge can spawn subagents.
+ */
+function spawnToolsOf(entry: AcpMcpServerEntry | undefined): string[] {
+  return (entry?.env?.[SUBAGENT_BRIDGE_TOOLS_ENV] ?? '')
+    .split(',')
+    .filter((name) => name === 'spawn_subagent');
+}
 
 const CERT = (verifiedVersion: string) => ({
   state: 'available' as const,
@@ -70,19 +76,6 @@ function payloadOf<T extends Message['type']>(msg: Message, type: T): PayloadOf<
     throw new Error(`expected ${type} but got ${msg.type}: ${JSON.stringify(msg.payload)}`);
   }
   return Reflect.get(msg, 'payload') as PayloadOf<T>;
-}
-
-async function waitUntil(pred: () => boolean, timeoutMs = 4_000): Promise<void> {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitUntil timed out');
-    await Bun.sleep(10);
-  }
-}
-
-async function waitIdle(chat: DurableChatService): Promise<void> {
-  const internals = chat as unknown as { activeTurns: Map<string, unknown> };
-  await waitUntil(() => internals.activeTurns.size === 0, 5_000);
 }
 
 class Deferred<T> {
@@ -1009,15 +1002,20 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     await parent.finishParent();
   });
 
-  test('bridge gating: persisted enabled=false => no token, no MCP entry', async () => {
+  test('bridge gating: persisted enabled=false => the bridge carries no spawn tool', async () => {
     const off = await setup({ subagentsEnabled: false });
     const offParent = await off.launchParent('full');
     expect(offParent.parentLaunch).toBeDefined();
-    expect(offParent.bridgeEntry).toBeUndefined();
-    expect(offParent.parentLaunch?.mcpServers ?? []).toHaveLength(0);
+    expect(spawnToolsOf(offParent.bridgeEntry)).toEqual([]);
+    expect(
+      (offParent.parentLaunch?.mcpServers ?? []).filter(
+        (s) => s.name !== SUBAGENT_BRIDGE_SERVER_NAME,
+      ),
+    ).toHaveLength(0);
     const offSessions = (off.chat as unknown as { subagentBridgeSessions: Map<string, unknown> })
       .subagentBridgeSessions;
-    expect(offSessions.size).toBe(0);
+    // One bridge session for the always-on side-chat tools, none able to spawn.
+    expect(offSessions.size).toBe(1);
     await offParent.finishParent();
   });
 
@@ -1041,7 +1039,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       }),
     );
     const next = await on.launchParent('full');
-    expect(next.bridgeEntry).toBeUndefined();
+    expect(spawnToolsOf(next.bridgeEntry)).toEqual([]);
     await next.finishParent();
   });
 
@@ -1067,7 +1065,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     );
     const wslParent = await wsl.launchParent('full');
     expect(wslParent.parentLaunch).toBeDefined();
-    expect(wslParent.bridgeEntry).toBeUndefined();
+    expect(spawnToolsOf(wslParent.bridgeEntry)).toEqual([]);
     const wslSessions = (wsl.chat as unknown as { subagentBridgeSessions: Map<string, unknown> })
       .subagentBridgeSessions;
     expect(wslSessions.size).toBe(0);
@@ -1115,7 +1113,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       }),
     );
     const parent = await launchParent('full');
-    expect(parent.bridgeEntry).toBeUndefined();
+    expect(spawnToolsOf(parent.bridgeEntry)).toEqual([]);
     await parent.finishParent();
   });
 
@@ -1129,10 +1127,10 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const first = await launchParent('full');
-      expect(first.bridgeEntry).toBeUndefined();
+      expect(spawnToolsOf(first.bridgeEntry)).toEqual([]);
       await first.finishParent();
       const second = await launchParent('full');
-      expect(second.bridgeEntry).toBeUndefined();
+      expect(spawnToolsOf(second.bridgeEntry)).toEqual([]);
       await second.finishParent();
       const logged = warn.mock.calls
         .map((c) => c.map(String).join(' '))
@@ -1540,24 +1538,16 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
   });
 
   describe('write worker worktree merge-back (real git)', () => {
-    function git(cwd: string, ...args: string[]): string {
-      const res = Bun.spawnSync(['git', '-C', cwd, ...args], { stdout: 'pipe', stderr: 'pipe' });
-      if (res.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${res.stderr.toString()}`);
-      return res.stdout.toString();
-    }
-
     function makeRepo(): string {
-      const repo = realpathSync(mkdtempSync(join(tmpdir(), 'usagii-sub-e2e-repo-')));
-      dirs.push(repo);
-      git(repo, 'init', '-q');
-      git(repo, 'config', 'user.email', 'test@example.invalid');
-      git(repo, 'config', 'user.name', 'test');
-      git(repo, 'config', 'core.autocrlf', 'false');
-      writeFileSync(join(repo, 'a.txt'), 'a\nb\nc\n');
-      writeFileSync(join(repo, 'other.txt'), 'other\n');
-      git(repo, 'add', '.');
-      git(repo, 'commit', '-qm', 'init');
-      return repo;
+      return createGitRepo({
+        prefix: 'usagii-sub-e2e-repo-',
+        realpath: true,
+        trackIn: dirs,
+        files: {
+          'a.txt': 'a\nb\nc\n',
+          'other.txt': 'other\n',
+        },
+      });
     }
 
     test('claimed edits land in the parent on top of its uncommitted edits; worktree + branch removed', async () => {

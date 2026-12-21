@@ -1,9 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { isIMECompositionEvent } from '../../lib/ime';
+import { appHotkeys } from '../../registries/appHotkeys';
 import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
 import { ErrorBoundaryCard } from '../controls/ErrorBoundaryCard';
+import { createHotkey } from '../hotkeys';
 import { type MotionHandle, motionAnimate } from '../motion/animate';
 import {
   createDeferredAfterLayoutMotion,
@@ -212,26 +213,14 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
     },
   );
 
-  // Detached windows support Ctrl+W to close the active tab.
-  createEffect(
-    () => ({ isDetached: policy().role === 'detached', tabId: activeTab()?.id ?? null }),
-    ({ isDetached, tabId }) => {
-      if (!isDetached || !tabId || typeof document === 'undefined') return;
-      const handleKeyDown = (event: KeyboardEvent): void => {
-        if (isIMECompositionEvent(event)) return;
-        if (
-          (event.ctrlKey || event.metaKey) &&
-          !event.altKey &&
-          !event.shiftKey &&
-          event.key.toLowerCase() === 'w'
-        ) {
-          event.preventDefault();
-          props.onCloseTab(props.pane.id, tabId);
-        }
-      };
-      document.addEventListener('keydown', handleKeyDown);
-      return () => document.removeEventListener('keydown', handleKeyDown);
+  // Detached windows support Mod+W to close the active tab via the canonical appHotkeys manifest.
+  createHotkey(
+    appHotkeys['detached.closeTab'],
+    () => {
+      const tabId = activeTab()?.id;
+      if (tabId) props.onCloseTab(props.pane.id, tabId);
     },
+    () => ({ enabled: policy().role === 'detached' && Boolean(activeTab()?.id) }),
   );
 
   const tabItems = createMemo<readonly PaneTabItem[]>(() =>
