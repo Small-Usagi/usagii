@@ -156,6 +156,10 @@ export interface SideThreadStoreOptions {
    * deleted and `open()` fails safely.
    */
   readonly onThreadCreated?: (threadId: string) => Promise<void>;
+  /** The session the side chat opens beside, recorded as the side thread's parent. */
+  readonly parentThreadId?: () => string | null;
+  /** Waits between delete attempts while a stopped turn winds down (tests shorten it). */
+  readonly discardRetryMs?: number;
 }
 
 /**
@@ -293,6 +297,23 @@ export function createSideThreadStore(
   const completionRecheckMs = options.completionRecheckMs ?? 1000;
   let disposed = false;
   let lifecycleGen = 0;
+  // The side thread this store created. Side chats are ephemeral until promoted: the store deletes
+  // the thread it owns when it resets (Clear chat, Promote) or is disposed (its tab closed). An
+  // adopted thread belongs to someone else and is never deleted here.
+  let ownedThreadId: string | null = null;
+  const discardRetryMs = options.discardRetryMs ?? 400;
+  const discardThread = async (tid: string, openTurnId: string | null): Promise<void> => {
+    if (openTurnId) await ipc.stopTurn(tid, openTurnId).catch(() => undefined);
+    // A just-stopped turn can keep the thread busy for a moment (thread_busy): retry a few times.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        await ipc.deleteThread?.(tid);
+        return;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, discardRetryMs));
+      }
+    }
+  };
   let pollHandle: ReturnType<typeof setInterval> | undefined;
   let pollingBusy = false;
   let lastCompletionCheckAt = 0;
@@ -511,7 +532,9 @@ export function createSideThreadStore(
     setAutoOpenSuspended(false);
     try {
       setErrorCode(null);
-      const accepted = await ipc.createThread(defaultTitle?.trim() || 'Side chat');
+      const accepted = await ipc.createThread(defaultTitle?.trim() || 'Side chat', {
+        side: { parentThreadId: options.parentThreadId?.() ?? null },
+      });
       if (!isCurrent(gen)) {
         void ipc.deleteThread?.(accepted.threadId).catch(() => undefined);
         return null;
@@ -529,6 +552,7 @@ export function createSideThreadStore(
         void ipc.deleteThread?.(accepted.threadId).catch(() => undefined);
         return null;
       }
+      ownedThreadId = accepted.threadId;
       setThreadId(accepted.threadId);
       await hydrate(gen);
       return isCurrent(gen) ? accepted.threadId : null;
@@ -545,6 +569,7 @@ export function createSideThreadStore(
     setAutoOpenSuspended(false);
     try {
       setErrorCode(null);
+      ownedThreadId = null;
       setThreadId(existingThreadId);
       await hydrate(gen);
       return isCurrent(gen) ? existingThreadId : null;
@@ -688,12 +713,15 @@ export function createSideThreadStore(
   const reset = (resetOptions?: { readonly suspendAutoOpen?: boolean }): void => {
     lifecycleGen += 1;
     const tid = threadId();
-    const hadTurns = turns().length > 0 || sending();
     const openTurn = turns().find((t) => t.status === 'open');
+    const owned = tid !== null && tid === ownedThreadId;
+    ownedThreadId = null;
     stopPolling();
     queuedFollowUps = 0;
     lastTurnCount = 0;
-    if (tid && openTurn) {
+    if (tid && owned) {
+      void discardThread(tid, openTurn?.turnId ?? null);
+    } else if (tid && openTurn) {
       void ipc.stopTurn(tid, openTurn.turnId).catch(() => undefined);
     }
     setAutoOpenSuspended(resetOptions?.suspendAutoOpen === true);
@@ -708,12 +736,14 @@ export function createSideThreadStore(
     setOpenTurnRunning(false);
     displayBytes.clear();
     thoughtDisplayBytes.clear();
-    if (tid && !hadTurns) {
-      void ipc.deleteThread?.(tid).catch(() => undefined);
-    }
   };
 
   const dispose = (): void => {
+    const tid = threadId();
+    if (tid && tid === ownedThreadId) {
+      ownedThreadId = null;
+      void discardThread(tid, turns().find((t) => t.status === 'open')?.turnId ?? null);
+    }
     disposed = true;
     lifecycleGen += 1;
     stopPolling();

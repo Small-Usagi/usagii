@@ -150,9 +150,18 @@ function durableEnvelope<T extends string, P extends z.ZodType>(type: T, payload
   });
 }
 
+/**
+ * `kind: 'side'` makes an ephemeral side-chat thread: kept out of the sessions list and search,
+ * deleted by the UI when its tab closes, clears or is promoted. `parentThreadId` (side only) is the
+ * session it was opened beside. Omitting both creates a normal session.
+ */
 const threadCreate = durableEnvelope(
   'thread.create',
-  z.strictObject({ title: utf8Bytes(1, 256).refine(nonWhitespace, REFINE_MSG) }),
+  z.strictObject({
+    title: utf8Bytes(1, 256).refine(nonWhitespace, REFINE_MSG),
+    kind: z.literal('side').optional(),
+    parentThreadId: threadId.optional(),
+  }),
 );
 /**
  * @primitive `THREAD_OPEN_MAX_LIMIT`

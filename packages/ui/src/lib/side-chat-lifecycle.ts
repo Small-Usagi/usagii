@@ -21,6 +21,8 @@ import { createSyncedSignal, withoutSyncFlush } from './sync-signal';
 
 /** Narrow session contract satisfied by `ChatSession`. */
 export interface SideChatSessionBridge {
+  /** Main's open session, recorded as a new side thread's parent. */
+  readonly activeThreadId?: Accessor<string | null>;
   readonly preset: Accessor<'builder' | 'reviewer'>;
   readonly route: Accessor<ComposerRoute>;
   readonly selectedHarnessId: Accessor<string | null>;
@@ -132,13 +134,17 @@ export function passageAnchorKey(anchor: PassageAnchor): string {
 export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLifecycle {
   const flushSync = deps.flush ?? solidFlush;
   const onThreadCreated = deps.onThreadCreated;
-  const storeOptions = onThreadCreated
-    ? {
-        onThreadCreated: async (threadId: string): Promise<void> => {
-          await onThreadCreated(threadId);
-        },
-      }
-    : undefined;
+  const storeOptions = {
+    // The session the side chat opens beside is the side thread's parent.
+    parentThreadId: () => deps.chatSession.activeThreadId?.() ?? null,
+    ...(onThreadCreated
+      ? {
+          onThreadCreated: async (threadId: string): Promise<void> => {
+            await onThreadCreated(threadId);
+          },
+        }
+      : {}),
+  };
   const stores = new Map<string, SideThreadStore>();
   // Controller-owned, read by panes: a synced external-store signal (Solid 2.0 rules).
   const [anchors, setAnchors] = createSyncedSignal<Readonly<Record<string, PassageAnchor>>>({});

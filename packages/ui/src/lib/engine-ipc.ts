@@ -72,7 +72,11 @@ export class AppearanceIpcError extends Error {
 }
 
 export interface ChatSessionIpc {
-  createThread(title: string): Promise<PayloadOf<'thread.accepted'>>;
+  /** `side` opens an ephemeral side-chat thread (out of the list and search) beside `parentThreadId`. */
+  createThread(
+    title: string,
+    options?: { readonly side?: { readonly parentThreadId: string | null } },
+  ): Promise<PayloadOf<'thread.accepted'>>;
   listThreads(cursor?: string | null, limit?: number): Promise<PayloadOf<'thread.list.result'>>;
   /** `peek` reads rows only: it never resumes the thread's queued follow-ups. */
   openThread(
@@ -546,8 +550,22 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('theme.delete', { themeId } as PayloadOf<'theme.delete'>, 'appearance.state');
     },
 
-    createThread(title: string): Promise<PayloadOf<'thread.accepted'>> {
-      return request('thread.create', { title }, 'thread.accepted');
+    createThread(
+      title: string,
+      options?: { readonly side?: { readonly parentThreadId: string | null } },
+    ): Promise<PayloadOf<'thread.accepted'>> {
+      const side = options?.side;
+      return request(
+        'thread.create',
+        side
+          ? {
+              title,
+              kind: 'side',
+              ...(side.parentThreadId ? { parentThreadId: side.parentThreadId } : {}),
+            }
+          : { title },
+        'thread.accepted',
+      );
     },
 
     listThreads(

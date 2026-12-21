@@ -258,8 +258,73 @@ describe('side-thread store', () => {
     expect(readsAfterDispose).toBeGreaterThanOrEqual(0);
   });
 
-  test('reset clears the conversation and deletes a thread that never got a turn', async () => {
+  test('side chats are ephemeral: the store deletes the side thread it created on reset and dispose', async () => {
     const { ipc, state } = createFakeIpc();
+    const log: string[] = [];
+    const created: unknown[] = [];
+    let busyOnce = true;
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        createThread: async (title, options) => {
+          created.push(options);
+          return ipc.createThread(title, options);
+        },
+        stopTurn: async (threadId, turnId) => {
+          log.push(`stop:${turnId}`);
+          return ipc.stopTurn(threadId, turnId);
+        },
+        deleteThread: async (threadId) => {
+          // The first delete after a stop finds the turn still winding down.
+          if (busyOnce && log.some((entry) => entry.startsWith('stop:'))) {
+            busyOnce = false;
+            log.push('busy');
+            throw new Error('thread_busy');
+          }
+          log.push(`delete:${threadId}`);
+          return { threadId, turnId: null, firstSeq: '1', lastSeq: '1' };
+        },
+      },
+      { pollIntervalMs: 5, discardRetryMs: 1, parentThreadId: () => 'parent-1' },
+    );
+    try {
+      // Created as a side thread beside Main's open session.
+      await store.open();
+      expect(created).toEqual([{ side: { parentThreadId: 'parent-1' } }]);
+      store.reset();
+      expect(store.threadId()).toBeNull();
+      expect(store.turns()).toEqual([]);
+      await wait(10);
+      expect(log).toEqual([`delete:${TID}`]);
+
+      // A thread with a finished turn is deleted too (Clear chat, Promote): nothing survives.
+      await store.open();
+      await store.send('first');
+      state.rows = [
+        ...state.rows,
+        row(state.rows.length + 1, 'turn.ended', TURN, { status: 'completed' }),
+      ];
+      await wait(160);
+      store.reset();
+      await wait(10);
+      expect(log).toEqual([`delete:${TID}`, `delete:${TID}`]);
+
+      // Closing the tab (dispose) mid-turn stops the turn, then deletes, retrying while busy.
+      log.length = 0;
+      state.rows = [];
+      await store.open();
+      await store.send('still running');
+      await wait(20);
+      store.dispose();
+      await wait(30);
+      expect(log).toEqual([`stop:${TURN}`, 'busy', `delete:${TID}`]);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('an adopted thread belongs to someone else and is never deleted', async () => {
+    const { ipc } = createFakeIpc();
     const deleted: string[] = [];
     const store = createSideThreadStore(
       {
@@ -271,26 +336,11 @@ describe('side-thread store', () => {
       },
       { pollIntervalMs: 5 },
     );
-    try {
-      await store.open();
-      store.reset();
-      expect(store.threadId()).toBeNull();
-      expect(store.turns()).toEqual([]);
-      await wait(10);
-      expect(deleted).toEqual([TID]);
-      await store.open();
-      await store.send('keep me');
-      state.rows = [
-        ...state.rows,
-        row(state.rows.length + 1, 'turn.ended', TURN, { status: 'completed' }),
-      ];
-      await wait(160);
-      store.reset();
-      await wait(10);
-      expect(deleted).toEqual([TID]);
-    } finally {
-      store.dispose();
-    }
+    await store.adoptThread?.(TID);
+    store.reset();
+    store.dispose();
+    await wait(10);
+    expect(deleted).toEqual([]);
   });
 
   test('reset stops an open turn before clearing', async () => {

@@ -4726,13 +4726,22 @@ export class DurableChatService implements ContextChatDelegate {
           title: msg.payload.title,
           commandId: msg.id,
         });
-        await this.worker.threadOp('upsertSearchDoc', {
-          sourceId: `th:${res.threadId.slice(0, 36)}`,
-          kind: 'turn',
-          threadId: res.threadId,
-          title: msg.payload.title,
-          body: msg.payload.title,
-        });
+        if (msg.payload.kind === 'side') {
+          // An ephemeral side chat: out of the list and search, so no title search doc either.
+          await this.worker.threadOp('markSideThread', {
+            principalId: this.principalId,
+            threadId: res.threadId,
+            parentThreadId: msg.payload.parentThreadId ?? null,
+          });
+        } else {
+          await this.worker.threadOp('upsertSearchDoc', {
+            sourceId: `th:${res.threadId.slice(0, 36)}`,
+            kind: 'turn',
+            threadId: res.threadId,
+            title: msg.payload.title,
+            body: msg.payload.title,
+          });
+        }
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,

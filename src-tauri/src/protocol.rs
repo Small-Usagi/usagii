@@ -673,7 +673,16 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
     let obj = payload.as_object().ok_or_else(durable_rejected)?;
     match kind {
         "thread.create" => {
-            require_only(obj, &["title"])?;
+            // `kind: "side"` (+ optional `parentThreadId`) opens an ephemeral side-chat thread.
+            require_only(obj, &["title", "kind", "parentThreadId"])?;
+            match obj.get("kind") {
+                None => {}
+                Some(Value::String(kind)) if kind == "side" => {}
+                _ => return Err(durable_rejected()),
+            }
+            if obj.contains_key("parentThreadId") {
+                require_uuid(obj, "parentThreadId")?;
+            }
             if bounded_text(obj.get("title"), 1, 256) {
                 Ok(())
             } else {
@@ -2939,6 +2948,22 @@ mod tests {
         )
         .unwrap();
         assert!(validate_durable_request("thread.send", &bad).is_err());
+    }
+
+    #[test]
+    fn thread_create_accepts_a_side_kind_and_parent_but_nothing_else() {
+        let ok = |v: Value| validate_durable_request("thread.create", &v).is_ok();
+        assert!(ok(serde_json::json!({ "title": "Session" })));
+        assert!(ok(serde_json::json!({ "title": "Side chat", "kind": "side" })));
+        assert!(ok(serde_json::json!({
+            "title": "Side chat",
+            "kind": "side",
+            "parentThreadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        })));
+        assert!(!ok(serde_json::json!({ "title": "x", "kind": "session" })));
+        assert!(!ok(serde_json::json!({ "title": "x", "kind": 1 })));
+        assert!(!ok(serde_json::json!({ "title": "x", "parentThreadId": "not-a-uuid" })));
+        assert!(!ok(serde_json::json!({ "title": "x", "extra": true })));
     }
 
     #[test]
