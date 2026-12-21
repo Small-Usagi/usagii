@@ -191,6 +191,10 @@ export interface ChatSessionIpc {
   cancelQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   promoteQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   subscribeQueue?(listener: (payload: PayloadOf<'queue.updated'>) => void): () => void;
+  /** Live context compaction start/settle pushes (`context.compaction.state`). */
+  subscribeCompaction?(
+    listener: (payload: PayloadOf<'context.compaction.state'>) => void,
+  ): () => void;
   /** Unsolicited engine pushes from AI model side-chat / subagent-pane tools. */
   subscribeSideChatPaneAction?(
     listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
@@ -990,6 +994,46 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       );
       return () => {
         disposed = true;
+        unlisten?.();
+      };
+    },
+
+    subscribeCompaction(
+      listener: (payload: PayloadOf<'context.compaction.state'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      // Both supervisor sockets forward pushes: deliver each envelope id once.
+      // Never evict seen ids while subscribed: a long compaction (up to the 5-minute deadline at
+      // 4 Hz) can emit >1,024 frames, and a bounded FIFO window would thrash during a buffered
+      // request-socket replay and re-deliver the terminal `done` frame.
+      const seen = new Set<string>();
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'context.compaction.state') {
+            if (seen.has(msg.id)) return;
+            seen.add(msg.id);
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        seen.clear();
         unlisten?.();
       };
     },

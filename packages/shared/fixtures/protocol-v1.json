@@ -229,6 +229,7 @@
     "queue.promote",
     "queue.items",
     "queue.updated",
+    "context.compaction.state",
     "checkpoint.list",
     "checkpoint.list.result",
     "subagent.update",
@@ -394,7 +395,12 @@
       "expect": "unsupported_version",
       "expectEnvelope": "unsupported_version"
     },
-    { "name": "not-json", "raw": "not json", "expect": "malformed", "expectEnvelope": "malformed" },
+    {
+      "name": "not-json",
+      "raw": "not json",
+      "expect": "malformed",
+      "expectEnvelope": "malformed"
+    },
     {
       "name": "missing-version",
       "raw": "{\"id\":\"m11\",\"type\":\"hello\",\"payload\":{\"client\":\"shell\"}}",
@@ -1364,6 +1370,18 @@
     {
       "name": "project-settings-set-unknown-key-004",
       "raw": "{\"v\":1,\"id\":\"ps-5\",\"type\":\"project.settings.set\",\"payload\":{\"rootPath\":\"/r\",\"autoVerify\":{\"enabled\":true,\"command\":\"bun test\",\"maxRetries\":2,\"timeoutMs\":300000,\"extra\":1}}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "context-compaction-state-001",
+      "raw": "{\"v\":1,\"id\":\"ccs-1\",\"type\":\"context.compaction.state\",\"payload\":{\"threadId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"state\":\"running\",\"manual\":false}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "context-compaction-state-bad-state",
+      "raw": "{\"v\":1,\"id\":\"ccs-2\",\"type\":\"context.compaction.state\",\"payload\":{\"threadId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"state\":\"paused\",\"manual\":true}}",
       "expect": "malformed",
       "expectEnvelope": "ok"
     }

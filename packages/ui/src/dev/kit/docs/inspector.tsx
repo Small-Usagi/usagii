@@ -519,7 +519,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
   {
     id: 'inspector-content',
     name: 'InspectorContent',
-    section: 'layout',
+    section: 'workspace',
     status: 'canonical',
     summary:
       'The side box on the right of a chat: the Project card (Git actions menu, branch, sync, uncommitted changes and recent commits) above the Subagents card. The docked column and the titlebar popover both render it.',
@@ -615,7 +615,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
   {
     id: 'project-details-card',
     name: 'ProjectDetailsCard',
-    section: 'layout',
+    section: 'workspace',
     status: 'canonical',
     summary:
       'The Project card at the top of the side box: a Git tree button and a Git actions menu in its header, a status strip with the branch picker and where the branch stands against its upstream, and a timeline whose top row opens the uncommitted changes in the Git pane, then the latest commits with their id and age on the right.',
@@ -689,7 +689,7 @@ export const inspectorDocs: readonly ComponentDocEntry[] = [
   {
     id: 'subagents-list-card',
     name: 'SubagentsListCard',
-    section: 'layout',
+    section: 'workspace',
     status: 'canonical',
     summary:
       'The Subagents card in the side box: a collapsible list with one SubagentInspectorCard per run, and a count of how many are still running in its header.',

@@ -14,6 +14,10 @@ import {
 import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
 import { SideChatPane } from './components/chat/SideChatPane';
 import { ThreadSidebar, type ThreadSidebarSubagents } from './components/chat/ThreadSidebar';
+import {
+  CompactionSummaryDoc,
+  type CompactionSummaryTarget,
+} from './components/chat/timeline/ContextDividers';
 import { Button, PrimitiveI18nProvider } from './components/primitives';
 import { GlobalGlassTooltip, spawnToast, TOAST_DURATION_MS } from './components/primitives/shared';
 import { AppShellHotkeys } from './components/shell/AppShellHotkeys';
@@ -44,7 +48,12 @@ import { createAutomationSession } from './lib/automation-session';
 import { createBrowserSettings } from './lib/browser-settings';
 import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
-import { createChatSession, type NewSessionCheckout } from './lib/chat-session';
+import {
+  type CompactionInProgress,
+  createChatSession,
+  type HydratedCompaction,
+  type NewSessionCheckout,
+} from './lib/chat-session';
 import { createContextSession } from './lib/context-session';
 import {
   type DetachedPaneIpcPort,
@@ -214,6 +223,7 @@ import {
   Globe,
   History,
   Layers,
+  ListCollapse,
   MessageSquare,
   MinimizeScreen,
   Palette,
@@ -785,6 +795,50 @@ export function AppShell(props: AppShellProps): JSX.Element {
   );
   const leftWidthPx = layout.leftWidthPx;
   const [rightPanesCollapsed, setRightPanesCollapsed] = createSignal(false);
+  // Which summary the `compaction-summary` side pane shows: one cut at a turn, or the one being
+  // written. A live pick follows the compaction: once it settles, the newest checkpoint shows.
+  const [compactionSummaryPick, setCompactionSummaryPick] =
+    createSignal<CompactionSummaryTarget | null>(null);
+  const compactionSummaryView = (): {
+    readonly target: CompactionSummaryTarget;
+    readonly compaction: HydratedCompaction | null;
+    readonly live: CompactionInProgress | null;
+  } | null => {
+    const pick = compactionSummaryPick();
+    if (!pick) return null;
+    const turns = chatSession.activeThread()?.turns ?? [];
+    if (pick.kind === 'live') {
+      const live = chatSession.compactionInProgress();
+      if (live) return { target: pick, compaction: null, live };
+      const newest = [...turns].reverse().find((turn) => turn.compaction);
+      return newest?.compaction
+        ? {
+            target: { kind: 'turn', turnId: newest.turnId },
+            compaction: newest.compaction,
+            live: null,
+          }
+        : null;
+    }
+    const compaction = turns.find((turn) => turn.turnId === pick.turnId)?.compaction ?? null;
+    return compaction ? { target: pick, compaction, live: null } : null;
+  };
+  const openCompactionSummary = (target: CompactionSummaryTarget) => {
+    setCompactionSummaryPick(target);
+    setRightPanesCollapsed(false);
+    layout.openSplit('compaction-summary');
+    // Opening onto a split that already has this pane as its root writes the same values, so the
+    // split effect does not rerun; select the root tab here, as the explorer and Git openers do.
+    setPrimaryActiveTabId(primaryRootTabId());
+  };
+  // The Summary pill shows as pressed only while its pane is the tab on screen.
+  const visibleCompactionSummaryTarget = (): CompactionSummaryTarget | null => {
+    const shown =
+      layout.splitOpen() &&
+      layout.splitTab() === 'compaction-summary' &&
+      !rightPanesCollapsed() &&
+      primaryActiveTabId() === primaryRootTabId();
+    return shown ? (compactionSummaryView()?.target ?? null) : null;
+  };
   // True while the right split slides over the context panel; the panel stays mounted underneath until covered.
   const [rightPaneRevealing, setRightPaneRevealing] = createSignal(false);
   const [primaryExtraTabs, setPrimaryExtraTabs] = createSignal<readonly RightPaneTabState[]>([]);
@@ -1665,6 +1719,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           setRightPanesCollapsed(false);
           layout.openSplit('git');
         }}
+        onOpenCompactionSummary={openCompactionSummary}
+        activeCompactionSummary={visibleCompactionSummaryTarget()}
         onOpenFile={(relPath) => {
           void workspaceSession.openExplorerFile(relPath).then((ok) => {
             if (!ok) {
@@ -2032,6 +2088,20 @@ export function AppShell(props: AppShellProps): JSX.Element {
             onRetrySubagent={handleRetrySubagent}
           />
         </div>
+      ),
+    },
+    {
+      kind: 'compaction-summary',
+      get label() {
+        return i18n.t('chat.divider.compacted.docTitle');
+      },
+      icon: () => <ListCollapse class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      allowMultiple: false,
+      component: () => (
+        <CompactionSummaryDoc
+          compaction={compactionSummaryView()?.compaction ?? null}
+          live={compactionSummaryView()?.live ?? null}
+        />
       ),
     },
     {

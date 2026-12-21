@@ -99,7 +99,11 @@ import {
   sanitizeUserTurnEnvelope,
 } from '../composer/mention-resolver';
 import { AstWorkingSetLedger } from '../context/ast-ledger';
-import { BackgroundCompactor, type CompactionOutcome } from '../context/background-compactor';
+import {
+  BackgroundCompactor,
+  type CompactionOutcome,
+  capCompactionSummary,
+} from '../context/background-compactor';
 import {
   classifyTransition,
   HandoffCompiler,
@@ -1708,8 +1712,9 @@ export class DurableChatService implements ContextChatDelegate {
         this.artifactRegistry.clearThread(tid);
         this.readHashTracker.resetSession(tid);
       },
-      onCompacted: async (threadId, turnId, sourceTokens, tokens) => {
+      onCompacted: async (threadId, turnId, sourceTokens, tokens, details) => {
         const id = `compact:${turnId}`;
+        const summary = details ? capCompactionSummary(details.summaryMd) : null;
         await this.worker.acpOp('appendAcpEvent', {
           principalId: this.principalId,
           threadId,
@@ -1725,8 +1730,24 @@ export class DurableChatService implements ContextChatDelegate {
             turnId,
             sourceTokens,
             tokens,
+            ...(summary
+              ? {
+                  summaryMd: summary.text,
+                  ...(summary.truncated ? { summaryTruncated: true } : {}),
+                }
+              : {}),
+            ...(details
+              ? {
+                  stage: details.stage,
+                  ...(details.modelUsed ? { modelUsed: details.modelUsed.slice(0, 256) } : {}),
+                  manual: details.manual,
+                }
+              : {}),
           },
         });
+      },
+      onCompactionState: (threadId, state, manual, summaryMd) => {
+        this.emitCompactionState(threadId, state, manual, summaryMd);
       },
       getWorktreeRoot: async (tid) => {
         const binding = await this.worker
@@ -4439,6 +4460,25 @@ export class DurableChatService implements ContextChatDelegate {
         threadId,
         items: this.serializeQueueItems(threadId),
       },
+    });
+  }
+
+  /** Pushes `context.compaction.state` so the timeline can show a live Compacting block. */
+  private emitCompactionState(
+    threadId: string,
+    state: 'running' | 'done' | 'failed',
+    manual: boolean,
+    summaryMd?: string,
+  ): void {
+    if (!UUID_LIKE.test(threadId)) return;
+    this.emitGenUiFrame({
+      v: PROTOCOL_VERSION,
+      id: `ccs-${randomUUID()}`,
+      type: 'context.compaction.state',
+      payload:
+        state === 'running' && summaryMd
+          ? { threadId, state, manual, summaryMd }
+          : { threadId, state, manual },
     });
   }
 

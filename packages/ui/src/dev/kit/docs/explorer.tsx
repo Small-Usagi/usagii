@@ -258,7 +258,7 @@ export const explorerDocs: readonly ComponentDocEntry[] = [
   {
     id: 'file-explorer-pane',
     name: 'FileExplorerPane',
-    section: 'layout',
+    section: 'workspace',
     status: 'canonical',
     summary:
       "The worktree's file browser. In the app the sidebar mode sits in the left drawer and the preview mode in the right split, both reading one workspace session; combined puts the tree and the preview in one column. Folders open in place with indent guides; changed files take their git colour and their folders get a dot. The sample tree has a 72-file folder, a 1,000-line file and a binary picture.",

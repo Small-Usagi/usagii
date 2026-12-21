@@ -557,7 +557,7 @@ export const displayDocs: readonly ComponentDocEntry[] = [
   {
     id: 'commit-graph',
     name: 'CommitGraph',
-    section: 'display',
+    section: 'workspace',
     status: 'canonical',
     summary:
       'Multi-lane (MAX_LANES = 5) SVG git commit graph with refs, diff stats, and keyboard-focusable rows.',

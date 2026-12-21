@@ -153,7 +153,7 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
   {
     id: 'side-chat-pane',
     name: 'SideChatPane',
-    section: 'chat',
+    section: 'side-chat',
     status: 'canonical',
     summary:
       'The Side chat beside the main chat. It runs on its own engine thread, so the main chat keeps going, and you can open more than one. It always has the full composer: attach, permissions, context and its own model and effort capsule. Opened from "By the way…" on a passage in the main chat, it pins that passage in a card on top, with Remove quote; the first send carries it. The header reads "Side chat" either way, with Promote to session and Clear chat. In this kit a send streams a short canned reply.',
@@ -257,7 +257,7 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
   {
     id: 'subagent-side-chat-pane',
     name: 'SubagentSideChatPane',
-    section: 'chat',
+    section: 'side-chat',
     status: 'canonical',
     summary:
       'A subagent run in the side pane, in the same conversation layout as the other side chats. The worker header and step bar stay at the top, the live step shimmers, the steps fold into a "Used N tools" card, and the result reads as markdown, oldest at the top and newest at the bottom. It has no composer: a subagent works from its own brief and hands back one short result, so where the composer would be, a bar says it can’t be messaged and holds Stop or Retry on the right. A permission waits just above that bar.',
@@ -323,7 +323,7 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
   {
     id: 'side-chat-composer',
     name: 'SideChatComposer',
-    section: 'chat',
+    section: 'side-chat',
     status: 'canonical',
     summary:
       'The composer every side chat uses, in the main composer’s shell and always in full: a two-row box, the attach pill, the model capsule, a 32px send and a note that side answers stay in the thread. While a turn runs, send becomes the Stop pill.',
@@ -379,7 +379,7 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
   {
     id: 'side-chat-model-capsule',
     name: 'SideChatModelCapsule',
-    section: 'chat',
+    section: 'side-chat',
     status: 'canonical',
     summary:
       'The model and effort capsule of a Side chat. It is the main composer’s capsule with the same picker and effort menu, but it reads and changes only its own pane’s selection, so a side thread can run on another model without touching the main chat.',

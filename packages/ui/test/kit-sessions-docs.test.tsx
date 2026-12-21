@@ -12,9 +12,10 @@ const entry = sessionsDocs[0];
 if (!entry) throw new Error('missing kit page thread-sidebar');
 
 describe('kit sessions page', () => {
-  test('documents ThreadSidebar under chat', () => {
+  test('documents ThreadSidebar under Workspace Panes and DraftTargetBar under Composer', () => {
     expect(sessionsDocs.map((doc) => doc.id)).toEqual(['thread-sidebar', 'draft-target-bar']);
-    expect(entry.section).toBe('chat');
+    expect(entry.section).toBe('workspace');
+    expect(sessionsDocs[1]?.section).toBe('chat');
   });
 
   test('the playground groups the sample chats under their projects and keeps other stored entries', () => {

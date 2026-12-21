@@ -23,7 +23,7 @@ describe('kit side chat pages', () => {
       'side-chat-model-capsule',
     ]);
     for (const doc of sideChatDocs) {
-      expect(doc.section).toBe('chat');
+      expect(doc.section).toBe('side-chat');
       expect(doc.guidelines?.doUse.length ?? 0).toBeGreaterThan(0);
       expect(doc.props?.length ?? 0).toBeGreaterThan(0);
     }
