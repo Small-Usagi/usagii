@@ -1849,7 +1849,6 @@ export const ZH_HANT_CATALOG = {
   'hotkeys.action.toggleSplitExpand': '展開 / 還原分割檢視',
   'hotkeys.action.newThread': '新增工作階段',
   'hotkeys.action.composerEffort': '切換推理深度',
-  'hotkeys.action.composerInlineShell': '切換內嵌 Shell 模式',
   'hotkeys.action.browserNewTab': '新增瀏覽器分頁',
   'hotkeys.action.browserReopenTab': '重新開啟已關閉的分頁',
   'hotkeys.action.browserCloseTab': '關閉瀏覽器分頁',

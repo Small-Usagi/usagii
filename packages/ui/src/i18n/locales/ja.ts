@@ -1942,7 +1942,6 @@ export const JA_CATALOG = {
   'hotkeys.action.toggleSplitExpand': '分割ビューを展開 / 元に戻す',
   'hotkeys.action.newThread': '新しいセッション',
   'hotkeys.action.composerEffort': '推論レベルを切り替え',
-  'hotkeys.action.composerInlineShell': 'インラインシェルモードを切り替え',
   'hotkeys.action.browserNewTab': '新しいブラウザータブ',
   'hotkeys.action.browserReopenTab': '閉じたタブを再度開く',
   'hotkeys.action.browserCloseTab': 'ブラウザータブを閉じる',

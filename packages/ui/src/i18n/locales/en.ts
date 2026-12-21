@@ -1903,7 +1903,6 @@ export const EN_CATALOG = {
   'hotkeys.action.toggleSplitExpand': 'Expand / Restore Split View',
   'hotkeys.action.newThread': 'New Session',
   'hotkeys.action.composerEffort': 'Cycle Reasoning Effort',
-  'hotkeys.action.composerInlineShell': 'Toggle Inline Shell Mode',
   'hotkeys.action.browserNewTab': 'New Browser Tab',
   'hotkeys.action.browserReopenTab': 'Reopen Closed Tab',
   'hotkeys.action.browserCloseTab': 'Close Browser Tab',

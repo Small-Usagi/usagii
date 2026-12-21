@@ -1850,7 +1850,6 @@ export const ZH_HANS_CATALOG = {
   'hotkeys.action.toggleSplitExpand': '展开 / 还原分屏视图',
   'hotkeys.action.newThread': '新建会话',
   'hotkeys.action.composerEffort': '切换推理深度',
-  'hotkeys.action.composerInlineShell': '切换内联 Shell 模式',
   'hotkeys.action.browserNewTab': '新建浏览器标签页',
   'hotkeys.action.browserReopenTab': '重新打开已关闭的标签页',
   'hotkeys.action.browserCloseTab': '关闭浏览器标签页',

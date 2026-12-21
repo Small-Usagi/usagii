@@ -33,9 +33,11 @@ export type HotkeyScopeId = (typeof HOTKEY_SCOPES)[keyof typeof HOTKEY_SCOPES];
  *   Settings → Keybindings rebinding UI, `@xterm/xterm` passthrough, and WebView2 key relay.
  * - Locale-reactive labels and group headings are resolved through `APP_HOTKEY_I18N` and
  *   `APP_HOTKEY_GROUP_I18N` across `en`, `ja`, `zh-Hans`, and `zh-Hant`.
- * @consumers `AppShell.tsx`, `DetachedPaneShell.tsx`, `CommandPalette.tsx`,
- *   `KeybindingsSettingsPanel.tsx`, `features/terminal/screen.ts`, `lib/browser-shortcuts.ts`,
- *   `packages/ui/test/hotkeys.test.tsx`
+ * - Removed ids (such as `composer.inlineShell`) are tolerated in saved overrides:
+ *   `createHotkeySettings` drops any id missing from this manifest.
+ * @consumers `AppShell.tsx`, `AppShellHotkeys.tsx`, `DetachedPaneShell.tsx`, `CommandPalette.tsx`,
+ *   `KeybindingsSettingsPanel.tsx`, `BrowserOverflowMenu.tsx`, `features/terminal/screen.ts`,
+ *   `lib/browser-shortcuts.ts`, `lib/hotkey-settings.ts`, `packages/ui/test/hotkeys.test.tsx`
  */
 export const appHotkeys = defineAppHotkeys({
   // Navigation & Global Actions
@@ -89,11 +91,6 @@ export const appHotkeys = defineAppHotkeys({
     hotkey: 'Mod+T',
     scope: HOTKEY_SCOPES.composer,
     meta: { name: 'Cycle Reasoning Effort', group: 'composer' },
-  },
-  'composer.inlineShell': {
-    hotkey: 'Mod+Shift+B',
-    scope: HOTKEY_SCOPES.composer,
-    meta: { name: 'Toggle Inline Shell Mode', group: 'composer' },
   },
 
   // Browser Preview Pane (scoped to active preview pane)
@@ -204,7 +201,6 @@ export const APP_HOTKEY_I18N: Readonly<Record<UsagiiHotkeyId, CatalogKey>> = {
   'layout.toggleSplitExpand': 'hotkeys.action.toggleSplitExpand',
   'thread.new': 'hotkeys.action.newThread',
   'composer.effort': 'hotkeys.action.composerEffort',
-  'composer.inlineShell': 'hotkeys.action.composerInlineShell',
   'browser.newTab': 'hotkeys.action.browserNewTab',
   'browser.reopenTab': 'hotkeys.action.browserReopenTab',
   'browser.closeTab': 'hotkeys.action.browserCloseTab',
