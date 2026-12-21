@@ -15,6 +15,7 @@ export type PaneKind =
   | 'subagent-chat'
   | 'file-explorer'
   | 'context-inspector'
+  | 'compaction-summary'
   | 'git'
   | 'git-history'
   | 'new-tab'

@@ -85,6 +85,10 @@ export interface TimelineProps {
   readonly onOpenGit?: () => void;
   readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
+  /** Opens the compaction cut at the end of turn `turnId` in the side panel. */
+  readonly onOpenCompactionSummary?: (turnId: string) => void;
+  /** Turn whose compaction summary the side panel shows, to mark its Summary button. */
+  readonly activeCompactionTurnId?: string | null;
   readonly onOpenSettings?: () => void;
   readonly inlineBlocks?: InlineBlockRegistry;
   readonly followStreaming?: boolean;
@@ -1317,7 +1321,19 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                 </footer>
                               </div>
                               <Show when={currentTurn.compaction}>
-                                {(compaction) => <CompactionDivider compaction={compaction()} />}
+                                {(compaction) => (
+                                  <CompactionDivider
+                                    compaction={compaction()}
+                                    onOpenSummary={
+                                      props.onOpenCompactionSummary
+                                        ? () => props.onOpenCompactionSummary?.(currentTurn.turnId)
+                                        : undefined
+                                    }
+                                    summaryActive={
+                                      props.activeCompactionTurnId === currentTurn.turnId
+                                    }
+                                  />
+                                )}
                               </Show>
                             </article>
                           </div>

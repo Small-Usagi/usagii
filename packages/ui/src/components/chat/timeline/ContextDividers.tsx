@@ -6,14 +6,7 @@ import type {
   HydratedContextHandoff,
   HydratedTurn,
 } from '../../../lib/chat-session';
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  Copy,
-  FileText,
-  ListCollapse,
-} from '../../../primitives/icon';
+import { ArrowRight, Check, Copy, FileText, ListCollapse } from '../../../primitives/icon';
 import { MarkdownStream } from '../../../primitives/markdown/MarkdownStream';
 import { ShimmerText } from '../../../primitives/motion';
 import { usePrimitiveTranslate } from '../../primitives/shared';
@@ -127,8 +120,10 @@ export function HarnessSwitchDivider(props: HarnessSwitchDividerProps): JSX.Elem
 
 export interface CompactionDividerProps {
   readonly compaction: TurnCompaction;
-  /** Start with the summary open (kit demos). */
-  readonly defaultOpen?: boolean;
+  /** Opens the compacted context in the side panel. Without it the line shows no Summary button. */
+  readonly onOpenSummary?: (compaction: TurnCompaction) => void;
+  /** The side panel is showing this compaction's summary. */
+  readonly summaryActive?: boolean;
 }
 
 /** `0:42` under an hour, `1:02:05` past it. */
@@ -156,27 +151,78 @@ function shortModelName(modelUsed: string | undefined): string {
   return i >= 0 ? modelUsed.slice(i + 1) : modelUsed;
 }
 
+/** `Summarised by …` and `You started it`, for the summary document's meta line. */
+function summaryMeta(
+  t: ReturnType<typeof usePrimitiveTranslate>,
+  compaction: TurnCompaction,
+): readonly string[] {
+  const model = shortModelName(compaction.modelUsed);
+  const source = t(summarySourceKey(compaction), { model });
+  const tokens = t('chat.divider.compacted.tokensMeta', {
+    from: formatDividerTokens(compaction.sourceTokens),
+    to: formatDividerTokens(compaction.keptTokens),
+  });
+  const who = compaction.manual === true ? t('chat.divider.compacted.byYou') : '';
+  return [source, tokens, who].filter(Boolean);
+}
+
 /**
- * Dashed separator below the last turn that a compaction summarised, with a View summary
- * toggle that opens the checkpoint document the model now reads instead of those turns.
+ * One dashed line below the last turn that a compaction summarised: `Context compacted`, and a
+ * Summary button that opens the checkpoint document in the side panel.
  */
 export function CompactionDivider(props: CompactionDividerProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const panelId = `ura-compaction-${createUniqueId()}`;
-  const from = () => formatDividerTokens(props.compaction.sourceTokens);
-  const to = () => formatDividerTokens(props.compaction.keptTokens);
-  const pinned = () => props.compaction.pinnedTokens > 0;
-  const summary = () => props.compaction.summaryMd ?? '';
-  const [open, setOpen] = createSignal(props.defaultOpen === true);
-  // Mount the document on first open only, then keep it so closing can animate.
-  const [mounted, setMounted] = createSignal(props.defaultOpen === true);
+  const canOpen = () =>
+    props.onOpenSummary !== undefined && (props.compaction.summaryMd ?? '').length > 0;
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset would add a border and a legend
+    <div
+      role="group"
+      class="ura-timeline-divider"
+      data-timeline-divider="compaction"
+      aria-label={t('chat.divider.compacted.title')}
+    >
+      <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="start" />
+      <div class="ura-timeline-divider-body" data-layout="row">
+        <span class="ura-timeline-divider-route">
+          <ListCollapse class="ura-timeline-divider-glyph" aria-hidden="true" />
+          <span class="ura-timeline-divider-title">{t('chat.divider.compacted.title')}</span>
+        </span>
+        <Show when={canOpen()}>
+          <button
+            type="button"
+            class="ura-timeline-divider-action"
+            data-active={props.summaryActive === true ? 'true' : 'false'}
+            aria-label={t('chat.divider.compacted.openSummary')}
+            aria-pressed={props.summaryActive === true ? 'true' : 'false'}
+            onClick={() => props.onOpenSummary?.(props.compaction)}
+          >
+            <FileText class="ura-timeline-divider-action-icon" aria-hidden="true" />
+            <span>{t('chat.divider.compacted.summary')}</span>
+          </button>
+        </Show>
+      </div>
+      <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end" />
+    </div>
+  );
+}
+
+export interface CompactionSummaryDocProps {
+  /** The compaction to show; `null` shows the empty state. */
+  readonly compaction: TurnCompaction | null;
+}
+
+/**
+ * The compacted context the model now reads instead of the summarised turns, for the side panel:
+ * a title, who wrote it, a Copy button, and the summary itself.
+ */
+export function CompactionSummaryDoc(props: CompactionSummaryDocProps): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const docId = `ura-compaction-${createUniqueId()}`;
+  const summary = () => props.compaction?.summaryMd ?? '';
   const [copied, setCopied] = createSignal(false);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(copiedTimer));
-  const toggle = () => {
-    setMounted(true);
-    setOpen((v) => !v);
-  };
   const copy = () => {
     if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
     void navigator.clipboard.writeText(summary()).then(
@@ -188,115 +234,56 @@ export function CompactionDivider(props: CompactionDividerProps): JSX.Element {
       () => undefined,
     );
   };
-  const meta = () => {
-    const model = shortModelName(props.compaction.modelUsed);
-    const source = t(summarySourceKey(props.compaction), { model });
-    const who = props.compaction.manual === true ? t('chat.divider.compacted.byYou') : '';
-    return [source, who].filter(Boolean);
-  };
   return (
-    <div class="ura-timeline-compaction" data-open={open() ? 'true' : 'false'}>
-      {/* biome-ignore lint/a11y/useSemanticElements: an <hr> cannot hold the divider's label */}
-      <div
-        role="separator"
-        class="ura-timeline-divider"
-        data-timeline-divider="compaction"
-        aria-label={t('chat.divider.compacted.aria', { from: from(), to: to() })}
-      >
-        <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="start" />
-        <div aria-hidden="true" class="ura-timeline-divider-body">
-          <span class="ura-timeline-divider-route">
-            <ListCollapse class="ura-timeline-divider-glyph" />
-            <span class="ura-timeline-divider-title">{t('chat.divider.compacted.title')}</span>
-          </span>
-          <span class="ura-timeline-divider-note">
-            <span>{t('chat.divider.compacted.summarised')}</span>
-            <span class="ura-timeline-divider-tokens">
-              <span>{from()}</span>
-              <ArrowRight class="ura-timeline-divider-arrow" />
-              <span>{t('chat.divider.compacted.tokens', { tokens: to() })}</span>
-            </span>
-            <Show when={pinned()}>
-              <span>{t('chat.divider.compacted.pinned')}</span>
-            </Show>
-          </span>
+    <Show
+      when={props.compaction}
+      fallback={
+        <div class="ura-compaction-summary ura-compaction-summary-empty">
+          <FileText class="ura-compaction-summary-empty-icon" aria-hidden="true" />
+          <p>{t('chat.compactionSummary.empty')}</p>
         </div>
-        <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end" />
-      </div>
-      <Show when={summary().length > 0}>
-        <div class="ura-timeline-compaction-actions">
-          <button
-            type="button"
-            class="ura-timeline-compaction-toggle"
-            aria-expanded={open() ? 'true' : 'false'}
-            aria-controls={panelId}
-            onClick={toggle}
-          >
-            <FileText class="ura-timeline-compaction-toggle-icon" aria-hidden="true" />
-            <span>
-              {open()
-                ? t('chat.divider.compacted.hideSummary')
-                : t('chat.divider.compacted.viewSummary')}
+      }
+    >
+      {(compaction) => (
+        <section class="ura-compaction-summary" aria-label={t('chat.divider.compacted.docTitle')}>
+          <header class="ura-compaction-summary-head">
+            <span class="ura-compaction-summary-title">
+              <FileText class="ura-compaction-summary-icon" aria-hidden="true" />
+              {t('chat.divider.compacted.docTitle')}
             </span>
-            <ChevronDown class="ura-timeline-compaction-chevron" aria-hidden="true" />
-          </button>
-        </div>
-        <div
-          id={panelId}
-          class="ura-timeline-compaction-panel"
-          data-open={open() ? 'true' : 'false'}
-          inert={!open()}
-          aria-hidden={open() ? undefined : 'true'}
-        >
-          <div class="ura-timeline-compaction-panel-clip">
-            <section
-              class="ura-timeline-compaction-doc"
-              aria-label={t('chat.divider.compacted.docTitle')}
+            <button
+              type="button"
+              class="ura-compaction-summary-copy"
+              aria-label={t('chat.divider.compacted.copy')}
+              data-tooltip={t('chat.divider.compacted.copy')}
+              data-copied={copied() ? 'true' : 'false'}
+              onClick={copy}
             >
-              <header class="ura-timeline-compaction-doc-head">
-                <span class="ura-timeline-compaction-doc-title">
-                  <FileText class="ura-timeline-compaction-doc-icon" aria-hidden="true" />
-                  {t('chat.divider.compacted.docTitle')}
-                </span>
-                <span class="ura-timeline-compaction-doc-meta">
-                  <For each={meta()}>{(line) => <span>{line}</span>}</For>
-                </span>
-                <button
-                  type="button"
-                  class="ura-timeline-compaction-copy"
-                  aria-label={t('chat.divider.compacted.copy')}
-                  data-tooltip={t('chat.divider.compacted.copy')}
-                  data-copied={copied() ? 'true' : 'false'}
-                  onClick={copy}
-                >
-                  <Show when={copied()} fallback={<Copy aria-hidden="true" />}>
-                    <Check aria-hidden="true" />
-                  </Show>
-                </button>
-                <span class="sr-only" role="status" aria-live="polite">
-                  {copied() ? t('chat.divider.compacted.copied') : ''}
-                </span>
-              </header>
-              <div class="ura-timeline-compaction-doc-body">
-                <Show when={mounted()}>
-                  <MarkdownStream
-                    turnId={panelId}
-                    content={summary()}
-                    isStreaming={false}
-                    class="ura-chat-markdown"
-                  />
-                </Show>
-              </div>
-              <Show when={props.compaction.summaryTruncated === true}>
-                <p class="ura-timeline-compaction-doc-foot">
-                  {t('chat.divider.compacted.truncated')}
-                </p>
+              <Show when={copied()} fallback={<Copy aria-hidden="true" />}>
+                <Check aria-hidden="true" />
               </Show>
-            </section>
+            </button>
+            <span class="sr-only" role="status" aria-live="polite">
+              {copied() ? t('chat.divider.compacted.copied') : ''}
+            </span>
+          </header>
+          <p class="ura-compaction-summary-meta">
+            <For each={summaryMeta(t, compaction())}>{(line) => <span>{line}</span>}</For>
+          </p>
+          <div class="ura-compaction-summary-body">
+            <MarkdownStream
+              turnId={docId}
+              content={summary()}
+              isStreaming={false}
+              class="ura-chat-markdown"
+            />
           </div>
-        </div>
-      </Show>
-    </div>
+          <Show when={compaction().summaryTruncated === true}>
+            <p class="ura-compaction-summary-foot">{t('chat.divider.compacted.truncated')}</p>
+          </Show>
+        </section>
+      )}
+    </Show>
   );
 }
 
@@ -330,7 +317,7 @@ export function CompactingBlock(props: CompactingBlockProps): JSX.Element {
         data-side="start"
         data-live="true"
       />
-      <div class="ura-timeline-divider-body">
+      <div class="ura-timeline-divider-body" data-layout="row">
         <span class="ura-timeline-divider-route">
           <ListCollapse
             class="ura-timeline-divider-glyph ura-timeline-compacting-glyph"
@@ -340,12 +327,10 @@ export function CompactingBlock(props: CompactingBlockProps): JSX.Element {
             <span class="ura-timeline-divider-title">{t('chat.compacting.title')}</span>
           </ShimmerText>
         </span>
-        <span class="ura-timeline-divider-note">
-          <span>{reason()}</span>
-          <span class="ura-timeline-divider-tokens" aria-hidden="true">
-            {elapsed()}
-          </span>
+        <span class="ura-timeline-divider-tokens" aria-hidden="true">
+          {elapsed()}
         </span>
+        <span class="sr-only">{reason()}</span>
       </div>
       <span aria-hidden="true" class="ura-timeline-divider-rule" data-side="end" data-live="true" />
     </div>

@@ -14,6 +14,7 @@ import {
 import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
 import { SideChatPane } from './components/chat/SideChatPane';
 import { ThreadSidebar } from './components/chat/ThreadSidebar';
+import { CompactionSummaryDoc } from './components/chat/timeline/ContextDividers';
 import { Button, PrimitiveI18nProvider } from './components/primitives';
 import { GlobalGlassTooltip, spawnToast, TOAST_DURATION_MS } from './components/primitives/shared';
 import { AppShellHotkeys } from './components/shell/AppShellHotkeys';
@@ -214,6 +215,7 @@ import {
   Globe,
   History,
   Layers,
+  ListCollapse,
   MessageSquare,
   MinimizeScreen,
   Palette,
@@ -785,6 +787,20 @@ export function AppShell(props: AppShellProps): JSX.Element {
   );
   const leftWidthPx = layout.leftWidthPx;
   const [rightPanesCollapsed, setRightPanesCollapsed] = createSignal(false);
+  // Turn whose compaction summary the `compaction-summary` side pane shows (null: none chosen).
+  const [compactionSummaryTurnId, setCompactionSummaryTurnId] = createSignal<string | null>(null);
+  const compactionSummary = () => {
+    const turnId = compactionSummaryTurnId();
+    if (!turnId) return null;
+    return (
+      chatSession.activeThread()?.turns.find((turn) => turn.turnId === turnId)?.compaction ?? null
+    );
+  };
+  const openCompactionSummary = (turnId: string) => {
+    setCompactionSummaryTurnId(turnId);
+    setRightPanesCollapsed(false);
+    layout.openSplit('compaction-summary');
+  };
   // True while the right split slides over the context panel; the panel stays mounted underneath until covered.
   const [rightPaneRevealing, setRightPaneRevealing] = createSignal(false);
   const [primaryExtraTabs, setPrimaryExtraTabs] = createSignal<readonly RightPaneTabState[]>([]);
@@ -1664,6 +1680,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           setRightPanesCollapsed(false);
           layout.openSplit('git');
         }}
+        onOpenCompactionSummary={openCompactionSummary}
+        activeCompactionTurnId={compactionSummary() ? compactionSummaryTurnId() : null}
         onOpenFile={(relPath) => {
           void workspaceSession.openExplorerFile(relPath).then((ok) => {
             if (!ok) {
@@ -2032,6 +2050,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
           />
         </div>
       ),
+    },
+    {
+      kind: 'compaction-summary',
+      get label() {
+        return i18n.t('chat.divider.compacted.docTitle');
+      },
+      icon: () => <ListCollapse class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      allowMultiple: false,
+      component: () => <CompactionSummaryDoc compaction={compactionSummary()} />,
     },
     {
       kind: 'new-tab',

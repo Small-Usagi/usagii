@@ -546,13 +546,11 @@ export const JA_CATALOG = {
   'chat.divider.harness.context.warm': '以前のセッションを再開し、その後の変更を送信しました',
   'chat.divider.harness.context.replayed': '会話履歴を新しいハーネスに渡しました',
   'chat.divider.compacted.title': 'コンテキストを圧縮しました',
-  'chat.divider.compacted.summarised': '以前のメッセージを要約',
-  'chat.divider.compacted.tokens': '{tokens} トークン',
-  'chat.divider.compacted.pinned': 'プランとピンはそのまま保持',
-  'chat.divider.compacted.aria':
-    'コンテキストを圧縮しました。以前のメッセージを {from} から {to} トークンに要約しました。',
-  'chat.divider.compacted.viewSummary': '要約を表示',
-  'chat.divider.compacted.hideSummary': '要約を隠す',
+  'chat.divider.compacted.summary': '要約',
+  'chat.divider.compacted.openSummary': '圧縮したコンテキストをサイドパネルで開く',
+  'chat.divider.compacted.tokensMeta': '{from} → {to} トークン',
+  'chat.compactionSummary.empty':
+    'チャットの「コンテキストを圧縮しました」の行から要約を開いてください。',
   'chat.divider.compacted.docTitle': '圧縮されたコンテキスト',
   'chat.divider.compacted.source.model': '{model} が要約',
   'chat.divider.compacted.source.snapshot': 'モデルを使わずにチャットから作成',

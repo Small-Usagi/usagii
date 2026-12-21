@@ -3,10 +3,12 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import type { CommittedRow } from '@usagii/shared';
 import { COMPACTION_SUMMARY_MAX_CHARS } from '@usagii/shared';
+import { createSignal, flush } from 'solid-js';
 import { createNoopChatIpc } from '../src/AppShell';
 import {
   CompactingBlock,
   CompactionDivider,
+  CompactionSummaryDoc,
   formatCompactingElapsed,
 } from '../src/components/chat/timeline/ContextDividers';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
@@ -108,45 +110,67 @@ describe('compaction summary hydration', () => {
   });
 });
 
-describe('CompactionDivider summary panel', () => {
+describe('CompactionDivider Summary button and CompactionSummaryDoc', () => {
   const base = { sourceTokens: 48200, keptTokens: 6000, pinnedTokens: 400 };
+  const withSummary = {
+    ...base,
+    summaryMd: '## Goal\n\nShip the dividers',
+    stage: 'stage2' as const,
+    modelUsed: 'openrouter:qwen-small',
+    manual: true,
+  };
 
-  test('no View summary button when the row has no summary', () => {
-    const { container } = withI18n(() => <CompactionDivider compaction={base} />);
-    expect(container.querySelector('.ura-timeline-compaction-toggle')).toBeNull();
+  test('no Summary button when the row has no summary or nothing can open it', () => {
+    const none = withI18n(() => <CompactionDivider compaction={base} onOpenSummary={() => {}} />);
+    expect(none.container.querySelector('.ura-timeline-divider-action')).toBeNull();
+    none.unmount();
+    const noHandler = withI18n(() => <CompactionDivider compaction={withSummary} />);
+    expect(noHandler.container.querySelector('.ura-timeline-divider-action')).toBeNull();
   });
 
-  test('View summary opens the document, which mounts only once opened', () => {
-    const { container, getByRole } = withI18n(() => (
+  test('one line: no token counts, no pinned note and no summary text in the chat', () => {
+    const { container } = withI18n(() => (
+      <CompactionDivider compaction={withSummary} onOpenSummary={() => {}} />
+    ));
+    const text = container.textContent ?? '';
+    expect(text).toBe('Context compactedSummary');
+    expect(container.querySelector('.ura-timeline-divider-body')?.getAttribute('data-layout')).toBe(
+      'row',
+    );
+  });
+
+  test('Summary hands the compaction to the side panel and shows when it is open', () => {
+    const opened: unknown[] = [];
+    const [active, setActive] = createSignal(false);
+    const { getByRole } = withI18n(() => (
       <CompactionDivider
-        compaction={{
-          ...base,
-          summaryMd: '## Goal\n\nShip the dividers',
-          stage: 'stage2',
-          modelUsed: 'openrouter:qwen-small',
-          manual: true,
-        }}
+        compaction={withSummary}
+        onOpenSummary={(c) => opened.push(c)}
+        summaryActive={active()}
       />
     ));
-    const toggle = getByRole('button', { name: 'View summary' });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    const panel = container.querySelector('.ura-timeline-compaction-panel');
-    expect(panel?.getAttribute('data-open')).toBe('false');
-    expect(panel?.textContent).not.toContain('Ship the dividers');
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(toggle.textContent).toContain('Hide summary');
-    expect(panel?.getAttribute('data-open')).toBe('true');
-    expect(panel?.textContent).toContain('Compacted context');
-    expect(panel?.textContent).toContain('Summarised by qwen-small');
-    expect(panel?.textContent).toContain('You started it');
-    expect(panel?.textContent).toContain('Ship the dividers');
+    const button = getByRole('button', { name: 'Open the compacted context in the side panel' });
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(button);
+    expect(opened).toEqual([withSummary]);
+    setActive(true);
+    flush();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('the side panel document shows who wrote it, the token change and the summary', () => {
+    const { container } = withI18n(() => <CompactionSummaryDoc compaction={withSummary} />);
+    const text = container.textContent ?? '';
+    expect(text).toContain('Compacted context');
+    expect(text).toContain('Summarised by qwen-small');
+    expect(text).toContain('48.2k → 6.0k tokens');
+    expect(text).toContain('You started it');
+    expect(text).toContain('Ship the dividers');
   });
 
   test('a snapshot summary says no model was used, and a cut summary says so', () => {
     const { container } = withI18n(() => (
-      <CompactionDivider
-        defaultOpen
+      <CompactionSummaryDoc
         compaction={{
           ...base,
           summaryMd: 'Facts',
@@ -161,6 +185,11 @@ describe('CompactionDivider summary panel', () => {
     expect(text).not.toContain('You started it');
     expect(text).toContain('Shortened here to fit');
   });
+
+  test('with no compaction chosen the side panel says where to open one', () => {
+    const { container } = withI18n(() => <CompactionSummaryDoc compaction={null} />);
+    expect(container.textContent).toContain('Open a summary from a Context compacted line');
+  });
 });
 
 describe('CompactingBlock', () => {
@@ -171,11 +200,14 @@ describe('CompactingBlock', () => {
     expect(formatCompactingElapsed(-5)).toBe('0:00');
   });
 
-  test('a live status row that says why it is running', () => {
+  test('a one-line live status row that says why it is running', () => {
     const { getByRole, unmount } = withI18n(() => (
       <CompactingBlock compaction={{ manual: false, startedAt: 1_000 }} now={() => 13_000} />
     ));
     const status = getByRole('status');
+    expect(status.querySelector('.ura-timeline-divider-body')?.getAttribute('data-layout')).toBe(
+      'row',
+    );
     expect(status.textContent).toContain('Compacting context…');
     expect(status.textContent).toContain('This chat got long');
     expect(status.textContent).toContain('0:12');

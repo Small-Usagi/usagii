@@ -35,6 +35,10 @@ export interface ChatWorkspaceProps {
   readonly onOpenGit?: () => void;
   readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
+  /** Opens the compaction cut at the end of turn `turnId` in the side panel. */
+  readonly onOpenCompactionSummary?: (turnId: string) => void;
+  /** Turn whose compaction summary the side panel shows. */
+  readonly activeCompactionTurnId?: string | null;
   /** Inline shell runs for Run on shell code fences. */
   readonly inlineShell?: InlineShellSession;
   readonly onOpenTerminal?: () => void;
@@ -346,6 +350,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             onOpenGit={props.onOpenGit}
             onOpenParallel={props.onOpenParallel}
             onOpenFile={props.onOpenFile}
+            onOpenCompactionSummary={props.onOpenCompactionSummary}
+            activeCompactionTurnId={props.activeCompactionTurnId}
             inlineShell={props.inlineShell}
             onOpenTerminal={props.onOpenTerminal}
             onOpenSettings={props.composerModels?.onAddProvider}

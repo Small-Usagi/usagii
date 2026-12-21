@@ -18,6 +18,7 @@ export type SplitPanelId =
   | 'side-chat'
   | 'file-explorer'
   | 'context-inspector'
+  | 'compaction-summary'
   | 'subagent-chat'
   | 'new-tab';
 
@@ -54,6 +55,7 @@ const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set([
   'side-chat',
   'file-explorer',
   'context-inspector',
+  'compaction-summary',
   'subagent-chat',
   'new-tab',
 ]);

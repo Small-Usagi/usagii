@@ -11,6 +11,7 @@ import type { PickerModel } from '../../../components/chat/composer/ModelPickerG
 import {
   CompactingBlock,
   CompactionDivider,
+  CompactionSummaryDoc,
   HarnessSwitchDivider,
 } from '../../../components/chat/timeline/ContextDividers';
 import type { GenUiQuotedReference } from '../../../features/genui/GenUiQuotePopover';
@@ -942,104 +943,94 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'A dashed line in the chat under the last turn that compaction summarised. It says the earlier messages were summarised, how far the context shrank (48.2k → 6.0k tokens), and that plans and pins were kept word for word when there were any. View summary under it opens the compacted document itself: what the model now reads instead of those turns, who wrote it, and a Copy button.',
+      'One dashed line in the chat under the last turn that compaction summarised: Context compacted, and a Summary button. Summary opens the compacted context in the side panel (CompactionSummaryDoc): what the model now reads instead of those turns, who wrote it, how far it shrank and a Copy button. Here a box on the right stands in for the side panel.',
     guidelines: {
       doUse: [
         'Let the timeline place it after the turn the compaction cut at, so everything above it is the summarised part.',
         'Show it for compaction you start from the Compact button and for compaction that runs on its own.',
+        'Open the summary in the side panel, where a long document has room.',
       ],
       avoid: [
         'Hiding it after a while; it is the only mark of where the context was cut.',
-        'Opening the summary by default in the chat; it is long and the line already says what happened.',
+        'Putting token counts or the summary itself in the chat line; they belong in the side panel.',
       ],
     },
     importStatement:
-      "import { CompactionDivider } from '../components/chat/timeline/ContextDividers';",
+      "import { CompactionDivider, CompactionSummaryDoc } from '../components/chat/timeline/ContextDividers';",
     sourcePath: 'packages/ui/src/components/chat/timeline/ContextDividers.tsx',
     props: [
       {
         name: 'compaction',
         type: '{ sourceTokens, keptTokens, pinnedTokens, summaryMd?, summaryTruncated?, stage?, modelUsed?, manual? }',
         description:
-          'Tokens before, tokens kept and how many were pinned, plus the checkpoint document and who wrote it. No summaryMd (older rows) hides View summary.',
+          'Tokens before and kept, plus the checkpoint document and who wrote it. No summaryMd (older rows) hides Summary.',
       },
       {
-        name: 'defaultOpen',
+        name: 'onOpenSummary',
+        type: '(compaction) => void',
+        description:
+          'Opens the summary in the side panel. Without it the line shows no Summary button.',
+      },
+      {
+        name: 'summaryActive',
         type: 'boolean',
-        description: 'Start with the summary open. For demos only.',
+        description: 'The side panel shows this summary; the button stays pressed.',
       },
     ],
     playground: () => {
-      const [pinned, setPinned] = createSignal(true);
       const [source, setSource] = createSignal<'model' | 'snapshot' | 'none'>('model');
+      const [open, setOpen] = createSignal(false);
+      const compaction = createMemo(() => ({
+        sourceTokens: 48_200,
+        keptTokens: 6_000,
+        pinnedTokens: 400,
+        ...(source() === 'none'
+          ? {}
+          : {
+              summaryMd: source() === 'model' ? DEMO_MODEL_SUMMARY : DEMO_SNAPSHOT_SUMMARY,
+              stage: source() === 'model' ? ('stage2' as const) : ('stage1' as const),
+              modelUsed:
+                source() === 'model' ? 'openrouter:claude-haiku-4.5' : 'deterministic-snapshot',
+              manual: source() === 'snapshot',
+              summaryTruncated: source() === 'snapshot',
+            }),
+      }));
       return (
         <div class="flex w-full flex-col items-center gap-6">
-          <div class="flex flex-wrap justify-center gap-3">
-            <SegmentedControl
-              ariaLabel="Pinned items"
-              compact
-              value={pinned() ? 'pinned' : 'none'}
-              onChange={(value) => setPinned(value === 'pinned')}
-              options={[
-                { value: 'pinned', label: 'With pins' },
-                { value: 'none', label: 'No pins' },
-              ]}
-            />
-            <SegmentedControl
-              ariaLabel="Summary"
-              compact
-              value={source()}
-              onChange={(value) => setSource(value as 'model' | 'snapshot' | 'none')}
-              options={[
-                { value: 'model', label: 'Model summary' },
-                { value: 'snapshot', label: 'No model' },
-                { value: 'none', label: 'Older row' },
-              ]}
-            />
+          <SegmentedControl
+            ariaLabel="Summary"
+            compact
+            value={source()}
+            onChange={(value) => {
+              setSource(value as 'model' | 'snapshot' | 'none');
+              if (value === 'none') setOpen(false);
+            }}
+            options={[
+              { value: 'model', label: 'Model summary' },
+              { value: 'snapshot', label: 'No model' },
+              { value: 'none', label: 'Older row' },
+            ]}
+          />
+          <div class="flex w-full items-stretch gap-4">
+            <div class="flex min-w-0 flex-1 items-center">
+              <DividerScene>
+                <CompactionDivider
+                  compaction={compaction()}
+                  onOpenSummary={() => setOpen(true)}
+                  summaryActive={open()}
+                />
+              </DividerScene>
+            </div>
+            <div
+              class="h-96 w-80 shrink-0 overflow-hidden rounded-lg border border-border-subtle"
+              data-kit-side-panel="true"
+            >
+              <CompactionSummaryDoc compaction={open() ? compaction() : null} />
+            </div>
           </div>
-          <DividerScene>
-            <CompactionDivider
-              compaction={{
-                sourceTokens: 48_200,
-                keptTokens: 6_000,
-                pinnedTokens: pinned() ? 400 : 0,
-                ...(source() === 'none'
-                  ? {}
-                  : {
-                      summaryMd: source() === 'model' ? DEMO_MODEL_SUMMARY : DEMO_SNAPSHOT_SUMMARY,
-                      stage: source() === 'model' ? ('stage2' as const) : ('stage1' as const),
-                      modelUsed:
-                        source() === 'model'
-                          ? 'openrouter:claude-haiku-4.5'
-                          : 'deterministic-snapshot',
-                      manual: source() === 'snapshot',
-                    }),
-              }}
-            />
-          </DividerScene>
         </div>
       );
     },
-    examples: [
-      {
-        title: 'Summary open',
-        render: () => (
-          <DividerScene>
-            <CompactionDivider
-              defaultOpen
-              compaction={{
-                sourceTokens: 48_200,
-                keptTokens: 6_000,
-                pinnedTokens: 400,
-                summaryMd: DEMO_MODEL_SUMMARY,
-                stage: 'stage2',
-                modelUsed: 'openrouter:claude-haiku-4.5',
-              }}
-            />
-          </DividerScene>
-        ),
-      },
-    ],
     keywords: [
       'compact',
       'compaction',
@@ -1050,6 +1041,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       'divider',
       'timeline',
       'context',
+      'side panel',
       'tokens',
     ],
   },
@@ -1059,7 +1051,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'A live row at the end of the chat while the context is being compacted. The dashed lines move and the title shimmers, with why it is running (you pressed Compact, or the chat got long) and how long it has taken. When compaction finishes it goes away and the CompactionDivider appears in its place.',
+      'A live one-line row at the end of the chat while the context is being compacted. The dashed lines move, the title shimmers, and the time it has taken counts up; screen readers also hear why it is running. When compaction finishes it goes away and the CompactionDivider appears in its place.',
     guidelines: {
       doUse: [
         'Drive it from the chat session (compactionInProgress), which follows the engine for both kinds of compaction.',

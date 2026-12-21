@@ -168,7 +168,7 @@ describe('<HarnessSwitchDivider />', () => {
 describe('<CompactionDivider />', () => {
   afterEach(() => cleanup());
 
-  test('says what was summarised and how far the context shrank', () => {
+  test('one dashed line that says the context was compacted', () => {
     const { container } = render(() => (
       <CompactionDivider
         compaction={{ sourceTokens: 48200, keptTokens: 6000, pinnedTokens: 400 }}
@@ -179,24 +179,9 @@ describe('<CompactionDivider />', () => {
     expect(container.querySelector('.ura-timeline-divider-title')?.textContent).toBe(
       'Context compacted',
     );
-    expect(container.querySelector('.ura-timeline-divider-tokens')?.textContent).toBe(
-      '48.2k6.0k tokens',
-    );
-    expect(container.querySelector('.ura-timeline-divider-note')?.textContent).toContain(
-      'Plans and pins kept word for word',
-    );
-    expect(divider?.getAttribute('aria-label')).toBe(
-      'Context compacted. Earlier messages summarised from 48.2k to 6.0k tokens.',
-    );
-  });
-
-  test('leaves out the pinned line when nothing was pinned', () => {
-    const { container } = render(() => (
-      <CompactionDivider compaction={{ sourceTokens: 900, keptTokens: 300, pinnedTokens: 0 }} />
-    ));
-    expect(container.querySelector('.ura-timeline-divider-note')?.textContent).not.toContain(
-      'Plans',
-    );
+    expect(container.querySelector('.ura-timeline-divider-tokens')).toBeNull();
+    expect(container.querySelector('.ura-timeline-divider-note')).toBeNull();
+    expect(divider?.getAttribute('aria-label')).toBe('Context compacted');
   });
 });
 
