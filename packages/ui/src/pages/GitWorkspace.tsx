@@ -32,7 +32,6 @@ import {
   GitCompare,
   History,
   MessageSquare,
-  MessageSquarePlus,
   Minus,
   Paperclip,
   Plus,
@@ -1297,23 +1296,6 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                         ariaLabel={t('git.commit.dialogLabel')}
                         class="ura-git-commit-popover"
                       >
-                        <div class="ura-git-composer-head">
-                          <GitCommitHorizontal
-                            class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
-                            aria-hidden="true"
-                          />
-                          <span class="ura-git-composer-title">{t('git.commit.toBranch')}</span>
-                          <span class="ura-git-composer-branch">
-                            <GitBranch class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
-                            <span class="truncate">{currentBranch()}</span>
-                          </span>
-                          <span
-                            class="ura-git-composer-count"
-                            data-empty={stagedFileCount() === 0 ? 'true' : 'false'}
-                          >
-                            {t('git.commit.stagedCount', { count: stagedFileCount() })}
-                          </span>
-                        </div>
                         <div class="ura-git-composer-field">
                           <textarea
                             id="git-commit-message"
@@ -1331,10 +1313,14 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                           />
                         </div>
                         <div class="ura-git-composer-foot">
-                          <span class="ura-git-composer-hint">
+                          <span
+                            class="ura-git-composer-hint"
+                            data-tone={stagedFileCount() === 0 ? 'muted' : 'staged'}
+                          >
+                            <span class="ura-git-composer-dot" aria-hidden="true" />
                             {stagedFileCount() === 0
                               ? t('git.commit.stageFirst')
-                              : t('git.commit.shortcutHint')}
+                              : t('git.commit.stagedCount', { count: stagedFileCount() })}
                           </span>
                           <SplitMenuButton
                             label={`${t(COMMIT_MODE_LABEL_KEYS[commitMode()])} (Ctrl+Enter)`}
@@ -1882,17 +1868,6 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                 ariaLabel={t('git.comment.addLabel')}
                 class="ura-git-line-comment-popover"
               >
-                <div class="ura-git-composer-head">
-                  <MessageSquarePlus
-                    class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span class="ura-git-composer-title">{t('git.comment.heading')}</span>
-                  <span class="ura-git-composer-file font-code">{activeComment()?.base}</span>
-                  <span class="ura-git-line-chip">
-                    {t('git.comment.lineChip', { line: activeComment()?.lineNum ?? '' })}
-                  </span>
-                </div>
                 <div class="ura-git-composer-field">
                   <textarea
                     class="ura-git-composer-textarea"
@@ -1910,7 +1885,12 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                   />
                 </div>
                 <div class="ura-git-composer-foot">
-                  <span class="ura-git-composer-hint">{t('git.comment.shortcutHint')}</span>
+                  <span class="ura-git-composer-hint">
+                    <span class="ura-git-composer-file font-code">{activeComment()?.base}</span>
+                    <span class="ura-git-line-chip">
+                      {t('git.comment.lineChip', { line: activeComment()?.lineNum ?? '' })}
+                    </span>
+                  </span>
                   <div class="flex items-center gap-1 shrink-0">
                     <Show
                       when={(() => {

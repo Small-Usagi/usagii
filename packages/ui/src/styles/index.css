@@ -8920,45 +8920,15 @@ span.ura-thinking-detail {
   margin-left: auto;
 }
 
-/* Commit and line comment composers: a header that says what and where, an inset message
-   field that carries its own focus ring (the popover itself keeps its usual border), and a foot
-   with a quiet hint on the left and the action on the right. */
+/* Commit and line comment composers: an inset message field that carries its own focus ring
+   (the popover itself keeps its usual border), then one row with the context on the left
+   (staged count, or file and line) and the action on the right. */
 .ura-git-commit-popover {
   width: min(360px, calc(100vw - 24px));
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.ura-git-composer-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 0 2px;
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-secondary);
-}
-
-.ura-git-composer-title {
-  flex-shrink: 0;
-  font-weight: 600;
-  color: var(--ura-fg-primary);
-}
-
-.ura-git-composer-branch {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-accent-fg);
-  font-family: var(--ura-font-code);
-  font-size: 11px;
 }
 
 .ura-git-composer-file {
@@ -8968,18 +8938,6 @@ span.ura-thinking-detail {
   white-space: nowrap;
   font-size: 11.5px;
   color: var(--ura-fg-secondary);
-}
-
-.ura-git-composer-count {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ura-status-success-fg);
-}
-
-.ura-git-composer-count[data-empty="true"] {
-  color: var(--ura-fg-muted);
 }
 
 .ura-git-composer-field {
@@ -9035,12 +8993,30 @@ span.ura-thinking-detail {
 }
 
 .ura-git-composer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--ura-fg-muted);
+}
+
+.ura-git-composer-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-fg-muted);
+}
+
+.ura-git-composer-hint[data-tone="staged"] {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-composer-hint[data-tone="staged"] .ura-git-composer-dot {
+  background: var(--ura-status-success-fg);
 }
 
 /* ── Collapsible File Diff Card (code-snippet themed) ── */
