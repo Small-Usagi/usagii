@@ -130,6 +130,12 @@ async function setup(options: { browserActive?: boolean } = {}) {
   /** Types `init` in the shell DOM: on `target` (focused first) or the document. */
   const type = (init: Keystroke, target?: HTMLElement): KeyboardEvent => {
     const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    // happy-dom answers `getModifierState('AltGraph')` with `altKey`, so TanStack would read
+    // every Alt press as AltGr and drop its Alt flag. Browsers report AltGraph only for AltGr.
+    const modifierState = event.getModifierState.bind(event);
+    Object.defineProperty(event, 'getModifierState', {
+      value: (key: string) => (key === 'AltGraph' ? false : modifierState(key)),
+    });
     if (target) {
       target.focus();
       target.dispatchEvent(event);
@@ -276,6 +282,16 @@ describe('shell browser chords (TanStack registrations)', () => {
 
     type(ctrl('w'));
     await waitFor(() => expect(session.activeTabId()).toBe('preview-1'));
+
+    for (const [key, cmd] of [
+      ['ArrowLeft', 'tab_back'],
+      ['ArrowRight', 'tab_forward'],
+    ] as const) {
+      fake.calls.length = 0;
+      const event = type({ key, code: key, altKey: true });
+      expect(event.defaultPrevented).toBe(true);
+      await waitFor(() => expect(fake.calls).toEqual([{ cmd, args: { tabId: 'preview-1' } }]));
+    }
 
     // Escape closes find when nothing is loading.
     type({ key: 'Escape' });
