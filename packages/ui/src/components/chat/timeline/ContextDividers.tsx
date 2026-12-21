@@ -273,6 +273,9 @@ export function CompactionDivider(props: CompactionDividerProps): JSX.Element {
                     <Check aria-hidden="true" />
                   </Show>
                 </button>
+                <span class="sr-only" role="status" aria-live="polite">
+                  {copied() ? t('chat.divider.compacted.copied') : ''}
+                </span>
               </header>
               <div class="ura-timeline-compaction-doc-body">
                 <Show when={mounted()}>

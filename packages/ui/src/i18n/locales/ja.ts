@@ -538,10 +538,9 @@ export const JA_CATALOG = {
   'chat.thinking.loadingFullOutput': '完全な出力を読み込み中…',
   'chat.thinking.fullOutputFailed': '完全な出力を取得できません — 再試行',
   'chat.divider.harness.aria': '{from} から {to} に切り替えました。{note}',
-  'chat.divider.harness.context.cache':
-    '同じプロバイダーのため、キャッシュ済みのコンテキストを引き継ぎました',
+  'chat.divider.harness.context.cache': '同じプロバイダーのため、キャッシュを再利用できます',
   'chat.divider.harness.context.cacheSaved':
-    '同じプロバイダーのため、キャッシュを引き継ぎました（約 {tokens} トークン節約）',
+    '同じプロバイダー、キャッシュ再利用可、約 {tokens} トークン節約',
   'chat.divider.harness.context.lean':
     'これまでの会話を約 {tokens} トークンの要約として送信しました',
   'chat.divider.harness.context.warm': '以前のセッションを再開し、その後の変更を送信しました',
@@ -558,6 +557,7 @@ export const JA_CATALOG = {
   'chat.divider.compacted.source.model': '{model} が要約',
   'chat.divider.compacted.source.snapshot': 'モデルを使わずにチャットから作成',
   'chat.divider.compacted.byYou': '手動で開始',
+  'chat.divider.compacted.copied': '要約をコピーしました',
   'chat.divider.compacted.copy': '要約をコピー',
   'chat.divider.compacted.truncated': '表示用に短くしています。モデルは要約全体を読みます。',
   'chat.compacting.title': 'コンテキストを圧縮中…',

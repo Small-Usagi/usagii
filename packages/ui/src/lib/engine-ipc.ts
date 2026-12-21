@@ -32,6 +32,8 @@ export type EngineLinkStatus = 'reconnecting' | 'online';
  */
 export const ENGINE_RECONNECTED_EVENT = 'usagii:engine-reconnected';
 
+/** How many recent `context.compaction.state` envelope ids `subscribeCompaction` remembers. */
+const COMPACTION_STATE_DEDUPE_WINDOW = 32;
 /** How many recent `subagent.update` envelope ids `subscribeSubagent` remembers for dedupe. */
 export const SUBAGENT_UPDATE_DEDUPE_WINDOW = 256;
 
@@ -977,11 +979,14 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       if (!listen) return () => {};
       let disposed = false;
       let unlisten: (() => void) | undefined;
+      // Both supervisor sockets forward pushes: deliver each envelope id once.
+      const seen = createRecentIdSet(COMPACTION_STATE_DEDUPE_WINDOW);
       void listen(GENUI_FRAME_EVENT, (raw) => {
         if (disposed || typeof raw !== 'string') return;
         try {
           const msg = decodeMessage(raw);
           if (msg.type === 'context.compaction.state') {
+            if (!seen.add(msg.id)) return;
             listener(msg.payload);
           }
         } catch {

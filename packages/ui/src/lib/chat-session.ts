@@ -161,7 +161,7 @@ export interface HydratedContextHandoff {
 export interface HydratedCompaction {
   /** Tokens of history before the cut. */
   readonly sourceTokens: number;
-  /** Tokens the compacted context keeps (system + pinned + tools + history). */
+  /** Tokens the compacted context keeps (system + tools + history; history holds the pins). */
   readonly keptTokens: number;
   /** Tokens kept word for word because they are pinned (plans, user pins). */
   readonly pinnedTokens: number;
@@ -528,7 +528,7 @@ const idOrNull = (value: unknown): string | null =>
 
 /** Reads a `handoff_event` row's `context_handoff` payload; anything malformed reads as none. */
 function readContextHandoff(payload: Record<string, unknown>): HydratedContextHandoff | null {
-  if (payload.kind !== 'context_handoff') return null;
+  if (!payload || typeof payload !== 'object' || payload.kind !== 'context_handoff') return null;
   const handoff = payload.handoff;
   if (!handoff || typeof handoff !== 'object') return null;
   const h = handoff as Record<string, unknown>;
@@ -553,17 +553,15 @@ function readContextHandoff(payload: Record<string, unknown>): HydratedContextHa
 
 /** Reads a `context_compacted` row; anything malformed reads as none. */
 function readCompaction(payload: Record<string, unknown>): HydratedCompaction | null {
-  if (payload.kind !== 'context_compacted') return null;
+  if (!payload || typeof payload !== 'object' || payload.kind !== 'context_compacted') return null;
   const tokens = payload.tokens;
   if (!tokens || typeof tokens !== 'object') return null;
   const tk = tokens as Record<string, unknown>;
   return {
     sourceTokens: nonNegative(payload.sourceTokens),
-    keptTokens:
-      nonNegative(tk.system) +
-      nonNegative(tk.pinned) +
-      nonNegative(tk.tools) +
-      nonNegative(tk.history),
+    // `history` is the whole checkpoint, which already holds the pinned verbatim section, so
+    // `pinned` is not added again.
+    keptTokens: nonNegative(tk.system) + nonNegative(tk.tools) + nonNegative(tk.history),
     pinnedTokens: nonNegative(tk.pinned),
     ...(typeof payload.summaryMd === 'string' && payload.summaryMd.trim().length > 0
       ? { summaryMd: payload.summaryMd.slice(0, COMPACTION_SUMMARY_MAX_CHARS) }
@@ -1332,7 +1330,8 @@ export function createChatSession(
     if (payload.state !== 'done') return;
     // The new `context_compacted` row was written after the turn ended: reload to show it.
     hotThreads.delete(tid);
-    if (activeThreadId() === tid) void hydrateThread(tid, true).catch(() => undefined);
+    // Peek: showing the new row must not resume the thread's queued follow-ups.
+    if (activeThreadId() === tid) void hydrateThread(tid, true, true).catch(() => undefined);
   };
   const compactionInProgress = (): CompactionInProgress | null => {
     const tid = activeThreadId();
@@ -1711,7 +1710,11 @@ export function createChatSession(
 
   let hydrationSelection = 0;
   let requestedThreadId: string | null = null;
-  const hydrateThread = async (threadId: string, refreshOnly = false): Promise<void> => {
+  const hydrateThread = async (
+    threadId: string,
+    refreshOnly = false,
+    peek = false,
+  ): Promise<void> => {
     if (!refreshOnly) {
       hydrationSelection += 1;
       requestedThreadId = threadId;
@@ -1738,7 +1741,7 @@ export function createChatSession(
       selection === hydrationSelection &&
       (!refreshOnly || (activeThreadId() === threadId && requestedThreadId === threadId));
     if (!isCurrent()) return;
-    const { title, archived, pinned, rows } = await fetchAllThreadRows(threadId);
+    const { title, archived, pinned, rows } = await fetchAllThreadRows(threadId, 64, peek);
     const turnIds = new Set<string>();
     for (const row of rows) {
       if (row.turnId && row.kind === 'turn.started') {

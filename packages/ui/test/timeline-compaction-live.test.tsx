@@ -79,7 +79,21 @@ describe('compaction summary hydration', () => {
     expect(turn?.compaction?.summaryMd).toBeUndefined();
     expect(turn?.compaction?.stage).toBeUndefined();
     expect(turn?.compaction?.manual).toBeUndefined();
-    expect(turn?.compaction?.keptTokens).toBe(6000);
+    // Pinned is part of history (the checkpoint), so it is not added twice.
+    expect(turn?.compaction?.keptTokens).toBe(5600);
+  });
+
+  test('a null marker payload is skipped instead of failing the thread', () => {
+    const turns = parseRowsIntoTurns(
+      [
+        row(1, 'turn.started', { prompt: 'go' }),
+        { seq: '2', turnId: T1, kind: 'context_compacted', payloadJson: 'null', createdAt: 2 },
+        { seq: '3', turnId: T1, kind: 'handoff_event', payloadJson: 'null', createdAt: 3 },
+      ],
+      new Map(),
+    );
+    expect(turns[0]?.compaction).toBeUndefined();
+    expect(turns[0]?.contextHandoff).toBeUndefined();
   });
 
   test('a summary over the cap is cut on hydrate', () => {

@@ -425,6 +425,18 @@ export function Timeline(props: TimelineProps): JSX.Element {
     }
   };
 
+  // The live Compacting block grows the scroll height without touching turns or the virtual
+  // track, so follow it on its own: keep the tail in view when the reader was already there.
+  createEffect(
+    () => props.session.compactionInProgress?.() ?? null,
+    (compacting) => {
+      if (!compacting || !scrollEl || !wasAtTail) return;
+      requestAnimationFrame(() => {
+        if (wasAtTail) scrollToTail();
+      });
+    },
+  );
+
   createEffect(
     // Fresh object: re-run on every stream/layout pulse, even when the derived values are equal.
     () => ({

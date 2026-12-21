@@ -79,7 +79,7 @@ describe('context divider hydration', () => {
     );
     expect(turns[0]?.compaction).toEqual({
       sourceTokens: 48200,
-      keptTokens: 6000,
+      keptTokens: 5600,
       pinnedTokens: 400,
     });
     expect(turns[0]?.contextHandoff?.strategy).toBe('lean-snapshot-replay');
@@ -147,10 +147,10 @@ describe('<HarnessSwitchDivider />', () => {
 
   test('words the note for each handoff strategy', () => {
     const cases: [HydratedContextHandoff | undefined, string][] = [
-      [handoff('cache-prefix-reuse'), 'Same provider, so its cached context carried over'],
+      [handoff('cache-prefix-reuse'), 'Same provider, so its cache can be reused'],
       [
         { ...handoff('cache-prefix-reuse'), savedTokensEstimate: 12400 },
-        'Same provider, cached context carried over, ~12.4k tokens saved',
+        'Same provider, cache reusable, ~12.4k tokens saved',
       ],
       [handoff('warm-session-delta'), 'Picked up its earlier session, plus your changes since'],
       [undefined, 'Chat history passed to the new harness'],
