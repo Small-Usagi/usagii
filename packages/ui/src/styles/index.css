@@ -8650,15 +8650,41 @@ span.ura-thinking-detail {
   position: relative;
   z-index: 10;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 6px;
   background: var(--ura-surface-frosted-bg);
   border-bottom: var(--ura-hairline) solid transparent;
   transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
   flex-shrink: 0;
+}
+
+/* Top row: branch and sync on the left, more and Commit on the right. Second row: scope and
+   totals on the left, the icon-only view tools on the right. */
+.ura-git-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.ura-git-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ura-git-toolbar-row[data-row="scope"] .ura-git-toolbar-group:first-child {
+  gap: 10px;
+}
+
+.ura-git-toolbar-sep {
+  width: var(--ura-hairline);
+  height: 14px;
+  margin: 0 3px;
+  background: var(--ura-border-subtle);
 }
 
 .ura-git-changes-toolbar[data-scrolled="true"] {
@@ -8894,22 +8920,52 @@ span.ura-thinking-detail {
   margin-left: auto;
 }
 
-/* Unified Commit Composer Popover */
+/* Commit and line comment composers: an inset message field that carries its own focus ring
+   (the popover itself keeps its usual border), then one row with the context on the left
+   (staged count, or file and line) and the action on the right. */
 .ura-git-commit-popover {
   width: min(360px, calc(100vw - 24px));
-  padding: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.ura-git-commit-popover:focus-within {
-  border-color: var(--ura-accent-solid);
+.ura-git-composer-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-composer-field {
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-subtle);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    box-shadow var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-git-composer-field:hover {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-git-composer-field:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  background: var(--ura-bg-elevated);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
 }
 
 .ura-git-composer-textarea {
   display: block;
   width: 100%;
-  min-height: 88px;
+  min-height: 72px;
   max-height: 160px;
-  padding: 12px 14px 6px;
+  padding: 9px 11px;
   border: 0;
   background: transparent;
   color: var(--ura-fg-primary);
@@ -8918,6 +8974,10 @@ span.ura-thinking-detail {
   line-height: 1.5;
   resize: none;
   outline: none;
+}
+
+.ura-git-composer-textarea[data-size="compact"] {
+  min-height: 56px;
 }
 
 .ura-git-composer-textarea::placeholder {
@@ -8929,15 +8989,34 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 10px 10px 14px;
+  padding: 0 2px;
 }
 
-.ura-git-staged-dot {
+.ura-git-composer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-composer-dot {
   width: 6px;
   height: 6px;
+  flex-shrink: 0;
   border-radius: var(--ura-radius-pill);
+  background: var(--ura-fg-muted);
+}
+
+.ura-git-composer-hint[data-tone="staged"] {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-composer-hint[data-tone="staged"] .ura-git-composer-dot {
   background: var(--ura-status-success-fg);
-  display: inline-block;
 }
 
 /* ── Collapsible File Diff Card (code-snippet themed) ── */
@@ -9064,47 +9143,17 @@ span.ura-thinking-detail {
   pointer-events: auto;
 }
 
-/* File type badge next to filename */
-.ura-git-file-icon {
-  min-width: 20px;
-  height: 18px;
-  padding: 0 3px;
-  border-radius: 5px;
-  display: inline-flex;
+/* Opened card with no text patch (a binary file, or a mode-only change): a quiet note, with
+   the file preview one click away, instead of an empty body that looks like it closed again. */
+.ura-git-empty-diff {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  font-family: var(--ura-font-code);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-secondary);
-}
-
-.ura-git-file-icon[data-ext-group="ts"] {
-  background: var(--ura-role-sky-bg);
-  color: var(--ura-role-sky-fg);
-}
-
-.ura-git-file-icon[data-ext-group="style"] {
-  background: var(--ura-role-violet-bg);
-  color: var(--ura-role-violet-fg);
-}
-
-.ura-git-file-icon[data-ext-group="data"] {
-  background: var(--ura-role-amber-bg);
-  color: var(--ura-role-amber-fg);
-}
-
-.ura-git-file-icon[data-ext-group="rust"] {
-  background: var(--ura-role-coral-bg);
-  color: var(--ura-role-coral-fg);
-}
-
-.ura-git-file-icon[data-ext-group="doc"] {
-  background: var(--ura-role-emerald-bg);
-  color: var(--ura-role-emerald-fg);
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
 }
 
 .ura-git-diff-body {
@@ -9323,12 +9372,11 @@ span.ura-thinking-detail {
 
 /* Floating Line Comment Popover (unified composer shell) */
 .ura-git-line-comment-popover {
-  width: min(440px, calc(100vw - 24px));
-  padding: 0;
-}
-
-.ura-git-line-comment-popover:focus-within {
-  border-color: var(--ura-accent-solid);
+  width: min(400px, calc(100vw - 24px));
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .ura-git-line-chip {
@@ -9341,37 +9389,6 @@ span.ura-thinking-detail {
   font-family: var(--ura-font-code);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
-}
-
-.ura-git-attach-icon-btn {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-accent-solid);
-  color: var(--ura-accent-on-solid);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition:
-    background-color var(--ura-motion-fast) ease,
-    opacity var(--ura-motion-fast) ease,
-    transform 100ms ease-out;
-}
-
-.ura-git-attach-icon-btn:hover:not(:disabled) {
-  background: var(--ura-accent-solid-hover);
-}
-
-.ura-git-attach-icon-btn:active:not(:disabled) {
-  transform: scale(0.94);
-}
-
-.ura-git-attach-icon-btn:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
 }
 
 /* Compact Hover Preview Popover for saved line comments */
@@ -9398,12 +9415,44 @@ span.ura-thinking-detail {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border: var(--ura-hairline) dashed var(--ura-border-subtle);
-  border-radius: var(--ura-radius-control);
+  gap: 8px;
+  padding: 4px 10px;
   font-size: 11.5px;
-  color: var(--ura-fg-secondary);
+  color: var(--ura-fg-muted);
+}
+
+/* One-letter file status (M, A, D, R, U) as a small tinted chip, coloured by kind */
+.ura-git-status-chip {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  font-family: var(--ura-font-code);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--ura-safety-warning-bg);
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-git-status-chip[data-status="A"],
+.ura-git-status-chip[data-status="?"] {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-git-status-chip[data-status="D"] {
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-git-status-chip[data-status="R"],
+.ura-git-status-chip[data-status="C"] {
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
 }
 
 .ura-ctx-diff-card {

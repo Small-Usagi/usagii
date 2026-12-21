@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { FileText, Image, Plus, X } from '../icon';
+import { FileTypeIcon, Image, Plus, X } from '../icon';
 import { Collapse, createFlipList } from '../motion';
 import { Button } from './Button';
 
@@ -241,12 +241,7 @@ export function InlineAttachmentBar(props: InlineAttachmentBarProps): JSX.Elemen
                 <li class="ura-inline-attach-chip" data-flip-item={item.id}>
                   <Show
                     when={isImage}
-                    fallback={
-                      <FileText
-                        class="w-3 h-3 stroke-icon shrink-0 text-fg-muted"
-                        aria-hidden="true"
-                      />
-                    }
+                    fallback={<FileTypeIcon path={item.name} class="w-3 h-3 shrink-0" />}
                   >
                     <Image class="w-3 h-3 stroke-icon shrink-0 text-fg-muted" aria-hidden="true" />
                   </Show>
