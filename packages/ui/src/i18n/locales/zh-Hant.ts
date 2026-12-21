@@ -1772,6 +1772,7 @@ export const ZH_HANT_CATALOG = {
   'subagents.sideChat.heading': '子代理',
   'subagents.sideChat.empty': '在檢查器中選擇一個子代理以檢視其實時步驟。',
   'subagents.sideChat.retryPrompt': '重試 {name} 子代理任務。',
+  'subagents.sideChat.readOnly': '子代理依任務說明工作並在此回報結果，無法傳訊息給它。',
   'subagents.sideChat.abortFailed': '無法停止子代理，請重試。',
   'shell.settings.project': '專案',
   'settings.description.project': '代理編輯檔案後執行的專案檢查',

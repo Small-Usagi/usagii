@@ -10,7 +10,7 @@ import { MarkdownReplyBody } from '../../components/chat/timeline/MarkdownReplyB
 import { Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
-import { Bot, BrainIcon, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
+import { Bot, BrainIcon, Lock, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
 import { CollapsibleCard } from '../../primitives/inline-block';
 import { OrbitalIconSpinner, ShimmerText } from '../../primitives/motion';
 import {
@@ -39,7 +39,8 @@ export interface SubagentSideChatPaneProps {
  * @primitive SubagentSideChatPane
  * @invariants
  * - Domain view mounted strictly inside `rightPaneRegistry` (`'subagent-chat'`) hosted by `<RightSplitHost />` + `<PaneTabBar />`; owns zero split, tab, or resize chrome.
- * - Displays live worker status, clean model subtitle, zero-shift proportional step bar, full step-by-step roadmap, bounded return envelope, synchronized approval gate (`Decline`/`Allow`), and Stop/Retry. View-only: a subagent runs on its own brief and returns one bounded envelope, so the pane has no composer and the user cannot message the run.
+ * - Displays live worker status, clean model subtitle, zero-shift proportional step bar, full step-by-step roadmap, bounded return envelope, synchronized approval gate (`Decline`/`Allow`), and Stop/Retry. View-only: a subagent runs on its own brief and returns one bounded envelope, so where a composer would sit a bottom bar says why the run takes no messages and holds Stop/Retry on its right; a waiting permission sits just above that bar.
+ * - The feed reads oldest at the top to newest at the bottom: steps in index order, the live step, then the return envelope.
  * - Composes strictly from `<SmartScrollArea />`, `<Button />`, `<Input />`, and `<Icon />` primitives with zero raw interactive tags or hardcoded literals.
  * - Live `subagent.update` frames patch the mounted pane in place (non-keyed `<Show>`, `<For keyed={false}>` step lists), so scroll position survives updates.
  * - `activeRunId` set but absent from `runs` renders the empty state (never a different run); with no selection the latest run shows.
@@ -163,6 +164,9 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
             const override = stepsOverride();
             return override && override.runId === run().runId ? override.open : isRunning();
           };
+          // Oldest step at the top, newest at the bottom, like the main chat.
+          const orderedSteps = (): readonly SubagentStep[] =>
+            [...run().steps].sort((a, b) => a.index - b.index);
           const stepKinds = (): readonly SubagentStepToolKind[] => {
             const seen: SubagentStepToolKind[] = [];
             for (const step of run().steps) {
@@ -223,40 +227,12 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                     <span>{statusLabel()}</span>
                   </span>
                   <span class="ura-sa-well-time">{elapsed()}</span>
-                  <Show when={isRunning() && props.onAbort}>
-                    {(abort) => (
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        leadingIcon={<Square class="stroke-icon w-2.5 h-2.5" aria-hidden="true" />}
-                        onClick={() => abort()(run())}
-                      >
-                        {t('subagents.inspector.stop')}
-                      </Button>
-                    )}
-                  </Show>
-                  <Show
-                    when={
-                      (run().status === 'failed' || run().status === 'cancelled') && props.onRetry
-                    }
-                  >
-                    {(retry) => (
-                      <Button
-                        variant="secondary"
-                        size="xs"
-                        leadingIcon={<RotateCcw class="stroke-icon w-3 h-3" aria-hidden="true" />}
-                        onClick={() => retry()(run())}
-                      >
-                        {t('subagents.inspector.retry')}
-                      </Button>
-                    )}
-                  </Show>
                 </div>
               </header>
 
               <div class="ura-sa-sidechat-progress">
                 <div class="ura-sa-seg-track">
-                  <For keyed={false} each={run().steps}>
+                  <For keyed={false} each={orderedSteps()}>
                     {(step) => {
                       const state = () => segmentVisualState(run(), step());
                       return (
@@ -286,68 +262,9 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                 }
               >
                 <div class="ura-sidechat-feed">
-                  <Show when={pendingApproval()} keyed>
-                    {(approval) => (
-                      <div
-                        class="ura-sa-sc-approval"
-                        data-subagent-sidechat-approval={approval.requestId}
-                      >
-                        <div class="ura-sa-sc-approval-head">
-                          <ShieldAlert class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
-                          <div class="ura-sa-sc-approval-copy">
-                            <span class="ura-sa-sc-approval-title">{approval.title}</span>
-                            <Show when={approval.toolKey}>
-                              <span class="ura-sa-sc-approval-key font-code">
-                                {approval.toolKey}
-                              </span>
-                            </Show>
-                          </div>
-                        </div>
-                        <div class="ura-sa-gate-split">
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            class="w-full"
-                            onClick={() =>
-                              props.onRespondApproval?.(approval.requestId, 'reject_once')
-                            }
-                          >
-                            {t('subagents.inspector.decline')}
-                          </Button>
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            class="w-full"
-                            onClick={() =>
-                              props.onRespondApproval?.(approval.requestId, 'allow_once')
-                            }
-                          >
-                            {t('subagents.inspector.allow')}
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </Show>
-
                   <div class="ura-sidechat-log">
                     <article class="ura-sidechat-turn">
                       <div class="ura-chat-assistant">
-                        <Show when={isRunning()}>
-                          <div class="ura-thinking" data-live="true" data-expanded="false">
-                            <div class="ura-thinking-header">
-                              <OrbitalIconSpinner active={true}>
-                                <BrainIcon
-                                  class="stroke-icon size-3.5 shrink-0"
-                                  aria-hidden="true"
-                                />
-                              </OrbitalIconSpinner>
-                              <span class="ura-thinking-label">
-                                <ShimmerText active={true}>{liveLabel()}</ShimmerText>
-                              </span>
-                            </div>
-                          </div>
-                        </Show>
-
                         <CollapsibleCard
                           variant="inline"
                           open={stepsOpen()}
@@ -369,7 +286,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                             class="ura-tool-group-list ura-sidechat-tools"
                             aria-label={t('subagents.card.roadmapAria', { name: roleName() })}
                           >
-                            <For keyed={false} each={run().steps}>
+                            <For keyed={false} each={orderedSteps()}>
                               {(step) => {
                                 const kind = () =>
                                   inferSubagentStepToolKind(step().label, undefined, step().status);
@@ -414,6 +331,22 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                           </ol>
                         </CollapsibleCard>
 
+                        <Show when={isRunning()}>
+                          <div class="ura-thinking" data-live="true" data-expanded="false">
+                            <div class="ura-thinking-header">
+                              <OrbitalIconSpinner active={true}>
+                                <BrainIcon
+                                  class="stroke-icon size-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              </OrbitalIconSpinner>
+                              <span class="ura-thinking-label">
+                                <ShimmerText active={true}>{liveLabel()}</ShimmerText>
+                              </span>
+                            </div>
+                          </div>
+                        </Show>
+
                         <Show when={run().returnEnvelope?.trim()}>
                           {(envelope) => (
                             <div
@@ -432,6 +365,85 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                   </div>
                 </div>
               </SmartScrollArea>
+
+              <div class="ura-sa-sidechat-footer">
+                <Show when={pendingApproval()} keyed>
+                  {(approval) => (
+                    <div
+                      class="ura-sa-sc-approval"
+                      data-subagent-sidechat-approval={approval.requestId}
+                    >
+                      <div class="ura-sa-sc-approval-head">
+                        <ShieldAlert class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                        <div class="ura-sa-sc-approval-copy">
+                          <span class="ura-sa-sc-approval-title">{approval.title}</span>
+                          <Show when={approval.toolKey}>
+                            <span class="ura-sa-sc-approval-key font-code">{approval.toolKey}</span>
+                          </Show>
+                        </div>
+                      </div>
+                      <div class="ura-sa-gate-split">
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          class="w-full"
+                          onClick={() =>
+                            props.onRespondApproval?.(approval.requestId, 'reject_once')
+                          }
+                        >
+                          {t('subagents.inspector.decline')}
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          class="w-full"
+                          onClick={() =>
+                            props.onRespondApproval?.(approval.requestId, 'allow_once')
+                          }
+                        >
+                          {t('subagents.inspector.allow')}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </Show>
+                <div class="ura-sa-sidechat-readonly" data-subagent-sidechat-readonly="true">
+                  <Lock class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <p class="ura-sa-sidechat-readonly-copy">{t('subagents.sideChat.readOnly')}</p>
+                  <div class="ura-sa-sidechat-readonly-actions">
+                    <Show when={isRunning() && props.onAbort}>
+                      {(abort) => (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leadingIcon={
+                            <Square class="stroke-icon w-2.5 h-2.5" aria-hidden="true" />
+                          }
+                          onClick={() => abort()(run())}
+                        >
+                          {t('subagents.inspector.stop')}
+                        </Button>
+                      )}
+                    </Show>
+                    <Show
+                      when={
+                        (run().status === 'failed' || run().status === 'cancelled') && props.onRetry
+                      }
+                    >
+                      {(retry) => (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leadingIcon={<RotateCcw class="stroke-icon w-3 h-3" aria-hidden="true" />}
+                          onClick={() => retry()(run())}
+                        >
+                          {t('subagents.inspector.retry')}
+                        </Button>
+                      )}
+                    </Show>
+                  </div>
+                </div>
+              </div>
             </>
           );
         }}

@@ -17288,6 +17288,43 @@ span.ura-thinking-detail {
   padding: var(--ura-space-3);
 }
 
+/* Subagent side pane: bottom bar where a composer would sit. A subagent takes no messages, so the
+   bar says why and holds Stop / Retry on the right; a waiting permission sits just above it. */
+.ura-sa-sidechat-footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-3) 14px;
+}
+
+.ura-sa-sidechat-readonly {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-height: 44px;
+  padding: var(--ura-space-2) var(--ura-space-2) var(--ura-space-2) var(--ura-space-3);
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-muted);
+}
+
+.ura-sa-sidechat-readonly-copy {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ura-chat-meta-size);
+  line-height: 1.4;
+}
+
+.ura-sa-sidechat-readonly-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ura-space-1);
+}
+
 .ura-sa-sc-approval {
   display: flex;
   flex-direction: column;

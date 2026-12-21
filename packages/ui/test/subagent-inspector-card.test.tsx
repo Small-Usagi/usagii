@@ -454,6 +454,64 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(container.querySelector('header.ura-sa-top')).not.toBeNull();
   });
 
+  test('SubagentSideChatPane bottom bar says why it takes no messages and holds Stop and the permission', () => {
+    const aborted: string[] = [];
+    const run = makeLiveRun();
+    const approval: PendingApprovalItem = {
+      requestId: 'req-bottom',
+      turnId: 'turn-1',
+      toolCallId: 'subagent:run-live:tc-1',
+      toolKey: 'write_file',
+      title: 'Apply edit',
+      toolKind: 'edit',
+    };
+    const { container, getByRole } = render(() => (
+      <SubagentSideChatPane
+        runs={[run]}
+        activeRunId="run-live"
+        profiles={[EXPLORE_PROFILE]}
+        pendingApprovals={[approval]}
+        onSelectRun={() => undefined}
+        onAbort={(target) => aborted.push(target.runId)}
+      />
+    ));
+
+    const footer = container.querySelector('.ura-sa-sidechat-footer') as HTMLElement;
+    const bar = footer.querySelector('[data-subagent-sidechat-readonly="true"]');
+    expect(bar?.textContent).toContain("you can't message them");
+    // The permission waits at the bottom, just above the bar, not in the scrolling feed.
+    expect(footer.querySelector('[data-subagent-sidechat-approval="req-bottom"]')).not.toBeNull();
+    expect(
+      container.querySelector('.ura-sidechat-feed [data-subagent-sidechat-approval]'),
+    ).toBeNull();
+    // Stop sits on the bar's right, not in the header.
+    expect(container.querySelector('.ura-sa-sidechat-header button')).toBeNull();
+    const stop = getByRole('button', { name: 'Stop' });
+    expect(bar?.contains(stop)).toBe(true);
+    fireEvent.click(stop);
+    expect(aborted).toEqual(['run-live']);
+  });
+
+  test('SubagentSideChatPane lists steps oldest first, with the live step below them', () => {
+    const run = makeLiveRun();
+    const reversed = { ...run, steps: [...run.steps].reverse() };
+    const { container } = render(() => (
+      <SubagentSideChatPane
+        runs={[reversed]}
+        activeRunId="run-live"
+        profiles={[EXPLORE_PROFILE]}
+        onSelectRun={() => undefined}
+      />
+    ));
+    const indexes = Array.from(container.querySelectorAll('[data-step-index]')).map((el) =>
+      el.getAttribute('data-step-index'),
+    );
+    expect(indexes).toEqual(['1', '2', '3', '4', '5']);
+    const list = container.querySelector('.ura-sidechat-tools') as HTMLElement;
+    const live = container.querySelector('.ura-sidechat-feed .ura-thinking') as HTMLElement;
+    expect(list.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test('SubagentSideChatPane patches its step rows in place across live updates', () => {
     const [runs, setRuns] = createSignal<readonly SubagentRunState[]>([makeLiveRun()]);
     const { container } = render(() => (

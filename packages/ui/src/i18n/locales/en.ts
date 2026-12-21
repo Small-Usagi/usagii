@@ -1823,6 +1823,8 @@ export const EN_CATALOG = {
   'subagents.sideChat.heading': 'Subagent',
   'subagents.sideChat.empty': 'Select a subagent worker from the Inspector to view its live steps.',
   'subagents.sideChat.retryPrompt': 'Retry the {name} subagent task.',
+  'subagents.sideChat.readOnly':
+    "Subagents work from their brief and report back here, so you can't message them.",
   'subagents.sideChat.abortFailed': "Couldn't stop the subagent. Try again.",
   'shell.settings.project': 'Project',
   'settings.description.project': 'Per-project checks that run after the agent edits files',

@@ -1772,6 +1772,7 @@ export const ZH_HANS_CATALOG = {
   'subagents.sideChat.heading': '子代理',
   'subagents.sideChat.empty': '在检查器中选择一个子代理以查看其实时步骤。',
   'subagents.sideChat.retryPrompt': '重试 {name} 子代理任务。',
+  'subagents.sideChat.readOnly': '子代理按任务说明工作并在此汇报结果，无法向其发送消息。',
   'subagents.sideChat.abortFailed': '无法停止子代理，请重试。',
   'shell.settings.project': '项目',
   'settings.description.project': '代理编辑文件后运行的项目检查',

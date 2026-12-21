@@ -1854,6 +1854,8 @@ export const JA_CATALOG = {
   'subagents.sideChat.empty':
     'インスペクターからサブエージェントを選択して進行状況を確認できます。',
   'subagents.sideChat.retryPrompt': '{name} サブエージェントタスクを再試行してください。',
+  'subagents.sideChat.readOnly':
+    'サブエージェントは指示に沿って作業し、ここに結果を返します。メッセージは送れません。',
   'subagents.sideChat.abortFailed':
     'サブエージェントを停止できませんでした。もう一度お試しください。',
   'shell.settings.project': 'プロジェクト',
