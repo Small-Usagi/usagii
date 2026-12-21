@@ -1029,7 +1029,9 @@ function BorderlessToolRow(props: {
                 >
                   <Show
                     when={props.step.kind === 'search'}
-                    fallback={<File class="size-3 shrink-0" aria-hidden="true" />}
+                    fallback={
+                      <FileTypeIcon path={chip.detail || chip.label} class="size-3 shrink-0" />
+                    }
                   >
                     <Globe class="size-3 shrink-0" aria-hidden="true" />
                   </Show>
@@ -1110,7 +1112,7 @@ function ThinkingChapterRow(props: {
                     <For each={chips().chips}>
                       {(chip) => (
                         <span class="ura-thinking-chip" title={chip.detail}>
-                          <File class="size-3 shrink-0" aria-hidden="true" />
+                          <FileTypeIcon path={chip.detail || chip.label} class="size-3 shrink-0" />
                           <span class="truncate">{chip.label}</span>
                         </span>
                       )}

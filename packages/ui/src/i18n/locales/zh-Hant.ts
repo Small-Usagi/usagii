@@ -836,6 +836,8 @@ export const ZH_HANT_CATALOG = {
   'git.file.openPreviewLabel': '在檔案預覽中開啟 {file}',
   'git.file.toggleDiff': '切換 {file} 的差異',
   'git.file.loadFailed': '無法載入此檔案的差異。',
+  'git.file.binaryNote': '二進位檔案，沒有可顯示的文字差異。',
+  'git.file.noLineChanges': '沒有可顯示的行變更。',
   'git.file.retry': '重新載入差異',
   'git.file.showingBlocks': '顯示 {shown}/{total} 個區塊',
   'git.file.showMoreBlocks': '再顯示 {count} 個區塊',

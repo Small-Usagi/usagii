@@ -836,6 +836,8 @@ export const ZH_HANS_CATALOG = {
   'git.file.openPreviewLabel': '在文件预览中打开 {file}',
   'git.file.toggleDiff': '切换 {file} 的差异',
   'git.file.loadFailed': '无法加载此文件的差异。',
+  'git.file.binaryNote': '二进制文件，没有可显示的文本差异。',
+  'git.file.noLineChanges': '没有可显示的行更改。',
   'git.file.retry': '重新加载差异',
   'git.file.showingBlocks': '显示 {shown}/{total} 个代码块',
   'git.file.showMoreBlocks': '再显示 {count} 个代码块',

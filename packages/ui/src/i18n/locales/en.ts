@@ -848,6 +848,8 @@ export const EN_CATALOG = {
   'git.file.openPreviewLabel': 'Open {file} in file preview',
   'git.file.toggleDiff': 'Toggle diff for {file}',
   'git.file.loadFailed': 'Could not load diff for this file.',
+  'git.file.binaryNote': "Binary file, so there's no text diff to show.",
+  'git.file.noLineChanges': 'No line changes to show.',
   'git.file.retry': 'Retry loading the diff',
   'git.file.showingBlocks': 'Showing {shown} of {total} blocks',
   'git.file.showMoreBlocks': 'Show {count} more blocks',

@@ -32,7 +32,7 @@ import {
   ChevronRight,
   Copy,
   CornerDownLeft,
-  File,
+  FileTypeIcon,
   GitPullRequest,
   Image,
   MessageSquare,
@@ -794,7 +794,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
                   if (att.kindTag === 'session') {
                     return <MessageSquare class="size-3 shrink-0" aria-hidden="true" />;
                   }
-                  return <File class="size-3 shrink-0" aria-hidden="true" />;
+                  return <FileTypeIcon path={att.label} class="size-3 shrink-0" />;
                 };
                 return (
                   <span class="ura-sidechat-chip-item" data-status={status()}>

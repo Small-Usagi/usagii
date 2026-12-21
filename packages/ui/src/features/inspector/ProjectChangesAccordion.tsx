@@ -8,7 +8,7 @@ import { insertTextAt } from '../../lib/ordered-draft';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { UnstyledButton } from '../../primitives/controls/UnstyledButton';
-import { ChevronRight } from '../../primitives/icon';
+import { ChevronRight, FileTypeIcon } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { DiffHunkActions } from '../diff/DiffHunkActions';
 
@@ -182,6 +182,7 @@ export function ProjectChangesAccordion(props: ProjectChangesAccordionProps): JS
                                 aria-hidden="true"
                               />
                             </Show>
+                            <FileTypeIcon path={summary.newPath} />
                             <span
                               class="font-code ura-ctx-diff-name-wrap min-w-0 flex-1"
                               data-base={parts.base}

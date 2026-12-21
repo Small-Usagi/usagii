@@ -93,7 +93,7 @@ function ExtensionBadgeIcon(props: FileTypeIconProps): JSX.Element {
  *   high contrast, `styles/tokens.css`).
  * - The set loads lazily on first use; until then the extension badge (`.ura-file-ext-icon`) stands in.
  * - Purely decorative (`aria-hidden="true"`), zero imports from `features/*`, `adapters/*`, or domain schemas.
- * @consumers `FileExplorerPane`, `ThinkingBlock`, `InlineDiffBlock` (`ChatInlineBlocks.tsx`), `GenUiCodeSnippet`
+ * @consumers `FileExplorerPane`, `ThinkingBlock`, `InlineDiffBlock` (`ChatInlineBlocks.tsx`), `GenUiCodeSnippet`, `GitWorkspace` (file cards), `ProjectChangesAccordion`, `SideChatPane` and `InlineAttachmentBar` (file chips)
  */
 export function FileTypeIcon(props: FileTypeIconProps): JSX.Element {
   // innerHTML is safe here: the markup is the vendored, generated icon set, never names or user input

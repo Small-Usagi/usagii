@@ -27,6 +27,7 @@ import {
   Download,
   Ellipsis,
   FileText,
+  FileTypeIcon,
   GitBranch,
   GitCommitHorizontal,
   GitCompare,
@@ -87,21 +88,6 @@ function splitDiffPath(filePath: string): { readonly base: string; readonly dir:
   const idx = filePath.lastIndexOf('/');
   if (idx === -1) return { base: filePath, dir: '' };
   return { base: filePath.slice(idx + 1), dir: filePath.slice(0, idx + 1) };
-}
-
-function getFileExtBadge(filePath: string): { readonly label: string; readonly group: string } {
-  const dot = filePath.lastIndexOf('.');
-  const ext = dot === -1 ? '' : filePath.slice(dot + 1).toLowerCase();
-  if (ext === 'ts' || ext === 'tsx' || ext === 'js' || ext === 'jsx' || ext === 'mjs') {
-    return { label: ext.toUpperCase(), group: 'ts' };
-  }
-  if (ext === 'css' || ext === 'scss') return { label: ext.toUpperCase(), group: 'style' };
-  if (ext === 'json' || ext === 'toml' || ext === 'yaml' || ext === 'yml') {
-    return { label: ext.slice(0, 4).toUpperCase(), group: 'data' };
-  }
-  if (ext === 'rs') return { label: 'RS', group: 'rust' };
-  if (ext === 'md' || ext === 'txt') return { label: ext.toUpperCase(), group: 'doc' };
-  return { label: (ext || 'FILE').slice(0, 4).toUpperCase(), group: 'other' };
 }
 
 function formatBlockRange(hunk: GitDiffHunk): { readonly range: string; readonly context: string } {
@@ -345,7 +331,8 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
   const toggleFileExpanded = (file: GitDiffFile): void => {
     const next = !isFileExpanded(file.newPath);
     setExpandedFiles((prev) => ({ ...prev, [file.newPath]: next }));
-    if (next) {
+    // A binary file has no text patch to fetch; its card opens onto a note instead.
+    if (next && !file.isBinary) {
       void props.session.loadFileDiff(file.newPath, file.oldPath);
     }
   };
@@ -1536,7 +1523,6 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                     <For each={visibleDiffFiles()}>
                       {(file) => {
                         const parts = splitDiffPath(file.newPath);
-                        const extBadge = getFileExtBadge(file.newPath);
                         const expanded = () => isFileExpanded(file.newPath);
                         const detailed = () => {
                           const details = props.session.diffFileDetails();
@@ -1592,13 +1578,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                                   data-open={expanded() ? 'true' : 'false'}
                                   aria-hidden="true"
                                 />
-                                <span
-                                  class="ura-git-file-icon"
-                                  data-ext-group={extBadge.group}
-                                  aria-hidden="true"
-                                >
-                                  {extBadge.label}
-                                </span>
+                                <FileTypeIcon path={file.newPath} />
                                 <span
                                   class="font-code ura-ctx-diff-name-wrap min-w-0 flex-1"
                                   data-base={parts.base}
@@ -1736,84 +1716,116 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                             <Collapse open={expanded()} lazy>
                               <div class="ura-git-diff-body">
                                 <Show
-                                  when={!isLoading() && detailed()}
-                                  fallback={
-                                    <Show
-                                      when={isLoading() || !isFailed()}
-                                      fallback={
-                                        <div class="flex items-center justify-between gap-2 px-3 py-2 text-caption text-fg-muted">
-                                          <span>{t('git.file.loadFailed')}</span>
-                                          <IconButton
-                                            ariaLabel={t('git.file.retry')}
-                                            size="xs"
-                                            radius="row"
-                                            icon={
-                                              <RotateCcw
-                                                class="stroke-icon w-3.5 h-3.5 shrink-0"
-                                                aria-hidden="true"
-                                              />
-                                            }
-                                            onClick={() =>
-                                              void props.session.loadFileDiff(
-                                                file.newPath,
-                                                file.oldPath,
-                                              )
-                                            }
-                                          />
-                                        </div>
-                                      }
-                                    >
-                                      <div class="ura-git-skeleton" aria-busy="true">
-                                        <div class="ura-git-skel-line" />
-                                        <div class="ura-git-skel-line" />
-                                        <div class="ura-git-skel-line" />
-                                      </div>
-                                    </Show>
+                                  when={
+                                    file.isBinary ||
+                                    (!isLoading() && detailed()?.hunks.length === 0)
                                   }
                                 >
-                                  {(loadedFile) => {
-                                    const hunks = () => loadedFile().hunks;
-                                    const showStageBlock = () => hunks().length > 1;
-                                    return (
-                                      <>
-                                        <For each={hunks().slice(0, hunkCap())}>
-                                          {(hunk) =>
-                                            renderHunk(file.newPath, hunk, showStageBlock())
+                                  <div class="ura-git-empty-diff">
+                                    <span>
+                                      {t(
+                                        file.isBinary
+                                          ? 'git.file.binaryNote'
+                                          : 'git.file.noLineChanges',
+                                      )}
+                                    </span>
+                                    <Show when={props.onOpenFilePreview}>
+                                      {(onPreview) => (
+                                        <PillButton
+                                          size="xs"
+                                          variant="ghost"
+                                          leadingIcon={
+                                            <FileTypeIcon path={file.newPath} class="size-3.5" />
                                           }
-                                        </For>
-                                        <Show when={hunks().length > hunkCap()}>
-                                          <div class="ura-git-lazy-bar">
-                                            <span>
-                                              {t('git.file.showingBlocks', {
-                                                shown: hunkCap(),
-                                                total: hunks().length,
-                                              })}
-                                            </span>
-                                            <PillButton
+                                          onClick={() => onPreview()(file.newPath)}
+                                        >
+                                          {t('git.file.openPreview')}
+                                        </PillButton>
+                                      )}
+                                    </Show>
+                                  </div>
+                                </Show>
+                                <Show when={!file.isBinary}>
+                                  <Show
+                                    when={!isLoading() && detailed()}
+                                    fallback={
+                                      <Show
+                                        when={isLoading() || !isFailed()}
+                                        fallback={
+                                          <div class="flex items-center justify-between gap-2 px-3 py-2 text-caption text-fg-muted">
+                                            <span>{t('git.file.loadFailed')}</span>
+                                            <IconButton
+                                              ariaLabel={t('git.file.retry')}
                                               size="xs"
-                                              variant="ghost"
-                                              leadingIcon={
-                                                <ChevronDown
+                                              radius="row"
+                                              icon={
+                                                <RotateCcw
                                                   class="stroke-icon w-3.5 h-3.5 shrink-0"
                                                   aria-hidden="true"
                                                 />
                                               }
                                               onClick={() =>
-                                                setHunkLimits((prev) => ({
-                                                  ...prev,
-                                                  [file.newPath]: hunks().length,
-                                                }))
+                                                void props.session.loadFileDiff(
+                                                  file.newPath,
+                                                  file.oldPath,
+                                                )
                                               }
-                                            >
-                                              {t('git.file.showMoreBlocks', {
-                                                count: hunks().length - hunkCap(),
-                                              })}
-                                            </PillButton>
+                                            />
                                           </div>
-                                        </Show>
-                                      </>
-                                    );
-                                  }}
+                                        }
+                                      >
+                                        <div class="ura-git-skeleton" aria-busy="true">
+                                          <div class="ura-git-skel-line" />
+                                          <div class="ura-git-skel-line" />
+                                          <div class="ura-git-skel-line" />
+                                        </div>
+                                      </Show>
+                                    }
+                                  >
+                                    {(loadedFile) => {
+                                      const hunks = () => loadedFile().hunks;
+                                      const showStageBlock = () => hunks().length > 1;
+                                      return (
+                                        <>
+                                          <For each={hunks().slice(0, hunkCap())}>
+                                            {(hunk) =>
+                                              renderHunk(file.newPath, hunk, showStageBlock())
+                                            }
+                                          </For>
+                                          <Show when={hunks().length > hunkCap()}>
+                                            <div class="ura-git-lazy-bar">
+                                              <span>
+                                                {t('git.file.showingBlocks', {
+                                                  shown: hunkCap(),
+                                                  total: hunks().length,
+                                                })}
+                                              </span>
+                                              <PillButton
+                                                size="xs"
+                                                variant="ghost"
+                                                leadingIcon={
+                                                  <ChevronDown
+                                                    class="stroke-icon w-3.5 h-3.5 shrink-0"
+                                                    aria-hidden="true"
+                                                  />
+                                                }
+                                                onClick={() =>
+                                                  setHunkLimits((prev) => ({
+                                                    ...prev,
+                                                    [file.newPath]: hunks().length,
+                                                  }))
+                                                }
+                                              >
+                                                {t('git.file.showMoreBlocks', {
+                                                  count: hunks().length - hunkCap(),
+                                                })}
+                                              </PillButton>
+                                            </div>
+                                          </Show>
+                                        </>
+                                      );
+                                    }}
+                                  </Show>
                                 </Show>
                               </div>
                             </Collapse>

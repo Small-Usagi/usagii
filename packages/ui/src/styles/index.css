@@ -9143,47 +9143,17 @@ span.ura-thinking-detail {
   pointer-events: auto;
 }
 
-/* File type badge next to filename */
-.ura-git-file-icon {
-  min-width: 20px;
-  height: 18px;
-  padding: 0 3px;
-  border-radius: 5px;
-  display: inline-flex;
+/* Opened card with no text patch (a binary file, or a mode-only change): a quiet note, with
+   the file preview one click away, instead of an empty body that looks like it closed again. */
+.ura-git-empty-diff {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  font-family: var(--ura-font-code);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-secondary);
-}
-
-.ura-git-file-icon[data-ext-group="ts"] {
-  background: var(--ura-role-sky-bg);
-  color: var(--ura-role-sky-fg);
-}
-
-.ura-git-file-icon[data-ext-group="style"] {
-  background: var(--ura-role-violet-bg);
-  color: var(--ura-role-violet-fg);
-}
-
-.ura-git-file-icon[data-ext-group="data"] {
-  background: var(--ura-role-amber-bg);
-  color: var(--ura-role-amber-fg);
-}
-
-.ura-git-file-icon[data-ext-group="rust"] {
-  background: var(--ura-role-coral-bg);
-  color: var(--ura-role-coral-fg);
-}
-
-.ura-git-file-icon[data-ext-group="doc"] {
-  background: var(--ura-role-emerald-bg);
-  color: var(--ura-role-emerald-fg);
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
 }
 
 .ura-git-diff-body {

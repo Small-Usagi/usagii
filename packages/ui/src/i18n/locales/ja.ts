@@ -866,6 +866,8 @@ export const JA_CATALOG = {
   'git.file.openPreviewLabel': '{file} をファイルプレビューで開く',
   'git.file.toggleDiff': '{file} の差分を切り替え',
   'git.file.loadFailed': 'このファイルの差分を読み込めませんでした。',
+  'git.file.binaryNote': 'バイナリファイルのため、テキストの差分はありません。',
+  'git.file.noLineChanges': '表示する行の変更はありません。',
   'git.file.retry': '差分を再読み込み',
   'git.file.showingBlocks': '{total} 件中 {shown} 件のブロックを表示',
   'git.file.showMoreBlocks': 'さらに {count} 件のブロックを表示',
