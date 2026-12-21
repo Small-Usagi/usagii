@@ -50,6 +50,7 @@ import {
   Search,
   X,
 } from '../../primitives/icon';
+import { ModalShell } from '../../primitives/modal';
 import {
   Collapse,
   canAnimate,
@@ -63,7 +64,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../primitives/overlay';
-import { Dialog, SegmentedControl } from '../primitives';
+import { SegmentedControl } from '../primitives';
 import { FloatingScrollbar } from '../primitives/FloatingScrollbar';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
@@ -1480,8 +1481,10 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         }
       />
 
-      <Dialog
+      <ModalShell
         open={pendingRemoval() !== null}
+        size="sm"
+        closeLabel={t('primitive.close')}
         title={
           pendingRemoval()?.kind === 'project'
             ? t('chat.threads.removeProjectConfirmTitle', { name: pendingRemoval()?.label ?? '' })
@@ -1493,7 +1496,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             : t('chat.threads.deleteConfirmBody')
         }
         onClose={() => setPendingRemoval(null)}
-        actions={
+        footer={
           <>
             <Button size="xs" variant="secondary" onClick={() => setPendingRemoval(null)}>
               {t('chat.threads.removalCancel')}

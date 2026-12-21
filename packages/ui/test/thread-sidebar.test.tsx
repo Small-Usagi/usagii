@@ -1,6 +1,6 @@
 import './setup-dom';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import type { ProjectRecord, ThreadListItem } from '@usagii/shared';
 import { resolveSidebarDrop } from '../src/components/chat/sidebar/sidebar-drag';
 import {
@@ -378,7 +378,7 @@ describe('ThreadSidebar redesign', () => {
     expect(del.classList.contains('is-danger')).toBe(true);
     fireEvent.click(del);
     // Deleting asks first; nothing is deleted until the person confirms.
-    const confirm = await waitFor(() => getByRole('dialog'));
+    const confirm = await waitFor(() => screen.getByRole('dialog'));
     expect(deleted).toEqual([]);
     expect(confirm.textContent).toContain('Main folder session');
     const confirmButton = [...confirm.querySelectorAll('button')].find(
@@ -514,7 +514,7 @@ describe('ThreadSidebar redesign', () => {
     expect(last?.textContent).toBe('Remove project');
     expect(last?.classList.contains('is-danger')).toBe(true);
     if (last) fireEvent.click(last);
-    const confirm = await waitFor(() => getByRole('dialog'));
+    const confirm = await waitFor(() => screen.getByRole('dialog'));
     expect(removed).toEqual([]);
     const cancel = [...confirm.querySelectorAll('button')].find(
       (el) => el.textContent === 'Cancel',
@@ -525,7 +525,7 @@ describe('ThreadSidebar redesign', () => {
     const again = await waitFor(() => getByRole('menu', { name: 'Options for site' }));
     const items2 = [...again.querySelectorAll('[role="menuitem"]')];
     fireEvent.click(items2[items2.length - 1] as HTMLElement);
-    const confirm2 = await waitFor(() => getByRole('dialog'));
+    const confirm2 = await waitFor(() => screen.getByRole('dialog'));
     const removeButton = [...confirm2.querySelectorAll('button')].find(
       (el) => el.textContent === 'Remove project',
     );
