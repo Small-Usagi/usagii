@@ -1563,6 +1563,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }
           secondaryOpenSessionIds={secondaryOpenSessionIds}
           subagents={sidebarSubagents}
+          newSessionShortcut={shortcutLabelFor('thread.new')}
         />
       ),
     },
@@ -4002,8 +4003,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           ownsNewTabKey={(target) =>
             target instanceof Element && Boolean(target.closest('[data-split-tab="preview"]'))
           }
-          previewSession={shortcutPreviewSession}
           isRelayedKey={browserShortcuts.isRelaying}
+          previewSession={shortcutPreviewSession}
           onBrowserFocusAddress={() => focusPreviewAddress()}
           onBrowserOpenFind={() => setPreviewFindOpen(true)}
           onBrowserCloseFind={() => setPreviewFindOpen(false)}

@@ -19,7 +19,6 @@ import type { ChatSession } from '../../lib/chat-session';
 import type { DirectoryPickerFn } from '../../lib/file-picker';
 import { attachForgeRef } from '../../lib/ordered-draft';
 import type { ParallelSession } from '../../lib/parallel-session';
-import { isMacPlatform } from '../../lib/platform';
 import {
   reloadThreadTitleOverrides,
   setThreadTitleOverride,
@@ -166,6 +165,11 @@ export interface ThreadSidebarProps {
    * the open ones are remembered). Omitted: no subagents are shown.
    */
   readonly subagents?: ThreadSidebarSubagents;
+  /**
+   * The New session button's key hint: the effective, platform-formatted `thread.new` binding
+   * (user overrides included). Omitted or unbound: no hint.
+   */
+  readonly newSessionShortcut?: string;
 }
 
 const localStore = (): Storage | undefined => {
@@ -192,9 +196,6 @@ const newFolderId = (): string =>
 
 /** How the session lists are ordered. */
 export type ThreadSortMode = 'newest' | 'oldest' | 'created' | 'az' | 'za';
-
-/** The New session button's key hint. A label only for now: the chord is bound in the upcoming shortcuts work. */
-const NEW_SESSION_SHORTCUT = isMacPlatform() ? '⌘ N' : 'Ctrl N';
 
 const SORT_STORAGE_KEY = 'usagii.threadSort';
 
@@ -1295,7 +1296,11 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             class="ura-sidebar-new-btn"
             onClick={handleNewThread}
             leadingIcon={<PenLine class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-            trailingIcon={<kbd class="ura-sidebar-kbd">{NEW_SESSION_SHORTCUT}</kbd>}
+            trailingIcon={
+              props.newSessionShortcut ? (
+                <kbd class="ura-sidebar-kbd">{props.newSessionShortcut}</kbd>
+              ) : undefined
+            }
           >
             {t('chat.threads.new')}
           </Button>
