@@ -501,9 +501,9 @@ export * from './preview-tabs';
 export * from './profiles';
 export {
   AGENT_EVENT_VERSION,
-  COMPACTION_SUMMARY_MAX_CHARS,
   type AgentEvent,
   agentEventSchema,
+  COMPACTION_SUMMARY_MAX_CHARS,
   decodeMessage,
   encodeMessage,
   type InlineQuestionBlock,

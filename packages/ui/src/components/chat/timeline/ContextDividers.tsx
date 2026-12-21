@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createSignal, createUniqueId, onCleanup, Show } from 'solid-js';
+import { createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js';
 import type {
   CompactionInProgress,
   HydratedCompaction,
@@ -259,9 +259,7 @@ export function CompactionDivider(props: CompactionDividerProps): JSX.Element {
                   {t('chat.divider.compacted.docTitle')}
                 </span>
                 <span class="ura-timeline-compaction-doc-meta">
-                  {meta().map((line) => (
-                    <span>{line}</span>
-                  ))}
+                  <For each={meta()}>{(line) => <span>{line}</span>}</For>
                 </span>
                 <button
                   type="button"

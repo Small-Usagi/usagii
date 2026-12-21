@@ -14,7 +14,6 @@ import {
   buildHarnessTurnArgs,
   CHECKPOINT_TURN_LIST_CAP,
   type ChecklistItem,
-  COMPACTION_SUMMARY_MAX_CHARS,
   type ContextPin,
   type ContextSettings,
   type ContextTokenBreakdown,
