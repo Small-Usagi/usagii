@@ -207,15 +207,15 @@ import {
   Columns2,
   Comment,
   FolderTree,
+  FullScreen,
   Gauge,
   GitBranch,
   GitCompare,
   Globe,
   History,
   Layers,
-  Maximize,
   MessageSquare,
-  Minimize,
+  MinimizeScreen,
   Palette,
   PanelLeft,
   PanelRight,
@@ -4241,10 +4241,10 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         <Show
                           when={splitExpanded()}
                           fallback={
-                            <Maximize class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                            <FullScreen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
                           }
                         >
-                          <Minimize class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                          <MinimizeScreen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
                         </Show>
                       </button>
                     </Show>
