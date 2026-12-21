@@ -78,7 +78,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the repository map and [`docs/PRIMI
 ### Prerequisites
 
 - **OS:** Windows 10 or Windows 11 (x64) with Microsoft Edge WebView2 Runtime
-- **Bun:** `1.4+` ([bun.sh](https://bun.sh/))
+- **Bun:** `1.5+` ([bun.sh](https://bun.sh/))
 - **Rust:** `1.90+` with MSVC C++ Build Tools ([rustup.rs](https://rustup.rs/))
 - **Optional:** WSL2 (for Linux-installed coding agent CLIs)
 
