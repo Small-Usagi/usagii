@@ -17883,6 +17883,11 @@ span.ura-thinking-detail {
 .ura-kit-max-w-420 {
   max-width: 420px;
 }
+/* Component kit's side chat pages: the right pane's width in a real window. */
+.ura-kit-side-pane {
+  width: 400px;
+  max-width: 100%;
+}
 .ura-kit-max-w-560 {
   max-width: 560px;
 }
