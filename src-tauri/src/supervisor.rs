@@ -31,6 +31,7 @@ fn is_unsolicited_push_kind(kind: &str) -> bool {
     kind == "ui_spec_patch"
         || kind == "queue.updated"
         || kind == "subagent.update"
+        || kind == "sidechat.pane.action"
         || kind == "open_mock_preview"
         || kind == "mock_preview.server.ready"
         || kind == "explorer.dir.changed"

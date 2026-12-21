@@ -12,10 +12,10 @@ import {
   untrack,
 } from 'solid-js';
 import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
-import { SideChatDrawer } from './components/chat/SideChatDrawer';
+import { SideChatPane } from './components/chat/SideChatPane';
 import { ThreadSidebar } from './components/chat/ThreadSidebar';
 import { Button, PrimitiveI18nProvider } from './components/primitives';
-import { GlobalGlassTooltip, spawnToast } from './components/primitives/shared';
+import { GlobalGlassTooltip, spawnToast, TOAST_DURATION_MS } from './components/primitives/shared';
 import { AppShellHotkeys } from './components/shell/AppShellHotkeys';
 import { BrowserTabStrip } from './features/browser/BrowserTabStrip';
 import { registerDefaultChatInlineBlocks } from './features/chat/ChatInlineBlocks';
@@ -38,6 +38,7 @@ import { UsageLimitRings } from './features/usage/UsageLimitRings';
 import { createI18n } from './i18n/catalog';
 import type { SupportedLocale } from './i18n/types';
 import { type AhpClientPort, createAhpClient } from './lib/ahp-client';
+import type { AppCloseHooks } from './lib/app-close';
 import { createAppearanceSession } from './lib/appearance-session';
 import { createAutomationSession } from './lib/automation-session';
 import { createBrowserSettings } from './lib/browser-settings';
@@ -96,12 +97,17 @@ import { createPreviewTabOwnership, createPreviewTabSession } from './lib/previe
 import { createProjectSettings } from './lib/project-settings';
 import { createProviderSession } from './lib/provider-session';
 import { createQualificationSession } from './lib/qualification-session';
+import { createModelQuoteAnchor, createSideChatLifecycle } from './lib/side-chat-lifecycle';
 import { bindSpawnSlashCommands } from './lib/spawn-slash-commands';
 import { type SubagentPromptPort, sendSubagentPrompt } from './lib/subagent-prompt';
 import { createSubagentSession, type SubagentSessionIpcPort } from './lib/subagent-session';
 import { createSubagentSettings, type SubagentSettingsIpcPort } from './lib/subagent-settings';
 import { resolveSubagentSideChatPlacement } from './lib/subagent-side-chat';
 import { resolveThreadTitle } from './lib/thread-titles';
+import {
+  createUndoableThreadDelete,
+  type PendingThreadDeleteStore,
+} from './lib/undoable-thread-delete';
 import { createUsageRailSettings, type UsageRailSettingsIpcPort } from './lib/usage-rail-settings';
 import { syncNativeWindowBackground } from './lib/window-background';
 import {
@@ -201,15 +207,15 @@ import {
   Columns2,
   Comment,
   FolderTree,
+  FullScreen,
   Gauge,
   GitBranch,
   GitCompare,
   Globe,
   History,
   Layers,
-  Maximize,
   MessageSquare,
-  Minimize,
+  MinimizeScreen,
   Palette,
   PanelLeft,
   PanelRight,
@@ -276,6 +282,10 @@ export interface AppShellProps {
   readonly restoreSidePaneOnLaunch?: boolean;
   /** Optional Tauri v2 IPC port for detaching panes to secondary windows and ack-before-close re-attach. */
   readonly detachedPaneIpc?: DetachedPaneIpcPort;
+  /** The app-close handshake: work registered here finishes before the window closes. */
+  readonly appClose?: AppCloseHooks;
+  /** Keeps unconfirmed session deletes across launches (localStorage in the app; none in tests). */
+  readonly pendingDeleteStore?: PendingThreadDeleteStore;
 }
 
 import { KeybindingsSettingsPanel } from './pages/KeybindingsSettingsPanel';
@@ -428,6 +438,17 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const workspaceSession = createWorkspaceSession(workspaceIpc);
   const parallelSession = createParallelSession(resolveParallelIpc(props));
   const providerSession = createProviderSession(resolveProviderIpc(props));
+  // Provider hooks shared by the main composer and the side-chat model capsule.
+  const composerModels = {
+    registry: providerSession.models,
+    providers: providerSession.providers,
+    toggleRegistryFavorite: (routeId: string) => {
+      void providerSession.toggleFavorite(routeId);
+    },
+    onAddProvider: () => openSettingsOn('providers'),
+    onOpenProviders: () => openSettingsOn('providers'),
+    onOpenHarnesses: () => openSettingsOn('harnesses'),
+  };
   const extensibilitySession = createExtensibilitySession(resolveExtensibilityIpc(props));
   const automationSession = createAutomationSession(resolveAutomationIpc(props));
   const qualificationSession = createQualificationSession(resolveQualificationIpc(props));
@@ -849,6 +870,29 @@ export function AppShell(props: AppShellProps): JSX.Element {
     rightPanesCollapsed() ? [] : rightPanes(),
   );
 
+  /** Closes one Side chat right-pane tab (if still open), so Promote leaves no stray pane. */
+  function closeSideChatTab(tabId: string): void {
+    for (const pane of rightPanes()) {
+      if (pane.tabs.some((candidate) => candidate.id === tabId)) {
+        handleCloseRightTab(pane.id, tabId);
+        return;
+      }
+    }
+  }
+  // Every Side chat tab lives on its own engine thread in this session, with an optional quoted passage.
+  // Lifecycle, promotion draft preservation, tab-move store transfer, and cleanup live in side-chat-lifecycle.ts.
+  const sideChatLifecycle = createSideChatLifecycle({
+    ipc: chatIpc,
+    chatSession,
+    closeSideChatTab,
+    openSideChatTab: (existingTabId) => openSideChatTab(existingTabId),
+    onThreadCreated: async (threadId) => {
+      const rootPath = workspaceSession.activeWorktreePath();
+      if (!rootPath) return;
+      await chatIpc.setThreadWorktree(threadId, rootPath);
+    },
+  });
+
   // Proportional docked 1D horizontal column count (1 Main + up to 2 Right columns = 3 columns max).
   const dockedHorizontalColumnCount = createMemo(() => {
     const rightCount = visibleRightPanes().length;
@@ -1257,18 +1301,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }),
   );
 
-  const hasSingleEmbeddedPreviewHeaderForPane = (paneId: string): boolean => {
-    const paneSession = previewSessionForPane(paneId);
-    return (
-      paneSession.tabs().length > 0 &&
-      visibleRightPanes().some((pane) => {
-        if (pane.id !== paneId || pane.tabs.length !== 1) return false;
-        const active = pane.tabs[0];
-        return active?.kind === 'preview';
-      })
-    );
-  };
-
   const toggleSidePanes = (): void => {
     if (rightPanes().length > 0) {
       setRightPanesCollapsed((prev) => !prev);
@@ -1397,11 +1429,46 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
-  const handleDeleteThread = async (threadId: string, projectId: string | null): Promise<void> => {
-    if (!(await chatSession.deleteThread?.(threadId, projectId))) {
-      spawnToast('error', i18n.t('chat.threads.deleteFailed'));
-    }
-  };
+  // Delete session: one click, Undo in the toast (createUndoableThreadDelete documents the flow).
+  const threadDelete = createUndoableThreadDelete({
+    deleteThread: async (threadId, projectId) =>
+      (await chatSession.deleteThread?.(threadId, projectId)) ?? false,
+    // Straight to the engine, not chatSession.deleteThread: a resent delete that already landed answers
+    // not_found, which must not show up as a chat error.
+    resendDelete: async (threadId) => chatIpc.deleteThread?.(threadId),
+    activeThreadId: () => chatSession.activeThreadId(),
+    startNewSession: (projectId) => chatSession.startNewSession(projectId),
+    selectThread: (threadId) => void chatSession.selectThread(threadId),
+    notifyDeleted: (title, undo) =>
+      spawnToast(
+        'info',
+        title.trim()
+          ? i18n.t('chat.threads.deleted', { title: title.trim() })
+          : i18n.t('chat.threads.deletedUntitled'),
+        i18n.t('chat.threads.deleteUndo'),
+        undo,
+      ),
+    notifyFailed: () => spawnToast('error', i18n.t('chat.threads.deleteFailed')),
+    undoWindowMs: TOAST_DURATION_MS,
+    store: props.pendingDeleteStore,
+  });
+  // Deletes an earlier launch left unconfirmed (a crash, a kill, a close too slow) go out now; their
+  // rows stay hidden meanwhile. Deferred out of the component body, which must not write state.
+  queueMicrotask(() => {
+    void threadDelete.resume().then(async (resent) => {
+      if (resent.length === 0) return;
+      // The launch may have reopened the session that was being deleted: show its draft instead.
+      const open = resent.find((entry) => entry.threadId === chatSession.activeThreadId());
+      if (open) chatSession.startNewSession(open.projectId);
+      await chatSession.refreshThreads();
+    });
+  });
+  // A delete still undoable is carried out when the app closes, as the toast promised: on Tauri's
+  // close handshake (the webview dies without disposing this tree) and when the shell unmounts.
+  onCleanup(props.appClose?.onBeforeClose(() => threadDelete.flush()) ?? (() => {}));
+  onCleanup(() => void threadDelete.flush());
+  const handleDeleteThread = (threadId: string, projectId: string | null, title: string): void =>
+    threadDelete.request(threadId, projectId, title);
   const handleRemoveProject = async (projectId: string): Promise<void> => {
     markProjectRemoved();
     if (!(await workspaceSession.removeProject?.(projectId))) {
@@ -1429,7 +1496,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           parallelSession={parallelSession}
           onCreateProjectThread={handleCreateProjectThread}
           creatingProjectThread={creatingProjectThread()}
-          onDeleteThread={(threadId, projectId) => void handleDeleteThread(threadId, projectId)}
+          onDeleteThread={handleDeleteThread}
+          hiddenThreadIds={threadDelete.hiddenThreadIds()}
           onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
           pickDirectory={props.pickDirectory}
           onOpenGit={() => layout.openSplit('git')}
@@ -1456,7 +1524,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
         <ThreadSidebar
           mode="archive"
           session={chatSession}
-          onDeleteThread={(threadId, projectId) => void handleDeleteThread(threadId, projectId)}
+          onDeleteThread={handleDeleteThread}
+          hiddenThreadIds={threadDelete.hiddenThreadIds()}
           workspaceSession={workspaceSession}
           parallelSession={parallelSession}
           pickDirectory={props.pickDirectory}
@@ -1626,16 +1695,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           return tid ? mockPreviewController.receiptsForTurn(tid, turnId) : [];
         }}
         onOpenMockPreview={openMockPreviewInRightSplit}
-        composerModels={{
-          registry: providerSession.models,
-          providers: providerSession.providers,
-          toggleRegistryFavorite: (routeId) => {
-            void providerSession.toggleFavorite(routeId);
-          },
-          onAddProvider: () => openSettingsOn('providers'),
-          onOpenProviders: () => openSettingsOn('providers'),
-          onOpenHarnesses: () => openSettingsOn('harnesses'),
-        }}
+        composerModels={composerModels}
         draftTargetBar={
           <DraftTargetBar
             session={chatSession}
@@ -1650,6 +1710,29 @@ export function AppShell(props: AppShellProps): JSX.Element {
     </div>
   );
 
+  /**
+   * One Side chat tab: its own side thread, plus the passage it quotes when "By the way…" opened it.
+   * The store is read once per mount, so a retained exit-animating pane never re-creates a store for a
+   * closed tab id (a moved tab remounts under its new id and finds the transferred store).
+   */
+  const renderSideChatTab = (tabId: string): JSX.Element => {
+    const store = sideChatLifecycle.getSideChatStore(tabId);
+    return (
+      <SideChatPane
+        store={store}
+        anchor={sideChatLifecycle.sideChatAnchor(tabId)}
+        session={chatSession}
+        workspaceSession={workspaceSession}
+        pickFile={props.pickFile}
+        models={composerModels}
+        selection={sideChatLifecycle.sideThreadSelection}
+        onPromote={() => void sideChatLifecycle.promoteSideChatThread(tabId)}
+        onClear={() => sideChatLifecycle.clearSideChatThread(tabId)}
+        onRemoveQuote={() => sideChatLifecycle.removeSideChatQuote(tabId)}
+      />
+    );
+  };
+
   const shellPaneRegistry = createPaneRegistry([
     {
       kind: 'chat',
@@ -1660,10 +1743,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       allowMultiple: true,
       heavy: false,
       component: (paneProps) => (
-        <Show
-          when={paneProps.paneId === 'main'}
-          fallback={<SideChatDrawer session={chatSession} embedded />}
-        >
+        <Show when={paneProps.paneId === 'main'} fallback={renderSideChatTab(paneProps.tabId)}>
           {renderMainChatWorkspace()}
         </Show>
       ),
@@ -1692,9 +1772,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 get findOpen() {
                   return previewFindOpen();
                 },
-                get hideTabStrip() {
-                  return hasSingleEmbeddedPreviewHeaderForPane(paneId());
-                },
+                // Hosted in a PaneTabBar-backed pane: its bar (or the bar's leading slot for a lone
+                // browser tab) shows the browser tabs, so the view never draws a second strip.
+                hideTabStrip: true,
                 hideNewTabButton: true,
                 onOpenFind: () => setPreviewFindOpen(true),
                 onCloseFind: () => setPreviewFindOpen(false),
@@ -1730,9 +1810,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 get findOpen() {
                   return previewFindOpen();
                 },
-                get hideTabStrip() {
-                  return hasSingleEmbeddedPreviewHeaderForPane(paneId());
-                },
+                // Hosted in a PaneTabBar-backed pane: its bar (or the bar's leading slot for a lone
+                // browser tab) shows the browser tabs, so the view never draws a second strip.
+                hideTabStrip: true,
                 hideNewTabButton: true,
                 onOpenFind: () => setPreviewFindOpen(true),
                 onCloseFind: () => setPreviewFindOpen(false),
@@ -1784,10 +1864,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
     },
     {
       kind: 'side-chat',
-      label: i18n.t('chat.sideChat.title'),
+      get label() {
+        return i18n.t('chat.sideChat.title');
+      },
       icon: () => <MessageSquare class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      allowMultiple: false,
-      component: () => <SideChatDrawer session={chatSession} embedded />,
+      allowMultiple: true,
+      component: (paneProps) => renderSideChatTab(paneProps.tabId),
     },
     {
       kind: 'subagent-chat',
@@ -1812,7 +1894,28 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }}
           onAbort={handleAbortSubagent}
           onRetry={handleRetrySubagent}
-          onSendFollowUp={handleSubagentFollowUp}
+          onStartSubagent={
+            subagentDispatchIpc
+              ? async (profileId, task) => {
+                  const threadId = chatSession.activeThreadId();
+                  if (!threadId) {
+                    spawnToast('error', i18n.t('slash.spawn.noThread'));
+                    return;
+                  }
+                  const res = await subagentDispatchIpc.dispatchSubagent(threadId, profileId, task);
+                  if (res.ok && res.runId) {
+                    watchDispatchApprovals(threadId, res.runId);
+                    openSubagentSideChat(res.runId);
+                  } else if (!res.ok) {
+                    spawnToast(
+                      'error',
+                      res.summary ||
+                        i18n.t('chat.error.generic', { code: res.errorCode ?? 'refused' }),
+                    );
+                  }
+                }
+              : undefined
+          }
         />
       ),
     },
@@ -2745,7 +2848,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
-  const closeRightPane = (paneId: string): void => {
+  const closeRightPane = (paneId: string, options?: { readonly disposeStore?: boolean }): void => {
+    // A tab move closes its source pane without dropping the store it is about to transfer, and
+    // `handleCloseRightTab` has already handled the closing tab itself.
+    if (options?.disposeStore !== false) {
+      for (const tab of rightPanes().find((pane) => pane.id === paneId)?.tabs ?? []) {
+        sideChatLifecycle.disposeSideChatStore(tab.id);
+      }
+    }
     // Keep the split direction while the closing column animates out (a lone column looks the same in
     // either direction); the next split sets it explicitly.
     if (isPrimaryPane(paneId)) {
@@ -2759,7 +2869,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         if (promoted) {
           setPrimaryActiveTabId(secondary.activeTabId || promoted.id);
           setPrimaryRootTabId(promoted.id);
-          layout.openSplit(promoted.kind as 'preview' | 'git' | 'parallel' | 'side-chat');
+          layout.openSplit(promoted.kind as SplitPanelId);
         }
       } else {
         setPrimaryExtraTabs([]);
@@ -2775,7 +2885,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
     cleanupPreviewIfNoPaneHasPreview();
   };
 
-  const handleCloseRightTab = (paneId: string, tabId: string): void => {
+  const handleCloseRightTab = (
+    paneId: string,
+    tabId: string,
+    options?: { readonly disposeStore?: boolean },
+  ): void => {
+    if (options?.disposeStore !== false) {
+      sideChatLifecycle.disposeSideChatStore(tabId);
+    }
     if (isPrimaryPane(paneId)) {
       if (tabId === primaryRootTabId()) {
         const extras = primaryExtraTabs();
@@ -2789,7 +2906,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }
           cleanupPreviewIfNoPaneHasPreview();
         } else {
-          closeRightPane(primaryPaneKey());
+          closeRightPane(primaryPaneKey(), options);
         }
         return;
       }
@@ -2816,7 +2933,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
     cleanupPreviewIfNoPaneHasPreview();
   };
 
-  const handleSpawnRightTab = (paneId: string, kind: RightPaneKind): void => {
+  /** Spawns (or reuses) a tab of `kind` in `paneId` and returns that tab's id. Read it from here, not from `rightPanes()`: the memo has not recomputed yet. */
+  const handleSpawnRightTab = (paneId: string, kind: RightPaneKind): string | undefined => {
     setRightPanesCollapsed(false);
     const targetPane = rightPanes().find((p) => p.id === paneId);
     const onlyTab = targetPane?.tabs.length === 1 ? targetPane.tabs[0] : undefined;
@@ -2829,21 +2947,21 @@ export function AppShell(props: AppShellProps): JSX.Element {
       if (existingPreview) {
         void paneSession.openTab();
         handleSelectRightTab(paneId, existingPreview.id);
-        return;
+        return existingPreview.id;
       }
       if (hasNewTabOnly && onlyTab) {
         if (isPrimaryPane(paneId)) {
           layout.openSplit('preview');
           setPrimaryExtraTabs([]);
           setPrimaryActiveTabId(primaryRootTabId());
-        } else {
-          setExtraRightPane((prev) =>
-            prev && prev.id === paneId
-              ? { ...prev, tabs: [{ ...onlyTab, kind: 'preview' }], activeTabId: onlyTab.id }
-              : prev,
-          );
+          return primaryRootTabId();
         }
-        return;
+        setExtraRightPane((prev) =>
+          prev && prev.id === paneId
+            ? { ...prev, tabs: [{ ...onlyTab, kind: 'preview' }], activeTabId: onlyTab.id }
+            : prev,
+        );
+        return onlyTab.id;
       }
     } else if (onlyTab && (hasNewTabOnly || hasEmptyPreviewOnly)) {
       if (isPrimaryPane(paneId)) {
@@ -2851,28 +2969,29 @@ export function AppShell(props: AppShellProps): JSX.Element {
         setPrimaryExtraTabs([]);
         setPrimaryActiveTabId(primaryRootTabId());
         cleanupPreviewIfNoPaneHasPreview();
-      } else {
-        setExtraRightPane((prev) =>
-          prev && prev.id === paneId
-            ? { ...prev, tabs: [{ ...onlyTab, kind }], activeTabId: onlyTab.id }
-            : prev,
-        );
-        cleanupPreviewIfNoPaneHasPreview();
+        return primaryRootTabId();
       }
-      return;
+      setExtraRightPane((prev) =>
+        prev && prev.id === paneId
+          ? { ...prev, tabs: [{ ...onlyTab, kind }], activeTabId: onlyTab.id }
+          : prev,
+      );
+      cleanupPreviewIfNoPaneHasPreview();
+      return onlyTab.id;
     }
     nextPaneTabSeq += 1;
     const newTab: RightPaneTabState = { id: `split-tab-${nextPaneTabSeq}`, kind };
     if (isPrimaryPane(paneId)) {
       setPrimaryExtraTabs((prev) => [...prev, newTab]);
       setPrimaryActiveTabId(newTab.id);
-      return;
+      return newTab.id;
     }
     setExtraRightPane((prev) =>
       prev && prev.id === paneId
         ? { ...prev, tabs: [...prev.tabs, newTab], activeTabId: newTab.id }
         : prev,
     );
+    return newTab.id;
   };
 
   const handleSplitRightPane = (fromPaneId?: string): void => {
@@ -2893,7 +3012,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       const activeTab =
         sourcePane.tabs.find((t) => t.id === sourcePane.activeTabId) ?? sourcePane.tabs.at(-1);
       if (activeTab) {
-        handleCloseRightTab(sourceId, activeTab.id);
+        handleCloseRightTab(sourceId, activeTab.id, { disposeStore: false });
         setExtraRightPane({
           id: secondaryPaneKey(),
           activeTabId: activeTab.id,
@@ -2938,6 +3057,98 @@ export function AppShell(props: AppShellProps): JSX.Element {
       layout.openSplit('subagent-chat');
     }
   };
+
+  /**
+   * Opens a new Side chat tab in the right split (opening the split if closed) and returns its tab
+   * id so callers (UI buttons, "By the way…", AI model tools) can address its `SideThreadStore`.
+   * With `existingTabId` still open, focuses that tab instead.
+   */
+  const openSideChatTab = (existingTabId?: string): string => {
+    setRightPanesCollapsed(false);
+    const panes = rightPanes();
+    if (existingTabId) {
+      const owner = panes.find((pane) => pane.tabs.some((tab) => tab.id === existingTabId));
+      if (owner) {
+        handleSelectRightTab(owner.id, existingTabId);
+        return existingTabId;
+      }
+    }
+    if (panes.length === 0) {
+      const rootId = primaryRootTabId();
+      setPrimaryActiveTabId(rootId);
+      layout.openSplit('side-chat');
+      return rootId;
+    }
+    const targetPaneId = panes[0]?.id ?? primaryPaneKey();
+    // The spawned id, not `rightPanes()`: the memo still holds the pre-spawn panes here.
+    return handleSpawnRightTab(targetPaneId, 'side-chat') ?? primaryActiveTabId();
+  };
+
+  /** Focuses the Side chat tab whose thread is `threadId`, if one is open; returns its tab id. */
+  const focusSideChatTabForThread = (threadId: string): string | null => {
+    for (const pane of rightPanes()) {
+      for (const tab of pane.tabs) {
+        if (
+          tab.kind === 'side-chat' &&
+          sideChatLifecycle.getSideChatStore(tab.id).threadId() === threadId
+        ) {
+          setRightPanesCollapsed(false);
+          handleSelectRightTab(pane.id, tab.id);
+          return tab.id;
+        }
+      }
+    }
+    return null;
+  };
+
+  // "By the way…" on a passage in Main opens a Side chat tab quoting it (or focuses the tab already
+  // quoting that passage); the tab keeps the passage as its own anchor.
+  createEffect(
+    () => chatSession.sideChat().anchor,
+    (anchor) => sideChatLifecycle.syncQuoteAnchor(anchor),
+  );
+
+  // AI model MCP tools (`open_side_chat`, `send_side_chat`, `open_subagent_pane`) push
+  // `sidechat.pane.action` frames so the shell opens/focuses the matching component-kit pane and
+  // adopts the engine thread id.
+  onCleanup(
+    chatIpc.subscribeSideChatPaneAction?.((payload) => {
+      if (payload.action === 'open_subagent_pane') {
+        if (payload.runId) {
+          openSubagentSideChat(payload.runId);
+          return;
+        }
+        setRightPanesCollapsed(false);
+        const placement = resolveSubagentSideChatPlacement(rightPanes());
+        if (placement.action === 'select') {
+          handleSelectRightTab(placement.paneId, placement.tabId);
+        } else if (placement.action === 'spawn-tab') {
+          handleSpawnRightTab(placement.paneId, 'subagent-chat');
+        } else {
+          setPrimaryActiveTabId(primaryRootTabId());
+          layout.openSplit('subagent-chat');
+        }
+        return;
+      }
+      if (payload.action === 'open_side_chat') {
+        const tabId = openSideChatTab();
+        const store = sideChatLifecycle.getSideChatStore(tabId);
+        // The model's optional `quote` is pinned on top of the new tab like a "By the way…" passage.
+        sideChatLifecycle.setSideChatAnchor(
+          tabId,
+          payload.quote ? createModelQuoteAnchor(payload.quote, payload.threadId ?? tabId) : null,
+        );
+        if (payload.threadId) {
+          void store.adoptThread?.(payload.threadId);
+        }
+        return;
+      }
+      if (payload.action === 'send_side_chat' && payload.threadId) {
+        const tabId = focusSideChatTabForThread(payload.threadId) ?? openSideChatTab();
+        void sideChatLifecycle.getSideChatStore(tabId).adoptThread?.(payload.threadId);
+      }
+    }) ?? (() => {}),
+  );
 
   const openMockPreviewInRightSplit = (url: string, _title: string): void => {
     setRightPanesCollapsed(false);
@@ -3025,11 +3236,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       subagentPromptPort,
       i18n.t('subagents.sideChat.retryPrompt', { name: label }),
     );
-  };
-
-  const handleSubagentFollowUp = (run: SubagentRunState, message: string): void => {
-    const label = run.profileName ?? run.profileId;
-    void sendSubagentPrompt(subagentPromptPort, `[${label}] ${message}`);
   };
 
   const sessionSubagents = (): readonly InspectorSubagentItem[] => {
@@ -3153,6 +3359,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     browserShortcuts.dispose();
     previewTabSession.dispose();
     secondaryPreviewTabSession.dispose();
+    sideChatLifecycle.dispose();
   });
 
   const allVisibleDockedPanes = createMemo<readonly PaneColumnState[]>(() => [
@@ -3184,7 +3391,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
     setMainActiveTabId(freshId);
   };
 
-  const handleCloseMainTab = (_paneId: string, tabId: string): void => {
+  const handleCloseMainTab = (
+    _paneId: string,
+    tabId: string,
+    options?: { readonly disposeStore?: boolean },
+  ): void => {
+    if (options?.disposeStore !== false) {
+      sideChatLifecycle.disposeSideChatStore(tabId);
+    }
     const remaining = mainTabs().filter((t) => t.id !== tabId);
     if (remaining.length === 0) {
       resetMainToFreshChatTab();
@@ -3281,10 +3495,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
     );
   };
 
-  const removeTabFromSourcePane = (sourcePaneId: string, tabId: string): PaneTabState | null => {
+  const removeTabFromSourcePane = (
+    sourcePaneId: string,
+    tabId: string,
+    options?: { readonly disposeStore?: boolean },
+  ): PaneTabState | null => {
     if (sourcePaneId === 'main') {
       const found = mainTabs().find((t) => t.id === tabId) ?? null;
-      if (found) handleCloseMainTab('main', tabId);
+      if (found) handleCloseMainTab('main', tabId, options);
       return found;
     }
     if (sourcePaneId === 'bottom') {
@@ -3297,7 +3515,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
     const pane = rightPanes().find((p) => p.id === sourcePaneId);
     const found = pane?.tabs.find((t) => t.id === tabId) ?? null;
-    if (found) handleCloseRightTab(sourcePaneId, tabId);
+    if (found) handleCloseRightTab(sourcePaneId, tabId, options);
     return found;
   };
 
@@ -3454,10 +3672,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
       handleSplitRightPane();
       return;
     }
-    const removed = removeTabFromSourcePane('main', active.id);
+    const removed = removeTabFromSourcePane('main', active.id, { disposeStore: false });
     if (!removed) return;
     nextPaneTabSeq += 1;
-    placeTabInNewRightColumn({ ...removed, id: `moved-tab-${nextPaneTabSeq}` });
+    const movedTab: PaneTabState = { ...removed, id: `moved-tab-${nextPaneTabSeq}` };
+    sideChatLifecycle.transferSideChatStore(active.id, movedTab.id);
+    placeTabInNewRightColumn(movedTab);
   };
 
   /** Opens `movedTab` in a new right column: the persisted split when none is open, else the extra column. */
@@ -3465,9 +3685,10 @@ export function AppShell(props: AppShellProps): JSX.Element {
     setRightPanesCollapsed(false);
     if (!layout.splitOpen()) {
       if (isSplitPanelId(movedTab.kind)) {
+        setPrimaryRootTabId(movedTab.id);
+        setPrimaryActiveTabId(movedTab.id);
         layout.openSplit(movedTab.kind);
         setPrimaryExtraTabs([]);
-        setPrimaryActiveTabId(primaryRootTabId());
       } else {
         // Kinds that cannot be the persisted root tab (e.g. 'browser') ride along after a launcher root.
         layout.openSplit('new-tab');
@@ -3530,10 +3751,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
 
       // The plan is valid, so the tab can leave its source now. It takes a fresh id: ids like 'primary-root' or
       // 'terminal-main' carry meaning in their source pane and must not appear twice.
-      const removed = removeTabFromSourcePane(payload.sourcePaneId, payload.tabId);
+      const removed = removeTabFromSourcePane(payload.sourcePaneId, payload.tabId, {
+        disposeStore: false,
+      });
       if (!removed) return;
       nextPaneTabSeq += 1;
       const movedTab: PaneTabState = { ...removed, id: `moved-tab-${nextPaneTabSeq}` };
+      sideChatLifecycle.transferSideChatStore(payload.tabId, movedTab.id);
 
       if (plan.destination === 'pane') {
         appendTabsToDockedPane(plan.paneId, [movedTab], movedTab.id);
@@ -3805,6 +4029,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 ariaLabel={i18n.t('shell.view.chat')}
                 closeTabLabel={i18n.t('primitive.close')}
                 moreLabel={i18n.t('shell.split.more')}
+                addLabel={i18n.t('shell.split.newTabChip')}
                 detachTabLabel={i18n.t('shell.split.detachTab')}
                 detachPaneLabel={i18n.t('shell.split.detachPane')}
                 resolveSpawnEntries={(_pane, _tab, defaults) =>
@@ -3847,6 +4072,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                 ariaLabel={i18n.t('git.terminal.toggle')}
                 resizeLabel={i18n.t('shell.layout.resizeTerminal')}
                 closeTabLabel={i18n.t('primitive.close')}
+                addLabel={i18n.t('shell.split.newTabChip')}
                 onSelectTab={(tabId) => {
                   bottomDrawer.selectTab(tabId);
                   setActivePaneId('bottom');
@@ -3893,6 +4119,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               }
               closeTabLabel={i18n.t('primitive.close')}
               moreLabel={i18n.t('shell.split.more')}
+              addLabel={i18n.t('shell.split.newTabChip')}
               closePaneLabel={i18n.t('shell.split.closePane')}
               primarySplitter={{
                 ariaLabel: i18n.t('shell.layout.resizeSplit'),
@@ -4014,10 +4241,10 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         <Show
                           when={splitExpanded()}
                           fallback={
-                            <Maximize class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                            <FullScreen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
                           }
                         >
-                          <Minimize class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+                          <MinimizeScreen class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
                         </Show>
                       </button>
                     </Show>

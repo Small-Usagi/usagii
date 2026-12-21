@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 304] = [
+pub const MESSAGE_TYPES: [&str; 307] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -252,6 +252,9 @@ pub const MESSAGE_TYPES: [&str; 304] = [
     "subagent.spawn.result",
     "genui.bridge.call",
     "genui.bridge.result",
+    "sidechat.bridge.call",
+    "sidechat.bridge.result",
+    "sidechat.pane.action",
     "subagents.settings.get",
     "subagents.settings.set",
     "subagents.settings.result",
@@ -611,7 +614,11 @@ fn require_uuid(obj: &serde_json::Map<String, Value>, key: &str) -> Result<(), P
 /// send. `subagent.spawn` and `genui.bridge.call` are issued only by the engine's
 /// `--mcp-spawn-bridge` subprocess (bridge-token authenticated), which connects to the engine
 /// pipe directly and never goes through this Rust shell.
-pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 2] = ["subagent.spawn", "genui.bridge.call"];
+pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 3] = [
+    "subagent.spawn",
+    "genui.bridge.call",
+    "sidechat.bridge.call",
+];
 
 /// True when `kind` is a request the webview must not send (see
 /// `WEBVIEW_FORBIDDEN_REQUEST_TYPES`).
@@ -666,7 +673,16 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
     let obj = payload.as_object().ok_or_else(durable_rejected)?;
     match kind {
         "thread.create" => {
-            require_only(obj, &["title"])?;
+            // `kind: "side"` (+ optional `parentThreadId`) opens an ephemeral side-chat thread.
+            require_only(obj, &["title", "kind", "parentThreadId"])?;
+            match obj.get("kind") {
+                None => {}
+                Some(Value::String(kind)) if kind == "side" => {}
+                _ => return Err(durable_rejected()),
+            }
+            if obj.contains_key("parentThreadId") {
+                require_uuid(obj, "parentThreadId")?;
+            }
             if bounded_text(obj.get("title"), 1, 256) {
                 Ok(())
             } else {
@@ -2069,6 +2085,8 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "subagent.abort.result"
         | "subagent.spawn.result"
         | "genui.bridge.result"
+        | "sidechat.bridge.result"
+        | "sidechat.pane.action"
         | "subagents.settings.result"
         | "subagent.dispatch.result"
         | "subagents.repoAgents.scan.result"
@@ -2930,6 +2948,22 @@ mod tests {
         )
         .unwrap();
         assert!(validate_durable_request("thread.send", &bad).is_err());
+    }
+
+    #[test]
+    fn thread_create_accepts_a_side_kind_and_parent_but_nothing_else() {
+        let ok = |v: Value| validate_durable_request("thread.create", &v).is_ok();
+        assert!(ok(serde_json::json!({ "title": "Session" })));
+        assert!(ok(serde_json::json!({ "title": "Side chat", "kind": "side" })));
+        assert!(ok(serde_json::json!({
+            "title": "Side chat",
+            "kind": "side",
+            "parentThreadId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        })));
+        assert!(!ok(serde_json::json!({ "title": "x", "kind": "session" })));
+        assert!(!ok(serde_json::json!({ "title": "x", "kind": 1 })));
+        assert!(!ok(serde_json::json!({ "title": "x", "parentThreadId": "not-a-uuid" })));
+        assert!(!ok(serde_json::json!({ "title": "x", "extra": true })));
     }
 
     #[test]
@@ -4067,7 +4101,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 304);
+        assert_eq!(MESSAGE_TYPES.len(), 307);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

@@ -62,6 +62,7 @@ import {
   FolderRemoveIcon,
   FoldersIcon,
   FolderTreeIcon,
+  FullScreenIcon,
   GitBranchIcon,
   GitCommitIcon,
   GitCompareIcon,
@@ -92,6 +93,7 @@ import {
   MessageAdd01Icon,
   Mic01Icon,
   Minimize01Icon,
+  MinimizeScreenIcon,
   MinusSignIcon,
   Moon02Icon,
   MoreHorizontalIcon,
@@ -242,6 +244,10 @@ export const EyeOff = makeIcon(ViewOffSlashIcon);
 export const Lock = makeIcon(LockIcon);
 export const LockOpen = makeIcon(SquareUnlock01Icon);
 export const Maximize = makeIcon(Maximize01Icon);
+/** Expand a pane to fill the window; pairs with `MinimizeScreen`. */
+export const FullScreen = makeIcon(FullScreenIcon);
+/** Restore a pane that `FullScreen` expanded. */
+export const MinimizeScreen = makeIcon(MinimizeScreenIcon);
 export const Maximize2 = makeIcon(Maximize02Icon);
 export const MessageSquare = makeIcon(BubbleChatIcon);
 export const MessageSquarePlus = makeIcon(MessageAdd01Icon);

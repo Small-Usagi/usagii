@@ -436,7 +436,7 @@ function MarkdownBlockItem(props: MarkdownBlockItemProps): JSX.Element {
  * - Escapes raw HTML by default (no `rehype-raw`) and restricts links to `http:`, `https:`,
  *   `mailto:`, and safe `#fragment` links; images are never loaded (`[image: …]` placeholder).
  * - Zero `features/*` imports, zero `classList`, zero hardcoded hex/px literals.
- * @consumers `MarkdownReplyBody`, `Timeline`, `SideChatDrawer`, `SubagentCard`, `InlineBlockHost`
+ * @consumers `MarkdownReplyBody`, `Timeline`, `SubagentCard`, `InlineBlockHost`
  */
 export function MarkdownStream(props: MarkdownStreamProps): JSX.Element {
   const isStreaming = createMemo(() => Boolean(props.isStreaming));

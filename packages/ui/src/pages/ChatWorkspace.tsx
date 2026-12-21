@@ -8,7 +8,6 @@ import type {
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import { Composer, type ComposerModelSource } from '../components/chat/Composer';
-import { SideChatDrawer } from '../components/chat/SideChatDrawer';
 import { Timeline } from '../components/chat/Timeline';
 import { spawnToast, usePrimitiveTranslate } from '../components/primitives/shared';
 import { QueuedFollowUpStrip } from '../features/composer/QueuedFollowUpStrip';
@@ -420,7 +419,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         onAbortSubagent={props.onAbortSubagent}
         onRetrySubagent={props.onRetrySubagent}
       />
-      <SideChatDrawer session={props.session} />
     </div>
   );
 }

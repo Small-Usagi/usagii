@@ -28,7 +28,9 @@ import type { ComponentDocEntry } from '../types';
  * A chat session with no engine. Its pending approvals come from the kit's own state, so a subagent can wait on a
  * permission; answering one only shows a toast.
  */
-function kitChatSession(approvals: () => readonly PendingApprovalItem[] = () => []): ChatSession {
+export function kitChatSession(
+  approvals: () => readonly PendingApprovalItem[] = () => [],
+): ChatSession {
   let saved: string | null = null;
   const composerStorage: ComposerStoragePort = {
     load: () => saved,
@@ -285,7 +287,7 @@ function createKitInspectorWorkspace(state: () => KitGitState): WorkspaceSession
   return session as unknown as WorkspaceSession;
 }
 
-const KIT_PROFILES: readonly SubagentProfile[] = [
+export const KIT_PROFILES: readonly SubagentProfile[] = [
   {
     id: 'explore',
     name: 'Explore',
@@ -330,12 +332,12 @@ const KIT_PROFILES: readonly SubagentProfile[] = [
   },
 ] as unknown as readonly SubagentProfile[];
 
-type KitSubagentState = 'busy' | 'done' | 'none';
+export type KitSubagentState = 'busy' | 'done' | 'none';
 
 const KIT_IMPLEMENT_RUN = 'run-kit-inspector-3';
 
 /** While runs are busy, the Implement run waits on permission to edit a file. */
-function kitApprovals(state: KitSubagentState): readonly PendingApprovalItem[] {
+export function kitApprovals(state: KitSubagentState): readonly PendingApprovalItem[] {
   if (state !== 'busy') return [];
   return [
     {
@@ -356,7 +358,7 @@ const KIT_EXPLORE_STEP_SEC = [2.4, 4.6, 1.8] as const;
  * The sample runs. `baseMs` is when the page opened, so times stay put between updates; `explore`
  * is the live Explore run while runs are busy, which keeps stepping through its plan.
  */
-function kitRuns(
+export function kitRuns(
   state: KitSubagentState,
   baseMs: number,
   explore?: KitRunProgress,

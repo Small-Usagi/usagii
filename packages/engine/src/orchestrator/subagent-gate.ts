@@ -5,6 +5,8 @@ import {
   buildSpawnBridgeMcpEntry,
   GENUI_BRIDGE_MCP_TOOL_NAMES,
   type GenUiBridgeToolName,
+  SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
+  type SideChatBridgeToolName,
 } from './mcp-spawn-bridge';
 
 /** Dev-only force-on env var for the subagent spawn bridge (`USAGII_SUBAGENTS=1`). */
@@ -75,6 +77,8 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
   readonly enabled: boolean;
   /** GenUI tools wanted on the bridge this turn (from `resolveTurnGenUiRouting`); empty = none. */
   readonly genUiTools?: readonly GenUiBridgeToolName[];
+  /** Side-chat / subagent-pane tools wanted on the bridge this turn; empty = none. */
+  readonly sideChatTools?: readonly SideChatBridgeToolName[];
   readonly pipeName: string | undefined;
   readonly distro: string | undefined;
   readonly base: readonly AcpMcpServerEntry[];
@@ -87,13 +91,19 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
 } {
   const wantedGenUi = new Set<string>(input.genUiTools ?? []);
   const genUiTools = GENUI_BRIDGE_MCP_TOOL_NAMES.filter((name) => wantedGenUi.has(name));
-  if ((!input.enabled && genUiTools.length === 0) || !isTurnBridgeAvailable(input)) {
+  const wantedSideChat = new Set<string>(input.sideChatTools ?? []);
+  const sideChatTools = SIDECHAT_BRIDGE_MCP_TOOL_NAMES.filter((name) => wantedSideChat.has(name));
+  if (
+    (!input.enabled && genUiTools.length === 0 && sideChatTools.length === 0) ||
+    !isTurnBridgeAvailable(input)
+  ) {
     return { servers: input.base };
   }
   const pipeName = input.pipeName as string;
   const tools: BridgeToolName[] = [
     ...(input.enabled ? (['spawn_subagent'] as const) : []),
     ...genUiTools,
+    ...sideChatTools,
   ];
   const token = input.mintToken();
   return {

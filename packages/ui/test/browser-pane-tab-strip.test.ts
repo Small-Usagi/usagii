@@ -1,0 +1,36 @@
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// The browser view only ever mounts through the shell pane registry, i.e. inside a
+// `<PaneTabBar />`-backed pane. That bar (or its leading slot, for a lone browser tab) already
+// shows the browser tabs, so the view must never draw its own `BrowserTabStrip` as well: that was
+// the duplicate strip seen when a right pane held browser tabs next to other tabs, and AGENTS.md
+// forbids feature-owned tab strips.
+const APP_SHELL = readFileSync(join(import.meta.dir, '../src/AppShell.tsx'), 'utf8').replace(
+  /\r\n/g,
+  '\n',
+);
+
+function registration(kind: string): string {
+  const start = APP_SHELL.indexOf(`kind: '${kind}',`);
+  if (start < 0) throw new Error(`no '${kind}' registration in AppShell.tsx`);
+  const next = APP_SHELL.indexOf('\n    {\n      kind:', start);
+  return APP_SHELL.slice(start, next < 0 ? undefined : next);
+}
+
+describe('browser views hosted in PaneTabBar panes', () => {
+  test.each(['browser', 'preview'])(
+    'the %s registration always hides the view tab strip',
+    (kind) => {
+      const body = registration(kind);
+      expect(body).toContain('LazyBrowserPreviewPanel');
+      expect(body).toContain('hideTabStrip: true');
+      expect(body).not.toMatch(/get hideTabStrip\(\)/);
+    },
+  );
+
+  test('no single-tab-only rule is left to bring the duplicate strip back', () => {
+    expect(APP_SHELL).not.toContain('hasSingleEmbeddedPreviewHeaderForPane');
+  });
+});
