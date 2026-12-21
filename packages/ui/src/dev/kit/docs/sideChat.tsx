@@ -98,10 +98,8 @@ function QuotePaneDemo(): JSX.Element {
 function ParallelPaneDemo(props: { readonly seed: KitSideChatSeed }): JSX.Element {
   const session = kitChatSession();
   const [key, setKey] = createSignal(0);
-  const store = useKitStore(() => {
-    key();
-    return props.seed;
-  });
+  // Clear and New side thread open an empty conversation, not the sample answer again.
+  const store = useKitStore(() => (key() === 0 ? props.seed : 'empty'));
   return (
     <SidePaneFrame>
       <Show when={store()} keyed>

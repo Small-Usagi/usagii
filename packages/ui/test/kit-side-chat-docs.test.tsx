@@ -62,20 +62,63 @@ describe('kit side chat pages', () => {
   });
 });
 
+// Short timings keep these unit tests well under the 2s budget.
+const FAST = { pollIntervalMs: 5, completionRecheckMs: 10 } as const;
+
 describe('kit side thread', () => {
   test('a send streams the canned reply and then settles', async () => {
-    const store = createKitSideThreadStore('empty');
+    const store = createKitSideThreadStore('empty', FAST);
     try {
       await store.open('Kit');
       expect(await store.send('How does this work?')).toBe(true);
-      await waitFor(
-        () => {
-          const turn = store.turns()[0];
-          expect(turn?.status).toBe('completed');
-          expect(turn?.assistantText).toContain('own engine thread');
-        },
-        { timeout: 5000 },
-      );
+      await waitFor(() => {
+        const turn = store.turns()[0];
+        expect(turn?.status).toBe('completed');
+        expect(turn?.assistantText).toContain('own engine thread');
+      });
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('a send made while an answer streams runs after it, and both finish', async () => {
+    const store = createKitSideThreadStore('empty', FAST);
+    try {
+      await store.open('Kit');
+      expect(await store.send('First')).toBe(true);
+      expect(await store.send('Second')).toBe(true);
+      await waitFor(() => {
+        const turns = store.turns();
+        expect(turns.length).toBe(2);
+        expect(turns.every((t) => t.status === 'completed')).toBe(true);
+      });
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('Stop keeps the part already shown, and Retry answers again', async () => {
+    const store = createKitSideThreadStore('empty', FAST);
+    try {
+      await store.open('Kit');
+      expect(await store.send('Stop me')).toBe(true);
+      await waitFor(() => {
+        const id = store.turns()[0]?.turnId ?? '';
+        expect(store.streamingText()[id] ?? '').not.toBe('');
+      });
+      await store.stop();
+      await waitFor(() => {
+        const turn = store.turns()[0];
+        expect(turn?.status).toBe('stopped');
+        expect(turn?.assistantText ?? '').not.toBe('');
+      });
+      const stoppedId = store.turns()[0]?.turnId ?? '';
+      await store.retry(stoppedId);
+      await waitFor(() => {
+        const done = store.turns().filter((t) => t.status === 'completed');
+        expect(done.length).toBe(1);
+        expect(done[0]?.assistantText).toContain('own engine thread');
+      });
     } finally {
       store.dispose();
     }

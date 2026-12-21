@@ -46,7 +46,15 @@ export function createKitSideChatIpc(seed: KitSideChatSeed): ChatSessionIpc {
   let rows: CommittedRow[] = [];
   let seq = 0;
   let turnSeq = 0;
-  let pending: { turnId: string; parts: string[]; sentBytes: number; text: string } | null = null;
+  let pending: {
+    turnId: string;
+    parts: string[];
+    sentBytes: number;
+    emitted: string;
+    text: string;
+  } | null = null;
+  // Sends made while an answer streams wait here, as the engine queues them, and start in order.
+  let queued: string[] = [];
   const push = (turnId: string, kind: string, payload: Record<string, unknown>) => {
     seq += 1;
     rows = [
@@ -70,6 +78,11 @@ export function createKitSideChatIpc(seed: KitSideChatSeed): ChatSessionIpc {
       model: 'claude-sonnet-4-5',
       agent: { route: 'acp', harnessId: 'claude-code' },
     });
+    return turnId;
+  };
+  const answer = (prompt: string): string => {
+    const turnId = startTurn(prompt);
+    pending = { turnId, parts: chunks(LIVE_REPLY), sentBytes: 0, emitted: '', text: LIVE_REPLY };
     return turnId;
   };
   if (seed === 'answered') {
@@ -100,9 +113,24 @@ export function createKitSideChatIpc(seed: KitSideChatSeed): ChatSessionIpc {
       return { threadId: id, title: '', archived: false, pinned: false, rows, nextAfterSeq: null };
     },
     async sendTurn(input) {
-      const turnId = startTurn(input.prompt);
-      pending = { turnId, parts: chunks(LIVE_REPLY), sentBytes: 0, text: LIVE_REPLY };
+      if (pending && input.queueMode === 'queue') {
+        queued = [...queued, input.prompt];
+        return {
+          threadId: input.threadId,
+          turnId: null,
+          firstSeq: String(seq),
+          lastSeq: String(seq),
+        };
+      }
+      const turnId = answer(input.prompt);
       return { threadId: input.threadId, turnId, firstSeq: String(seq), lastSeq: String(seq) };
+    },
+    async retryTurn(id, turnId) {
+      const started = rows.find((r) => r.turnId === turnId && r.kind === 'turn.started');
+      const json = started?.payloadJson;
+      const prompt = json ? (JSON.parse(json) as { prompt?: string }).prompt : '';
+      const nextId = answer(prompt ?? '');
+      return { threadId: id, turnId: nextId, firstSeq: String(seq), lastSeq: String(seq) };
     },
     async getTurnDisplay(id, turnId) {
       const live = pending && pending.turnId === turnId ? pending : null;
@@ -110,10 +138,14 @@ export function createKitSideChatIpc(seed: KitSideChatSeed): ChatSessionIpc {
       if (live && next !== undefined) {
         const startByte = live.sentBytes;
         live.sentBytes += ENCODER.encode(next).length;
+        live.emitted += next;
         if (live.parts.length === 0) {
           push(turnId, 'text.range', { startByte: 0, text: live.text });
           push(turnId, 'turn.ended', { status: 'completed' });
           pending = null;
+          const [following, ...rest] = queued;
+          queued = rest;
+          if (following !== undefined) answer(following);
         }
         return {
           threadId: id,
@@ -132,7 +164,12 @@ export function createKitSideChatIpc(seed: KitSideChatSeed): ChatSessionIpc {
       };
     },
     async stopTurn(id, turnId) {
-      if (pending?.turnId === turnId) pending = null;
+      if (pending?.turnId === turnId) {
+        // Keep what was already shown: a stopped turn reads its committed text.
+        if (pending.emitted) push(turnId, 'text.range', { startByte: 0, text: pending.emitted });
+        pending = null;
+      }
+      queued = [];
       push(turnId, 'turn.ended', { status: 'stopped' });
       return { threadId: id, turnId, firstSeq: String(seq), lastSeq: String(seq) };
     },
@@ -142,10 +179,13 @@ export function createKitSideChatIpc(seed: KitSideChatSeed): ChatSessionIpc {
   };
 }
 
-/** A side thread store over the kit's answering IPC. */
-export function createKitSideThreadStore(seed: KitSideChatSeed): SideThreadStore {
-  return createSideThreadStore(createKitSideChatIpc(seed), {
+/** A side thread store over the kit's answering IPC. Tests pass shorter timings. */
+export function createKitSideThreadStore(
+  seed: KitSideChatSeed,
+  timing: { readonly pollIntervalMs: number; readonly completionRecheckMs: number } = {
     pollIntervalMs: 120,
     completionRecheckMs: 240,
-  });
+  },
+): SideThreadStore {
+  return createSideThreadStore(createKitSideChatIpc(seed), timing);
 }
