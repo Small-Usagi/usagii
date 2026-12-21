@@ -217,29 +217,26 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(retried).toEqual(['run-fail-9']);
   });
 
-  test('SubagentSideChatPane renders roadmap, return envelope, and submits follow-up', () => {
-    const sent: Array<{ runId: string; message: string }> = [];
+  test('SubagentSideChatPane renders roadmap and return envelope with no message box', () => {
     const run = makeFiveStepRun();
 
-    const { container, getByLabelText, getByRole } = render(() => (
+    const { container, queryByRole } = render(() => (
       <SubagentSideChatPane
         runs={[run]}
         activeRunId={run.runId}
         profiles={[EXPLORE_PROFILE]}
         onSelectRun={() => undefined}
-        onSendFollowUp={(target, message) => sent.push({ runId: target.runId, message })}
       />
     ));
 
-    expect(container.querySelectorAll('.ura-sa-sc-event').length).toBe(5);
+    expect(container.querySelectorAll('[data-step-index]').length).toBe(5);
     expect(
       container.querySelector('[data-subagent-sidechat-envelope="true"]')?.textContent,
     ).toContain('Mapped 2 call sites cleanly.');
-
-    const input = getByLabelText('Message Explore…') as HTMLInputElement;
-    fireEvent.input(input, { target: { value: 'Check Windows paths too' } });
-    fireEvent.click(getByRole('button', { name: 'Send follow-up' }));
-    expect(sent).toEqual([{ runId: 'sub-01', message: 'Check Windows paths too' }]);
+    // A subagent works from its brief and returns one envelope: the pane takes no messages.
+    expect(container.querySelector('textarea')).toBeNull();
+    expect(container.querySelector('[data-sidechat-composer]')).toBeNull();
+    expect(queryByRole('textbox')).toBeNull();
   });
 
   function makeLiveRun(overrides: Partial<SubagentRunState> = {}): SubagentRunState {
@@ -457,29 +454,82 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(container.querySelector('header.ura-sa-top')).not.toBeNull();
   });
 
-  test('SubagentSideChatPane keeps its input node and typed text across live updates', () => {
+  test('SubagentSideChatPane bottom bar says why it takes no messages and holds Stop and the permission', () => {
+    const aborted: string[] = [];
+    const run = makeLiveRun();
+    const approval: PendingApprovalItem = {
+      requestId: 'req-bottom',
+      turnId: 'turn-1',
+      toolCallId: 'subagent:run-live:tc-1',
+      toolKey: 'write_file',
+      title: 'Apply edit',
+      toolKind: 'edit',
+    };
+    const { container, getByRole } = render(() => (
+      <SubagentSideChatPane
+        runs={[run]}
+        activeRunId="run-live"
+        profiles={[EXPLORE_PROFILE]}
+        pendingApprovals={[approval]}
+        onSelectRun={() => undefined}
+        onAbort={(target) => aborted.push(target.runId)}
+      />
+    ));
+
+    const footer = container.querySelector('.ura-sa-sidechat-footer') as HTMLElement;
+    const bar = footer.querySelector('[data-subagent-sidechat-readonly="true"]');
+    expect(bar?.textContent).toContain("you can't message them");
+    // The permission waits at the bottom, just above the bar, not in the scrolling feed.
+    expect(footer.querySelector('[data-subagent-sidechat-approval="req-bottom"]')).not.toBeNull();
+    expect(
+      container.querySelector('.ura-sidechat-feed [data-subagent-sidechat-approval]'),
+    ).toBeNull();
+    // Stop sits on the bar's right, not in the header.
+    expect(container.querySelector('.ura-sa-sidechat-header button')).toBeNull();
+    const stop = getByRole('button', { name: 'Stop' });
+    expect(bar?.contains(stop)).toBe(true);
+    fireEvent.click(stop);
+    expect(aborted).toEqual(['run-live']);
+  });
+
+  test('SubagentSideChatPane lists steps oldest first, with the live step below them', () => {
+    const run = makeLiveRun();
+    const reversed = { ...run, steps: [...run.steps].reverse() };
+    const { container } = render(() => (
+      <SubagentSideChatPane
+        runs={[reversed]}
+        activeRunId="run-live"
+        profiles={[EXPLORE_PROFILE]}
+        onSelectRun={() => undefined}
+      />
+    ));
+    const indexes = Array.from(container.querySelectorAll('[data-step-index]')).map((el) =>
+      el.getAttribute('data-step-index'),
+    );
+    expect(indexes).toEqual(['1', '2', '3', '4', '5']);
+    const list = container.querySelector('.ura-sidechat-tools') as HTMLElement;
+    const live = container.querySelector('.ura-sidechat-feed .ura-thinking') as HTMLElement;
+    expect(list.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('SubagentSideChatPane patches its step rows in place across live updates', () => {
     const [runs, setRuns] = createSignal<readonly SubagentRunState[]>([makeLiveRun()]);
-    const { getByLabelText } = render(() => (
+    const { container } = render(() => (
       <SubagentSideChatPane
         runs={runs()}
         activeRunId="run-live"
         profiles={[EXPLORE_PROFILE]}
         onSelectRun={() => undefined}
-        onSendFollowUp={() => undefined}
       />
     ));
 
-    const input = getByLabelText('Message Explore…') as HTMLInputElement;
-    fireEvent.input(input, { target: { value: 'half a thought' } });
-    input.focus();
+    const firstRow = container.querySelector('[data-step-index]');
+    expect(firstRow).not.toBeNull();
 
     setRuns([makeLiveRun({ activeToolActivity: 'grep revertHunk' })]);
     setRuns([makeLiveRun({ currentStep: 3 })]);
 
-    const after = getByLabelText('Message Explore…') as HTMLInputElement;
-    expect(after).toBe(input);
-    expect(after.value).toBe('half a thought');
-    expect(document.activeElement).toBe(input);
+    expect(container.querySelector('[data-step-index]')).toBe(firstRow);
   });
 
   test('SubagentSideChatPane shows the empty state when the selected run is not in this thread', () => {

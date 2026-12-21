@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
-import { PaneTabBar } from '../src/primitives/tabs/PaneTabBar';
+import { createSignal, flush } from 'solid-js';
+import { PaneTabBar, type PaneTabItem } from '../src/primitives/tabs/PaneTabBar';
 
 afterEach(cleanup);
 
@@ -42,4 +43,50 @@ test('shares the icon slot with a tabbable named close action and leaves pinned 
   fireEvent(getByRole('tab', { name: 'Other' }), middleClick());
   fireEvent(close, middleClick());
   expect(closed).toEqual(['other', 'log']);
+});
+
+test('re-creating tab items (same ids) keeps tab DOM nodes, so switching tabs never replays the enter animation', () => {
+  // Hosts (PaneContainer, AppShell) rebuild tab item objects on every pane update, e.g. on tab select.
+  const makeTabs = (): PaneTabItem[] => [
+    { id: 'a', kind: 'chat', label: 'Side chat' },
+    { id: 'b', kind: 'chat', label: 'Side chat 2' },
+    { id: 'c', kind: 'browser', label: 'Browser' },
+  ];
+  const [tabs, setTabs] = createSignal(makeTabs());
+  const [active, setActive] = createSignal('a');
+  const { container } = render(() => (
+    <PaneTabBar
+      ariaLabel="Pane tabs"
+      tabs={tabs()}
+      activeTabId={active()}
+      spawnEntries={[]}
+      onSelectTab={(id) => {
+        setActive(id);
+        setTabs(makeTabs());
+      }}
+      onCloseTab={() => {}}
+      onSpawn={() => {}}
+    />
+  ));
+  const nodeOf = (id: string) => container.querySelector(`[data-pane-tab="${id}"]`);
+  const before = ['a', 'b', 'c'].map(nodeOf);
+  expect(before.every(Boolean)).toBe(true);
+
+  fireEvent.click(container.querySelector('[data-pane-tab="c"] [role="tab"]') as HTMLElement);
+  flush();
+  expect(['a', 'b', 'c'].map(nodeOf)).toEqual(before);
+  expect(nodeOf('c')?.getAttribute('data-active')).toBe('true');
+  expect(nodeOf('a')?.getAttribute('data-active')).toBe('false');
+
+  // A renamed tab keeps its node and picks up the new label.
+  setTabs(makeTabs().map((tab) => (tab.id === 'c' ? { ...tab, label: 'DuckDuckGo' } : tab)));
+  flush();
+  expect(nodeOf('c')).toBe(before[2] ?? null);
+  expect(nodeOf('c')?.textContent).toContain('DuckDuckGo');
+
+  // A genuinely new tab still gets a fresh node.
+  setTabs([...makeTabs(), { id: 'd', kind: 'chat', label: 'New' }]);
+  flush();
+  expect(nodeOf('d')).not.toBeNull();
+  expect(nodeOf('a')).toBe(before[0] ?? null);
 });

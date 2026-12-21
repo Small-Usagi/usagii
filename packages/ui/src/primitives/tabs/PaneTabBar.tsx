@@ -77,7 +77,8 @@ const ACTION_ICON_BTN_CLASS =
  *   scoop only when active); subsequent tabs use `10px` concentric top corners (`16px - 6px`) and both `10px × 10px`
  *   outward bottom scoops when active, filling `--ura-tab-active-bg` (default `--ura-bg-canvas`, `--ura-bg-surface`
  *   in bottom drawer).
- * - The positioned tablist uses FLIP motion for tab insertion, removal, and reorder.
+ * - The positioned tablist uses FLIP motion for tab insertion, removal, and reorder. Tabs are keyed by `id`, so a host
+ *   rebuilding tab item objects (select, resize, relabel) keeps every tab node and never replays the enter animation.
  * - Closable tabs overlay a separately focusable close button on the fixed icon slot and support middle-click dismissal.
  * - Clicking `+` spawns immediately when `spawnEntries.length === 1`; otherwise opens an origin-blooming `<GlassPopover />` driven by `spawnEntries`.
  * - Pointer entry on a tab, an enabled spawn menu row, or the single-entry `+` calls that item's `onPreload`.
@@ -148,14 +149,14 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
               aria-label={props.ariaLabel}
               class="ura-pane-tab-list relative flex-1 min-w-0 h-full flex items-end gap-1 overflow-x-auto scrollbar-none"
             >
-              <For each={props.tabs}>
+              <For each={props.tabs} keyed={(item) => item.id}>
                 {(tab) => {
-                  const isActive = () => tab.id === props.activeTabId;
-                  const closable = () => tab.closable !== false;
+                  const isActive = () => tab().id === props.activeTabId;
+                  const closable = () => tab().closable !== false;
                   return (
                     <div
                       data-flip-item
-                      data-pane-tab={tab.id}
+                      data-pane-tab={tab().id}
                       data-active={isActive() ? 'true' : 'false'}
                       class={cn(
                         'ura-strip-tab flex min-w-control-height max-w-sidebar shrink-0 items-center',
@@ -164,34 +165,38 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                       onAuxClick={(event) => {
                         if (event.button !== 1 || !closable()) return;
                         event.preventDefault();
-                        props.onCloseTab(tab.id);
+                        props.onCloseTab(tab().id);
                       }}
                     >
                       <button
                         type="button"
                         role="tab"
                         aria-selected={isActive() ? 'true' : 'false'}
-                        onPointerEnter={() => tab.onPreload?.()}
+                        onPointerEnter={() => tab().onPreload?.()}
                         onPointerDown={(event) => {
                           if (event.button !== 0) return;
-                          props.onTabPointerDown?.(tab.id, event);
+                          props.onTabPointerDown?.(tab().id, event);
                         }}
                         onContextMenu={(event) => {
                           if (!canShowDetachTab() && !closable()) return;
                           event.preventDefault();
                           setMenuOpen(false);
                           setMoreOpen(false);
-                          setTabMenuState({ tabId: tab.id, anchorEl: event.currentTarget });
+                          setTabMenuState({ tabId: tab().id, anchorEl: event.currentTarget });
                         }}
-                        onClick={() => props.onSelectTab(tab.id)}
+                        onClick={() => props.onSelectTab(tab().id)}
                         class="ura-tab-select flex h-full min-w-0 flex-1 items-center gap-1.5 border-0 bg-transparent text-caption font-label leading-none text-inherit cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"
                       >
-                        <Show when={closable() || tab.icon}>
+                        <Show when={closable() || tab().icon}>
                           <span aria-hidden="true" class="ura-tab-icon-slot">
-                            <Show when={tab.icon}>{(renderIcon) => renderIcon()()}</Show>
+                            <Show when={tab().icon}>{(renderIcon) => renderIcon()()}</Show>
                           </span>
                         </Show>
-                        <MiddleTruncate text={tab.label} title={tab.label} class="min-w-0 flex-1" />
+                        <MiddleTruncate
+                          text={tab().label}
+                          title={tab().label}
+                          class="min-w-0 flex-1"
+                        />
                       </button>
                       <Show when={closable()}>
                         <button
@@ -199,16 +204,16 @@ export function PaneTabBar(props: PaneTabBarProps): JSX.Element {
                           aria-label={
                             props.tabs.length === 1
                               ? (props.closeTabLabel ?? 'Close')
-                              : `${props.closeTabLabel ?? 'Close'} ${tab.label}`
+                              : `${props.closeTabLabel ?? 'Close'} ${tab().label}`
                           }
                           title={
                             props.tabs.length === 1
                               ? (props.closeTabLabel ?? 'Close')
-                              : `${props.closeTabLabel ?? 'Close'} ${tab.label}`
+                              : `${props.closeTabLabel ?? 'Close'} ${tab().label}`
                           }
                           onClick={(event) => {
                             event.stopPropagation();
-                            props.onCloseTab(tab.id);
+                            props.onCloseTab(tab().id);
                           }}
                           data-icon-size="14"
                           class="ura-tab-close ura-icon-pressable border border-solid border-transparent bg-transparent text-fg-muted hover:text-fg-primary hover:bg-element-fill-hover cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-safety-focus-ring"

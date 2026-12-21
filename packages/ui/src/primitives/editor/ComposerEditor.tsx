@@ -317,7 +317,7 @@ function replaceTriggerTextInEditor(text: string, trigger: EditorTriggerMatch): 
  * - `replaceTriggerText(text, trigger)` swaps the active trigger token for editable text with the
  *   caret after it, so callers can drill scope rows (`!file:`) without inserting a chip.
  * - Zero `features/*` imports, zero `classList`, zero hardcoded hex colors or raw pixel radii.
- * @consumers `Composer`, `SideChatDrawer`, inline steer/edit prompts, `composer-editor.test.tsx`
+ * @consumers `Composer`, inline steer/edit prompts, `composer-editor.test.tsx`
  */
 export function ComposerEditor(props: ComposerEditorProps): JSX.Element {
   const [rootEl, setRootEl] = createSignal<HTMLDivElement | null>(null);

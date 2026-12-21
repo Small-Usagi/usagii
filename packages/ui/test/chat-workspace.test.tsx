@@ -805,7 +805,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     );
   });
 
-  test('supports ordered image paste slots, passage toolbar actions, Side Chat discard vs promote, grant denial, and split', async () => {
+  test('supports ordered image paste slots, passage toolbar actions, Side Chat clear vs promote, grant denial, and split', async () => {
     const fake = createStatefulChatIpc();
     const themeRoot = document.createElement('div');
     document.body.appendChild(themeRoot);
@@ -881,28 +881,65 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     // Add to notes.
     fireEvent.click(within(reselectedToolbar).getByRole('button', { name: 'Add to notes' }));
 
-    // Reopen passage toolbar and test By the way -> Side Chat Discard, then Promote to thread.
+    // Reopen passage toolbar and test By the way -> Side Chat Clear chat, then Promote to thread.
+    // The quoted passage opens a Side Chat tab on its own thread, pinned on top; a send is a real turn.
     selectReply();
     fireEvent.click(await view.findByRole('button', { name: 'By the way…' }));
-    expect(document.querySelector('blockquote')?.textContent).toBe('selectable passage');
-    const sideInput = document.getElementById('side-chat-input') as HTMLInputElement;
+    const quotePane = await view.findByRole('region', { name: 'Side Chat' });
+    await waitFor(() =>
+      expect(quotePane.querySelector('blockquote')?.textContent).toBe('selectable passage'),
+    );
+    expect(quotePane.getAttribute('data-sidechat-quote')).toBe('true');
+    const sideInput = (await within(quotePane).findByPlaceholderText(
+      'Ask a side question…',
+    )) as HTMLTextAreaElement;
     fireEvent.input(sideInput, { target: { value: 'Quick ephemeral question' } });
-    fireEvent.click(view.getByRole('button', { name: 'Ask' }));
-    expect(fake.counts.sendTurn).toBe(0);
-    fireEvent.click(view.getByRole('button', { name: 'Discard' }));
-    expect(fake.counts.sendTurn).toBe(0);
-
-    selectReply();
-    fireEvent.click(await view.findByRole('button', { name: 'By the way…' }));
-    const sideInput2 = document.getElementById('side-chat-input') as HTMLInputElement;
-    fireEvent.input(sideInput2, { target: { value: 'Promote this note' } });
-    fireEvent.click(view.getByRole('button', { name: 'Ask' }));
-    fireEvent.click(view.getByRole('button', { name: 'Promote to session' }));
+    // Send stays disabled until the side thread exists and is bound to the worktree (onThreadCreated).
+    const sideSend = within(quotePane).getByRole('button', { name: 'Send' }) as HTMLButtonElement;
+    await waitFor(() => expect(sideSend.disabled).toBe(false));
+    fireEvent.click(sideSend);
+    await waitFor(() => expect(fake.counts.sendTurn).toBe(1));
+    // Clear chat starts the same tab over in place and drops the quote; nothing reaches Main.
+    fireEvent.click(within(quotePane).getByRole('button', { name: 'Clear chat' }));
     await flush();
+    await waitFor(() => expect(quotePane.querySelector('blockquote')).toBeNull());
+    expect(quotePane.isConnected).toBe(true);
     expect(fake.counts.sendTurn).toBe(1);
 
+    // By the way again opens a Side Chat tab quoting the passage (the cleared tab holds no quote).
+    selectReply();
+    fireEvent.click(await view.findByRole('button', { name: 'By the way…' }));
+    const quotePane2 = await waitFor(() => {
+      const pane = view
+        .getAllByRole('region', { name: 'Side Chat' })
+        .find((region) => region.querySelector('blockquote')?.textContent === 'selectable passage');
+      if (!pane) throw new Error('expected a Side Chat tab quoting the passage');
+      return pane;
+    });
+    const sideInput2 = (await within(quotePane2).findByPlaceholderText(
+      'Ask a side question…',
+    )) as HTMLTextAreaElement;
+    fireEvent.input(sideInput2, { target: { value: 'Promote this note' } });
+    const sideSend2 = within(quotePane2).getByRole('button', { name: 'Send' }) as HTMLButtonElement;
+    await waitFor(() => expect(sideSend2.disabled).toBe(false));
+    fireEvent.click(sideSend2);
+    await waitFor(() => expect(fake.counts.sendTurn).toBe(2));
+    // Promote stays disabled until the side thread's first turn hydrates, a few ticks after the send lands.
+    const promoteButton = within(quotePane2).getByRole('button', {
+      name: 'Promote to session',
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(promoteButton.disabled).toBe(false));
+    fireEvent.click(promoteButton);
+    await waitFor(() => expect(fake.counts.sendTurn).toBe(3));
+
     // 4. Open wired + Add menu (Context / Git sections), attach file via file input, and test Ctrl+Z / Ctrl+Y undo/redo in composer.
-    fireEvent.click(view.getByRole('button', { name: /Attach or link/ }));
+    // The quote pane can still be mid-teardown here (its exit animation is timer-driven), so scope
+    // to the main composer instead of waiting for the pane region to disappear.
+    const attachButton = view
+      .getAllByRole('button', { name: /Attach or link/ })
+      .find((button) => !button.closest('.ura-sidechat'));
+    expect(attachButton).toBeTruthy();
+    if (attachButton) fireEvent.click(attachButton);
     expect(await view.findByRole('menuitem', { name: /Attach file/ })).toBeTruthy();
     expect(view.getByRole('menuitem', { name: /Pull Request/ })).toBeTruthy();
     expect(view.getByRole('menuitem', { name: /Git Issue/ })).toBeTruthy();
@@ -931,9 +968,13 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       fireEvent.keyDown(redoTarget, { key: 'y', ctrlKey: true });
     }
     await flush();
-    fireEvent.click(view.getByRole('button', { name: 'Send' }));
+    const mainSend = view
+      .getAllByRole('button', { name: 'Send' })
+      .find((button) => !button.closest('.ura-sidechat'));
+    if (!mainSend) throw new Error('expected the main composer Send button');
+    fireEvent.click(mainSend);
     await flush();
-    expect(fake.counts.sendTurn).toBe(2);
+    expect(fake.counts.sendTurn).toBe(4);
 
     // 5. Split from turn, filter menu sections, pin, archive, sort, Local/WSL toggle, search, create thread.
     const splitButtons = view.getAllByRole('button', { name: 'Split from here' });
@@ -1025,6 +1066,15 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('button', { name: 'Show key row' }));
     fireEvent.click(view.getByRole('button', { name: 'Close Terminal' }));
 
+    // Clear chat kept its Side chat tab open in place (promote closed only the promoted tab); close that
+    // last tab so the split collapses, then reopen it on the launcher.
+    const leftoverSideTabs = view.container.querySelectorAll<HTMLButtonElement>(
+      '[data-right-pane-group] [data-pane-tab] .ura-tab-close',
+    );
+    expect(leftoverSideTabs.length).toBe(1);
+    fireEvent.click(leftoverSideTabs[0] as HTMLButtonElement);
+    await flush();
+    expect(view.queryByRole('region', { name: 'Side Chat' })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
     await flush();
     fireEvent.click(view.getByRole('button', { name: /^Browser tab\b/ }));

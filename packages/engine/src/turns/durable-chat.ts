@@ -184,7 +184,13 @@ import {
 } from '../git/worktree-key';
 import { extractTier2MockSubPath, MockPreviewServer } from '../mocks/mock-preview-server';
 import { AutoVerifyRunner, createProcessRunnerExec } from '../orchestrator/auto-verify';
-import type { GenUiBridgeReply } from '../orchestrator/mcp-spawn-bridge';
+import {
+  GENUI_BRIDGE_MCP_TOOL_NAMES,
+  type GenUiBridgeReply,
+  SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
+  type SideChatBridgeReply,
+  type SideChatBridgeToolName,
+} from '../orchestrator/mcp-spawn-bridge';
 import {
   importRepoAgents,
   RepoAgentImportError,
@@ -1216,6 +1222,7 @@ export type DurableInboundMessage = Extract<
       | 'project.settings.set'
       | 'ui_interaction_submit'
       | 'genui.bridge.call'
+      | 'sidechat.bridge.call'
       | 'mock_preview.server.get';
   }
 >;
@@ -1272,6 +1279,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'project.settings.get',
   'project.settings.set',
   'genui.bridge.call',
+  'sidechat.bridge.call',
   'mock_preview.server.get',
 ]);
 
@@ -1579,6 +1587,7 @@ export class DurableChatService implements ContextChatDelegate {
       /** False when the token was minted only for GenUI tools: `subagent.spawn` is refused. */
       readonly subagentsEnabled: boolean;
       readonly genUi?: GenUiBridgeScope;
+      readonly sideChatTools?: ReadonlySet<SideChatBridgeToolName>;
     }
   >();
   private displayBatchSeq = 0;
@@ -4753,13 +4762,22 @@ export class DurableChatService implements ContextChatDelegate {
           title: msg.payload.title,
           commandId: msg.id,
         });
-        await this.worker.threadOp('upsertSearchDoc', {
-          sourceId: `th:${res.threadId.slice(0, 36)}`,
-          kind: 'turn',
-          threadId: res.threadId,
-          title: msg.payload.title,
-          body: msg.payload.title,
-        });
+        if (msg.payload.kind === 'side') {
+          // An ephemeral side chat: out of the list and search, so no title search doc either.
+          await this.worker.threadOp('markSideThread', {
+            principalId: this.principalId,
+            threadId: res.threadId,
+            parentThreadId: msg.payload.parentThreadId ?? null,
+          });
+        } else {
+          await this.worker.threadOp('upsertSearchDoc', {
+            sourceId: `th:${res.threadId.slice(0, 36)}`,
+            kind: 'turn',
+            threadId: res.threadId,
+            title: msg.payload.title,
+            body: msg.payload.title,
+          });
+        }
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,
@@ -6459,6 +6477,16 @@ export class DurableChatService implements ContextChatDelegate {
         };
       }
 
+      case 'sidechat.bridge.call': {
+        const result = await this.handleSideChatBridgeCall(msg.payload);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'sidechat.bridge.result',
+          payload: result,
+        };
+      }
+
       case 'subagent.dispatch': {
         const result = await this.handleSubagentDispatch(msg.payload);
         return {
@@ -6691,6 +6719,189 @@ export class DurableChatService implements ContextChatDelegate {
       { ...session, isActive: () => this.subagentBridgeSessions.has(input.token) },
       input,
     );
+  }
+
+  /**
+   * Executes a `sidechat.bridge.call` from the turn's `usagii-subagents` MCP bridge
+   * (`open_side_chat`, `send_side_chat`, `open_subagent_pane`).
+   * Authenticates the per-turn bridge token, creates/binds a side thread and optionally starts
+   * a turn on it (carrying an optional pinned `quote` as a `> ` block before the first prompt),
+   * and pushes `sidechat.pane.action` so the UI opens/focuses the matching pane.
+   */
+  private async handleSideChatBridgeCall(input: {
+    readonly token: string;
+    readonly action: SideChatBridgeToolName;
+    readonly title?: string;
+    readonly quote?: string;
+    readonly prompt?: string;
+    readonly threadId?: string;
+    readonly runId?: string;
+  }): Promise<SideChatBridgeReply> {
+    const session = this.subagentBridgeSessions.get(input.token);
+    if (!session) {
+      return {
+        ok: false,
+        action: input.action,
+        errorCode: 'unauthorized_bridge_token',
+        summary: 'Invalid or expired bridge session token.',
+      };
+    }
+    if (!session.sideChatTools?.has(input.action)) {
+      return {
+        ok: false,
+        action: input.action,
+        errorCode: 'sidechat_tool_disabled',
+        summary: `${input.action} is not available for this turn.`,
+      };
+    }
+
+    if (input.action === 'open_subagent_pane') {
+      this.emitGenUiFrame({
+        v: PROTOCOL_VERSION,
+        id: `scp-${randomUUID()}`,
+        type: 'sidechat.pane.action',
+        payload: {
+          action: 'open_subagent_pane',
+          parentThreadId: session.threadId,
+          ...(input.runId !== undefined ? { runId: input.runId } : {}),
+        },
+      });
+      return {
+        ok: true,
+        action: 'open_subagent_pane',
+        ...(input.runId !== undefined ? { runId: input.runId } : {}),
+        summary: input.runId
+          ? `Opened subagent pane focused on run ${input.runId}.`
+          : 'Opened subagent pane.',
+      };
+    }
+
+    if (input.action === 'send_side_chat') {
+      if (!input.threadId || !input.prompt) {
+        return {
+          ok: false,
+          action: 'send_side_chat',
+          errorCode: 'malformed',
+          summary: 'send_side_chat requires both threadId and prompt.',
+        };
+      }
+      const sendReply = await this.dispatch({
+        v: PROTOCOL_VERSION,
+        id: `scs-${randomUUID()}`,
+        type: 'thread.send',
+        payload: {
+          threadId: input.threadId,
+          prompt: input.prompt,
+          presetId: session.presetId,
+          route: 'acp',
+          harnessId: session.parentHarnessId,
+          queueMode: 'queue',
+          ...(session.permission !== null ? { permission: session.permission } : {}),
+        },
+      });
+      if (sendReply.type === 'error') {
+        return {
+          ok: false,
+          action: 'send_side_chat',
+          threadId: input.threadId,
+          errorCode: sendReply.payload.code,
+          summary: `Failed to send to side thread (${sendReply.payload.code}).`,
+        };
+      }
+      const turnId = sendReply.type === 'thread.accepted' ? sendReply.payload.turnId : undefined;
+      this.emitGenUiFrame({
+        v: PROTOCOL_VERSION,
+        id: `scp-${randomUUID()}`,
+        type: 'sidechat.pane.action',
+        payload: {
+          action: 'send_side_chat',
+          parentThreadId: session.threadId,
+          threadId: input.threadId,
+          prompt: input.prompt,
+        },
+      });
+      return {
+        ok: true,
+        action: 'send_side_chat',
+        threadId: input.threadId,
+        ...(turnId ? { turnId } : {}),
+        summary: `Sent message to side thread ${input.threadId}.`,
+      };
+    }
+
+    // open_side_chat
+    const created = await this.dispatch({
+      v: PROTOCOL_VERSION,
+      id: `scc-${randomUUID()}`,
+      type: 'thread.create',
+      payload: { title: input.title ?? 'Side chat' },
+    });
+    if (created.type !== 'thread.accepted') {
+      const code = created.type === 'error' ? created.payload.code : 'unknown';
+      return {
+        ok: false,
+        action: input.action,
+        errorCode: code,
+        summary: `Failed to create side thread (${code}).`,
+      };
+    }
+    const newThreadId = created.payload.threadId;
+    if (session.worktreeRoot) {
+      await this.worker
+        .acpOp<WorktreeBinding>('setThreadWorktree', {
+          threadId: newThreadId,
+          rootPath: session.worktreeRoot,
+        })
+        .catch(() => undefined);
+    }
+
+    let startedTurnId: string | undefined;
+    if (input.prompt) {
+      // Same quote block the Side chat pane prepends to a first send, so the UI shows only the prompt.
+      const firstPrompt = input.quote
+        ? `${formatSideChatQuoteBlock(input.quote)}${input.prompt}`
+        : input.prompt;
+      const sendReply = await this.dispatch({
+        v: PROTOCOL_VERSION,
+        id: `scs-${randomUUID()}`,
+        type: 'thread.send',
+        payload: {
+          threadId: newThreadId,
+          prompt: firstPrompt,
+          presetId: session.presetId,
+          route: 'acp',
+          harnessId: session.parentHarnessId,
+          ...(session.permission !== null ? { permission: session.permission } : {}),
+        },
+      });
+      if (sendReply.type === 'thread.accepted' && sendReply.payload.turnId) {
+        startedTurnId = sendReply.payload.turnId;
+      }
+    }
+
+    this.emitGenUiFrame({
+      v: PROTOCOL_VERSION,
+      id: `scp-${randomUUID()}`,
+      type: 'sidechat.pane.action',
+      payload: {
+        action: input.action,
+        parentThreadId: session.threadId,
+        threadId: newThreadId,
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.quote !== undefined ? { quote: input.quote } : {}),
+        ...(input.prompt !== undefined ? { prompt: input.prompt } : {}),
+      },
+    });
+    const quoted = input.quote ? ' with the quote pinned' : '';
+    return {
+      ok: true,
+      action: input.action,
+      threadId: newThreadId,
+      ...(startedTurnId ? { turnId: startedTurnId } : {}),
+      summary: startedTurnId
+        ? `Opened side chat (${newThreadId})${quoted} and started turn ${startedTurnId}.`
+        : `Opened side chat (${newThreadId})${quoted}.`,
+    };
   }
 
   /**
@@ -8621,6 +8832,7 @@ export class DurableChatService implements ContextChatDelegate {
       const withBridge = buildTurnMcpServersWithSubagentBridge({
         enabled: subagentsEnabled,
         genUiTools: genUiRouting.bridgeTools,
+        sideChatTools: SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
         pipeName: this.subagentBridgePipeName,
         distro: input.distro,
         base: input.mcpServers ?? [],
@@ -8629,7 +8841,12 @@ export class DurableChatService implements ContextChatDelegate {
       });
       if (withBridge.token !== undefined) {
         subagentBridgeToken = withBridge.token;
-        const genUiTools = (withBridge.tools ?? []).filter((t) => t !== 'spawn_subagent');
+        const genUiSet = new Set<string>(GENUI_BRIDGE_MCP_TOOL_NAMES);
+        const sideChatSet = new Set<string>(SIDECHAT_BRIDGE_MCP_TOOL_NAMES);
+        const genUiTools = (withBridge.tools ?? []).filter((t) => genUiSet.has(t));
+        const sideChatTools = (withBridge.tools ?? []).filter((t): t is SideChatBridgeToolName =>
+          sideChatSet.has(t),
+        );
         this.subagentBridgeSessions.set(subagentBridgeToken, {
           token: subagentBridgeToken,
           threadId: input.threadId,
@@ -8645,6 +8862,7 @@ export class DurableChatService implements ContextChatDelegate {
           ...(genUiTools.length > 0
             ? { genUi: { tools: new Set(genUiTools), signal: turnAbort.signal, sink: genUiSink } }
             : {}),
+          ...(sideChatTools.length > 0 ? { sideChatTools: new Set(sideChatTools) } : {}),
         });
         effectiveMcpServers = [...withBridge.servers];
       }
@@ -9992,4 +10210,18 @@ export class DurableChatService implements ContextChatDelegate {
       }
     })();
   }
+}
+
+/**
+ * Formats a pinned Side chat quote as the `> `-quoted block a first prompt starts with. Mirrors
+ * `formatAnchoredPassageQuote` in `packages/ui/src/lib/passage-anchor.ts`, so the Side chat pane strips
+ * the block from the first turn and shows only the prompt under the quote card.
+ */
+function formatSideChatQuoteBlock(quote: string): string {
+  const lines = quote
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => `> ${line}`)
+    .join('\n');
+  return `${lines}\n\n`;
 }

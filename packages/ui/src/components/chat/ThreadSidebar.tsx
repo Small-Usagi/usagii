@@ -50,6 +50,7 @@ import {
   Search,
   X,
 } from '../../primitives/icon';
+import { ModalShell } from '../../primitives/modal';
 import {
   Collapse,
   canAnimate,
@@ -63,7 +64,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '../../primitives/overlay';
-import { Dialog, SegmentedControl } from '../primitives';
+import { SegmentedControl } from '../primitives';
 import { FloatingScrollbar } from '../primitives/FloatingScrollbar';
 import { UNIVERSAL_BARE_INPUT_CLASS, usePrimitiveTranslate } from '../primitives/shared';
 import { AddProjectPopover } from './sidebar/AddProjectPopover';
@@ -117,9 +118,15 @@ export interface ThreadSidebarProps {
   readonly onToggleEnv: () => void;
   /** Shows a collapse button at the pane's top right that hides the sidebar. */
   readonly onCollapse?: () => void;
-  /** Shows "Delete session" (destructive, last) in each session's menu when given. */
-  /** `projectId` is the session's own project (null: none), for the draft shown in its place. */
-  readonly onDeleteThread?: (threadId: string, projectId: string | null) => void;
+  /**
+   * Shows "Delete session" (destructive, last) in each session's menu when given. It deletes on one
+   * click, without a confirm: the host offers Undo (a toast) and hides the row via `hiddenThreadIds`.
+   * `projectId` is the session's own project (null: none), for the draft shown in its place; `title`
+   * is the name the row shows (a pending rename included), for the toast.
+   */
+  readonly onDeleteThread?: (threadId: string, projectId: string | null, title: string) => void;
+  /** Sessions left out of the list, such as ones deleted a moment ago that can still be undone. */
+  readonly hiddenThreadIds?: ReadonlySet<string>;
   /** Shows "Remove project" (destructive, last) in each project's menu when given. */
   readonly onRemoveProject?: (projectId: string) => void;
   /**
@@ -380,20 +387,23 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
   const [openMenuGroupId, setOpenMenuGroupId] = createSignal<string | null>(null);
   const [renamingGroupId, setRenamingGroupId] = createSignal<string | null>(null);
   const [groupDraft, setGroupDraft] = createSignal('');
-  // Delete session and Remove project ask first, in one shared dialog.
+  // Remove project asks first (it takes every session in it). Delete session doesn't: it offers Undo.
   const [pendingRemoval, setPendingRemoval] = createSignal<{
-    readonly kind: 'thread' | 'project';
     readonly id: string;
     readonly label: string;
   } | null>(null);
   const confirmRemoval = (): void => {
     const pending = pendingRemoval();
     setPendingRemoval(null);
-    if (!pending) return;
-    if (pending.kind === 'thread') {
-      const home = threadProjects()[pending.id] ?? null;
-      props.onDeleteThread?.(pending.id, home && projectIds().has(home) ? home : null);
-    } else props.onRemoveProject?.(pending.id);
+    if (pending) props.onRemoveProject?.(pending.id);
+  };
+  const deleteThread = (item: ThreadListItem): void => {
+    const home = threadProjects()[item.threadId] ?? null;
+    props.onDeleteThread?.(
+      item.threadId,
+      home && projectIds().has(home) ? home : null,
+      displayTitle(item),
+    );
   };
   let listEl: HTMLDivElement | undefined;
   const topFlipRef = createFlipList();
@@ -764,7 +774,17 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     return copy;
   };
 
-  const visibleThreads = props.session.threads;
+  // Search hits leave out a session deleted a moment ago too, so it can't be jumped into mid-undo.
+  const visibleSearchHits = (): ReturnType<typeof props.session.searchHits> => {
+    const hidden = props.hiddenThreadIds;
+    const hits = props.session.searchHits();
+    return hidden && hidden.size > 0 ? hits.filter((hit) => !hidden.has(hit.threadId)) : hits;
+  };
+  const visibleThreads = (): ReturnType<typeof props.session.threads> => {
+    const hidden = props.hiddenThreadIds;
+    const all = props.session.threads();
+    return hidden && hidden.size > 0 ? all.filter((item) => !hidden.has(item.threadId)) : all;
+  };
 
   const threadReviewStatus = (item: ThreadListItem): ThreadReviewStatus => {
     if (item.reviewStatus) return item.reviewStatus;
@@ -933,10 +953,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       }
       // A running session can't be deleted; the person stops it first.
       onDelete={
-        props.onDeleteThread && item.activeTurnId === null
-          ? () =>
-              setPendingRemoval({ kind: 'thread', id: item.threadId, label: displayTitle(item) })
-          : undefined
+        props.onDeleteThread && item.activeTurnId === null ? () => deleteThread(item) : undefined
       }
     />
   );
@@ -973,7 +990,7 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
           onMoveToGroup={(target) => moveProjectTo(projectId, target)}
           onRemoveProject={
             props.onRemoveProject
-              ? () => setPendingRemoval({ kind: 'project', id: projectId, label: proj().name })
+              ? () => setPendingRemoval({ id: projectId, label: proj().name })
               : undefined
           }
           onSelectProject={() => void props.workspaceSession?.selectProject(projectId)}
@@ -1431,12 +1448,12 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
             }
           >
             <Show
-              when={props.session.searchHits().length > 0}
+              when={visibleSearchHits().length > 0}
               fallback={
                 <p class="m-0 text-caption text-fg-muted">{t('chat.threads.searchEmpty')}</p>
               }
             >
-              <For each={props.session.searchHits()}>
+              <For each={visibleSearchHits()}>
                 {(hit: SearchHitItem) => (
                   <button
                     type="button"
@@ -1480,28 +1497,20 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
         }
       />
 
-      <Dialog
+      <ModalShell
         open={pendingRemoval() !== null}
-        title={
-          pendingRemoval()?.kind === 'project'
-            ? t('chat.threads.removeProjectConfirmTitle', { name: pendingRemoval()?.label ?? '' })
-            : t('chat.threads.deleteConfirmTitle', { title: pendingRemoval()?.label ?? '' })
-        }
-        description={
-          pendingRemoval()?.kind === 'project'
-            ? t('chat.threads.removeProjectConfirmBody')
-            : t('chat.threads.deleteConfirmBody')
-        }
+        size="sm"
+        closeLabel={t('primitive.close')}
+        title={t('chat.threads.removeProjectConfirmTitle', { name: pendingRemoval()?.label ?? '' })}
+        description={t('chat.threads.removeProjectConfirmBody')}
         onClose={() => setPendingRemoval(null)}
-        actions={
+        footer={
           <>
             <Button size="xs" variant="secondary" onClick={() => setPendingRemoval(null)}>
               {t('chat.threads.removalCancel')}
             </Button>
             <Button size="xs" variant="destructive" onClick={confirmRemoval}>
-              {pendingRemoval()?.kind === 'project'
-                ? t('chat.threads.removeProject')
-                : t('chat.threads.deleteSession')}
+              {t('chat.threads.removeProject')}
             </Button>
           </>
         }

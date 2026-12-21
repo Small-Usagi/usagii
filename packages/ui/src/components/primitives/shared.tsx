@@ -840,6 +840,9 @@ interface ToastEntry {
   readonly onAction?: () => void;
 }
 
+/** How long a toast stays up before it closes itself (its progress bar runs this long). */
+export const TOAST_DURATION_MS = 4200;
+
 let nextToastId = 0;
 const [globalToasts, rawSetGlobalToasts] = createSignal<readonly ToastEntry[]>(
   [],
@@ -878,7 +881,7 @@ export function spawnToast(
     if (prev.length >= 3 && oldest) clearToastTimer(oldest.id);
     return [...prev.slice(-2), { id, tone, message, actionLabel, onAction }];
   });
-  const timer = setTimeout(() => dismissToast(id), 4200);
+  const timer = setTimeout(() => dismissToast(id), TOAST_DURATION_MS);
   toastTimers.set(id, timer);
   return id;
 }

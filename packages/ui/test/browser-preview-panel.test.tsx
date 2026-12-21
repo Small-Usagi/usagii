@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import type { FrozenFrameMetadata, PreviewTabSnapshot } from '@usagii/shared';
 import type { Component } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
@@ -330,7 +330,7 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
     expect(viewport?.getAttribute('aria-hidden')).toBe('true');
     expect(viewport?.getAttribute('data-native-preview-hidden')).toBe('true');
 
-    const confirmBtn = view.getByRole('button', {
+    const confirmBtn = screen.getByRole('button', {
       name: i18n.t('preview.dialog.confirm' as never),
     });
     fireEvent.click(confirmBtn);
