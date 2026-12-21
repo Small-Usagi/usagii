@@ -2,7 +2,7 @@ import './setup-dom';
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import type { PendingApprovalItem, SubagentProfile, SubagentRunState } from '@usagii/shared';
-import { createSignal } from 'solid-js';
+import { createSignal, flush } from 'solid-js';
 import { InspectorContent } from '../src/features/inspector';
 import {
   formatSubagentModelLabel,
@@ -527,9 +527,19 @@ describe('SubagentInspectorCard & SubagentSideChatPane', () => {
     expect(firstRow).not.toBeNull();
 
     setRuns([makeLiveRun({ activeToolActivity: 'grep revertHunk' })]);
-    setRuns([makeLiveRun({ currentStep: 3 })]);
+    flush();
+    setRuns([
+      makeLiveRun({
+        currentStep: 3,
+        steps: makeLiveRun().steps.map((step) =>
+          step.index === 1 ? { ...step, label: 'Scanned Inspector files' } : step,
+        ),
+      }),
+    ]);
+    flush();
 
     expect(container.querySelector('[data-step-index]')).toBe(firstRow);
+    expect(firstRow?.textContent).toContain('Scanned Inspector files');
   });
 
   test('SubagentSideChatPane shows the empty state when the selected run is not in this thread', () => {

@@ -256,11 +256,17 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     },
   );
 
-  // Reset quote collapse and invalidate stale in-flight restores when the thread or anchor changes.
+  // A new or reset thread invalidates stale in-flight restores. Removing or changing the optional
+  // quote does not: the conversation is the same, so a failed send still gets its draft back.
   createEffect(
-    () => ({ anchor: props.anchor, threadId: props.store.threadId() }),
+    () => props.store.threadId(),
     () => {
       conversationGen += 1;
+    },
+  );
+  createEffect(
+    () => props.anchor,
+    () => {
       setQuoteCollapsed(false);
     },
   );
