@@ -215,7 +215,6 @@ import {
   Layers,
   Maximize,
   MessageSquare,
-  MessageSquarePlus,
   Minimize,
   Palette,
   PanelLeft,
@@ -3821,21 +3820,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
         onClick={showGitChangesPane}
         icon={() => (
           <GitCompare class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
-        )}
-      />
-      <ChromeIconButton
-        variant="toolbar"
-        pressed={visibleRightPanes().some((pane) => pane.tabs.some((t) => t.kind === 'side-chat'))}
-        ariaLabel={i18n.t('chat.sideChat.title')}
-        title={i18n.t('chat.sideChat.title')}
-        onClick={() => {
-          openSideChatTab();
-        }}
-        icon={() => (
-          <MessageSquarePlus
-            class="stroke-icon ura-shell-toolbar-icon shrink-0"
-            aria-hidden="true"
-          />
         )}
       />
       <ChromeIconButton
