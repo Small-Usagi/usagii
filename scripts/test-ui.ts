@@ -33,9 +33,12 @@ if (files.length === 0) {
   console.log(`no ${lane} UI tests found`);
   process.exit(0);
 }
+// Spawn the running bun binary, not `bun` from PATH: on Windows that resolves
+// to the npm `bun.cmd` shim, and cmd.exe's 8191-character command line can't
+// hold every DOM test path ("The command line is too long").
 const proc = Bun.spawn(
   [
-    'bun',
+    process.execPath,
     'test',
     '--parallel=6',
     lane === 'dom' ? '--isolate' : '--no-isolate',

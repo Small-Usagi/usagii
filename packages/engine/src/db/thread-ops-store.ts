@@ -465,12 +465,14 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             updated_at: number;
             created_seq: number;
             active_turn_id: string | null;
+            subagent_count: number;
           },
           [string, number, number]
         >(
           `SELECT t.thread_id, t.title, tf.archived_at, tf.pinned_rank, t.updated_at,
                   t.rowid AS created_seq,
-                  (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id
+                  (SELECT turn_id FROM turn WHERE thread_id = t.thread_id AND status = 'open' LIMIT 1) AS active_turn_id,
+                  (SELECT COUNT(*) FROM subagent_runs WHERE parent_thread_id = t.thread_id) AS subagent_count
            FROM thread t
            LEFT JOIN thread_filter tf ON tf.thread_id = t.thread_id
            WHERE t.owner_id = ?1 AND t.deleted_at IS NULL AND t.kind = 'session' AND ${filterClause}
@@ -490,6 +492,7 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
           updatedAt: r.updated_at,
           createdSeq: r.created_seq,
           activeTurnId: r.active_turn_id,
+          ...(r.subagent_count > 0 ? { subagentCount: r.subagent_count } : {}),
         })),
         nextCursor: hasMore ? String(offset + sliced.length) : null,
       };

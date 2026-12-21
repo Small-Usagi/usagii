@@ -13,7 +13,7 @@ import {
 } from 'solid-js';
 import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
 import { SideChatPane } from './components/chat/SideChatPane';
-import { ThreadSidebar } from './components/chat/ThreadSidebar';
+import { ThreadSidebar, type ThreadSidebarSubagents } from './components/chat/ThreadSidebar';
 import {
   CompactionSummaryDoc,
   type CompactionSummaryTarget,
@@ -1552,6 +1552,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
             workspaceDrag.startPointerDrag({ type: 'session', sessionId }, event)
           }
           secondaryOpenSessionIds={secondaryOpenSessionIds}
+          subagents={sidebarSubagents}
         />
       ),
     },
@@ -3114,6 +3115,23 @@ export function AppShell(props: AppShellProps): JSX.Element {
       setPrimaryActiveTabId(primaryRootTabId());
       layout.openSplit('subagent-chat');
     }
+  };
+
+  /**
+   * The sessions pane's nested subagent rows. Opening another session's run switches Main to that
+   * session first; `keepSideChatAcrossSwitch` stops the switch from closing the run again.
+   */
+  const sidebarSubagents: ThreadSidebarSubagents = {
+    runsFor: (threadId) => subagentSession.runsForThread(threadId),
+    load: (threadId) => void subagentSession.loadThread(threadId),
+    activeRunId: () => activeSubagentSideChatId(),
+    open: (threadId, runId) => {
+      if (chatSession.activeThreadId() !== threadId) {
+        subagentSession.keepSideChatAcrossSwitch(threadId, runId);
+        handleSidebarSessionClick(threadId);
+      }
+      openSubagentSideChat(runId);
+    },
   };
 
   /**

@@ -377,6 +377,8 @@ export const threadListItemSchema = z.strictObject({
   activeTurnId: nullableTurnId,
   reviewStatus: threadReviewStatusSchema.optional(),
   diffStats: threadDiffStatsSchema.optional(),
+  /** How many subagent runs this session spawned; omitted when it spawned none. */
+  subagentCount: z.int().positive().optional(),
 });
 export type ThreadListItem = z.infer<typeof threadListItemSchema>;
 
