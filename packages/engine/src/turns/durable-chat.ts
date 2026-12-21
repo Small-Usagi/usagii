@@ -4736,19 +4736,17 @@ export class DurableChatService implements ContextChatDelegate {
   ): Promise<Message> {
     switch (msg.type) {
       case 'thread.create': {
+        const side = msg.payload.kind === 'side';
+        // A side chat is marked inside the create itself (one transaction), so a failure or a
+        // crash can never leave it behind as an empty, listed "Side chat" session.
         const res = await this.worker.turn<{ threadId: string; receipt: Receipt }>('createThread', {
           principalId: this.principalId,
           title: msg.payload.title,
           commandId: msg.id,
+          ...(side ? { side: { parentThreadId: msg.payload.parentThreadId ?? null } } : {}),
         });
-        if (msg.payload.kind === 'side') {
-          // An ephemeral side chat: out of the list and search, so no title search doc either.
-          await this.worker.threadOp('markSideThread', {
-            principalId: this.principalId,
-            threadId: res.threadId,
-            parentThreadId: msg.payload.parentThreadId ?? null,
-          });
-        } else {
+        // An ephemeral side chat is out of the list and search, so it gets no title search doc.
+        if (!side) {
           await this.worker.threadOp('upsertSearchDoc', {
             sourceId: `th:${res.threadId.slice(0, 36)}`,
             kind: 'turn',

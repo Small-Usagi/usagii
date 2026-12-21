@@ -91,6 +91,55 @@ describe('side threads (thread.kind = side)', () => {
     db.close();
   });
 
+  test('createThread with side makes a side thread in the create itself, journaled', async () => {
+    const { db, turns, ops } = setup();
+    const main = await turns.createThread({ principalId: OWNER, title: 'Main', commandId: 'c-1' });
+    const theirs = await turns.createThread({
+      principalId: 'someone-else',
+      title: 'Theirs',
+      commandId: 'c-2',
+    });
+    const side = await turns.createThread({
+      principalId: OWNER,
+      title: 'Side chat',
+      commandId: 'c-3',
+      side: { parentThreadId: main.threadId },
+    });
+    const orphan = await turns.createThread({
+      principalId: OWNER,
+      title: 'Side chat',
+      commandId: 'c-4',
+      side: { parentThreadId: theirs.threadId },
+    });
+    expect(row(db, side.threadId)).toEqual({ kind: 'side', parent_thread_id: main.threadId });
+    // Another owner's thread is never kept as the parent.
+    expect(row(db, orphan.threadId)).toEqual({ kind: 'side', parent_thread_id: null });
+    expect(
+      ops.listThreads({ principalId: OWNER, cursor: null, limit: 50 }).items.map((i) => i.threadId),
+    ).toEqual([main.threadId]);
+    // The marker is in the event itself, so the log says what the row is.
+    const created = db
+      .query<{ payload_json: string }, [string]>(
+        "SELECT payload_json FROM event_log WHERE thread_id = ?1 AND kind = 'thread.created'",
+      )
+      .get(side.threadId);
+    expect(JSON.parse(created?.payload_json ?? '{}')).toEqual({
+      title: 'Side chat',
+      kind: 'side',
+      parentThreadId: main.threadId,
+    });
+    // A replayed create returns the same thread, still a side thread.
+    const again = await turns.createThread({
+      principalId: OWNER,
+      title: 'Side chat',
+      commandId: 'c-3',
+      side: { parentThreadId: main.threadId },
+    });
+    expect(again.threadId).toBe(side.threadId);
+    expect(row(db, side.threadId)?.kind).toBe('side');
+    db.close();
+  });
+
   test('the start-up sweep deletes only stale side threads with no open turn', async () => {
     const { db, turns, ops } = setup();
     const session = await turns.createThread({ principalId: OWNER, title: 'S', commandId: 'c-1' });
