@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { GitDiffFile, GitDiffHunk, GitDiffLine } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import { Badge, Button, Input, SegmentedControl, Select } from '../components/primitives';
+import { Badge, Input, SegmentedControl, Select } from '../components/primitives';
 import { usePrimitiveTranslate } from '../components/primitives/shared';
 import { formatHunkReference } from '../features/diff/DiffHunkActions';
 import type { CatalogKey } from '../i18n/types';
@@ -9,6 +9,7 @@ import { inferSyntaxLanguageFromPath } from '../lib/syntax-theme';
 import type { WorkspaceSession } from '../lib/workspace-session';
 import { SyntaxTokenLineContent, useShikiTokenLines } from '../primitives/code';
 import { IconButton } from '../primitives/controls/IconButton';
+import { PillButton } from '../primitives/controls/PillButton';
 import { SmartScrollArea } from '../primitives/controls/SmartScrollArea';
 import { SplitMenuButton } from '../primitives/controls/SplitMenuButton';
 import { CommitGraph, type CommitGraphItem, EmptyState } from '../primitives/display';
@@ -22,11 +23,13 @@ import {
   ChevronDown,
   ChevronRight,
   Columns2,
+  CornerDownLeft,
   Download,
   Ellipsis,
   FileText,
   GitBranch,
   GitCommitHorizontal,
+  GitCompare,
   History,
   MessageSquare,
   Minus,
@@ -34,8 +37,8 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Rows2,
   Search,
+  SquareTerminal,
   Terminal,
   TextWrap,
   Trash2,
@@ -841,10 +844,13 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
           <div class="flex flex-wrap items-center gap-1.5">
             <Show when={props.onOpenChanges}>
               {(openChanges) => (
-                <Button size="xs" variant="ghost" onClick={() => openChanges()()}>
-                  <GitBranch class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t('git.tabs.changes')}</span>
-                </Button>
+                <IconButton
+                  ariaLabel={t('git.tabs.changes')}
+                  size="xs"
+                  radius="row"
+                  icon={<GitCompare class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                  onClick={() => openChanges()()}
+                />
               )}
             </Show>
             <IconButton
@@ -886,606 +892,576 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
           when={section() === 'history'}
           fallback={
             <div class="flex-1 min-h-0 flex flex-col">
-              {/* Calm 2-Group Apple Toolbar: Left (Unstaged|Staged + stats) · Right ([•••] [↕] [branch ⌄] [Commit]) */}
+              {/* Two rows: where you are (branch, sync · more, commit), then what you see (scope, totals · view tools) */}
               <header class="ura-git-changes-toolbar" data-scrolled={scrolled() ? 'true' : 'false'}>
-                <div class="flex items-center gap-2 min-w-0">
-                  <SegmentedControl<'unstaged' | 'staged'>
-                    ariaLabel={t('git.tabs.changes')}
-                    compact
-                    value={requestedScope() ? 'staged' : 'unstaged'}
-                    options={[
-                      {
-                        value: 'unstaged',
-                        label: (
-                          <span class="inline-flex items-center gap-1.5">
-                            <span>{t('git.changes.unstaged')}</span>
-                            <Show when={unstagedFileCount() > 0}>
-                              <span class="font-code text-fg-muted">{unstagedFileCount()}</span>
-                            </Show>
-                          </span>
-                        ),
-                      },
-                      {
-                        value: 'staged',
-                        label: (
-                          <span class="inline-flex items-center gap-1.5">
-                            <span>{t('git.changes.staged')}</span>
-                            <Show when={stagedFileCount() > 0}>
-                              <span class="font-code text-fg-muted">{stagedFileCount()}</span>
-                            </Show>
-                          </span>
-                        ),
-                      },
-                    ]}
-                    onChange={(v) => {
-                      void props.session.setDiffStaged(v === 'staged');
-                    }}
-                  />
-                  <Show when={props.session.diffFiles().length > 0}>
-                    <span class="font-code text-caption inline-flex items-center gap-1.5">
-                      <span class="text-status-success-fg">{`+${totalAdded()}`}</span>
-                      <span class="text-safety-error-fg">{`-${totalRemoved()}`}</span>
-                    </span>
-                  </Show>
-                </div>
-
-                <div class="flex items-center gap-1.5 shrink-0">
-                  {/* 1. Overflow Menu (Changes · Stash · Diff view · Refresh & History) */}
-                  <div class="relative inline-flex" ref={setOverflowAnchor}>
-                    <IconButton
-                      ariaLabel={t('git.menu.more')}
-                      title={t('git.menu.more')}
-                      size="sm"
-                      active={overflowOpen()}
-                      icon={<Ellipsis class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
-                      onClick={() => {
-                        const next = !overflowOpen();
-                        closeTopPopovers();
-                        setOverflowOpen(next);
-                      }}
-                    />
-                    <GlassPopover
-                      open={overflowOpen()}
-                      onClose={() => setOverflowOpen(false)}
-                      anchorEl={overflowAnchor}
-                      align="end"
-                      role="menu"
-                      ariaLabel={t('git.menu.moreGit')}
-                      class="ura-git-menu-popover"
-                    >
-                      <div class="ura-git-pop-section">{t('git.tabs.changes')}</div>
+                <div class="ura-git-toolbar-row">
+                  <div class="ura-git-toolbar-group min-w-0">
+                    {/* Branch switcher */}
+                    <div class="relative inline-flex" ref={setBranchAnchor}>
                       <button
                         type="button"
-                        role="menuitem"
-                        class="ura-git-menu-row"
-                        disabled={changingScope()}
+                        class="ura-git-branch-trigger"
+                        aria-expanded={branchOpen() ? 'true' : 'false'}
+                        aria-haspopup="dialog"
+                        title={t('git.branch.switch')}
                         onClick={() => {
-                          setOverflowOpen(false);
-                          void props.session.applyHunk(
-                            props.session.diffStaged() ? 'unstage_all' : 'stage_all',
-                          );
+                          const next = !branchOpen();
+                          closeTopPopovers();
+                          setBranchOpen(next);
+                          if (next) void props.session.loadBranches();
                         }}
                       >
-                        <span class="inline-flex items-center gap-2">
-                          <Show
-                            when={props.session.diffStaged()}
-                            fallback={<Plus class="stroke-icon w-3.5 h-3.5 text-fg-muted" />}
-                          >
-                            <Minus class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          </Show>
-                          <span>
-                            {t(
-                              props.session.diffStaged()
-                                ? 'git.menu.unstageAll'
-                                : 'git.menu.stageAll',
-                            )}
-                          </span>
-                        </span>
-                      </button>
-
-                      <div class="ura-git-pop-divider" />
-                      <div class="ura-git-pop-section">{t('git.menu.stash')}</div>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          setOverflowOpen(false);
-                          void props.session.syncGit('stash_push').then((ok) => {
-                            if (ok) toast.info(t('git.toast.stashed'));
-                          });
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <Archive class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.menu.stashPush')}</span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          setOverflowOpen(false);
-                          void props.session.syncGit('stash_pop').then((ok) => {
-                            if (ok) toast.info(t('git.toast.stashPopped'));
-                          });
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <ArchiveArrowUp class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.menu.stashPop')}</span>
-                        </span>
-                      </button>
-
-                      <div class="ura-git-pop-divider" />
-                      <div class="ura-git-pop-section">{t('git.menu.diffView')}</div>
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={props.session.diffLayout() === 'unified' ? 'true' : 'false'}
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          props.session.setDiffLayout('unified');
-                          setOverflowOpen(false);
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <Rows2 class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.changes.unified')}</span>
-                        </span>
-                        <Show when={props.session.diffLayout() === 'unified'}>
-                          <Check class="stroke-icon w-3.5 h-3.5 text-accent-fg" />
-                        </Show>
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={props.session.diffLayout() === 'split' ? 'true' : 'false'}
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          props.session.setDiffLayout('split');
-                          setOverflowOpen(false);
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <Columns2 class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.changes.split')}</span>
-                        </span>
-                        <Show when={props.session.diffLayout() === 'split'}>
-                          <Check class="stroke-icon w-3.5 h-3.5 text-accent-fg" />
-                        </Show>
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitemcheckbox"
-                        aria-checked={wrapLines() ? 'true' : 'false'}
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          setWrapLines((prev) => !prev);
-                          setOverflowOpen(false);
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <TextWrap class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.explorer.wrapLines')}</span>
-                        </span>
-                        <Show when={wrapLines()}>
-                          <Check class="stroke-icon w-3.5 h-3.5 text-accent-fg" />
-                        </Show>
-                      </button>
-
-                      <Show
-                        when={
-                          props.session.projects().length > 1 ||
-                          (props.session.gitStatus()?.worktrees.length ?? 0) > 1
-                        }
-                      >
-                        <div class="ura-git-pop-divider" />
-                        <div class="flex flex-col gap-1.5 px-1 py-1">
-                          <Show when={props.session.projects().length > 1}>
-                            <Select<string>
-                              id="git-project-select-changes"
-                              label={t('git.project.selectLabel')}
-                              hideLabel
-                              compact
-                              value={props.session.activeProjectId() ?? ''}
-                              options={props.session.projects().map((p) => ({
-                                value: p.projectId,
-                                label: `${p.name} (${p.envKind})`,
-                              }))}
-                              onChange={(pid) => {
-                                setOverflowOpen(false);
-                                void props.session.selectProject(pid);
-                              }}
-                            />
-                          </Show>
-                          <Show when={(props.session.gitStatus()?.worktrees.length ?? 0) > 1}>
-                            <Select<string>
-                              id="git-worktree-select-changes"
-                              label={t('git.worktree.label')}
-                              hideLabel
-                              compact
-                              value={props.session.activeWorktreePath() ?? ''}
-                              options={(props.session.gitStatus()?.worktrees ?? []).map((wt) => ({
-                                value: wt.path,
-                                label: wt.branch || wt.path,
-                              }))}
-                              onChange={(path) => {
-                                setOverflowOpen(false);
-                                void props.session.selectWorktree(path);
-                              }}
-                            />
-                          </Show>
-                        </div>
-                      </Show>
-
-                      <div class="ura-git-pop-divider" />
-                      <button
-                        type="button"
-                        role="menuitem"
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          setOverflowOpen(false);
-                          void props.session.refreshGit();
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <RefreshCw class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.refresh')}</span>
-                        </span>
-                      </button>
-                      <Show when={props.onOpenHistory}>
-                        {(openHistory) => (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            class="ura-git-menu-row"
-                            onClick={() => {
-                              setOverflowOpen(false);
-                              openHistory()();
-                            }}
-                          >
-                            <span class="inline-flex items-center gap-2">
-                              <History class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                              <span>{t('git.tabs.history')}</span>
-                            </span>
-                          </button>
-                        )}
-                      </Show>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        class="ura-git-menu-row"
-                        onClick={() => {
-                          setOverflowOpen(false);
-                          setTerminalOpen((prev) => !prev);
-                        }}
-                      >
-                        <span class="inline-flex items-center gap-2">
-                          <Terminal class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
-                          <span>{t('git.terminal.toggle')}</span>
-                        </span>
-                      </button>
-                    </GlassPopover>
-                  </div>
-
-                  {/* 2. Dedicated Git Sync Menu (Push · Pull · Fetch) */}
-                  <div class="relative inline-flex" ref={setSyncAnchor}>
-                    <IconButton
-                      ariaLabel={t('git.sync.label')}
-                      title={t('git.sync.label')}
-                      size="sm"
-                      active={syncOpen()}
-                      icon={
-                        <ArrowDataTransferVertical
-                          class="stroke-icon w-4 h-4 shrink-0"
+                        <GitBranch
+                          class="stroke-icon w-3.5 h-3.5 text-accent-fg shrink-0"
                           aria-hidden="true"
                         />
-                      }
-                      onClick={() => {
-                        const next = !syncOpen();
-                        closeTopPopovers();
-                        setSyncOpen(next);
-                      }}
-                    />
-                    <Show when={aheadCount() > 0 || behindCount() > 0}>
-                      <span class="ura-git-sync-dot" aria-hidden="true" />
-                    </Show>
-                    <GlassPopover
-                      open={syncOpen()}
-                      onClose={() => setSyncOpen(false)}
-                      anchorEl={syncAnchor}
-                      align="end"
-                      role="menu"
-                      ariaLabel={t('git.sync.menuLabel')}
-                      class="ura-git-sync-popover"
-                    >
-                      {renderSyncRow({
-                        icon: ArrowUp,
-                        label: t('git.sync.push'),
-                        target: currentBranch(),
-                        full: t('git.sync.pushTo', { branch: currentBranch() }),
-                        badge: aheadCount() > 0 ? `↑ ${aheadCount()}` : undefined,
-                        run: () =>
-                          props.session.syncGit('push').then((ok) => {
-                            if (ok) toast.info(t('git.toast.pushed', { branch: currentBranch() }));
-                          }),
-                      })}
-                      <div class="ura-git-pop-divider" />
-                      {renderSyncRow({
-                        icon: ArrowDown,
-                        label: t('git.sync.pull'),
-                        target: currentBranch(),
-                        full: t('git.sync.pullFrom', { branch: currentBranch() }),
-                        badge: behindCount() > 0 ? `↓ ${behindCount()}` : undefined,
-                        run: () =>
-                          props.session.syncGit('pull').then((ok) => {
-                            if (ok) toast.info(t('git.toast.pulled', { branch: currentBranch() }));
-                          }),
-                      })}
-                      {renderSyncRow({
-                        icon: ArrowDown,
-                        label: t('git.sync.pull'),
-                        target: 'origin',
-                        full: t('git.sync.pullOrigin'),
-                        run: () =>
-                          props.session.syncGit('pull_origin').then((ok) => {
-                            if (ok) toast.info(t('git.toast.pulledOrigin'));
-                          }),
-                      })}
-                      <div class="ura-git-pop-divider" />
-                      {renderSyncRow({
-                        icon: Download,
-                        label: t('git.sync.fetch'),
-                        target: currentBranch(),
-                        full: t('git.sync.fetchBranch', { branch: currentBranch() }),
-                        run: () =>
-                          props.session.syncGit('fetch', currentBranch()).then((ok) => {
-                            if (ok) toast.info(t('git.toast.fetched', { branch: currentBranch() }));
-                          }),
-                      })}
-                      {renderSyncRow({
-                        icon: Download,
-                        label: t('git.sync.fetch'),
-                        target: 'origin',
-                        full: t('git.sync.fetchOrigin'),
-                        run: () =>
-                          props.session.syncGit('fetch_origin').then((ok) => {
-                            if (ok) toast.info(t('git.toast.fetchedOrigin'));
-                          }),
-                      })}
-                    </GlassPopover>
-                  </div>
-
-                  {/* 3. Ghost Branch Switcher */}
-                  <div class="relative inline-flex" ref={setBranchAnchor}>
-                    <button
-                      type="button"
-                      class="ura-git-branch-trigger"
-                      aria-expanded={branchOpen() ? 'true' : 'false'}
-                      aria-haspopup="dialog"
-                      title={t('git.branch.switch')}
-                      onClick={() => {
-                        const next = !branchOpen();
-                        closeTopPopovers();
-                        setBranchOpen(next);
-                        if (next) void props.session.loadBranches();
-                      }}
-                    >
-                      <GitBranch
-                        class="stroke-icon w-3.5 h-3.5 text-accent-fg shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span class="truncate">{currentBranch()}</span>
-                      <ChevronDown
-                        class="stroke-icon w-3 h-3 text-fg-muted shrink-0"
-                        aria-hidden="true"
-                      />
-                    </button>
-                    <GlassPopover
-                      open={branchOpen()}
-                      onClose={() => setBranchOpen(false)}
-                      anchorEl={branchAnchor}
-                      align="end"
-                      role="dialog"
-                      ariaLabel={t('git.branch.switch')}
-                      class="ura-git-branch-popover"
-                    >
-                      <div class="ura-git-pop-search">
-                        <Search class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" />
-                        <input
-                          type="text"
-                          value={branchQuery()}
-                          placeholder={t('git.branch.searchPlaceholder')}
-                          aria-label={t('git.branch.searchLabel')}
-                          onInput={(e) => setBranchQuery(e.currentTarget.value)}
+                        <span class="truncate">{currentBranch()}</span>
+                        <ChevronDown
+                          class="stroke-icon w-3 h-3 text-fg-muted shrink-0"
+                          aria-hidden="true"
                         />
-                      </div>
-
-                      <Show when={filteredRecentBranches().length > 0}>
-                        <div class="ura-git-pop-section">{t('git.branch.recent')}</div>
-                        <For each={filteredRecentBranches()}>
-                          {(b) => (
-                            <button
-                              type="button"
-                              class="ura-git-menu-row font-code"
-                              data-current={b === currentBranch() ? 'true' : 'false'}
-                              onClick={() => handleBranchCheckout(b)}
-                            >
-                              <span class="inline-flex items-center gap-2 min-w-0">
-                                <GitBranch
-                                  class={
-                                    b === currentBranch()
-                                      ? 'stroke-icon w-3 h-3 text-accent-fg shrink-0'
-                                      : 'stroke-icon w-3 h-3 text-fg-muted shrink-0'
-                                  }
-                                />
-                                <span class="truncate">{b}</span>
-                              </span>
-                              <Show when={b === currentBranch()}>
-                                <Check class="stroke-icon w-3.5 h-3.5 text-accent-fg shrink-0" />
-                              </Show>
-                            </button>
-                          )}
-                        </For>
-                      </Show>
-
-                      <Show when={filteredLocalBranches().length > 0}>
-                        <div class="ura-git-pop-section">{t('git.branch.local')}</div>
-                        <For each={filteredLocalBranches()}>
-                          {(b) => (
-                            <button
-                              type="button"
-                              class="ura-git-menu-row font-code"
-                              data-current={b === currentBranch() ? 'true' : 'false'}
-                              onClick={() => handleBranchCheckout(b)}
-                            >
-                              <span class="inline-flex items-center gap-2 min-w-0">
-                                <GitBranch class="stroke-icon w-3 h-3 text-fg-muted shrink-0" />
-                                <span class="truncate">{b}</span>
-                              </span>
-                              <Show when={b === currentBranch()}>
-                                <Check class="stroke-icon w-3.5 h-3.5 text-accent-fg shrink-0" />
-                              </Show>
-                            </button>
-                          )}
-                        </For>
-                      </Show>
-
-                      <div class="ura-git-pop-divider" />
-                      <Show
-                        when={creatingBranch()}
-                        fallback={
-                          <button
-                            type="button"
-                            class="ura-git-menu-row text-fg-secondary"
-                            onClick={() => setCreatingBranch(true)}
-                          >
-                            <span class="inline-flex items-center gap-2">
-                              <Plus class="stroke-icon w-3.5 h-3.5" />
-                              <span>{t('git.branch.new')}</span>
-                            </span>
-                          </button>
-                        }
+                      </button>
+                      <GlassPopover
+                        open={branchOpen()}
+                        onClose={() => setBranchOpen(false)}
+                        anchorEl={branchAnchor}
+                        align="start"
+                        role="dialog"
+                        ariaLabel={t('git.branch.switch')}
+                        class="ura-git-branch-popover"
                       >
-                        <div class="flex items-center gap-1.5 p-1">
-                          <div class="flex-1 min-w-0">
-                            <Input
-                              id="git-new-branch-input"
-                              label={t('git.branch.newNameLabel')}
-                              hideLabel
-                              value={newBranchName()}
-                              placeholder="feat/my-branch"
-                              onInput={setNewBranchName}
+                        <div class="ura-git-pop-search">
+                          <Search class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0" />
+                          <input
+                            type="text"
+                            value={branchQuery()}
+                            placeholder={t('git.branch.searchPlaceholder')}
+                            aria-label={t('git.branch.searchLabel')}
+                            onInput={(e) => setBranchQuery(e.currentTarget.value)}
+                          />
+                        </div>
+
+                        <Show when={filteredRecentBranches().length > 0}>
+                          <div class="ura-git-pop-section">{t('git.branch.recent')}</div>
+                          <For each={filteredRecentBranches()}>
+                            {(b) => (
+                              <button
+                                type="button"
+                                class="ura-git-menu-row font-code"
+                                data-current={b === currentBranch() ? 'true' : 'false'}
+                                onClick={() => handleBranchCheckout(b)}
+                              >
+                                <span class="inline-flex items-center gap-2 min-w-0">
+                                  <GitBranch
+                                    class={
+                                      b === currentBranch()
+                                        ? 'stroke-icon w-3 h-3 text-accent-fg shrink-0'
+                                        : 'stroke-icon w-3 h-3 text-fg-muted shrink-0'
+                                    }
+                                  />
+                                  <span class="truncate">{b}</span>
+                                </span>
+                                <Show when={b === currentBranch()}>
+                                  <Check class="stroke-icon w-3.5 h-3.5 text-accent-fg shrink-0" />
+                                </Show>
+                              </button>
+                            )}
+                          </For>
+                        </Show>
+
+                        <Show when={filteredLocalBranches().length > 0}>
+                          <div class="ura-git-pop-section">{t('git.branch.local')}</div>
+                          <For each={filteredLocalBranches()}>
+                            {(b) => (
+                              <button
+                                type="button"
+                                class="ura-git-menu-row font-code"
+                                data-current={b === currentBranch() ? 'true' : 'false'}
+                                onClick={() => handleBranchCheckout(b)}
+                              >
+                                <span class="inline-flex items-center gap-2 min-w-0">
+                                  <GitBranch class="stroke-icon w-3 h-3 text-fg-muted shrink-0" />
+                                  <span class="truncate">{b}</span>
+                                </span>
+                                <Show when={b === currentBranch()}>
+                                  <Check class="stroke-icon w-3.5 h-3.5 text-accent-fg shrink-0" />
+                                </Show>
+                              </button>
+                            )}
+                          </For>
+                        </Show>
+
+                        <div class="ura-git-pop-divider" />
+                        <Show
+                          when={creatingBranch()}
+                          fallback={
+                            <button
+                              type="button"
+                              class="ura-git-menu-row text-fg-secondary"
+                              onClick={() => setCreatingBranch(true)}
+                            >
+                              <span class="inline-flex items-center gap-2">
+                                <Plus class="stroke-icon w-3.5 h-3.5" />
+                                <span>{t('git.branch.new')}</span>
+                              </span>
+                            </button>
+                          }
+                        >
+                          <div class="flex items-center gap-1.5 p-1">
+                            <div class="flex-1 min-w-0">
+                              <Input
+                                id="git-new-branch-input"
+                                label={t('git.branch.newNameLabel')}
+                                hideLabel
+                                value={newBranchName()}
+                                placeholder="feat/my-branch"
+                                onInput={setNewBranchName}
+                              />
+                            </div>
+                            <IconButton
+                              ariaLabel={t('git.branch.create')}
+                              size="sm"
+                              variant="primary"
+                              disabled={!newBranchName().trim()}
+                              icon={
+                                <Check
+                                  class="stroke-icon w-3.5 h-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              }
+                              onClick={handleBranchCreate}
                             />
                           </div>
-                          <Button
-                            size="xs"
-                            variant="primary"
-                            disabled={!newBranchName().trim()}
-                            onClick={handleBranchCreate}
-                          >
-                            Create
-                          </Button>
-                        </div>
-                      </Show>
-                    </GlassPopover>
-                  </div>
-
-                  {/* 4. Primary Commit Button -> Unified Commit Popover */}
-                  <div class="relative inline-flex" ref={setCommitAnchor}>
-                    <button
-                      type="button"
-                      class="ura-git-commit-trigger"
-                      aria-expanded={commitOpen() ? 'true' : 'false'}
-                      aria-haspopup="dialog"
-                      onClick={() => {
-                        const next = !commitOpen();
-                        closeTopPopovers();
-                        setCommitOpen(next);
-                      }}
-                    >
-                      <GitCommitHorizontal
-                        class="stroke-icon w-3.5 h-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{t('git.changes.commitAction')}</span>
-                      <Show when={stagedFileCount() > 0}>
-                        <span class="ura-git-commit-count">{stagedFileCount()}</span>
-                      </Show>
-                    </button>
-
-                    <GlassPopover
-                      open={commitOpen()}
-                      onClose={() => setCommitOpen(false)}
-                      anchorEl={commitAnchor}
-                      align="end"
-                      role="dialog"
-                      ariaLabel={t('git.commit.dialogLabel')}
-                      class="ura-git-commit-popover"
-                    >
-                      <textarea
-                        id="git-commit-message"
-                        class="ura-git-composer-textarea"
-                        aria-label={t('git.changes.commitLabel')}
-                        value={commitMessage()}
-                        placeholder={t('git.changes.commitPlaceholder')}
-                        onInput={(e) => setCommitMessage(e.currentTarget.value)}
-                        onKeyDown={(e) => {
-                          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                            e.preventDefault();
-                            void handleCommitSubmit();
-                          }
+                        </Show>
+                      </GlassPopover>
+                    </div>
+                    {/* Sync menu (Push · Pull · Fetch) */}
+                    <div class="relative inline-flex" ref={setSyncAnchor}>
+                      <IconButton
+                        ariaLabel={t('git.sync.label')}
+                        title={t('git.sync.label')}
+                        size="sm"
+                        active={syncOpen()}
+                        icon={
+                          <ArrowDataTransferVertical
+                            class="stroke-icon w-4 h-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                        }
+                        onClick={() => {
+                          const next = !syncOpen();
+                          closeTopPopovers();
+                          setSyncOpen(next);
                         }}
                       />
-                      <div class="ura-git-composer-foot">
-                        <span class="inline-flex items-center gap-1.5 text-caption text-fg-muted">
-                          <span class="ura-git-staged-dot" aria-hidden="true" />
-                          <span>{t('git.commit.stagedCount', { count: stagedFileCount() })}</span>
-                        </span>
-                        <SplitMenuButton
-                          label={`${t(COMMIT_MODE_LABEL_KEYS[commitMode()])} (Ctrl+Enter)`}
-                          textLabel={t(COMMIT_MODE_LABEL_KEYS[commitMode()])}
-                          menuLabel={t('git.commit.options')}
-                          disabled={!commitMessage().trim() || commitBusy()}
-                          icon={() => (
-                            <GitCommitHorizontal
-                              class="stroke-icon w-3.5 h-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                          )}
+                      <Show when={aheadCount() > 0 || behindCount() > 0}>
+                        <span class="ura-git-sync-dot" aria-hidden="true" />
+                      </Show>
+                      <GlassPopover
+                        open={syncOpen()}
+                        onClose={() => setSyncOpen(false)}
+                        anchorEl={syncAnchor}
+                        align="start"
+                        role="menu"
+                        ariaLabel={t('git.sync.menuLabel')}
+                        class="ura-git-sync-popover"
+                      >
+                        {renderSyncRow({
+                          icon: ArrowUp,
+                          label: t('git.sync.push'),
+                          target: currentBranch(),
+                          full: t('git.sync.pushTo', { branch: currentBranch() }),
+                          badge: aheadCount() > 0 ? `↑ ${aheadCount()}` : undefined,
+                          run: () =>
+                            props.session.syncGit('push').then((ok) => {
+                              if (ok)
+                                toast.info(t('git.toast.pushed', { branch: currentBranch() }));
+                            }),
+                        })}
+                        <div class="ura-git-pop-divider" />
+                        {renderSyncRow({
+                          icon: ArrowDown,
+                          label: t('git.sync.pull'),
+                          target: currentBranch(),
+                          full: t('git.sync.pullFrom', { branch: currentBranch() }),
+                          badge: behindCount() > 0 ? `↓ ${behindCount()}` : undefined,
+                          run: () =>
+                            props.session.syncGit('pull').then((ok) => {
+                              if (ok)
+                                toast.info(t('git.toast.pulled', { branch: currentBranch() }));
+                            }),
+                        })}
+                        {renderSyncRow({
+                          icon: ArrowDown,
+                          label: t('git.sync.pull'),
+                          target: 'origin',
+                          full: t('git.sync.pullOrigin'),
+                          run: () =>
+                            props.session.syncGit('pull_origin').then((ok) => {
+                              if (ok) toast.info(t('git.toast.pulledOrigin'));
+                            }),
+                        })}
+                        <div class="ura-git-pop-divider" />
+                        {renderSyncRow({
+                          icon: Download,
+                          label: t('git.sync.fetch'),
+                          target: currentBranch(),
+                          full: t('git.sync.fetchBranch', { branch: currentBranch() }),
+                          run: () =>
+                            props.session.syncGit('fetch', currentBranch()).then((ok) => {
+                              if (ok)
+                                toast.info(t('git.toast.fetched', { branch: currentBranch() }));
+                            }),
+                        })}
+                        {renderSyncRow({
+                          icon: Download,
+                          label: t('git.sync.fetch'),
+                          target: 'origin',
+                          full: t('git.sync.fetchOrigin'),
+                          run: () =>
+                            props.session.syncGit('fetch_origin').then((ok) => {
+                              if (ok) toast.info(t('git.toast.fetchedOrigin'));
+                            }),
+                        })}
+                      </GlassPopover>
+                    </div>
+                  </div>
+                  <div class="ura-git-toolbar-group">
+                    {/* Overflow menu: stash, project and worktree, history, terminal */}
+                    <div class="relative inline-flex" ref={setOverflowAnchor}>
+                      <IconButton
+                        ariaLabel={t('git.menu.more')}
+                        title={t('git.menu.more')}
+                        size="sm"
+                        active={overflowOpen()}
+                        icon={<Ellipsis class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+                        onClick={() => {
+                          const next = !overflowOpen();
+                          closeTopPopovers();
+                          setOverflowOpen(next);
+                        }}
+                      />
+                      <GlassPopover
+                        open={overflowOpen()}
+                        onClose={() => setOverflowOpen(false)}
+                        anchorEl={overflowAnchor}
+                        align="end"
+                        role="menu"
+                        ariaLabel={t('git.menu.moreGit')}
+                        class="ura-git-menu-popover"
+                      >
+                        <div class="ura-git-pop-section">{t('git.menu.stash')}</div>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          class="ura-git-menu-row"
                           onClick={() => {
-                            void handleCommitSubmit();
+                            setOverflowOpen(false);
+                            void props.session.syncGit('stash_push').then((ok) => {
+                              if (ok) toast.info(t('git.toast.stashed'));
+                            });
                           }}
-                          items={[
-                            {
-                              id: 'commit',
-                              label: t('git.commit.mode.commit'),
-                              hint: t('git.commit.hint.local'),
-                              checked: commitMode() === 'commit',
-                            },
-                            {
-                              id: 'commit_push',
-                              label: t('git.commit.mode.commitPush'),
-                              hint: '↑ origin',
-                              checked: commitMode() === 'commit_push',
-                            },
-                            {
-                              id: 'commit_sync',
-                              label: t('git.commit.mode.commitSync'),
-                              hint: t('git.commit.hint.sync'),
-                              checked: commitMode() === 'commit_sync',
-                            },
-                          ]}
-                          onSelect={(id) => {
-                            const nextMode = id as CommitMode;
-                            setCommitMode(nextMode);
-                            void handleCommitSubmit(nextMode);
+                        >
+                          <span class="inline-flex items-center gap-2">
+                            <Archive class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
+                            <span>{t('git.menu.stashPush')}</span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          class="ura-git-menu-row"
+                          onClick={() => {
+                            setOverflowOpen(false);
+                            void props.session.syncGit('stash_pop').then((ok) => {
+                              if (ok) toast.info(t('git.toast.stashPopped'));
+                            });
+                          }}
+                        >
+                          <span class="inline-flex items-center gap-2">
+                            <ArchiveArrowUp class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
+                            <span>{t('git.menu.stashPop')}</span>
+                          </span>
+                        </button>
+
+                        <Show
+                          when={
+                            props.session.projects().length > 1 ||
+                            (props.session.gitStatus()?.worktrees.length ?? 0) > 1
+                          }
+                        >
+                          <div class="ura-git-pop-divider" />
+                          <div class="flex flex-col gap-1.5 px-1 py-1">
+                            <Show when={props.session.projects().length > 1}>
+                              <Select<string>
+                                id="git-project-select-changes"
+                                label={t('git.project.selectLabel')}
+                                hideLabel
+                                compact
+                                value={props.session.activeProjectId() ?? ''}
+                                options={props.session.projects().map((p) => ({
+                                  value: p.projectId,
+                                  label: `${p.name} (${p.envKind})`,
+                                }))}
+                                onChange={(pid) => {
+                                  setOverflowOpen(false);
+                                  void props.session.selectProject(pid);
+                                }}
+                              />
+                            </Show>
+                            <Show when={(props.session.gitStatus()?.worktrees.length ?? 0) > 1}>
+                              <Select<string>
+                                id="git-worktree-select-changes"
+                                label={t('git.worktree.label')}
+                                hideLabel
+                                compact
+                                value={props.session.activeWorktreePath() ?? ''}
+                                options={(props.session.gitStatus()?.worktrees ?? []).map((wt) => ({
+                                  value: wt.path,
+                                  label: wt.branch || wt.path,
+                                }))}
+                                onChange={(path) => {
+                                  setOverflowOpen(false);
+                                  void props.session.selectWorktree(path);
+                                }}
+                              />
+                            </Show>
+                          </div>
+                        </Show>
+
+                        <div class="ura-git-pop-divider" />
+                        <Show when={props.onOpenHistory}>
+                          {(openHistory) => (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              class="ura-git-menu-row"
+                              onClick={() => {
+                                setOverflowOpen(false);
+                                openHistory()();
+                              }}
+                            >
+                              <span class="inline-flex items-center gap-2">
+                                <History class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
+                                <span>{t('git.tabs.history')}</span>
+                              </span>
+                            </button>
+                          )}
+                        </Show>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          class="ura-git-menu-row"
+                          onClick={() => {
+                            setOverflowOpen(false);
+                            setTerminalOpen((prev) => !prev);
+                          }}
+                        >
+                          <span class="inline-flex items-center gap-2">
+                            <Terminal class="stroke-icon w-3.5 h-3.5 text-fg-muted" />
+                            <span>{t('git.terminal.toggle')}</span>
+                          </span>
+                        </button>
+                      </GlassPopover>
+                    </div>
+                    {/* Commit button and its popover */}
+                    <div class="relative inline-flex" ref={setCommitAnchor}>
+                      <button
+                        type="button"
+                        class="ura-git-commit-trigger"
+                        aria-expanded={commitOpen() ? 'true' : 'false'}
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          const next = !commitOpen();
+                          closeTopPopovers();
+                          setCommitOpen(next);
+                        }}
+                      >
+                        <GitCommitHorizontal
+                          class="stroke-icon w-3.5 h-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>{t('git.changes.commitAction')}</span>
+                        <Show when={stagedFileCount() > 0}>
+                          <span class="ura-git-commit-count">{stagedFileCount()}</span>
+                        </Show>
+                      </button>
+
+                      <GlassPopover
+                        open={commitOpen()}
+                        onClose={() => setCommitOpen(false)}
+                        anchorEl={commitAnchor}
+                        align="end"
+                        role="dialog"
+                        ariaLabel={t('git.commit.dialogLabel')}
+                        class="ura-git-commit-popover"
+                      >
+                        <textarea
+                          id="git-commit-message"
+                          class="ura-git-composer-textarea"
+                          aria-label={t('git.changes.commitLabel')}
+                          value={commitMessage()}
+                          placeholder={t('git.changes.commitPlaceholder')}
+                          onInput={(e) => setCommitMessage(e.currentTarget.value)}
+                          onKeyDown={(e) => {
+                            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleCommitSubmit();
+                            }
                           }}
                         />
-                      </div>
-                    </GlassPopover>
+                        <div class="ura-git-composer-foot">
+                          <span class="inline-flex items-center gap-1.5 text-caption text-fg-muted">
+                            <span class="ura-git-staged-dot" aria-hidden="true" />
+                            <span>{t('git.commit.stagedCount', { count: stagedFileCount() })}</span>
+                          </span>
+                          <SplitMenuButton
+                            label={`${t(COMMIT_MODE_LABEL_KEYS[commitMode()])} (Ctrl+Enter)`}
+                            textLabel={t(COMMIT_MODE_LABEL_KEYS[commitMode()])}
+                            menuLabel={t('git.commit.options')}
+                            disabled={!commitMessage().trim() || commitBusy()}
+                            icon={() => (
+                              <GitCommitHorizontal
+                                class="stroke-icon w-3.5 h-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                            onClick={() => {
+                              void handleCommitSubmit();
+                            }}
+                            items={[
+                              {
+                                id: 'commit',
+                                label: t('git.commit.mode.commit'),
+                                hint: t('git.commit.hint.local'),
+                                checked: commitMode() === 'commit',
+                              },
+                              {
+                                id: 'commit_push',
+                                label: t('git.commit.mode.commitPush'),
+                                hint: '↑ origin',
+                                checked: commitMode() === 'commit_push',
+                              },
+                              {
+                                id: 'commit_sync',
+                                label: t('git.commit.mode.commitSync'),
+                                hint: t('git.commit.hint.sync'),
+                                checked: commitMode() === 'commit_sync',
+                              },
+                            ]}
+                            onSelect={(id) => {
+                              const nextMode = id as CommitMode;
+                              setCommitMode(nextMode);
+                              void handleCommitSubmit(nextMode);
+                            }}
+                          />
+                        </div>
+                      </GlassPopover>
+                    </div>
+                  </div>
+                </div>
+                <div class="ura-git-toolbar-row" data-row="scope">
+                  <div class="ura-git-toolbar-group min-w-0">
+                    <SegmentedControl<'unstaged' | 'staged'>
+                      ariaLabel={t('git.tabs.changes')}
+                      compact
+                      value={requestedScope() ? 'staged' : 'unstaged'}
+                      options={[
+                        {
+                          value: 'unstaged',
+                          label: (
+                            <span class="inline-flex items-center gap-1.5">
+                              <span>{t('git.changes.unstaged')}</span>
+                              <Show when={unstagedFileCount() > 0}>
+                                <span class="font-code text-fg-muted">{unstagedFileCount()}</span>
+                              </Show>
+                            </span>
+                          ),
+                        },
+                        {
+                          value: 'staged',
+                          label: (
+                            <span class="inline-flex items-center gap-1.5">
+                              <span>{t('git.changes.staged')}</span>
+                              <Show when={stagedFileCount() > 0}>
+                                <span class="font-code text-fg-muted">{stagedFileCount()}</span>
+                              </Show>
+                            </span>
+                          ),
+                        },
+                      ]}
+                      onChange={(v) => {
+                        void props.session.setDiffStaged(v === 'staged');
+                      }}
+                    />
+                    <Show when={props.session.diffFiles().length > 0}>
+                      <span class="font-code text-caption inline-flex items-center gap-1.5">
+                        <span class="text-status-success-fg">{`+${totalAdded()}`}</span>
+                        <span class="text-safety-error-fg">{`-${totalRemoved()}`}</span>
+                      </span>
+                    </Show>
+                  </div>
+                  <div
+                    class="ura-git-toolbar-group"
+                    role="toolbar"
+                    aria-label={t('git.changes.viewTools')}
+                  >
+                    <IconButton
+                      disabled={changingScope()}
+                      ariaLabel={t(
+                        props.session.diffStaged() ? 'git.menu.unstageAll' : 'git.menu.stageAll',
+                      )}
+                      size="xs"
+                      radius="row"
+                      icon={
+                        props.session.diffStaged() ? (
+                          <Minus class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Plus class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        )
+                      }
+                      onClick={() => {
+                        void props.session.applyHunk(
+                          props.session.diffStaged() ? 'unstage_all' : 'stage_all',
+                        );
+                      }}
+                    />
+                    <span class="ura-git-toolbar-sep" aria-hidden="true" />
+                    <IconButton
+                      ariaLabel={t('git.changes.splitView')}
+                      size="xs"
+                      radius="row"
+                      active={props.session.diffLayout() === 'split'}
+                      icon={
+                        <Columns2 class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      }
+                      onClick={() =>
+                        props.session.setDiffLayout(
+                          props.session.diffLayout() === 'split' ? 'unified' : 'split',
+                        )
+                      }
+                    />
+                    <IconButton
+                      ariaLabel={t('git.explorer.wrapLines')}
+                      size="xs"
+                      radius="row"
+                      active={wrapLines()}
+                      icon={
+                        <TextWrap class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      }
+                      onClick={() => setWrapLines((prev) => !prev)}
+                    />
+                    <IconButton
+                      ariaLabel={t('git.refresh')}
+                      size="xs"
+                      radius="row"
+                      icon={
+                        <RefreshCw class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      }
+                      onClick={() => {
+                        void props.session.refreshGit();
+                      }}
+                    />
                   </div>
                 </div>
 
@@ -1498,15 +1474,18 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                   class="mx-3 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-panel border border-solid border-safety-warning-border bg-safety-warning-bg px-3 py-2 text-caption text-safety-warning-fg shrink-0"
                 >
                   <span>{t('git.changes.staleWarning')}</span>
-                  <Button
+                  <PillButton
                     size="xs"
                     variant="secondary"
+                    leadingIcon={
+                      <RefreshCw class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    }
                     onClick={() => {
                       void props.session.refreshGit();
                     }}
                   >
                     {t('git.refresh')}
-                  </Button>
+                  </PillButton>
                 </div>
               </Show>
 
@@ -1624,7 +1603,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
 
                               <div class="ura-git-diff-head-right">
                                 <div class="ura-git-diff-head-stats">
-                                  <span class="font-code text-caption text-accent-fg">
+                                  <span class="ura-git-status-chip" data-status={statusLetter()}>
                                     {statusLetter()}
                                   </span>
                                   <span class="font-code text-caption inline-flex items-center gap-1.5">
@@ -1757,18 +1736,23 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                                       fallback={
                                         <div class="flex items-center justify-between gap-2 px-3 py-2 text-caption text-fg-muted">
                                           <span>{t('git.file.loadFailed')}</span>
-                                          <Button
+                                          <IconButton
+                                            ariaLabel={t('git.file.retry')}
                                             size="xs"
-                                            variant="ghost"
+                                            radius="row"
+                                            icon={
+                                              <RotateCcw
+                                                class="stroke-icon w-3.5 h-3.5 shrink-0"
+                                                aria-hidden="true"
+                                              />
+                                            }
                                             onClick={() =>
                                               void props.session.loadFileDiff(
                                                 file.newPath,
                                                 file.oldPath,
                                               )
                                             }
-                                          >
-                                            Retry
-                                          </Button>
+                                          />
                                         </div>
                                       }
                                     >
@@ -1798,9 +1782,15 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                                                 total: hunks().length,
                                               })}
                                             </span>
-                                            <Button
+                                            <PillButton
                                               size="xs"
                                               variant="ghost"
+                                              leadingIcon={
+                                                <ChevronDown
+                                                  class="stroke-icon w-3.5 h-3.5 shrink-0"
+                                                  aria-hidden="true"
+                                                />
+                                              }
                                               onClick={() =>
                                                 setHunkLimits((prev) => ({
                                                   ...prev,
@@ -1811,7 +1801,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                                               {t('git.file.showMoreBlocks', {
                                                 count: hunks().length - hunkCap(),
                                               })}
-                                            </Button>
+                                            </PillButton>
                                           </div>
                                         </Show>
                                       </>
@@ -1833,9 +1823,15 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                             total: props.session.diffFiles().length,
                           })}
                         </span>
-                        <Button
+                        <PillButton
                           size="xs"
-                          variant="secondary"
+                          variant="ghost"
+                          leadingIcon={
+                            <ChevronDown
+                              class="stroke-icon w-3.5 h-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                          }
                           onClick={() =>
                             setFileLimit((prev) =>
                               Math.min(props.session.diffFiles().length, prev + INITIAL_FILE_BATCH),
@@ -1848,7 +1844,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                               props.session.diffFiles().length - visibleDiffFiles().length,
                             ),
                           })}
-                        </Button>
+                        </PillButton>
                       </div>
                     </Show>
                   </div>
@@ -1990,9 +1986,15 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                           total: filteredCommits().length,
                         })}
                       </span>
-                      <Button
+                      <PillButton
                         size="xs"
-                        variant="secondary"
+                        variant="ghost"
+                        leadingIcon={
+                          <ChevronDown
+                            class="stroke-icon w-3.5 h-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                        }
                         onClick={() => setCommitLimit((prev) => prev + INITIAL_COMMIT_BATCH)}
                       >
                         {t('git.history.loadOlderCommits', {
@@ -2001,7 +2003,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                             filteredCommits().length - commitLimit(),
                           ),
                         })}
-                      </Button>
+                      </PillButton>
                     </div>
                   </Show>
                 </Show>
@@ -2028,9 +2030,15 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                       </div>
                       <Show when={props.session.blameLines().length > blameLimit()}>
                         <div class="ura-git-lazy-bar">
-                          <Button
+                          <PillButton
                             size="xs"
                             variant="ghost"
+                            leadingIcon={
+                              <ChevronDown
+                                class="stroke-icon w-3.5 h-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                            }
                             onClick={() => setBlameLimit((prev) => prev + INITIAL_BLAME_BATCH)}
                           >
                             {t('git.blame.showMoreLines', {
@@ -2039,7 +2047,7 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                                 props.session.blameLines().length - blameLimit(),
                               ),
                             })}
-                          </Button>
+                          </PillButton>
                         </div>
                       </Show>
                     </div>
@@ -2070,28 +2078,30 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
               <Show
                 when={props.session.terminalId()}
                 fallback={
-                  <Button
+                  <PillButton
                     size="xs"
                     variant="primary"
                     disabled={!props.session.activeWorktreePath()}
+                    leadingIcon={
+                      <SquareTerminal class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    }
                     onClick={() => {
                       void props.session.openTerminal();
                     }}
                   >
-                    <span>{t('git.terminal.open')}</span>
-                  </Button>
+                    {t('git.terminal.open')}
+                  </PillButton>
                 }
               >
-                <Button
+                <IconButton
+                  ariaLabel={t('git.terminal.close')}
                   size="xs"
-                  variant="destructive"
+                  radius="row"
+                  icon={<X class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                   onClick={() => {
                     void props.session.closeTerminal();
                   }}
-                >
-                  <X class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t('git.terminal.close')}</span>
-                </Button>
+                />
               </Show>
             </div>
           </div>
@@ -2113,17 +2123,17 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                   onInput={setTerminalInput}
                 />
               </div>
-              <Button
-                size="sm"
+              <IconButton
+                ariaLabel={t('git.terminal.send')}
+                size="md"
                 variant="primary"
                 disabled={!terminalInput().trim()}
+                icon={<CornerDownLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
                 onClick={() => {
                   const cmd = `${terminalInput()}\r\n`;
                   void props.session.sendTerminalInput(cmd).then(() => setTerminalInput(''));
                 }}
-              >
-                {t('git.terminal.send')}
-              </Button>
+              />
             </div>
           </Show>
         </section>

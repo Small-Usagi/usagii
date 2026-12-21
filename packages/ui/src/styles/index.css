@@ -8650,15 +8650,41 @@ span.ura-thinking-detail {
   position: relative;
   z-index: 10;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 6px;
   background: var(--ura-surface-frosted-bg);
   border-bottom: var(--ura-hairline) solid transparent;
   transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
   flex-shrink: 0;
+}
+
+/* Top row: branch and sync on the left, more and Commit on the right. Second row: scope and
+   totals on the left, the icon-only view tools on the right. */
+.ura-git-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.ura-git-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ura-git-toolbar-row[data-row="scope"] .ura-git-toolbar-group:first-child {
+  gap: 10px;
+}
+
+.ura-git-toolbar-sep {
+  width: var(--ura-hairline);
+  height: 14px;
+  margin: 0 3px;
+  background: var(--ura-border-subtle);
 }
 
 .ura-git-changes-toolbar[data-scrolled="true"] {
@@ -9398,12 +9424,44 @@ span.ura-thinking-detail {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border: var(--ura-hairline) dashed var(--ura-border-subtle);
-  border-radius: var(--ura-radius-control);
+  gap: 8px;
+  padding: 4px 10px;
   font-size: 11.5px;
-  color: var(--ura-fg-secondary);
+  color: var(--ura-fg-muted);
+}
+
+/* One-letter file status (M, A, D, R, U) as a small tinted chip, coloured by kind */
+.ura-git-status-chip {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  font-family: var(--ura-font-code);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--ura-safety-warning-bg);
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-git-status-chip[data-status="A"],
+.ura-git-status-chip[data-status="?"] {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-git-status-chip[data-status="D"] {
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-git-status-chip[data-status="R"],
+.ura-git-status-chip[data-status="C"] {
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
 }
 
 .ura-ctx-diff-card {
