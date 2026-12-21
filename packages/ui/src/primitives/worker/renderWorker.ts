@@ -75,6 +75,7 @@ export interface RenderWorkerBatchResponse {
 
 const SHIKI_TOKEN_CACHE_MAX_ENTRIES = 500;
 const shikiTokenCache = new Map<string, readonly SyntaxTokenLine[]>();
+const warmedShikiPairs = new Set<string>();
 let shikiTokenRuns = 0;
 let shikiTokenCacheHits = 0;
 
@@ -129,6 +130,7 @@ export function resetShikiTokenCacheForTests(): void {
   shikiTokenCache.clear();
   shikiTokenRuns = 0;
   shikiTokenCacheHits = 0;
+  warmedShikiPairs.clear();
 }
 
 function normalizeCodeBody(code: string): string {
@@ -163,6 +165,18 @@ export async function tokenizeCodeWithShiki(
       langs: [canonicalLang as SupportedLanguages],
       preferredHighlighter: 'shiki-js',
     });
+    // The shared Shiki JS-engine highlighter returns unstyled (single-token) lines for the very
+    // first tokenization of each (lang, theme) pair, which then got cached permanently and left
+    // git diffs / previews uncolored. A throwaway warm-up call primes the grammar first.
+    const warmKey = `${canonicalLang}:${theme.shikiThemeName}`;
+    if (!warmedShikiPairs.has(warmKey)) {
+      warmedShikiPairs.add(warmKey);
+      try {
+        highlighter.codeToTokens('x', { lang: canonicalLang, theme: theme.shikiThemeName });
+      } catch {
+        // Warm-up is best effort; the real call below reports genuine failures.
+      }
+    }
     const result = highlighter.codeToTokens(body, {
       lang: canonicalLang,
       theme: theme.shikiThemeName,

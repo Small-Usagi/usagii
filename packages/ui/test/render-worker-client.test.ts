@@ -207,3 +207,15 @@ describe('createRenderWorkerClient', () => {
     client.dispose();
   });
 });
+
+describe('Shiki cold-start tokenization', () => {
+  test('first tokenization of a tsx fragment is already colored', async () => {
+    const { tokenizeCodeWithShiki, resetShikiTokenCacheForTests } = await import(
+      '../src/primitives/worker/renderWorker'
+    );
+    const { getActiveSyntaxTheme } = await import('../src/lib/syntax-theme');
+    resetShikiTokenCacheForTests();
+    const lines = await tokenizeCodeWithShiki("foo('a', () => {", 'tsx', getActiveSyntaxTheme());
+    expect(lines[0]?.length ?? 0).toBeGreaterThan(1);
+  });
+});
