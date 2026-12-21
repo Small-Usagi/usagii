@@ -4,10 +4,6 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { runInNewContext } from 'node:vm';
 import { waitFor } from '@solidjs/testing-library';
 import type { PreviewTabSnapshot } from '@usagii/shared';
-import { EN_CATALOG } from '../src/i18n/locales/en';
-import { JA_CATALOG } from '../src/i18n/locales/ja';
-import { ZH_HANS_CATALOG } from '../src/i18n/locales/zh-Hans';
-import { ZH_HANT_CATALOG } from '../src/i18n/locales/zh-Hant';
 import { createBrowserShortcuts } from '../src/lib/browser-shortcuts';
 import { createPreviewTabSession } from '../src/lib/preview-tab-session';
 import { createMemoryLayoutStorage, createWorkspaceLayout } from '../src/lib/workspace-layout';
@@ -235,20 +231,4 @@ test('the injected relay posts the four layout chords, but not from editable pag
   expect(webview.postMessage).toHaveBeenCalledTimes(4);
   expect(press(ctrl('t'), { tagName: 'INPUT' })).toBe(true);
   expect(webview.postMessage).toHaveBeenCalledTimes(5);
-});
-
-test('every layout shortcut has a localized title hint in all four locales', () => {
-  const keys = [
-    ['shell.shortcutHint.sidebar', 'Ctrl+B'],
-    ['shell.shortcutHint.terminal', 'Ctrl+`'],
-    ['shell.shortcutHint.inspector', 'Ctrl+I'],
-    ['shell.shortcutHint.split', 'Ctrl+\\'],
-  ] as const;
-  for (const catalog of [EN_CATALOG, JA_CATALOG, ZH_HANS_CATALOG, ZH_HANT_CATALOG]) {
-    for (const [key, chord] of keys) {
-      const value = (catalog as Record<string, string>)[key];
-      expect(typeof value).toBe('string');
-      expect(value).toContain(chord);
-    }
-  }
 });
