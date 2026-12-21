@@ -364,8 +364,9 @@ export const ZH_HANT_CATALOG = {
   'chat.threads.moveTo': '移動到',
   'chat.threads.deleteSession': '刪除工作階段',
   'chat.threads.removeProject': '移除專案',
-  'chat.threads.deleteConfirmTitle': '刪除「{title}」？',
-  'chat.threads.deleteConfirmBody': '此工作階段及其訊息將從 Usagii 移除，且無法復原。',
+  'chat.threads.deleted': '已刪除「{title}」',
+  'chat.threads.deletedUntitled': '已刪除工作階段',
+  'chat.threads.deleteUndo': '復原',
   'chat.threads.removeProjectConfirmTitle': '移除「{name}」？',
   'chat.threads.removeProjectConfirmBody':
     '專案將從清單中移除。其資料夾和檔案仍保留在磁碟上，工作階段會移到工作區。',

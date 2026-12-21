@@ -368,9 +368,9 @@ export const EN_CATALOG = {
   'chat.threads.moveTo': 'Move to',
   'chat.threads.deleteSession': 'Delete session',
   'chat.threads.removeProject': 'Remove project',
-  'chat.threads.deleteConfirmTitle': 'Delete “{title}”?',
-  'chat.threads.deleteConfirmBody':
-    "The session and its messages leave Usagii. This can't be undone.",
+  'chat.threads.deleted': 'Deleted "{title}"',
+  'chat.threads.deletedUntitled': 'Session deleted',
+  'chat.threads.deleteUndo': 'Undo',
   'chat.threads.removeProjectConfirmTitle': 'Remove “{name}”?',
   'chat.threads.removeProjectConfirmBody':
     'The project leaves this list. Its folder and files stay on disk, and its sessions move to the Workspace.',

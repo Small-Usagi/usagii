@@ -15,7 +15,7 @@ import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
 import { SideChatPane } from './components/chat/SideChatPane';
 import { ThreadSidebar } from './components/chat/ThreadSidebar';
 import { Button, PrimitiveI18nProvider } from './components/primitives';
-import { GlobalGlassTooltip, spawnToast } from './components/primitives/shared';
+import { GlobalGlassTooltip, spawnToast, TOAST_DURATION_MS } from './components/primitives/shared';
 import { AppShellHotkeys } from './components/shell/AppShellHotkeys';
 import { BrowserTabStrip } from './features/browser/BrowserTabStrip';
 import { registerDefaultChatInlineBlocks } from './features/chat/ChatInlineBlocks';
@@ -38,6 +38,7 @@ import { UsageLimitRings } from './features/usage/UsageLimitRings';
 import { createI18n } from './i18n/catalog';
 import type { SupportedLocale } from './i18n/types';
 import { type AhpClientPort, createAhpClient } from './lib/ahp-client';
+import type { AppCloseHooks } from './lib/app-close';
 import { createAppearanceSession } from './lib/appearance-session';
 import { createAutomationSession } from './lib/automation-session';
 import { createBrowserSettings } from './lib/browser-settings';
@@ -103,6 +104,10 @@ import { createSubagentSession, type SubagentSessionIpcPort } from './lib/subage
 import { createSubagentSettings, type SubagentSettingsIpcPort } from './lib/subagent-settings';
 import { resolveSubagentSideChatPlacement } from './lib/subagent-side-chat';
 import { resolveThreadTitle } from './lib/thread-titles';
+import {
+  createUndoableThreadDelete,
+  type PendingThreadDeleteStore,
+} from './lib/undoable-thread-delete';
 import { createUsageRailSettings, type UsageRailSettingsIpcPort } from './lib/usage-rail-settings';
 import { syncNativeWindowBackground } from './lib/window-background';
 import {
@@ -278,6 +283,10 @@ export interface AppShellProps {
   readonly restoreSidePaneOnLaunch?: boolean;
   /** Optional Tauri v2 IPC port for detaching panes to secondary windows and ack-before-close re-attach. */
   readonly detachedPaneIpc?: DetachedPaneIpcPort;
+  /** The app-close handshake: work registered here finishes before the window closes. */
+  readonly appClose?: AppCloseHooks;
+  /** Keeps unconfirmed session deletes across launches (localStorage in the app; none in tests). */
+  readonly pendingDeleteStore?: PendingThreadDeleteStore;
 }
 
 import { KeybindingsSettingsPanel } from './pages/KeybindingsSettingsPanel';
@@ -1421,11 +1430,46 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
-  const handleDeleteThread = async (threadId: string, projectId: string | null): Promise<void> => {
-    if (!(await chatSession.deleteThread?.(threadId, projectId))) {
-      spawnToast('error', i18n.t('chat.threads.deleteFailed'));
-    }
-  };
+  // Delete session: one click, Undo in the toast (createUndoableThreadDelete documents the flow).
+  const threadDelete = createUndoableThreadDelete({
+    deleteThread: async (threadId, projectId) =>
+      (await chatSession.deleteThread?.(threadId, projectId)) ?? false,
+    // Straight to the engine, not chatSession.deleteThread: a resent delete that already landed answers
+    // not_found, which must not show up as a chat error.
+    resendDelete: async (threadId) => chatIpc.deleteThread?.(threadId),
+    activeThreadId: () => chatSession.activeThreadId(),
+    startNewSession: (projectId) => chatSession.startNewSession(projectId),
+    selectThread: (threadId) => void chatSession.selectThread(threadId),
+    notifyDeleted: (title, undo) =>
+      spawnToast(
+        'info',
+        title.trim()
+          ? i18n.t('chat.threads.deleted', { title: title.trim() })
+          : i18n.t('chat.threads.deletedUntitled'),
+        i18n.t('chat.threads.deleteUndo'),
+        undo,
+      ),
+    notifyFailed: () => spawnToast('error', i18n.t('chat.threads.deleteFailed')),
+    undoWindowMs: TOAST_DURATION_MS,
+    store: props.pendingDeleteStore,
+  });
+  // Deletes an earlier launch left unconfirmed (a crash, a kill, a close too slow) go out now; their
+  // rows stay hidden meanwhile. Deferred out of the component body, which must not write state.
+  queueMicrotask(() => {
+    void threadDelete.resume().then(async (resent) => {
+      if (resent.length === 0) return;
+      // The launch may have reopened the session that was being deleted: show its draft instead.
+      const open = resent.find((entry) => entry.threadId === chatSession.activeThreadId());
+      if (open) chatSession.startNewSession(open.projectId);
+      await chatSession.refreshThreads();
+    });
+  });
+  // A delete still undoable is carried out when the app closes, as the toast promised: on Tauri's
+  // close handshake (the webview dies without disposing this tree) and when the shell unmounts.
+  onCleanup(props.appClose?.onBeforeClose(() => threadDelete.flush()) ?? (() => {}));
+  onCleanup(() => void threadDelete.flush());
+  const handleDeleteThread = (threadId: string, projectId: string | null, title: string): void =>
+    threadDelete.request(threadId, projectId, title);
   const handleRemoveProject = async (projectId: string): Promise<void> => {
     markProjectRemoved();
     if (!(await workspaceSession.removeProject?.(projectId))) {
@@ -1453,7 +1497,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           parallelSession={parallelSession}
           onCreateProjectThread={handleCreateProjectThread}
           creatingProjectThread={creatingProjectThread()}
-          onDeleteThread={(threadId, projectId) => void handleDeleteThread(threadId, projectId)}
+          onDeleteThread={handleDeleteThread}
+          hiddenThreadIds={threadDelete.hiddenThreadIds()}
           onRemoveProject={(projectId) => void handleRemoveProject(projectId)}
           pickDirectory={props.pickDirectory}
           onOpenGit={() => layout.openSplit('git')}
@@ -1480,7 +1525,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
         <ThreadSidebar
           mode="archive"
           session={chatSession}
-          onDeleteThread={(threadId, projectId) => void handleDeleteThread(threadId, projectId)}
+          onDeleteThread={handleDeleteThread}
+          hiddenThreadIds={threadDelete.hiddenThreadIds()}
           workspaceSession={workspaceSession}
           parallelSession={parallelSession}
           pickDirectory={props.pickDirectory}

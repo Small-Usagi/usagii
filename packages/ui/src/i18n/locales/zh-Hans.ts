@@ -364,8 +364,9 @@ export const ZH_HANS_CATALOG = {
   'chat.threads.moveTo': '移动到',
   'chat.threads.deleteSession': '删除会话',
   'chat.threads.removeProject': '移除项目',
-  'chat.threads.deleteConfirmTitle': '删除“{title}”？',
-  'chat.threads.deleteConfirmBody': '该会话及其消息将从 Usagii 中移除，且无法撤销。',
+  'chat.threads.deleted': '已删除“{title}”',
+  'chat.threads.deletedUntitled': '已删除会话',
+  'chat.threads.deleteUndo': '撤销',
   'chat.threads.removeProjectConfirmTitle': '移除“{name}”？',
   'chat.threads.removeProjectConfirmBody':
     '项目将从列表中移除。其文件夹和文件仍保留在磁盘上，会话会移到工作区。',

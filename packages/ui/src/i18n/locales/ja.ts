@@ -382,9 +382,9 @@ export const JA_CATALOG = {
   'chat.threads.moveTo': '移動',
   'chat.threads.deleteSession': 'セッションを削除',
   'chat.threads.removeProject': 'プロジェクトを削除',
-  'chat.threads.deleteConfirmTitle': '「{title}」を削除しますか？',
-  'chat.threads.deleteConfirmBody':
-    'セッションとメッセージは Usagii から削除されます。元に戻せません。',
+  'chat.threads.deleted': '「{title}」を削除しました',
+  'chat.threads.deletedUntitled': 'セッションを削除しました',
+  'chat.threads.deleteUndo': '元に戻す',
   'chat.threads.removeProjectConfirmTitle': '「{name}」を削除しますか？',
   'chat.threads.removeProjectConfirmBody':
     'プロジェクトは一覧から外れます。フォルダーとファイルはディスクに残り、セッションはワークスペースに移ります。',
