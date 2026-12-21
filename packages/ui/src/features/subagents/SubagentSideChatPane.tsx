@@ -7,10 +7,10 @@ import type {
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { MarkdownReplyBody } from '../../components/chat/timeline/MarkdownReplyBody';
-import { Button } from '../../components/primitives';
+import { Button, Input } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
-import { Bot, BrainIcon, Lock, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
+import { Bot, BrainIcon, Lock, Plus, RotateCcw, ShieldAlert, Square } from '../../primitives/icon';
 import { CollapsibleCard } from '../../primitives/inline-block';
 import { OrbitalIconSpinner, ShimmerText } from '../../primitives/motion';
 import {
@@ -33,6 +33,8 @@ export interface SubagentSideChatPaneProps {
   readonly onRespondApproval?: (requestId: string, decision: 'allow_once' | 'reject_once') => void;
   readonly onAbort?: (run: SubagentRunState) => void;
   readonly onRetry?: (run: SubagentRunState) => void;
+  /** Optional handler to dispatch a new subagent run directly from the pane UI. */
+  readonly onStartSubagent?: (profileId: string, task: string) => Promise<void> | void;
 }
 
 /**
@@ -40,6 +42,7 @@ export interface SubagentSideChatPaneProps {
  * @invariants
  * - Domain view mounted strictly inside `rightPaneRegistry` (`'subagent-chat'`) hosted by `<RightSplitHost />` + `<PaneTabBar />`; owns zero split, tab, or resize chrome.
  * - Displays live worker status, clean model subtitle, zero-shift proportional step bar, full step-by-step roadmap, bounded return envelope, synchronized approval gate (`Decline`/`Allow`), and Stop/Retry. View-only: a subagent runs on its own brief and returns one bounded envelope, so where a composer would sit a bottom bar says why the run takes no messages and holds Stop/Retry on its right; a waiting permission sits just above that bar.
+ * - Optional `onStartSubagent` exposes a compact role + brief launcher in the empty state (and via an explicit header toggle) so users can start a worker via UI buttons without turning active runs into a message box.
  * - The feed reads oldest at the top to newest at the bottom: steps in index order, the live step, then the return envelope.
  * - Composes strictly from `<SmartScrollArea />`, `<Button />`, `<Input />`, and `<Icon />` primitives with zero raw interactive tags or hardcoded literals.
  * - Live `subagent.update` frames patch the mounted pane in place (non-keyed `<Show>`, `<For keyed={false}>` step lists), so scroll position survives updates.
@@ -53,6 +56,87 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
   const [stepsOverride, setStepsOverride] = createSignal<
     { readonly runId: string; readonly open: boolean } | undefined
   >(undefined);
+  const [launcherOpen, setLauncherOpen] = createSignal(false);
+  const [selectedProfileId, setSelectedProfileId] = createSignal<string>('');
+  const [launchTask, setLaunchTask] = createSignal('');
+  const [launching, setLaunching] = createSignal(false);
+
+  const enabledProfiles = createMemo<readonly SubagentProfile[]>(() =>
+    (props.profiles ?? []).filter((p) => p.enabled !== false),
+  );
+  const effectiveProfileId = createMemo<string>(() => {
+    const chosen = selectedProfileId();
+    const list = enabledProfiles();
+    if (chosen && list.some((p) => p.id === chosen)) return chosen;
+    return list[0]?.id ?? '';
+  });
+  const canLaunch = (): boolean =>
+    Boolean(
+      props.onStartSubagent &&
+        !launching() &&
+        effectiveProfileId() &&
+        launchTask().trim().length > 0,
+    );
+  const submitLaunch = async (): Promise<void> => {
+    if (!canLaunch() || !props.onStartSubagent) return;
+    const profileId = effectiveProfileId();
+    const task = launchTask().trim();
+    setLaunching(true);
+    try {
+      await props.onStartSubagent(profileId, task);
+      setLaunchTask('');
+      setLauncherOpen(false);
+    } finally {
+      setLaunching(false);
+    }
+  };
+
+  const renderLauncher = (): JSX.Element => (
+    <div class="flex flex-col gap-2 w-full max-w-sm" data-subagent-launcher="true">
+      <fieldset class="ura-sa-sidechat-switcher" aria-label={t('chat.inspector.subagentsHeading')}>
+        <For keyed={false} each={enabledProfiles()}>
+          {(profile) => {
+            const active = () => profile().id === effectiveProfileId();
+            return (
+              <Button
+                variant={active() ? 'secondary' : 'ghost'}
+                size="xs"
+                ariaPressed={active()}
+                onClick={() => setSelectedProfileId(profile().id)}
+              >
+                {profile().name}
+              </Button>
+            );
+          }}
+        </For>
+      </fieldset>
+      <div class="flex items-center gap-2">
+        <div class="flex-1 min-w-0">
+          <Input
+            label={t('subagents.sideChat.heading')}
+            hideLabel
+            value={launchTask()}
+            placeholder={t('sideChat.parallelPlaceholder')}
+            onInput={setLaunchTask}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.isComposing) {
+                event.preventDefault();
+                void submitLaunch();
+              }
+            }}
+          />
+        </div>
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={!canLaunch()}
+          onClick={() => void submitLaunch()}
+        >
+          {t('sideChat.send')}
+        </Button>
+      </div>
+    </div>
+  );
 
   const activeRun = createMemo((): SubagentRunState | undefined => {
     if (props.runs.length === 0) return undefined;
@@ -137,6 +221,9 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
           <div class="ura-sa-sidechat-empty">
             <Bot class="stroke-icon w-5 h-5 text-fg-muted" aria-hidden="true" />
             <p class="ura-sa-sidechat-empty-text">{t('subagents.sideChat.empty')}</p>
+            <Show when={props.onStartSubagent && enabledProfiles().length > 0}>
+              {renderLauncher()}
+            </Show>
           </div>
         }
       >
@@ -227,8 +314,27 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                     <span>{statusLabel()}</span>
                   </span>
                   <span class="ura-sa-well-time">{elapsed()}</span>
+                  <Show when={props.onStartSubagent && enabledProfiles().length > 0}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      ariaPressed={launcherOpen()}
+                      ariaLabel={t('subagents.sideChat.heading')}
+                      title={t('subagents.sideChat.heading')}
+                      onClick={() => setLauncherOpen((prev) => !prev)}
+                    >
+                      <Plus class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
+                    </Button>
+                  </Show>
                 </div>
               </header>
+
+              <Show when={launcherOpen() && props.onStartSubagent && enabledProfiles().length > 0}>
+                <div class="px-3 py-2 border-b border-solid border-border-subtle">
+                  {renderLauncher()}
+                </div>
+              </Show>
 
               <div class="ura-sa-sidechat-progress">
                 <div class="ura-sa-seg-track">

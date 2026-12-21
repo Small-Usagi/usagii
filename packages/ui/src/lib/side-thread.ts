@@ -8,9 +8,16 @@ import type {
   SendQueueMode,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
-import { type HydratedTurn, parseRowsIntoTurns } from './chat-session';
+import { fitSessionContext, type HydratedTurn, parseRowsIntoTurns } from './chat-session';
 import type { ChatSessionIpc, PayloadOf } from './engine-ipc';
 import { createSyncedSignal, syncFlush, withoutSyncFlush } from './sync-signal';
+
+/** Session reference whose transcript should be expanded into the prompt before `thread.send`. */
+export interface SideThreadAttachedSession {
+  readonly threadId: string;
+  readonly refId: string;
+  readonly label: string;
+}
 
 /** The send-side fields a side pane passes to `thread.send`. */
 export interface SideThreadSendSelection {
@@ -22,6 +29,7 @@ export interface SideThreadSendSelection {
   readonly effort?: ReasoningEffort;
   readonly permission?: PermissionLevel;
   readonly parts?: readonly MessagePartDescriptor[];
+  readonly attachedSessions?: readonly SideThreadAttachedSession[];
 }
 
 /** Per-pane sandboxed model, effort, and permission selection (never mutates Main's `ChatSession`). */
@@ -44,6 +52,7 @@ export interface SideModelSelection {
     readonly presetId?: 'builder' | 'reviewer';
     readonly permission?: PermissionLevel | null;
     readonly parts?: readonly MessagePartDescriptor[];
+    readonly attachedSessions?: readonly SideThreadAttachedSession[];
   }) => SideThreadSendSelection;
 }
 
@@ -87,6 +96,7 @@ export function createSideModelSelection(initial?: SideModelSelectionInit): Side
     const chosenProvider = providerId();
     const chosenPermission = permission();
     const parts = defaults?.parts;
+    const attachedSessions = defaults?.attachedSessions;
     return {
       presetId: defaults?.presetId ?? 'builder',
       route: activeRoute,
@@ -98,6 +108,7 @@ export function createSideModelSelection(initial?: SideModelSelectionInit): Side
       effort: effort(),
       permission: chosenPermission,
       ...(parts && parts.length > 0 ? { parts } : {}),
+      ...(attachedSessions && attachedSessions.length > 0 ? { attachedSessions } : {}),
     };
   };
 
@@ -165,8 +176,17 @@ export interface SideThreadStore {
   readonly busy: Accessor<boolean>;
   /** Engine refusal code (`thread_busy`, `not_found`, …) or null. */
   readonly errorCode: Accessor<string | null>;
+  /**
+   * True after an intentional discard/promote close while the host pane may still be retained for
+   * its exit animation; suppresses the mount effect's automatic `open()` until resumed or reopened.
+   */
+  readonly autoOpenSuspended?: Accessor<boolean>;
+  /** Re-enables automatic `open()` when a pane is opened again after a discard/promote close. */
+  resumeAutoOpen?(): void;
   /** Creates (or adopts) the side thread and hydrates its rows. */
   open(defaultTitle?: string): Promise<string | null>;
+  /** Adopts an existing engine thread id (e.g. one started by an AI tool) and hydrates/polls it. */
+  adoptThread?(existingThreadId: string): Promise<string | null>;
   /**
    * Sends `prompt` (and optional structured attachment `parts`) on the side thread. While a turn is
    * open the send carries `queueMode: 'queue'`, so the engine buffers it as a follow-up.
@@ -182,13 +202,16 @@ export interface SideThreadStore {
   /**
    * Clears the pane's conversation so the next mount opens a fresh thread: stops polling, stops any
    * open turn, deletes the old thread when it never got a turn, and resets every signal to empty.
+   * Pass `{ suspendAutoOpen: true }` when closing/discarding a pane so a retained exit-animating
+   * view does not leak a fresh empty thread.
    */
-  reset(): void;
+  reset(options?: { readonly suspendAutoOpen?: boolean }): void;
   dispose(): void;
 }
 
 const ENCODER = new TextEncoder();
 const ROW_PAGE_LIMIT = 64;
+const ATTACHED_SESSION_MAX_PAGES = 4_096;
 
 const codeOf = (err: unknown): string =>
   typeof err === 'object' && err !== null && 'code' in err
@@ -199,13 +222,17 @@ const codeOf = (err: unknown): string =>
 async function fetchAllRows(
   ipc: ChatSessionIpc,
   threadId: string,
+  peek = false,
+  maxPages = Number.POSITIVE_INFINITY,
 ): Promise<{ title: string; rows: readonly CommittedRow[] }> {
   let afterSeq: string | null = null;
   const rows: CommittedRow[] = [];
   const seenCursors = new Set<string>();
   let title = '';
-  while (true) {
-    const snap = await ipc.openThread(threadId, afterSeq, ROW_PAGE_LIMIT);
+  let pages = 0;
+  while (pages < maxPages) {
+    pages += 1;
+    const snap = await ipc.openThread(threadId, afterSeq, ROW_PAGE_LIMIT, peek);
     title = snap.title;
     rows.push(...snap.rows);
     if (!snap.nextAfterSeq || seenCursors.has(snap.nextAfterSeq)) break;
@@ -213,6 +240,47 @@ async function fetchAllRows(
     afterSeq = snap.nextAfterSeq;
   }
   return { title, rows };
+}
+
+/** Expands attached session references into bounded transcripts using Main's `fitSessionContext`. */
+async function expandAttachedSessions(
+  ipc: ChatSessionIpc,
+  prompt: string,
+  attachedSessions: readonly SideThreadAttachedSession[] | undefined,
+): Promise<string> {
+  if (!attachedSessions || attachedSessions.length === 0) return prompt;
+  const seen = new Set<string>();
+  const found: { header: string; transcript: string }[] = [];
+  for (const ref of attachedSessions) {
+    if (!ref.threadId || seen.has(ref.threadId)) continue;
+    seen.add(ref.threadId);
+    try {
+      const { title, rows } = await fetchAllRows(
+        ipc,
+        ref.threadId,
+        true,
+        ATTACHED_SESSION_MAX_PAGES,
+      );
+      const transcript = parseRowsIntoTurns(rows, new Map(), ref.threadId)
+        .map((turn) =>
+          [
+            `User: ${turn.prompt.trim()}`,
+            turn.assistantText.trim() && `Assistant: ${turn.assistantText.trim()}`,
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
+        )
+        .join('\n\n');
+      if (!transcript) continue;
+      found.push({
+        header: `Context from the attached session "${title || ref.label}" (${ref.refId}):\n\n`,
+        transcript,
+      });
+    } catch {
+      // Unreadable session: the bracketed reference in the prompt still names it.
+    }
+  }
+  return fitSessionContext(prompt, found);
 }
 
 export function createSideThreadStore(
@@ -246,6 +314,7 @@ export function createSideThreadStore(
   const [sending, setSending] = createSyncedSignal(false);
   const [openTurnRunning, setOpenTurnRunning] = createSyncedSignal(false);
   const [errorCode, setErrorCode] = createSyncedSignal<string | null>(null);
+  const [autoOpenSuspended, setAutoOpenSuspended] = createSyncedSignal(false);
 
   const isCurrent = (gen?: number): boolean =>
     !disposed && (gen === undefined || gen === lifecycleGen);
@@ -256,6 +325,21 @@ export function createSideThreadStore(
       pollHandle = undefined;
     }
   };
+
+  // Reconcile queuedFollowUps against engine queue updates (including prompt_blocked / cancelled).
+  const unsubscribeQueue = ipc.subscribeQueue?.((payload) => {
+    if (disposed) return;
+    const tid = threadId();
+    if (!tid || payload.threadId !== tid) return;
+    queuedFollowUps = payload.items.length;
+    const hasOpen = turns().some((t) => t.status === 'open');
+    if (queuedFollowUps === 0 && !hasOpen) {
+      // One hydrate confirms whether the dequeued item launched a turn or was rejected/cancelled.
+      void hydrate(lifecycleGen).catch(() => undefined);
+    } else {
+      setOpenTurnRunning(hasOpen || queuedFollowUps > 0);
+    }
+  });
 
   /** Re-reads the thread rows and republishes turns; seeds live streaming for open turns. */
   const hydrate = async (gen: number = lifecycleGen): Promise<void> => {
@@ -298,6 +382,17 @@ export function createSideThreadStore(
     }
     setTurns(parsed);
     const hasOpen = parsed.some((t) => t.status === 'open');
+    // When no turn is open but we still expect queued follow-ups, reconcile against engine queue state
+    // so a rejected (`prompt_blocked`) or cancelled queue item never leaves busy() stuck true.
+    if (!hasOpen && queuedFollowUps > 0 && ipc.listQueue) {
+      try {
+        const queueSnap = await ipc.listQueue(tid);
+        if (!isCurrent(gen) || threadId() !== tid) return;
+        queuedFollowUps = queueSnap.items.length;
+      } catch {
+        // Transient queue query failure; retry on next poll tick.
+      }
+    }
     setOpenTurnRunning(hasOpen || queuedFollowUps > 0);
     const approvals = await ipc
       .listApprovals(tid)
@@ -313,7 +408,7 @@ export function createSideThreadStore(
     if (!isCurrent(gen) || pollingBusy || threadId() !== tid) return;
     const openTurn = turns().find((t) => t.status === 'open');
     if (!openTurn) {
-      if (queuedFollowUps > 0) {
+      if (queuedFollowUps > 0 || openTurnRunning()) {
         pollingBusy = true;
         try {
           await hydrate(gen);
@@ -405,8 +500,13 @@ export function createSideThreadStore(
     }, pollIntervalMs);
   };
 
+  const resumeAutoOpen = (): void => {
+    setAutoOpenSuspended(false);
+  };
+
   const open = async (defaultTitle?: string): Promise<string | null> => {
     const gen = lifecycleGen;
+    setAutoOpenSuspended(false);
     try {
       setErrorCode(null);
       const accepted = await ipc.createThread(defaultTitle?.trim() || 'Side chat');
@@ -436,6 +536,22 @@ export function createSideThreadStore(
     }
   };
 
+  const adoptThread = async (existingThreadId: string): Promise<string | null> => {
+    if (!existingThreadId.trim()) return null;
+    reset();
+    const gen = lifecycleGen;
+    setAutoOpenSuspended(false);
+    try {
+      setErrorCode(null);
+      setThreadId(existingThreadId);
+      await hydrate(gen);
+      return isCurrent(gen) ? existingThreadId : null;
+    } catch (err) {
+      if (isCurrent(gen)) setErrorCode(codeOf(err));
+      return null;
+    }
+  };
+
   const send = async (prompt: string, selection?: SideThreadSendSelection): Promise<boolean> => {
     const gen = lifecycleGen;
     const tid = threadId();
@@ -445,11 +561,20 @@ export function createSideThreadStore(
     if (!tid || (!clean && !hasParts)) return false;
     setSending(true);
     setErrorCode(null);
+    let acceptedTurnId: string | null = null;
+    let wasQueued = false;
     try {
+      const basePrompt = clean || '[attachment]';
+      const expandedPrompt =
+        selection?.attachedSessions && selection.attachedSessions.length > 0
+          ? await expandAttachedSessions(ipc, basePrompt, selection.attachedSessions)
+          : basePrompt;
+      if (!isCurrent(gen)) return false;
       const hasOpenTurn = turns().some((t) => t.status === 'open');
+      wasQueued = hasOpenTurn;
       const accepted = await ipc.sendTurn({
         threadId: tid,
-        prompt: clean || '[attachment]',
+        prompt: expandedPrompt,
         presetId: selection?.presetId ?? 'builder',
         route: selection?.route ?? 'acp',
         harnessId: selection?.harnessId ?? null,
@@ -466,20 +591,31 @@ export function createSideThreadStore(
         }
         return false;
       }
-      if (hasOpenTurn) {
+      acceptedTurnId = accepted.turnId ?? '';
+      if (wasQueued) {
         queuedFollowUps += 1;
       } else if (accepted.turnId) {
         displayBytes.set(accepted.turnId, 0);
         thoughtDisplayBytes.set(accepted.turnId, 0);
       }
-      await hydrate(gen);
-      return isCurrent(gen);
     } catch (err) {
       if (isCurrent(gen)) setErrorCode(codeOf(err));
       return false;
     } finally {
       if (isCurrent(gen)) setSending(false);
     }
+
+    // Separate refresh errors from send acceptance: the engine already accepted the turn, so retry
+    // hydration via polling without reporting the send as rejected (which would duplicate-send).
+    try {
+      await hydrate(gen);
+    } catch {
+      if (isCurrent(gen) && threadId() === tid) {
+        setOpenTurnRunning(true);
+        ensurePolling(tid, gen);
+      }
+    }
+    return isCurrent(gen) && acceptedTurnId !== null;
   };
 
   const uploadImage = async (
@@ -547,7 +683,7 @@ export function createSideThreadStore(
     }
   };
 
-  const reset = (): void => {
+  const reset = (resetOptions?: { readonly suspendAutoOpen?: boolean }): void => {
     lifecycleGen += 1;
     const tid = threadId();
     const hadTurns = turns().length > 0 || sending();
@@ -558,6 +694,7 @@ export function createSideThreadStore(
     if (tid && openTurn) {
       void ipc.stopTurn(tid, openTurn.turnId).catch(() => undefined);
     }
+    setAutoOpenSuspended(resetOptions?.suspendAutoOpen === true);
     setThreadId(null);
     setTitle('');
     setTurns([]);
@@ -578,6 +715,7 @@ export function createSideThreadStore(
     disposed = true;
     lifecycleGen += 1;
     stopPolling();
+    unsubscribeQueue?.();
   };
 
   return {
@@ -589,7 +727,10 @@ export function createSideThreadStore(
     pendingApprovals,
     busy: () => sending() || openTurnRunning(),
     errorCode,
+    autoOpenSuspended,
+    resumeAutoOpen,
     open,
+    adoptThread,
     send,
     uploadImage,
     stop,

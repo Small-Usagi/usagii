@@ -39,6 +39,7 @@ export const PersistedTabKindSchema = z.enum([
   'preview',
   'parallel',
   'side-chat',
+  'parallel-chat',
   'context-inspector',
   'subagent-chat',
   'new-tab',

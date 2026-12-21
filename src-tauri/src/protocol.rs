@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 301] = [
+pub const MESSAGE_TYPES: [&str; 304] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -252,6 +252,9 @@ pub const MESSAGE_TYPES: [&str; 301] = [
     "subagent.spawn.result",
     "genui.bridge.call",
     "genui.bridge.result",
+    "sidechat.bridge.call",
+    "sidechat.bridge.result",
+    "sidechat.pane.action",
     "subagents.settings.get",
     "subagents.settings.set",
     "subagents.settings.result",
@@ -608,7 +611,11 @@ fn require_uuid(obj: &serde_json::Map<String, Value>, key: &str) -> Result<(), P
 /// send. `subagent.spawn` and `genui.bridge.call` are issued only by the engine's
 /// `--mcp-spawn-bridge` subprocess (bridge-token authenticated), which connects to the engine
 /// pipe directly and never goes through this Rust shell.
-pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 2] = ["subagent.spawn", "genui.bridge.call"];
+pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 3] = [
+    "subagent.spawn",
+    "genui.bridge.call",
+    "sidechat.bridge.call",
+];
 
 /// True when `kind` is a request the webview must not send (see
 /// `WEBVIEW_FORBIDDEN_REQUEST_TYPES`).
@@ -2061,6 +2068,8 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "subagent.abort.result"
         | "subagent.spawn.result"
         | "genui.bridge.result"
+        | "sidechat.bridge.result"
+        | "sidechat.pane.action"
         | "subagents.settings.result"
         | "subagent.dispatch.result"
         | "subagents.repoAgents.scan.result"
@@ -3995,7 +4004,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 301);
+        assert_eq!(MESSAGE_TYPES.len(), 304);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

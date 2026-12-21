@@ -296,4 +296,116 @@ describe('createSideChatLifecycle', () => {
     expect(store.threadId()).toBeNull();
     lifecycle.dispose();
   });
+
+  test('formatSideChatTranscript prefers live streaming text over shorter persisted text on open turns', () => {
+    const transcript = formatSideChatTranscript(
+      null,
+      [
+        makeTurn({
+          turnId: 't-open',
+          prompt: 'Explain caching',
+          assistantText: 'Hello',
+          status: 'open',
+        }),
+      ],
+      { 't-open': 'Hello world with full live delta' },
+    );
+    expect(transcript).toContain('Note: Hello world with full live delta');
+  });
+
+  test('discardSideChatThread suspends auto-open so a retained pane cannot leak a fresh thread', async () => {
+    const ipc = createNoopChatIpc();
+    const session = makeFakeSession({});
+    const lifecycle = createSideChatLifecycle({
+      ipc,
+      chatSession: session.bridge,
+      closeSideChatPane: () => {},
+      openSideChatPane: () => {},
+      flush: () => {},
+    });
+    await lifecycle.sideChatStore.open('Quick question');
+    lifecycle.discardSideChatThread();
+    expect(lifecycle.sideChatStore.threadId()).toBeNull();
+    expect(lifecycle.sideChatStore.autoOpenSuspended?.()).toBe(true);
+    lifecycle.dispose();
+  });
+
+  test('promote restores draft under the captured session key even if active session changes mid-send', async () => {
+    const baseIpc = createNoopChatIpc();
+    const rows: Parameters<typeof baseIpc.openThread> extends unknown[] ? unknown[] : never = [];
+    const ipc: ChatSessionIpc = {
+      ...baseIpc,
+      createThread: async () => ({
+        threadId: 'thread-keyed',
+        turnId: null,
+        firstSeq: '0',
+        lastSeq: '0',
+      }),
+      openThread: async (threadId) => ({
+        threadId,
+        title: 'Parallel chat',
+        rows: rows as never,
+        nextAfterSeq: null,
+      }),
+      sendTurn: async (input) => {
+        rows.push({
+          seq: '1',
+          turnId: 'turn-k1',
+          kind: 'turn.started',
+          presetId: 'builder',
+          presetVersion: 1,
+          createdAt: 1,
+          payloadJson: JSON.stringify({ prompt: input.prompt, model: 'claude-sonnet-4-5' }),
+        });
+        rows.push({
+          seq: '2',
+          turnId: 'turn-k1',
+          kind: 'turn.ended',
+          presetId: 'builder',
+          presetVersion: 1,
+          createdAt: 2,
+          payloadJson: JSON.stringify({ status: 'completed' }),
+        });
+        return { threadId: input.threadId, turnId: 'turn-k1', firstSeq: '1', lastSeq: '2' };
+      },
+    };
+    const drafts = new Map<string, ReturnType<typeof createOrderedDraft>>([
+      ['session-A', createOrderedDraft('Draft A')],
+      ['session-B', createOrderedDraft('Draft B')],
+    ]);
+    let activeKey = 'session-A';
+    const base = makeFakeSession({});
+    const bridge: SideChatSessionBridge = {
+      ...base.bridge,
+      currentDraft: () => drafts.get(activeKey) ?? createOrderedDraft(''),
+      currentDraftKey: () => activeKey,
+      updateCurrentDraft: (updater) => {
+        drafts.set(activeKey, updater(drafts.get(activeKey) ?? createOrderedDraft('')));
+      },
+      updateDraftForKey: (key, updater) => {
+        drafts.set(key, updater(drafts.get(key) ?? createOrderedDraft('')));
+      },
+      sendCurrentDraft: async () => {
+        // Clear session-A's draft on send, then simulate user switching to session-B while in flight.
+        drafts.set('session-A', createOrderedDraft(''));
+        activeKey = 'session-B';
+        return 'accepted' as const;
+      },
+    };
+    const lifecycle = createSideChatLifecycle({
+      ipc,
+      chatSession: bridge,
+      closeSideChatPane: () => {},
+      openSideChatPane: () => {},
+      flush: () => {},
+    });
+    const store = lifecycle.getParallelChatStore('tab-keyed');
+    await store.open('Parallel chat');
+    await store.send('Question');
+    await lifecycle.promoteParallelChatThread('tab-keyed');
+
+    expect(drafts.get('session-A')).toEqual(createOrderedDraft('Draft A'));
+    expect(drafts.get('session-B')).toEqual(createOrderedDraft('Draft B'));
+    lifecycle.dispose();
+  });
 });

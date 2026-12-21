@@ -385,4 +385,125 @@ describe('side-thread store', () => {
       store.dispose();
     }
   });
+
+  test('send preserves acceptance and starts polling when post-send hydration throws', async () => {
+    const { ipc, state } = createFakeIpc();
+    let failNextOpen = false;
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        openThread: async (threadId, afterSeq, limit, peek) => {
+          if (failNextOpen) {
+            failNextOpen = false;
+            throw new Error('transient_open_failure');
+          }
+          return ipc.openThread(threadId, afterSeq, limit, peek);
+        },
+      },
+      { pollIntervalMs: 5 },
+    );
+    try {
+      await store.open('Side chat');
+      failNextOpen = true;
+      const accepted = await store.send('Hello once');
+      expect(accepted).toBe(true);
+      expect(state.sent).toHaveLength(1);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('reconciles queuedFollowUps to zero via listQueue when a queued follow-up is blocked/cancelled', async () => {
+    const { ipc, state } = createFakeIpc();
+    let queueItems: readonly { readonly itemId: string }[] = [{ itemId: 'q1' }];
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        listQueue: async (threadId) => ({
+          threadId,
+          items: queueItems as never,
+        }),
+      },
+      { pollIntervalMs: 5 },
+    );
+    try {
+      await store.open('Side chat');
+      await store.send('First');
+      // Queue a follow-up while first turn is open.
+      await store.send('Blocked follow-up');
+      expect(store.busy()).toBe(true);
+      // First turn completes AND engine drops the queued item (e.g. prompt_blocked).
+      state.rows.push(row(2, 'turn.ended', TURN, { status: 'completed' }));
+      queueItems = [];
+      await store.respondApproval('noop', 'reject_once');
+      expect(store.busy()).toBe(false);
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('expands attachedSessions transcripts with peek=true before sendTurn', async () => {
+    const { ipc, state } = createFakeIpc();
+    const OTHER_TID = '99999999-9999-4999-8999-999999999999';
+    const OTHER_TURN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const peekCalls: boolean[] = [];
+    const store = createSideThreadStore(
+      {
+        ...ipc,
+        openThread: async (threadId, afterSeq, limit, peek) => {
+          if (threadId === OTHER_TID) {
+            peekCalls.push(Boolean(peek));
+            return {
+              threadId: OTHER_TID,
+              title: 'Auth refactor',
+              rows: [
+                row(1, 'turn.started', OTHER_TURN, { prompt: 'Why did JWT fail?' }),
+                row(2, 'text.range', OTHER_TURN, {
+                  startByte: 0,
+                  text: 'Clock skew exceeded 30s.',
+                }),
+                row(3, 'turn.ended', OTHER_TURN, { status: 'completed' }),
+              ],
+              nextAfterSeq: null,
+            };
+          }
+          return ipc.openThread(threadId, afterSeq, limit, peek);
+        },
+      },
+      { pollIntervalMs: 5 },
+    );
+    try {
+      await store.open('Side chat');
+      await store.send('Check this [session session:9999: Auth refactor]', {
+        attachedSessions: [
+          {
+            threadId: OTHER_TID,
+            refId: `session:${OTHER_TID}`,
+            label: 'Auth refactor',
+          },
+        ],
+      });
+      expect(peekCalls).toEqual([true]);
+      expect(state.sent[0]?.prompt).toContain('Context from the attached session "Auth refactor"');
+      expect(state.sent[0]?.prompt).toContain('Clock skew exceeded 30s.');
+    } finally {
+      store.dispose();
+    }
+  });
+
+  test('reset({ suspendAutoOpen: true }) suppresses auto-open until resumed or adoptThread', async () => {
+    const { ipc } = createFakeIpc();
+    const store = createSideThreadStore(ipc, { pollIntervalMs: 5 });
+    try {
+      await store.open('Quote');
+      store.reset({ suspendAutoOpen: true });
+      expect(store.autoOpenSuspended?.()).toBe(true);
+      store.resumeAutoOpen?.();
+      expect(store.autoOpenSuspended?.()).toBe(false);
+      await store.adoptThread?.(TID);
+      expect(store.threadId()).toBe(TID);
+    } finally {
+      store.dispose();
+    }
+  });
 });

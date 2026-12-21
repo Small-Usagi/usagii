@@ -12,11 +12,13 @@ import {
 import type { ChatSession, HydratedTurn } from '../../lib/chat-session';
 import { type CopyFeedback, createCopyFeedback } from '../../lib/copy-feedback';
 import type { FilePickerFn } from '../../lib/file-picker';
+import { decodeImageDimensionsFromBase64 } from '../../lib/image-dimensions';
 import { imageMediaTypeForPath } from '../../lib/image-media-type';
 import { formatAnchoredPassageQuote, type PassageAnchor } from '../../lib/passage-anchor';
 import {
   getOrCreateSideModelSelection,
   type SideModelSelection,
+  type SideThreadAttachedSession,
   type SideThreadSendSelection,
   type SideThreadStore,
 } from '../../lib/side-thread';
@@ -105,6 +107,16 @@ function formatCompactTokens(tokens: number): string {
   return String(tokens);
 }
 
+/** Encodes a git branch name into a `forge_ref.refId` valid under `IDENT_RE` (`/^[A-Za-z0-9._:+-]{1,64}$/`). */
+export function encodePrRefId(branch: string): string {
+  const sanitized = branch
+    .trim()
+    .replace(/[^A-Za-z0-9._:+-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 61);
+  return `pr:${sanitized || 'head'}`;
+}
+
 export interface SideChatPaneProps {
   readonly store: SideThreadStore;
   /** `quote`: anchored to a passage from Main; `parallel`: its own side thread. */
@@ -163,6 +175,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
   let fileInputRef: HTMLInputElement | undefined;
   let contextTriggerRef: HTMLButtonElement | undefined;
   let attachmentSeq = 0;
+  let conversationGen = 0;
 
   // Each SideThreadStore gets its own sandboxed model/effort/permission selection seeded once from Main.
   const sandboxedModel = createMemo<SideModelSelection | undefined>(() => {
@@ -183,17 +196,25 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
 
   const effectiveSelection = (
     parts?: readonly MessagePartDescriptor[],
+    attachedSessions?: readonly SideThreadAttachedSession[],
   ): SideThreadSendSelection | undefined => {
     const local = sandboxedModel();
     if (local) {
       return local.toSendSelection({
         presetId: props.session?.preset(),
         parts,
+        attachedSessions,
       });
     }
     const base = props.selection?.();
-    if (!parts || parts.length === 0) return base;
-    return { ...base, parts };
+    const hasParts = Boolean(parts && parts.length > 0);
+    const hasSessions = Boolean(attachedSessions && attachedSessions.length > 0);
+    if (!hasParts && !hasSessions) return base;
+    return {
+      ...base,
+      ...(hasParts ? { parts } : {}),
+      ...(hasSessions ? { attachedSessions } : {}),
+    };
   };
 
   const turns = () => props.store.turns();
@@ -218,22 +239,29 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
   const threadTitle = createMemo(() =>
     props.variant === 'parallel' ? t('sideChat.parallelTitle') : t('sideChat.quoteTitle'),
   );
-  // Open a thread on first mount (and again after a reset). Opening lands in a microtask because
-  // the store writes synced signals, and a flush inside an effect apply is a no-op (Solid dev guard).
+  // Open a thread on first mount (and again after an in-place Clear), unless auto-open was
+  // suspended by an intentional discard/promote close while the pane is still retained.
   createEffect(
-    () => ({ threadId: props.store.threadId(), title: threadTitle() }),
-    ({ threadId, title }) => {
-      if (threadId !== null) return;
+    () => ({
+      threadId: props.store.threadId(),
+      suspended: props.store.autoOpenSuspended?.() ?? false,
+      title: threadTitle(),
+    }),
+    ({ threadId, suspended, title }) => {
+      if (threadId !== null || suspended) return;
       queueMicrotask(() => {
-        if (props.store.threadId() === null) void props.store.open(title);
+        if (props.store.threadId() === null && !(props.store.autoOpenSuspended?.() ?? false)) {
+          void props.store.open(title);
+        }
       });
     },
   );
 
-  // Reset quote collapse when a new passage anchor is attached.
+  // Reset quote collapse and invalidate stale in-flight restores when the thread or anchor changes.
   createEffect(
-    () => props.anchor,
+    () => ({ anchor: props.anchor, threadId: props.store.threadId() }),
     () => {
+      conversationGen += 1;
       setQuoteCollapsed(false);
     },
   );
@@ -264,12 +292,20 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     label: string,
   ): void => {
     const id = nextAttachmentId();
+    const dims = decodeImageDimensionsFromBase64(mediaType, contentBase64);
+    if (!dims) {
+      setAttachments((prev) => [
+        ...prev,
+        { kind: 'image', id, label, mediaType, status: 'failed' },
+      ]);
+      return;
+    }
     setAttachments((prev) => [
       ...prev,
       { kind: 'image', id, label, mediaType, status: 'uploading' },
     ]);
     void props.store
-      .uploadImage({ mediaType, contentBase64, width: 1, height: 1 })
+      .uploadImage({ mediaType, contentBase64, width: dims.width, height: dims.height })
       .then((uploaded) => {
         setAttachments((prev) =>
           prev.map((item) => {
@@ -360,6 +396,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
 
   const handleSend = (): void => {
     if (!canSend()) return;
+    const sendGen = conversationGen;
     const rawDraft = draft();
     const currentAttachments = attachments();
     const text = rawDraft.trim();
@@ -367,6 +404,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
 
     const parts: MessagePartDescriptor[] = [];
     const inlineTags: string[] = [];
+    const attachedSessions: SideThreadAttachedSession[] = [];
     let caret = 0;
 
     if (prefix || text) {
@@ -398,6 +436,18 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
           inlineTags.push(`[pr ${att.refId}: ${att.label}]`);
           caret += `[pr ${att.refId}: ${att.label}]`.length;
         } else {
+          if (att.kindTag === 'session') {
+            const sessionThreadId = att.refId.startsWith('session:')
+              ? att.refId.slice('session:'.length)
+              : att.refId;
+            if (sessionThreadId) {
+              attachedSessions.push({
+                threadId: sessionThreadId,
+                refId: att.refId,
+                label: att.label,
+              });
+            }
+          }
           const tag = `[${att.kindTag} ${att.refId}: ${att.label}]`;
           parts.push({ kind: 'text', text: tag });
           inlineTags.push(tag);
@@ -415,15 +465,18 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     setDraft('');
     setAttachments([]);
     const wireParts = currentAttachments.length > 0 ? parts : undefined;
-    void props.store.send(promptWithTags, effectiveSelection(wireParts)).then((ok) => {
-      if (!ok) {
-        setDraft((current) => (current.length === 0 ? rawDraft : current));
-        setAttachments((current) => (current.length === 0 ? currentAttachments : current));
-      }
-    });
+    void props.store
+      .send(promptWithTags, effectiveSelection(wireParts, attachedSessions))
+      .then((ok) => {
+        if (!ok && conversationGen === sendGen) {
+          setDraft((current) => (current.length === 0 ? rawDraft : current));
+          setAttachments((current) => (current.length === 0 ? currentAttachments : current));
+        }
+      });
   };
 
   const handleClear = (): void => {
+    conversationGen += 1;
     setDraft('');
     setAttachments([]);
     setContextOpen(false);
@@ -805,7 +858,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
               onAttachPr={() => {
                 const branch = activeRepoBranch();
                 addRefAttachment(
-                  `pr:${branch}`,
+                  encodePrRefId(branch),
                   `${t('chat.composer.attachPr')} (${branch})`,
                   'pr',
                 );

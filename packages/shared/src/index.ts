@@ -676,6 +676,7 @@ export {
   pendingApprovalItemSchema,
   REWIND_FILE_LIST_CAP,
   type SearchHitItem,
+  SIDECHAT_BRIDGE_TOOL_NAMES,
   searchHitItemSchema,
   type ThreadDiffStats,
   type ThreadFilter,

@@ -353,4 +353,62 @@ describe('runMcpSpawnBridge concurrency and caps', () => {
     expect(MCP_SPAWN_BRIDGE_MAX_LINE_BYTES).toBe(1024 * 1024);
     expect(MCP_SPAWN_BRIDGE_MAX_IN_FLIGHT_CALLS).toBe(8);
   });
+
+  test('lists and dispatches side-chat, parallel-chat, and subagent-pane tools', async () => {
+    const calls: unknown[] = [];
+    const handler = createMcpSpawnBridgeHandler(
+      async () => ({ ok: true, status: 'completed', summary: 'ok' }),
+      {
+        tools: ['open_side_chat', 'start_parallel_chat', 'send_side_chat', 'open_subagent_pane'],
+        sideChatTransport: async (req) => {
+          calls.push(req);
+          return {
+            ok: true,
+            action: req.action,
+            threadId: '11111111-1111-4111-8111-111111111111',
+            summary: `dispatched:${req.action}`,
+          };
+        },
+      },
+    );
+
+    const listRaw = await handler(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
+    const listParsed = JSON.parse(listRaw ?? '{}');
+    expect(listParsed.result.tools.map((t: { name: string }) => t.name)).toEqual([
+      'open_side_chat',
+      'start_parallel_chat',
+      'send_side_chat',
+      'open_subagent_pane',
+    ]);
+
+    const openRaw = await handler(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'start_parallel_chat',
+          arguments: { title: 'Audit', prompt: 'Check caches' },
+        },
+      }),
+    );
+    const openParsed = JSON.parse(openRaw ?? '{}');
+    expect(openParsed.result.isError).toBe(false);
+    expect(openParsed.result.content[0].text).toBe('dispatched:start_parallel_chat');
+    expect(calls[0]).toEqual({
+      action: 'start_parallel_chat',
+      title: 'Audit',
+      prompt: 'Check caches',
+    });
+
+    const invalidSend = await handler(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'send_side_chat', arguments: { prompt: 'missing threadId' } },
+      }),
+    );
+    expect(JSON.parse(invalidSend ?? '{}').result.isError).toBe(true);
+  });
 });

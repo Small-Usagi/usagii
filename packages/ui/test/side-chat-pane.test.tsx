@@ -376,4 +376,18 @@ describe('SideChatPane reactive wiring', () => {
       store.dispose();
     }
   });
+
+  test('does not auto-open a new thread when store.autoOpenSuspended() is true', async () => {
+    const { ipc, state } = createFakeIpc();
+    const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
+    store.reset({ suspendAutoOpen: true });
+    renderWithI18n(() => <SideChatPane store={store} variant="quote" />);
+    try {
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(state.createdTitles).toHaveLength(0);
+    } finally {
+      store.dispose();
+    }
+  });
 });

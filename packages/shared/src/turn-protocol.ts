@@ -965,6 +965,64 @@ const genUiBridgeResult = durableEnvelope(
 );
 
 /**
+ * @primitive Side-chat & pane MCP bridge frames (`sidechat.bridge.call`, `sidechat.bridge.result`,
+ * `sidechat.pane.action`)
+ * @invariants
+ * - `sidechat.bridge.call` is issued only by `--mcp-spawn-bridge` with the per-turn bridge `token`
+ *   (webview-forbidden in `src-tauri/src/protocol.rs`).
+ * - Allows AI models to open/start a side chat or parallel chat (creating + binding a real thread
+ *   and optionally starting a turn), send a follow-up to a side thread, or open/focus a subagent
+ *   in the `subagent-chat` pane.
+ * - `sidechat.pane.action` is an unsolicited push from engine to UI so `AppShell` opens/focuses
+ *   the matching `SideChatPane` / `SubagentSideChatPane` and adopts any created `threadId`.
+ * @consumers `mcp-spawn-bridge.ts`, `DurableChatService`, `engine-ipc.ts`, `AppShell.tsx`,
+ * `src-tauri/src/protocol.rs`, `src-tauri/src/supervisor.rs`
+ */
+export const SIDECHAT_BRIDGE_TOOL_NAMES = [
+  'open_side_chat',
+  'start_parallel_chat',
+  'send_side_chat',
+  'open_subagent_pane',
+] as const;
+
+const sideChatBridgeCall = durableEnvelope(
+  'sidechat.bridge.call',
+  z.strictObject({
+    token: subagentBridgeToken,
+    action: z.enum(SIDECHAT_BRIDGE_TOOL_NAMES),
+    title: utf8Bytes(1, 120).refine(nonWhitespace, REFINE_MSG).optional(),
+    prompt: utf8Bytes(1, 16_384).refine(nonWhitespace, REFINE_MSG).optional(),
+    threadId: threadId.optional(),
+    runId: utf8Bytes(1, 128).refine(nonWhitespace, REFINE_MSG).optional(),
+  }),
+);
+
+const sideChatBridgeResult = durableEnvelope(
+  'sidechat.bridge.result',
+  z.strictObject({
+    ok: z.boolean(),
+    action: z.enum(SIDECHAT_BRIDGE_TOOL_NAMES),
+    threadId: threadId.optional(),
+    turnId: turnId.optional(),
+    runId: utf8Bytes(1, 128).optional(),
+    errorCode: utf8Bytes(1, 64).optional(),
+    summary: z.string().max(1200),
+  }),
+);
+
+const sideChatPaneAction = durableEnvelope(
+  'sidechat.pane.action',
+  z.strictObject({
+    action: z.enum(SIDECHAT_BRIDGE_TOOL_NAMES),
+    parentThreadId: threadId,
+    threadId: threadId.optional(),
+    title: utf8Bytes(1, 120).optional(),
+    prompt: utf8Bytes(1, 16_384).optional(),
+    runId: utf8Bytes(1, 128).optional(),
+  }),
+);
+
+/**
  * @primitive Subagent orchestration settings durable frames (`subagents.settings.get`,
  * `subagents.settings.set`, `subagents.settings.result`)
  * @invariants Strict persistence envelopes for `SubagentOrchestrationSettings` backed by SQLite
@@ -1190,6 +1248,9 @@ export const DURABLE_MESSAGE_TYPES = [
   'subagent.spawn.result',
   'genui.bridge.call',
   'genui.bridge.result',
+  'sidechat.bridge.call',
+  'sidechat.bridge.result',
+  'sidechat.pane.action',
   'subagents.settings.get',
   'subagents.settings.set',
   'subagents.settings.result',
@@ -1309,6 +1370,9 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   subagentSpawnResult,
   genUiBridgeCall,
   genUiBridgeResult,
+  sideChatBridgeCall,
+  sideChatBridgeResult,
+  sideChatPaneAction,
   subagentsSettingsGet,
   subagentsSettingsSet,
   subagentsSettingsResult,

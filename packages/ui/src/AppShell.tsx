@@ -858,6 +858,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
     chatSession,
     closeSideChatPane,
     openSideChatPane: () => openSideChatPane(),
+    onThreadCreated: async (threadId) => {
+      const rootPath = workspaceSession.activeWorktreePath();
+      if (!rootPath) return;
+      await chatIpc.setThreadWorktree(threadId, rootPath);
+    },
   });
 
   // Proportional docked 1D horizontal column count (1 Main + up to 2 Right columns = 3 columns max).
@@ -1859,6 +1864,28 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }}
           onAbort={handleAbortSubagent}
           onRetry={handleRetrySubagent}
+          onStartSubagent={
+            subagentDispatchIpc
+              ? async (profileId, task) => {
+                  const threadId = chatSession.activeThreadId();
+                  if (!threadId) {
+                    spawnToast('error', i18n.t('slash.spawn.noThread'));
+                    return;
+                  }
+                  const res = await subagentDispatchIpc.dispatchSubagent(threadId, profileId, task);
+                  if (res.ok && res.runId) {
+                    watchDispatchApprovals(threadId, res.runId);
+                    openSubagentSideChat(res.runId);
+                  } else if (!res.ok) {
+                    spawnToast(
+                      'error',
+                      res.summary ||
+                        i18n.t('chat.error.generic', { code: res.errorCode ?? 'refused' }),
+                    );
+                  }
+                }
+              : undefined
+          }
         />
       ),
     },
@@ -2802,7 +2829,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         if (promoted) {
           setPrimaryActiveTabId(secondary.activeTabId || promoted.id);
           setPrimaryRootTabId(promoted.id);
-          layout.openSplit(promoted.kind as 'preview' | 'git' | 'parallel' | 'side-chat');
+          layout.openSplit(promoted.kind as SplitPanelId);
         }
       } else {
         setPrimaryExtraTabs([]);
@@ -2990,6 +3017,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   };
 
   const openSideChatPane = (): void => {
+    sideChatLifecycle.sideChatStore.resumeAutoOpen?.();
     setRightPanesCollapsed(false);
     const placement = resolveSubagentSideChatPlacement(rightPanes(), 'side-chat');
     if (placement.action === 'select') {
@@ -3002,10 +3030,90 @@ export function AppShell(props: AppShellProps): JSX.Element {
     }
   };
 
+  /**
+   * Opens a new parallel-chat tab in the right split (opening the split if closed) and returns
+   * its tab id so callers (UI buttons or AI model tools) can address its `SideThreadStore`.
+   */
+  const openParallelChatPane = (): string => {
+    setRightPanesCollapsed(false);
+    const panes = rightPanes();
+    if (panes.length === 0) {
+      const rootId = primaryRootTabId();
+      setPrimaryActiveTabId(rootId);
+      layout.openSplit('parallel-chat');
+      return rootId;
+    }
+    const targetPaneId = panes[0]?.id ?? primaryPaneKey();
+    handleSpawnRightTab(targetPaneId, 'parallel-chat');
+    const updatedPane = rightPanes().find((p) => p.id === targetPaneId);
+    return updatedPane?.activeTabId ?? primaryActiveTabId();
+  };
+
   // A quoted passage from Main opens (or focuses) the Side Chat right pane; a new quote starts a fresh thread.
   createEffect(
     () => chatSession.sideChat().anchor,
     (anchor) => sideChatLifecycle.syncQuoteAnchor(anchor),
+  );
+
+  // AI model MCP tools (`open_side_chat`, `start_parallel_chat`, `send_side_chat`,
+  // `open_subagent_pane`) push `sidechat.pane.action` frames so the shell opens/focuses the
+  // matching component-kit pane and adopts the engine thread id.
+  onCleanup(
+    chatIpc.subscribeSideChatPaneAction?.((payload) => {
+      if (payload.action === 'open_subagent_pane') {
+        if (payload.runId) {
+          openSubagentSideChat(payload.runId);
+          return;
+        }
+        setRightPanesCollapsed(false);
+        const placement = resolveSubagentSideChatPlacement(rightPanes());
+        if (placement.action === 'select') {
+          handleSelectRightTab(placement.paneId, placement.tabId);
+        } else if (placement.action === 'spawn-tab') {
+          handleSpawnRightTab(placement.paneId, 'subagent-chat');
+        } else {
+          setPrimaryActiveTabId(primaryRootTabId());
+          layout.openSplit('subagent-chat');
+        }
+        return;
+      }
+      if (payload.action === 'open_side_chat') {
+        openSideChatPane();
+        if (payload.threadId) {
+          void sideChatLifecycle.sideChatStore.adoptThread?.(payload.threadId);
+        }
+        return;
+      }
+      if (payload.action === 'start_parallel_chat') {
+        const tabId = openParallelChatPane();
+        if (payload.threadId) {
+          void sideChatLifecycle.getParallelChatStore(tabId).adoptThread?.(payload.threadId);
+        }
+        return;
+      }
+      if (payload.action === 'send_side_chat' && payload.threadId) {
+        if (sideChatLifecycle.sideChatStore.threadId() === payload.threadId) {
+          openSideChatPane();
+          void sideChatLifecycle.sideChatStore.adoptThread?.(payload.threadId);
+          return;
+        }
+        for (const pane of rightPanes()) {
+          for (const tab of pane.tabs) {
+            if (
+              tab.kind === 'parallel-chat' &&
+              sideChatLifecycle.getParallelChatStore(tab.id).threadId() === payload.threadId
+            ) {
+              setRightPanesCollapsed(false);
+              handleSelectRightTab(pane.id, tab.id);
+              void sideChatLifecycle.getParallelChatStore(tab.id).adoptThread?.(payload.threadId);
+              return;
+            }
+          }
+        }
+        const tabId = openParallelChatPane();
+        void sideChatLifecycle.getParallelChatStore(tabId).adoptThread?.(payload.threadId);
+      }
+    }) ?? (() => {}),
   );
 
   const openMockPreviewInRightSplit = (url: string, _title: string): void => {
@@ -3271,7 +3379,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
     setMainActiveTabId(freshId);
   };
 
-  const handleCloseMainTab = (_paneId: string, tabId: string): void => {
+  const handleCloseMainTab = (
+    _paneId: string,
+    tabId: string,
+    options?: { readonly disposeStore?: boolean },
+  ): void => {
+    if (options?.disposeStore !== false) {
+      sideChatLifecycle.disposeParallelChatStore(tabId);
+    }
     const remaining = mainTabs().filter((t) => t.id !== tabId);
     if (remaining.length === 0) {
       resetMainToFreshChatTab();
@@ -3375,7 +3490,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   ): PaneTabState | null => {
     if (sourcePaneId === 'main') {
       const found = mainTabs().find((t) => t.id === tabId) ?? null;
-      if (found) handleCloseMainTab('main', tabId);
+      if (found) handleCloseMainTab('main', tabId, options);
       return found;
     }
     if (sourcePaneId === 'bottom') {
@@ -3545,10 +3660,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
       handleSplitRightPane();
       return;
     }
-    const removed = removeTabFromSourcePane('main', active.id);
+    const removed = removeTabFromSourcePane('main', active.id, { disposeStore: false });
     if (!removed) return;
     nextPaneTabSeq += 1;
-    placeTabInNewRightColumn({ ...removed, id: `moved-tab-${nextPaneTabSeq}` });
+    const movedTab: PaneTabState = { ...removed, id: `moved-tab-${nextPaneTabSeq}` };
+    sideChatLifecycle.transferParallelChatStore(active.id, movedTab.id);
+    placeTabInNewRightColumn(movedTab);
   };
 
   /** Opens `movedTab` in a new right column: the persisted split when none is open, else the extra column. */
@@ -3556,9 +3673,10 @@ export function AppShell(props: AppShellProps): JSX.Element {
     setRightPanesCollapsed(false);
     if (!layout.splitOpen()) {
       if (isSplitPanelId(movedTab.kind)) {
+        setPrimaryRootTabId(movedTab.id);
+        setPrimaryActiveTabId(movedTab.id);
         layout.openSplit(movedTab.kind);
         setPrimaryExtraTabs([]);
-        setPrimaryActiveTabId(primaryRootTabId());
       } else {
         // Kinds that cannot be the persisted root tab (e.g. 'browser') ride along after a launcher root.
         layout.openSplit('new-tab');
@@ -3683,6 +3801,23 @@ export function AppShell(props: AppShellProps): JSX.Element {
         onClick={showGitChangesPane}
         icon={() => (
           <GitCompare class="stroke-icon ura-shell-toolbar-icon shrink-0" aria-hidden="true" />
+        )}
+      />
+      <ChromeIconButton
+        variant="toolbar"
+        pressed={visibleRightPanes().some((pane) =>
+          pane.tabs.some((t) => t.kind === 'parallel-chat' || t.kind === 'side-chat'),
+        )}
+        ariaLabel={i18n.t('sideChat.parallelTitle')}
+        title={i18n.t('sideChat.parallelTitle')}
+        onClick={() => {
+          openParallelChatPane();
+        }}
+        icon={() => (
+          <MessageSquarePlus
+            class="stroke-icon ura-shell-toolbar-icon shrink-0"
+            aria-hidden="true"
+          />
         )}
       />
       <ChromeIconButton

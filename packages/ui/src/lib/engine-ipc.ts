@@ -187,6 +187,10 @@ export interface ChatSessionIpc {
   cancelQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   promoteQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   subscribeQueue?(listener: (payload: PayloadOf<'queue.updated'>) => void): () => void;
+  /** Unsolicited engine pushes from AI model side-chat / parallel-chat / subagent-pane tools. */
+  subscribeSideChatPaneAction?(
+    listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
+  ): () => void;
   /** Engine crash/restart notifications from the shell watchdog. */
   subscribeEngineStatus?(listener: (status: EngineLinkStatus) => void): () => void;
   /** Queries the current shell watchdog link state so a reloaded UI never misses `"online"`. */
@@ -937,6 +941,45 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
         try {
           const msg = decodeMessage(raw);
           if (msg.type === 'queue.updated') {
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    subscribeSideChatPaneAction(
+      listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      const seenIds = new Set<string>();
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'sidechat.pane.action') {
+            if (seenIds.has(msg.id)) return;
+            seenIds.add(msg.id);
+            if (seenIds.size > 128) {
+              const oldest = seenIds.values().next().value;
+              if (oldest !== undefined) seenIds.delete(oldest);
+            }
             listener(msg.payload);
           }
         } catch {

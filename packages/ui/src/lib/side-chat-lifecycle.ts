@@ -27,8 +27,13 @@ export interface SideChatSessionBridge {
   readonly effort: Accessor<ReasoningEffort>;
   readonly permission: Accessor<PermissionLevel | null>;
   readonly currentDraft: Accessor<OrderedDraftState>;
+  readonly currentDraftKey?: () => string;
   readonly sideChat: Accessor<SideChatState>;
   readonly updateCurrentDraft: (updater: (prev: OrderedDraftState) => OrderedDraftState) => void;
+  readonly updateDraftForKey?: (
+    key: string,
+    updater: (prev: OrderedDraftState) => OrderedDraftState,
+  ) => void;
   readonly sendCurrentDraft: (
     effortOverride?: ReasoningEffort,
   ) => Promise<'accepted' | 'rejected' | 'unknown' | undefined>;
@@ -77,7 +82,8 @@ export function formatSideChatTranscript(
       prefix && turn.prompt.startsWith(prefix) ? turn.prompt.slice(prefix.length) : turn.prompt;
     if (prompt.trim()) lines.push(`Question: ${prompt.trim()}`);
     const liveText = liveStreamingText[turn.turnId]?.trim() ?? '';
-    const answer = turn.assistantText.trim() || (turn.status === 'open' ? liveText : '');
+    const answer =
+      turn.status === 'open' ? liveText || turn.assistantText.trim() : turn.assistantText.trim();
     if (answer) lines.push(`Note: ${answer}`);
   }
   return lines.join('\n').trim();
@@ -142,14 +148,23 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
   const sendTranscriptToMain = async (
     prompt: string,
   ): Promise<'accepted' | 'rejected' | 'unknown' | undefined> => {
+    const keyBefore = deps.chatSession.currentDraftKey?.();
     const previousDraft = deps.chatSession.currentDraft();
     deps.chatSession.updateCurrentDraft(() => createOrderedDraft(prompt));
     const outcome = await deps.chatSession.sendCurrentDraft();
 
-    // Restore Main's unsent draft, attachments, and undo history unless the user typed anew.
-    const afterText = toPlainPrompt(deps.chatSession.currentDraft());
-    if (afterText === '' || afterText === prompt) {
-      deps.chatSession.updateCurrentDraft(() => previousDraft);
+    // Restore Main's unsent draft under the session key captured before the send (so switching
+    // sessions mid-flight restores Session A without overwriting Session B), unless edited anew.
+    if (keyBefore !== undefined && deps.chatSession.updateDraftForKey) {
+      deps.chatSession.updateDraftForKey(keyBefore, (afterDraft) => {
+        const afterText = toPlainPrompt(afterDraft);
+        return afterText === '' || afterText === prompt ? previousDraft : afterDraft;
+      });
+    } else {
+      const afterText = toPlainPrompt(deps.chatSession.currentDraft());
+      if (afterText === '' || afterText === prompt) {
+        deps.chatSession.updateCurrentDraft(() => previousDraft);
+      }
     }
     return outcome;
   };
@@ -171,11 +186,12 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
       sideChatStore.threadId() === promotedThreadId;
     if ((outcome === 'accepted' || outcome === 'unknown') && stillPromotedPane) {
       if (promotedAnchor) {
+        // Suspend automatic reopening before closing/resetting so a retained exit-animating pane
+        // in RightSplitHost never leaks a fresh empty thread.
+        sideChatStore.reset({ suspendAutoOpen: true });
         deps.closeSideChatPane();
-        // Unmount the pane before resetting so its mount effect cannot open another thread.
         flushSync();
         deps.chatSession.discardSideChat();
-        sideChatStore.reset();
         activeQuoteKey = null;
       } else {
         sideChatStore.reset();
@@ -202,11 +218,12 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
   };
 
   const discardSideChatThread = (): void => {
+    // Suspend automatic reopening before closing/resetting so a retained exit-animating pane
+    // in RightSplitHost never leaks a fresh empty thread.
+    sideChatStore.reset({ suspendAutoOpen: true });
     deps.closeSideChatPane();
-    // Unmount the pane before resetting so its mount effect cannot open another thread.
     flushSync();
     deps.chatSession.discardSideChat();
-    sideChatStore.reset();
     activeQuoteKey = null;
   };
 
@@ -223,6 +240,8 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
     if (activeQuoteKey !== key) {
       sideChatStore.reset();
       activeQuoteKey = key;
+    } else {
+      sideChatStore.resumeAutoOpen?.();
     }
     deps.openSideChatPane();
   };

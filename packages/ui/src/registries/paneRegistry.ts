@@ -12,6 +12,7 @@ export type PaneKind =
   | 'preview'
   | 'terminal'
   | 'side-chat'
+  | 'parallel-chat'
   | 'subagent-chat'
   | 'file-explorer'
   | 'context-inspector'
