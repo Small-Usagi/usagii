@@ -34,10 +34,17 @@ export interface Receipt {
 }
 
 export interface TurnStorePort {
+  /**
+   * Creates a thread. With `side`, it is an ephemeral side chat (`kind = 'side'`, migration v38):
+   * the marker rides in the `thread.created` event, so the row is a side thread from the same
+   * transaction that inserts it (never a listed session first). `side.parentThreadId` is kept only
+   * when it names another thread of the owner.
+   */
   createThread(input: {
     principalId: string;
     title: string;
     commandId: string;
+    side?: { readonly parentThreadId: string | null };
   }): Promise<{ threadId: string; receipt: Receipt }>;
   openThread(input: {
     principalId: string;
@@ -419,6 +426,16 @@ export function createTurnStore(
          VALUES (?1, ?2, ?3, 1, ?4, 'default')`,
         [threadId, principal, title ?? '', now()],
       );
+      if (payload.kind === 'side') {
+        // Same transaction as the insert: a side chat is never a listed session, even for a moment.
+        const parent = typeof payload.parentThreadId === 'string' ? payload.parentThreadId : null;
+        db.run(
+          `UPDATE thread SET kind = 'side', parent_thread_id = (
+             SELECT thread_id FROM thread WHERE thread_id = ?2 AND owner_id = ?3 AND thread_id != ?1
+           ) WHERE thread_id = ?1`,
+          [threadId, parent, principal],
+        );
+      }
     } else if (kind === 'turn.started') {
       const exists = db
         .query<{ n: number }, [string]>('SELECT count(*) AS n FROM turn WHERE turn_id = ?1')
@@ -659,7 +676,7 @@ export function createTurnStore(
   }
 
   return {
-    async createThread({ principalId, title, commandId }) {
+    async createThread({ principalId, title, commandId, side }) {
       if (
         typeof title !== 'string' ||
         utf8Length(title) < 1 ||
@@ -674,7 +691,15 @@ export function createTurnStore(
         commandId,
         threadId,
         { id: 'builder', version: 1 },
-        [{ kind: 'thread.created', turnId: null, payload: { title } }],
+        [
+          {
+            kind: 'thread.created',
+            turnId: null,
+            payload: side
+              ? { title, kind: 'side', parentThreadId: side.parentThreadId ?? null }
+              : { title },
+          },
+        ],
         title,
       );
       return { threadId, receipt };
