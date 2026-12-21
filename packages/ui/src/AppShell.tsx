@@ -3309,8 +3309,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
       }
     },
     onFocusTerminal: (_ptyId) => {
-      if (!layout.terminalOpen()) layout.toggleTerminal();
-      setBottomActiveTabId('terminal-main');
+      if (!bottomDrawer.open()) handleToggleTerminalButton();
+      const termTab = bottomDrawer.tabs().find((t) => t.kind === 'terminal');
+      if (termTab) bottomDrawer.selectTab(termTab.id);
     },
   });
 

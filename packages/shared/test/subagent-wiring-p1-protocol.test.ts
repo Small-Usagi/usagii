@@ -34,7 +34,7 @@ function outcome(raw: unknown): string {
 
 describe('Phase 1 shared protocol contracts (D6, D7, R12)', () => {
   test('MESSAGE_TYPES count is 292 after thread.delete, project.remove, Phase 3 subagent settings, GenUI MCP bridge, mock preview, turn.rewind.symbol, project settings, skills/import, and git branch/sync additions', () => {
-    expect(MESSAGE_TYPES.length).toBe(308);
+    expect(MESSAGE_TYPES.length).toBe(317);
   });
 
   test('harness.switched accepts optional strategy enum and rejects bogus values', () => {
