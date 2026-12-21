@@ -8920,22 +8920,94 @@ span.ura-thinking-detail {
   margin-left: auto;
 }
 
-/* Unified Commit Composer Popover */
+/* Commit and line comment composers: a header that says what and where, an inset message
+   field that carries its own focus ring (the popover itself keeps its usual border), and a foot
+   with a quiet hint on the left and the action on the right. */
 .ura-git-commit-popover {
   width: min(360px, calc(100vw - 24px));
-  padding: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.ura-git-commit-popover:focus-within {
-  border-color: var(--ura-accent-solid);
+.ura-git-composer-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 2px;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-composer-title {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
+.ura-git-composer-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-element-fill-rest);
+  color: var(--ura-accent-fg);
+  font-family: var(--ura-font-code);
+  font-size: 11px;
+}
+
+.ura-git-composer-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-composer-count {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-status-success-fg);
+}
+
+.ura-git-composer-count[data-empty="true"] {
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-composer-field {
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-subtle);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    box-shadow var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-git-composer-field:hover {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-git-composer-field:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  background: var(--ura-bg-elevated);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
 }
 
 .ura-git-composer-textarea {
   display: block;
   width: 100%;
-  min-height: 88px;
+  min-height: 72px;
   max-height: 160px;
-  padding: 12px 14px 6px;
+  padding: 9px 11px;
   border: 0;
   background: transparent;
   color: var(--ura-fg-primary);
@@ -8944,6 +9016,10 @@ span.ura-thinking-detail {
   line-height: 1.5;
   resize: none;
   outline: none;
+}
+
+.ura-git-composer-textarea[data-size="compact"] {
+  min-height: 56px;
 }
 
 .ura-git-composer-textarea::placeholder {
@@ -8955,15 +9031,16 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 10px 10px 14px;
+  padding: 0 2px;
 }
 
-.ura-git-staged-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-status-success-fg);
-  display: inline-block;
+.ura-git-composer-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--ura-fg-muted);
 }
 
 /* ── Collapsible File Diff Card (code-snippet themed) ── */
@@ -9349,12 +9426,11 @@ span.ura-thinking-detail {
 
 /* Floating Line Comment Popover (unified composer shell) */
 .ura-git-line-comment-popover {
-  width: min(440px, calc(100vw - 24px));
-  padding: 0;
-}
-
-.ura-git-line-comment-popover:focus-within {
-  border-color: var(--ura-accent-solid);
+  width: min(400px, calc(100vw - 24px));
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .ura-git-line-chip {
@@ -9367,37 +9443,6 @@ span.ura-thinking-detail {
   font-family: var(--ura-font-code);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
-}
-
-.ura-git-attach-icon-btn {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-accent-solid);
-  color: var(--ura-accent-on-solid);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition:
-    background-color var(--ura-motion-fast) ease,
-    opacity var(--ura-motion-fast) ease,
-    transform 100ms ease-out;
-}
-
-.ura-git-attach-icon-btn:hover:not(:disabled) {
-  background: var(--ura-accent-solid-hover);
-}
-
-.ura-git-attach-icon-btn:active:not(:disabled) {
-  transform: scale(0.94);
-}
-
-.ura-git-attach-icon-btn:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
 }
 
 /* Compact Hover Preview Popover for saved line comments */

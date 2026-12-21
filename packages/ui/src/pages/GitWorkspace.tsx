@@ -32,6 +32,7 @@ import {
   GitCompare,
   History,
   MessageSquare,
+  MessageSquarePlus,
   Minus,
   Paperclip,
   Plus,
@@ -1296,24 +1297,44 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                         ariaLabel={t('git.commit.dialogLabel')}
                         class="ura-git-commit-popover"
                       >
-                        <textarea
-                          id="git-commit-message"
-                          class="ura-git-composer-textarea"
-                          aria-label={t('git.changes.commitLabel')}
-                          value={commitMessage()}
-                          placeholder={t('git.changes.commitPlaceholder')}
-                          onInput={(e) => setCommitMessage(e.currentTarget.value)}
-                          onKeyDown={(e) => {
-                            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                              e.preventDefault();
-                              void handleCommitSubmit();
-                            }
-                          }}
-                        />
+                        <div class="ura-git-composer-head">
+                          <GitCommitHorizontal
+                            class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span class="ura-git-composer-title">{t('git.commit.toBranch')}</span>
+                          <span class="ura-git-composer-branch">
+                            <GitBranch class="stroke-icon w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span class="truncate">{currentBranch()}</span>
+                          </span>
+                          <span
+                            class="ura-git-composer-count"
+                            data-empty={stagedFileCount() === 0 ? 'true' : 'false'}
+                          >
+                            {t('git.commit.stagedCount', { count: stagedFileCount() })}
+                          </span>
+                        </div>
+                        <div class="ura-git-composer-field">
+                          <textarea
+                            id="git-commit-message"
+                            class="ura-git-composer-textarea"
+                            aria-label={t('git.changes.commitLabel')}
+                            value={commitMessage()}
+                            placeholder={t('git.changes.commitPlaceholder')}
+                            onInput={(e) => setCommitMessage(e.currentTarget.value)}
+                            onKeyDown={(e) => {
+                              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleCommitSubmit();
+                              }
+                            }}
+                          />
+                        </div>
                         <div class="ura-git-composer-foot">
-                          <span class="inline-flex items-center gap-1.5 text-caption text-fg-muted">
-                            <span class="ura-git-staged-dot" aria-hidden="true" />
-                            <span>{t('git.commit.stagedCount', { count: stagedFileCount() })}</span>
+                          <span class="ura-git-composer-hint">
+                            {stagedFileCount() === 0
+                              ? t('git.commit.stageFirst')
+                              : t('git.commit.shortcutHint')}
                           </span>
                           <SplitMenuButton
                             label={`${t(COMMIT_MODE_LABEL_KEYS[commitMode()])} (Ctrl+Enter)`}
@@ -1861,27 +1882,36 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                 ariaLabel={t('git.comment.addLabel')}
                 class="ura-git-line-comment-popover"
               >
-                <textarea
-                  class="ura-git-composer-textarea"
-                  aria-label={t('git.comment.inputLabel')}
-                  value={commentDraft()}
-                  placeholder={t('git.comment.placeholder')}
-                  onInput={(e) => setCommentDraft(e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      saveLineComment();
-                    }
-                  }}
-                />
+                <div class="ura-git-composer-head">
+                  <MessageSquarePlus
+                    class="stroke-icon w-3.5 h-3.5 text-fg-muted shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span class="ura-git-composer-title">{t('git.comment.heading')}</span>
+                  <span class="ura-git-composer-file font-code">{activeComment()?.base}</span>
+                  <span class="ura-git-line-chip">
+                    {t('git.comment.lineChip', { line: activeComment()?.lineNum ?? '' })}
+                  </span>
+                </div>
+                <div class="ura-git-composer-field">
+                  <textarea
+                    class="ura-git-composer-textarea"
+                    data-size="compact"
+                    aria-label={t('git.comment.inputLabel')}
+                    value={commentDraft()}
+                    placeholder={t('git.comment.placeholder')}
+                    onInput={(e) => setCommentDraft(e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        saveLineComment();
+                      }
+                    }}
+                  />
+                </div>
                 <div class="ura-git-composer-foot">
-                  <div class="flex items-center gap-2 min-w-0 font-code text-caption">
-                    <span class="text-fg-secondary truncate">{activeComment()?.base}</span>
-                    <span class="ura-git-line-chip">
-                      {t('git.comment.lineChip', { line: activeComment()?.lineNum ?? '' })}
-                    </span>
-                  </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="ura-git-composer-hint">{t('git.comment.shortcutHint')}</span>
+                  <div class="flex items-center gap-1 shrink-0">
                     <Show
                       when={(() => {
                         const target = activeComment();
@@ -1890,23 +1920,27 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                     >
                       <IconButton
                         ariaLabel={t('git.comment.remove')}
-                        title={t('git.comment.remove')}
                         size="xs"
-                        variant="ghost"
-                        icon={<Trash2 class="stroke-icon w-3.5 h-3.5 shrink-0" />}
+                        radius="row"
+                        icon={
+                          <Trash2 class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        }
                         onClick={deleteLineComment}
                       />
                     </Show>
-                    <button
-                      type="button"
-                      class="ura-git-attach-icon-btn"
+                    <PillButton
+                      size="xs"
+                      variant="primary"
                       title={t('git.comment.attachTitle')}
-                      aria-label={t('git.comment.attachLabel')}
+                      ariaLabel={t('git.comment.attachLabel')}
                       disabled={!commentDraft().trim()}
+                      leadingIcon={
+                        <Paperclip class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      }
                       onClick={saveLineComment}
                     >
-                      <Paperclip class="stroke-icon w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    </button>
+                      {t('git.comment.attach')}
+                    </PillButton>
                   </div>
                 </div>
               </GlassPopover>
