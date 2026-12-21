@@ -9,6 +9,7 @@ import {
   type Message,
   PROTOCOL_VERSION,
   SIDECHAT_BRIDGE_TOOL_NAMES,
+  SIDECHAT_QUOTE_MAX_BYTES,
 } from '@usagii/shared';
 import { readEnvWithLegacy } from '../adapters/env-access';
 import type { AcpMcpServerEntry } from '../context/mcp-gate';
@@ -64,6 +65,8 @@ export function parseBridgeTools(raw: string | undefined): readonly BridgeToolNa
 export interface SideChatBridgeRequest {
   readonly action: SideChatBridgeToolName;
   readonly title?: string;
+  /** `open_side_chat`: passage pinned on top of the new Side chat. */
+  readonly quote?: string;
   readonly prompt?: string;
   readonly threadId?: string;
   readonly runId?: string;
@@ -503,7 +506,7 @@ const SIDECHAT_MCP_TOOL_DESCRIPTORS = {
   open_side_chat: Object.freeze({
     name: 'open_side_chat' as const,
     description:
-      'Opens the Side Chat right pane beside Main Chat. Optionally pass title and prompt to immediately start a side conversation on its own engine thread.',
+      'Opens a new Side chat tab beside Main Chat on its own engine thread, so Main keeps running. Optionally pin a quote (a passage the side chat is about) on top, and pass a first prompt to start it immediately.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -514,34 +517,18 @@ const SIDECHAT_MCP_TOOL_DESCRIPTORS = {
           maxLength: 120,
           description: 'Optional title for the side chat thread.',
         },
-        prompt: {
+        quote: {
           type: 'string',
           minLength: 1,
-          maxLength: 16384,
-          description: 'Optional initial prompt to send in the side chat.',
-        },
-      },
-    },
-  }),
-  start_parallel_chat: Object.freeze({
-    name: 'start_parallel_chat' as const,
-    description:
-      'Opens a new Parallel Chat pane on its own independent engine thread beside Main Chat. Optionally pass title and prompt to start it immediately while Main keeps running.',
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        title: {
-          type: 'string',
-          minLength: 1,
-          maxLength: 120,
-          description: 'Optional title for the parallel chat thread.',
+          maxLength: SIDECHAT_QUOTE_MAX_BYTES,
+          description:
+            'Optional passage to pin on top of the side chat; the first prompt carries it as a quote.',
         },
         prompt: {
           type: 'string',
           minLength: 1,
           maxLength: 16384,
-          description: 'Optional initial prompt to start in the parallel chat.',
+          description: 'Optional first prompt to send in the side chat.',
         },
       },
     },
@@ -549,7 +536,7 @@ const SIDECHAT_MCP_TOOL_DESCRIPTORS = {
   send_side_chat: Object.freeze({
     name: 'send_side_chat' as const,
     description:
-      'Sends a follow-up prompt to an existing side chat or parallel chat threadId (queuing if busy) and focuses its pane.',
+      'Sends a follow-up prompt to an existing side chat threadId (queuing if busy) and focuses its tab.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -559,7 +546,7 @@ const SIDECHAT_MCP_TOOL_DESCRIPTORS = {
           type: 'string',
           minLength: 1,
           maxLength: 64,
-          description: 'UUID of the existing side or parallel chat thread.',
+          description: 'UUID of the existing side chat thread.',
         },
         prompt: {
           type: 'string',
@@ -603,6 +590,16 @@ function parseSideChatArgs(
   }
   const obj = (raw ?? {}) as Record<string, unknown>;
   const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : undefined;
+  const quote =
+    action === 'open_side_chat' && typeof obj.quote === 'string' && obj.quote.trim()
+      ? obj.quote.trim()
+      : undefined;
+  if (
+    quote !== undefined &&
+    new TextEncoder().encode(quote).byteLength > SIDECHAT_QUOTE_MAX_BYTES
+  ) {
+    return null;
+  }
   const prompt =
     typeof obj.prompt === 'string' && obj.prompt.trim() ? obj.prompt.trim() : undefined;
   const threadId =
@@ -612,6 +609,7 @@ function parseSideChatArgs(
   return {
     action,
     ...(title !== undefined ? { title } : {}),
+    ...(quote !== undefined ? { quote } : {}),
     ...(prompt !== undefined ? { prompt } : {}),
     ...(threadId !== undefined ? { threadId } : {}),
     ...(runId !== undefined ? { runId } : {}),
@@ -634,6 +632,7 @@ export function callEngineSideChatPipe(input: {
       token: input.token,
       action: input.request.action,
       ...(input.request.title !== undefined ? { title: input.request.title } : {}),
+      ...(input.request.quote !== undefined ? { quote: input.request.quote } : {}),
       ...(input.request.prompt !== undefined ? { prompt: input.request.prompt } : {}),
       ...(input.request.threadId !== undefined ? { threadId: input.request.threadId } : {}),
       ...(input.request.runId !== undefined ? { runId: input.request.runId } : {}),
@@ -670,7 +669,7 @@ export interface McpSpawnBridgeHandlerOptions {
   readonly tools?: readonly BridgeToolName[];
   /** Transport for the GenUI tools; without it they answer `isError` (never listed as working). */
   readonly genUiTransport?: GenUiBridgeTransport;
-  /** Transport for the side-chat / parallel-chat / subagent-pane tools. */
+  /** Transport for the side-chat / subagent-pane tools. */
   readonly sideChatTransport?: SideChatBridgeTransport;
   /** Out-of-band line writer for `notifications/progress` (serialized by `runMcpSpawnBridge`). */
   readonly notify?: (line: string) => void;
@@ -726,7 +725,7 @@ function idKey(id: unknown): string {
  * exactly `options.tools` (default `spawn_subagent` only): `spawn_subagent` via `transport`,
  * GenUI tools (`ask_user_choice`, `request_user_form`, `render_diagram`, schemas shared with
  * `catalog-compiler.ts` through `buildGenUiMcpTools`) via `genUiTransport`, and side-chat / pane
- * tools (`open_side_chat`, `start_parallel_chat`, `send_side_chat`, `open_subagent_pane`) via
+ * tools (`open_side_chat`, `send_side_chat`, `open_subagent_pane`) via
  * `sideChatTransport`. No other engine tools,
  * resources or prompts; unknown methods/tools are rejected without echoing input. GenUI results
  * are text content holding the answer JSON (`structuredContent` mirrors it); cancelled/refused

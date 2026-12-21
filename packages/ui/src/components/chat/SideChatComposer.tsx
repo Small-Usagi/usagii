@@ -5,8 +5,6 @@ import { Button } from '../primitives';
 import { usePrimitiveTranslate } from '../primitives/shared';
 
 export interface SideChatComposerProps {
-  /** `parallel`: full shell (attach + permissions + context + model). `quote`: compact shell. */
-  readonly variant: 'quote' | 'parallel';
   readonly value: string;
   readonly placeholder: string;
   readonly label: string;
@@ -17,7 +15,7 @@ export interface SideChatComposerProps {
   readonly showStop?: boolean;
   /** Muted mono hint on the toolbar's left (e.g. `Esc to stop`). */
   readonly hint?: string;
-  /** Note under the shell (e.g. the quote thread's "answers stay in this thread"). */
+  /** Note under the shell (e.g. "side answers stay in this thread"). */
   readonly note?: string;
   /** Attachment chips rendered above the textarea inside the composer shell. */
   readonly attachments?: JSX.Element;
@@ -38,15 +36,15 @@ export interface SideChatComposerProps {
 }
 
 /**
- * One composer grammar for every side-chat surface: the main chat's floating shell (16px panel,
- * elevated fill, hairline, floating elevation + top specular, accent focus ring), optional
- * attachment chips, a borderless composer textarea, and the pill toolbar below it.
+ * One composer for every side chat, always the full shell: the main chat's floating shell (16px
+ * panel, elevated fill, hairline, floating elevation + top specular, accent focus ring), optional
+ * attachment chips, a two-row borderless textarea, and the pill toolbar (attach, permissions,
+ * context, model capsule, 32px send / Stop) below it.
  */
 export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
   const t = usePrimitiveTranslate();
   let fileInput: HTMLInputElement | undefined;
   const sendLabel = (): string => props.sendLabel ?? t('sideChat.send');
-  const sendSize = (): 'sm' | 'md' => (props.variant === 'parallel' ? 'md' : 'sm');
 
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (event.isComposing) return;
@@ -63,7 +61,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
   return (
     <form
       class="ura-sidechat-composer"
-      data-sidechat-composer={props.variant}
+      data-sidechat-composer="true"
       onSubmit={(event) => {
         event.preventDefault();
         if (props.canSend) props.onSubmit();
@@ -75,8 +73,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
         </Show>
         <textarea
           class="ura-chat-textarea ura-sidechat-composer-input"
-          data-compact={props.variant === 'parallel' ? undefined : 'true'}
-          rows={props.variant === 'parallel' ? 2 : 1}
+          rows={2}
           placeholder={props.placeholder}
           aria-label={props.label}
           value={props.value}
@@ -126,7 +123,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
                 <Button
                   type="submit"
                   variant="primary"
-                  size={sendSize()}
+                  size="md"
                   iconOnly
                   disabled={!props.canSend}
                   ariaLabel={sendLabel()}
@@ -139,7 +136,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
               <Button
                 type="button"
                 variant="destructive"
-                size={sendSize()}
+                size="md"
                 iconOnly
                 ariaLabel={t('sideChat.stop')}
                 title={t('sideChat.stop')}

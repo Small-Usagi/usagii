@@ -12,7 +12,6 @@ export type PaneKind =
   | 'preview'
   | 'terminal'
   | 'side-chat'
-  | 'parallel-chat'
   | 'subagent-chat'
   | 'file-explorer'
   | 'context-inspector'
@@ -79,6 +78,9 @@ export interface PaneRegistry {
  * - Preserves `headerActions?` and `floatingAccessory?` so `'terminal'` retains its `<PaneTabBar />` trailing
  *   actions and floating key-row accessory when hosted in `<BottomDrawerHost />`.
  * - Single-instance kinds (`allowMultiple: false`) are focused, not duplicated, by their openers.
+ * - `'side-chat'` is the one Side chat kind (`allowMultiple: true`, one `SideThreadStore` per tab); the former
+ *   `'parallel-chat'` kind folded into it and is migrated on load by `PersistedTabKindSchema` /
+ *   `migrateSplitPanelId`.
  * @consumers `<PaneContainer />`, `<RightSplitHost />`, `<BottomDrawerHost />`, `<PaneTabBar />`, detached pane windows, `AppShell.tsx`
  */
 export function createPaneRegistry(initialEntries: readonly PaneRegistration[] = []): PaneRegistry {

@@ -15,10 +15,9 @@ const byId = (id: string) => {
 };
 
 describe('kit side chat pages', () => {
-  test('documents the five side chat parts', () => {
+  test('documents the four side chat parts, with one Side chat pane', () => {
     expect(sideChatDocs.map((doc) => doc.id)).toEqual([
-      'side-chat-quote-pane',
-      'side-chat-parallel-pane',
+      'side-chat-pane',
       'subagent-side-chat-pane',
       'side-chat-composer',
       'side-chat-model-capsule',
@@ -38,16 +37,38 @@ describe('kit side chat pages', () => {
     }
   });
 
-  test('the quote pane shows the quoted passage', async () => {
-    const view = render(() => byId('side-chat-quote-pane').playground());
-    await waitFor(() =>
-      expect(view.container.textContent).toContain('room to compact before a refusal'),
-    );
+  test('the Side chat pane opens on the seeded answer with the passage pinned on top', async () => {
+    const view = render(() => byId('side-chat-pane').playground());
+    await waitFor(() => {
+      expect(view.container.textContent).toContain('room to compact before a refusal');
+      expect(view.container.textContent).toContain('80%');
+    });
+    const section = view.container.querySelector('section.ura-sidechat');
+    expect(section?.getAttribute('data-sidechat-quote')).toBe('true');
+    // Always the full composer, quote or not.
+    expect(view.container.querySelector('[data-sidechat-composer]')).not.toBeNull();
   });
 
-  test('the parallel pane opens on the seeded answer', async () => {
-    const view = render(() => byId('side-chat-parallel-pane').playground());
+  test('Remove quote unpins the passage and keeps the conversation', async () => {
+    const view = render(() => byId('side-chat-pane').playground());
+    // '80%' is in the quote too; wait on text only the seeded answer has.
+    await waitFor(() => expect(view.container.textContent).toContain('not at the limit'));
+    fireEvent.click(view.getByRole('button', { name: 'Remove quote' }));
+    await waitFor(() =>
+      expect(view.container.textContent).not.toContain('room to compact before a refusal'),
+    );
+    expect(view.container.textContent).toContain('not at the limit');
+    expect(
+      view.container.querySelector('section.ura-sidechat')?.hasAttribute('data-sidechat-quote'),
+    ).toBe(false);
+  });
+
+  test('the same pane opens without a quote', async () => {
+    const view = render(() => byId('side-chat-pane').playground());
+    fireEvent.click(view.getByText('No quote'));
     await waitFor(() => expect(view.container.textContent).toContain('80%'));
+    expect(view.container.textContent).not.toContain('room to compact before a refusal');
+    expect(view.container.querySelector('[data-sidechat-composer]')).not.toBeNull();
   });
 
   test('the composer swaps send for Stop while running', async () => {

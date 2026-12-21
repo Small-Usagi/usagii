@@ -1,11 +1,12 @@
-import type {
-  ApprovalDecision,
-  CommittedRow,
-  MessagePartDescriptor,
-  PendingApprovalItem,
-  PermissionLevel,
-  ReasoningEffort,
-  SendQueueMode,
+import {
+  type ApprovalDecision,
+  type CommittedRow,
+  type MessagePartDescriptor,
+  type PendingApprovalItem,
+  type PermissionLevel,
+  type ReasoningEffort,
+  type SendQueueMode,
+  THREAD_OPEN_MAX_LIMIT,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import { fitSessionContext, type HydratedTurn, parseRowsIntoTurns } from './chat-session';
@@ -210,7 +211,8 @@ export interface SideThreadStore {
 }
 
 const ENCODER = new TextEncoder();
-const ROW_PAGE_LIMIT = 64;
+/** `thread.open` page size: the wire caps `limit` at `THREAD_OPEN_MAX_LIMIT`, anything larger is `malformed`. */
+export const ROW_PAGE_LIMIT = THREAD_OPEN_MAX_LIMIT;
 const ATTACHED_SESSION_MAX_PAGES = 4_096;
 
 const codeOf = (err: unknown): string =>

@@ -116,7 +116,7 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
             label={t('subagents.sideChat.heading')}
             hideLabel
             value={launchTask()}
-            placeholder={t('sideChat.parallelPlaceholder')}
+            placeholder={t('subagents.sideChat.briefPlaceholder')}
             onInput={setLaunchTask}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.isComposing) {

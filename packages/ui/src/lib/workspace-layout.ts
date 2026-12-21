@@ -16,7 +16,6 @@ export type SplitPanelId =
   | 'git-history'
   | 'parallel'
   | 'side-chat'
-  | 'parallel-chat'
   | 'file-explorer'
   | 'context-inspector'
   | 'subagent-chat'
@@ -53,12 +52,23 @@ const SPLIT_PANEL_IDS: ReadonlySet<SplitPanelId> = new Set([
   'git-history',
   'parallel',
   'side-chat',
-  'parallel-chat',
   'file-explorer',
   'context-inspector',
   'subagent-chat',
   'new-tab',
 ]);
+
+/** Split panel ids written by older builds, mapped to their replacement ('parallel-chat' is now 'side-chat'). */
+const LEGACY_SPLIT_PANEL_IDS: Readonly<Record<string, SplitPanelId>> = {
+  'parallel-chat': 'side-chat',
+};
+
+/** Rewrites a legacy split panel id to its current id; any other value passes through unchanged. */
+export function migrateSplitPanelId(value: unknown): unknown {
+  return typeof value === 'string' && Object.hasOwn(LEGACY_SPLIT_PANEL_IDS, value)
+    ? LEGACY_SPLIT_PANEL_IDS[value]
+    : value;
+}
 
 function isLeftPanelId(value: unknown): value is LeftPanelId {
   return typeof value === 'string' && LEFT_PANEL_IDS.has(value as LeftPanelId);
@@ -148,7 +158,7 @@ function pruneWorkspaceMap(
 }
 
 export function parseWorkspaceLayoutSnapshot(raw: unknown): WorkspaceLayoutSnapshot {
-  const candidate =
+  const parsed =
     typeof raw === 'string'
       ? (() => {
           try {
@@ -158,6 +168,9 @@ export function parseWorkspaceLayoutSnapshot(raw: unknown): WorkspaceLayoutSnaps
           }
         })()
       : raw;
+  const candidate = isRecord(parsed)
+    ? { ...parsed, splitTab: migrateSplitPanelId(parsed.splitTab) }
+    : parsed;
 
   if (!isRecord(candidate) || candidate.version !== 1) {
     return DEFAULT_WORKSPACE_LAYOUT;
@@ -182,10 +195,11 @@ export function parseWorkspaceLayoutSnapshot(raw: unknown): WorkspaceLayoutSnaps
   const normalizedWorkspaces: Record<string, WorkspaceLayoutOverride> = Object.create(null);
   for (const [wsId, entry] of Object.entries(rawWorkspaces)) {
     if (!wsId.trim() || !isRecord(entry)) continue;
+    const entrySplitTab = migrateSplitPanelId(entry.splitTab);
     normalizedWorkspaces[wsId] = {
       ...(isLeftPanelId(entry.leftPanel) && { leftPanel: entry.leftPanel }),
       ...(typeof entry.splitOpen === 'boolean' && { splitOpen: entry.splitOpen }),
-      ...(isSplitPanelId(entry.splitTab) && { splitTab: entry.splitTab }),
+      ...(isSplitPanelId(entrySplitTab) && { splitTab: entrySplitTab }),
       ...(typeof entry.splitRatio === 'number' && {
         splitRatio: clampSplitRatio(entry.splitRatio),
       }),

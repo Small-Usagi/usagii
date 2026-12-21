@@ -17361,57 +17361,6 @@ span.ura-thinking-detail {
   word-break: break-word;
 }
 
-.ura-sa-sc-events {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-2);
-}
-
-.ura-sa-sc-event {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 9px 10px;
-  border-radius: 8px;
-  background: var(--ura-bg-surface);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-}
-
-.ura-sa-sc-event[data-step-status="running"] {
-  background: var(--ura-bg-subtle);
-  border-color: color-mix(in srgb, var(--ura-status-info-border) 48%, var(--ura-border-subtle));
-}
-
-.ura-sa-sc-event[data-step-status="failed"] {
-  border-color: color-mix(in srgb, var(--ura-safety-error-border) 50%, var(--ura-border-subtle));
-}
-
-.ura-sa-sc-event-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ura-space-2);
-}
-
-.ura-sa-sc-event-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.ura-sa-sc-event-title {
-  font-size: var(--ura-type-caption);
-  font-weight: var(--ura-heading-weight);
-  color: var(--ura-fg-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .ura-sa-sc-event-target {
   font-size: 11px;
   color: var(--ura-fg-muted);
@@ -17428,31 +17377,6 @@ span.ura-thinking-detail {
   font-size: 11.5px;
   line-height: 1.45;
   color: var(--ura-fg-secondary);
-}
-
-.ura-sa-sc-envelope {
-  padding: 9px 11px;
-  border-radius: 8px;
-  background: var(--ura-status-success-bg);
-  border: var(--ura-hairline) solid
-    color-mix(in srgb, var(--ura-status-success-border) 38%, transparent);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ura-space-1);
-}
-
-.ura-sa-sc-envelope-heading {
-  font-size: 11px;
-  font-weight: var(--ura-heading-weight);
-  color: var(--ura-status-success-fg);
-}
-
-.ura-sa-sc-envelope-body {
-  margin: 0;
-  font-size: var(--ura-type-caption);
-  line-height: 1.5;
-  color: var(--ura-fg-primary);
-  white-space: pre-wrap;
 }
 
 .ura-sa-sidechat-composer {
@@ -17502,20 +17426,6 @@ span.ura-thinking-detail {
   font-size: var(--ura-type-body);
   font-weight: 600;
   color: var(--ura-fg-primary);
-}
-
-.ura-sidechat-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  padding: 2px var(--ura-space-2);
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-accent-subtle);
-  color: var(--ura-accent-fg);
-  font-size: 11px;
-  font-weight: var(--ura-label-weight);
-  white-space: nowrap;
 }
 
 .ura-sidechat-header-actions {
@@ -17630,11 +17540,6 @@ span.ura-thinking-detail {
 .ura-sidechat-composer-input {
   min-height: 52px;
   padding: calc(var(--ura-space-3) + 2px) var(--ura-space-4) var(--ura-space-1);
-}
-
-.ura-sidechat-composer-input[data-compact="true"] {
-  min-height: 44px;
-  padding: var(--ura-space-3) var(--ura-space-4);
 }
 
 .ura-sidechat-composer-hint {

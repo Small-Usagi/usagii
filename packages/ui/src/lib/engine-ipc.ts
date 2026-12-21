@@ -187,7 +187,7 @@ export interface ChatSessionIpc {
   cancelQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   promoteQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   subscribeQueue?(listener: (payload: PayloadOf<'queue.updated'>) => void): () => void;
-  /** Unsolicited engine pushes from AI model side-chat / parallel-chat / subagent-pane tools. */
+  /** Unsolicited engine pushes from AI model side-chat / subagent-pane tools. */
   subscribeSideChatPaneAction?(
     listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
   ): () => void;

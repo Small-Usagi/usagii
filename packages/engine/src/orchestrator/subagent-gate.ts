@@ -77,7 +77,7 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
   readonly enabled: boolean;
   /** GenUI tools wanted on the bridge this turn (from `resolveTurnGenUiRouting`); empty = none. */
   readonly genUiTools?: readonly GenUiBridgeToolName[];
-  /** Side-chat / parallel-chat / subagent-pane tools wanted on the bridge this turn; empty = none. */
+  /** Side-chat / subagent-pane tools wanted on the bridge this turn; empty = none. */
   readonly sideChatTools?: readonly SideChatBridgeToolName[];
   readonly pipeName: string | undefined;
   readonly distro: string | undefined;

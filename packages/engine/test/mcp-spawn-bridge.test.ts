@@ -354,12 +354,12 @@ describe('runMcpSpawnBridge concurrency and caps', () => {
     expect(MCP_SPAWN_BRIDGE_MAX_IN_FLIGHT_CALLS).toBe(8);
   });
 
-  test('lists and dispatches side-chat, parallel-chat, and subagent-pane tools', async () => {
+  test('lists and dispatches the side-chat and subagent-pane tools', async () => {
     const calls: unknown[] = [];
     const handler = createMcpSpawnBridgeHandler(
       async () => ({ ok: true, status: 'completed', summary: 'ok' }),
       {
-        tools: ['open_side_chat', 'start_parallel_chat', 'send_side_chat', 'open_subagent_pane'],
+        tools: ['open_side_chat', 'send_side_chat', 'open_subagent_pane'],
         sideChatTransport: async (req) => {
           calls.push(req);
           return {
@@ -374,12 +374,33 @@ describe('runMcpSpawnBridge concurrency and caps', () => {
 
     const listRaw = await handler(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
     const listParsed = JSON.parse(listRaw ?? '{}');
-    expect(listParsed.result.tools.map((t: { name: string }) => t.name)).toEqual([
+    const listed = listParsed.result.tools as {
+      name: string;
+      inputSchema: { properties: object };
+    }[];
+    expect(listed.map((t) => t.name)).toEqual([
       'open_side_chat',
-      'start_parallel_chat',
       'send_side_chat',
       'open_subagent_pane',
     ]);
+    // One Side chat tool: an optional quote and an optional first prompt.
+    expect(Object.keys(listed[0]?.inputSchema.properties ?? {})).toEqual([
+      'title',
+      'quote',
+      'prompt',
+    ]);
+
+    // The retired `start_parallel_chat` is not a tool any more.
+    const retired = await handler(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 20,
+        method: 'tools/call',
+        params: { name: 'start_parallel_chat', arguments: { prompt: 'Check caches' } },
+      }),
+    );
+    expect(calls).toHaveLength(0);
+    expect(JSON.parse(retired ?? '{}').result?.isError ?? true).toBe(true);
 
     const openRaw = await handler(
       JSON.stringify({
@@ -387,19 +408,31 @@ describe('runMcpSpawnBridge concurrency and caps', () => {
         id: 2,
         method: 'tools/call',
         params: {
-          name: 'start_parallel_chat',
-          arguments: { title: 'Audit', prompt: 'Check caches' },
+          name: 'open_side_chat',
+          arguments: { title: 'Audit', quote: '  The cache TTL is 5 minutes.  ', prompt: 'Why?' },
         },
       }),
     );
     const openParsed = JSON.parse(openRaw ?? '{}');
     expect(openParsed.result.isError).toBe(false);
-    expect(openParsed.result.content[0].text).toBe('dispatched:start_parallel_chat');
+    expect(openParsed.result.content[0].text).toBe('dispatched:open_side_chat');
     expect(calls[0]).toEqual({
-      action: 'start_parallel_chat',
+      action: 'open_side_chat',
       title: 'Audit',
-      prompt: 'Check caches',
+      quote: 'The cache TTL is 5 minutes.',
+      prompt: 'Why?',
     });
+
+    // Without a quote it is the plain Side chat (what start_parallel_chat used to open).
+    await handler(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: { name: 'open_side_chat', arguments: { prompt: 'Check caches' } },
+      }),
+    );
+    expect(calls[1]).toEqual({ action: 'open_side_chat', prompt: 'Check caches' });
 
     const invalidSend = await handler(
       JSON.stringify({

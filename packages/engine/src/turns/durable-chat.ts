@@ -6678,14 +6678,16 @@ export class DurableChatService implements ContextChatDelegate {
 
   /**
    * Executes a `sidechat.bridge.call` from the turn's `usagii-subagents` MCP bridge
-   * (`open_side_chat`, `start_parallel_chat`, `send_side_chat`, `open_subagent_pane`).
+   * (`open_side_chat`, `send_side_chat`, `open_subagent_pane`).
    * Authenticates the per-turn bridge token, creates/binds a side thread and optionally starts
-   * a turn on it, and pushes `sidechat.pane.action` so the UI opens/focuses the matching pane.
+   * a turn on it (carrying an optional pinned `quote` as a `> ` block before the first prompt),
+   * and pushes `sidechat.pane.action` so the UI opens/focuses the matching pane.
    */
   private async handleSideChatBridgeCall(input: {
     readonly token: string;
     readonly action: SideChatBridgeToolName;
     readonly title?: string;
+    readonly quote?: string;
     readonly prompt?: string;
     readonly threadId?: string;
     readonly runId?: string;
@@ -6782,13 +6784,12 @@ export class DurableChatService implements ContextChatDelegate {
       };
     }
 
-    // open_side_chat | start_parallel_chat
-    const defaultTitle = input.action === 'start_parallel_chat' ? 'Parallel chat' : 'Side chat';
+    // open_side_chat
     const created = await this.dispatch({
       v: PROTOCOL_VERSION,
       id: `scc-${randomUUID()}`,
       type: 'thread.create',
-      payload: { title: input.title ?? defaultTitle },
+      payload: { title: input.title ?? 'Side chat' },
     });
     if (created.type !== 'thread.accepted') {
       const code = created.type === 'error' ? created.payload.code : 'unknown';
@@ -6811,13 +6812,17 @@ export class DurableChatService implements ContextChatDelegate {
 
     let startedTurnId: string | undefined;
     if (input.prompt) {
+      // Same quote block the Side chat pane prepends to a first send, so the UI shows only the prompt.
+      const firstPrompt = input.quote
+        ? `${formatSideChatQuoteBlock(input.quote)}${input.prompt}`
+        : input.prompt;
       const sendReply = await this.dispatch({
         v: PROTOCOL_VERSION,
         id: `scs-${randomUUID()}`,
         type: 'thread.send',
         payload: {
           threadId: newThreadId,
-          prompt: input.prompt,
+          prompt: firstPrompt,
           presetId: session.presetId,
           route: 'acp',
           harnessId: session.parentHarnessId,
@@ -6838,17 +6843,19 @@ export class DurableChatService implements ContextChatDelegate {
         parentThreadId: session.threadId,
         threadId: newThreadId,
         ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.quote !== undefined ? { quote: input.quote } : {}),
         ...(input.prompt !== undefined ? { prompt: input.prompt } : {}),
       },
     });
+    const quoted = input.quote ? ' with the quote pinned' : '';
     return {
       ok: true,
       action: input.action,
       threadId: newThreadId,
       ...(startedTurnId ? { turnId: startedTurnId } : {}),
       summary: startedTurnId
-        ? `Opened ${input.action === 'start_parallel_chat' ? 'parallel' : 'side'} chat (${newThreadId}) and started turn ${startedTurnId}.`
-        : `Opened ${input.action === 'start_parallel_chat' ? 'parallel' : 'side'} chat (${newThreadId}).`,
+        ? `Opened side chat (${newThreadId})${quoted} and started turn ${startedTurnId}.`
+        : `Opened side chat (${newThreadId})${quoted}.`,
     };
   }
 
@@ -10158,4 +10165,18 @@ export class DurableChatService implements ContextChatDelegate {
       }
     })();
   }
+}
+
+/**
+ * Formats a pinned Side chat quote as the `> `-quoted block a first prompt starts with. Mirrors
+ * `formatAnchoredPassageQuote` in `packages/ui/src/lib/passage-anchor.ts`, so the Side chat pane strips
+ * the block from the first turn and shows only the prompt under the quote card.
+ */
+function formatSideChatQuoteBlock(quote: string): string {
+  const lines = quote
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => `> ${line}`)
+    .join('\n');
+  return `${lines}\n\n`;
 }

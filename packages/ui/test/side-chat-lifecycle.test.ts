@@ -11,8 +11,10 @@ import {
 } from '../src/lib/ordered-draft';
 import type { PassageAnchor } from '../src/lib/passage-anchor';
 import {
+  createModelQuoteAnchor,
   createSideChatLifecycle,
   formatSideChatTranscript,
+  passageAnchorKey,
   type SideChatSessionBridge,
 } from '../src/lib/side-chat-lifecycle';
 
@@ -127,85 +129,164 @@ describe('formatSideChatTranscript', () => {
 });
 
 describe('createSideChatLifecycle', () => {
-  test('preserves Main unsent draft on both promotion acceptance and rejection', async () => {
+  /** Tab host stub: records opened / closed tab ids the way AppShell's right split would. */
+  function makeTabs() {
+    const open = new Set<string>();
+    const closed: string[] = [];
+    let seq = 0;
+    return {
+      open,
+      closed,
+      openSideChatTab: (existingTabId?: string): string | null => {
+        if (existingTabId && open.has(existingTabId)) return existingTabId;
+        seq += 1;
+        const id = `side-tab-${seq}`;
+        open.add(id);
+        return id;
+      },
+      closeSideChatTab: (tabId: string): void => {
+        open.delete(tabId);
+        closed.push(tabId);
+      },
+    };
+  }
+
+  test('preserves Main unsent draft on promotion rejection and keeps the tab', async () => {
     const ipc: ChatSessionIpc = createNoopChatIpc();
     const original = createOrderedDraft('Keep my unsent draft');
     const session = makeFakeSession({
       initialDraft: original,
-      initialAnchor: ANCHOR_A,
       sendOutcome: async () => 'rejected',
     });
-    let closed = 0;
+    const tabs = makeTabs();
     const lifecycle = createSideChatLifecycle({
       ipc,
       chatSession: session.bridge,
-      closeSideChatPane: () => {
-        closed += 1;
-      },
-      openSideChatPane: () => {},
+      ...tabs,
       flush: () => {},
     });
+    lifecycle.setSideChatAnchor('tab-1', ANCHOR_A);
+    lifecycle.getSideChatStore('tab-1');
 
-    await lifecycle.promoteSideChatThread();
+    await lifecycle.promoteSideChatThread('tab-1');
     expect(session.sentPrompts.length).toBe(1);
+    expect(session.sentPrompts[0]).toContain('> Hello world!');
     expect(session.getDraft()).toEqual(original);
-    expect(closed).toBe(0);
+    expect(tabs.closed).toEqual([]);
 
     lifecycle.dispose();
   });
 
-  test('does not close or reset when a newer quote opens while promotion is in flight', async () => {
+  test('does not close or reset a tab whose quote changed while promotion is in flight', async () => {
     const ipc: ChatSessionIpc = createNoopChatIpc();
     let resolveSend: ((v: 'accepted') => void) | undefined;
     const session = makeFakeSession({
-      initialAnchor: ANCHOR_A,
       sendOutcome: () =>
         new Promise<'accepted'>((resolve) => {
           resolveSend = resolve;
         }),
     });
-    let closed = 0;
+    const tabs = makeTabs();
     const lifecycle = createSideChatLifecycle({
       ipc,
       chatSession: session.bridge,
-      closeSideChatPane: () => {
-        closed += 1;
-      },
-      openSideChatPane: () => {},
+      ...tabs,
       flush: () => {},
     });
+    lifecycle.setSideChatAnchor('tab-1', ANCHOR_A);
+    lifecycle.getSideChatStore('tab-1');
 
-    const pending = lifecycle.promoteSideChatThread();
-    // Newer quote arrives before Main's send resolves.
-    session.setSideChat({ open: true, anchor: ANCHOR_B, entries: [] });
+    const pending = lifecycle.promoteSideChatThread('tab-1');
+    // The tab is re-quoted before Main's send resolves.
+    lifecycle.setSideChatAnchor('tab-1', ANCHOR_B);
     resolveSend?.('accepted');
     await pending;
 
-    expect(closed).toBe(0);
-    expect(session.getDiscardCount()).toBe(0);
-    expect(session.bridge.sideChat().anchor).toEqual(ANCHOR_B);
+    expect(tabs.closed).toEqual([]);
+    expect(lifecycle.sideChatAnchor('tab-1')).toEqual(ANCHOR_B);
     lifecycle.dispose();
   });
 
-  test('resetSideChatInPlace resets without closing the pane', () => {
-    let closed = 0;
+  test('"By the way…" opens a Side chat tab quoting the passage and consumes the request', () => {
     const session = makeFakeSession({});
+    const tabs = makeTabs();
     const lifecycle = createSideChatLifecycle({
       ipc: createNoopChatIpc(),
       chatSession: session.bridge,
-      closeSideChatPane: () => {
-        closed += 1;
-      },
-      openSideChatPane: () => {},
+      ...tabs,
       flush: () => {},
     });
 
-    lifecycle.resetSideChatInPlace();
-    expect(closed).toBe(0);
+    lifecycle.syncQuoteAnchor(ANCHOR_A);
+    expect([...tabs.open]).toEqual(['side-tab-1']);
+    expect(lifecycle.sideChatAnchor('side-tab-1')).toEqual(ANCHOR_A);
+    expect(session.getDiscardCount()).toBe(1);
+
+    // Another passage gets its own tab; the first keeps its quote (per-tab anchor, not shell-wide).
+    lifecycle.syncQuoteAnchor(ANCHOR_B);
+    expect([...tabs.open]).toEqual(['side-tab-1', 'side-tab-2']);
+    expect(lifecycle.sideChatAnchor('side-tab-1')).toEqual(ANCHOR_A);
+    expect(lifecycle.sideChatAnchor('side-tab-2')).toEqual(ANCHOR_B);
+
+    // The same passage again focuses the tab that already quotes it.
+    lifecycle.syncQuoteAnchor({ ...ANCHOR_A });
+    expect([...tabs.open]).toEqual(['side-tab-1', 'side-tab-2']);
+
+    // A null anchor (the consumed request) does nothing.
+    lifecycle.syncQuoteAnchor(null);
+    expect([...tabs.open]).toHaveLength(2);
     lifecycle.dispose();
   });
 
-  test('transferParallelChatStore preserves the store across tab ID changes and dispose cleans all stores', () => {
+  test('clearSideChatThread resets in place and drops the quote without closing the tab', () => {
+    const session = makeFakeSession({});
+    const tabs = makeTabs();
+    const lifecycle = createSideChatLifecycle({
+      ipc: createNoopChatIpc(),
+      chatSession: session.bridge,
+      ...tabs,
+      flush: () => {},
+    });
+    lifecycle.setSideChatAnchor('tab-1', ANCHOR_A);
+    const store = lifecycle.getSideChatStore('tab-1');
+    store.reset({ suspendAutoOpen: true });
+
+    lifecycle.clearSideChatThread('tab-1');
+    expect(tabs.closed).toEqual([]);
+    expect(lifecycle.sideChatAnchor('tab-1')).toBeNull();
+    expect(lifecycle.getSideChatStore('tab-1')).toBe(store);
+    // A cleared pane auto-opens a fresh thread again.
+    expect(store.autoOpenSuspended?.()).toBe(false);
+    lifecycle.dispose();
+  });
+
+  test('removeSideChatQuote drops only the quote and keeps the thread', async () => {
+    const ipc: ChatSessionIpc = {
+      ...createNoopChatIpc(),
+      createThread: async () => ({
+        threadId: 'quote-tid',
+        turnId: null,
+        firstSeq: '0',
+        lastSeq: '0',
+      }),
+    };
+    const session = makeFakeSession({});
+    const lifecycle = createSideChatLifecycle({
+      ipc,
+      chatSession: session.bridge,
+      ...makeTabs(),
+      flush: () => {},
+    });
+    lifecycle.setSideChatAnchor('tab-1', ANCHOR_A);
+    const store = lifecycle.getSideChatStore('tab-1');
+    await store.open('Side chat');
+    lifecycle.removeSideChatQuote('tab-1');
+    expect(lifecycle.sideChatAnchor('tab-1')).toBeNull();
+    expect(store.threadId()).toBe('quote-tid');
+    lifecycle.dispose();
+  });
+
+  test('transferSideChatStore moves the store and quote across tab ID changes; dispose cleans all stores', () => {
     let deleted = 0;
     const ipc: ChatSessionIpc = {
       ...createNoopChatIpc(),
@@ -218,32 +299,51 @@ describe('createSideChatLifecycle', () => {
     const lifecycle = createSideChatLifecycle({
       ipc,
       chatSession: session.bridge,
-      closeSideChatPane: () => {},
-      openSideChatPane: () => {},
+      ...makeTabs(),
       flush: () => {},
     });
 
-    const originalStore = lifecycle.getParallelChatStore('tab-1');
-    lifecycle.transferParallelChatStore('tab-1', 'moved-tab-2');
-    expect(lifecycle.getParallelChatStore('moved-tab-2')).toBe(originalStore);
+    const originalStore = lifecycle.getSideChatStore('tab-1');
+    lifecycle.setSideChatAnchor('tab-1', ANCHOR_A);
+    lifecycle.transferSideChatStore('tab-1', 'moved-tab-2');
+    expect(lifecycle.getSideChatStore('moved-tab-2')).toBe(originalStore);
+    expect(lifecycle.sideChatAnchor('moved-tab-2')).toEqual(ANCHOR_A);
+    expect(lifecycle.sideChatAnchor('tab-1')).toBeNull();
 
     lifecycle.dispose();
+    expect(lifecycle.sideChatAnchor('moved-tab-2')).toBeNull();
     // Shell unmount disposes stores without deleting engine threads.
     expect(deleted).toBe(0);
   });
 
-  test('promoteParallelChatThread promotes transcript to Main, preserves Main draft, and resets the parallel store', async () => {
+  test('disposeSideChatStore drops the closed tab’s store and quote', () => {
+    const session = makeFakeSession({});
+    const lifecycle = createSideChatLifecycle({
+      ipc: createNoopChatIpc(),
+      chatSession: session.bridge,
+      ...makeTabs(),
+      flush: () => {},
+    });
+    const store = lifecycle.getSideChatStore('tab-1');
+    lifecycle.setSideChatAnchor('tab-1', ANCHOR_A);
+    lifecycle.disposeSideChatStore('tab-1');
+    expect(lifecycle.sideChatAnchor('tab-1')).toBeNull();
+    expect(lifecycle.getSideChatStore('tab-1')).not.toBe(store);
+    lifecycle.dispose();
+  });
+
+  test('promoteSideChatThread sends the transcript to Main, preserves Main draft, and closes the tab with auto-open suspended', async () => {
     let seq = 0;
     const rows: Array<Record<string, unknown>> = [];
     const ipc: ChatSessionIpc = {
       ...createNoopChatIpc(),
       async createThread() {
-        return { threadId: 'parallel-tid', turnId: null, firstSeq: '0', lastSeq: '0' };
+        return { threadId: 'side-tid', turnId: null, firstSeq: '0', lastSeq: '0' };
       },
       async openThread(threadId) {
         return {
           threadId,
-          title: 'Parallel chat',
+          title: 'Side chat',
           archived: false,
           pinned: false,
           rows: rows as never,
@@ -276,24 +376,27 @@ describe('createSideChatLifecycle', () => {
     };
     const originalDraft = createOrderedDraft('Keep main draft');
     const session = makeFakeSession({ initialDraft: originalDraft });
+    const tabs = makeTabs();
     const lifecycle = createSideChatLifecycle({
       ipc,
       chatSession: session.bridge,
-      closeSideChatPane: () => {},
-      openSideChatPane: () => {},
+      ...tabs,
       flush: () => {},
     });
 
-    const store = lifecycle.getParallelChatStore('tab-p1');
-    await store.open('Parallel chat');
+    const store = lifecycle.getSideChatStore('tab-p1');
+    await store.open('Side chat');
     await store.send('Check cache TTL');
-    await lifecycle.promoteParallelChatThread('tab-p1');
+    await lifecycle.promoteSideChatThread('tab-p1');
 
     expect(session.sentPrompts).toHaveLength(1);
     expect(session.sentPrompts[0]).toContain('Question: Check cache TTL');
     expect(session.getDraft()).toEqual(originalDraft);
+    expect(tabs.closed).toEqual(['tab-p1']);
     expect(store.turns()).toHaveLength(0);
     expect(store.threadId()).toBeNull();
+    // A retained exit-animating pane cannot leak a fresh thread.
+    expect(store.autoOpenSuspended?.()).toBe(true);
     lifecycle.dispose();
   });
 
@@ -313,21 +416,11 @@ describe('createSideChatLifecycle', () => {
     expect(transcript).toContain('Note: Hello world with full live delta');
   });
 
-  test('discardSideChatThread suspends auto-open so a retained pane cannot leak a fresh thread', async () => {
-    const ipc = createNoopChatIpc();
-    const session = makeFakeSession({});
-    const lifecycle = createSideChatLifecycle({
-      ipc,
-      chatSession: session.bridge,
-      closeSideChatPane: () => {},
-      openSideChatPane: () => {},
-      flush: () => {},
-    });
-    await lifecycle.sideChatStore.open('Quick question');
-    lifecycle.discardSideChatThread();
-    expect(lifecycle.sideChatStore.threadId()).toBeNull();
-    expect(lifecycle.sideChatStore.autoOpenSuspended?.()).toBe(true);
-    lifecycle.dispose();
+  test('createModelQuoteAnchor pins a model quote with the same quote block a first send carries', () => {
+    const anchor = createModelQuoteAnchor('Line one\nLine two', 'thread-x');
+    expect(anchor.text).toBe('Line one\nLine two');
+    expect(passageAnchorKey(anchor)).toContain('model-quote:thread-x');
+    expect(formatSideChatTranscript(anchor, [])).toBe('> Line one\n> Line two');
   });
 
   test('promote restores draft under the captured session key even if active session changes mid-send', async () => {
@@ -343,7 +436,7 @@ describe('createSideChatLifecycle', () => {
       }),
       openThread: async (threadId) => ({
         threadId,
-        title: 'Parallel chat',
+        title: 'Side chat',
         rows: rows as never,
         nextAfterSeq: null,
       }),
@@ -395,14 +488,13 @@ describe('createSideChatLifecycle', () => {
     const lifecycle = createSideChatLifecycle({
       ipc,
       chatSession: bridge,
-      closeSideChatPane: () => {},
-      openSideChatPane: () => {},
+      ...makeTabs(),
       flush: () => {},
     });
-    const store = lifecycle.getParallelChatStore('tab-keyed');
-    await store.open('Parallel chat');
+    const store = lifecycle.getSideChatStore('tab-keyed');
+    await store.open('Side chat');
     await store.send('Question');
-    await lifecycle.promoteParallelChatThread('tab-keyed');
+    await lifecycle.promoteSideChatThread('tab-keyed');
 
     expect(drafts.get('session-A')).toEqual(createOrderedDraft('Draft A'));
     expect(drafts.get('session-B')).toEqual(createOrderedDraft('Draft B'));

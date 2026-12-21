@@ -1,5 +1,6 @@
 /**
- * Owns the lifecycle of the shell's quote side-chat store and parallel-chat pane stores.
+ * Owns the lifecycle of the shell's Side chat tabs: one `SideThreadStore` per `'side-chat'` tab, each
+ * with an optional quoted passage from Main pinned on top (its anchor).
  *
  * Extracted out of `AppShell.tsx` so store creation, transcript promotion, draft preservation,
  * tab-move store transfer, and shell unmount disposal stay isolated, small, and directly unit-testable.
@@ -16,6 +17,7 @@ import {
   type SideThreadSendSelection,
   type SideThreadStore,
 } from './side-thread';
+import { createSyncedSignal, withoutSyncFlush } from './sync-signal';
 
 /** Narrow session contract satisfied by `ChatSession`. */
 export interface SideChatSessionBridge {
@@ -28,6 +30,7 @@ export interface SideChatSessionBridge {
   readonly permission: Accessor<PermissionLevel | null>;
   readonly currentDraft: Accessor<OrderedDraftState>;
   readonly currentDraftKey?: () => string;
+  /** Shell-wide "By the way…" request: a new anchor here opens a Side chat tab quoting it. */
   readonly sideChat: Accessor<SideChatState>;
   readonly updateCurrentDraft: (updater: (prev: OrderedDraftState) => OrderedDraftState) => void;
   readonly updateDraftForKey?: (
@@ -37,36 +40,51 @@ export interface SideChatSessionBridge {
   readonly sendCurrentDraft: (
     effortOverride?: ReasoningEffort,
   ) => Promise<'accepted' | 'rejected' | 'unknown' | undefined>;
+  /** Consumes the shell-wide "By the way…" request once a tab holds its passage. */
   readonly discardSideChat: () => void;
 }
 
 export interface SideChatLifecycleDeps {
   readonly ipc: ChatSessionIpc;
   readonly chatSession: SideChatSessionBridge;
-  readonly closeSideChatPane: () => void;
-  readonly openSideChatPane: () => void;
-  /** Optional hook called when a side/parallel thread is created (e.g. bind to Main's checkout). */
+  /** Closes the Side chat tab with this id, if it is still open. */
+  readonly closeSideChatTab: (tabId: string) => void;
+  /**
+   * Opens a new Side chat tab and returns its id, or focuses `existingTabId` when given and still
+   * open. Returns `null` when no tab could be opened.
+   */
+  readonly openSideChatTab: (existingTabId?: string) => string | null;
+  /** Optional hook called when a side thread is created (e.g. bind to Main's checkout). */
   readonly onThreadCreated?: (threadId: string) => Promise<void> | void;
   /** Optional flush override for tests; defaults to Solid's `flush`. */
   readonly flush?: () => void;
 }
 
 export interface SideChatLifecycle {
-  readonly sideChatStore: SideThreadStore;
-  readonly getParallelChatStore: (tabId: string) => SideThreadStore;
-  readonly disposeParallelChatStore: (tabId: string) => void;
-  readonly transferParallelChatStore: (fromTabId: string, toTabId: string) => void;
+  /** The tab's own side thread, created on first use. */
+  readonly getSideChatStore: (tabId: string) => SideThreadStore;
+  /** The passage pinned on top of the tab, or `null` (reactive). */
+  readonly sideChatAnchor: (tabId: string) => PassageAnchor | null;
+  /** Pins `anchor` on top of the tab (or clears it with `null`). */
+  readonly setSideChatAnchor: (tabId: string, anchor: PassageAnchor | null) => void;
+  /** Remove quote: drops the tab's passage and keeps its thread. */
+  readonly removeSideChatQuote: (tabId: string) => void;
+  /** Disposes the tab's store and quote (tab closed). Does not delete the engine thread. */
+  readonly disposeSideChatStore: (tabId: string) => void;
+  /** Moves a tab's store and quote to a new tab id (tab moved between panes / windows). */
+  readonly transferSideChatStore: (fromTabId: string, toTabId: string) => void;
   readonly sideThreadSelection: () => SideThreadSendSelection;
-  readonly promoteSideChatThread: () => Promise<void>;
-  readonly promoteParallelChatThread: (tabId: string) => Promise<void>;
-  readonly discardSideChatThread: () => void;
-  readonly resetSideChatInPlace: () => void;
+  /** Sends the tab's conversation to Main; on success closes the tab. */
+  readonly promoteSideChatThread: (tabId: string) => Promise<void>;
+  /** Clear chat: resets the tab in place on a fresh thread and drops its quote. */
+  readonly clearSideChatThread: (tabId: string) => void;
+  /** Handles a "By the way…" passage: opens (or focuses) the Side chat tab that quotes it. */
   readonly syncQuoteAnchor: (anchor: PassageAnchor | null) => void;
   readonly dispose: () => void;
 }
 
 /**
- * Formats a side-chat quote conversation into a single prompt for Main.
+ * Formats a side-chat conversation into a single prompt for Main.
  * Includes live streaming text when an open turn has received deltas not yet hydrated into `assistantText`.
  */
 export function formatSideChatTranscript(
@@ -89,6 +107,28 @@ export function formatSideChatTranscript(
   return lines.join('\n').trim();
 }
 
+/**
+ * Anchor for a passage an AI model pinned through `open_side_chat { quote }`: it has no position in a
+ * Main message, so it is keyed by `sourceId` (the side thread or tab) and spans the whole quote.
+ */
+export function createModelQuoteAnchor(text: string, sourceId: string): PassageAnchor {
+  return {
+    messageId: `model-quote:${sourceId}`,
+    revision: 0,
+    partOrdinal: 0,
+    utf16Start: 0,
+    utf16End: text.length,
+    text,
+    prefix: '',
+    suffix: '',
+  };
+}
+
+/** Stable identity of a quoted passage (same passage → same key). */
+export function passageAnchorKey(anchor: PassageAnchor): string {
+  return `${anchor.messageId}:${anchor.revision}:${anchor.partOrdinal}:${anchor.utf16Start}:${anchor.utf16End}`;
+}
+
 export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLifecycle {
   const flushSync = deps.flush ?? solidFlush;
   const onThreadCreated = deps.onThreadCreated;
@@ -99,32 +139,63 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
         },
       }
     : undefined;
-  const sideChatStore = createSideThreadStore(deps.ipc, storeOptions);
-  const parallelChatStores = new Map<string, SideThreadStore>();
-  let activeQuoteKey: string | null = null;
+  const stores = new Map<string, SideThreadStore>();
+  // Controller-owned, read by panes: a synced external-store signal (Solid 2.0 rules).
+  const [anchors, setAnchors] = createSyncedSignal<Readonly<Record<string, PassageAnchor>>>({});
 
-  const getParallelChatStore = (tabId: string): SideThreadStore => {
-    let store = parallelChatStores.get(tabId);
+  const getSideChatStore = (tabId: string): SideThreadStore => {
+    let store = stores.get(tabId);
     if (!store) {
       store = createSideThreadStore(deps.ipc, storeOptions);
-      parallelChatStores.set(tabId, store);
+      stores.set(tabId, store);
     }
     return store;
   };
 
-  const disposeParallelChatStore = (tabId: string): void => {
-    const store = parallelChatStores.get(tabId);
-    if (!store) return;
-    store.dispose();
-    parallelChatStores.delete(tabId);
+  const sideChatAnchor = (tabId: string): PassageAnchor | null => anchors()[tabId] ?? null;
+
+  const setSideChatAnchor = (tabId: string, anchor: PassageAnchor | null): void => {
+    const current = anchors();
+    if ((current[tabId] ?? null) === anchor) return;
+    if (anchor) {
+      setAnchors({ ...current, [tabId]: anchor });
+      return;
+    }
+    const { [tabId]: _removed, ...rest } = current;
+    setAnchors(rest);
   };
 
-  const transferParallelChatStore = (fromTabId: string, toTabId: string): void => {
-    if (fromTabId === toTabId) return;
-    const store = parallelChatStores.get(fromTabId);
+  const removeSideChatQuote = (tabId: string): void => {
+    setSideChatAnchor(tabId, null);
+  };
+
+  const tabIdOfStore = (store: SideThreadStore): string | null => {
+    for (const [tabId, candidate] of stores) {
+      if (candidate === store) return tabId;
+    }
+    return null;
+  };
+
+  const disposeSideChatStore = (tabId: string): void => {
+    setSideChatAnchor(tabId, null);
+    const store = stores.get(tabId);
     if (!store) return;
-    parallelChatStores.delete(fromTabId);
-    parallelChatStores.set(toTabId, store);
+    store.dispose();
+    stores.delete(tabId);
+  };
+
+  const transferSideChatStore = (fromTabId: string, toTabId: string): void => {
+    if (fromTabId === toTabId) return;
+    const store = stores.get(fromTabId);
+    const anchor = sideChatAnchor(fromTabId);
+    if (store) {
+      stores.delete(fromTabId);
+      stores.set(toTabId, store);
+    }
+    if (anchor) {
+      setSideChatAnchor(fromTabId, null);
+      setSideChatAnchor(toTabId, anchor);
+    }
   };
 
   const sideThreadSelection = (): SideThreadSendSelection => {
@@ -169,101 +240,84 @@ export function createSideChatLifecycle(deps: SideChatLifecycleDeps): SideChatLi
     return outcome;
   };
 
-  const promoteSideChatThread = async (): Promise<void> => {
-    const promotedAnchor = deps.chatSession.sideChat().anchor;
-    const promotedThreadId = sideChatStore.threadId();
-    const prompt = formatSideChatTranscript(
-      promotedAnchor,
-      sideChatStore.turns(),
-      sideChatStore.streamingText(),
-    );
-    if (!prompt) return;
-
-    const outcome = await sendTranscriptToMain(prompt);
-
-    const stillPromotedPane =
-      deps.chatSession.sideChat().anchor === promotedAnchor &&
-      sideChatStore.threadId() === promotedThreadId;
-    if ((outcome === 'accepted' || outcome === 'unknown') && stillPromotedPane) {
-      if (promotedAnchor) {
-        // Suspend automatic reopening before closing/resetting so a retained exit-animating pane
-        // in RightSplitHost never leaks a fresh empty thread.
-        sideChatStore.reset({ suspendAutoOpen: true });
-        deps.closeSideChatPane();
-        flushSync();
-        deps.chatSession.discardSideChat();
-        activeQuoteKey = null;
-      } else {
-        sideChatStore.reset();
-      }
-    }
-  };
-
-  const promoteParallelChatThread = async (tabId: string): Promise<void> => {
-    const store = parallelChatStores.get(tabId);
+  const promoteSideChatThread = async (tabId: string): Promise<void> => {
+    const store = stores.get(tabId);
     if (!store) return;
+    const promotedAnchor = sideChatAnchor(tabId);
     const promotedThreadId = store.threadId();
-    const prompt = formatSideChatTranscript(null, store.turns(), store.streamingText());
+    const prompt = formatSideChatTranscript(promotedAnchor, store.turns(), store.streamingText());
     if (!prompt) return;
 
     const outcome = await sendTranscriptToMain(prompt);
+    if (outcome !== 'accepted' && outcome !== 'unknown') return;
 
-    if (
-      (outcome === 'accepted' || outcome === 'unknown') &&
-      parallelChatStores.get(tabId) === store &&
-      store.threadId() === promotedThreadId
-    ) {
-      store.reset();
-    }
-  };
-
-  const discardSideChatThread = (): void => {
+    // The tab may have moved (new id) or been cleared / re-quoted while Main's send was in flight:
+    // only close the pane that still shows the conversation that was promoted.
+    const currentTabId = tabIdOfStore(store);
+    const stillPromotedPane =
+      currentTabId !== null &&
+      sideChatAnchor(currentTabId) === promotedAnchor &&
+      store.threadId() === promotedThreadId;
+    if (!stillPromotedPane) return;
     // Suspend automatic reopening before closing/resetting so a retained exit-animating pane
     // in RightSplitHost never leaks a fresh empty thread.
-    sideChatStore.reset({ suspendAutoOpen: true });
-    deps.closeSideChatPane();
+    store.reset({ suspendAutoOpen: true });
+    deps.closeSideChatTab(currentTabId);
     flushSync();
-    deps.chatSession.discardSideChat();
-    activeQuoteKey = null;
+    disposeSideChatStore(currentTabId);
   };
 
-  const resetSideChatInPlace = (): void => {
-    sideChatStore.reset();
+  const clearSideChatThread = (tabId: string): void => {
+    setSideChatAnchor(tabId, null);
+    const store = stores.get(tabId);
+    // reset() without `suspendAutoOpen` re-enables auto-open, so the pane opens a fresh thread.
+    store?.reset();
   };
 
   const syncQuoteAnchor = (anchor: PassageAnchor | null): void => {
-    if (!anchor) {
-      activeQuoteKey = null;
-      return;
+    if (!anchor) return;
+    const key = passageAnchorKey(anchor);
+    // The same passage asked about again focuses the tab already quoting it.
+    let existingTabId: string | undefined;
+    for (const [tabId, held] of Object.entries(anchors())) {
+      if (passageAnchorKey(held) === key) {
+        existingTabId = tabId;
+        break;
+      }
     }
-    const key = `${anchor.messageId}:${anchor.revision}:${anchor.partOrdinal}:${anchor.utf16Start}:${anchor.utf16End}`;
-    if (activeQuoteKey !== key) {
-      sideChatStore.reset();
-      activeQuoteKey = key;
-    } else {
-      sideChatStore.resumeAutoOpen?.();
+    const tabId = deps.openSideChatTab(existingTabId);
+    if (tabId !== null) {
+      const store = getSideChatStore(tabId);
+      if (tabId !== existingTabId) {
+        // A reused tab id (e.g. a split's root tab) starts over on this passage.
+        if (sideChatAnchor(tabId) !== null || store.turns().length > 0) store.reset();
+        setSideChatAnchor(tabId, anchor);
+      }
+      store.resumeAutoOpen?.();
     }
-    deps.openSideChatPane();
+    // The tab holds the passage now; consume the shell-wide request so the next one fires again.
+    deps.chatSession.discardSideChat();
   };
 
   const dispose = (): void => {
-    sideChatStore.dispose();
-    for (const store of parallelChatStores.values()) {
+    for (const store of stores.values()) {
       store.dispose();
     }
-    parallelChatStores.clear();
+    stores.clear();
+    // Runs from the shell's unmount cleanup: queue the write instead of forcing a flush there.
+    withoutSyncFlush(() => setAnchors({}));
   };
 
   return {
-    sideChatStore,
-    getParallelChatStore,
-    disposeParallelChatStore,
-    transferParallelChatStore,
+    getSideChatStore,
+    sideChatAnchor,
+    setSideChatAnchor,
+    removeSideChatQuote,
+    disposeSideChatStore,
+    transferSideChatStore,
     sideThreadSelection,
     promoteSideChatThread,
-    promoteParallelChatThread,
-    discardSideChatThread,
-    resetSideChatInPlace,
+    clearSideChatThread,
     syncQuoteAnchor,
     dispose,
   };
