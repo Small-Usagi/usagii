@@ -24,6 +24,7 @@ import {
   type ResolvedAppearance,
   resolveEffectiveAppearance,
 } from '../src/theme/media-queries';
+import { flushMacrotasks } from './helpers/timing';
 
 const PANEL_MODULE = '../src/pages/AppearancePanel';
 
@@ -353,10 +354,7 @@ interface Mounted {
   readonly queryAllByRole: (role: string) => HTMLElement[];
 }
 
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-}
+const settle = (): Promise<void> => flushMacrotasks(2);
 
 async function mount(options: MountOptions = {}): Promise<Mounted> {
   const locale = options.locale ?? 'en';

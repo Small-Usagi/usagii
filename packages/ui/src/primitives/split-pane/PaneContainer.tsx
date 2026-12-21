@@ -1,10 +1,11 @@
 import type { JSX } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { cn } from '../../lib/cn';
-import { isIMECompositionEvent } from '../../lib/ime';
+import { appHotkeys } from '../../registries/appHotkeys';
 import type { PaneKind, PaneRegistry } from '../../registries/paneRegistry';
 import { ErrorBoundaryCard } from '../controls/ErrorBoundaryCard';
-import { motionAnimate } from '../motion/animate';
+import { createHotkey } from '../hotkeys';
+import { type MotionHandle, motionAnimate } from '../motion/animate';
 import {
   createDeferredAfterLayoutMotion,
   flexPresence,
@@ -98,6 +99,8 @@ export interface PaneContainerProps {
   readonly canSplitRight?: boolean;
   readonly flexGrow?: number;
   readonly contentInert?: boolean;
+  /** Whole pane parked/hidden (e.g. a collapsed split host): hides content and passes `hidden()` to views. */
+  readonly hidden?: boolean;
   readonly overlay?: boolean;
   readonly expanded?: boolean;
   readonly fused?: boolean;
@@ -147,7 +150,7 @@ export interface PaneContainerProps {
  * - `auxiliary`: strictly 1D horizontal column enforcing `MAX_RIGHT_PANES = 2` via `policy.canSplit` / `canSplitRight`, animates split column flex-basis with `flexPresence`, and publishes `concentric-panel` on framed cards.
  * - `detached`: `canSplit: false`, `canDetach: false`, `collapseWhenEmpty: true`, exposes explicit Re-attach action in `<PaneTabBar />`, and supports `Ctrl+W` active tab dismissal.
  * - Gates heavy initial pane-body mounting behind post-slide settlement (`ura:layoutmotionend` + 1 rAF via `createDeferredAfterLayoutMotion`), cancelling pending hydration if closed mid-slide.
- * - Maintains an LRU keep-alive cache (`PANE_KEEP_ALIVE_MAX = 4`) of opened tabs, hiding inactive tabs (`hidden` + `visibility: hidden`) and passing `hidden()` so views suspend background work without unmounting.
+ * - Maintains an LRU keep-alive cache (`PANE_KEEP_ALIVE_MAX = 4`) of opened tabs, hiding inactive tabs (`hidden` + `visibility: hidden`) and passing `hidden()` so views suspend background work without unmounting; the `hidden` prop parks the whole pane (failed/closed split host) the same way so native WebView2 views never clip or stay visible.
  * - Column classes come from one reactive `class` string (no `classList`), preserving `ura-right-pane-col` flex sizing on auxiliary columns across position changes.
  * @consumers `<RightSplitHost />`, `<BottomDrawerHost />`, `<WorkspaceShell />` primary slot, detached pane window shell, `AppShell.tsx`
  */
@@ -210,26 +213,14 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
     },
   );
 
-  // Detached windows support Ctrl+W to close the active tab.
-  createEffect(
-    () => ({ isDetached: policy().role === 'detached', tabId: activeTab()?.id ?? null }),
-    ({ isDetached, tabId }) => {
-      if (!isDetached || !tabId || typeof document === 'undefined') return;
-      const handleKeyDown = (event: KeyboardEvent): void => {
-        if (isIMECompositionEvent(event)) return;
-        if (
-          (event.ctrlKey || event.metaKey) &&
-          !event.altKey &&
-          !event.shiftKey &&
-          event.key.toLowerCase() === 'w'
-        ) {
-          event.preventDefault();
-          props.onCloseTab(props.pane.id, tabId);
-        }
-      };
-      document.addEventListener('keydown', handleKeyDown);
-      return () => document.removeEventListener('keydown', handleKeyDown);
+  // Detached windows support Mod+W to close the active tab via the canonical appHotkeys manifest.
+  createHotkey(
+    appHotkeys['detached.closeTab'],
+    () => {
+      const tabId = activeTab()?.id;
+      if (tabId) props.onCloseTab(props.pane.id, tabId);
     },
+    () => ({ enabled: policy().role === 'detached' && Boolean(activeTab()?.id) }),
   );
 
   const tabItems = createMemo<readonly PaneTabItem[]>(() =>
@@ -347,6 +338,13 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
 
   const [columnEl, setColumnEl] = createSignal<HTMLElement>();
   let previousColumnFlex: number | undefined;
+  let columnGrowHandle: MotionHandle | undefined;
+  const cancelColumnGrow = (): void => {
+    const handle = columnGrowHandle;
+    columnGrowHandle = undefined;
+    handle?.stop();
+  };
+  onCleanup(cancelColumnGrow);
 
   createEffect(
     () => {
@@ -357,13 +355,20 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
       };
     },
     (result) => {
-      if (!result) return;
+      if (!result) {
+        cancelColumnGrow();
+        return;
+      }
       const { el, target } = result;
-      if (!el) return;
+      if (!el) {
+        cancelColumnGrow();
+        return;
+      }
       const previous = previousColumnFlex;
       previousColumnFlex = target;
       const hasSibling = liveSiblingCount(el, '[data-right-pane-id]') > 1;
       if (previous === undefined && !hasSibling) {
+        cancelColumnGrow();
         el.style.removeProperty('flex-grow');
         return;
       }
@@ -373,19 +378,26 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
         el.closest('[data-resizing="true"]') ||
         el.closest(`[${LAYOUT_ENTERING_ATTR}]`)
       ) {
+        cancelColumnGrow();
         el.style.removeProperty('flex-grow');
         return;
       }
       const from = previous ?? 0;
-      motionAnimate(
+      cancelColumnGrow();
+      let handle: MotionHandle | undefined;
+      handle = motionAnimate(
         el,
         { flexGrow: [from, target] },
         {
           spring: 'pane',
           layout: true,
-          settle: (node) => node.style.removeProperty('flex-grow'),
+          settle: (node) => {
+            if (columnGrowHandle === handle) columnGrowHandle = undefined;
+            node.style.removeProperty('flex-grow');
+          },
         },
       );
+      columnGrowHandle = handle;
     },
   );
 
@@ -507,7 +519,7 @@ export function PaneContainer(props: PaneContainerProps): JSX.Element {
                       const item = tab();
                       return item ? props.registry.get(item.kind) : undefined;
                     };
-                    const isHidden = () => activeTab()?.id !== aliveId;
+                    const isHidden = () => Boolean(props.hidden) || activeTab()?.id !== aliveId;
                     return (
                       <Show when={tab()}>
                         {(resolvedTab) => (

@@ -57,7 +57,7 @@ const latestBloom = new WeakMap<HTMLElement, MotionHandle>();
  * @primitive animateOriginBloom
  * @invariants
  * - Animates only uniform `transform: scale(BLOOM_FROM_SCALE)` ↔ `scale(1)` and `opacity` through `motionAnimate` using
- *   the `popover` spring (`300ms`, `bounce: 0.18`) on open and `BLOOM_CLOSE_EASE` on close, so native
+ *   the `popover` spring (`300ms`, `bounce: 0.18`) on open and the `exit` spring (`240ms`, `bounce: 0`) on close, so native
  *   WebView2 `liveBloomCutout` scaling mirrors the HTML surface 1:1 and reversals continue from current values.
  * - A glass bloom root never rests at identity: `index.css` gives `[data-motion-bloom="true"]` and the modal
  *   frame `scale: var(--ura-glass-rest-scale)` (`1.00001`), which composes with the animated `transform`.
@@ -86,14 +86,11 @@ export function animateOriginBloom(el: HTMLElement, options: OriginBloomOptions)
     : motionAnimate(
         el,
         { opacity: [1, 0], transform: ['scale(1)', BLOOM_TRANSFORM] },
-        options.spring
-          ? { spring: options.spring, settle: 'keep', interruptFromCurrent: true }
-          : {
-              duration: BLOOM_CLOSE_DURATION_MS / 1000,
-              ease: BLOOM_CLOSE_EASE,
-              settle: 'keep',
-              interruptFromCurrent: true,
-            },
+        {
+          spring: options.spring ?? 'exit',
+          settle: 'keep',
+          interruptFromCurrent: true,
+        },
       );
   latestBloom.set(el, handle);
   void handle.finished.then(() => {

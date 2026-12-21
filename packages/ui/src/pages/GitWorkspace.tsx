@@ -5,7 +5,9 @@ import { Badge, Button, Input, SegmentedControl, Select } from '../components/pr
 import { usePrimitiveTranslate } from '../components/primitives/shared';
 import { formatHunkReference } from '../features/diff/DiffHunkActions';
 import type { CatalogKey } from '../i18n/types';
+import { inferSyntaxLanguageFromPath } from '../lib/syntax-theme';
 import type { WorkspaceSession } from '../lib/workspace-session';
+import { SyntaxTokenLineContent, useShikiTokenLines } from '../primitives/code';
 import { IconButton } from '../primitives/controls/IconButton';
 import { SmartScrollArea } from '../primitives/controls/SmartScrollArea';
 import { SplitMenuButton } from '../primitives/controls/SplitMenuButton';
@@ -63,29 +65,6 @@ const COMMIT_MODE_LABEL_KEYS: Readonly<Record<CommitMode, CatalogKey>> = {
   commit_push: 'git.commit.mode.commitPush',
   commit_sync: 'git.commit.mode.commitSync',
 };
-
-const CODE_TOKEN_RE =
-  /(\/\/[^\n]*|'[^']*'|`[^`]*`|"[^"]*"|\b(?:const|let|var|if|else|for|of|in|while|return|export|import|from|class|async|await|function|readonly|interface|type|void|true|false|null|undefined|new|try|catch|throw|switch|case|break)\b|\b[A-Z][A-Za-z0-9_]*\b|\b\d[\d_]*\b)/g;
-
-function highlightCodeTokens(raw: string): JSX.Element {
-  if (!raw) return ' ';
-  const nodes: JSX.Element[] = [];
-  let last = 0;
-  for (const match of raw.matchAll(CODE_TOKEN_RE)) {
-    const idx = match.index ?? 0;
-    if (idx > last) nodes.push(raw.slice(last, idx));
-    const tok = match[0];
-    let cls = 'ura-tok-keyword';
-    if (tok.startsWith('//')) cls = 'ura-tok-comment';
-    else if (tok[0] === "'" || tok[0] === '`' || tok[0] === '"') cls = 'ura-tok-string';
-    else if (/^\d/.test(tok)) cls = 'ura-tok-number';
-    else if (/^[A-Z]/.test(tok)) cls = 'ura-tok-type';
-    nodes.push(<span class={cls}>{tok}</span>);
-    last = idx + tok.length;
-  }
-  if (last < raw.length) nodes.push(raw.slice(last));
-  return nodes.length > 0 ? nodes : ' ';
-}
 
 function formatRelativeCommitTime(dateIso: string): string {
   const ms = Date.parse(dateIso);
@@ -621,9 +600,26 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
     const startLine = hunk.newStart || hunk.oldStart || 1;
     const endLine = startLine + Math.max(0, (hunk.newLines || hunk.oldLines || 1) - 1);
     const blockRef = formatHunkReference(filePath, startLine, endLine);
+    const hunkLang = inferSyntaxLanguageFromPath(filePath) ?? '';
+    const hunkText = hunk.lines.map((l) => l.text).join('\n');
+    const lineIndexMap = new Map<GitDiffLine, number>(hunk.lines.map((l, idx) => [l, idx]));
+    const shiki = useShikiTokenLines({
+      code: () => hunkText,
+      lang: () => hunkLang,
+    });
+    const tokensForLine = (line: GitDiffLine) => {
+      const idx = lineIndexMap.get(line);
+      const tokenLines = shiki.lines();
+      if (idx !== undefined && tokenLines[idx]) return tokenLines[idx];
+      return line.text ? [{ content: line.text }] : [];
+    };
 
     return (
-      <div data-diff-hunk={hunk.hunkId} class="ura-git-hunk-block">
+      <div
+        data-diff-hunk={hunk.hunkId}
+        data-syntax-theme={shiki.theme().shikiThemeName}
+        class="ura-git-hunk-block"
+      >
         <div class="ura-git-hunk-bar">
           <div class="flex items-center gap-2 min-w-0">
             <span class="ura-git-block-range">{meta.range}</span>
@@ -709,7 +705,9 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                       <span class="ura-git-code-ln ura-git-code-ln-old">{line.oldLine ?? ''}</span>
                       <span class="ura-git-code-ln ura-git-code-ln-new">{line.newLine ?? ''}</span>
                       <span class="ura-git-code-sign">{sign}</span>
-                      <span class="ura-git-code-text">{highlightCodeTokens(line.text)}</span>
+                      <span class="ura-git-code-text">
+                        <SyntaxTokenLineContent tokens={tokensForLine(line)} />
+                      </span>
                     </div>
                   );
                 }}
@@ -728,7 +726,11 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                       {pair.left?.kind === 'del' ? '-' : pair.left ? ' ' : ''}
                     </span>
                     <span class="ura-git-code-text">
-                      {pair.left ? highlightCodeTokens(pair.left.text) : ' '}
+                      {pair.left ? (
+                        <SyntaxTokenLineContent tokens={tokensForLine(pair.left)} />
+                      ) : (
+                        ' '
+                      )}
                     </span>
                   </div>
                   <div
@@ -741,7 +743,11 @@ export function GitWorkspace(props: GitWorkspaceProps): JSX.Element {
                       {pair.right?.kind === 'add' ? '+' : pair.right ? ' ' : ''}
                     </span>
                     <span class="ura-git-code-text">
-                      {pair.right ? highlightCodeTokens(pair.right.text) : ' '}
+                      {pair.right ? (
+                        <SyntaxTokenLineContent tokens={tokensForLine(pair.right)} />
+                      ) : (
+                        ' '
+                      )}
                     </span>
                   </div>
                 </div>

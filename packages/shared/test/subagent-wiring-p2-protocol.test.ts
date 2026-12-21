@@ -30,8 +30,8 @@ function sampleRun() {
 }
 
 describe('Phase 2 subagent wire protocol (R10, R12)', () => {
-  test('MESSAGE_TYPES includes the 7 subagent frames (292 total, incl. context.compaction.state, thread.delete, project.remove, GenUI MCP bridge, mock preview, turn.rewind.symbol, project settings, skills/import, and git branch/sync frames)', () => {
-    expect(MESSAGE_TYPES.length).toBe(292);
+  test('MESSAGE_TYPES includes the 7 subagent frames (305 total, incl. thread.delete, project.remove, GenUI MCP bridge, mock preview, turn.rewind.symbol, project settings, skills/import, and git branch/sync frames)', () => {
+    expect(MESSAGE_TYPES.length).toBe(305);
     for (const kind of [
       'subagent.update',
       'subagent.list',
@@ -156,7 +156,7 @@ describe('Phase 2 subagent wire protocol (R10, R12)', () => {
       messageTypes: string[];
       cases: Array<{ name: string; raw: string; expect: string }>;
     };
-    expect(fixture.messageTypes.length).toBe(292);
+    expect(fixture.messageTypes.length).toBe(305);
     const byName = new Map(fixture.cases.map((c) => [c.name, c]));
     expect(byName.get('p2-subagent-update-001')?.expect).toBe('ok');
     expect(byName.get('p2-subagent-list-001')?.expect).toBe('ok');

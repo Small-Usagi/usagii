@@ -7,6 +7,7 @@ import type { AhpEnvelope } from '@usagii/shared';
 import { type AhpEventDraft, AhpLedgerError, SequenceLedger } from '../../src/ahp/ledger';
 import { runMigrations } from '../../src/db/migrations';
 import { MIGRATIONS } from '../../src/db/migrations/index';
+import { openMemoryDb } from '../helpers/db';
 
 const MAX_I64 = 9_223_372_036_854_775_807n;
 const ABOVE_SAFE_INTEGER = 9_007_199_254_740_993n;
@@ -23,8 +24,7 @@ afterEach(async () => {
 });
 
 function memoryDb(): Database {
-  const db = new Database(':memory:', { strict: true });
-  runMigrations(db, MIGRATIONS);
+  const db = openMemoryDb();
   cleanups.push(() => db.close());
   return db;
 }

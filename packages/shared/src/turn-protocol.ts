@@ -17,6 +17,7 @@ import {
   UiRenderModeSchema,
   UiSpecPatchWirePayloadSchema,
 } from './generative-ui';
+import { hotkeySettingsSchema } from './hotkeys';
 import {
   approvalModeSchema,
   harnessModelSchema,
@@ -1106,6 +1107,31 @@ const usageSettingsResult = durableEnvelope(
 );
 
 /**
+ * @primitive Hotkey settings durable frames (`hotkeys.settings.get`, `hotkeys.settings.set`,
+ * `hotkeys.settings.result`)
+ * @invariants Strict envelopes for `HotkeySettings` (user keybinding overrides) backed by SQLite
+ * migration v37 (`hotkey_settings`). Never carries secrets; `isDefault: true` means nothing was saved.
+ * @consumers `DurableChatService`, `HotkeySettingsStore`, `hotkey-settings.ts`, `engine-ipc.ts`,
+ * `src-tauri/src/protocol.rs`
+ */
+const hotkeysSettingsGet = durableEnvelope('hotkeys.settings.get', z.strictObject({}));
+
+const hotkeysSettingsSet = durableEnvelope(
+  'hotkeys.settings.set',
+  z.strictObject({
+    settings: hotkeySettingsSchema,
+  }),
+);
+
+const hotkeysSettingsResult = durableEnvelope(
+  'hotkeys.settings.result',
+  z.strictObject({
+    settings: hotkeySettingsSchema,
+    isDefault: z.boolean().optional(),
+  }),
+);
+
+/**
  * @primitive Project settings durable frames (`project.settings.get`, `project.settings.set`,
  * `project.settings.result`)
  * @invariants Strict envelopes keyed by the workspace `rootPath` (the thread worktree root, verbatim)
@@ -1223,6 +1249,9 @@ export const DURABLE_MESSAGE_TYPES = [
   'project.settings.get',
   'project.settings.set',
   'project.settings.result',
+  'hotkeys.settings.get',
+  'hotkeys.settings.set',
+  'hotkeys.settings.result',
 ] as const;
 
 /** Fixed, code-only error vocabulary; never carries paths, values or metadata. */
@@ -1343,6 +1372,9 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   projectSettingsGet,
   projectSettingsSet,
   projectSettingsResult,
+  hotkeysSettingsGet,
+  hotkeysSettingsSet,
+  hotkeysSettingsResult,
   openMockPreview,
   mockPreviewServerGet,
   mockPreviewServerReady,

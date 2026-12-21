@@ -160,6 +160,18 @@ export interface ChatSessionIpc {
   subscribeGenUi?(
     listener: (payload: PayloadOf<'ui_spec_patch'>, frameId?: string) => void,
   ): () => void;
+  /** Runs a command through the engine's inline shell runner (0 LLM calls). */
+  runInlineShell?(
+    input: PayloadOf<'shell:runInline'>,
+  ): Promise<PayloadOf<'shell:runInline.result'>>;
+  abortInlineShell?(
+    input: PayloadOf<'shell:abortInline'>,
+  ): Promise<PayloadOf<'shell:abortInline.result'>>;
+  setInlineShellInclude?(
+    input: PayloadOf<'shell:setIncludeInPrompt'>,
+  ): Promise<PayloadOf<'shell:setIncludeInPrompt.result'>>;
+  /** Live `inline_shell_started` / `_chunk` / `_completed` events from `shell:event` pushes. */
+  subscribeInlineShell?(listener: (event: PayloadOf<'shell:event'>['event']) => void): () => void;
   subscribeMockPreview?(listener: (payload: PayloadOf<'open_mock_preview'>) => void): () => void;
   subscribeMockPreviewServer?(
     listener: (payload: PayloadOf<'mock_preview.server.ready'>) => void,
@@ -424,6 +436,14 @@ export interface UsageSettingsIpc {
   ): Promise<PayloadOf<'usage.settings.result'>>;
 }
 
+/** User keybinding overrides (`hotkeys.settings.*`, SQLite v37). Never stored in localStorage. */
+export interface HotkeySettingsIpc {
+  getHotkeySettings(): Promise<PayloadOf<'hotkeys.settings.result'>>;
+  setHotkeySettings(
+    settings: PayloadOf<'hotkeys.settings.set'>['settings'],
+  ): Promise<PayloadOf<'hotkeys.settings.result'>>;
+}
+
 /** Per-project settings (`project.settings.*`, SQLite v34): the `Stop` Auto-Verify gate config. */
 export interface ProjectSettingsIpc {
   getProjectSettings(rootPath: string): Promise<PayloadOf<'project.settings.result'>>;
@@ -437,6 +457,7 @@ export interface EngineIpc
   extends AppearanceSessionIpc,
     ChatSessionIpc,
     WorkspaceSessionIpc,
+    HotkeySettingsIpc,
     ProviderSessionIpc,
     ParallelSessionIpc,
     ExtensibilitySessionIpc,
@@ -748,6 +769,48 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
           } else {
             unlisten = fn;
           }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    runInlineShell(input) {
+      return request('shell:runInline', input, 'shell:runInline.result');
+    },
+
+    abortInlineShell(input) {
+      return request('shell:abortInline', input, 'shell:abortInline.result');
+    },
+
+    setInlineShellInclude(input) {
+      return request('shell:setIncludeInPrompt', input, 'shell:setIncludeInPrompt.result');
+    },
+
+    subscribeInlineShell(listener) {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      // Both supervisor sockets forward unsolicited pushes: deliver each frame id once.
+      const seen = new Set<string>();
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type !== 'shell:event' || seen.has(msg.id)) return;
+          seen.add(msg.id);
+          if (seen.size > 512) seen.delete(seen.values().next().value as string);
+          listener(msg.payload.event);
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) fn();
+          else unlisten = fn;
         },
         () => undefined,
       );
@@ -1475,6 +1538,16 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       settings: PayloadOf<'usage.settings.set'>['settings'],
     ): Promise<PayloadOf<'usage.settings.result'>> {
       return request('usage.settings.set', { settings }, 'usage.settings.result');
+    },
+
+    getHotkeySettings(): Promise<PayloadOf<'hotkeys.settings.result'>> {
+      return request('hotkeys.settings.get', {}, 'hotkeys.settings.result');
+    },
+
+    setHotkeySettings(
+      settings: PayloadOf<'hotkeys.settings.set'>['settings'],
+    ): Promise<PayloadOf<'hotkeys.settings.result'>> {
+      return request('hotkeys.settings.set', { settings }, 'hotkeys.settings.result');
     },
 
     getProjectSettings(rootPath: string): Promise<PayloadOf<'project.settings.result'>> {

@@ -9,12 +9,14 @@ import { reorderTabList } from './lib/workspace-panes';
 import {
   createWorkspaceDragController,
   DETACHED_PANE_POLICY,
+  HotkeysProvider,
   type PaneColumnState,
   PaneContainer,
   type PaneTabState,
   WindowControls,
   WorkspaceDragOverlay,
 } from './primitives';
+import { appHotkeys, HOTKEY_SCOPES } from './registries/appHotkeys';
 import type { PaneKind, PaneRegistry } from './registries/paneRegistry';
 
 export interface DetachedPaneShellProps {
@@ -143,39 +145,41 @@ export function DetachedPaneShell(props: DetachedPaneShellProps): JSX.Element {
   );
 
   return (
-    <div
-      data-detached-pane-shell="true"
-      data-detached-window-label={props.windowLabel}
-      class="w-full h-full flex flex-col bg-bg-surface text-fg-primary font-ui overflow-hidden p-2"
-    >
-      <div class="flex-1 min-h-0 flex flex-col rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden">
-        <PaneContainer
-          pane={paneState()}
-          registry={props.registry}
-          policy={DETACHED_PANE_POLICY}
-          ariaLabel={label('pane')}
-          reattachLabel={label('reattach')}
-          closeTabLabel={label('closeTab')}
-          trailing={() => (
-            <WindowControls
-              labels={{
-                minimize: label('minimize'),
-                maximize: label('maximize'),
-                restore: label('restore'),
-                close: label('close'),
-              }}
-            />
-          )}
-          onSelectTab={(_pid, tabId) => setActiveTabId(tabId)}
-          onCloseTab={handleCloseTab}
-          onSpawnTab={handleSpawnTab}
-          onReattachWindow={handleReattach}
-          onTabPointerDown={(paneId, tabId, event) =>
-            dragController.startPointerDrag({ type: 'tab', tabId, sourcePaneId: paneId }, event)
-          }
-        />
+    <HotkeysProvider appHotkeys={appHotkeys} scope={HOTKEY_SCOPES.detached}>
+      <div
+        data-detached-pane-shell="true"
+        data-detached-window-label={props.windowLabel}
+        class="w-full h-full flex flex-col bg-bg-surface text-fg-primary font-ui overflow-hidden p-2"
+      >
+        <div class="flex-1 min-h-0 flex flex-col rounded-panel border border-solid border-border-subtle bg-bg-canvas overflow-hidden">
+          <PaneContainer
+            pane={paneState()}
+            registry={props.registry}
+            policy={DETACHED_PANE_POLICY}
+            ariaLabel={label('pane')}
+            reattachLabel={label('reattach')}
+            closeTabLabel={label('closeTab')}
+            trailing={() => (
+              <WindowControls
+                labels={{
+                  minimize: label('minimize'),
+                  maximize: label('maximize'),
+                  restore: label('restore'),
+                  close: label('close'),
+                }}
+              />
+            )}
+            onSelectTab={(_pid, tabId) => setActiveTabId(tabId)}
+            onCloseTab={handleCloseTab}
+            onSpawnTab={handleSpawnTab}
+            onReattachWindow={handleReattach}
+            onTabPointerDown={(paneId, tabId, event) =>
+              dragController.startPointerDrag({ type: 'tab', tabId, sourcePaneId: paneId }, event)
+            }
+          />
+        </div>
+        <WorkspaceDragOverlay state={dragController.state()} />
       </div>
-      <WorkspaceDragOverlay state={dragController.state()} />
-    </div>
+    </HotkeysProvider>
   );
 }

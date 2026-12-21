@@ -11,6 +11,7 @@ import {
   motionAnimate,
   type PresenceEnterContext,
 } from '../src/primitives/motion';
+import { flushMicrotasks } from './helpers/timing';
 
 /** A handle whose finish the test controls. */
 function manualHandle(): MotionHandle & { finish(): void } {
@@ -21,10 +22,7 @@ function manualHandle(): MotionHandle & { finish(): void } {
   return { finished, stop: () => resolve(), completed: () => true, finish: () => resolve() };
 }
 
-const flush = async (): Promise<void> => {
-  await Promise.resolve();
-  await Promise.resolve();
-};
+const flush = (): Promise<void> => flushMicrotasks(2);
 
 describe('primitives/motion', () => {
   afterEach(() => {

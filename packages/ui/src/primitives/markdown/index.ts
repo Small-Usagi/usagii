@@ -6,6 +6,8 @@ export {
 } from './block-splitter';
 export {
   type CodeHighlightFn,
+  type MarkdownCodeBlockAddon,
+  type MarkdownCodeBlockContext,
   MarkdownStream,
   type MarkdownStreamProps,
   type MarkdownStreamSpecPayload,

@@ -107,6 +107,7 @@ export const InlineShellCompletedAgentEventSchema = z.strictObject({
   spilledArtifactId: nonEmptyId.nullable(),
   includeInNextPrompt: z.boolean(),
   completedAt: z.int().nonnegative(),
+  output: z.string().max(INLINE_SHELL_MAX_UI_OUTPUT_BYTES).optional(),
   errorMessage: z.string().max(1024).optional(),
 });
 export type InlineShellCompletedAgentEvent = z.infer<typeof InlineShellCompletedAgentEventSchema>;
@@ -168,6 +169,17 @@ export const shellMessageSchema = z.discriminatedUnion('type', [
       includeInNextPrompt: z.boolean(),
     }),
   ),
+  // Unsolicited engine push carrying one live inline shell agent event to every connection.
+  envelope(
+    'shell:event',
+    z.strictObject({
+      event: z.discriminatedUnion('kind', [
+        InlineShellStartedAgentEventSchema,
+        InlineShellChunkAgentEventSchema,
+        InlineShellCompletedAgentEventSchema,
+      ]),
+    }),
+  ),
 ]);
 
 export type ShellMessage = z.infer<typeof shellMessageSchema>;
@@ -180,6 +192,7 @@ export const SHELL_MESSAGE_TYPES: readonly ShellMessageType[] = [
   'shell:abortInline.result',
   'shell:setIncludeInPrompt',
   'shell:setIncludeInPrompt.result',
+  'shell:event',
 ];
 
 function escapeXmlAttr(value: string): string {

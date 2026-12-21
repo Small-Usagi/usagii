@@ -255,6 +255,9 @@
     "project.settings.get",
     "project.settings.set",
     "project.settings.result",
+    "hotkeys.settings.get",
+    "hotkeys.settings.set",
+    "hotkeys.settings.result",
     "skills.list",
     "skills.list.result",
     "projects.importExternal",
@@ -292,7 +295,17 @@
     "shell:abortInline",
     "shell:abortInline.result",
     "shell:setIncludeInPrompt",
-    "shell:setIncludeInPrompt.result"
+    "shell:setIncludeInPrompt.result",
+    "shell:event",
+    "script:listMacros",
+    "script:listMacros.result",
+    "script:runMacro",
+    "script:runMacro.result",
+    "script:abort",
+    "script:abort.result",
+    "script:setIncludeInPrompt",
+    "script:setIncludeInPrompt.result",
+    "script:event"
   ],
   "cases": [
     {

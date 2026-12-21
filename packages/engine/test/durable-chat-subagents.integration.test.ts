@@ -1,13 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -47,6 +40,8 @@ import {
   DurableChatService,
   type DurableInboundMessage,
 } from '../src/turns/durable-chat';
+import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
+import { waitIdle, waitFor as waitUntil } from './helpers/timing';
 
 const CERT = (verifiedVersion: string) => ({
   state: 'available' as const,
@@ -70,19 +65,6 @@ function payloadOf<T extends Message['type']>(msg: Message, type: T): PayloadOf<
     throw new Error(`expected ${type} but got ${msg.type}: ${JSON.stringify(msg.payload)}`);
   }
   return Reflect.get(msg, 'payload') as PayloadOf<T>;
-}
-
-async function waitUntil(pred: () => boolean, timeoutMs = 4_000): Promise<void> {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitUntil timed out');
-    await Bun.sleep(10);
-  }
-}
-
-async function waitIdle(chat: DurableChatService): Promise<void> {
-  const internals = chat as unknown as { activeTurns: Map<string, unknown> };
-  await waitUntil(() => internals.activeTurns.size === 0, 5_000);
 }
 
 class Deferred<T> {
@@ -1540,24 +1522,16 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
   });
 
   describe('write worker worktree merge-back (real git)', () => {
-    function git(cwd: string, ...args: string[]): string {
-      const res = Bun.spawnSync(['git', '-C', cwd, ...args], { stdout: 'pipe', stderr: 'pipe' });
-      if (res.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${res.stderr.toString()}`);
-      return res.stdout.toString();
-    }
-
     function makeRepo(): string {
-      const repo = realpathSync(mkdtempSync(join(tmpdir(), 'usagii-sub-e2e-repo-')));
-      dirs.push(repo);
-      git(repo, 'init', '-q');
-      git(repo, 'config', 'user.email', 'test@example.invalid');
-      git(repo, 'config', 'user.name', 'test');
-      git(repo, 'config', 'core.autocrlf', 'false');
-      writeFileSync(join(repo, 'a.txt'), 'a\nb\nc\n');
-      writeFileSync(join(repo, 'other.txt'), 'other\n');
-      git(repo, 'add', '.');
-      git(repo, 'commit', '-qm', 'init');
-      return repo;
+      return createGitRepo({
+        prefix: 'usagii-sub-e2e-repo-',
+        realpath: true,
+        trackIn: dirs,
+        files: {
+          'a.txt': 'a\nb\nc\n',
+          'other.txt': 'other\n',
+        },
+      });
     }
 
     test('claimed edits land in the parent on top of its uncommitted edits; worktree + branch removed', async () => {

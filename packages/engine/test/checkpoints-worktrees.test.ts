@@ -3,16 +3,17 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { agentEventSchema, CHECKPOINT_REF_PREFIX } from '@usagii/shared';
 import { HarnessRegistry } from '../src/acp/registry';
 import { WorktreeBroker } from '../src/acp/worktree-broker';
@@ -20,6 +21,7 @@ import { DiskBlobStore } from '../src/blobs/disk-store';
 import type { TurnCheckpointStore } from '../src/checkpoints/turn-checkpoint-store';
 import {
   asAsyncCheckpointStore,
+  type CheckpointRecord,
   type CheckpointStore,
   createCheckpointStore,
 } from '../src/db/checkpoint-store';
@@ -39,38 +41,39 @@ import {
 } from '../src/git/line-endings';
 import type { GitExecFn } from '../src/git/service';
 import type { GitRoute } from '../src/git/which-git';
+import {
+  buildWslRealpathArgs,
+  canonicalWorktreeKey,
+  resolveCanonicalWorktreeKey,
+  resolveCanonicalWorktreeKeyDetailed,
+  worktreeKeyContains,
+  worktreeKeysOverlap,
+} from '../src/git/worktree-key';
 import { WorktreeManager } from '../src/git/worktree-manager';
 import { DurableChatService } from '../src/turns/durable-chat';
-import { isolatedNativeGitExec, runIsolatedGit } from './helpers/isolated-git';
+import { memoryDb } from './helpers/db';
+import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
+import { isolatedNativeGitExec } from './helpers/isolated-git';
+import { createTempDirTracker } from './helpers/temp-dir';
 
-const dirs: string[] = [];
+const temps = createTempDirTracker({ realpath: true });
+const { dirs, make: tempDir } = temps;
 
 afterEach(() => {
-  while (dirs.length > 0) {
-    const dir = dirs.pop();
-    if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
-const git = runIsolatedGit;
-
-function tempDir(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-  dirs.push(dir);
-  return dir;
-}
-
 function makeRepo(): string {
-  const repo = tempDir('usagii-ckpt-');
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'user.email', 'test@example.invalid');
-  git(repo, 'config', 'user.name', 'test');
-  git(repo, 'config', 'core.autocrlf', 'false');
-  writeFileSync(join(repo, 'a.txt'), 'a\nb\nc\n');
-  writeFileSync(join(repo, '.gitignore'), 'ignored.log\n');
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-qm', 'init');
-  return repo;
+  return createGitRepo({
+    prefix: 'usagii-ckpt-',
+    realpath: true,
+    tracker: temps,
+    branch: 'main',
+    files: {
+      'a.txt': 'a\nb\nc\n',
+      '.gitignore': 'ignored.log\n',
+    },
+  });
 }
 
 /** Native git argv runner honouring `env` and `stdin` (the production runner does the same on Windows). */
@@ -84,9 +87,7 @@ function setup(): {
   readonly manager: CheckpointManager;
   readonly events: CheckpointManagerEvent[];
 } {
-  const db = new Database(':memory:', { strict: true });
-  db.run('PRAGMA foreign_keys = ON');
-  runMigrations(db, MIGRATIONS);
+  const db = memoryDb({ foreignKeys: true });
   let tick = 1_000;
   const store = createCheckpointStore(db, () => {
     tick += 1;
@@ -1626,5 +1627,401 @@ describe('PR #6 round 2/3 — checkpoint-manager', () => {
     await restarted.ensureCheckpoint({ ...base, turnId: turn4 });
     expect(await restarted.discardIfUnreleased(THREAD, turn4)).toBe(false);
     expect(store.getCheckpoint({ threadId: THREAD, turnId: turn4 })).not.toBeNull();
+  });
+
+  test('rewindSymbol treats `function` and `function_binding` as one kind', async () => {
+    const root = tempDir('usagii-r4-kind-');
+    const file = join(root, 'mod.ts');
+    writeFileSync(
+      file,
+      'export const Foo = () => {\n  return 1;\n};\nexport function Bar() {\n  return 1;\n}\n',
+    );
+    const store = freshStore();
+    const manager = managerOver(store);
+    await manager.capturePreEdit({
+      threadId: THREAD,
+      turnId: TURN_1,
+      worktreeRoot: root,
+      filePath: file,
+    });
+    writeFileSync(
+      file,
+      'export const Foo = () => {\n  return 2;\n};\nexport function Bar() {\n  return 2;\n}\n',
+    );
+    const foo = await manager.rewindSymbol(THREAD, TURN_1, 'mod.ts', 'Foo', { kind: 'function' });
+    expect(foo).toMatchObject({ reverted: true });
+    const bar = await manager.rewindSymbol(THREAD, TURN_1, 'mod.ts', 'Bar', {
+      kind: 'function_binding',
+    });
+    expect(bar).toMatchObject({ reverted: true });
+    expect(readFileSync(file, 'utf8')).not.toContain('return 2');
+  });
+
+  test('a pending path with an unknown outcome is never replayed (conflict) unless already restored', async () => {
+    const root = tempDir('usagii-r4-pending-');
+    const a = join(root, 'a.txt');
+    writeFileSync(a, 'a0');
+    const store = freshStore();
+    const manager = managerOver(store);
+    const cp = (await manager.capturePreEdit({
+      threadId: THREAD,
+      turnId: TURN_1,
+      worktreeRoot: root,
+      filePath: a,
+    })) as CheckpointRecord;
+    writeFileSync(a, 'a1');
+    // An earlier attempt crashed after marking a.txt pending.
+    store.beginRewindAttempt({
+      checkpointId: cp.checkpointId,
+      downstreamCheckpointIds: [cp.checkpointId],
+      targetTurnId: TURN_1,
+    });
+    store.markRewindPathsPending({
+      checkpointId: cp.checkpointId,
+      relPaths: ['a.txt'],
+      pending: true,
+    });
+
+    const first = await manager.rewindToTurn(THREAD, TURN_1);
+    expect(first.rewound).toBe(false);
+    expect(first.skippedReasons._).toBe('rewind_attempt_reset');
+    expect(first.skippedFiles).toEqual(['a.txt']);
+    expect(readFileSync(a, 'utf8')).toBe('a1');
+    expect(store.getRewindProgress({ checkpointId: cp.checkpointId })).toBeNull();
+
+    // Next rewind runs fresh and restores a.txt.
+    const second = await manager.rewindToTurn(THREAD, TURN_1);
+    expect(second.rewound).toBe(true);
+    expect(readFileSync(a, 'utf8')).toBe('a0');
+    expect(store.getRewindProgress({ checkpointId: cp.checkpointId })).toBeNull();
+  });
+
+  test('a pending tree restore with an unknown outcome resets the attempt (no writes) unless the tree already matches', async () => {
+    const repo = makeRepo();
+    const store = freshStore();
+    const manager = managerOver(store);
+    const cp = (await manager.ensureCheckpoint({
+      threadId: THREAD,
+      turnId: TURN_1,
+      worktreeRoot: repo,
+    })) as CheckpointRecord;
+    expect(cp.kind).toBe('git');
+    writeFileSync(join(repo, 'a.txt'), 'a1\n');
+    store.beginRewindAttempt({
+      checkpointId: cp.checkpointId,
+      downstreamCheckpointIds: [cp.checkpointId],
+      targetTurnId: TURN_1,
+    });
+    store.markRewindTreePending({ checkpointId: cp.checkpointId, pending: true });
+
+    const refusedRun = await manager.rewindToTurn(THREAD, TURN_1);
+    expect(refusedRun.rewound).toBe(false);
+    expect(refusedRun.skippedReasons._).toBe('rewind_attempt_reset');
+    expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('a1\n');
+    expect(store.getRewindProgress({ checkpointId: cp.checkpointId })).toBeNull();
+
+    const ok = await manager.rewindToTurn(THREAD, TURN_1);
+    expect(ok.rewound).toBe(true);
+    expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('a\nb\nc\n');
+  });
+
+  test('a failed progress clear during auto-reset returns rewind_attempt_reset_failed and changes nothing', async () => {
+    const root = tempDir('usagii-r4-reset-fail-');
+    const a = join(root, 'a.txt');
+    writeFileSync(a, 'a0');
+    const store = freshStore();
+    const failingAsyncStore = {
+      ...asAsyncCheckpointStore(store),
+      clearRewindProgress: async () => {
+        throw new Error('disk full');
+      },
+    };
+    const manager = new CheckpointManager({
+      store: failingAsyncStore,
+      execGit: nativeExec,
+      resolveRoute: nativeRoute,
+      log: () => undefined,
+    });
+    const cp = (await manager.capturePreEdit({
+      threadId: THREAD,
+      turnId: TURN_1,
+      worktreeRoot: root,
+      filePath: a,
+    })) as CheckpointRecord;
+    writeFileSync(a, 'a1');
+    store.beginRewindAttempt({
+      checkpointId: cp.checkpointId,
+      downstreamCheckpointIds: [cp.checkpointId],
+      targetTurnId: TURN_1,
+    });
+    store.markRewindPathsPending({
+      checkpointId: cp.checkpointId,
+      relPaths: ['a.txt'],
+      pending: true,
+    });
+
+    const res = await manager.rewindToTurn(THREAD, TURN_1);
+    expect(res.rewound).toBe(false);
+    expect(res.skippedReasons._).toBe('rewind_attempt_reset_failed');
+    expect(res.skippedFiles).toEqual([]);
+    expect(readFileSync(a, 'utf8')).toBe('a1');
+    expect(store.getRewindProgress({ checkpointId: cp.checkpointId })).not.toBeNull();
+  });
+
+  test('an unfinished attempt is bound to its target turn; another target resets it without writing', async () => {
+    const root = tempDir('usagii-r4-target-');
+    const a = join(root, 'a.txt');
+    const b = join(root, 'b.txt');
+    writeFileSync(a, 'a0');
+    const store = freshStore();
+    const manager = managerOver(store);
+    for (const f of [a, b]) {
+      await manager.capturePreEdit({
+        threadId: THREAD,
+        turnId: TURN_1,
+        worktreeRoot: root,
+        filePath: f,
+      });
+    }
+    writeFileSync(a, 'a1');
+    mkdirSync(b); // the turn-created file is now a directory: the attempt stays unfinished
+    const first = await manager.rewindToTurn(THREAD, TURN_1, {
+      deferCompletion: true,
+      targetTurnId: TURN_1,
+    });
+    expect(first.rewound).toBe(false);
+    expect(readFileSync(a, 'utf8')).toBe('a0');
+
+    const other = await manager.rewindToTurn(THREAD, TURN_1, { targetTurnId: TURN_2 });
+    expect(other.rewound).toBe(false);
+    expect(other.skippedReasons._).toBe('rewind_attempt_reset');
+    expect(other.skippedFiles).toEqual(['a.txt']);
+
+    rmSync(b, { recursive: true });
+    const again = await manager.rewindToTurn(THREAD, TURN_1, { targetTurnId: TURN_2 });
+    expect(again.rewound).toBe(true);
+  });
+
+  test.skipIf(process.platform === 'win32')(
+    'restoring under a missing directory keeps a literal leading backslash in a POSIX name',
+    async () => {
+      const root = tempDir('usagii-r4-bs-');
+      mkdirSync(join(root, 'dir'));
+      const file = join(root, 'dir', '\\lead.txt');
+      writeFileSync(file, 'v0');
+      const store = freshStore();
+      const manager = managerOver(store);
+      await manager.capturePreEdit({
+        threadId: THREAD,
+        turnId: TURN_1,
+        worktreeRoot: root,
+        filePath: file,
+      });
+      rmSync(join(root, 'dir'), { recursive: true });
+      const rew = await manager.rewindToTurn(THREAD, TURN_1);
+      expect(rew.rewound).toBe(true);
+      expect(readFileSync(file, 'utf8')).toBe('v0');
+      expect(existsSync(join(root, 'dir', 'lead.txt'))).toBe(false);
+    },
+  );
+
+  test('a restore never writes through a symlink that replaced the captured file', async () => {
+    if (process.platform === 'win32') return;
+    const root = tempDir('usagii-r7-symlink-');
+    const a = join(root, 'a.txt');
+    writeFileSync(a, 'captured');
+    writeFileSync(join(root, 'b.txt'), 'sibling');
+    const store = freshStore();
+    const manager = managerOver(store);
+    await manager.capturePreEdit({
+      threadId: THREAD,
+      turnId: TURN_1,
+      worktreeRoot: root,
+      filePath: a,
+    });
+    rmSync(a);
+    symlinkSync(join(root, 'b.txt'), a);
+    const res = await manager.rewindToTurn(THREAD, TURN_1);
+    expect(res.restoredFiles).not.toContain('a.txt');
+    expect(readFileSync(join(root, 'b.txt'), 'utf8')).toBe('sibling');
+  });
+
+  test('a skipped path named `__proto__` stays reported (null-prototype reasons)', async () => {
+    if (process.platform === 'win32') return;
+    const root = tempDir('usagii-r7-proto-');
+    const p = join(root, '__proto__');
+    writeFileSync(p, 'x');
+    const store = freshStore();
+    const manager = managerOver(store);
+    await manager.capturePreEdit({
+      threadId: THREAD,
+      turnId: TURN_1,
+      worktreeRoot: root,
+      filePath: p,
+    });
+    rmSync(p);
+    mkdirSync(p);
+    const res = await manager.rewindToTurn(THREAD, TURN_1);
+    expect(res.skippedFiles).toContain('__proto__');
+    expect(res.rewound).toBe(false);
+  });
+});
+
+describe('editorconfig & canonical worktree key regressions', () => {
+  test('.editorconfig that is not a bounded regular file is never read', () => {
+    let reads = 0;
+    const fsWith = (stat: { size: number; isFile: () => boolean }) => ({
+      existsSync: (p: string) => p === resolve('/r/.editorconfig'),
+      readFileSync: () => {
+        reads += 1;
+        return '[*]\nend_of_line = crlf\n';
+      },
+      statSync: () => stat,
+    });
+    expect(
+      resolveEditorconfigEol('/r', '/r/a.txt', fsWith({ size: 10, isFile: () => false })),
+    ).toBeNull();
+    expect(
+      resolveEditorconfigEol(
+        '/r',
+        '/r/a.txt',
+        fsWith({ size: 10 * 1024 * 1024, isFile: () => true }),
+      ),
+    ).toBeNull();
+    expect(reads).toBe(0);
+    // A small regular file is read exactly once and applied.
+    expect(resolveEditorconfigEol('/r', '/r/a.txt', fsWith({ size: 24, isFile: () => true }))).toBe(
+      'crlf',
+    );
+    expect(reads).toBe(1);
+  });
+
+  test('resolveEditorconfigEol blocks symlink escape, supports ..cache dir, and stops on unset', () => {
+    if (process.platform === 'win32') return;
+    const outer = tempDir('usagii-ec-outer-');
+    const root = join(outer, 'repo');
+    const sub = join(root, '..cache', 'nested');
+    mkdirSync(sub, { recursive: true });
+    writeFileSync(join(outer, 'secret.ec'), '[*]\nend_of_line = crlf\n');
+    writeFileSync(join(root, '.editorconfig'), 'root = true\n[*]\nend_of_line = crlf\n');
+    const targetFile = join(sub, 'new.txt');
+
+    const fsPort = {
+      existsSync,
+      lstatSync,
+      readFileSync,
+      realpathSync,
+      statSync,
+    };
+
+    // `..cache` is a valid in-worktree directory and inherits root `.editorconfig`.
+    expect(resolveEditorconfigEol(root, targetFile, fsPort)).toBe('crlf');
+
+    // `end_of_line = unset` in child stops inheritance from root.
+    writeFileSync(join(sub, '.editorconfig'), '[*]\nend_of_line = unset\n');
+    expect(resolveEditorconfigEol(root, targetFile, fsPort)).toBeNull();
+
+    // Symlinked `.editorconfig` pointing outside worktree is ignored.
+    rmSync(join(sub, '.editorconfig'));
+    rmSync(join(root, '.editorconfig'));
+    symlinkSync(join(outer, 'secret.ec'), join(sub, '.editorconfig'));
+    expect(resolveEditorconfigEol(root, targetFile, fsPort)).toBeNull();
+  });
+
+  test('#2 canonical keys: \\\\?\\ prefixes and case agree on Windows; overlap is segment-wise', () => {
+    const root = tempDir('usagii-key-');
+    if (process.platform === 'win32') {
+      expect(canonicalWorktreeKey(`\\\\?\\${root}`)).toBe(canonicalWorktreeKey(root));
+      expect(canonicalWorktreeKey(`${root.toUpperCase()}\\`)).toBe(canonicalWorktreeKey(root));
+      expect(canonicalWorktreeKey('\\\\?\\UNC\\srv\\share\\x')).toBe('//srv/share/x');
+    }
+    expect(worktreeKeysOverlap('c:/repo', 'c:/repo/sub')).toBe(true);
+    expect(worktreeKeysOverlap('c:/repo/sub', 'c:/repo')).toBe(true);
+    expect(worktreeKeysOverlap('c:/repo', 'c:/repo-wt')).toBe(false);
+    expect(worktreeKeyContains('c:/repo/sub', 'c:/repo')).toBe(false);
+  });
+
+  test('equivalent spellings within a distro share a key; distro and Linux case are kept apart', () => {
+    const k = canonicalWorktreeKey('\\\\wsl$\\Ubuntu\\home\\u\\repo');
+    expect(canonicalWorktreeKey('\\\\wsl.localhost\\Ubuntu\\home\\u\\.\\repo\\')).toBe(k);
+    expect(canonicalWorktreeKey('\\\\wsl.localhost\\Ubuntu\\home\\u\\x\\..\\repo')).toBe(k);
+    expect(canonicalWorktreeKey('\\\\wsl.localhost\\Ubuntu\\home\\u\\Repo')).not.toBe(k);
+    expect(canonicalWorktreeKey('\\\\wsl.localhost\\Debian\\home\\u\\repo')).not.toBe(k);
+  });
+
+  test('resolveCanonicalWorktreeKey resolves WSL symlinks within distro while keeping distros distinct', async () => {
+    const resolver = async (_distro: string, linuxPath: string): Promise<string | null> => {
+      if (linuxPath === '/home/dev/link-repo') return '/home/dev/real-repo';
+      return linuxPath;
+    };
+    const a = await resolveCanonicalWorktreeKey('\\\\wsl$\\Ubuntu\\home\\dev\\link-repo', {
+      resolveWslRealpath: resolver,
+    });
+    const b = await resolveCanonicalWorktreeKey('\\\\wsl$\\Ubuntu\\home\\dev\\real-repo', {
+      resolveWslRealpath: resolver,
+    });
+    const c = await resolveCanonicalWorktreeKey('\\\\wsl$\\Debian\\home\\dev\\real-repo', {
+      resolveWslRealpath: resolver,
+    });
+    expect(a).toBe('wsl:ubuntu:/home/dev/real-repo');
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+
+    const unresolved = await resolveCanonicalWorktreeKeyDetailed(
+      '\\\\wsl$\\Ubuntu\\home\\dev\\link-repo',
+      { resolveWslRealpath: async () => null },
+    );
+    expect(unresolved.wslUnresolvedDistro).toBe('ubuntu');
+  });
+
+  test('default WSL realpath probe passes a shell-metacharacter path verbatim as one --exec argv entry', async () => {
+    const hostile = '/home/dev/x;$(touch /tmp/pwn)`id`\'q"&|<>*';
+    const calls: Array<readonly string[]> = [];
+    const runWsl = async (args: readonly string[]): Promise<string | null> => {
+      calls.push(args);
+      return `${hostile}\n`;
+    };
+    const detailed = await resolveCanonicalWorktreeKeyDetailed(hostile, {
+      distro: 'Ubuntu',
+      runWsl,
+    });
+    expect(calls).toEqual([['-d', 'Ubuntu', '--exec', 'realpath', hostile]]);
+    // Never the shell-mediated `--` command mode.
+    expect(calls[0]?.indexOf('--exec')).toBe(2);
+    expect(detailed.key).toBe(`wsl:ubuntu:${hostile}`);
+    expect(detailed.wslUnresolvedDistro).toBeUndefined();
+
+    const viaUnc = await resolveCanonicalWorktreeKey('\\\\wsl$\\Ubuntu\\home\\dev\\$(id);`x`', {
+      runWsl,
+    });
+    expect(calls[1]).toEqual(['-d', 'Ubuntu', '--exec', 'realpath', '/home/dev/$(id);`x`']);
+    expect(viaUnc).toBe(`wsl:ubuntu:${hostile}`);
+  });
+
+  test('default WSL realpath probe keeps significant whitespace in the resolved directory name', async () => {
+    const runWsl = async (args: readonly string[]): Promise<string | null> => `${args[4]}\n`;
+    const parent = await resolveCanonicalWorktreeKeyDetailed('/home/dev/repo ', {
+      distro: 'Ubuntu',
+      runWsl,
+    });
+    expect(parent.key).toBe('wsl:ubuntu:/home/dev/repo ');
+    expect(parent.wslUnresolvedDistro).toBeUndefined();
+    const child = await resolveCanonicalWorktreeKeyDetailed('/home/dev/repo /sub', {
+      distro: 'Ubuntu',
+      runWsl,
+    });
+    expect(worktreeKeysOverlap(parent.key, child.key)).toBe(true);
+    const leading = await resolveCanonicalWorktreeKey('/home/dev/ repo', {
+      distro: 'Ubuntu',
+      runWsl: async () => '/home/dev/ repo\n',
+    });
+    expect(leading).toBe('wsl:ubuntu:/home/dev/ repo');
+  });
+
+  test('default WSL realpath probe never runs for a non-absolute or option-like path', async () => {
+    expect(buildWslRealpathArgs('Ubuntu', '-e')).toBeNull();
+    expect(buildWslRealpathArgs('Ubuntu', 'rel/path')).toBeNull();
+    expect(buildWslRealpathArgs('-x', '/home')).toBeNull();
+    expect(buildWslRealpathArgs('Ubuntu', '/home/a\0b')).toBeNull();
   });
 });

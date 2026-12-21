@@ -1,4 +1,9 @@
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
+import {
+  isViewportFrozen,
+  subscribeViewportRestore,
+  syncViewportFreeze,
+} from '../../primitives/motion';
 
 /**
  * Single source for the width at which the Inspector leaves its docked column and
@@ -13,13 +18,29 @@ export function useInspectorNarrow(): Accessor<boolean> {
   }
   const mql = window.matchMedia(INSPECTOR_NARROW_QUERY);
   // Seeded, not written: this hook runs in a component body, where Solid 2.0 forbids owned writes.
-  const [narrow, setNarrow] = createSignal(Boolean(mql.matches));
+  const [narrow, setNarrow] = createSignal(isViewportFrozen() ? false : Boolean(mql.matches));
   const onChange = (event: MediaQueryListEvent): void => {
+    if (isViewportFrozen()) return;
     setNarrow(Boolean(event.matches));
   };
+  const onVisibilityChange = (): void => {
+    if (!syncViewportFreeze()) {
+      setNarrow(Boolean(mql.matches));
+    }
+  };
+  const offRestore = subscribeViewportRestore(() => {
+    if (!isViewportFrozen()) setNarrow(Boolean(mql.matches));
+  });
   mql.addEventListener('change', onChange);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
   onCleanup(() => {
+    offRestore();
     mql.removeEventListener('change', onChange);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
   });
   return narrow;
 }

@@ -5,6 +5,7 @@ import {
   DEFAULT_APPEARANCE_SETTINGS,
   type ThemeSnapshot,
 } from '@usagii/shared';
+import { flushMicrotasks } from './helpers/timing';
 
 const SESSION_MODULE_PATH = '../src/lib/appearance-session';
 
@@ -221,11 +222,7 @@ function createFakeIpc(port: ProfilePort): FakeIpc {
 }
 
 /** Microtask-only flush: lets pending awaits advance without timers. */
-async function flush(): Promise<void> {
-  for (let i = 0; i < 25; i += 1) {
-    await Promise.resolve();
-  }
-}
+const flush = (): Promise<void> => flushMicrotasks(25);
 
 async function loadedSession(ipc: FakeIpc): Promise<AppearanceSession> {
   const session = await newSession(ipc);

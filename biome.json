@@ -33,21 +33,21 @@
       "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
     },
     {
-      "includes": ["packages/ui/src/primitives/**"],
+      "includes": ["packages/ui/src/**", "!packages/ui/src/primitives/hotkeys/**"],
       "linter": {
         "rules": {
           "style": {
             "noRestrictedImports": {
               "level": "error",
               "options": {
+                "paths": {
+                  "@tanstack/solid-hotkeys": "Import hotkey primitives from packages/ui/src/primitives/hotkeys instead of @tanstack/solid-hotkeys directly.",
+                  "@tanstack/hotkeys": "Import hotkey helpers from packages/ui/src/primitives/hotkeys instead of @tanstack/hotkeys directly."
+                },
                 "patterns": [
                   {
-                    "group": ["**/features", "**/features/**", "@usagii/ui/features/**"],
-                    "message": "Primitives must never import from packages/ui/src/features/** (AGENTS.md rule 2). Move shared logic into primitives/* or registries/*."
-                  },
-                  {
-                    "group": ["**/adapters", "**/adapters/**"],
-                    "message": "Primitives must never import from adapters/* (AGENTS.md rule 2)."
+                    "group": ["@tanstack/solid-hotkeys/*", "@tanstack/hotkeys/*"],
+                    "message": "Direct @tanstack/solid-hotkeys and @tanstack/hotkeys imports are restricted to packages/ui/src/primitives/hotkeys/**."
                   }
                 ]
               }
@@ -66,12 +66,18 @@
               "options": {
                 "paths": {
                   "@kobalte/core": "Import accessible UI primitives from packages/ui/src/primitives/* instead of @kobalte/core directly.",
-                  "motion": "Import motion helpers from packages/ui/src/primitives/motion/* instead of motion directly."
+                  "motion": "Import motion helpers from packages/ui/src/primitives/motion/* instead of motion directly.",
+                  "@tanstack/solid-hotkeys": "Import hotkey primitives from packages/ui/src/primitives/hotkeys instead of @tanstack/solid-hotkeys directly.",
+                  "@tanstack/hotkeys": "Import hotkey helpers from packages/ui/src/primitives/hotkeys instead of @tanstack/hotkeys directly."
                 },
                 "patterns": [
                   {
                     "group": ["@kobalte/core/*", "motion/*"],
                     "message": "Direct @kobalte/core and motion imports are restricted to packages/ui/src/primitives/**."
+                  },
+                  {
+                    "group": ["@tanstack/solid-hotkeys/*", "@tanstack/hotkeys/*"],
+                    "message": "Direct @tanstack/solid-hotkeys and @tanstack/hotkeys imports are restricted to packages/ui/src/primitives/hotkeys/**."
                   }
                 ]
               }
@@ -81,7 +87,52 @@
       }
     },
     {
-      "includes": ["packages/ui/src/primitives/**", "packages/ui/src/components/primitives/**"],
+      "includes": [
+        "packages/ui/src/primitives/**",
+        "packages/ui/src/components/primitives/**",
+        "!packages/ui/src/primitives/hotkeys/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@tanstack/solid-hotkeys": "Import hotkey primitives from packages/ui/src/primitives/hotkeys instead of @tanstack/solid-hotkeys directly.",
+                  "@tanstack/hotkeys": "Import hotkey helpers from packages/ui/src/primitives/hotkeys instead of @tanstack/hotkeys directly."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "**/features",
+                      "**/features/**",
+                      "@usagii/ui/features/**",
+                      "**/adapters",
+                      "**/adapters/**",
+                      "**/schemas/**",
+                      "@usagii/shared/protocol",
+                      "@usagii/shared/subagents",
+                      "@usagii/shared/acp-manifest",
+                      "@usagii/shared/generative-ui",
+                      "@usagii/shared/browser-settings",
+                      "@usagii/shared/ahp/**"
+                    ],
+                    "message": "Primitives must never import from features/*, adapters/*, or domain schemas."
+                  },
+                  {
+                    "group": ["@tanstack/solid-hotkeys/*", "@tanstack/hotkeys/*"],
+                    "message": "Direct @tanstack/solid-hotkeys and @tanstack/hotkeys imports are restricted to packages/ui/src/primitives/hotkeys/**."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/ui/src/primitives/hotkeys/**"],
       "linter": {
         "rules": {
           "style": {
@@ -91,7 +142,10 @@
                 "patterns": [
                   {
                     "group": [
+                      "**/features",
                       "**/features/**",
+                      "@usagii/ui/features/**",
+                      "**/adapters",
                       "**/adapters/**",
                       "**/schemas/**",
                       "@usagii/shared/protocol",

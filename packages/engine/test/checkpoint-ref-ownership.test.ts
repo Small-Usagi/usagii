@@ -1,15 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type AsyncCheckpointStore,
@@ -26,34 +17,26 @@ import { CheckpointManager, checkpointRefName } from '../src/git/checkpoint-mana
 import type { GitExecFn } from '../src/git/service';
 import type { GitRoute } from '../src/git/which-git';
 
-import { isolatedNativeGitExec, runIsolatedGit } from './helpers/isolated-git';
+import { memoryDb } from './helpers/db';
+import { makeRepo as createGitRepo, runGit as git } from './helpers/git-repo';
+import { isolatedNativeGitExec } from './helpers/isolated-git';
+import { createTempDirTracker } from './helpers/temp-dir';
 
-const dirs: string[] = [];
+const temps = createTempDirTracker({ realpath: 'native' });
+const tempDir = temps.make;
 afterEach(() => {
-  while (dirs.length > 0) {
-    const dir = dirs.pop();
-    if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-  }
+  temps.cleanup();
 });
 
-function tempDir(prefix: string): string {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
-  dirs.push(dir);
-  return dir;
-}
-
-const git = runIsolatedGit;
-
 function makeRepo(files: Record<string, string>): string {
-  const repo = tempDir('usagii-refown-repo-');
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'user.email', 'test@example.invalid');
-  git(repo, 'config', 'user.name', 'test');
-  git(repo, 'config', 'core.autocrlf', 'false');
-  for (const [name, body] of Object.entries(files)) writeFileSync(join(repo, name), body);
-  git(repo, 'add', '.');
-  git(repo, 'commit', '--no-gpg-sign', '-qm', 'init');
-  return repo;
+  return createGitRepo({
+    prefix: 'usagii-refown-repo-',
+    realpath: 'native',
+    tracker: temps,
+    branch: 'main',
+    files,
+    commit: true,
+  });
 }
 
 function checkpointRefs(repo: string): string[] {
@@ -66,10 +49,7 @@ const nativeExec: GitExecFn = isolatedNativeGitExec;
 const nativeRoute = (root: string): GitRoute => ({ env: 'windows', command: ['git', '-C', root] });
 
 function freshDb(): Database {
-  const db = new Database(':memory:', { strict: true });
-  db.run('PRAGMA foreign_keys = ON');
-  runMigrations(db, MIGRATIONS);
-  return db;
+  return memoryDb({ foreignKeys: true });
 }
 
 function managerOver(
@@ -160,6 +140,31 @@ describe('pre-v32 rewind attempts after upgrade', () => {
     expect(progress?.pendingPaths).toEqual([]);
     // The rolled-back attempt lost its target: a later rewind resets it instead of resuming.
     expect(progress?.targetTurnId).toBeNull();
+    db.close();
+  });
+
+  test('v32 rollback is refused before any DDL while an attempt holds a pending step', () => {
+    const db = new Database(':memory:', { strict: true });
+    db.run('PRAGMA foreign_keys = OFF');
+    runMigrations(db, MIGRATIONS);
+    db.run(
+      `INSERT INTO checkpoint_rewind_attempts (checkpoint_id, downstream_json, started_at, updated_at)
+       VALUES ('cp', '[]', 1, 1)`,
+    );
+    db.run(
+      `INSERT INTO checkpoint_rewind_progress (checkpoint_id, rel_path, completed_at, state)
+       VALUES ('cp', 'a.txt', 1, 'pending')`,
+    );
+    expect(() => m0032CheckpointRewindSteps.down(db)).toThrow(/rollback refused/);
+    const cols = db
+      .query<{ name: string }, []>(
+        `SELECT name FROM pragma_table_info('checkpoint_rewind_progress')`,
+      )
+      .all()
+      .map((c) => c.name);
+    expect(cols).toContain('state');
+    db.run(`UPDATE checkpoint_rewind_progress SET state = 'done'`);
+    expect(() => m0032CheckpointRewindSteps.down(db)).not.toThrow();
     db.close();
   });
 });

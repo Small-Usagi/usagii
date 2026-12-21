@@ -165,6 +165,80 @@ describe('composer model catalog', () => {
     expect(catalog.map((model) => model.reasoningEffort)).toEqual(['unsupported', 'supported']);
   });
 
+  test('OpenRouter offers every enabled catalog route Settings lists, not only its seeds', () => {
+    const base = BUILTIN_PROVIDERS.find((p) => p.providerId === 'openrouter');
+    const seed = BUILTIN_PROVIDER_MODELS.find((m) => m.providerId === 'openrouter');
+    if (!base || !seed) throw new Error('Missing OpenRouter seed');
+    const route = (modelId: string, extra: Partial<ModelRouteRecord> = {}): ModelRouteRecord => ({
+      ...seed,
+      routeId: `openrouter:${modelId}`,
+      modelId,
+      displayName: modelId,
+      ...extra,
+    });
+    const catalog = modelCatalog({
+      route: 'acp',
+      harnessId: 'opencode',
+      providers: [
+        { ...base, useWith: 'opencode', hasKey: true, models: [{ modelId: 'acme/plain' }] },
+      ],
+      models: [
+        route('acme/plain'),
+        route('aion-labs/aion-2.0'),
+        route('aion-labs/aion-3.0'),
+        route('acme/hidden', { hidden: true }),
+        route('acme/retired', { retired: true }),
+      ],
+    });
+    expect(catalog.map((m) => m.modelId)).toEqual([
+      'acme/plain',
+      'aion-labs/aion-2.0',
+      'aion-labs/aion-3.0',
+    ]);
+    expect(catalog.every((m) => m.providerId === 'openrouter')).toBe(true);
+
+    // Without a key the catalog routes stay out (the stored models still show, flagged needsKey).
+    const noKey = modelCatalog({
+      route: 'acp',
+      harnessId: 'opencode',
+      providers: [
+        { ...base, useWith: 'opencode', hasKey: false, models: [{ modelId: 'acme/plain' }] },
+      ],
+      models: [route('aion-labs/aion-2.0')],
+    });
+    expect(noKey.map((m) => m.modelId)).toEqual(['acme/plain']);
+  });
+
+  test('OpenRouter deduplicates stored models and catalog routes across slug casing', () => {
+    const base = BUILTIN_PROVIDERS.find((p) => p.providerId === 'openrouter');
+    const seed = BUILTIN_PROVIDER_MODELS.find((m) => m.providerId === 'openrouter');
+    if (!base || !seed) throw new Error('Missing OpenRouter seed');
+    const catalog = modelCatalog({
+      route: 'acp',
+      harnessId: 'opencode',
+      providers: [
+        { ...base, useWith: 'opencode', hasKey: true, models: [{ modelId: 'Acme/Plain' }] },
+      ],
+      models: [
+        {
+          ...seed,
+          routeId: 'openrouter:acme/plain',
+          modelId: 'acme/plain',
+          displayName: 'Acme Plain',
+          capabilities: { ...seed.capabilities, reasoningEffort: 'unsupported' },
+        },
+        {
+          ...seed,
+          routeId: 'openrouter:acme/extra',
+          modelId: 'acme/extra',
+          displayName: 'Acme Extra',
+        },
+      ],
+    });
+    expect(catalog.map((m) => m.modelId)).toEqual(['Acme/Plain', 'acme/extra']);
+    expect(catalog[0]?.reasoningEffort).toBe('unsupported');
+  });
+
   describe('custom endpoint groups', () => {
     function endpoint(overrides: Partial<ProviderRecord>): ProviderRecord {
       const base = BUILTIN_PROVIDERS[0] as ProviderRecord;

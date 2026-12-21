@@ -1,17 +1,14 @@
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { DEFAULT_APPEARANCE_SETTINGS } from '@usagii/shared';
 import { currentSchemaVersion, runMigrations } from '../src/db/migrations';
 import { m0028LegacyThemeIds } from '../src/db/migrations/0028-legacy-theme-ids';
 import { MIGRATIONS } from '../src/db/migrations/index';
 import { SqliteAppearanceStore } from '../src/theme/store';
+import { rawMemoryDb as memoryDb } from './helpers/db';
 
 const IMPORTED_ID = `import-${'c'.repeat(64)}`;
 const PRE_V28 = MIGRATIONS.slice(0, 27);
-
-function memoryDb(): Database {
-  return new Database(':memory:', { strict: true });
-}
 
 function settingsJson(db: Database): Record<string, unknown> {
   const row = db

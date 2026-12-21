@@ -628,7 +628,8 @@ describe('Universal editMode patching, timeline styling, and isolated MockCanvas
     // Closing the right pane and clicking the receipt pill reopens it cleanly.
     setPanes([]);
     flush();
-    expect(view.queryByTestId('mock-browser-pane')).toBeNull();
+    // The closed pane stays warm (keep-alive) but is parked: aria-hidden, never reachable.
+    expect(view.queryByTestId('mock-browser-pane')?.closest('[aria-hidden="true"]')).not.toBeNull();
 
     fireEvent.click(view.getByRole('button', { name: 'Open mock preview Landing Page' }));
     flush();

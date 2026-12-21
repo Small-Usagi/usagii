@@ -1,15 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   MAX_INCLUDE_DEPTH,
@@ -20,6 +10,7 @@ import {
   type ThemeParserFs,
   type VsCodeUiTheme,
 } from '../src/theme/parser';
+import { createTempDirTracker } from './helpers/temp-dir';
 
 const FIXTURES_DIR = resolve(import.meta.dir, 'fixtures', 'themes');
 
@@ -33,13 +24,8 @@ const REAL_FS: ThemeParserFs = {
       .map((entry) => entry.name),
 };
 
-const tempDirs: string[] = [];
-
-function createTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
+const temps = createTempDirTracker();
+const createTempDir = temps.make;
 
 function expectThemeParseError(fn: () => unknown, expectedCode: ThemeParseErrorCode): void {
   let caught: unknown;
@@ -53,12 +39,7 @@ function expectThemeParseError(fn: () => unknown, expectedCode: ThemeParseErrorC
 }
 
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir) {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
+  temps.cleanup();
 });
 
 describe('parseVsCodeThemeFile (VS Code JSONC theme parser)', () => {

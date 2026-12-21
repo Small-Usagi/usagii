@@ -33,6 +33,7 @@ export type WorkerRequest =
   | { op: 'installedToolsOp'; method: string; input: unknown }
   | { op: 'subagentOp'; method: string; input: unknown }
   | { op: 'usageRailOp'; method: string; input: unknown }
+  | { op: 'hotkeySettingsOp'; method: string; input: unknown }
   | { op: 'projectSettingsOp'; method: string; input: unknown }
   | { op: 'checkpointOp'; method: string; input: unknown };
 
@@ -58,6 +59,7 @@ type WorkerSuccessReply =
   | { ok: true; op: 'installedToolsOp'; result: unknown }
   | { ok: true; op: 'subagentOp'; result: unknown }
   | { ok: true; op: 'usageRailOp'; result: unknown }
+  | { ok: true; op: 'hotkeySettingsOp'; result: unknown }
   | { ok: true; op: 'projectSettingsOp'; result: unknown }
   | { ok: true; op: 'checkpointOp'; result: unknown };
 
@@ -243,6 +245,17 @@ export class SqliteWorkerClient {
    */
   async usageRailOp<T>(method: string, input?: unknown): Promise<T> {
     return (await this.request({ op: 'usageRailOp', method, input })).result as T;
+  }
+
+  /**
+   * Runs a hotkey overrides operation (`getSettings`, `saveSettings`) through the serialized worker.
+   * @primitive SqliteWorkerClient.hotkeySettingsOp
+   * @invariants `method` is a `HotkeySettingsStore` method dispatched by `sqlite-worker.ts`; any other
+   * method rejects with `DbError('malformed')`. `createWorkerHotkeySettingsStore` is the only typed wrapper.
+   * @consumers `createWorkerHotkeySettingsStore` (`packages/engine/src/db/hotkey-settings-store.ts`)
+   */
+  async hotkeySettingsOp<T>(method: string, input?: unknown): Promise<T> {
+    return (await this.request({ op: 'hotkeySettingsOp', method, input })).result as T;
   }
 
   /**

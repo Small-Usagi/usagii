@@ -160,6 +160,16 @@ export interface ThreadOpsStore {
     readonly firstSeq: string;
     readonly lastSeq: string;
   };
+  /**
+   * Appends one thread-level (`turn_id` NULL) `inline_shell_run` row holding a finished, already
+   * secret-masked inline shell run. Idempotent per `runId`: a repeat append returns the stored seq.
+   */
+  appendInlineShellRun(input: {
+    principalId: string;
+    threadId: string;
+    runId: string;
+    payload: unknown;
+  }): { readonly seq: string };
   openThreadFull(input: {
     principalId: string;
     threadId: string;
@@ -473,6 +483,37 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         })),
         nextCursor: hasMore ? String(offset + sliced.length) : null,
       };
+    },
+
+    appendInlineShellRun({ principalId, threadId, runId, payload }) {
+      assertOwnedThread(principalId, threadId);
+      const idempotencyKey = `inline-shell-run:${runId}`;
+      const existing = db
+        .query<{ seq: string }, [string, string]>(
+          'SELECT CAST(seq AS TEXT) AS seq FROM event_log WHERE thread_id = ?1 AND idempotency_key = ?2',
+        )
+        .get(threadId, idempotencyKey);
+      if (existing) return { seq: existing.seq };
+      const inserted = db
+        .query<{ seq: string }, [string, string, string, string, string, number]>(
+          `INSERT INTO event_log (
+             event_id, thread_id, turn_id, thread_rev, kind, payload_v, payload_json,
+             actor_id, preset_id, preset_version, idempotency_key, created_at
+           )
+           SELECT ?1, ?2, NULL, (SELECT COALESCE(MAX(thread_rev), 0) + 1 FROM event_log WHERE thread_id = ?2),
+             'inline_shell_run', 1, ?3, ?4, 'builder', 1, ?5, ?6
+           RETURNING CAST(seq AS TEXT) AS seq`,
+        )
+        .get(
+          uuidFromSeed(`evt:${threadId}:inline-shell-run:${runId}`),
+          threadId,
+          JSON.stringify(payload),
+          principalId,
+          idempotencyKey,
+          now(),
+        );
+      if (!inserted) throw new DbError('worker_failed', 'inline shell run insert failed');
+      return { seq: inserted.seq };
     },
 
     archiveThread({ principalId, threadId, archived, commandId }) {

@@ -43,6 +43,12 @@ import {
   profilesMessageSchema,
 } from './profiles';
 import {
+  InlineScriptCompletedAgentEventSchema,
+  InlineScriptStartedAgentEventSchema,
+  SCRIPT_MESSAGE_TYPES,
+  scriptMessageSchema,
+} from './script';
+import {
   InlineShellChunkAgentEventSchema,
   InlineShellCompletedAgentEventSchema,
   InlineShellStartedAgentEventSchema,
@@ -173,6 +179,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...profilesMessageSchema.options,
   ...stateMessageSchema.options,
   ...shellMessageSchema.options,
+  ...scriptMessageSchema.options,
 ]);
 
 /** A validated v1 message. */
@@ -216,6 +223,7 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...PROFILES_MESSAGE_TYPES,
   ...STATE_MESSAGE_TYPES,
   ...SHELL_MESSAGE_TYPES,
+  ...SCRIPT_MESSAGE_TYPES,
 ];
 
 /** Parses (if a string) and validates one wire message. Throws ProtocolError on rejection. */
@@ -437,6 +445,8 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
   InlineShellStartedAgentEventSchema,
   InlineShellChunkAgentEventSchema,
   InlineShellCompletedAgentEventSchema,
+  InlineScriptStartedAgentEventSchema,
+  InlineScriptCompletedAgentEventSchema,
 ]);
 
 /** Normalized downstream execution event union. */

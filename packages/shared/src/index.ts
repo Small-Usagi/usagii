@@ -190,6 +190,18 @@ export {
   worktreeInfoSchema,
 } from './git';
 export {
+  DEFAULT_HOTKEY_SETTINGS,
+  HOTKEY_SETTINGS_MAX_OVERRIDES,
+  HOTKEY_SETTINGS_VERSION,
+  type HotkeyOverrideValue,
+  type HotkeySettings,
+  type HotkeySettingsInput,
+  hotkeyChordStringSchema,
+  hotkeyIdSchema,
+  hotkeyOverrideValueSchema,
+  hotkeySettingsSchema,
+} from './hotkeys';
+export {
   digestJournalBatch,
   type JournalBatchInput,
   type JournalEntry,
@@ -507,6 +519,7 @@ export {
   PROTOCOL_VERSION,
 } from './protocol';
 export * from './providers';
+export * from './script';
 export * from './shell';
 export {
   MAX_LISTED_SKILLS,

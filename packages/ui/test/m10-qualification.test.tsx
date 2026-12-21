@@ -9,7 +9,6 @@ import {
 import { AppShell, createNoopQualificationIpc } from '../src/AppShell';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
-import type { AppearanceSessionIpc } from '../src/lib/appearance-session';
 import {
   createEngineIpc,
   type PayloadOf,
@@ -19,6 +18,7 @@ import { createQualificationSession } from '../src/lib/qualification-session';
 import { QualificationPanel } from '../src/pages/QualificationPanel';
 import { startThemeController } from '../src/theme/apply-theme';
 import type { MediaQueryPort } from '../src/theme/media-queries';
+import { createFakeAppearanceIpc } from './helpers/appearance-ipc';
 
 function createFakeQualificationIpc(options?: {
   failDiskFullOnSecond?: boolean;
@@ -197,23 +197,7 @@ describe('M10 QualificationPanel, accessibility/CJK overrides, and IPC wiring', 
     expect(root.getAttribute('data-reduced-transparency')).toBe('true');
     expect(root.getAttribute('data-forced-colors')).toBe('true');
 
-    const appearanceIpc: AppearanceSessionIpc = {
-      async attach() {
-        return {};
-      },
-      async getAppearance() {
-        return state;
-      },
-      async updateSettings() {
-        return state;
-      },
-      async scanThemes() {
-        return [];
-      },
-      async importTheme() {
-        throw new Error('unused');
-      },
-    };
+    const appearanceIpc = createFakeAppearanceIpc(state);
 
     for (const locale of ['en', 'ja', 'zh-Hans', 'zh-Hant'] as const) {
       const i18n = createI18n(locale);

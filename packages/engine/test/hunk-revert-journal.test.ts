@@ -13,6 +13,7 @@ import { SqliteWorkerClient } from '../src/db/worker-client';
 import type { GitService } from '../src/git/service';
 import { DurableChatService, type DurableInboundMessage } from '../src/turns/durable-chat';
 import { type WorkspaceInboundMessage, WorkspaceService } from '../src/workspace/service';
+import { waitIdle } from './helpers/timing';
 
 const THREAD_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -48,15 +49,6 @@ function cmd<T extends DurableInboundMessage['type']>(
   payload: Extract<DurableInboundMessage, { type: T }>['payload'],
 ): DurableInboundMessage {
   return { v: 1, id: randomUUID(), type, payload } as unknown as DurableInboundMessage;
-}
-
-async function waitIdle(chat: DurableChatService): Promise<void> {
-  const internals = chat as unknown as { activeTurns: Map<string, unknown> };
-  const start = Date.now();
-  while (internals.activeTurns.size > 0) {
-    if (Date.now() - start > 5_000) throw new Error('waitIdle timed out');
-    await Bun.sleep(10);
-  }
 }
 
 describe('Thread-scoped hunk revert recording (R4, D8, D9)', () => {

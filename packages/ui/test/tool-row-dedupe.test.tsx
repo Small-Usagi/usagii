@@ -11,17 +11,10 @@ import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
 import type { WorkspaceSession } from '../src/lib/workspace-session';
 import { createInlineBlockRegistry } from '../src/registries/inlineBlockRegistry';
 import { visibleText } from './fixtures/visible-text';
+import { makeFakeChatSession, makeHydratedTurn } from './helpers/chat-session';
 
 function makeTurn(overrides: Partial<HydratedTurn> = {}): HydratedTurn {
-  return {
-    turnId: 'turn-1',
-    presetId: 'builder',
-    presetVersion: 1,
-    route: 'acp',
-    harnessId: 'opencode',
-    model: 'sonnet',
-    effort: 'default',
-    permission: 'ask',
+  return makeHydratedTurn(1, {
     prompt: 'Run tests and edit',
     parts: [{ ordinal: 0, kind: 'text', text: 'Run tests and edit' }],
     assistantText: 'Done.',
@@ -67,47 +60,14 @@ function makeTurn(overrides: Partial<HydratedTurn> = {}): HydratedTurn {
         paths: ['src/app.ts'],
       },
     ],
-    plan: [],
-    approvals: [],
-    handoffs: [],
-    unknownVariants: [],
-    status: 'completed',
-    reason: 'done',
-    needsReview: false,
-    lastSeq: '1',
-    byteEnd: 0,
     startedAt: 1_700_000_000_000,
     endedAt: 1_700_000_000_500,
     ...overrides,
-  };
+  });
 }
 
 function makeSession(turn: HydratedTurn): ChatSession {
-  return {
-    harnesses: () => [],
-    modelsByHarness: () => ({}),
-    threads: () => [],
-    threadFilter: () => 'active',
-    activeThreadId: () => 'thread-1',
-    activeThread: () => ({
-      threadId: 'thread-1',
-      title: 'Test Thread',
-      archived: false,
-      pinned: false,
-      turns: [turn],
-    }),
-    streamingTextByTurn: () => ({}),
-    pendingApprovals: () => [],
-    checklistItems: () => [],
-    checklistStale: () => false,
-    highlightedAnchor: () => null,
-    savedNotes: () => [],
-    sideChat: () => [],
-    thumbsUp: () => ({}),
-    selectedPreset: () => 'builder',
-    directRouteConfigured: () => false,
-    error: () => null,
-  } as unknown as ChatSession;
+  return makeFakeChatSession({ turns: [turn], harnesses: [] });
 }
 
 afterEach(cleanup);

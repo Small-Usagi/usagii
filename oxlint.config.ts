@@ -11,7 +11,11 @@ export default defineConfig({
         '(?:^|/)primitives(?:/index)?(?:/|$)',
         '(?:^|/)components/primitives(?:/index)?(?:/|$)',
       ],
-      ignoreImports: ['(?:^|/)primitives/icon(?:/|$)', '(?:^|/)primitives/motion(?:/|$)'],
+      ignoreImports: [
+        '(?:^|/)primitives/icon(?:/|$)',
+        '(?:^|/)primitives/motion(?:/|$)',
+        '(?:^|/)primitives/hotkeys(?:/|$)',
+      ],
       themeImports: ['(?:^|/)styles/(?:index|tokens)\\.css$', '(?:^|/)genui/mock-canvas\\.css$'],
       mergeFunctions: ['cn'],
       note: 'See docs/DESIGN_SYSTEM.md and docs/PRIMITIVES.md for Usagii component contracts.',

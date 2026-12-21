@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 292] = [
+pub const MESSAGE_TYPES: [&str; 305] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -267,6 +267,9 @@ pub const MESSAGE_TYPES: [&str; 292] = [
     "project.settings.get",
     "project.settings.set",
     "project.settings.result",
+    "hotkeys.settings.get",
+    "hotkeys.settings.set",
+    "hotkeys.settings.result",
     "skills.list",
     "skills.list.result",
     "projects.importExternal",
@@ -305,6 +308,16 @@ pub const MESSAGE_TYPES: [&str; 292] = [
     "shell:abortInline.result",
     "shell:setIncludeInPrompt",
     "shell:setIncludeInPrompt.result",
+    "shell:event",
+    "script:listMacros",
+    "script:listMacros.result",
+    "script:runMacro",
+    "script:runMacro.result",
+    "script:abort",
+    "script:abort.result",
+    "script:setIncludeInPrompt",
+    "script:setIncludeInPrompt.result",
+    "script:event",
 ];
 
 const MAX_ID_CHARS: usize = 64;
@@ -928,6 +941,11 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "project.settings.set" => validate_project_settings_set(obj),
+        "hotkeys.settings.get" => {
+            require_only(obj, &[])?;
+            Ok(())
+        }
+        "hotkeys.settings.set" => validate_hotkeys_settings_set(obj),
         "turn.stop" | "turn.retry" | "turn.display.get" => {
             if kind == "turn.display.get" {
                 require_only(obj, &["threadId", "turnId", "afterByte"])?;
@@ -2057,9 +2075,73 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "subagent.dispatch.result"
         | "subagents.repoAgents.scan.result"
         | "usage.settings.result"
-        | "project.settings.result" => Ok(()),
+        | "project.settings.result"
+        | "hotkeys.settings.result" => Ok(()),
         _ => Err(durable_rejected()),
     }
+}
+
+/// Mirror of the TS `hotkeySettingsSchema`: strict `{ version?: 1, overrides?: Record<string, string | string[] | null> }`.
+fn validate_hotkeys_settings_set(
+    obj: &serde_json::Map<String, Value>,
+) -> Result<(), ProtocolError> {
+    const MAX_OVERRIDES: usize = 128;
+    const MAX_ID_LEN: usize = 128;
+    const MAX_CHORD_LEN: usize = 64;
+    require_only(obj, &["settings"])?;
+    let settings = obj
+        .get("settings")
+        .and_then(Value::as_object)
+        .ok_or_else(durable_rejected)?;
+    require_only(settings, &["version", "overrides"])?;
+    if let Some(version) = settings.get("version") {
+        if version.as_i64() != Some(1) {
+            return Err(durable_rejected());
+        }
+    }
+    if let Some(overrides_val) = settings.get("overrides") {
+        let overrides = overrides_val.as_object().ok_or_else(durable_rejected)?;
+        if overrides.len() > MAX_OVERRIDES {
+            return Err(durable_rejected());
+        }
+        let valid_chord = |s: &str| {
+            let trimmed = s.trim();
+            let len = trimmed.chars().count();
+            len > 0 && len <= MAX_CHORD_LEN && !s.contains('\0') && !s.contains('\r') && !s.contains('\n')
+        };
+        for (id, value) in overrides {
+            let trimmed_id = id.trim();
+            let id_len = trimmed_id.chars().count();
+            if id_len == 0
+                || id_len > MAX_ID_LEN
+                || id.contains('\0')
+                || matches!(trimmed_id, "__proto__" | "constructor" | "prototype")
+            {
+                return Err(durable_rejected());
+            }
+            match value {
+                Value::Null => {}
+                Value::String(s) => {
+                    if !valid_chord(s) {
+                        return Err(durable_rejected());
+                    }
+                }
+                Value::Array(steps) => {
+                    if steps.is_empty() || steps.len() > 4 {
+                        return Err(durable_rejected());
+                    }
+                    for step in steps {
+                        let s = step.as_str().ok_or_else(durable_rejected)?;
+                        if !valid_chord(s) {
+                            return Err(durable_rejected());
+                        }
+                    }
+                }
+                _ => return Err(durable_rejected()),
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Mirror of the TS `project.settings.set` payload: strict `{ rootPath, autoVerify }` where
@@ -3987,7 +4069,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 292);
+        assert_eq!(MESSAGE_TYPES.len(), 305);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

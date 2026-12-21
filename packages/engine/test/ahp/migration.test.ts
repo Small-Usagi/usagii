@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { Migration } from '../../src/db/migrations';
 import { currentSchemaVersion, runMigrations } from '../../src/db/migrations';
 import { MIGRATIONS } from '../../src/db/migrations/index';
+import { rawMemoryDb as memoryDb } from '../helpers/db';
 
 const V15_PATH = '../../src/db/migrations/0015-ahp-sequences';
 
@@ -21,10 +22,6 @@ const THROUGH_V14 = MIGRATIONS.slice(0, 14);
 const ABOVE_SAFE_INTEGER = 9_007_199_254_740_993n;
 const MAX_I64 = 9_223_372_036_854_775_807n;
 const AHP_INDEX = 'idx_ahp_event_log_session_thread';
-
-function memoryDb(): Database {
-  return new Database(':memory:', { strict: true });
-}
 
 function tableExists(db: Database, name: string): boolean {
   const row = db

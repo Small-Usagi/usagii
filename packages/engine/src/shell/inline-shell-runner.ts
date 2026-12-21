@@ -206,10 +206,13 @@ export class InlineShellArtifactStore {
  * - Pending `includeInNextPrompt === true` runs serialize exclusively into `<user_terminal_run>`
  *   blocks in the user turn envelope (never mutating the frozen static system prompt prefix) and
  *   are marked `attachedToTurnId` upon consumption so they are never re-injected.
- * @consumers `HandoffCompiler.compileUserTurnWithTerminalRuns`, `packages/engine/test/inline-shell.test.ts`;
- *   not yet constructed in the engine composition root. Planned: `EnginePipeServer`
- *   (`shell:runInline`, `shell:abortInline`, `shell:setIncludeInPrompt`), `DurableChatService`,
- *   `PsychoscriptVm` `sh` binding, `/macro:<name>`, `AutoVerify`.
+ * - Without an `EventStoreRouter` (the engine today), the final run goes to `persistRun`, which
+ *   `main.ts` points at `DurableChatService.persistInlineShellRun` (a thread-level `inline_shell_run`
+ *   row in the worker `event_log`).
+ * @consumers `main.ts` (one runner per engine), `InlineShellService` (`shell:*` frames via
+ *   `EnginePipeServer`), `DurableChatService` (`thread.send` reads `getPendingPromptRuns` and calls
+ *   `markRunsAttached`), `HandoffCompiler.compileUserTurnWithTerminalRuns`,
+ *   `packages/engine/test/inline-shell.test.ts`, `pipe-server-shell.integration.test.ts`.
  */
 
 export type InlineShellAgentEvent =
@@ -227,6 +230,11 @@ export interface InlineShellRunnerOptions {
   readonly getWslDistro?: (threadId: string) => string | undefined;
   readonly getProfileEnv?: (threadId: string) => Readonly<Record<string, string>>;
   readonly onEvent?: (event: InlineShellAgentEvent) => void;
+  /**
+   * Durable sink for each finished (masked) run, called once per run after `recordFinalRun`.
+   * A failure is logged and never fails the run. Used when no `EventStoreRouter` exists.
+   */
+  readonly persistRun?: (run: InlineShellRun) => void | Promise<void>;
   readonly batchIntervalMs?: number;
   readonly now?: () => number;
   readonly platform?: NodeJS.Platform;
@@ -242,6 +250,10 @@ export interface RunInlineShellInput {
   readonly approved?: boolean;
   readonly distro?: string;
   readonly timeoutMs?: number;
+  /** Decision applied when no permission rule matches (`null` verdict). Scripts use `'ask'`. */
+  readonly defaultDecision?: 'ask' | 'deny';
+  /** Whether an `ask` verdict records a pending approval entry. Defaults to `true`. */
+  readonly recordPendingApproval?: boolean;
 }
 
 /**
@@ -542,6 +554,7 @@ export class InlineShellRunner {
   private readonly getWslDistro: (threadId: string) => string | undefined;
   private readonly getProfileEnv?: (threadId: string) => Readonly<Record<string, string>>;
   private readonly onEvent?: (event: InlineShellAgentEvent) => void;
+  private readonly persistRun?: (run: InlineShellRun) => void | Promise<void>;
   private readonly batchIntervalMs: number;
   private readonly now: () => number;
   private readonly platform: NodeJS.Platform;
@@ -568,6 +581,7 @@ export class InlineShellRunner {
     this.getWslDistro = options.getWslDistro ?? (() => undefined);
     this.getProfileEnv = options.getProfileEnv;
     this.onEvent = options.onEvent;
+    this.persistRun = options.persistRun;
     this.batchIntervalMs = options.batchIntervalMs ?? 16;
     this.now = options.now ?? Date.now;
     this.platform = options.platform ?? process.platform;
@@ -674,6 +688,20 @@ export class InlineShellRunner {
   }
 
   /**
+   * Marks exactly `runIds` (runs a caller already serialized into a started turn) as attached to
+   * `turnId`, so a run that finished in between is not consumed without being sent. Unknown, foreign
+   * or already-attached runs are skipped.
+   */
+  markRunsAttached(threadId: string, runIds: readonly string[], turnId: string): void {
+    for (const runId of runIds) {
+      const existing = this.runsById.get(runId);
+      if (!existing || existing.threadId !== threadId || existing.attachedToTurnId !== null)
+        continue;
+      this.runsById.set(runId, { ...existing, attachedToTurnId: turnId });
+    }
+  }
+
+  /**
    * Prompt-cache-safe user turn envelope builder: serializes all pending `includeInNextPrompt`
    * runs into `<user_terminal_run>` blocks inside the USER turn envelope (never mutating the
    * static system prompt prefix) and marks them consumed by `turnId`.
@@ -709,12 +737,32 @@ export class InlineShellRunner {
     return exited;
   }
 
+  /** Resolves the shell target (`powershell` / `wsl` / `bash` / `sh`) that will run a command for `threadId`. */
+  getShellTarget(threadId: string, cwd?: string, distro?: string): InlineShellTarget {
+    const effectiveCwd = cwd && isAbsoluteCwd(cwd) ? cwd : this.getThreadCwd(threadId);
+    const effectiveDistro = distro ?? this.getWslDistro(threadId);
+    return resolveShellInvocation('', effectiveCwd, this.platform, effectiveDistro).shellTarget;
+  }
+
   /**
-   * Executes a shell command directly via `ProcessRunner` with 0 LLM calls.
-   * Shared entry point for the Inline Shell Box, `PsychoscriptVm` `sh` binding, `/macro:<name>`,
+   * Executes a shell command directly via `ProcessRunner` with 0 LLM calls, resolving once the
+   * command completes. Shared entry point for `PsychoscriptVm` `sh` binding, `/macro:<name>`,
    * and `AutoVerify`.
    */
   async runInline(input: RunInlineShellInput): Promise<InlineShellRun> {
+    return this.startInline(input).completion;
+  }
+
+  /**
+   * Starts an inline shell command and returns immediately after validation/spawn with the
+   * initial `InlineShellRun` (`running`, `pending_approval`, `denied`, or a synchronous `cd` /
+   * spawn-error result) plus a `completion` promise that settles with the final record.
+   * Used by `InlineShellService` so `shell:runInline` never blocks the engine request pipe.
+   */
+  startInline(input: RunInlineShellInput): {
+    readonly initial: InlineShellRun;
+    readonly completion: Promise<InlineShellRun>;
+  } {
     const runId = input.runId ?? `sh_${randomUUID()}`;
     // A caller-chosen id must not collide with another thread's run or a live one: records,
     // prompt selection and Stop are all keyed by it. Reuse is only the approval continuation of
@@ -751,8 +799,9 @@ export class InlineShellRunner {
       argument: command,
       worktreeRoot: cwd,
     });
+    const effectiveDecision = verdict.decision ?? input.defaultDecision ?? null;
 
-    if (verdict.decision === 'deny') {
+    if (effectiveDecision === 'deny') {
       const completedAt = this.now();
       const deniedRun: InlineShellRun = {
         runId,
@@ -778,7 +827,7 @@ export class InlineShellRunner {
       };
       this.recordFinalRun(deniedRun);
       this.emitCompleted(deniedRun);
-      return deniedRun;
+      return { initial: deniedRun, completion: Promise.resolve(deniedRun) };
     }
 
     // `approved` only counts for the run the user was shown: same id, thread, command and cwd.
@@ -789,8 +838,10 @@ export class InlineShellRunner {
       pendingApproval.threadId === input.threadId &&
       pendingApproval.command === command &&
       pendingApproval.cwd === cwd;
-    if (verdict.decision === 'ask' && !approvalMatches) {
-      this.pendingApprovals.set(runId, { threadId: input.threadId, command, cwd });
+    if (effectiveDecision === 'ask' && !approvalMatches) {
+      if (input.recordPendingApproval !== false) {
+        this.pendingApprovals.set(runId, { threadId: input.threadId, command, cwd });
+      }
       const pausedRun: InlineShellRun = {
         runId,
         threadId: input.threadId,
@@ -813,7 +864,7 @@ export class InlineShellRunner {
         ...(verdict.rule?.matcher ? { ruleMatcher: verdict.rule.matcher } : {}),
       };
       this.recordInMemoryRun(pausedRun);
-      return pausedRun;
+      return { initial: pausedRun, completion: Promise.resolve(pausedRun) };
     }
     this.pendingApprovals.delete(runId);
 
@@ -823,7 +874,7 @@ export class InlineShellRunner {
     const cdTarget = parseSimpleCdCommand(command);
     const wsl = isWslPath(cwd, distro);
     if (cdTarget !== null && !wsl) {
-      return this.handleSimpleCd({
+      const cdRun = this.handleSimpleCd({
         runId,
         threadId: input.threadId,
         command: maskedCommand,
@@ -835,6 +886,7 @@ export class InlineShellRunner {
         ruleDecision: verdict.decision ?? undefined,
         ruleMatcher: verdict.rule?.matcher,
       });
+      return { initial: cdRun, completion: Promise.resolve(cdRun) };
     }
 
     // 3. Emit started event and execute via ProcessRunner with stdin: 'ignore'.
@@ -900,7 +952,7 @@ export class InlineShellRunner {
       };
       this.recordFinalRun(failedRun);
       this.emitCompleted(failedRun);
-      return failedRun;
+      return { initial: failedRun, completion: Promise.resolve(failedRun) };
     }
 
     const active: ActiveInlineRun = {
@@ -911,325 +963,353 @@ export class InlineShellRunner {
     };
     this.activeRuns.set(runId, active);
 
-    let chunkSeq = 0;
-    const rawChunks: string[] = [];
-    let capturedBytes = 0;
-    let captureTruncated = false;
-
-    const batcher = new DisplayBatchScheduler({
-      intervalMs: this.batchIntervalMs,
-      maxQueueBytes: INLINE_SHELL_MAX_UI_OUTPUT_BYTES,
-      onBatch: (batch) => {
-        for (const delta of batch.deltas) {
-          const stream: 'stdout' | 'stderr' = delta.streamId.endsWith(':stderr')
-            ? 'stderr'
-            : 'stdout';
-          const text = delta.text;
-          if (!text) continue;
-          // Emit in <= 16 KB slices to honor InlineShellChunkAgentEventSchema bounds.
-          for (let offset = 0; offset < text.length; offset += 16_000) {
-            this.onEvent?.({
-              v: 1,
-              kind: 'inline_shell_chunk',
-              threadId: input.threadId,
-              runId,
-              seq: chunkSeq++,
-              stream,
-              chunk: text.slice(offset, offset + 16_000),
-            });
-          }
-        }
-      },
-    });
-
-    // One decoder per stream, so a code point split across reads decodes whole. The capture keeps
-    // decoded, unstripped text; ANSI stripping and masking run on the joined text at the end.
-    const decoders = {
-      stdout: new StringDecoder('utf8'),
-      stderr: new StringDecoder('utf8'),
-    };
-    const livePending = { stdout: '', stderr: '' };
-    // The tail of what each stream already sent, so a value whose label went out earlier
-    // (`Bearer` on the line before, `password: ` before a force-cut) is still masked.
-    const liveContext = { stdout: '', stderr: '' };
-
-    const capture = (text: string): void => {
-      if (captureTruncated || !text) return;
-      const bytes = Buffer.byteLength(text, 'utf8');
-      if (capturedBytes + bytes <= MAX_CAPTURE_BYTES) {
-        rawChunks.push(text);
-        capturedBytes += bytes;
-        return;
-      }
-      const room = MAX_CAPTURE_BYTES - capturedBytes;
-      if (room > 0) rawChunks.push(truncateToUtf8Bytes(text, room).text);
-      capturedBytes = MAX_CAPTURE_BYTES;
-      captureTruncated = true;
-      // Nothing more can be kept, so the command is stopped instead of running to its timeout.
-      void handle.requestStop();
-    };
-
-    const liveInPrivateKey = { stdout: false, stderr: false };
-    // Base64 lines seen outside a BEGIN…END block are held back: if an END line follows (a key
-    // tail printed without its BEGIN, e.g. `tail` of a key file), they were key body and never
-    // stream; any other line releases them as ordinary output.
-    const liveHeldBody = { stdout: '', stderr: '' };
-
-    // Masks `clean` as the whole stream would: with the stream's already-sent context in front,
-    // dropping the context's own (already sent) masked form. If the context's masking changed
-    // once the new text joined it, a secret spans the boundary, so the new text is redacted.
-    const maskWithContext = (stream: 'stdout' | 'stderr', clean: string): string => {
-      const context = liveContext[stream];
-      const maskedContext = maskSecretsWithPlaceholders(context).text;
-      const maskedJoined = maskSecretsWithPlaceholders(context + clean).text;
-      const out = maskedJoined.startsWith(maskedContext)
-        ? maskedJoined.slice(maskedContext.length)
-        : clean.replace(/[^\r\n]+/g, '[REDACTED]');
-      const combined = context + clean;
-      let start = Math.max(0, combined.length - LIVE_CONTEXT_CHARS);
-      if (start > 0) {
-        // Begin the kept context on a token boundary so it never starts mid-secret.
-        const ws = combined.slice(start).search(/\s/);
-        start = ws >= 0 ? start + ws + 1 : start;
-      }
-      liveContext[stream] = combined.slice(start);
-      return out;
-    };
-
-    const emitLive = (stream: 'stdout' | 'stderr', text: string, final: boolean): void => {
-      const clean = stripAnsi(text);
-      let out = '';
-      let plain = '';
-      const flushPlain = (): void => {
-        if (plain) out += maskWithContext(stream, plain);
-        plain = '';
-      };
-      const releaseHeld = (): void => {
-        plain += liveHeldBody[stream];
-        liveHeldBody[stream] = '';
-      };
-      // A private-key block can outrun any context window, so it is tracked explicitly: from its
-      // BEGIN line through its END line nothing of it streams live but one marker line.
-      for (const line of clean ? clean.split(/(?<=\n)/) : []) {
-        if (liveInPrivateKey[stream]) {
-          if (PRIVATE_KEY_END_RE.test(line)) {
-            liveInPrivateKey[stream] = false;
-            liveContext[stream] = '';
-          }
-          continue;
-        }
-        const begin = PRIVATE_KEY_BEGIN_RE.exec(line);
-        if (begin) {
-          releaseHeld();
-          plain += line.slice(0, begin.index);
-          flushPlain();
-          out += '[REDACTED PRIVATE KEY]\n';
-          liveInPrivateKey[stream] = !PRIVATE_KEY_END_RE.test(line.slice(begin.index));
-          liveContext[stream] = '';
-          continue;
-        }
-        const end = PRIVATE_KEY_END_RE.exec(line);
-        if (end) {
-          // A key tail without its BEGIN: the held body lines and the END line never stream.
-          const before = line.slice(0, end.index);
-          liveHeldBody[stream] = '';
-          if (before && !PRIVATE_KEY_BODY_LINE_RE.test(before)) plain += before;
-          flushPlain();
-          out += '[REDACTED PRIVATE KEY]\n';
-          liveContext[stream] = '';
-          continue;
-        }
-        if (PRIVATE_KEY_BODY_LINE_RE.test(line)) {
-          liveHeldBody[stream] += line;
-          if (liveHeldBody[stream].length > LIVE_HELD_BODY_MAX_CHARS) releaseHeld();
-          continue;
-        }
-        releaseHeld();
-        plain += line;
-      }
-      if (final) releaseHeld();
-      flushPlain();
-      if (out) batcher.push(`${runId}:${stream}`, out);
-    };
-
-    // Live chunks leave on line boundaries, so the masker (and the ANSI stripper) see a secret or
-    // an escape sequence whole even when the process wrote it across several reads.
-    const pushLive = (stream: 'stdout' | 'stderr', text: string, final: boolean): void => {
-      let pending = livePending[stream] + text;
-      if (final) {
-        livePending[stream] = '';
-        emitLive(stream, pending, true);
-        return;
-      }
-      // Only line breaks (`\n`, or the `\r` progress bars redraw with) release live text: any cut
-      // inside a line can separate a value (a long or quoted `password=…`) from its label. A line
-      // without a break waits for one or for close; the capture cap still bounds it.
-      const cut = Math.max(pending.lastIndexOf('\n'), pending.lastIndexOf('\r')) + 1;
-      if (cut > 0) {
-        emitLive(stream, pending.slice(0, cut), false);
-        pending = pending.slice(cut);
-      }
-      livePending[stream] = pending;
-    };
-
-    // The WSL `cd` probe reads its `pwd` from stdout alone, so stderr noise cannot displace it.
-    let probeStdout = '';
-    const pushStreamData = (stream: 'stdout' | 'stderr', buf: Buffer | string): void => {
-      const decoded = typeof buf === 'string' ? buf : decoders[stream].write(buf);
-      if (!decoded) return;
-      if (wslCdProbe && stream === 'stdout' && probeStdout.length < 65_536) probeStdout += decoded;
-      capture(decoded);
-      // The WSL `cd` probe's stdout is only the internal `pwd`; it is reported as the run's
-      // output once, not streamed.
-      if (!(wslCdProbe && stream === 'stdout')) pushLive(stream, decoded, false);
-    };
-
-    handle.process.stdout?.on('data', (data: Buffer | string) => pushStreamData('stdout', data));
-    handle.process.stderr?.on('data', (data: Buffer | string) => pushStreamData('stderr', data));
-
-    const timeoutMs = input.timeoutMs ?? this.defaultTimeoutMs;
-    let timedOut = false;
-    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-    if (timeoutMs > 0) {
-      timeoutHandle = setTimeout(() => {
-        timedOut = true;
-        active.aborted = true;
-        void handle.requestStop();
-      }, timeoutMs);
-    }
-
-    let exitCode: number | null = null;
-    let spawnError: string | undefined;
-
-    await new Promise<void>((resolveDone) => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        resolveDone();
-      };
-      handle.process.once('error', (err) => {
-        spawnError = err.message;
-        finish();
-      });
-      handle.process.once('close', (code) => {
-        exitCode = typeof code === 'number' ? code : null;
-        finish();
-      });
-    });
-
-    if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
-    if (this.activeRuns.get(runId) === active) this.activeRuns.delete(runId);
-    for (const stream of ['stdout', 'stderr'] as const) {
-      const tail = decoders[stream].end();
-      if (wslCdProbe && stream === 'stdout') probeStdout += tail;
-      capture(tail);
-      if (!(wslCdProbe && stream === 'stdout')) pushLive(stream, tail, true);
-    }
-    batcher.flush();
-    batcher.stop();
-
-    const completedAt = this.now();
-    const durationMs = Math.max(0, completedAt - startedAt);
-
-    // 4. Final full-buffer ANSI strip + secret masking (catches secrets split across chunks).
-    const fullStripped = stripAnsi(rawChunks.join(''));
-    const maskedResult = maskSecretsWithPlaceholders(fullStripped);
-    const maskedFull = maskedResult.text;
-    const maskedSecretCount = maskedResult.findings.length;
-
-    // 5. Token counting & >2,500-token FTS5 spill protection.
-    const tokenCount = this.tokenCounter.countTokens(maskedFull);
-    let spilledArtifactId: string | null = null;
-    let llmExcerpt: string | undefined;
-
-    if (tokenCount > INLINE_SHELL_SPILL_TOKEN_THRESHOLD) {
-      spilledArtifactId = this.artifactStore.store({
-        threadId: input.threadId,
-        runId,
-        command: maskedCommand,
-        cwd: shownCwd,
-        exitCode,
-        tokenCount,
-        content: maskedFull,
-        createdAt: completedAt,
-      });
-      llmExcerpt = buildSpilledLlmExcerpt({
-        maskedOutput: maskedFull,
-        tokenCount,
-        artifactId: spilledArtifactId,
-        exitCode,
-      });
-    }
-
-    let displayOutput = maskedFull;
-    let runCwd = cwd;
-    if (wslCdProbe && !active.aborted && spawnError === undefined && exitCode === 0) {
-      // Read from the unmasked text (a directory can look like a secret to the masker); only the
-      // trailing line break is dropped, since a directory name may end in spaces.
-      const landed =
-        stripAnsi(probeStdout)
-          .replace(/(?:\r?\n)+$/, '')
-          .split(/\r?\n/)
-          .pop() ?? '';
-      if (landed.startsWith('/')) {
-        const nextCwd = WSL_UNC_RE.test(cwd) ? linuxPathUnderUncRoot(cwd, landed) : landed;
-        if (nextCwd) {
-          this.threadCwds.set(input.threadId, nextCwd);
-          runCwd = nextCwd;
-          displayOutput = maskSecretsWithPlaceholders(nextCwd).text;
-        }
-      }
-    }
-
-    const boundedUi = truncateToUtf8Bytes(displayOutput, INLINE_SHELL_MAX_UI_OUTPUT_BYTES);
-
-    let status: InlineShellRun['status'];
-    let errorMessage = spawnError;
-    if (active.aborted) {
-      status = 'aborted';
-      if (timedOut) {
-        errorMessage = `Command timed out after ${timeoutMs}ms.`;
-      }
-    } else if (spawnError !== undefined) {
-      status = 'failed';
-    } else if (captureTruncated) {
-      status = 'failed';
-      errorMessage = `Output exceeded the ${MAX_CAPTURE_BYTES / (1024 * 1024)} MiB capture limit; the command was stopped.`;
-    } else if (exitCode === 0) {
-      status = 'completed';
-    } else {
-      status = 'failed';
-    }
-
-    const finalRun: InlineShellRun = {
+    const runningRun: InlineShellRun = {
       runId,
       threadId: input.threadId,
       command: maskedCommand,
-      cwd: maskSecretsWithPlaceholders(runCwd).text,
+      cwd: shownCwd,
       shellTarget: invocation.shellTarget,
-      status,
-      exitCode,
-      output: boundedUi.text,
-      outputTruncated: boundedUi.truncated || captureTruncated,
-      spilledArtifactId,
-      ...(llmExcerpt !== undefined ? { llmExcerpt } : {}),
-      tokenCount,
-      maskedSecretCount: maskedSecretCount + maskedCommandResult.findings.length,
-      includeInNextPrompt: status !== 'aborted',
+      status: 'running',
+      exitCode: null,
+      output: '',
+      outputTruncated: false,
+      spilledArtifactId: null,
+      tokenCount: 0,
+      maskedSecretCount: maskedCommandResult.findings.length,
+      includeInNextPrompt: true,
       attachedToTurnId: null,
-      durationMs,
+      durationMs: 0,
       startedAt,
-      completedAt,
+      completedAt: null,
       ...(verdict.decision ? { ruleDecision: verdict.decision } : {}),
       ...(verdict.rule?.matcher ? { ruleMatcher: verdict.rule.matcher } : {}),
-      ...(errorMessage ? { errorMessage } : {}),
     };
+    this.recordInMemoryRun(runningRun);
 
-    // 6. Persist exactly 1 final committed row to EventStoreRouter & emit completion.
-    this.recordFinalRun(finalRun);
-    this.emitCompleted(finalRun);
-    return finalRun;
+    const completion = (async (): Promise<InlineShellRun> => {
+      let chunkSeq = 0;
+      const rawChunks: string[] = [];
+      let capturedBytes = 0;
+      let captureTruncated = false;
+
+      const batcher = new DisplayBatchScheduler({
+        intervalMs: this.batchIntervalMs,
+        maxQueueBytes: INLINE_SHELL_MAX_UI_OUTPUT_BYTES,
+        onBatch: (batch) => {
+          for (const delta of batch.deltas) {
+            const stream: 'stdout' | 'stderr' = delta.streamId.endsWith(':stderr')
+              ? 'stderr'
+              : 'stdout';
+            const text = delta.text;
+            if (!text) continue;
+            // Emit in <= 16 KB slices to honor InlineShellChunkAgentEventSchema bounds.
+            for (let offset = 0; offset < text.length; offset += 16_000) {
+              this.onEvent?.({
+                v: 1,
+                kind: 'inline_shell_chunk',
+                threadId: input.threadId,
+                runId,
+                seq: chunkSeq++,
+                stream,
+                chunk: text.slice(offset, offset + 16_000),
+              });
+            }
+          }
+        },
+      });
+
+      // One decoder per stream, so a code point split across reads decodes whole. The capture keeps
+      // decoded, unstripped text; ANSI stripping and masking run on the joined text at the end.
+      const decoders = {
+        stdout: new StringDecoder('utf8'),
+        stderr: new StringDecoder('utf8'),
+      };
+      const livePending = { stdout: '', stderr: '' };
+      // The tail of what each stream already sent, so a value whose label went out earlier
+      // (`Bearer` on the line before, `password: ` before a force-cut) is still masked.
+      const liveContext = { stdout: '', stderr: '' };
+
+      const capture = (text: string): void => {
+        if (captureTruncated || !text) return;
+        const bytes = Buffer.byteLength(text, 'utf8');
+        if (capturedBytes + bytes <= MAX_CAPTURE_BYTES) {
+          rawChunks.push(text);
+          capturedBytes += bytes;
+          return;
+        }
+        const room = MAX_CAPTURE_BYTES - capturedBytes;
+        if (room > 0) rawChunks.push(truncateToUtf8Bytes(text, room).text);
+        capturedBytes = MAX_CAPTURE_BYTES;
+        captureTruncated = true;
+        // Nothing more can be kept, so the command is stopped instead of running to its timeout.
+        void handle.requestStop();
+      };
+
+      const liveInPrivateKey = { stdout: false, stderr: false };
+      // Base64 lines seen outside a BEGIN…END block are held back: if an END line follows (a key
+      // tail printed without its BEGIN, e.g. `tail` of a key file), they were key body and never
+      // stream; any other line releases them as ordinary output.
+      const liveHeldBody = { stdout: '', stderr: '' };
+
+      // Masks `clean` as the whole stream would: with the stream's already-sent context in front,
+      // dropping the context's own (already sent) masked form. If the context's masking changed
+      // once the new text joined it, a secret spans the boundary, so the new text is redacted.
+      const maskWithContext = (stream: 'stdout' | 'stderr', clean: string): string => {
+        const context = liveContext[stream];
+        const maskedContext = maskSecretsWithPlaceholders(context).text;
+        const maskedJoined = maskSecretsWithPlaceholders(context + clean).text;
+        const out = maskedJoined.startsWith(maskedContext)
+          ? maskedJoined.slice(maskedContext.length)
+          : clean.replace(/[^\r\n]+/g, '[REDACTED]');
+        const combined = context + clean;
+        let start = Math.max(0, combined.length - LIVE_CONTEXT_CHARS);
+        if (start > 0) {
+          // Begin the kept context on a token boundary so it never starts mid-secret.
+          const ws = combined.slice(start).search(/\s/);
+          start = ws >= 0 ? start + ws + 1 : start;
+        }
+        liveContext[stream] = combined.slice(start);
+        return out;
+      };
+
+      const emitLive = (stream: 'stdout' | 'stderr', text: string, final: boolean): void => {
+        const clean = stripAnsi(text);
+        let out = '';
+        let plain = '';
+        const flushPlain = (): void => {
+          if (plain) out += maskWithContext(stream, plain);
+          plain = '';
+        };
+        const releaseHeld = (): void => {
+          plain += liveHeldBody[stream];
+          liveHeldBody[stream] = '';
+        };
+        // A private-key block can outrun any context window, so it is tracked explicitly: from its
+        // BEGIN line through its END line nothing of it streams live but one marker line.
+        for (const line of clean ? clean.split(/(?<=\n)/) : []) {
+          if (liveInPrivateKey[stream]) {
+            if (PRIVATE_KEY_END_RE.test(line)) {
+              liveInPrivateKey[stream] = false;
+              liveContext[stream] = '';
+            }
+            continue;
+          }
+          const begin = PRIVATE_KEY_BEGIN_RE.exec(line);
+          if (begin) {
+            releaseHeld();
+            plain += line.slice(0, begin.index);
+            flushPlain();
+            out += '[REDACTED PRIVATE KEY]\n';
+            liveInPrivateKey[stream] = !PRIVATE_KEY_END_RE.test(line.slice(begin.index));
+            liveContext[stream] = '';
+            continue;
+          }
+          const end = PRIVATE_KEY_END_RE.exec(line);
+          if (end) {
+            // A key tail without its BEGIN: the held body lines and the END line never stream.
+            const before = line.slice(0, end.index);
+            liveHeldBody[stream] = '';
+            if (before && !PRIVATE_KEY_BODY_LINE_RE.test(before)) plain += before;
+            flushPlain();
+            out += '[REDACTED PRIVATE KEY]\n';
+            liveContext[stream] = '';
+            continue;
+          }
+          if (PRIVATE_KEY_BODY_LINE_RE.test(line)) {
+            liveHeldBody[stream] += line;
+            if (liveHeldBody[stream].length > LIVE_HELD_BODY_MAX_CHARS) releaseHeld();
+            continue;
+          }
+          releaseHeld();
+          plain += line;
+        }
+        if (final) releaseHeld();
+        flushPlain();
+        if (out) batcher.push(`${runId}:${stream}`, out);
+      };
+
+      // Live chunks leave on line boundaries, so the masker (and the ANSI stripper) see a secret or
+      // an escape sequence whole even when the process wrote it across several reads.
+      const pushLive = (stream: 'stdout' | 'stderr', text: string, final: boolean): void => {
+        let pending = livePending[stream] + text;
+        if (final) {
+          livePending[stream] = '';
+          emitLive(stream, pending, true);
+          return;
+        }
+        // Only line breaks (`\n`, or the `\r` progress bars redraw with) release live text: any cut
+        // inside a line can separate a value (a long or quoted `password=…`) from its label. A line
+        // without a break waits for one or for close; the capture cap still bounds it.
+        const cut = Math.max(pending.lastIndexOf('\n'), pending.lastIndexOf('\r')) + 1;
+        if (cut > 0) {
+          emitLive(stream, pending.slice(0, cut), false);
+          pending = pending.slice(cut);
+        }
+        livePending[stream] = pending;
+      };
+
+      // The WSL `cd` probe reads its `pwd` from stdout alone, so stderr noise cannot displace it.
+      let probeStdout = '';
+      const pushStreamData = (stream: 'stdout' | 'stderr', buf: Buffer | string): void => {
+        const decoded = typeof buf === 'string' ? buf : decoders[stream].write(buf);
+        if (!decoded) return;
+        if (wslCdProbe && stream === 'stdout' && probeStdout.length < 65_536)
+          probeStdout += decoded;
+        capture(decoded);
+        // The WSL `cd` probe's stdout is only the internal `pwd`; it is reported as the run's
+        // output once, not streamed.
+        if (!(wslCdProbe && stream === 'stdout')) pushLive(stream, decoded, false);
+      };
+
+      handle.process.stdout?.on('data', (data: Buffer | string) => pushStreamData('stdout', data));
+      handle.process.stderr?.on('data', (data: Buffer | string) => pushStreamData('stderr', data));
+
+      const timeoutMs = input.timeoutMs ?? this.defaultTimeoutMs;
+      let timedOut = false;
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+      if (timeoutMs > 0) {
+        timeoutHandle = setTimeout(() => {
+          timedOut = true;
+          active.aborted = true;
+          void handle.requestStop();
+        }, timeoutMs);
+      }
+
+      let exitCode: number | null = null;
+      let spawnError: string | undefined;
+
+      await new Promise<void>((resolveDone) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolveDone();
+        };
+        handle.process.once('error', (err) => {
+          spawnError = err.message;
+          finish();
+        });
+        handle.process.once('close', (code) => {
+          exitCode = typeof code === 'number' ? code : null;
+          finish();
+        });
+      });
+
+      if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+      if (this.activeRuns.get(runId) === active) this.activeRuns.delete(runId);
+      for (const stream of ['stdout', 'stderr'] as const) {
+        const tail = decoders[stream].end();
+        if (wslCdProbe && stream === 'stdout') probeStdout += tail;
+        capture(tail);
+        if (!(wslCdProbe && stream === 'stdout')) pushLive(stream, tail, true);
+      }
+      batcher.flush();
+      batcher.stop();
+
+      const completedAt = this.now();
+      const durationMs = Math.max(0, completedAt - startedAt);
+
+      // 4. Final full-buffer ANSI strip + secret masking (catches secrets split across chunks).
+      const fullStripped = stripAnsi(rawChunks.join(''));
+      const maskedResult = maskSecretsWithPlaceholders(fullStripped);
+      const maskedFull = maskedResult.text;
+      const maskedSecretCount = maskedResult.findings.length;
+
+      // 5. Token counting & >2,500-token FTS5 spill protection.
+      const tokenCount = this.tokenCounter.countTokens(maskedFull);
+      let spilledArtifactId: string | null = null;
+      let llmExcerpt: string | undefined;
+
+      if (tokenCount > INLINE_SHELL_SPILL_TOKEN_THRESHOLD) {
+        spilledArtifactId = this.artifactStore.store({
+          threadId: input.threadId,
+          runId,
+          command: maskedCommand,
+          cwd: shownCwd,
+          exitCode,
+          tokenCount,
+          content: maskedFull,
+          createdAt: completedAt,
+        });
+        llmExcerpt = buildSpilledLlmExcerpt({
+          maskedOutput: maskedFull,
+          tokenCount,
+          artifactId: spilledArtifactId,
+          exitCode,
+        });
+      }
+
+      let displayOutput = maskedFull;
+      let runCwd = cwd;
+      if (wslCdProbe && !active.aborted && spawnError === undefined && exitCode === 0) {
+        // Read from the unmasked text (a directory can look like a secret to the masker); only the
+        // trailing line break is dropped, since a directory name may end in spaces.
+        const landed =
+          stripAnsi(probeStdout)
+            .replace(/(?:\r?\n)+$/, '')
+            .split(/\r?\n/)
+            .pop() ?? '';
+        if (landed.startsWith('/')) {
+          const nextCwd = WSL_UNC_RE.test(cwd) ? linuxPathUnderUncRoot(cwd, landed) : landed;
+          if (nextCwd) {
+            this.threadCwds.set(input.threadId, nextCwd);
+            runCwd = nextCwd;
+            displayOutput = maskSecretsWithPlaceholders(nextCwd).text;
+          }
+        }
+      }
+
+      const boundedUi = truncateToUtf8Bytes(displayOutput, INLINE_SHELL_MAX_UI_OUTPUT_BYTES);
+
+      let status: InlineShellRun['status'];
+      let errorMessage = spawnError;
+      if (active.aborted) {
+        status = 'aborted';
+        if (timedOut) {
+          errorMessage = `Command timed out after ${timeoutMs}ms.`;
+        }
+      } else if (spawnError !== undefined) {
+        status = 'failed';
+      } else if (captureTruncated) {
+        status = 'failed';
+        errorMessage = `Output exceeded the ${MAX_CAPTURE_BYTES / (1024 * 1024)} MiB capture limit; the command was stopped.`;
+      } else if (exitCode === 0) {
+        status = 'completed';
+      } else {
+        status = 'failed';
+      }
+
+      const finalRun: InlineShellRun = {
+        runId,
+        threadId: input.threadId,
+        command: maskedCommand,
+        cwd: maskSecretsWithPlaceholders(runCwd).text,
+        shellTarget: invocation.shellTarget,
+        status,
+        exitCode,
+        output: boundedUi.text,
+        outputTruncated: boundedUi.truncated || captureTruncated,
+        spilledArtifactId,
+        ...(llmExcerpt !== undefined ? { llmExcerpt } : {}),
+        tokenCount,
+        maskedSecretCount: maskedSecretCount + maskedCommandResult.findings.length,
+        includeInNextPrompt: status !== 'aborted',
+        attachedToTurnId: null,
+        durationMs,
+        startedAt,
+        completedAt,
+        ...(verdict.decision ? { ruleDecision: verdict.decision } : {}),
+        ...(verdict.rule?.matcher ? { ruleMatcher: verdict.rule.matcher } : {}),
+        ...(errorMessage ? { errorMessage } : {}),
+      };
+
+      // 6. Persist exactly 1 final committed row to EventStoreRouter & emit completion.
+      this.recordFinalRun(finalRun);
+      this.emitCompleted(finalRun);
+      return finalRun;
+    })();
+
+    return { initial: runningRun, completion };
   }
 
   private handleSimpleCd(input: {
@@ -1333,6 +1413,21 @@ export class InlineShellRunner {
         payload: { ...run },
       });
     }
+    if (this.persistRun) {
+      const logPersistFailure = (error: unknown): void => {
+        console.error(
+          `usagii-engine: inline shell run "${run.runId}" could not be persisted: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      };
+      try {
+        void Promise.resolve(this.persistRun(run)).catch(logPersistFailure);
+      } catch (error) {
+        // Persistence never fails a run, but a dropped run must not be silent.
+        logPersistFailure(error);
+      }
+    }
   }
 
   private emitCompleted(run: InlineShellRun): void {
@@ -1350,6 +1445,7 @@ export class InlineShellRunner {
       spilledArtifactId: run.spilledArtifactId,
       includeInNextPrompt: run.includeInNextPrompt,
       completedAt: run.completedAt ?? this.now(),
+      output: run.output,
       ...(run.errorMessage ? { errorMessage: run.errorMessage } : {}),
     });
   }

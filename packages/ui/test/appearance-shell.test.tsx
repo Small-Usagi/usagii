@@ -39,6 +39,7 @@ import {
   QUERY_REDUCED_TRANSPARENCY,
 } from '../src/theme/media-queries';
 import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
+import { flushMacrotasks } from './helpers/timing';
 
 // happy-dom only: real Windows settings and the NSIS installer are covered by S4.19 and the P4 manual matrix.
 
@@ -241,11 +242,7 @@ afterEach(() => {
   }
 });
 
-async function flush(): Promise<void> {
-  for (let i = 0; i < 3; i += 1) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  }
-}
+const flush = (): Promise<void> => flushMacrotasks(3);
 
 type View = ReturnType<typeof render>;
 
@@ -521,7 +518,10 @@ describe('AppShell views', () => {
     expect(view.getByPlaceholderText('Search sessions and turns')).toBeTruthy();
     expect(isPressed(view.getByRole('button', { name: 'Open Split Pane' }))).toBe(false);
     fireEvent.click(view.getByRole('button', { name: 'Close Sidebar' }));
-    expect(view.queryByPlaceholderText('Search sessions and turns')).toBeNull();
+    // The closed drawer stays warm (keep-alive) but is parked: aria-hidden, never reachable.
+    expect(
+      view.queryByPlaceholderText('Search sessions and turns')?.closest('[aria-hidden="true"]'),
+    ).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Open Sidebar' }));
     expect(view.getByPlaceholderText('Search sessions and turns')).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: 'Open Split Pane' }));
