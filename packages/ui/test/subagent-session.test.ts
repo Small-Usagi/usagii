@@ -397,6 +397,19 @@ describe('createSubagentSession', () => {
       await Promise.resolve();
       expect(session.activeSideChatRunId()).toBeNull();
 
+      // Closing the pane (or opening another run) drops a kept run whose switch never came.
+      session.keepSideChatAcrossSwitch('t-2', 'run-t2');
+      session.openSideChat('run-t2');
+      session.closeSideChat();
+      setThreadId('t-2');
+      await Promise.resolve();
+      expect(session.activeSideChatRunId()).toBeNull();
+      session.keepSideChatAcrossSwitch('t-1', 'run-t1');
+      session.openSideChat('run-other');
+      setThreadId('t-1');
+      await Promise.resolve();
+      expect(session.activeSideChatRunId()).toBeNull();
+
       session.dispose();
       dispose();
     });

@@ -27,6 +27,7 @@ function setup(
     deleteOk?: boolean;
     store?: ReturnType<typeof memoryStore>;
     resendFails?: boolean;
+    deleteThrows?: boolean;
   } = {},
 ) {
   const log: string[] = [];
@@ -36,6 +37,7 @@ function setup(
     createUndoableThreadDelete({
       deleteThread: async (threadId, projectId) => {
         log.push(`delete:${threadId}:${projectId}`);
+        if (options.deleteThrows) throw new Error('ipc down');
         return options.deleteOk ?? true;
       },
       resendDelete: async (threadId) => {
@@ -99,14 +101,31 @@ describe('undoable thread delete', () => {
     expect(api.hiddenThreadIds().size).toBe(0);
   });
 
-  test('flush sends waiting deletes now, and a second click on the same row is ignored', async () => {
+  test('flush sends the bare delete now, and a second click on the same row is ignored', async () => {
     const { api, log } = setup();
     api.request('t1', 'p1', 'A');
     api.request('t1', 'p1', 'A');
     await api.flush();
-    expect(log).toEqual(['toast:A', 'delete:t1:p1']);
+    // App close: only the bare thread.delete (resendDelete), no refresh or new-session draft.
+    expect(log).toEqual(['toast:A', 'resend:t1']);
     await sleep(WINDOW_MS + 20);
-    expect(log).toEqual(['toast:A', 'delete:t1:p1']);
+    expect(log).toEqual(['toast:A', 'resend:t1']);
+  });
+
+  test('a delete flush could not send stays in the store for the next launch', async () => {
+    const store = memoryStore();
+    const { api } = setup({ store, resendFails: true });
+    api.request('t1', 'p1', 'A');
+    await api.flush();
+    expect(store.entries()).toEqual([{ threadId: 't1', projectId: 'p1' }]);
+  });
+
+  test('a delete that throws brings the row back and says so', async () => {
+    const { api, log } = setup({ deleteThrows: true });
+    api.request('t1', null, 'A');
+    await sleep(WINDOW_MS + 20);
+    expect(log).toEqual(['toast:A', 'delete:t1:null', 'failed']);
+    expect(api.hiddenThreadIds().size).toBe(0);
   });
 
   test('Undo after moving to another session restores the row but leaves the person where they are', () => {
@@ -139,7 +158,7 @@ describe('undoable thread delete', () => {
     const store = memoryStore();
     const { api } = setup({ store, deleteOk: false });
     api.request('t1', null, 'A');
-    await api.flush();
+    await sleep(WINDOW_MS + 20);
     expect(store.entries()).toEqual([]);
   });
 
@@ -178,7 +197,7 @@ describe('undoable thread delete', () => {
     api.request('t1', null, 'A');
     await api.flush();
     await api.resume();
-    expect(log).toEqual(['toast:A', 'delete:t1:null']);
+    expect(log).toEqual(['toast:A', 'resend:t1']);
   });
 });
 

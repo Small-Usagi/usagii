@@ -18,8 +18,10 @@ export interface UndoableThreadDeleteDeps {
   /** Sends `thread.delete`; resolves false when the engine refused it. */
   readonly deleteThread: (threadId: string, projectId: string | null) => Promise<boolean>;
   /**
-   * Sends a delete left over from an earlier launch, quietly: it may have landed already (the engine
-   * then answers not_found), so any outcome counts as done and nothing is shown.
+   * Sends a bare `thread.delete`, quietly. `resume` uses it for deletes left over from an earlier
+   * launch (it may have landed already: the engine then answers not_found, so any outcome counts as
+   * done and nothing is shown); `flush` uses it at app close, where only a resolved send is dropped
+   * from `store`.
    */
   readonly resendDelete: (threadId: string) => Promise<unknown>;
   readonly activeThreadId: () => string | null;
@@ -107,7 +109,12 @@ export function createUndoableThreadDelete(deps: UndoableThreadDeleteDeps): Undo
 
   const commit = async (threadId: string, projectId: string | null): Promise<void> => {
     pending.delete(threadId);
-    const ok = await deps.deleteThread(threadId, projectId);
+    let ok = false;
+    try {
+      ok = await deps.deleteThread(threadId, projectId);
+    } catch {
+      // Treated as refused: the row comes back and the failure notice shows.
+    }
     // Answered either way: a refused delete is not retried next launch (the row is back to show it).
     forget(threadId);
     unhide(threadId);
@@ -133,10 +140,21 @@ export function createUndoableThreadDelete(deps: UndoableThreadDeleteDeps): Undo
     });
   };
 
+  // The app is closing: send only the bare delete (`resendDelete`, no list refresh or new-session
+  // draft) so it fits the close handshake's short wait. A delete that doesn't land in time stays in
+  // `store`, and `resume` sends it on the next launch.
   const flush = async (): Promise<void> => {
     const waiting = [...pending];
-    for (const [, entry] of waiting) clearTimeout(entry.timer);
-    await Promise.allSettled(waiting.map(([threadId, entry]) => commit(threadId, entry.projectId)));
+    for (const [threadId, entry] of waiting) {
+      clearTimeout(entry.timer);
+      pending.delete(threadId);
+    }
+    await Promise.allSettled(
+      waiting.map(async ([threadId]) => {
+        await deps.resendDelete(threadId);
+        forget(threadId);
+      }),
+    );
   };
 
   let resumed = false;

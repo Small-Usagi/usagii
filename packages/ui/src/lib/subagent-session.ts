@@ -248,12 +248,15 @@ export function createSubagentSession(ipc?: SubagentSessionIpcPort): SubagentSes
     },
     activeSideChatRunId,
     openSideChat(runId) {
+      // Opening another run (or closing) supersedes a kept one whose switch never came.
+      if (keptAcrossSwitch?.runId !== runId) keptAcrossSwitch = null;
       setActiveSideChatRunId(runId);
     },
     keepSideChatAcrossSwitch(threadId, runId) {
       keptAcrossSwitch = { threadId, runId };
     },
     closeSideChat() {
+      keptAcrossSwitch = null;
       setActiveSideChatRunId(null);
     },
     loadThread,

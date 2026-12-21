@@ -158,6 +158,13 @@ export interface ThreadOpsStore {
     parentThreadId: string | null;
   }): void;
   /**
+   * Deletes the owner's side threads (`kind = 'side'`) untouched since `olderThan` (ms) and with no
+   * open turn, through `deleteThread` (one `side-sweep:<threadId>` command each). Side chats are
+   * ephemeral and their ids are never saved, so one left behind by a quit or crash (the UI deletes
+   * its own on close/clear) can't be reopened. Returns how many it deleted.
+   */
+  sweepSideThreads(input: { principalId: string; olderThan: number }): number;
+  /**
    * Deletes a session for its owner: sets `thread.deleted_at` and logs `thread.deleted`. A deleted
    * thread is hidden from every list and search and reads as `not_found` afterwards. Idempotent
    * per command id.
@@ -592,6 +599,24 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         threadId,
         parent,
       ]);
+    },
+
+    sweepSideThreads({ principalId, olderThan }) {
+      const stale = db
+        .query<{ thread_id: string }, [string, number]>(
+          `SELECT t.thread_id FROM thread t
+           WHERE t.owner_id = ?1 AND t.kind = 'side' AND t.deleted_at IS NULL AND t.updated_at < ?2
+             AND NOT EXISTS (SELECT 1 FROM turn WHERE thread_id = t.thread_id AND status = 'open')`,
+        )
+        .all(principalId, olderThan);
+      for (const { thread_id } of stale) {
+        this.deleteThread({
+          principalId,
+          threadId: thread_id,
+          commandId: `side-sweep:${thread_id}`,
+        });
+      }
+      return stale.length;
     },
 
     deleteThread({ principalId, threadId, commandId }) {
