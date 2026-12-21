@@ -91,6 +91,58 @@ describe('side threads (thread.kind = side)', () => {
     db.close();
   });
 
+  test('the start-up sweep deletes only stale side threads with no open turn', async () => {
+    const { db, turns, ops } = setup();
+    const session = await turns.createThread({ principalId: OWNER, title: 'S', commandId: 'c-1' });
+    const stale = await turns.createThread({ principalId: OWNER, title: 'Side', commandId: 'c-2' });
+    const busy = await turns.createThread({ principalId: OWNER, title: 'Side', commandId: 'c-3' });
+    const theirs = await turns.createThread({
+      principalId: 'someone-else',
+      title: 'Side',
+      commandId: 'c-4',
+    });
+    for (const [principalId, threadId] of [
+      [OWNER, stale.threadId],
+      [OWNER, busy.threadId],
+      ['someone-else', theirs.threadId],
+    ] as const) {
+      ops.markSideThread({ principalId, threadId, parentThreadId: null });
+    }
+    await turns.startTurn({
+      principalId: OWNER,
+      threadId: busy.threadId,
+      commandId: 'c-5',
+      prompt: 'still running',
+      presetId: 'builder',
+      route: 'fake',
+    });
+    const fresh = await turns.createThread({ principalId: OWNER, title: 'Side', commandId: 'c-6' });
+    ops.markSideThread({ principalId: OWNER, threadId: fresh.threadId, parentThreadId: null });
+    const cutoff = (
+      db
+        .query<{ updated_at: number }, [string]>(
+          'SELECT updated_at FROM thread WHERE thread_id = ?1',
+        )
+        .get(fresh.threadId) as { updated_at: number }
+    ).updated_at;
+
+    expect(ops.sweepSideThreads({ principalId: OWNER, olderThan: cutoff })).toBe(1);
+    const deleted = (threadId: string) =>
+      db
+        .query<{ deleted_at: number | null }, [string]>(
+          'SELECT deleted_at FROM thread WHERE thread_id = ?1',
+        )
+        .get(threadId)?.deleted_at ?? null;
+    expect(deleted(stale.threadId)).not.toBeNull();
+    // Kept: a session, a side thread with an open turn, one touched since the cutoff, another owner's.
+    for (const threadId of [session.threadId, busy.threadId, fresh.threadId, theirs.threadId]) {
+      expect(deleted(threadId)).toBeNull();
+    }
+    // A second sweep finds nothing left to do.
+    expect(ops.sweepSideThreads({ principalId: OWNER, olderThan: cutoff })).toBe(0);
+    db.close();
+  });
+
   test('a side thread can still be deleted like any thread', async () => {
     const { db, turns, ops } = setup();
     const side = await turns.createThread({ principalId: OWNER, title: 'Side', commandId: 'c-1' });

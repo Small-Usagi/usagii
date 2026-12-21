@@ -355,6 +355,8 @@ function toolOutputFields(
   return { output };
 }
 const DEFAULT_FLUSH_INTERVAL_MS = 2_000;
+/** How long a side thread must sit untouched before the start-up sweep deletes it (24 hours). */
+const SIDE_THREAD_SWEEP_AGE_MS = 24 * 60 * 60 * 1000;
 const GRANT_PLACEHOLDER_THREAD_ID = '00000000-0000-4000-8000-000000000000';
 /** Same as the shared wire `UUID_RE`: checkpoint turn ids that fail it are dropped, never sent. */
 const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -1829,9 +1831,22 @@ export class DurableChatService implements ContextChatDelegate {
     return this.getLastAcpSession(threadId, identity) === warmSessionId;
   }
 
-  /** Marks any open turns left behind by a prior crash as stopped/needsReview. */
+  /**
+   * Marks any open turns left behind by a prior crash as stopped/needsReview, then deletes side
+   * threads a quit or crash left behind (untouched for `SIDE_THREAD_SWEEP_AGE_MS`, so an engine
+   * restart under a live window never takes a side chat in use).
+   */
   async recover(): Promise<number> {
     const recovered = await this.worker.turn<number>('recoverOpenTurns', this.principalId);
+    try {
+      await this.worker.threadOp<number>('sweepSideThreads', {
+        principalId: this.principalId,
+        olderThan: Date.now() - SIDE_THREAD_SWEEP_AGE_MS,
+      });
+    } catch (error) {
+      // Cleanup only: a failed sweep leaves hidden side threads for the next start.
+      console.error('[durable-chat] side thread sweep failed', error);
+    }
     await this.restoreQueuedFollowups();
     return recovered;
   }

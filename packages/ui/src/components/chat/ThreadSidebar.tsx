@@ -333,9 +333,17 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     loadedSubagentThreads.add(threadId);
     props.subagents.load(threadId);
   };
-  // Lists remembered as open fetch their runs once, when the pane mounts.
+  // Lists remembered as open fetch their runs once, as their session appears in the list (a deleted
+  // session's id never reaches the engine).
   createEffect(
-    () => (props.subagents ? Object.keys(subagentsOpen()) : []),
+    () => {
+      if (!props.subagents) return [];
+      const open = subagentsOpen();
+      return props.session
+        .threads()
+        .map((item) => item.threadId)
+        .filter((threadId) => open[threadId]);
+    },
     (threadIds) => {
       for (const threadId of threadIds) loadSubagents(threadId);
     },
@@ -454,6 +462,8 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     if (pending) props.onRemoveProject?.(pending.id);
   };
   const deleteThread = (item: ThreadListItem): void => {
+    // The remembered-open subagent list goes with the session (Undo brings it back collapsed).
+    if (subagentsOpen()[item.threadId]) toggleSubagents(item.threadId);
     const home = threadProjects()[item.threadId] ?? null;
     props.onDeleteThread?.(
       item.threadId,

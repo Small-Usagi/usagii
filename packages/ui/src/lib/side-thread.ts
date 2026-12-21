@@ -206,7 +206,8 @@ export interface SideThreadStore {
   respondApproval(requestId: string, decision: ApprovalDecision): Promise<void>;
   /**
    * Clears the pane's conversation so the next mount opens a fresh thread: stops polling, stops any
-   * open turn, deletes the old thread when it never got a turn, and resets every signal to empty.
+   * open turn, deletes the side thread this store created (an adopted thread is kept), and resets
+   * every signal to empty.
    * Pass `{ suspendAutoOpen: true }` when closing/discarding a pane so a retained exit-animating
    * view does not leak a fresh empty thread.
    */
@@ -305,14 +306,18 @@ export function createSideThreadStore(
   const discardThread = async (tid: string, openTurnId: string | null): Promise<void> => {
     if (openTurnId) await ipc.stopTurn(tid, openTurnId).catch(() => undefined);
     // A just-stopped turn can keep the thread busy for a moment (thread_busy): retry a few times.
+    let lastError: unknown;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         await ipc.deleteThread?.(tid);
         return;
-      } catch {
+      } catch (error) {
+        lastError = error;
         await new Promise((resolve) => setTimeout(resolve, discardRetryMs));
       }
     }
+    // Left behind, hidden: the engine's start-up sweep (`sweepSideThreads`) deletes it later.
+    console.debug('[side-thread] could not delete the side thread', { threadId: tid, lastError });
   };
   let pollHandle: ReturnType<typeof setInterval> | undefined;
   let pollingBusy = false;

@@ -146,7 +146,11 @@ describe('subagents nested under their session', () => {
   });
 
   test('a list remembered as open starts open and fetches its runs on mount', () => {
-    window.localStorage.setItem('usagii.sidebarSubagentsOpen', JSON.stringify({ 't-parent': '1' }));
+    // A session no longer listed (deleted) is never fetched.
+    window.localStorage.setItem(
+      'usagii.sidebarSubagentsOpen',
+      JSON.stringify({ 't-parent': '1', 't-gone': '1' }),
+    );
     const { container, loads } = renderSidebar();
     flush();
     expect(pillOf(container, 'Parent session')?.getAttribute('aria-expanded')).toBe('true');
