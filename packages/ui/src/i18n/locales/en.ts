@@ -714,6 +714,7 @@ export const EN_CATALOG = {
   'sideChat.fromMain': 'From Main',
   'sideChat.sideThread': 'Side thread',
   'sideChat.quotedFromMain': 'Quoted from Main',
+  'sideChat.removeQuote': 'Remove quote',
   'sideChat.newThread': 'New side thread',
   'sideChat.send': 'Send',
   'sideChat.stop': 'Stop',

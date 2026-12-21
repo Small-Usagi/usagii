@@ -5,8 +5,6 @@ import { Button } from '../primitives';
 import { usePrimitiveTranslate } from '../primitives/shared';
 
 export interface SideChatComposerProps {
-  /** `parallel`: full shell (attach + permissions + context + model). `quote`: compact shell. */
-  readonly variant: 'quote' | 'parallel';
   readonly value: string;
   readonly placeholder: string;
   readonly label: string;
@@ -46,7 +44,6 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
   const t = usePrimitiveTranslate();
   let fileInput: HTMLInputElement | undefined;
   const sendLabel = (): string => props.sendLabel ?? t('sideChat.send');
-  const sendSize = (): 'sm' | 'md' => (props.variant === 'parallel' ? 'md' : 'sm');
 
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (event.isComposing) return;
@@ -63,7 +60,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
   return (
     <form
       class="ura-sidechat-composer"
-      data-sidechat-composer={props.variant}
+      data-sidechat-composer="true"
       onSubmit={(event) => {
         event.preventDefault();
         if (props.canSend) props.onSubmit();
@@ -75,8 +72,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
         </Show>
         <textarea
           class="ura-chat-textarea ura-sidechat-composer-input"
-          data-compact={props.variant === 'parallel' ? undefined : 'true'}
-          rows={props.variant === 'parallel' ? 2 : 1}
+          rows={2}
           placeholder={props.placeholder}
           aria-label={props.label}
           value={props.value}
@@ -126,7 +122,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
                 <Button
                   type="submit"
                   variant="primary"
-                  size={sendSize()}
+                  size="md"
                   iconOnly
                   disabled={!props.canSend}
                   ariaLabel={sendLabel()}
@@ -139,7 +135,7 @@ export function SideChatComposer(props: SideChatComposerProps): JSX.Element {
               <Button
                 type="button"
                 variant="destructive"
-                size={sendSize()}
+                size="md"
                 iconOnly
                 ariaLabel={t('sideChat.stop')}
                 title={t('sideChat.stop')}

@@ -17632,11 +17632,6 @@ span.ura-thinking-detail {
   padding: calc(var(--ura-space-3) + 2px) var(--ura-space-4) var(--ura-space-1);
 }
 
-.ura-sidechat-composer-input[data-compact="true"] {
-  min-height: 44px;
-  padding: var(--ura-space-3) var(--ura-space-4);
-}
-
 .ura-sidechat-composer-hint {
   padding-inline: var(--ura-space-1);
   font-family: var(--ura-font-code);

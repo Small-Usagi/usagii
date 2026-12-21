@@ -701,6 +701,7 @@ export const ZH_HANT_CATALOG = {
   'sideChat.fromMain': '來自主對話',
   'sideChat.sideThread': '側邊會話',
   'sideChat.quotedFromMain': '引用自主對話',
+  'sideChat.removeQuote': '移除引用',
   'sideChat.newThread': '新增側邊會話',
   'sideChat.send': '傳送',
   'sideChat.stop': '停止',

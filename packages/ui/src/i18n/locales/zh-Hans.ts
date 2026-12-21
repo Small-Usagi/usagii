@@ -701,6 +701,7 @@ export const ZH_HANS_CATALOG = {
   'sideChat.fromMain': '来自主对话',
   'sideChat.sideThread': '侧边会话',
   'sideChat.quotedFromMain': '引用自主对话',
+  'sideChat.removeQuote': '移除引用',
   'sideChat.newThread': '新建侧边会话',
   'sideChat.send': '发送',
   'sideChat.stop': '停止',

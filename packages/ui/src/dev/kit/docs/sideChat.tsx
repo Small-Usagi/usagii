@@ -66,51 +66,30 @@ function useKitStore(seed: () => KitSideChatSeed) {
   return current;
 }
 
-function QuotePaneDemo(): JSX.Element {
+type SideChatStart = 'quote' | 'answered' | 'empty';
+
+function SideChatDemo(props: { readonly start: SideChatStart }): JSX.Element {
   const session = kitChatSession();
   const [key, setKey] = createSignal(0);
-  const store = useKitStore(() => {
-    key();
-    return 'empty';
-  });
+  const [quoted, setQuoted] = createSignal(props.start === 'quote');
+  // Clear opens an empty conversation, not the sample answer again.
+  const store = useKitStore(() =>
+    key() === 0 && props.start === 'answered' ? 'answered' : 'empty',
+  );
   return (
     <SidePaneFrame>
       <Show when={store()} keyed>
         {(s) => (
           <SideChatPane
             store={s}
-            variant="quote"
-            anchor={KIT_ANCHOR}
+            anchor={quoted() ? KIT_ANCHOR : null}
             session={session}
             onPromote={() => toast.info('Promoted to a session')}
-            onDiscard={() => {
-              toast.info('Discarded the side thread');
+            onRemoveQuote={() => setQuoted(false)}
+            onClear={() => {
+              setQuoted(false);
               setKey((n) => n + 1);
             }}
-            onClear={() => setKey((n) => n + 1)}
-          />
-        )}
-      </Show>
-    </SidePaneFrame>
-  );
-}
-
-function ParallelPaneDemo(props: { readonly seed: KitSideChatSeed }): JSX.Element {
-  const session = kitChatSession();
-  const [key, setKey] = createSignal(0);
-  // Clear and New side thread open an empty conversation, not the sample answer again.
-  const store = useKitStore(() => (key() === 0 ? props.seed : 'empty'));
-  return (
-    <SidePaneFrame>
-      <Show when={store()} keyed>
-        {(s) => (
-          <SideChatPane
-            store={s}
-            variant="parallel"
-            session={session}
-            onPromote={() => toast.info('Promoted to a session')}
-            onClear={() => setKey((n) => n + 1)}
-            onNewThread={() => setKey((n) => n + 1)}
           />
         )}
       </Show>
@@ -140,34 +119,22 @@ function SubagentPaneDemo(props: { readonly state: KitSubagentState }): JSX.Elem
   );
 }
 
-type ComposerVariant = 'quote' | 'parallel';
-
-function ComposerDemo(props: {
-  readonly variant: ComposerVariant;
-  readonly running: boolean;
-}): JSX.Element {
+function ComposerDemo(props: { readonly running: boolean }): JSX.Element {
   const session = kitChatSession();
   const selection = createSideModelSelection({ route: 'acp', effort: 'medium' });
   const [value, setValue] = createSignal('');
-  const placeholder = () =>
-    props.variant === 'quote' ? 'Ask about this passage' : 'Ask in a side thread';
   return (
     <div class="ura-kit-side-pane flex flex-col gap-2 rounded-panel border border-solid border-border-subtle bg-bg-surface p-3">
       <SideChatComposer
-        variant={props.variant}
         value={value()}
-        placeholder={placeholder()}
-        label={placeholder()}
+        placeholder="Ask a side question…"
+        label="Ask a side question…"
         canSend={value().trim().length > 0}
         busy={props.running}
         showStop={props.running}
-        note={props.variant === 'quote' ? 'Side answers stay in this thread' : undefined}
-        capsule={
-          props.variant === 'parallel' ? (
-            <SideChatModelCapsule session={session} selection={selection} />
-          ) : undefined
-        }
-        attachLabel={props.variant === 'parallel' ? 'Attach' : undefined}
+        note="Side answers stay in this thread"
+        capsule={<SideChatModelCapsule session={session} selection={selection} />}
+        attachLabel="Attach"
         onAttachFile={(file) => toast.info(`Attached ${file.name}`)}
         onInput={setValue}
         onSubmit={() => {
@@ -184,20 +151,21 @@ const SIDE_CHAT_SOURCE = 'packages/ui/src/components/chat/SideChatPane.tsx';
 
 export const sideChatDocs: readonly ComponentDocEntry[] = [
   {
-    id: 'side-chat-quote-pane',
-    name: 'SideChatPane (quote)',
+    id: 'side-chat-pane',
+    name: 'SideChatPane',
     section: 'chat',
     status: 'canonical',
     summary:
-      'The side chat you open from a passage quoted in the main chat. It runs on its own engine thread, so the main chat keeps going. The header reads "Quick question" with a From Main chip, the quoted passage sits in a card above the answers, and Promote to session or Discard decide what happens to it. In this kit a send gets a short canned reply.',
+      'One Side chat: a second conversation beside the main chat, on its own engine thread, so the main chat keeps going. It always has the full composer with attachments and its own model capsule. Open it from "By the way…" on a passage and the passage is pinned on top, where it can be folded or removed; open it from the + menu and it starts without one. Promote to session moves it into the main list, and Clear starts it over. In this kit a send streams a short canned reply.',
     guidelines: {
       doUse: [
-        'Open it from a passage quote, with the passage as anchor, so the first send carries it.',
-        'Keep its answers here; Promote to session is how they reach the main list.',
+        'Give each Side chat its own SideThreadStore; they never share a thread.',
+        'Pass a passage as anchor when there is one, so the first send carries it.',
+        'Let its capsule change only this chat; the main composer keeps its own model.',
       ],
       avoid: [
+        'Splitting it into a "quote" chat and a "parallel" chat; a quote is only an extra on top.',
         'Sending the quote again on later turns; only the first send carries it.',
-        'Opening it without an anchor; that is the parallel pane.',
       ],
     },
     importStatement: "import { SideChatPane } from '../components/chat/SideChatPane';",
@@ -206,95 +174,62 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
       {
         name: 'store',
         type: 'SideThreadStore',
-        description: 'The side thread: turns, streaming, stop, retry.',
+        description: 'This chat’s own side thread: turns, streaming, stop, retry.',
       },
-      { name: 'variant', type: "'quote' | 'parallel'", description: '"quote" for this pane.' },
       {
         name: 'anchor',
         type: 'PassageAnchor | null',
-        description: 'The passage quoted from the main chat.',
+        description: 'Optional passage from the main chat, pinned on top.',
+      },
+      {
+        name: 'onRemoveQuote',
+        type: '() => void',
+        description: 'Shows a remove button on the quote; the chat stays.',
       },
       {
         name: 'session',
         type: 'ChatSession',
-        description: 'Read-only: harness names and the model the side thread starts from.',
+        description: 'Catalog for the capsule and the starting model.',
       },
       {
         name: 'onPromote',
         type: '() => void',
         description: 'Turns the side thread into a session in the list.',
       },
-      { name: 'onDiscard', type: '() => void', description: 'Drops the side thread.' },
-      {
-        name: 'onClear',
-        type: '() => void',
-        description: 'Starts the pane over on a fresh thread.',
-      },
-    ],
-    playground: () => <QuotePaneDemo />,
-    keywords: [
-      'side chat',
-      'quote',
-      'quick question',
-      'passage',
-      'promote',
-      'discard',
-      'side thread',
-    ],
-  },
-  {
-    id: 'side-chat-parallel-pane',
-    name: 'SideChatPane (parallel)',
-    section: 'chat',
-    status: 'canonical',
-    summary:
-      'A side thread you open from the + menu, beside the main chat. It has the thread title and a Side thread chip, its own model and effort capsule, attachments, and the same thinking and tool rows as the main chat. You can open more than one. In this kit a send streams a short canned reply.',
-    guidelines: {
-      doUse: [
-        'Give each parallel pane its own SideThreadStore; they never share a thread.',
-        'Let its capsule change only this pane; the main composer keeps its own model.',
-      ],
-      avoid: ['Using it for a question about one passage; the quote pane carries the quote.'],
-    },
-    importStatement: "import { SideChatPane } from '../components/chat/SideChatPane';",
-    sourcePath: SIDE_CHAT_SOURCE,
-    props: [
-      { name: 'store', type: 'SideThreadStore', description: 'This pane’s own side thread.' },
-      { name: 'variant', type: "'quote' | 'parallel'", description: '"parallel" for this pane.' },
-      {
-        name: 'session',
-        type: 'ChatSession',
-        description: 'Catalog for the capsule and the starting model.',
-      },
-      { name: 'onNewThread', type: '() => void', description: 'New side thread.' },
-      {
-        name: 'onPromote',
-        type: '() => void',
-        description: 'Turns the side thread into a session.',
-      },
-      { name: 'onClear', type: '() => void', description: 'Starts the pane over.' },
+      { name: 'onClear', type: '() => void', description: 'Starts it over on a fresh thread.' },
     ],
     playground: () => {
-      const [seed, setSeed] = createSignal<KitSideChatSeed>('answered');
+      const [start, setStart] = createSignal<SideChatStart>('quote');
       return (
         <div class="flex w-full flex-col items-center gap-4">
           <SegmentedControl
-            ariaLabel="Thread"
+            ariaLabel="Start"
             compact
-            value={seed()}
-            onChange={(value) => setSeed(value as KitSideChatSeed)}
+            value={start()}
+            onChange={(value) => setStart(value as SideChatStart)}
             options={[
+              { value: 'quote', label: 'From a quote' },
               { value: 'answered', label: 'With an answer' },
-              { value: 'empty', label: 'New thread' },
+              { value: 'empty', label: 'New' },
             ]}
           />
-          <Show when={seed()} keyed>
-            {(s) => <ParallelPaneDemo seed={s} />}
+          <Show when={start()} keyed>
+            {(s) => <SideChatDemo start={s} />}
           </Show>
         </div>
       );
     },
-    keywords: ['side chat', 'parallel', 'side thread', 'second chat', 'capsule', 'attachments'],
+    keywords: [
+      'side chat',
+      'quote',
+      'parallel',
+      'passage',
+      'by the way',
+      'promote',
+      'side thread',
+      'capsule',
+      'attachments',
+    ],
   },
   {
     id: 'subagent-side-chat-pane',
@@ -368,22 +303,14 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'The composer every side chat uses, in the main composer’s shell. Quote is compact with a 28px send and a note that side answers stay in the thread. Parallel adds the attach pill and the model capsule with a 32px send. While a turn runs, send becomes the Stop pill.',
+      'The Side chat composer, in the main composer’s shell: the attach pill, the model capsule, a 32px send and a note that side answers stay in the thread. While a turn runs, send becomes the Stop pill.',
     guidelines: {
-      doUse: [
-        'Pick the variant from the pane it sits in.',
-        'Pass showStop while the side thread has an open turn.',
-      ],
+      doUse: ['Pass showStop while the side thread has an open turn.'],
       avoid: ['Building a new composer for a side pane; use this one.'],
     },
     importStatement: "import { SideChatComposer } from '../components/chat/SideChatComposer';",
     sourcePath: 'packages/ui/src/components/chat/SideChatComposer.tsx',
     props: [
-      {
-        name: 'variant',
-        type: "'quote' | 'parallel'",
-        description: 'Which pane it is in.',
-      },
       { name: 'value / onInput', type: 'string / (value) => void', description: 'The draft.' },
       { name: 'canSend', type: 'boolean', description: 'Enables send.' },
       {
@@ -392,7 +319,7 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
         description: 'Swaps send for Stop while a turn runs.',
       },
       { name: 'note / hint', type: 'string', description: 'Line under the box, or the key hint.' },
-      { name: 'capsule', type: 'JSX.Element', description: 'The model capsule (parallel).' },
+      { name: 'capsule', type: 'JSX.Element', description: 'The model capsule.' },
       {
         name: 'onAttachFile',
         type: '(file: File) => void',
@@ -400,21 +327,10 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
       },
     ],
     playground: () => {
-      const [variant, setVariant] = createSignal<ComposerVariant>('parallel');
       const [running, setRunning] = createSignal(false);
       return (
         <div class="flex w-full flex-col items-center gap-4">
           <div class="flex flex-wrap justify-center gap-3">
-            <SegmentedControl
-              ariaLabel="Variant"
-              compact
-              value={variant()}
-              onChange={(value) => setVariant(value as ComposerVariant)}
-              options={[
-                { value: 'quote', label: 'Quote' },
-                { value: 'parallel', label: 'Parallel' },
-              ]}
-            />
             <SegmentedControl
               ariaLabel="Turn"
               compact
@@ -426,18 +342,13 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
               ]}
             />
           </div>
-          <Show when={`${variant()}:${running()}`} keyed>
-            {(k) => (
-              <ComposerDemo
-                variant={k.split(':')[0] as ComposerVariant}
-                running={k.endsWith(':true')}
-              />
-            )}
+          <Show when={running() ? 'running' : 'idle'} keyed>
+            {(k) => <ComposerDemo running={k === 'running'} />}
           </Show>
         </div>
       );
     },
-    keywords: ['side chat', 'composer', 'send', 'stop', 'quote', 'parallel'],
+    keywords: ['side chat', 'composer', 'send', 'stop', 'attach', 'capsule'],
   },
   {
     id: 'side-chat-model-capsule',

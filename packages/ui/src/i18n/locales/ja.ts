@@ -726,6 +726,7 @@ export const JA_CATALOG = {
   'sideChat.fromMain': 'メインから',
   'sideChat.sideThread': 'サイドスレッド',
   'sideChat.quotedFromMain': 'メインから引用',
+  'sideChat.removeQuote': '引用を外す',
   'sideChat.newThread': '新しいサイドスレッド',
   'sideChat.send': '送信',
   'sideChat.stop': '停止',

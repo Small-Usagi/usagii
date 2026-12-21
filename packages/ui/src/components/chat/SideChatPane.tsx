@@ -119,11 +119,16 @@ export function encodePrRefId(branch: string): string {
 
 export interface SideChatPaneProps {
   readonly store: SideThreadStore;
-  /** `quote`: anchored to a passage from Main; `parallel`: its own side thread. */
-  readonly variant: 'quote' | 'parallel';
-  /** Quote mode: the passage pulled out of Main (reactive). */
+  /**
+   * @deprecated There is one Side chat. It shows a quote whenever `anchor` is set, so this is
+   * ignored; kept only so callers compile until they drop it.
+   */
+  readonly variant?: 'quote' | 'parallel';
+  /** A passage pulled out of Main, pinned above the conversation (reactive). Optional. */
   readonly anchor?: PassageAnchor | null;
-  /** Optional explicit header title; defaults to the variant's localized title (or the thread title). */
+  /** Drops the pinned passage and keeps the conversation. Shows a remove button on the quote. */
+  readonly onRemoveQuote?: () => void;
+  /** Optional explicit header title; defaults to the thread title, then "Side Chat". */
   readonly heading?: string;
   /** Fallback send-side fields when no `session` is provided (e.g. isolated unit tests). */
   readonly selection?: () => SideThreadSendSelection;
@@ -139,7 +144,7 @@ export interface SideChatPaneProps {
   readonly models?: ComposerModelSource;
   /** Promote the side conversation into a turn on the main session. */
   readonly onPromote?: () => void;
-  /** Quote mode: discard the side thread and its quoted passage. */
+  /** @deprecated Use `onClear`. Called by Clear only when no `onClear` is given. */
   readonly onDiscard?: () => void;
   /** Clear the current side chat in place and start a fresh thread. */
   readonly onClear?: () => void;
@@ -152,7 +157,8 @@ export interface SideChatPaneProps {
  * @invariants
  * - Domain view mounted strictly inside `shellRightPaneRegistry` (`'side-chat'`, `'parallel-chat'`); owns zero
  *   pane shell, tab strip, or resize chrome — `<RightSplitHost />` + `<PaneTabBar />` provide those.
- * - One clean conversation grammar shared by quote (`'quote'`) and parallel (`'parallel'`) side chats:
+ * - One Side chat. A passage from Main (`anchor`) is optional: when set it is pinned above the
+ *   conversation and can be removed; nothing else changes. Shared conversation grammar:
  *   icon-led single-row header with unified Promote-to-Main and Clear/Discard icon actions, collapsible
  *   quoted-passage card in quote mode, main-chat `<ThinkingBlock />` + `<MarkdownReplyBody />` + footer,
  *   and a unified `<SideChatComposer />` carrying `<ComposerAttachMenu />`, sandboxed permission selector
@@ -221,7 +227,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
   const hasOpenTurn = () => turns().some((turn) => turn.status === 'open');
   const quotePrefix = createMemo(() => {
     const anchor = props.anchor;
-    return props.variant === 'quote' && anchor ? formatAnchoredPassageQuote(anchor) : '';
+    return anchor ? formatAnchoredPassageQuote(anchor) : '';
   });
   const firstTurnId = () => turns()[0]?.turnId;
   const displayPrompt = (turn: HydratedTurn): string => {
@@ -236,9 +242,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     return props.session.harnesses().find((harness) => harness.harnessId === id)?.displayName;
   };
 
-  const threadTitle = createMemo(() =>
-    props.variant === 'parallel' ? t('sideChat.parallelTitle') : t('sideChat.quoteTitle'),
-  );
+  const threadTitle = createMemo(() => t('chat.sideChat.title'));
   // Open a thread on first mount (and again after an in-place Clear), unless auto-open was
   // suspended by an intentional discard/promote close while the pane is still retained.
   createEffect(
@@ -480,12 +484,12 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     setDraft('');
     setAttachments([]);
     setContextOpen(false);
-    if (props.variant === 'quote' && props.onDiscard) {
-      props.onDiscard();
-      return;
-    }
     if (props.onClear) {
       props.onClear();
+      return;
+    }
+    if (props.onDiscard) {
+      props.onDiscard();
       return;
     }
     if (props.onNewThread) {
@@ -599,10 +603,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     }
   };
 
-  const placeholder = (): string =>
-    props.variant === 'parallel'
-      ? t('sideChat.parallelPlaceholder')
-      : t('sideChat.quotePlaceholder');
+  const placeholder = (): string => t('sideChat.quotePlaceholder');
 
   const watchKey = (): string => {
     const streaming = props.store.streamingText();
@@ -621,40 +622,26 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     turns().length > 0 ||
     draft().trim().length > 0 ||
     attachments().length > 0 ||
-    Boolean(props.variant === 'quote' && props.anchor);
+    Boolean(props.anchor);
 
-  const clearButtonLabel = (): string =>
-    props.variant === 'quote' && props.onDiscard ? t('chat.sideChat.discard') : t('sideChat.clear');
+  const clearButtonLabel = (): string => t('sideChat.clear');
 
   return (
     <section
       class="ura-sidechat"
-      data-sidechat-variant={props.variant}
+      data-sidechat-quote={props.anchor ? 'true' : undefined}
       aria-label={t('chat.sideChat.title')}
     >
       <header class="ura-sidechat-header">
-        <Show
-          when={props.variant === 'quote'}
-          fallback={
-            <span class="ura-sidechat-head-group">
-              <MessageSquare
-                class="ura-sidechat-head-icon size-4 shrink-0 text-[var(--ura-fg-muted)]"
-                aria-hidden="true"
-              />
-              <span class="ura-sidechat-title">
-                {props.heading ?? (props.store.title() || t('sideChat.parallelTitle'))}
-              </span>
-            </span>
-          }
-        >
-          <span class="ura-sidechat-head-group">
-            <MessageSquareQuote
-              class="ura-sidechat-head-icon size-4 shrink-0 text-[var(--ura-fg-muted)]"
-              aria-hidden="true"
-            />
-            <span class="ura-sidechat-title">{props.heading ?? t('sideChat.quoteTitle')}</span>
+        <span class="ura-sidechat-head-group">
+          <MessageSquare
+            class="ura-sidechat-head-icon size-4 shrink-0 text-[var(--ura-fg-muted)]"
+            aria-hidden="true"
+          />
+          <span class="ura-sidechat-title">
+            {props.heading ?? (props.store.title() || t('chat.sideChat.title'))}
           </span>
-        </Show>
+        </span>
         <span class="ura-sidechat-header-actions">
           <Show when={props.onPromote}>
             <Button
@@ -697,7 +684,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
         watch={watchKey}
       >
         <div class="ura-sidechat-feed">
-          <Show when={props.variant === 'quote' && props.anchor}>
+          <Show when={props.anchor}>
             {(anchor) => (
               <figure
                 class="ura-sidechat-quote border-l-2 border-l-[var(--ura-accent-solid)]"
@@ -708,21 +695,37 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
                     <MessageSquareQuote class="size-3 shrink-0" aria-hidden="true" />
                     {t('sideChat.quotedFromMain')}
                   </span>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    iconOnly
-                    ariaLabel={quoteToggleLabel()}
-                    title={quoteToggleLabel()}
-                    onClick={() => setQuoteCollapsed((prev) => !prev)}
-                  >
-                    <Show
-                      when={quoteCollapsed()}
-                      fallback={<ChevronDown class="size-3.5 shrink-0" aria-hidden="true" />}
+                  <span class="inline-flex items-center">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      ariaLabel={quoteToggleLabel()}
+                      title={quoteToggleLabel()}
+                      onClick={() => setQuoteCollapsed((prev) => !prev)}
                     >
-                      <ChevronRight class="size-3.5 shrink-0" aria-hidden="true" />
+                      <Show
+                        when={quoteCollapsed()}
+                        fallback={<ChevronDown class="size-3.5 shrink-0" aria-hidden="true" />}
+                      >
+                        <ChevronRight class="size-3.5 shrink-0" aria-hidden="true" />
+                      </Show>
+                    </Button>
+                    <Show when={props.onRemoveQuote}>
+                      {(remove) => (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          ariaLabel={t('sideChat.removeQuote')}
+                          title={t('sideChat.removeQuote')}
+                          onClick={() => remove()()}
+                        >
+                          <X class="size-3.5 shrink-0" aria-hidden="true" />
+                        </Button>
+                      )}
                     </Show>
-                  </Button>
+                  </span>
                 </figcaption>
                 <blockquote
                   class={
@@ -793,7 +796,6 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
       />
 
       <SideChatComposer
-        variant={props.variant}
         value={draft()}
         placeholder={placeholder()}
         label={placeholder()}
@@ -805,7 +807,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
         onStop={() => {
           void props.store.stop();
         }}
-        note={props.variant === 'quote' ? t('sideChat.quoteNote') : undefined}
+        note={t('sideChat.quoteNote')}
         attachments={
           attachments().length > 0 ? (
             <For keyed={false} each={attachments()}>
@@ -918,7 +920,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
                 </div>
                 <div class="ura-cmp-section">{t('sideChat.contextSources')}</div>
                 <div class="ura-sidechat-ctx-list">
-                  <Show when={props.variant === 'quote' && props.anchor}>
+                  <Show when={props.anchor}>
                     <div class="ura-sidechat-ctx-row">
                       <span>{t('sideChat.quotedFromMain')}</span>
                       <span class="ura-sidechat-ctx-mono">{t('sideChat.fromMain')}</span>

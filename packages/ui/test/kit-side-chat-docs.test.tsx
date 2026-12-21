@@ -15,10 +15,9 @@ const byId = (id: string) => {
 };
 
 describe('kit side chat pages', () => {
-  test('documents the five side chat parts', () => {
+  test('documents one Side chat and its parts', () => {
     expect(sideChatDocs.map((doc) => doc.id)).toEqual([
-      'side-chat-quote-pane',
-      'side-chat-parallel-pane',
+      'side-chat-pane',
       'subagent-side-chat-pane',
       'side-chat-composer',
       'side-chat-model-capsule',
@@ -38,15 +37,21 @@ describe('kit side chat pages', () => {
     }
   });
 
-  test('the quote pane shows the quoted passage', async () => {
-    const view = render(() => byId('side-chat-quote-pane').playground());
+  test('the Side chat starts from a quote, which can be removed while the chat stays', async () => {
+    const view = render(() => byId('side-chat-pane').playground());
     await waitFor(() =>
       expect(view.container.textContent).toContain('room to compact before a refusal'),
     );
+    fireEvent.click(view.getByRole('button', { name: 'Remove quote' }));
+    await waitFor(() =>
+      expect(view.container.textContent).not.toContain('room to compact before a refusal'),
+    );
+    expect(view.getByPlaceholderText('Ask a side question…')).toBeTruthy();
   });
 
-  test('the parallel pane opens on the seeded answer', async () => {
-    const view = render(() => byId('side-chat-parallel-pane').playground());
+  test('the Side chat can open on an answer with no quote', async () => {
+    const view = render(() => byId('side-chat-pane').playground());
+    fireEvent.click(view.getByText('With an answer'));
     await waitFor(() => expect(view.container.textContent).toContain('80%'));
   });
 

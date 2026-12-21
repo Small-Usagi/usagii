@@ -135,7 +135,7 @@ function renderWithI18n(ui: () => JSX.Element) {
   return render(() => <PrimitiveI18nProvider i18n={i18n}>{ui()}</PrimitiveI18nProvider>);
 }
 
-describe('SideChatPane quote', () => {
+describe('SideChatPane with a quote', () => {
   test('opens the thread, shows the collapsible quote card, prefixes the first send and strips it from the bubble', async () => {
     const { ipc, state } = createFakeIpc();
     const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
@@ -144,7 +144,6 @@ describe('SideChatPane quote', () => {
     const { container, getByPlaceholderText, getByRole } = renderWithI18n(() => (
       <SideChatPane
         store={store}
-        variant="quote"
         anchor={ANCHOR}
         onPromote={() => {
           promoted += 1;
@@ -155,7 +154,7 @@ describe('SideChatPane quote', () => {
       />
     ));
     try {
-      await waitFor(() => expect(state.createdTitles).toEqual(['Quick question']));
+      await waitFor(() => expect(state.createdTitles).toEqual(['Side Chat']));
       expect(container.querySelector('.ura-sidechat-quote-text')?.textContent).toBe(ANCHOR.text);
       expect(container.querySelector('.ura-sidechat-head-icon')).not.toBeNull();
       expect(container.textContent).toContain('Ask a side question. Answers stay in this thread.');
@@ -187,7 +186,7 @@ describe('SideChatPane quote', () => {
       await waitFor(() => expect(state.stopped).toEqual([TURN]));
 
       fireEvent.click(getByRole('button', { name: 'Promote to session' }));
-      fireEvent.click(getByRole('button', { name: 'Discard' }));
+      fireEvent.click(getByRole('button', { name: 'Clear chat' }));
       expect(promoted).toBe(1);
       expect(discarded).toBe(1);
     } finally {
@@ -210,7 +209,7 @@ describe('SideChatPane quote', () => {
       } as unknown as PendingApprovalItem,
     ];
     const { container, getByRole } = renderWithI18n(() => (
-      <SideChatPane store={store} variant="quote" anchor={ANCHOR} />
+      <SideChatPane store={store} anchor={ANCHOR} />
     ));
     try {
       await waitFor(() => expect(container.querySelector('.ura-sa-sc-approval')).not.toBeNull());
@@ -235,7 +234,7 @@ describe('SideChatPane quote', () => {
   });
 });
 
-describe('SideChatPane parallel', () => {
+describe('SideChatPane without a quote', () => {
   test('shows the thread title, supports attachments, sandboxed permissions, context view, promote, and clear', async () => {
     const { ipc, state } = createFakeIpc();
     const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
@@ -250,7 +249,6 @@ describe('SideChatPane parallel', () => {
     const { container, getByPlaceholderText, getByRole } = renderWithI18n(() => (
       <SideChatPane
         store={store}
-        variant="parallel"
         modelSelection={modelSelection}
         pickFile={async () => 'src/auth.ts'}
         onPromote={() => {
@@ -263,7 +261,7 @@ describe('SideChatPane parallel', () => {
       />
     ));
     try {
-      await waitFor(() => expect(state.createdTitles).toEqual(['Parallel chat']));
+      await waitFor(() => expect(state.createdTitles).toEqual(['Side Chat']));
       expect(container.querySelector('.ura-sidechat-quote')).toBeNull();
       expect(container.querySelector('.ura-sidechat-title')?.textContent).toBe('Parallel chat');
       expect(container.querySelector('.ura-sidechat-head-icon')).not.toBeNull();
@@ -292,7 +290,7 @@ describe('SideChatPane parallel', () => {
       expect(dialog?.textContent).toContain('auth.ts');
 
       // Send a message with the attached file and verify permission + parts are forwarded.
-      const input = getByPlaceholderText('Message the side thread…') as HTMLTextAreaElement;
+      const input = getByPlaceholderText('Ask a side question…') as HTMLTextAreaElement;
       fireEvent.input(input, { target: { value: 'Review auth.ts' } });
       fireEvent.click(getByRole('button', { name: 'Send' }));
       await waitFor(() => expect(state.sent).toHaveLength(1));
@@ -317,6 +315,33 @@ describe('SideChatPane parallel', () => {
   });
 });
 
+describe('SideChatPane is one chat', () => {
+  test('a quote only adds the pinned card: same title, composer and Clear, and it can be removed', async () => {
+    const { ipc } = createFakeIpc();
+    const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
+    const [anchor, setAnchor] = createSignal<typeof ANCHOR | null>(ANCHOR);
+    const { container, getByRole, getByPlaceholderText } = renderWithI18n(() => (
+      <SideChatPane store={store} anchor={anchor()} onRemoveQuote={() => setAnchor(null)} />
+    ));
+    try {
+      const section = container.querySelector('.ura-sidechat') as HTMLElement;
+      expect(section.getAttribute('data-sidechat-quote')).toBe('true');
+      expect(container.querySelector('.ura-sidechat-quote')).not.toBeNull();
+      expect(getByPlaceholderText('Ask a side question…')).toBeTruthy();
+      const clearWithQuote = getByRole('button', { name: 'Clear chat' });
+
+      fireEvent.click(getByRole('button', { name: 'Remove quote' }));
+      await waitFor(() => expect(container.querySelector('.ura-sidechat-quote')).toBeNull());
+      expect(section.getAttribute('data-sidechat-quote')).toBeNull();
+      expect(getByPlaceholderText('Ask a side question…')).toBeTruthy();
+      expect(getByRole('button', { name: 'Clear chat' })).toBe(clearWithQuote);
+      expect(container.querySelector('[data-sidechat-composer]')).not.toBeNull();
+    } finally {
+      store.dispose();
+    }
+  });
+});
+
 describe('SideChatPane reactive wiring', () => {
   test('keeps each turn row mounted when the store re-hydrates its turns', async () => {
     const SECOND_TURN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -326,7 +351,7 @@ describe('SideChatPane reactive wiring', () => {
       row(1, 'turn.started', TURN, { prompt: 'First question', model: 'claude-sonnet-4-5' }),
       row(2, 'turn.ended', TURN, { status: 'completed' }),
     ];
-    const { container } = renderWithI18n(() => <SideChatPane store={store} variant="parallel" />);
+    const { container } = renderWithI18n(() => <SideChatPane store={store} />);
     try {
       await waitFor(() => expect(container.querySelectorAll('.ura-sidechat-turn').length).toBe(1));
       const firstRow = container.querySelector('.ura-sidechat-turn');
@@ -353,9 +378,7 @@ describe('SideChatPane reactive wiring', () => {
     const { ipc } = createFakeIpc();
     const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
     const [session, setSession] = createSignal<ChatSession>();
-    const { container } = renderWithI18n(() => (
-      <SideChatPane store={store} variant="parallel" session={session()} />
-    ));
+    const { container } = renderWithI18n(() => <SideChatPane store={store} session={session()} />);
     try {
       expect(container.querySelector('.ura-cmp-capsule')).toBeNull();
       setSession({
@@ -381,7 +404,7 @@ describe('SideChatPane reactive wiring', () => {
     const { ipc, state } = createFakeIpc();
     const store = createSideThreadStore(ipc, { pollIntervalMs: 5, completionRecheckMs: 20 });
     store.reset({ suspendAutoOpen: true });
-    renderWithI18n(() => <SideChatPane store={store} variant="quote" />);
+    renderWithI18n(() => <SideChatPane store={store} />);
     try {
       await Promise.resolve();
       await Promise.resolve();
