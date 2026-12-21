@@ -14,7 +14,7 @@ import {
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { createI18n } from '../src/i18n/catalog';
 import { createChatSession, parseRowsIntoTurns } from '../src/lib/chat-session';
-import type { PayloadOf } from '../src/lib/engine-ipc';
+import { createEngineIpc, GENUI_FRAME_EVENT, type PayloadOf } from '../src/lib/engine-ipc';
 
 const T1 = '00000000-0000-4000-8000-0000000000c1';
 
@@ -316,5 +316,53 @@ describe('chat-session live compaction', () => {
     } finally {
       session.dispose();
     }
+  });
+
+  test('subscribeCompaction deduplicates buffered replays exceeding 1,024 frames', () => {
+    let emitFrame: ((raw: unknown) => void) | undefined;
+    const ipc = createEngineIpc(
+      async () => {
+        throw new Error('no invoke');
+      },
+      async (event, handler) => {
+        if (event === GENUI_FRAME_EVENT) emitFrame = handler;
+        return () => undefined;
+      },
+    );
+
+    const received: PayloadOf<'context.compaction.state'>[] = [];
+    const unsubscribe = ipc.subscribeCompaction?.((payload) => {
+      received.push(payload);
+    });
+    expect(emitFrame).toBeDefined();
+
+    const runningCount = 1200;
+    const frames: string[] = [];
+    for (let i = 0; i < runningCount; i += 1) {
+      frames.push(
+        JSON.stringify({
+          v: 1,
+          id: `ccs-run-${i}`,
+          type: 'context.compaction.state',
+          payload: { threadId: T1, state: 'running', manual: true, summaryMd: `step ${i}` },
+        }),
+      );
+    }
+    frames.push(
+      JSON.stringify({
+        v: 1,
+        id: 'ccs-done-final',
+        type: 'context.compaction.state',
+        payload: { threadId: T1, state: 'done', manual: true },
+      }),
+    );
+
+    // First delivery from dedicated push socket, then full buffered replay from request socket.
+    for (const frame of frames) emitFrame?.(frame);
+    for (const frame of frames) emitFrame?.(frame);
+
+    expect(received).toHaveLength(runningCount + 1);
+    expect(received.filter((p) => p.state === 'done')).toHaveLength(1);
+    unsubscribe?.();
   });
 });

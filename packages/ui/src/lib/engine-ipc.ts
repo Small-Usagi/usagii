@@ -32,10 +32,6 @@ export type EngineLinkStatus = 'reconnecting' | 'online';
  */
 export const ENGINE_RECONNECTED_EVENT = 'usagii:engine-reconnected';
 
-/** How many recent `context.compaction.state` envelope ids `subscribeCompaction` remembers. Live
- * running frames come up to 4 a second, so this covers a buffered replay of a long compaction:
- * a window shorter than the replay let a duplicate done through and reload history twice. */
-const COMPACTION_STATE_DEDUPE_WINDOW = 1024;
 /** How many recent `subagent.update` envelope ids `subscribeSubagent` remembers for dedupe. */
 export const SUBAGENT_UPDATE_DEDUPE_WINDOW = 256;
 
@@ -1009,13 +1005,17 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       let disposed = false;
       let unlisten: (() => void) | undefined;
       // Both supervisor sockets forward pushes: deliver each envelope id once.
-      const seen = createRecentIdSet(COMPACTION_STATE_DEDUPE_WINDOW);
+      // Never evict seen ids while subscribed: a long compaction (up to the 5-minute deadline at
+      // 4 Hz) can emit >1,024 frames, and a bounded FIFO window would thrash during a buffered
+      // request-socket replay and re-deliver the terminal `done` frame.
+      const seen = new Set<string>();
       void listen(GENUI_FRAME_EVENT, (raw) => {
         if (disposed || typeof raw !== 'string') return;
         try {
           const msg = decodeMessage(raw);
           if (msg.type === 'context.compaction.state') {
-            if (!seen.add(msg.id)) return;
+            if (seen.has(msg.id)) return;
+            seen.add(msg.id);
             listener(msg.payload);
           }
         } catch {
@@ -1033,6 +1033,7 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       );
       return () => {
         disposed = true;
+        seen.clear();
         unlisten?.();
       };
     },
