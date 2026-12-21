@@ -11,7 +11,9 @@ export type DocSectionId =
   | 'usage'
   | 'animations'
   | 'chat'
-  | 'motion-blocks'
+  | 'timeline'
+  | 'side-chat'
+  | 'workspace'
   | 'genui'
   | 'audit';
 
@@ -57,15 +59,17 @@ export interface ComponentDocEntry {
 export const DOC_SECTIONS: readonly DocSectionMeta[] = [
   { id: 'overview', label: 'Getting Started' },
   { id: 'foundations', label: 'Foundations' },
-  { id: 'layout', label: 'Layout & Navigation' },
+  { id: 'animations', label: 'Motion' },
   { id: 'buttons', label: 'Buttons & Actions' },
   { id: 'forms', label: 'Form Controls' },
   { id: 'overlays', label: 'Overlays & Feedback' },
   { id: 'display', label: 'Cards & Display' },
+  { id: 'layout', label: 'Navigation & Tabs' },
+  { id: 'chat', label: 'Composer' },
+  { id: 'timeline', label: 'Chat Timeline' },
+  { id: 'side-chat', label: 'Side Chat' },
+  { id: 'workspace', label: 'Workspace Panes' },
   { id: 'usage', label: 'Usage Meters' },
-  { id: 'animations', label: 'Animations' },
-  { id: 'chat', label: 'Chat & Composer' },
-  { id: 'motion-blocks', label: 'Chat Blocks' },
   { id: 'genui', label: 'GenUI' },
   { id: 'audit', label: 'Guidelines & Audit' },
 ];

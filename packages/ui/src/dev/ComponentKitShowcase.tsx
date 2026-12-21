@@ -33,30 +33,34 @@ import { sessionsDocs } from './kit/docs/sessions';
 import { sideChatDocs } from './kit/docs/sideChat';
 import { usageDocs } from './kit/docs/usage';
 import { OverviewPage } from './kit/OverviewPage';
+import { sortKitPages } from './kit/order';
 import { type ComponentDocEntry, DOC_SECTIONS } from './kit/types';
 
 type ShowcaseMode = 'light' | 'dark' | 'hc';
 
-const ALL_DOCS: readonly ComponentDocEntry[] = [
-  ...foundationDocs,
-  ...layoutDocs,
-  ...explorerDocs,
-  ...gitChangesDocs,
-  ...inspectorDocs,
-  ...buttonDocs,
-  ...formDocs,
-  ...overlayDocs,
-  ...displayDocs,
-  ...usageDocs,
-  ...animationDocs,
-  ...chatDocs,
-  ...sideChatDocs,
-  ...composerTriggerDocs,
-  ...sessionsDocs,
-  ...motionAndBlockDocs,
-  ...genuiDocs,
-  ...auditDocs,
-];
+const ALL_DOCS: readonly ComponentDocEntry[] = sortKitPages(
+  [
+    ...foundationDocs,
+    ...layoutDocs,
+    ...explorerDocs,
+    ...gitChangesDocs,
+    ...inspectorDocs,
+    ...buttonDocs,
+    ...formDocs,
+    ...overlayDocs,
+    ...displayDocs,
+    ...usageDocs,
+    ...animationDocs,
+    ...chatDocs,
+    ...sideChatDocs,
+    ...composerTriggerDocs,
+    ...sessionsDocs,
+    ...motionAndBlockDocs,
+    ...genuiDocs,
+    ...auditDocs,
+  ],
+  DOC_SECTIONS.map((section) => section.id),
+);
 
 function readInitialMode(): ShowcaseMode {
   if (typeof document === 'undefined') return 'light';

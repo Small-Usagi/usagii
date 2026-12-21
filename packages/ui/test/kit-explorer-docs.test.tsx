@@ -9,9 +9,9 @@ const entry = explorerDocs[0];
 if (!entry) throw new Error('missing kit page file-explorer-pane');
 
 describe('kit explorer page', () => {
-  test('documents FileExplorerPane under layout', () => {
+  test('documents FileExplorerPane under Workspace Panes', () => {
     expect(explorerDocs.map((doc) => doc.id)).toEqual(['file-explorer-pane']);
-    expect(entry.section).toBe('layout');
+    expect(entry.section).toBe('workspace');
   });
 
   test('the playground shows the tree beside the open file, and a click opens another file', async () => {

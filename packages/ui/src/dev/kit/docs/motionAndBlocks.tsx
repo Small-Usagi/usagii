@@ -22,7 +22,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
   {
     id: 'thought-block',
     name: 'Thought Block (ReasoningPillBlock)',
-    section: 'motion-blocks',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'Full-width collapsible reasoning disclosure with BrainIcon + OrbitalIconSpinner, transparent resting state when collapsed, vertical chapter trail, and 240px smart-scroll container.',
@@ -88,7 +88,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
   {
     id: 'tool-calls-block',
     name: 'Tool Calls Block',
-    section: 'motion-blocks',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'Harmonized Tool Calls disclosure card (via ThinkingBlock) grouping read, search, edit, and execute steps with stacked kind icons, duration, exit chips, and expandable output.',
@@ -170,7 +170,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
   {
     id: 'approval-gate-block',
     name: 'ApprovalGateBlock',
-    section: 'motion-blocks',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'Inline permission gate for sensitive tool executions with Allow Once, Allow in Thread, and Reject actions plus recorded decision state.',
@@ -250,7 +250,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
   {
     id: 'inline-diff-block',
     name: 'InlineDiffBlock',
-    section: 'motion-blocks',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'Collapsible unified diff preview for edited files with per-hunk Revert and Ask actions.',
@@ -312,7 +312,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
   {
     id: 'subagent-card',
     name: 'SubagentCard',
-    section: 'motion-blocks',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'Inline subagent worker card displaying role, Now + Next summary pill, step roadmap, and bounded return envelope.',
@@ -406,7 +406,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
   {
     id: 'subagent-inspector-card',
     name: 'SubagentInspectorCard',
-    section: 'motion-blocks',
+    section: 'workspace',
     status: 'canonical',
     summary:
       "The side box's subagent card: role, model, status pill, a segmented step bar with hover tooltips, and buttons to open the side chat or collapse it to a compact tile of tool chips.",
@@ -575,7 +575,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
   {
     id: 'auto-verify-receipt',
     name: 'AutoVerifyReceiptBlock',
-    section: 'motion-blocks',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'Compact 9999px status pill showing automated verification results (running with OrbitalIconSpinner, passed, failed, or cancelled).',
@@ -644,7 +644,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
   {
     id: 'git-graph-block',
     name: 'GitGraphBlock',
-    section: 'motion-blocks',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'Inline commit graph block wrapping <CommitGraph variant="inline" /> with branch refs and Open Git action.',
@@ -716,7 +716,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
   {
     id: 'code-block',
     name: 'Code Block (markdown fence)',
-    section: 'motion-blocks',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'The .ura-code-block every fenced block in an assistant reply renders as: language header, line numbers, syntax colors, and Wrap and Copy buttons. Not a GenUI component: it comes from markdown, so agents get it by writing a ``` fence.',

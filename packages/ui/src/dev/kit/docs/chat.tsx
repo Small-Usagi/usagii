@@ -377,7 +377,7 @@ Add chat markers for harness switches and context compaction to the Usagii timel
 
 ## Done so far
 - Dividers built and tested in \`ContextDividers.tsx\`.
-- Kit pages added under Chat & Composer.
+- Kit pages added under Chat Timeline.
 
 ## Open
 - Show compaction live while it runs.
@@ -852,7 +852,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
   {
     id: 'timeline-harness-divider',
     name: 'HarnessSwitchDivider',
-    section: 'chat',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'A wavy line in the chat above the first turn that ran on another harness. It reads "Claude Code → Codex" with each harness icon, and one line under it says what the new harness got of the chat: a short summary, the cached history, or its own earlier session plus changes.',
@@ -940,7 +940,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
   {
     id: 'timeline-compaction-divider',
     name: 'CompactionDivider',
-    section: 'chat',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'A dashed line in the chat under the last turn that compaction summarised, Context compacted, with a Summary pill under it. Summary opens the compacted context in the side panel (CompactionSummaryDoc): what the model now reads instead of those turns, who wrote it, how far it shrank and a Copy button. While compaction runs, the live row has the same pill, and the panel shows the summary as the model writes it. Run compaction plays one; a box on the right stands in for the side panel.',
@@ -1059,10 +1059,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
                 </Show>
               </DividerScene>
             </div>
-            <div
-              class="ura-compaction-summary-frame"
-              data-kit-side-panel="true"
-            >
+            <div class="ura-compaction-summary-frame" data-kit-side-panel="true">
               <CompactionSummaryDoc
                 compaction={open() === 'turn' && source() !== 'none' ? compaction() : null}
                 live={open() === 'live' ? (live() ? { manual: true, ...live()! } : null) : null}
@@ -1089,7 +1086,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
   {
     id: 'timeline-compacting-block',
     name: 'CompactingBlock',
-    section: 'chat',
+    section: 'timeline',
     status: 'canonical',
     summary:
       'A live row at the end of the chat while the context is being compacted. The dashed lines move, the title shimmers and the time it has taken counts up; screen readers also hear why it is running. A Summary pill under it opens the summary as it is written. When compaction finishes it goes away and the CompactionDivider appears in its place.',
