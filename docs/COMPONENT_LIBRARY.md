@@ -121,7 +121,7 @@ All workspace layout hosts live in `packages/ui/src/primitives/`. **Zero `featur
 | `PaneContainer` | `primitives/split-pane/PaneContainer.tsx` | `PANE_KEEP_ALIVE_MAX = 4`, `RightPaneColumnState`, `RightPaneTabState` | Single right-pane column with `PaneTabBar` and keep-alive tab slots. |
 | `PaneLauncher` | `primitives/split-pane/PaneLauncher.tsx` | `items: PaneLauncherItem[]` | Empty-pane / new-tab launcher surface. |
 | `PaneAside` | `primitives/split-pane/PaneAside.tsx` | `DEFAULT=160px`, `MIN=120px`, `MAX=360px` | Resizable secondary aside docked inside a pane. |
-| `BottomDrawerHost` | `primitives/bottom-drawer/BottomDrawerHost.tsx` | `MIN=140px`, `DEFAULT=220px`, `MAX=560px`, `MAX_RATIO=0.65`, `open`, `tabs`, `activeTabId`, `registry`, `onToggleShortcut` (`Ctrl+\``) | Docks **strictly inside Main Chat column** (never spans under `RightSplitHost`); shares `PaneTabBar`. |
+| `BottomDrawerHost` | `primitives/bottom-drawer/BottomDrawerHost.tsx` | `MIN=140px`, `DEFAULT=220px`, `MAX=560px`, `MAX_RATIO=0.65`, `open`, `tabs`, `activeTabId`, `registry` (the host toggles `open`; `Ctrl+\`` is the `layout.toggleTerminal` manifest entry, not a drawer prop) | Docks **strictly inside Main Chat column** (never spans under `RightSplitHost`); shares `PaneTabBar`. |
 | `ListDetailHost` | `primitives/list-detail/ListDetailHost.tsx` | `items: ListDetailItem[]`, `addAction?: ListDetailAddAction` | Master-detail split layout (e.g., Agents, Subagents, Workflows) using `VerticalTabList`. |
 | `Splitter` | `components/primitives/Splitter.tsx` | Orientation, drag-resize callbacks | Resizable divider handle (⚠️ lives in `components/primitives/` instead of `primitives/`). |
 
