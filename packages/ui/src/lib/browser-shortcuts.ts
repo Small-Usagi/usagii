@@ -1,6 +1,5 @@
 import { getHotkeyManager, matchesAppHotkey, triggerAppHotkey } from '../primitives/hotkeys';
-import type { UsagiiHotkeyId } from '../registries/appHotkeys';
-import { isIMECompositionEvent } from './ime';
+import { appHotkeys, HOTKEY_SCOPES, type UsagiiHotkeyId } from '../registries/appHotkeys';
 import { isMacPlatform } from './platform';
 import type { createPreviewTabSession } from './preview-tab-session';
 
@@ -36,9 +35,13 @@ export interface LayoutShortcutActions {
 }
 
 export interface BrowserShortcuts {
-  /** Returns true when the key was a browser shortcut, so callers may preventDefault. */
-  handleKeyDown(event: KeyboardEvent): boolean;
+  /** Dispatches a chord relayed from the native preview; true when an action ran. */
   handleRelayedKey(key: BrowserShortcutKey): boolean;
+  /**
+   * True only while `handleRelayedKey` is dispatching, so registrations that gate on DOM focus
+   * (`browser.newTab` vs the composer's `Mod+T`) can tell a key typed in the preview page apart.
+   */
+  isRelaying(): boolean;
   readonly relayScript: string;
   dispose(): void;
 }
@@ -92,38 +95,33 @@ const RELAY_SCRIPT = `(() => {
   }, true);
 })();`;
 
-function defaultIsEditableTarget(target: EventTarget | null): boolean {
-  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement
-  );
+/** Manifest ids whose scope is the composer: a key typed in the preview page never reaches them. */
+const COMPOSER_SCOPED_IDS: ReadonlySet<string> = new Set(
+  Object.entries(appHotkeys)
+    .filter(([, entry]) => entry.scope === HOTKEY_SCOPES.composer)
+    .map(([id]) => id),
+);
+
+function isComposerScoped(id: string): boolean {
+  return COMPOSER_SCOPED_IDS.has(id);
 }
 
-/** One dispatcher for browser shortcuts typed in the shell or relayed from the native preview. */
+/**
+ * Dispatcher for app chords relayed from the native preview page. Keys typed in the shell DOM are
+ * handled by the TanStack registrations in `<AppShellHotkeys />`, not here.
+ */
 export function createBrowserShortcuts(options: {
   /** The tab session chords act on; a getter is read per key (split panes each own a session). */
   readonly session: PreviewTabSession | (() => PreviewTabSession);
   readonly actions: BrowserShortcutActions;
-  readonly isEditableTarget?: (target: EventTarget | null) => boolean;
   readonly layout?: LayoutShortcutActions;
-  /** Gates browser chords typed in the shell; relayed keys always belong to the preview. */
-  readonly isBrowserActive?: () => boolean;
-  /**
-   * Ctrl+T typed in the shell opens a tab only when this returns true for the event target
-   * (the composer's effort popover owns Ctrl+T elsewhere). Relayed keys are unaffected.
-   */
-  readonly ownsNewTabKey?: (target: EventTarget | null) => boolean;
 }): BrowserShortcuts {
   const { actions, layout } = options;
   const sessionOption = options.session;
   const currentSession = (): PreviewTabSession =>
     typeof sessionOption === 'function' ? sessionOption() : sessionOption;
-  const isEditableTarget = options.isEditableTarget ?? defaultIsEditableTarget;
-  const isBrowserActive = options.isBrowserActive ?? (() => true);
   let disposed = false;
+  let relaying = 0;
 
   function layoutToggle(name: string): (() => void) | undefined {
     if (!layout) return undefined;
@@ -141,8 +139,8 @@ export function createBrowserShortcuts(options: {
     }
   }
 
-  function dispatchLayout(key: BrowserShortcutKey, inEditable: boolean): boolean {
-    if (disposed || key.isComposing || inEditable || key.shiftKey || key.altKey) return false;
+  function dispatchLayout(key: BrowserShortcutKey): boolean {
+    if (disposed || key.isComposing || key.shiftKey || key.altKey) return false;
     const ctrl = Boolean(key.ctrlKey) || (Boolean(key.metaKey) && isMacPlatform());
     if (!ctrl) return false;
     const toggle = layoutToggle(key.key.length === 1 ? key.key.toLowerCase() : key.key);
@@ -168,7 +166,7 @@ export function createBrowserShortcuts(options: {
     if (next) void session.switchTab(next.tabId);
   }
 
-  function dispatch(key: BrowserShortcutKey, inEditable: boolean): boolean {
+  function dispatch(key: BrowserShortcutKey): boolean {
     if (disposed || key.isComposing) return false;
     const session = currentSession();
     const ctrl = Boolean(key.ctrlKey) || (Boolean(key.metaKey) && isMacPlatform());
@@ -208,7 +206,6 @@ export function createBrowserShortcuts(options: {
     }
     if (ctrl || key.metaKey) return false;
     if (alt && !shift && (name === 'ArrowLeft' || name === 'ArrowRight')) {
-      if (inEditable) return false;
       void (name === 'ArrowLeft' ? session.back() : session.forward());
       return true;
     }
@@ -217,7 +214,7 @@ export function createBrowserShortcuts(options: {
       void session.reload();
       return true;
     }
-    if (name === 'Escape' && !inEditable) {
+    if (name === 'Escape') {
       if (session.activeTab()?.loading) {
         void session.stop();
         return true;
@@ -291,48 +288,46 @@ export function createBrowserShortcuts(options: {
     return null;
   }
 
-  return {
-    handleKeyDown(event) {
-      if (isIMECompositionEvent(event)) return false;
-      const inEditable = isEditableTarget(event.target);
-      if (dispatchLayout(event, inEditable) || dispatchExpand(event)) return true;
-      const plainNewTab =
-        (event.ctrlKey || event.metaKey) &&
-        !event.shiftKey &&
-        !event.altKey &&
-        event.key.toLowerCase() === 't';
-      if (plainNewTab && options.ownsNewTabKey && !options.ownsNewTabKey(event.target)) {
-        return false;
-      }
-      return isBrowserActive() && dispatch(event, inEditable);
-    },
-    handleRelayedKey(key) {
-      if (disposed || key.isComposing) return false;
-      const store = getHotkeyManager().appHotkeys.state;
-      if (store && typeof KeyboardEvent !== 'undefined') {
-        const synthetic = new KeyboardEvent('keydown', {
-          key: key.key,
-          code: key.code,
-          ctrlKey: Boolean(key.ctrlKey),
-          shiftKey: Boolean(key.shiftKey),
-          altKey: Boolean(key.altKey),
-          metaKey: Boolean(key.metaKey),
-        });
-        for (const [entryId, entry] of Object.entries(store.appHotkeys)) {
-          if (entry && matchesAppHotkey(synthetic, entry)) {
-            return triggerAppHotkey(entryId, synthetic);
-          }
+  function relayKey(key: BrowserShortcutKey): boolean {
+    const store = getHotkeyManager().appHotkeys.state;
+    if (store && typeof KeyboardEvent !== 'undefined') {
+      const synthetic = new KeyboardEvent('keydown', {
+        key: key.key,
+        code: key.code,
+        ctrlKey: Boolean(key.ctrlKey),
+        shiftKey: Boolean(key.shiftKey),
+        altKey: Boolean(key.altKey),
+        metaKey: Boolean(key.metaKey),
+      });
+      for (const [entryId, entry] of Object.entries(store.appHotkeys)) {
+        // A key typed in the preview page never belongs to the composer (Mod+T is the browser's).
+        if (isComposerScoped(entryId)) continue;
+        if (entry && matchesAppHotkey(synthetic, entry)) {
+          return triggerAppHotkey(entryId, synthetic);
         }
       }
-      const id = resolveRelayedHotkeyId(key);
-      if (id) {
-        const liveEntry = store?.appHotkeys[id];
-        // Explicitly unbound in user settings: do not restore via legacy fallback.
-        if (liveEntry && liveEntry.hotkey === null) return false;
-        if (triggerAppHotkey(id)) return true;
+    }
+    const id = resolveRelayedHotkeyId(key);
+    if (id) {
+      const liveEntry = store?.appHotkeys[id];
+      // Explicitly unbound in user settings: do not restore via legacy fallback.
+      if (liveEntry && liveEntry.hotkey === null) return false;
+      if (triggerAppHotkey(id)) return true;
+    }
+    return dispatchLayout(key) || dispatchExpand(key) || dispatch(key);
+  }
+
+  return {
+    handleRelayedKey(key) {
+      if (disposed || key.isComposing) return false;
+      relaying += 1;
+      try {
+        return relayKey(key);
+      } finally {
+        relaying -= 1;
       }
-      return dispatchLayout(key, false) || dispatchExpand(key) || dispatch(key, false);
     },
+    isRelaying: () => relaying > 0,
     relayScript: RELAY_SCRIPT,
     dispose() {
       disposed = true;

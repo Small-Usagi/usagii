@@ -1,12 +1,12 @@
 // S11.28 pins createBrowserShortcuts({ session: PreviewTabSession, actions: {
 // focusAddress: () => void; openFind: () => void; closeFind: () => void;
-// isFindOpen: () => boolean; reloadModifiers?: never };
-// isEditableTarget?: (t: EventTarget | null) => boolean }) for S11.32.
-// It returns { handleKeyDown(event: KeyboardEvent): boolean;
-// handleRelayedKey(key: RelayedKey): boolean; relayScript: string; dispose(): void }.
+// isFindOpen: () => boolean; reloadModifiers?: never }; layout?: LayoutShortcutActions })
+// for S11.32.
+// It returns { handleRelayedKey(key: RelayedKey): boolean; isRelaying(): boolean;
+// relayScript: string; dispose(): void }.
 // RelayedKey = { key: string; code?: string; ctrlKey: boolean; shiftKey: boolean;
 // altKey: boolean; metaKey: boolean; isComposing?: boolean }.
-// Shell and native preview share one dispatcher; true lets callers preventDefault.
+// Keys typed in the shell DOM go through <AppShellHotkeys /> (app-shell-hotkeys.test.tsx).
 // The preview-only relay must not see ordinary typing as a shortcut. S11.51
 // registers the layout shortcuts on this same relay later. Tab ids match ^preview-\d+$.
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
@@ -20,7 +20,7 @@ import { createPreviewTabSession } from '../src/lib/preview-tab-session';
 import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
 
 type Keystroke = KeyboardEventInit & { key: string };
-type ShortcutSource = 'shell' | 'relayed';
+type ShortcutSource = 'relayed';
 
 const ctrl = (key: string, shiftKey = false): Keystroke => ({ key, ctrlKey: true, shiftKey });
 const alt = (key: string): Keystroke => ({ key, altKey: true });
@@ -59,7 +59,7 @@ afterEach(() => {
   for (const dispose of cleanup.splice(0).reverse()) dispose();
 });
 
-async function setup(isEditableTarget?: (target: EventTarget | null) => boolean) {
+async function setup() {
   const fake = createRecordingPreviewTabIpc(({ cmd, args }) => {
     if (cmd === 'tab_list') return { tabs: [first, second, third], activeTabId: second.tabId };
     if (cmd === 'tab_open') return { ...snapshot(4), url: args?.url };
@@ -107,26 +107,20 @@ async function setup(isEditableTarget?: (target: EventTarget | null) => boolean)
     }),
     isFindOpen: () => findOpen,
   };
-  const shortcuts = createBrowserShortcuts({
-    session,
-    actions,
-    ...(isEditableTarget ? { isEditableTarget } : {}),
-  });
+  const shortcuts = createBrowserShortcuts({ session, actions });
   cleanup.push(shortcuts.dispose);
-  const press = (source: ShortcutSource, init: Keystroke) =>
-    source === 'shell'
-      ? shortcuts.handleKeyDown(new KeyboardEvent('keydown', init))
-      : shortcuts.handleRelayedKey({
-          ctrlKey: false,
-          shiftKey: false,
-          altKey: false,
-          metaKey: false,
-          ...init,
-        });
+  const press = (_source: ShortcutSource, init: Keystroke) =>
+    shortcuts.handleRelayedKey({
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      ...init,
+    });
   return { fake, session, actions, shortcuts, press };
 }
 
-describe.each(['shell', 'relayed'] as const)('%s shortcuts', (source) => {
+describe.each(['relayed'] as const)('%s shortcuts', (source) => {
   test('opens one new tab, closes the active tab, and reopens the last closed URL', async () => {
     const { fake, session, press } = await setup();
     const open = spyOn(session, 'openTab');
@@ -255,56 +249,24 @@ describe.each(['shell', 'relayed'] as const)('%s shortcuts', (source) => {
   );
 });
 
-test('shell also ignores IME confirmation frames with legacy keyCode 229', async () => {
-  const { shortcuts, session, actions } = await setup();
-  for (const key of ['l', 'Enter']) {
-    const event = new KeyboardEvent('keydown', ctrl(key));
-    Object.defineProperty(event, 'keyCode', { value: 229 });
-    expect(isIMECompositionEvent(event)).toBe(true);
-    expect(shortcuts.handleKeyDown(event)).toBe(false);
-  }
-  expect(session.navigate).not.toHaveBeenCalled();
-  expect(actions.focusAddress).not.toHaveBeenCalled();
+test('isRelaying is true only while a relayed key dispatches', async () => {
+  const { shortcuts, actions } = await setup();
+  const seen: boolean[] = [];
+  actions.focusAddress.mockImplementation(() => {
+    seen.push(shortcuts.isRelaying());
+  });
+  expect(shortcuts.isRelaying()).toBe(false);
+  expect(shortcuts.handleRelayedKey(ctrl('l'))).toBe(true);
+  expect(seen).toEqual([true]);
+  expect(shortcuts.isRelaying()).toBe(false);
 });
 
-test('address field keeps typing, Escape and Alt+arrow but permits browser shortcuts', async () => {
-  const address = document.createElement('input');
-  const { fake, session, shortcuts, actions } = await setup((target) => target === address);
-  const press = (key: Keystroke) => {
-    const event = new KeyboardEvent('keydown', key);
-    Object.defineProperty(event, 'target', { value: address });
-    return shortcuts.handleKeyDown(event);
-  };
-  fake.emit({ kind: 'started', tabId: second.tabId, navigationGeneration: 1 });
-  for (const key of [{ key: 't' }, ctrl('a'), escapeKey, alt('ArrowLeft'), alt('ArrowRight')]) {
-    expect(press(key)).toBe(false);
-  }
-  expect(fake.calls).toEqual([]);
-
-  expect(press(ctrl('l'))).toBe(true);
-  expect(press(ctrl('f'))).toBe(true);
-  expect(actions.focusAddress).toHaveBeenCalledTimes(1);
-  expect(actions.openFind).toHaveBeenCalledTimes(1);
-  expect(press({ key: 'F5' })).toBe(true);
-  await waitFor(() =>
-    expect(fake.calls).toEqual([{ cmd: 'tab_reload', args: { tabId: second.tabId } }]),
-  );
-  expect(press(ctrl('Tab'))).toBe(true);
-  await waitFor(() => expect(session.activeTabId()).toBe(third.tabId));
-  expect(press(ctrl('t'))).toBe(true);
-  await waitFor(() => expect(session.activeTabId()).toBe('preview-4'));
-  expect(press(ctrl('w'))).toBe(true);
-  await waitFor(() => expect(session.activeTabId()).toBe(third.tabId));
-});
-
-test('dispose disables both shell and native dispatch without acting again', async () => {
+test('dispose disables native dispatch without acting again', async () => {
   const { fake, shortcuts, actions, press } = await setup();
-  expect(press('shell', ctrl('l'))).toBe(true);
+  expect(press('relayed', ctrl('l'))).toBe(true);
   shortcuts.dispose();
-  for (const source of ['shell', 'relayed'] as const) {
-    expect(press(source, ctrl('l'))).toBe(false);
-    expect(press(source, ctrl('t'))).toBe(false);
-  }
+  expect(press('relayed', ctrl('l'))).toBe(false);
+  expect(press('relayed', ctrl('t'))).toBe(false);
   expect(actions.focusAddress).toHaveBeenCalledTimes(1);
   expect(fake.calls).toEqual([]);
 });
