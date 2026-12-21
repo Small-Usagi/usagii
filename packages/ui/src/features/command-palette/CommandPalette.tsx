@@ -8,6 +8,8 @@ import {
   CommandList,
   CommandRoot,
 } from '../../primitives/command';
+import { createFormatForDisplay, useOptionalAppHotkeys } from '../../primitives/hotkeys';
+import { appHotkeys, type UsagiiHotkeyId } from '../../registries/appHotkeys';
 import type { ModalComponentProps } from '../../registries/modalRegistry';
 
 /** Quick-jump thread summary sourced from SQLite thread metadata. */
@@ -65,6 +67,14 @@ export interface CommandPalettePayload {
 export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>): JSX.Element {
   const maxRight = (): number => props.payload.maxRightPanes ?? 2;
   const splitDisabled = (): boolean => props.payload.rightPaneCount >= maxRight();
+  const effectiveHotkeys = useOptionalAppHotkeys();
+  const formatForDisplay = createFormatForDisplay();
+
+  const shortcutFor = (id: UsagiiHotkeyId): string | undefined => {
+    const entry = effectiveHotkeys()?.[id] ?? appHotkeys[id];
+    if (!entry || entry.hotkey === null) return undefined;
+    return formatForDisplay(entry.hotkey);
+  };
 
   const runAndClose = (fn: (() => void) | undefined): void => {
     props.onClose();
@@ -98,7 +108,7 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
             id="nav:toggle-terminal"
             value="Toggle Bottom Terminal"
             keywords={['terminal', 'drawer', 'shell', 'console']}
-            shortcut="Ctrl+`"
+            shortcut={shortcutFor('layout.toggleTerminal')}
             onSelect={() => runAndClose(props.payload.onToggleBottomTerminal)}
           >
             <span class="truncate">Toggle Bottom Terminal</span>
@@ -107,7 +117,7 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
             id="nav:open-settings"
             value="Open Settings Hub"
             keywords={['settings', 'preferences', 'providers', 'appearance']}
-            shortcut="Ctrl+,"
+            shortcut={shortcutFor('settings.open')}
             onSelect={() => runAndClose(props.payload.onOpenSettings)}
           >
             <span class="truncate">Open Settings Hub</span>
@@ -127,7 +137,7 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
             id="thread:new"
             value="New Thread"
             keywords={['new', 'chat', 'session', 'thread']}
-            shortcut="Ctrl+N"
+            shortcut={shortcutFor('thread.new')}
             onSelect={() => runAndClose(props.payload.onNewThread)}
           >
             <span class="truncate">New Thread</span>

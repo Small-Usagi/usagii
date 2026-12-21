@@ -4,12 +4,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { BUILTIN_HARNESS_MANIFESTS } from '@usagii/shared';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { dialectForHarness } from '../src/acp/dialects';
-import type { LaunchResolution } from '../src/acp/registry';
 import { ACP_PROTOCOL_VERSION, AcpAdapter } from '../src/adapters/acp/acp-adapter';
 import type { TurnPolicy } from '../src/adapters/contract';
+import { makeLaunch } from './helpers/launch';
 
 const tempDirs: string[] = [];
 
@@ -118,23 +117,6 @@ function createFakeSpawn(script: MockPeerScript) {
   }) as unknown as typeof import('node:child_process').spawn;
 
   return { spawnImpl, spawnedEnvs };
-}
-
-function makeLaunch(harnessId = 'opencode'): LaunchResolution {
-  const manifest = BUILTIN_HARNESS_MANIFESTS.find((m) => m.harnessId === harnessId);
-  if (!manifest) throw new Error(`Missing manifest ${harnessId}`);
-  return {
-    manifest,
-    routeConfig: {
-      kind: 'officialBinary',
-      harnessId,
-      binaryPath: manifest.executableCandidates.win32[0] ?? harnessId,
-      loginOwner: 'vendor-cli',
-    },
-    binaryPath: manifest.executableCandidates.win32[0] ?? harnessId,
-    args: manifest.acpArgs,
-    envAllowlist: manifest.envAllowlist,
-  };
 }
 
 describe('AcpAdapter v1 baseline & security invariants', () => {

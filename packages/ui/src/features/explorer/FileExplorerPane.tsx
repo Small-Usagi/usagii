@@ -15,9 +15,11 @@ import {
   Show,
   untrack,
 } from 'solid-js';
-import { Badge, Button } from '../../components/primitives';
+import { Badge, Button, SegmentedControl } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
+import { isMarkdownFilePath } from '../../lib/syntax-theme';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { PierreFileView } from '../../primitives/code';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
 import { SplitMenuButton, type SplitMenuItem } from '../../primitives/controls/SplitMenuButton';
@@ -42,6 +44,7 @@ import {
   TextWrap,
   X,
 } from '../../primitives/icon';
+import { MarkdownStream } from '../../primitives/markdown';
 import { isReducedMotion, motionAnimate, ShimmerText } from '../../primitives/motion';
 import { toast } from '../../primitives/overlay/GlassToastHost';
 import { createVirtualizer } from '../../primitives/virtual';
@@ -162,6 +165,15 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
   const [searchLimit, setSearchLimit] = createSignal(INITIAL_SEARCH_BATCH);
   const [lineLimit, setLineLimit] = createSignal(INITIAL_LINE_BATCH);
   const [wrapLines, setWrapLines] = createSignal(true);
+  const [markdownViewMode, setMarkdownViewMode] = createSignal<'preview' | 'raw'>('preview');
+
+  createEffect(
+    () => props.session.previewFile()?.relPath ?? null,
+    () => {
+      setMarkdownViewMode('preview');
+      setLineLimit(INITIAL_LINE_BATCH);
+    },
+  );
   const [focusedPath, setFocusedPath] = createSignal<string | null>(null);
   const [scrollEl, setScrollEl] = createSignal<HTMLElement | undefined>(undefined);
 
@@ -1162,6 +1174,11 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
       {(file) => {
         const lines = createMemo(() => file().content.split('\n'));
         const visibleLines = createMemo(() => lines().slice(0, lineLimit()));
+        const visibleContent = createMemo(() => visibleLines().join('\n'));
+        const isMarkdown = createMemo(() => !file().isBinary && isMarkdownFilePath(file().relPath));
+        const showMarkdownPreview = createMemo(
+          () => isMarkdown() && markdownViewMode() === 'preview',
+        );
         const path = () => file().relPath.replaceAll('\\', '/');
         const dirPart = () => {
           const idx = path().lastIndexOf('/');
@@ -1199,7 +1216,19 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
                 </Show>
               </div>
               <div class="ura-explorer-preview-actions">
-                <Show when={!file().isBinary}>
+                <Show when={isMarkdown()}>
+                  <SegmentedControl<'preview' | 'raw'>
+                    ariaLabel="Markdown view mode"
+                    compact
+                    options={[
+                      { value: 'preview', label: 'Preview' },
+                      { value: 'raw', label: 'Raw' },
+                    ]}
+                    value={markdownViewMode()}
+                    onChange={(next) => setMarkdownViewMode(next)}
+                  />
+                </Show>
+                <Show when={!file().isBinary && !showMarkdownPreview()}>
                   <IconButton
                     ariaLabel={t('git.explorer.wrapLines')}
                     dataTooltip={t('git.explorer.wrapLines')}
@@ -1239,7 +1268,7 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
 
             <SmartScrollArea
               class="flex-1 min-h-0"
-              watch={() => `${file().relPath}:${lineLimit()}`}
+              watch={() => `${file().relPath}:${lineLimit()}:${markdownViewMode()}`}
             >
               <Show
                 when={!file().isBinary}
@@ -1249,30 +1278,37 @@ export function FileExplorerPane(props: FileExplorerPaneProps): JSX.Element {
                   </p>
                 }
               >
-                <div class="ura-explorer-code font-code" data-wrap={wrapLines() ? 'true' : 'false'}>
-                  <For each={visibleLines()}>
-                    {(line, index) => (
-                      <div class="ura-explorer-line">
-                        <span class="ura-explorer-ln" aria-hidden="true">
-                          {index() + 1}
-                        </span>
-                        <span class="ura-explorer-lc">{line || ' '}</span>
-                      </div>
-                    )}
-                  </For>
-                </div>
-                <Show when={lines().length > visibleLines().length}>
-                  <div class="ura-explorer-more-lines">
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      onClick={() => setLineLimit((prev) => prev + INITIAL_LINE_BATCH)}
-                    >
-                      {t('git.explorer.loadMoreLines', {
-                        count: Math.min(INITIAL_LINE_BATCH, lines().length - visibleLines().length),
-                        remaining: lines().length - visibleLines().length,
-                      })}
-                    </Button>
+                <Show
+                  when={showMarkdownPreview()}
+                  fallback={
+                    <>
+                      <PierreFileView
+                        name={file().relPath}
+                        contents={visibleContent()}
+                        wrap={wrapLines()}
+                      />
+                      <Show when={lines().length > visibleLines().length}>
+                        <div class="ura-explorer-more-lines">
+                          <Button
+                            size="xs"
+                            variant="secondary"
+                            onClick={() => setLineLimit((prev) => prev + INITIAL_LINE_BATCH)}
+                          >
+                            {t('git.explorer.loadMoreLines', {
+                              count: Math.min(
+                                INITIAL_LINE_BATCH,
+                                lines().length - visibleLines().length,
+                              ),
+                              remaining: lines().length - visibleLines().length,
+                            })}
+                          </Button>
+                        </div>
+                      </Show>
+                    </>
+                  }
+                >
+                  <div class="ura-explorer-markdown" data-explorer-markdown-preview="true">
+                    <MarkdownStream content={file().content} isStreaming={false} />
                   </div>
                 </Show>
               </Show>

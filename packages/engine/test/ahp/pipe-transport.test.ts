@@ -1,12 +1,11 @@
-import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { AHP_MAX_INBOUND_FRAME_CHARS, AhpHost } from '../../src/ahp/host';
 import { SequenceLedger } from '../../src/ahp/ledger';
 import { AHP_PIPE_SUFFIX, AhpPipeTransport } from '../../src/ahp/pipe-transport';
-import { runMigrations } from '../../src/db/migrations';
-import { MIGRATIONS } from '../../src/db/migrations/index';
+import { memoryDb } from '../helpers/db';
+import { waitFor as waitForCondition } from '../helpers/timing';
 
 const T1 = '11111111-1111-4111-8111-111111111111';
 const cleanups: Array<() => unknown> = [];
@@ -15,8 +14,7 @@ afterEach(async () => {
 });
 
 async function setup() {
-  const db = new Database(':memory:', { strict: true });
-  runMigrations(db, MIGRATIONS);
+  const db = memoryDb();
   const host = new AhpHost(new SequenceLedger(db, 'pipe-test'), {
     handle: () => ({ status: 'ok', events: [] }),
   });
@@ -54,13 +52,8 @@ function connect(path: string) {
   );
 }
 
-const waitFor = async (check: () => boolean, ms = 2000) => {
-  const end = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > end) throw new Error('timed out');
-    await Bun.sleep(5);
-  }
-};
+const waitFor = (check: () => boolean, ms = 2000) =>
+  waitForCondition(check, { timeoutMs: ms, intervalMs: 5 });
 
 describe('AhpPipeTransport', () => {
   test('frames split mid-character and across writes are reassembled; CRLF is tolerated', async () => {

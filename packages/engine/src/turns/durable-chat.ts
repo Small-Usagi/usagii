@@ -119,6 +119,11 @@ import {
 } from '../db/checkpoint-store';
 import type { CompactionCheckpointRecord } from '../db/context-store';
 import { DbError } from '../db/errors';
+import {
+  type AsyncHotkeySettingsStore,
+  createWorkerHotkeySettingsStore,
+  type HotkeySettingsState,
+} from '../db/hotkey-settings-store';
 import { m0030TurnCheckpoints } from '../db/migrations/0030-turn-checkpoints';
 import { m0031CheckpointRewindProgress } from '../db/migrations/0031-checkpoint-rewind-progress';
 import {
@@ -444,6 +449,8 @@ export interface DurableChatOptions {
    * when the worker exposes it, else an in-memory copy (test doubles without SQLite).
    */
   readonly usageRailStore?: AsyncUsageRailStore;
+  /** Optional hotkey overrides store (`hotkeys.settings.*`). Defaults to the worker's `hotkeySettingsOp`. */
+  readonly hotkeySettingsStore?: AsyncHotkeySettingsStore;
   /**
    * Optional per-project settings store (`project.settings.*`, `Stop` Auto-Verify config). Defaults
    * to the worker's `projectSettingsOp` when exposed, else an in-memory copy (test doubles).
@@ -1205,6 +1212,8 @@ export type DurableInboundMessage = Extract<
       | 'subagents.repoAgents.import'
       | 'usage.settings.get'
       | 'usage.settings.set'
+      | 'hotkeys.settings.get'
+      | 'hotkeys.settings.set'
       | 'project.settings.get'
       | 'project.settings.set'
       | 'ui_interaction_submit'
@@ -1261,6 +1270,8 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'subagents.repoAgents.import',
   'usage.settings.get',
   'usage.settings.set',
+  'hotkeys.settings.get',
+  'hotkeys.settings.set',
   'project.settings.get',
   'project.settings.set',
   'genui.bridge.call',
@@ -1274,6 +1285,20 @@ function createMemoryUsageRailStore(): AsyncUsageRailStore {
   return {
     async getSettings() {
       return state ?? { settings: { version: 1, order: [], hidden: [] }, isDefault: true };
+    },
+    async saveSettings(settings) {
+      state = { settings, isDefault: false };
+      return settings;
+    },
+  };
+}
+
+/** In-memory hotkey overrides store for services constructed without a SQLite-backed worker (test doubles). */
+function createMemoryHotkeySettingsStore(): AsyncHotkeySettingsStore {
+  let state: HotkeySettingsState | null = null;
+  return {
+    async getSettings() {
+      return state ?? { settings: { version: 1, overrides: {} }, isDefault: true };
     },
     async saveSettings(settings) {
       state = { settings, isDefault: false };
@@ -1515,6 +1540,7 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly compactor: BackgroundCompactor;
   private readonly subagentOrchestrator: SubagentOrchestrator;
   private readonly usageRailStore: AsyncUsageRailStore;
+  private readonly hotkeySettingsStore: AsyncHotkeySettingsStore;
   private readonly projectSettingsStore: AsyncProjectSettingsStore;
   private readonly autoVerifyRunner: AutoVerifyRunner;
   private readonly permissionRulesLoader: NonNullable<DurableChatOptions['permissionRulesLoader']>;
@@ -1638,6 +1664,11 @@ export class DurableChatService implements ContextChatDelegate {
       (typeof (this.worker as { usageRailOp?: unknown }).usageRailOp === 'function'
         ? createWorkerUsageRailStore(this.worker)
         : createMemoryUsageRailStore());
+    this.hotkeySettingsStore =
+      options.hotkeySettingsStore ??
+      (typeof (this.worker as { hotkeySettingsOp?: unknown }).hotkeySettingsOp === 'function'
+        ? createWorkerHotkeySettingsStore(this.worker)
+        : createMemoryHotkeySettingsStore());
     this.projectSettingsStore =
       options.projectSettingsStore ??
       (typeof (this.worker as { projectSettingsOp?: unknown }).projectSettingsOp === 'function'
@@ -6512,6 +6543,26 @@ export class DurableChatService implements ContextChatDelegate {
           v: PROTOCOL_VERSION,
           id: msg.id,
           type: 'usage.settings.result',
+          payload: { settings, isDefault: false },
+        };
+      }
+
+      case 'hotkeys.settings.get': {
+        const { settings, isDefault } = await this.hotkeySettingsStore.getSettings();
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'hotkeys.settings.result',
+          payload: { settings, isDefault },
+        };
+      }
+
+      case 'hotkeys.settings.set': {
+        const settings = await this.hotkeySettingsStore.saveSettings(msg.payload.settings);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'hotkeys.settings.result',
           payload: { settings, isDefault: false },
         };
       }

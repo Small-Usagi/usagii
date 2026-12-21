@@ -60,6 +60,7 @@ export interface RunScriptToolContext {
   readonly processRunner?: ProcessRunner;
   readonly artifactDb?: Database;
   readonly artifactStore?: EphemeralArtifactStore;
+  readonly prepareShellContext?: (threadId: string) => Promise<void>;
   readonly homeDir?: string;
 }
 
@@ -70,7 +71,7 @@ export interface RunScriptToolContext {
  *   tool for 1-turn multi-step agent chaining inside `PsychoscriptVm`.
  * - Enforces the exact same 4 jailed host bindings (`sh`/`shell.run`, `rg`, `git`, `fs.read`),
  *   secret masking, `Host.observe` telemetry, and `>2,500`-token FTS5 spilling as `/macro:<name>`.
- * @consumers Agent tool catalog (`DurableChatService`), `packages/engine/test/psychoscript-vm.test.ts`
+ * @consumers Dormant (not yet wired into the `DurableChatService` tool catalog), `packages/engine/test/psychoscript-vm.integration.test.ts`
  */
 export function createRunScriptTool(ctx: RunScriptToolContext): {
   readonly schema: SemanticUiTool;
@@ -88,6 +89,7 @@ export function createRunScriptTool(ctx: RunScriptToolContext): {
     async execute({ threadId, worktreePath, args, signal, runId }): Promise<ScriptExecuteResult> {
       const parsed = runScriptToolArgsSchema.safeParse(args);
       if (!parsed.success) {
+        const msg = `Invalid run_script arguments: ${parsed.error.issues.map((i) => i.message).join('; ')}`;
         return {
           ok: false,
           status: 'failed',
@@ -101,7 +103,7 @@ export function createRunScriptTool(ctx: RunScriptToolContext): {
             hostCallCount: 0,
             spilledArtifactId: null,
           },
-          errorMessage: `Invalid run_script arguments: ${parsed.error.issues.map((i) => i.message).join('; ')}`,
+          errorMessage: msg.length <= 1024 ? msg : `${msg.slice(0, 1023)}…`,
           cacheHit: false,
         };
       }
@@ -110,6 +112,7 @@ export function createRunScriptTool(ctx: RunScriptToolContext): {
         worktreePath,
         inlineShellRunner: ctx.inlineShellRunner,
         processRunner: ctx.processRunner,
+        prepareShellContext: ctx.prepareShellContext,
         homeDir: ctx.homeDir,
       });
       return vm.execute({

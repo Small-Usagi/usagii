@@ -288,12 +288,16 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
   let previousCanvasGrow: number | undefined;
   let previousCanvasOwned = false;
   let canvasGrowHandle: MotionHandle | undefined;
-  const cancelCanvasGrow = (): void => {
+  const cancelCanvasGrow = (): boolean => {
     const handle = canvasGrowHandle;
     canvasGrowHandle = undefined;
-    handle?.stop();
+    if (!handle) return false;
+    handle.stop();
+    return true;
   };
-  onCleanup(cancelCanvasGrow);
+  onCleanup(() => {
+    cancelCanvasGrow();
+  });
   createEffect(
     () => {
       const raw = props.mainStyle ? props.mainStyle['flex-grow'] : undefined;
@@ -306,9 +310,10 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
     ({ el, grow, target, owned }) => {
       if (!el) return;
       if (grow === undefined) {
-        cancelCanvasGrow();
+        const stopped = cancelCanvasGrow();
         previousCanvasGrow = undefined;
         if (owned) el.style.flexGrow = String(target);
+        else if (stopped) el.style.removeProperty('flex-grow');
         return;
       }
       const previous = previousCanvasGrow;
@@ -319,13 +324,19 @@ export function WorkspaceShell(props: WorkspaceShellProps): JSX.Element {
       // First split open / last close: the right host's reveal presence measures its target against
       // the canvas's final grow, so the canvas must jump there at once or the host slides short and snaps.
       if (wasOwned !== owned) {
-        cancelCanvasGrow();
+        if (cancelCanvasGrow()) {
+          if (owned) el.style.flexGrow = String(grow);
+          else el.style.removeProperty('flex-grow');
+        }
         return;
       }
       // A host that just remounted (reopening a two-pane split) reports its shares over several
       // updates; its slide owns the motion until it settles.
       if (el.parentElement?.querySelector(`[${LAYOUT_ENTERING_ATTR}]`)) {
-        cancelCanvasGrow();
+        if (cancelCanvasGrow()) {
+          if (owned) el.style.flexGrow = String(grow);
+          else el.style.removeProperty('flex-grow');
+        }
         return;
       }
       if (el.closest('[data-resizing="true"]')) {

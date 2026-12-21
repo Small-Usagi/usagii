@@ -247,7 +247,7 @@ const BLOCK_TAGS = new Set([
 const CELL_TAGS = new Set(['TD', 'TH']);
 const SKIPPED_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'BUTTON', 'SVG']);
 /** Rendered chrome that is not message prose (see `lib/markdown.ts` code blocks). */
-const SKIPPED_CLASSES = ['sr-only', 'ura-code-header'];
+const SKIPPED_CLASSES = ['sr-only', 'ura-code-header', 'ura-code-run'];
 /** Display-block rows inside rendered code blocks (`display: grid` per line). */
 const BLOCK_CLASSES = ['ura-code-line'];
 

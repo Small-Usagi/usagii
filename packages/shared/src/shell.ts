@@ -107,6 +107,7 @@ export const InlineShellCompletedAgentEventSchema = z.strictObject({
   spilledArtifactId: nonEmptyId.nullable(),
   includeInNextPrompt: z.boolean(),
   completedAt: z.int().nonnegative(),
+  output: z.string().max(INLINE_SHELL_MAX_UI_OUTPUT_BYTES).optional(),
   errorMessage: z.string().max(1024).optional(),
 });
 export type InlineShellCompletedAgentEvent = z.infer<typeof InlineShellCompletedAgentEventSchema>;

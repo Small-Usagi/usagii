@@ -35,6 +35,7 @@ import {
 } from '../src/genui';
 import { EnginePipeServer } from '../src/pipe-server';
 import { DurableChatService } from '../src/turns/durable-chat';
+import { waitForValue as waitFor } from './helpers/timing';
 
 const encoder = new TextEncoder();
 
@@ -115,16 +116,6 @@ function makeToolCallSse(
   );
   frames.push('[DONE]');
   return { ok: true, status: 200, body: sseStream(frames) };
-}
-
-async function waitFor<T>(fn: () => T | undefined, timeoutMs = 4_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const val = fn();
-    if (val !== undefined) return val;
-    await Bun.sleep(10);
-  }
-  throw new Error('Timed out waiting for condition');
 }
 
 describe('Backend Single-Model Generative UI end-to-end suite', () => {
@@ -582,5 +573,12 @@ describe('Backend Single-Model Generative UI end-to-end suite', () => {
     const terminalPatch = patches[patches.length - 1];
     expect(terminalPatch?.isComplete).toBe(true);
     expect(terminalPatch?.patches).toEqual([]);
+  });
+
+  test('pins stable parser and deterministic patch dependencies exactly', async () => {
+    const { dependencies } = await Bun.file(new URL('../package.json', import.meta.url)).json();
+    expect(dependencies['@boundaryml/baml']).toMatch(/^0\.\d+\.\d+$/);
+    expect(Number(dependencies['@boundaryml/baml'].split('.')[1])).toBeGreaterThanOrEqual(79);
+    expect(dependencies['@json-render/core']).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });

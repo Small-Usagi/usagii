@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { AcpAdapter } from '../src/acp/adapter';
+import { type ToolPermissionRule, ToolPermissionRuleSchema } from '@usagii/shared';
+import { AcpAdapter, type AcpApprovedPermissionCall } from '../src/acp/adapter';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
 import {
   dialectForHarness,
@@ -25,18 +26,21 @@ import {
   AcpUnavailableError,
 } from '../src/acp/transport/errors';
 import { AcpJsonRpcPeer } from '../src/acp/transport/json-rpc-peer';
+import {
+  containedPermissionPaths,
+  inspectContainedPermissionPaths,
+} from '../src/adapters/acp/acp-adapter';
 import type { AdapterEvent } from '../src/adapters/contract';
 import { classifyTurnError } from '../src/turns/durable-chat';
+import { createTempDirTracker } from './helpers/temp-dir';
+import { settle as settleMs } from './helpers/timing';
 
 const PEER_SCRIPT = resolve(import.meta.dir, 'fixtures/mock-acp-peer.ts');
-const tempDirs: string[] = [];
+const temps = createTempDirTracker();
+const { dirs: tempDirs, make: tempDir } = temps;
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    if (existsSync(dir)) {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
+  temps.cleanup();
 });
 
 function makeMockLaunch(harnessId = 'custom:mock'): LaunchResolution {
@@ -577,5 +581,338 @@ describe('ACP dialects, normalization, errors, and JSON-RPC peer edge paths', ()
     const closedRes = classifyTurnError(new AcpConnectionClosedError(`closed ${secret}`));
     expect(closedRes.errorCode).toBe('connection_closed');
     expect(closedRes.errorMessage).not.toContain(secret);
+  });
+});
+
+describe('AcpAdapter permission paths, hook lifecycles, and terminal/create approvals', () => {
+  function deferred() {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  const callbackOf = (adapter: AcpAdapter) =>
+    (
+      adapter as unknown as {
+        handleClientCallback: (m: string, p: unknown, s: AbortSignal) => Promise<unknown>;
+      }
+    ).handleClientCallback.bind(adapter);
+
+  const allowAll = {
+    requestApproval: async () => ({ decision: 'allow_once', reason: 'user_decision' }),
+    cancelAllPending: () => undefined,
+  } as unknown as ApprovalPolicyEngine;
+
+  const PERMISSION_PARAMS = {
+    sessionId: 'sess-1',
+    toolCall: { toolCallId: 'call-1', title: 'Edit file', kind: 'edit' },
+    options: [{ optionId: 'allow', kind: 'allow_once' }],
+  };
+
+  const rule = (decision: ToolPermissionRule['decision'], matcher: string): ToolPermissionRule =>
+    ToolPermissionRuleSchema.parse({ id: matcher, scope: 'user', decision, matcher });
+
+  const settle = () => settleMs(15);
+
+  test('AcpAdapter commits the release synchronously (a pending release promise never delays the reply)', async () => {
+    const root = tempDir('usagii-r4-adapter-');
+    const order: string[] = [];
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-r4',
+      approvals: allowAll,
+      onBeforeApprovedPermission: async () => {
+        await Bun.sleep(5);
+        order.push('prepared');
+      },
+      onApprovedPermissionReleased: (() => {
+        order.push('released');
+        return new Promise<void>(() => {});
+      }) as unknown as (call: AcpApprovedPermissionCall) => void,
+    });
+    const reply = await callbackOf(adapter)(
+      'session/request_permission',
+      {
+        sessionId: 's',
+        toolCall: { toolCallId: 'call-1', title: 'Edit file', kind: 'edit' },
+        options: [{ optionId: 'allow', kind: 'allow_once' }],
+      },
+      new AbortController().signal,
+    );
+    expect(reply).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } });
+    expect(order).toEqual(['prepared', 'released']);
+    await adapter.dispose();
+  });
+
+  test('containedPermissionPaths keeps names verbatim and drops names the host cannot represent', () => {
+    const root = tempDir('usagii-r4-exact-');
+    const paths = containedPermissionPaths(root, {
+      rawInput: { paths: ['plain.txt', 'trail.txt '] },
+    });
+    if (process.platform === 'win32') {
+      // NTFS would alias `trail.txt ` to `trail.txt`: refused instead of rewritten.
+      expect(paths).toEqual([join(root, 'plain.txt')]);
+    } else {
+      expect(paths).toEqual([join(root, 'plain.txt'), join(root, 'trail.txt ')]);
+    }
+  });
+
+  test('containedPermissionPaths reads locations/rawInput and drops paths outside the worktree', () => {
+    const root = tempDir('usagii-perm-paths-');
+    writeFileSync(join(root, 'a.txt'), 'x');
+    const outside = tempDir('usagii-perm-outside-');
+    const paths = containedPermissionPaths(root, {
+      toolCallId: 't',
+      locations: [{ path: join(root, 'a.txt') }, { path: join(outside, 'x.txt') }],
+      rawInput: { file_path: 'b.txt', paths: ['c.txt', 42] },
+    });
+    expect(paths).toEqual([join(root, 'a.txt'), join(root, 'b.txt'), join(root, 'c.txt')]);
+    expect(containedPermissionPaths(root, { toolCallId: 't' })).toEqual([]);
+  });
+
+  test('inspectContainedPermissionPaths detects >32 distinct contained paths', () => {
+    const root = tempDir('usagii-acp-paths-');
+    const paths = Array.from({ length: 33 }, (_, i) => join(root, `file-${i}.txt`));
+    const inspected = inspectContainedPermissionPaths(root, { rawInput: { paths } });
+    expect(inspected.truncated).toBe(true);
+    expect(inspected.paths.length).toBe(32);
+
+    const exact32 = inspectContainedPermissionPaths(root, {
+      rawInput: { paths: paths.slice(0, 32) },
+    });
+    expect(exact32.truncated).toBe(false);
+    expect(exact32.paths.length).toBe(32);
+  });
+
+  test('stop while onBeforeApprovedPermission awaits replies cancelled and calls onApprovedPermissionCancelled', async () => {
+    const root = tempDir('usagii-pr6-perm-stop-');
+    const hookEntered = deferred();
+    const releaseHook = deferred();
+    const cancelled: AcpApprovedPermissionCall[] = [];
+    const released: AcpApprovedPermissionCall[] = [];
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-pr6-perm',
+      approvals: allowAll,
+      onBeforeApprovedPermission: async () => {
+        hookEntered.resolve();
+        await releaseHook.promise;
+      },
+      onApprovedPermissionCancelled: async (call) => {
+        cancelled.push(call);
+        throw new Error('cleanup failure must be swallowed');
+      },
+      onApprovedPermissionReleased: (call) => {
+        released.push(call);
+      },
+    });
+
+    const pending = callbackOf(adapter)(
+      'session/request_permission',
+      PERMISSION_PARAMS,
+      new AbortController().signal,
+    );
+    await hookEntered.promise;
+    await adapter.requestStop();
+    releaseHook.resolve();
+
+    expect(await pending).toEqual({ outcome: { outcome: 'cancelled' } });
+    expect(released).toEqual([]);
+    expect(cancelled).toHaveLength(1);
+    expect(cancelled[0]).toMatchObject({ callId: 'call-1', kind: 'edit', title: 'Edit file' });
+    await adapter.dispose();
+  });
+
+  test('harness abort while the hook awaits also reports cancelled; an approved reply calls onApprovedPermissionReleased first', async () => {
+    const root = tempDir('usagii-pr6-perm-abort-');
+    const order: string[] = [];
+    let abortDuringHook: (() => void) | undefined;
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-pr6-perm-2',
+      approvals: allowAll,
+      onBeforeApprovedPermission: () => {
+        order.push('before');
+        abortDuringHook?.();
+      },
+      onApprovedPermissionCancelled: (call) => {
+        order.push(`cancelled:${call.callId}`);
+      },
+      onApprovedPermissionReleased: (call) => {
+        order.push(`released:${call.callId}`);
+        throw new Error('release failure must be swallowed');
+      },
+    });
+    const callback = callbackOf(adapter);
+
+    const ac = new AbortController();
+    abortDuringHook = () => ac.abort();
+    expect(await callback('session/request_permission', PERMISSION_PARAMS, ac.signal)).toEqual({
+      outcome: { outcome: 'cancelled' },
+    });
+    expect(order).toEqual(['before', 'cancelled:call-1']);
+
+    order.length = 0;
+    abortDuringHook = undefined;
+    expect(
+      await callback('session/request_permission', PERMISSION_PARAMS, new AbortController().signal),
+    ).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } });
+    expect(order).toEqual(['before', 'released:call-1']);
+    await adapter.dispose();
+  });
+
+  test('requestStop while onBeforeTerminal awaits blocks the spawn (broker epoch bumped by teardown)', async () => {
+    const root = tempDir('usagii-pr6-term-stop-');
+    const hookEntered = deferred();
+    const releaseHook = deferred();
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-pr6-term',
+      approvals: allowAll,
+      onBeforeTerminal: async () => {
+        hookEntered.resolve();
+        await releaseHook.promise;
+      },
+    });
+
+    const marker = join(root, 'spawned.txt');
+    const pending = callbackOf(adapter)(
+      'terminal/create',
+      {
+        sessionId: 'sess-1',
+        command: process.execPath,
+        args: ['-e', "require('node:fs').writeFileSync('spawned.txt', 'x')"],
+      },
+      // Never aborted: only the epoch bump from requestStop() -> teardown -> disposeAll() can stop it.
+      new AbortController().signal,
+    );
+    await hookEntered.promise;
+    await adapter.requestStop();
+    releaseHook.resolve();
+
+    await expect(pending).rejects.toThrow('Worktree broker blocked: terminal_failed');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(existsSync(marker)).toBe(false);
+    await adapter.dispose();
+  });
+
+  test('a scoped allow never authorises `sh -c <script> <positional…>`', async () => {
+    const root = tempDir('usagii-r3-term-positional-');
+    const approvals = new ApprovalPolicyEngine({
+      defaultMode: 'ask',
+      rules: [rule('allow', 'Bash(ls *)')],
+    });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-r3',
+      approvals,
+    });
+    const ac = new AbortController();
+    const pending = callbackOf(adapter)(
+      'terminal/create',
+      { sessionId: 'sess-1', command: 'sh', args: ['-c', 'ls "$0"', 'x'] },
+      ac.signal,
+    ).catch((err: unknown) => err);
+    await settle();
+    // Joined, this reads `ls "$0" x` and the allow would skip the card.
+    expect(approvals.listPending()).toHaveLength(1);
+    ac.abort();
+    expect(String(await pending)).toContain('approval_denied');
+    await adapter.dispose();
+  });
+
+  test('a scoped Bash allow never authorises an executable whose name contains a space', async () => {
+    const root = tempDir('usagii-r2-term-opaque-');
+    const approvals = new ApprovalPolicyEngine({
+      defaultMode: 'ask',
+      rules: [rule('allow', 'Bash(npm test)')],
+    });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-r2',
+      approvals,
+    });
+    const ac = new AbortController();
+    const pending = callbackOf(adapter)(
+      'terminal/create',
+      { sessionId: 'sess-1', command: 'npm test', args: [] },
+      ac.signal,
+    ).catch((err: unknown) => err);
+    await settle();
+    // Without argv boundaries the rule would match "npm test" and skip the card.
+    expect(approvals.listPending()).toHaveLength(1);
+    ac.abort();
+    expect(String(await pending)).toContain('approval_denied');
+    await adapter.dispose();
+  });
+
+  test('a scoped Bash allow never authorises a newline-separated second command in sh -c', async () => {
+    const root = tempDir('usagii-r2-term-newline-');
+    const approvals = new ApprovalPolicyEngine({
+      defaultMode: 'ask',
+      rules: [rule('allow', 'Bash(echo*)'), rule('deny', 'Bash(rm*)')],
+    });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-r2',
+      approvals,
+    });
+    const ac = new AbortController();
+    const pending = callbackOf(adapter)(
+      'terminal/create',
+      { sessionId: 'sess-1', command: 'sh', args: ['-c', 'echo OK\nrm -f victim'] },
+      ac.signal,
+    ).catch((err: unknown) => err);
+    await settle();
+    // Joined, the payload reads `echo OK rm -f victim`: the allow would match and skip the card.
+    expect(approvals.listPending()).toHaveLength(1);
+    ac.abort();
+    expect(String(await pending)).toContain('approval_denied');
+    await adapter.dispose();
+  });
+
+  test('a harness cancel dismisses the pending terminal approval card at once', async () => {
+    const root = tempDir('usagii-r2-term-cancel-');
+    const approvals = new ApprovalPolicyEngine({ defaultMode: 'ask' });
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('opencode'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-r2',
+      approvals,
+    });
+    const ac = new AbortController();
+    const pending = callbackOf(adapter)(
+      'terminal/create',
+      { sessionId: 'sess-1', command: process.execPath, args: ['-e', '0'] },
+      ac.signal,
+    ).catch((err: unknown) => err);
+    await settle();
+    expect(approvals.listPending()).toHaveLength(1);
+    ac.abort();
+    const outcome = await Promise.race([
+      pending,
+      new Promise((r) => setTimeout(() => r('still-waiting'), 500)),
+    ]);
+    expect(outcome).not.toBe('still-waiting');
+    expect(String(outcome)).toContain('approval_denied');
+    expect(approvals.listPending()).toHaveLength(0);
+    await adapter.dispose();
   });
 });

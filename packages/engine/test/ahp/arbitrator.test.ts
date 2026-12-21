@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { AhpClientAction, AhpEnvelope } from '@usagii/shared';
 import {
@@ -8,8 +8,8 @@ import {
 } from '../../src/ahp/arbitrator';
 import { AhpHost, type AhpHostScheduler, type AhpTransportSocket } from '../../src/ahp/host';
 import { SequenceLedger } from '../../src/ahp/ledger';
-import { runMigrations } from '../../src/db/migrations';
-import { MIGRATIONS } from '../../src/db/migrations/index';
+import { memoryDb } from '../helpers/db';
+import { settle } from '../helpers/timing';
 
 const T1 = '11111111-1111-4111-8111-111111111111';
 const T2 = '22222222-2222-4222-9222-222222222222';
@@ -121,13 +121,9 @@ class AsyncRuntime implements AhpTurnRuntime {
   }
 }
 
-const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
 function setup<R extends AhpTurnRuntime = FakeRuntime>(recentActionIds?: number, given?: R) {
   const runtime = (given ?? new FakeRuntime()) as R;
-  const db = new Database(':memory:', { strict: true });
-  dbs.push(db);
-  runMigrations(db, MIGRATIONS);
+  const db = memoryDb({ trackIn: dbs });
   const ledger = new SequenceLedger(db, 'host-session', 4096, () => 1);
   const scheduler = new FakeScheduler();
   let host: AhpHost | undefined;

@@ -39,6 +39,7 @@ import {
   type ProviderTestFetchFn,
 } from '../src/providers/service';
 import { DurableChatService, type DurableInboundMessage } from '../src/turns/durable-chat';
+import { waitIdle } from './helpers/timing';
 
 const PEER_SCRIPT = resolve(import.meta.dir, 'fixtures/mock-acp-peer.ts');
 const CERT = {
@@ -444,15 +445,6 @@ describe('custom endpoint registry, turns, retry and launch env', () => {
     const msg = await reply;
     if (msg.type !== 'error') throw new Error(`expected error, got ${msg.type}`);
     return msg.payload.code;
-  }
-
-  async function waitIdle(chat: DurableChatService): Promise<void> {
-    const internals = chat as unknown as { activeTurns: Map<string, unknown> };
-    const start = Date.now();
-    while (internals.activeTurns.size > 0) {
-      if (Date.now() - start > 5_000) throw new Error('waitIdle timed out');
-      await Bun.sleep(10);
-    }
   }
 
   async function startedAgent(chat: DurableChatService, threadId: string, turnId: string) {

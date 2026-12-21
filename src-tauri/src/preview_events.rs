@@ -215,9 +215,10 @@ pub const KEY_RELAY_SCRIPT: &str = r#"(() => {
   // Bound before any page script runs so a page that later replaces
   // postMessage never sees the token.
   const post = host.postMessage.bind(host);
-  const primaryKeys = ['t', 'w', 'l', 'r', 'f', 'tab'];
+  const primaryShiftableKeys = ['t', 'r', 'f', 'tab'];
+  const primaryPlainKeys = ['w', 'l'];
   const historyKeys = ['ArrowLeft', 'ArrowRight'];
-  const layoutKeys = ['b', 'i', '\\', '`'];
+  const layoutKeys = ['b', 'i', '\\', '`', 'k', 'n', ','];
   const isEditable = (target) => {
     if (!target) return false;
     if (target.isContentEditable) return true;
@@ -225,15 +226,23 @@ pub const KEY_RELAY_SCRIPT: &str = r#"(() => {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   };
   const isShortcut = (event) => {
-    if (event.isComposing) return false;
+    if (event.isComposing || event.keyCode === 229) return false;
     const key = String(event.key);
-    if (key === 'F5' || key === 'Escape') return true;
     const primary = event.ctrlKey || event.metaKey;
-    if (historyKeys.includes(key)) return event.altKey && !primary;
-    if (primary && layoutKeys.includes(key.toLowerCase())) {
+    if (key === 'F5' || key === 'Escape') {
+      return !primary && !event.shiftKey && !event.altKey;
+    }
+    if (historyKeys.includes(key)) {
+      return event.altKey && !primary && !event.shiftKey;
+    }
+    const lower = key.toLowerCase();
+    if (primary && layoutKeys.includes(lower)) {
       return !event.shiftKey && !event.altKey && !isEditable(event.target);
     }
-    return primary && primaryKeys.includes(key.toLowerCase());
+    if (primary && primaryPlainKeys.includes(lower)) {
+      return !event.shiftKey && !event.altKey;
+    }
+    return primary && !event.altKey && primaryShiftableKeys.includes(lower);
   };
   window.addEventListener('keydown', (event) => {
     if (!event.isTrusted || !isShortcut(event)) return;
@@ -250,9 +259,12 @@ pub const KEY_RELAY_SCRIPT: &str = r#"(() => {
   }, true);
 })();"#;
 
-const RELAY_PRIMARY_KEYS: [&str; 6] = ["t", "w", "l", "r", "f", "tab"];
-// Layout toggles never take Shift or Alt: Ctrl+Shift+I stays the page's devtools chord.
-const RELAY_LAYOUT_KEYS: [&str; 4] = ["b", "i", "\\", "`"];
+// Browser chords that have both plain and Shift variants in appHotkeys (never Alt).
+const RELAY_PRIMARY_SHIFTABLE_KEYS: [&str; 4] = ["t", "r", "f", "tab"];
+// Browser chords that only exist without Shift or Alt (so Ctrl+Shift+W / Ctrl+Alt+W are never hijacked).
+const RELAY_PRIMARY_PLAIN_KEYS: [&str; 2] = ["w", "l"];
+// Layout & shell chords never take Shift or Alt: Ctrl+Shift+I stays DevTools, Ctrl+Shift+K is not hijacked.
+const RELAY_LAYOUT_KEYS: [&str; 7] = ["b", "i", "\\", "`", "k", "n", ","];
 const MAX_RELAY_KEY_CHARS: usize = 32;
 
 /// The only fields a relayed key may carry across the boundary.
@@ -267,20 +279,26 @@ pub struct KeyRelayPayload {
     pub is_composing: bool,
 }
 
-/// True only for the R12 browser shortcut set and the layout chords; character
-/// keys never pass.
+/// True only for the manifest-backed browser and shell shortcut allowlist with exact
+/// modifier matching; character keys and unrelated modifier combinations never pass.
 pub fn is_relayed_shortcut(payload: &KeyRelayPayload) -> bool {
     if payload.is_composing {
         return false;
     }
     let primary = payload.ctrl_key || payload.meta_key;
     match payload.key.as_str() {
-        "F5" | "Escape" => true,
-        "ArrowLeft" | "ArrowRight" => payload.alt_key && !primary,
-        key if RELAY_LAYOUT_KEYS.contains(&key.to_ascii_lowercase().as_str()) => {
-            primary && !payload.shift_key && !payload.alt_key
+        "F5" | "Escape" => !primary && !payload.shift_key && !payload.alt_key,
+        "ArrowLeft" | "ArrowRight" => payload.alt_key && !primary && !payload.shift_key,
+        key => {
+            let lower = key.to_ascii_lowercase();
+            if RELAY_LAYOUT_KEYS.contains(&lower.as_str())
+                || RELAY_PRIMARY_PLAIN_KEYS.contains(&lower.as_str())
+            {
+                primary && !payload.shift_key && !payload.alt_key
+            } else {
+                primary && !payload.alt_key && RELAY_PRIMARY_SHIFTABLE_KEYS.contains(&lower.as_str())
+            }
         }
-        key => primary && RELAY_PRIMARY_KEYS.contains(&key.to_ascii_lowercase().as_str()),
     }
 }
 
@@ -734,5 +752,36 @@ mod tests {
             .all(|e| e.generation == 2 && e.tab_id == "preview-0"));
         assert_eq!(fresh[1].can_go_back, Some(true));
         assert!(bridge.drain_fresh("preview-0", 2).is_empty());
+    }
+
+    #[test]
+    fn relayed_shortcut_enforces_exact_modifiers() {
+        let key = |k: &str, ctrl: bool, shift: bool, alt: bool, meta: bool| KeyRelayPayload {
+            key: k.to_string(),
+            ctrl_key: ctrl,
+            shift_key: shift,
+            alt_key: alt,
+            meta_key: meta,
+            is_composing: false,
+        };
+        // Allowed manifest chords
+        assert!(is_relayed_shortcut(&key("k", true, false, false, false)));
+        assert!(is_relayed_shortcut(&key("`", true, false, false, false)));
+        assert!(is_relayed_shortcut(&key("w", true, false, false, false)));
+        assert!(is_relayed_shortcut(&key("f", true, true, false, false)));
+        assert!(is_relayed_shortcut(&key("t", true, true, false, false)));
+        assert!(is_relayed_shortcut(&key("Escape", false, false, false, false)));
+        assert!(is_relayed_shortcut(&key("ArrowLeft", false, false, true, false)));
+        // Rejected: stray Shift/Alt or modified Escape/F5 must not be hijacked
+        assert!(!is_relayed_shortcut(&key("k", true, true, false, false)));
+        assert!(!is_relayed_shortcut(&key("w", true, false, true, false)));
+        assert!(!is_relayed_shortcut(&key("w", true, true, false, false)));
+        assert!(!is_relayed_shortcut(&key("l", true, true, false, false)));
+        assert!(!is_relayed_shortcut(&key("i", true, true, false, false)));
+        assert!(!is_relayed_shortcut(&key("f", true, false, true, false)));
+        assert!(!is_relayed_shortcut(&key("Escape", false, false, true, false)));
+        assert!(!is_relayed_shortcut(&key("Escape", true, false, false, false)));
+        assert!(!is_relayed_shortcut(&key("F5", false, true, false, false)));
+        assert!(!is_relayed_shortcut(&key("ArrowLeft", false, true, true, false)));
     }
 }

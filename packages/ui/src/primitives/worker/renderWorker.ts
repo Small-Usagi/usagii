@@ -1,16 +1,25 @@
 /**
- * Dedicated off-main-thread Web Worker for CPU-heavy syntax highlighting, Markdown block rendering,
- * diff line tokenization, and large JSON formatting (Pillar 3).
+ * Dedicated off-main-thread Web Worker for CPU-heavy syntax highlighting (Shiki JS engine via
+ * `@pierre/diffs`), Markdown block rendering, diff line tokenization, and large JSON formatting.
  *
  * Accepts batched request frames (`RenderWorkerBatchRequest`) and returns a single batched
  * response (`RenderWorkerBatchResponse`) so the WebView2 main thread only performs fine-grained
  * Solid 2.0 DOM updates at 120Hz.
  */
+import { type DiffsThemeNames, getSharedHighlighter, type SupportedLanguages } from '@pierre/diffs';
 import {
   getCachedHighlight,
   highlightCodeToLineHtml,
   renderSafeMarkdown,
 } from '../../lib/markdown';
+import {
+  ensurePierreThemeRegistered,
+  MAX_SYNTAX_LINE_LENGTH,
+  normalizeSyntaxLanguage,
+  plainTextToTokenLines,
+  type SyntaxThemeSpec,
+  type SyntaxTokenLine,
+} from '../../lib/syntax-theme';
 
 export type RenderWorkerTask =
   | {
@@ -18,6 +27,14 @@ export type RenderWorkerTask =
       readonly kind: 'highlight';
       readonly code: string;
       readonly lang: string;
+    }
+  | {
+      readonly id: number;
+      readonly kind: 'tokenizeCode';
+      readonly code: string;
+      readonly lang: string;
+      readonly theme: SyntaxThemeSpec;
+      readonly maxLineLength?: number;
     }
   | {
       readonly id: number;
@@ -37,10 +54,12 @@ export type RenderWorkerTask =
       readonly lang: string;
     };
 
+export type RenderWorkerOutput = string | readonly string[] | readonly SyntaxTokenLine[];
+
 export interface RenderWorkerResult {
   readonly id: number;
   readonly ok: boolean;
-  readonly output?: string | readonly string[];
+  readonly output?: RenderWorkerOutput;
   readonly error?: string;
 }
 
@@ -54,7 +73,118 @@ export interface RenderWorkerBatchResponse {
   readonly results: readonly RenderWorkerResult[];
 }
 
-/** Pure task executor shared by the Web Worker and the synchronous fallback (e.g. happy-dom tests). */
+const SHIKI_TOKEN_CACHE_MAX_ENTRIES = 500;
+const shikiTokenCache = new Map<string, readonly SyntaxTokenLine[]>();
+let shikiTokenRuns = 0;
+let shikiTokenCacheHits = 0;
+
+function hashCodeText(text: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 5381;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 = Math.imul(h2, 33) ^ code;
+  }
+  return `${text.length.toString(36)}.${(h1 >>> 0).toString(36)}.${(h2 >>> 0).toString(36)}`;
+}
+
+function shikiCacheGet(key: string): readonly SyntaxTokenLine[] | undefined {
+  const cached = shikiTokenCache.get(key);
+  if (cached === undefined) return undefined;
+  shikiTokenCacheHits += 1;
+  shikiTokenCache.delete(key);
+  shikiTokenCache.set(key, cached);
+  return cached;
+}
+
+function shikiCacheSet(key: string, value: readonly SyntaxTokenLine[]): void {
+  shikiTokenCache.delete(key);
+  shikiTokenCache.set(key, value);
+  while (shikiTokenCache.size > SHIKI_TOKEN_CACHE_MAX_ENTRIES) {
+    const oldest = shikiTokenCache.keys().next().value;
+    if (oldest === undefined) break;
+    shikiTokenCache.delete(oldest);
+  }
+}
+
+export interface ShikiTokenCacheStats {
+  readonly runs: number;
+  readonly cacheHits: number;
+  readonly cacheEntries: number;
+}
+
+/** Observability/test hook for the theme-keyed Shiki token cache. */
+export function getShikiTokenCacheStats(): ShikiTokenCacheStats {
+  return {
+    runs: shikiTokenRuns,
+    cacheHits: shikiTokenCacheHits,
+    cacheEntries: shikiTokenCache.size,
+  };
+}
+
+/** Test hook: clears the theme-keyed Shiki token cache and counters. */
+export function resetShikiTokenCacheForTests(): void {
+  shikiTokenCache.clear();
+  shikiTokenRuns = 0;
+  shikiTokenCacheHits = 0;
+}
+
+function normalizeCodeBody(code: string): string {
+  const normalized = code.replace(/\r\n/g, '\n');
+  return normalized.endsWith('\n') ? normalized.slice(0, -1) : normalized;
+}
+
+/**
+ * Tokenizes `code` using the shared Shiki JS-engine highlighter (`@pierre/diffs`), keyed by
+ * `(lang, theme.cacheKey, codeHash)`. Falls back cleanly to plain monospace lines for untagged
+ * fences, unknown languages, or highlighter errors.
+ */
+export async function tokenizeCodeWithShiki(
+  code: string,
+  lang: string,
+  theme: SyntaxThemeSpec,
+  maxLineLength = MAX_SYNTAX_LINE_LENGTH,
+): Promise<readonly SyntaxTokenLine[]> {
+  const canonicalLang = normalizeSyntaxLanguage(lang);
+  if (!canonicalLang) {
+    return plainTextToTokenLines(code);
+  }
+  const body = normalizeCodeBody(code);
+  const cacheKey = `${canonicalLang}:${theme.cacheKey}:${maxLineLength}:${hashCodeText(body)}`;
+  const cached = shikiCacheGet(cacheKey);
+  if (cached !== undefined) return cached;
+
+  try {
+    ensurePierreThemeRegistered(theme);
+    const highlighter = await getSharedHighlighter({
+      themes: [theme.shikiThemeName as DiffsThemeNames],
+      langs: [canonicalLang as SupportedLanguages],
+      preferredHighlighter: 'shiki-js',
+    });
+    const result = highlighter.codeToTokens(body, {
+      lang: canonicalLang,
+      theme: theme.shikiThemeName,
+      tokenizeMaxLineLength: maxLineLength,
+    });
+    shikiTokenRuns += 1;
+    const lines: SyntaxTokenLine[] = result.tokens.map((line) =>
+      line.map((tok) => ({
+        content: tok.content,
+        ...(tok.color !== undefined ? { color: tok.color } : {}),
+        ...(tok.fontStyle !== undefined && tok.fontStyle !== 0 ? { fontStyle: tok.fontStyle } : {}),
+      })),
+    );
+    shikiCacheSet(cacheKey, lines);
+    return lines;
+  } catch {
+    // Unknown grammar or transient highlighter error: degrade safely to plain monospace text.
+    return plainTextToTokenLines(code);
+  }
+}
+
+/** Pure synchronous task executor for non-Shiki tasks (preserved for backward compatibility). */
 export function executeRenderWorkerTask(task: RenderWorkerTask): RenderWorkerResult {
   try {
     switch (task.kind) {
@@ -63,6 +193,13 @@ export function executeRenderWorkerTask(task: RenderWorkerTask): RenderWorkerRes
           id: task.id,
           ok: true,
           output: getCachedHighlight(task.code, task.lang),
+        };
+      }
+      case 'tokenizeCode': {
+        return {
+          id: task.id,
+          ok: true,
+          output: plainTextToTokenLines(task.code),
         };
       }
       case 'markdown': {
@@ -81,8 +218,6 @@ export function executeRenderWorkerTask(task: RenderWorkerTask): RenderWorkerRes
         };
       }
       case 'tokenizeDiff': {
-        // One line of escaped, highlighted HTML per input line (multi-line tokens such as block
-        // comments stay correct because the whole hunk is tokenized together).
         return {
           id: task.id,
           ok: true,
@@ -99,7 +234,31 @@ export function executeRenderWorkerTask(task: RenderWorkerTask): RenderWorkerRes
   }
 }
 
-// Worker global entrypoint (guarded so importing `executeRenderWorkerTask` on the main thread is safe).
+/** Async task executor shared by the Web Worker and the in-process headless/test fallback. */
+export async function executeRenderWorkerTaskAsync(
+  task: RenderWorkerTask,
+): Promise<RenderWorkerResult> {
+  if (task.kind === 'tokenizeCode') {
+    try {
+      const lines = await tokenizeCodeWithShiki(
+        task.code,
+        task.lang,
+        task.theme,
+        task.maxLineLength ?? MAX_SYNTAX_LINE_LENGTH,
+      );
+      return { id: task.id, ok: true, output: lines };
+    } catch (err) {
+      return {
+        id: task.id,
+        ok: false,
+        error: err instanceof Error ? err.message : 'worker_task_failed',
+      };
+    }
+  }
+  return executeRenderWorkerTask(task);
+}
+
+// Worker global entrypoint (guarded so importing executors on the main thread is safe).
 const workerScope = globalThis as unknown as {
   postMessage?: (msg: RenderWorkerBatchResponse) => void;
   addEventListener?: (
@@ -116,10 +275,10 @@ if (
   workerScope.addEventListener('message', (event) => {
     const req = event.data;
     if (!req || !Array.isArray(req.tasks)) return;
-    const results: RenderWorkerResult[] = new Array(req.tasks.length);
-    for (let i = 0; i < req.tasks.length; i++) {
-      results[i] = executeRenderWorkerTask(req.tasks[i]!);
-    }
-    workerScope.postMessage?.({ batchId: req.batchId, results });
+    void Promise.all(req.tasks.map((task) => executeRenderWorkerTaskAsync(task))).then(
+      (results) => {
+        workerScope.postMessage?.({ batchId: req.batchId, results });
+      },
+    );
   });
 }

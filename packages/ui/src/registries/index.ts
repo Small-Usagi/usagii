@@ -1,4 +1,18 @@
 export {
+  APP_HOTKEY_GROUP_I18N,
+  APP_HOTKEY_GROUP_ORDER,
+  APP_HOTKEY_I18N,
+  APP_HOTKEY_IDS,
+  type AppHotkeyGroupId,
+  appHotkeys,
+  HOTKEY_SCOPES,
+  type HotkeyScopeId,
+  isTerminalPassthroughHotkey,
+  TERMINAL_PASSTHROUGH_HOTKEY_IDS,
+  type UsagiiCustomHotkeys,
+  type UsagiiHotkeyId,
+} from './appHotkeys';
+export {
   type BottomPaneComponentProps,
   type BottomPaneKind,
   type BottomPaneRegistration,

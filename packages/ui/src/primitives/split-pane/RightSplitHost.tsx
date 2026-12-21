@@ -251,12 +251,16 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
   let previousHostGrow: number | undefined;
   let previousHostCount = 0;
   let hostGrowHandle: MotionHandle | undefined;
-  const cancelHostGrow = (): void => {
+  const cancelHostGrow = (): boolean => {
     const handle = hostGrowHandle;
     hostGrowHandle = undefined;
-    handle?.stop();
+    if (!handle) return false;
+    handle.stop();
+    return true;
   };
-  onCleanup(cancelHostGrow);
+  onCleanup(() => {
+    cancelHostGrow();
+  });
 
   // Adding/removing the second split column changes the right group's share: spring it in step with
   // the canvas (WorkspaceShell) and the column springs so nothing snaps. First open / last close are
@@ -271,7 +275,11 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
     },
     ({ el, grow, count }) => {
       if (!el || grow === undefined) {
-        cancelHostGrow();
+        if (cancelHostGrow()) {
+          // `stop()` commits the mid-flight computed `flex-grow` inline; remove it so expanded /
+          // overlay / unowned layouts never inherit a stale spring share.
+          hostEl()?.style.removeProperty('flex-grow');
+        }
         // Expanded/overlay (or no share): drop the stale spring baseline so un-expanding after a pane
         // count change never fires a `flexGrow` spring on top of the shell's split-focus push.
         previousHostGrow = undefined;
@@ -283,12 +291,12 @@ export function RightSplitHost(props: RightSplitHostProps): JSX.Element {
       previousHostCount = count;
       previousHostGrow = grow;
       if (count === 0 || prevCount === 0 || prevGrow === undefined) {
-        cancelHostGrow();
+        if (cancelHostGrow()) el.style.flexGrow = String(grow);
         return;
       }
       if (Math.abs(prevGrow - grow) < 1e-4) return;
       if (el.hasAttribute(LAYOUT_ENTERING_ATTR)) {
-        cancelHostGrow();
+        if (cancelHostGrow()) el.style.flexGrow = String(grow);
         return;
       }
       if (el.closest('[data-resizing="true"]')) {

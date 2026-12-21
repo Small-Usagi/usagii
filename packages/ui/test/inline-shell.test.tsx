@@ -163,7 +163,7 @@ describe('Inline Terminal-to-Prompt UI', () => {
     expect(host.querySelector('[data-composer-shell-mode="false"]')).not.toBeNull();
 
     const toggleBtn = host.querySelector(
-      'button[aria-label="Toggle Inline Shell Mode (Mod+Shift+B)"]',
+      'button[aria-label^="Toggle Inline Shell Mode ("]',
     ) as HTMLButtonElement | null;
     expect(toggleBtn).not.toBeNull();
     fireEvent.click(toggleBtn as HTMLButtonElement);
@@ -194,7 +194,7 @@ describe('Inline Terminal-to-Prompt UI', () => {
     const editorBefore = editorRef.current;
 
     const toggleBtn = host.querySelector(
-      'button[aria-label="Toggle Inline Shell Mode (Mod+Shift+B)"]',
+      'button[aria-label^="Toggle Inline Shell Mode ("]',
     ) as HTMLButtonElement;
     fireEvent.click(toggleBtn);
     expect(host.querySelector('[data-composer-shell-mode="true"]')).not.toBeNull();

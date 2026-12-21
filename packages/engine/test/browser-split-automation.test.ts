@@ -1,8 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { OptionalToolSpec } from '@usagii/shared';
 import { decodeMessage, encodeMessage, PROTOCOL_VERSION } from '@usagii/shared';
@@ -26,6 +25,7 @@ import {
   runWithJitInstallGate,
   ToolManager,
 } from '../src/tools';
+import { createTempDirTracker } from './helpers/temp-dir';
 
 class FakeCdpWebSocket implements CdpSocketLike {
   readyState = 0;
@@ -71,19 +71,11 @@ function collectTsFiles(dir: string): string[] {
   return out;
 }
 
-const tempDirs: string[] = [];
-
-function makeTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
+const temps = createTempDirTracker();
+const makeTempDir = temps.make;
 
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  }
+  temps.cleanup();
 });
 
 describe('Split browser automation architecture', () => {

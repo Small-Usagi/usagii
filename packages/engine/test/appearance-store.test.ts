@@ -4,9 +4,11 @@ import {
   type AppearanceSettings,
   type AppearanceState,
   BUILTIN_THEMES,
+  type ColorTokenVar,
   DEFAULT_APPEARANCE_SETTINGS,
   evaluateThemeContrast,
   type ThemeColorMap,
+  type ThemeSlotKind,
   type ThemeSnapshot,
 } from '@usagii/shared';
 import { runMigrations } from '../src/db/migrations';
@@ -481,6 +483,101 @@ describe('SqliteAppearanceStore', () => {
       expect(state.settings).toEqual({
         ...DEFAULT_APPEARANCE_SETTINGS,
         mode: 'dark',
+      });
+    });
+  });
+
+  describe('backfills tokens added after import', () => {
+    const NEW_TOKENS: readonly ColorTokenVar[] = [
+      '--ura-diff-add-bg',
+      '--ura-diff-add-fg',
+      '--ura-diff-remove-bg',
+    ];
+
+    function insertOldSnapshot(
+      db: Database,
+      themeId: string,
+      slotKind: ThemeSlotKind,
+      base: ThemeColorMap,
+    ): void {
+      const tokens: Record<string, string> = { ...base, '--ura-fg-primary': '#ABCDEF' };
+      const snapshot: Omit<ThemeSnapshot, 'tokens'> & { tokens: Record<string, string> } = {
+        themeId,
+        label: `Old ${slotKind}`,
+        sourcePath: 'Z:\\__usagii_nonexistent_source__\\old.jsonc',
+        sourceApp: 'file',
+        digest: '3'.repeat(64),
+        slotKind,
+        tokens,
+        tokenColors: [],
+        failingAaPairs: evaluateThemeContrast(tokens as ThemeColorMap),
+      };
+      // Pre-change snapshot: the diff tokens did not exist when it was imported.
+      for (const name of NEW_TOKENS) delete tokens[name];
+      db.run(
+        `INSERT INTO theme_snapshots (theme_id, source_path, source_app, digest, snapshot_json)
+         VALUES (?1, ?2, ?3, ?4, ?5)`,
+        [
+          themeId,
+          snapshot.sourcePath,
+          snapshot.sourceApp,
+          snapshot.digest,
+          JSON.stringify(snapshot),
+        ],
+      );
+    }
+
+    test('an old snapshot missing the diff tokens loads with built-in fills and keeps stored colours', async () => {
+      await withMigratedDb((db, SqliteAppearanceStore) => {
+        const darkId = `import-${'c'.repeat(64)}`;
+        const hcId = `import-${'d'.repeat(64)}`;
+        insertOldSnapshot(db, darkId, 'dark', BUILTIN_THEMES['usagii-dark']);
+        insertOldSnapshot(db, hcId, 'hc-light', BUILTIN_THEMES['high-contrast']);
+
+        const state = new SqliteAppearanceStore(db).getState();
+        const dark = state.themes.find((t) => t.themeId === darkId);
+        const hc = state.themes.find((t) => t.themeId === hcId);
+        expect(dark?.tokens['--ura-fg-primary']).toBe('#ABCDEF');
+        expect(hc?.tokens['--ura-fg-primary']).toBe('#ABCDEF');
+        for (const name of NEW_TOKENS) {
+          expect(dark?.tokens[name]).toBe(BUILTIN_THEMES['usagii-dark'][name]);
+          expect(hc?.tokens[name]).toBe(BUILTIN_THEMES['high-contrast'][name]);
+        }
+      });
+    });
+
+    test('a stored diff colour is never overwritten by the backfill', async () => {
+      await withMigratedDb((db, SqliteAppearanceStore) => {
+        const themeId = `import-${'e'.repeat(64)}`;
+        const tokens = { ...BUILTIN_THEMES['usagii-warm-light'], '--ura-diff-add-bg': '#123456' };
+        const snapshot = {
+          themeId,
+          label: 'Partial light',
+          sourcePath: 'Z:\\__usagii_nonexistent_source__\\partial.jsonc',
+          sourceApp: 'file',
+          digest: '4'.repeat(64),
+          slotKind: 'light',
+          tokens: { ...tokens } as Record<string, string>,
+          tokenColors: [],
+          failingAaPairs: evaluateThemeContrast(tokens),
+        };
+        delete snapshot.tokens['--ura-diff-remove-bg'];
+        db.run(
+          `INSERT INTO theme_snapshots (theme_id, source_path, source_app, digest, snapshot_json)
+           VALUES (?1, ?2, ?3, ?4, ?5)`,
+          [
+            themeId,
+            snapshot.sourcePath,
+            snapshot.sourceApp,
+            snapshot.digest,
+            JSON.stringify(snapshot),
+          ],
+        );
+        const [theme] = new SqliteAppearanceStore(db).getState().themes;
+        expect(theme?.tokens['--ura-diff-add-bg']).toBe('#123456');
+        expect(theme?.tokens['--ura-diff-remove-bg']).toBe(
+          BUILTIN_THEMES['usagii-warm-light']['--ura-diff-remove-bg'],
+        );
       });
     });
   });

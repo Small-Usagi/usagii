@@ -429,6 +429,34 @@ describe('ApprovalPolicyEngine rule gate', () => {
     engine.resolveRequest(requested[0] as string, 'allow_once');
     expect((await pending).decision).toBe('allow_once');
   });
+
+  test('permissionCallFromAcpToolCall evaluates rawInput.paths and flags truncation as opaque', () => {
+    const call = permissionCallFromAcpToolCall(
+      {
+        title: 'Edit files',
+        kind: 'edit',
+        rawInput: { paths: ['src/ok.ts', 'secrets/key.pem'] },
+      },
+      '/repo',
+    );
+    const verdict = evaluatePermissionRules(
+      [{ id: 'r1', decision: 'deny', matcher: 'Edit(secrets/**)', scope: 'project' }],
+      call,
+    );
+    expect(verdict.decision).toBe('deny');
+
+    const manyPaths = Array.from({ length: 300 }, (_, i) => `src/f${i}.ts`);
+    const truncatedCall = permissionCallFromAcpToolCall(
+      { title: 'Mass edit', kind: 'edit', rawInput: { paths: manyPaths } },
+      '/repo',
+    );
+    expect(truncatedCall.opaque).toBe(true);
+    const truncatedVerdict = evaluatePermissionRules(
+      [{ id: 'r2', decision: 'deny', matcher: 'Edit(secrets/**)', scope: 'project' }],
+      truncatedCall,
+    );
+    expect(truncatedVerdict.decision).toBe('ask');
+  });
 });
 
 describe('loadPermissionRules', () => {
