@@ -498,16 +498,17 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
     await new Promise((r) => setTimeout(r, 250));
     unsubscribeLive();
     expect(compactorCalls).toBeGreaterThanOrEqual(1);
-    // While the utility model writes, a running push carries the summary so far.
+    // While the utility model writes, a running push carries the summary so far: the start of
+    // what the model wrote (pushes are throttled, so it can stop part-way through).
     const partial = livePushes.find(
       (m) =>
         m.type === 'context.compaction.state' &&
         m.payload.state === 'running' &&
         m.payload.summaryMd !== undefined,
     );
-    expect(partial?.type === 'context.compaction.state' ? partial.payload.summaryMd : '').toContain(
-      'Core architecture stabilized',
-    );
+    const partialMd = partial?.type === 'context.compaction.state' ? partial.payload.summaryMd : '';
+    expect(partialMd?.length ?? 0).toBeGreaterThan(0);
+    expect('### Checkpoint\n- Core architecture stabilized'.startsWith(partialMd ?? '')).toBe(true);
   }, 15_000);
 
   test('NoopTxcriptCodec reports clean unsupported seam without bundling WASM', async () => {
