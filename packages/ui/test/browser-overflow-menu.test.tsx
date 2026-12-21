@@ -20,6 +20,8 @@ import { BrowserOverflowMenu } from '../src/features/browser/BrowserOverflowMenu
 import { FindBar } from '../src/features/browser/FindBar';
 import { createPreviewTabSession } from '../src/lib/preview-tab-session';
 import { createSyncedSignal as createSignal } from '../src/lib/sync-signal';
+import { formatForDisplay, HotkeysProvider } from '../src/primitives/hotkeys';
+import { appHotkeys } from '../src/registries/appHotkeys';
 import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
 
 const labels = {
@@ -187,6 +189,32 @@ describe('BrowserOverflowMenu', () => {
     }
     expect(menu.queryByText(labels.clearDataNote)).toBeNull();
     expectNoPrimaryControls(view);
+  });
+
+  test('menu shortcut hints follow user overrides and platform formatting', async () => {
+    const state = await loadSession();
+    const view = render(() => (
+      <HotkeysProvider
+        appHotkeys={appHotkeys}
+        defaultOptions={{ platform: 'windows' }}
+        customHotkeys={{ 'browser.find': 'Mod+Shift+G', 'browser.hardReload': null }}
+      >
+        <BrowserOverflowMenu
+          session={state.session}
+          labels={labels}
+          narrow={false}
+          onOpenFind={() => {}}
+        />
+      </HotkeysProvider>
+    ));
+    fireEvent.click(view.getByRole('button', { name: labels.menu }));
+    const hint = (name: string) =>
+      view.getByRole('menuitem', { name }).querySelector('.ura-menu-shortcut')?.textContent ?? null;
+    expect(hint(labels.find)).toBe('Ctrl+Shift+G');
+    expect(hint(labels.hardReload)).toBeNull();
+    expect(hint(labels.devtools)).toBe('F12');
+    expect(hint(labels.openExternal)).toBe(formatForDisplay('Mod+Enter', { platform: 'windows' }));
+    expect(hint(labels.zoomReset)).toBe('Ctrl+0');
   });
 
   test('does not render primary navigation in wide mode either', async () => {

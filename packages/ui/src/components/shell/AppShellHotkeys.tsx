@@ -17,6 +17,11 @@ export interface AppShellHotkeysProps {
   readonly onToggleSplitExpand: () => void;
   readonly isBrowserActive: () => boolean;
   readonly ownsNewTabKey: (target: EventTarget | null) => boolean;
+  /**
+   * True while a chord relayed from the native preview page is dispatching. Such a key was typed
+   * in the preview, so `browser.newTab` owns `Mod+T` regardless of where shell DOM focus sits.
+   */
+  readonly isRelayedKey?: () => boolean;
   readonly previewSession: () => PreviewTabSession;
   readonly onBrowserFocusAddress: () => void;
   readonly onBrowserOpenFind: () => void;
@@ -33,15 +38,17 @@ function cycleTab(session: PreviewTabSession, delta: number): void {
 }
 
 function BrowserScopeHotkeys(props: AppShellHotkeysProps): JSX.Element {
+  const relayed = (): boolean => props.isRelayedKey?.() === true;
   createHotkeys([
     defineHotkey({
       hotkey: appHotkeys['browser.newTab'],
       callback: (event) => {
-        if (event && !props.ownsNewTabKey(event.target)) return;
+        if (event && !relayed() && !props.ownsNewTabKey(event.target)) return;
         void props.previewSession().openTab();
       },
       options: {
         enabled: () =>
+          relayed() ||
           props.ownsNewTabKey(typeof document !== 'undefined' ? document.activeElement : null),
       },
     }),

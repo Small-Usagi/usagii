@@ -1430,10 +1430,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       toggleSplitExpand,
     },
-    // Browser chords typed in the shell act only while the preview pane is showing.
-    isBrowserActive: () => visibleRightPanes().length > 0 && isActivePreviewTabVisible(),
-    ownsNewTabKey: (target) =>
-      target instanceof Element && Boolean(target.closest('[data-split-tab="preview"]')),
   });
 
   // The open session's live title: a blank draft reads "New session"; otherwise the sidebar
@@ -1567,6 +1563,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }
           secondaryOpenSessionIds={secondaryOpenSessionIds}
           subagents={sidebarSubagents}
+          newSessionShortcut={shortcutLabelFor('thread.new')}
         />
       ),
     },
@@ -4006,6 +4003,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           ownsNewTabKey={(target) =>
             target instanceof Element && Boolean(target.closest('[data-split-tab="preview"]'))
           }
+          isRelayedKey={browserShortcuts.isRelaying}
           previewSession={shortcutPreviewSession}
           onBrowserFocusAddress={() => focusPreviewAddress()}
           onBrowserOpenFind={() => setPreviewFindOpen(true)}
