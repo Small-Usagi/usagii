@@ -8,7 +8,7 @@ This guide walks through setting up a local development environment, running Usa
 
 Usagii targets **Windows 10 and Windows 11 (x64)** with optional **WSL2** integration for Linux-installed coding agent CLIs.
 
-1. **Bun (`1.4+`)** — Package manager, test runner, and runtime for `@usagii/engine`.
+1. **Bun (`1.5+`)** — Package manager, test runner, and runtime for `@usagii/engine`.
    - Install from [bun.sh](https://bun.sh/).
 2. **Rust (`1.90+`) & MSVC Build Tools** — Required to compile the Tauri v2 desktop host (`src-tauri/`).
    - Install Rust via [rustup.rs](https://rustup.rs/).
