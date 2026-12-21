@@ -1859,7 +1859,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }}
           onAbort={handleAbortSubagent}
           onRetry={handleRetrySubagent}
-          onSendFollowUp={handleSubagentFollowUp}
         />
       ),
     },
@@ -3095,11 +3094,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       subagentPromptPort,
       i18n.t('subagents.sideChat.retryPrompt', { name: label }),
     );
-  };
-
-  const handleSubagentFollowUp = (run: SubagentRunState, message: string): void => {
-    const label = run.profileName ?? run.profileId;
-    void sendSubagentPrompt(subagentPromptPort, `[${label}] ${message}`);
   };
 
   const sessionSubagents = (): readonly InspectorSubagentItem[] => {

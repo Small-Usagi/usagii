@@ -5,15 +5,15 @@ import { Button } from '../primitives';
 import { usePrimitiveTranslate } from '../primitives/shared';
 
 export interface SideChatComposerProps {
-  /** `parallel`: full shell (attach + permissions + context + model). `quote` / `worker`: compact shell. */
-  readonly variant: 'quote' | 'parallel' | 'worker';
+  /** `parallel`: full shell (attach + permissions + context + model). `quote`: compact shell. */
+  readonly variant: 'quote' | 'parallel';
   readonly value: string;
   readonly placeholder: string;
   readonly label: string;
   readonly canSend: boolean;
   /** True while the side conversation has an open turn (drives the Send → Stop swap). */
   readonly busy?: boolean;
-  /** Set false to keep the send action visible during a run (worker steering composer). */
+  /** Set false to keep the send action visible during a run. */
   readonly showStop?: boolean;
   /** Muted mono hint on the toolbar's left (e.g. `Esc to stop`). */
   readonly hint?: string;
@@ -31,7 +31,7 @@ export interface SideChatComposerProps {
   readonly onInput: (value: string) => void;
   readonly onSubmit: () => void;
   readonly onStop?: () => void;
-  /** Escape in the input (worker steering: stop the running worker). */
+  /** Escape in the input. */
   readonly onEscape?: () => void;
   /** Accessible name of the send button; defaults to the shared `Send`. */
   readonly sendLabel?: string;

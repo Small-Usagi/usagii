@@ -17888,6 +17888,10 @@ span.ura-thinking-detail {
   width: 400px;
   max-width: 100%;
 }
+/* The hairline between the stand-in main chat and the side pane, as in the app's split. */
+.ura-kit-side-pane-edge {
+  border-left: 1px solid var(--ura-border-subtle);
+}
 .ura-kit-max-w-560 {
   max-width: 560px;
 }

@@ -45,7 +45,7 @@ function SidePaneFrame(props: { readonly children: JSX.Element }): JSX.Element {
         </div>
         <div class="w-full h-composer-min rounded-panel border border-solid border-border-subtle bg-bg-elevated" />
       </div>
-      <div class="ura-kit-side-pane shrink-0 flex flex-col min-h-0 h-full overflow-hidden border-l border-solid border-border-subtle bg-bg-surface">
+      <div class="ura-kit-side-pane ura-kit-side-pane-edge shrink-0 flex flex-col min-h-0 h-full overflow-hidden bg-bg-surface">
         {props.children}
       </div>
     </div>
@@ -137,13 +137,12 @@ function SubagentPaneDemo(props: { readonly state: KitSubagentState }): JSX.Elem
         }
         onAbort={() => toast.warning('Stop clicked')}
         onRetry={() => toast.info('Retry clicked')}
-        onSendFollowUp={(_run, message) => toast.info(`Steered: ${message}`)}
       />
     </SidePaneFrame>
   );
 }
 
-type ComposerVariant = 'quote' | 'parallel' | 'worker';
+type ComposerVariant = 'quote' | 'parallel';
 
 function ComposerDemo(props: {
   readonly variant: ComposerVariant;
@@ -153,11 +152,7 @@ function ComposerDemo(props: {
   const selection = createSideModelSelection({ route: 'acp', effort: 'medium' });
   const [value, setValue] = createSignal('');
   const placeholder = () =>
-    props.variant === 'quote'
-      ? 'Ask about this passage'
-      : props.variant === 'worker'
-        ? 'Steer the subagent'
-        : 'Ask in a side thread';
+    props.variant === 'quote' ? 'Ask about this passage' : 'Ask in a side thread';
   return (
     <div class="ura-kit-side-pane flex flex-col gap-2 rounded-panel border border-solid border-border-subtle bg-bg-surface p-3">
       <SideChatComposer
@@ -168,7 +163,6 @@ function ComposerDemo(props: {
         canSend={value().trim().length > 0}
         busy={props.running}
         showStop={props.running}
-        hint={props.variant === 'worker' ? 'Esc to stop' : undefined}
         note={props.variant === 'quote' ? 'Side answers stay in this thread' : undefined}
         capsule={
           props.variant === 'parallel' ? (
@@ -183,7 +177,6 @@ function ComposerDemo(props: {
           setValue('');
         }}
         onStop={() => toast.warning('Stop clicked')}
-        onEscape={() => toast.info('Escape pressed')}
       />
     </div>
   );
@@ -311,13 +304,16 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'A subagent run in the side pane, in the same conversation layout as the other side chats. The worker header and step bar stay at the top, the live step shimmers, the steps fold into a "Used N tools" card, the result reads as markdown, a permission waits in place, and the composer steers the run.',
+      'A subagent run in the side pane, in the same conversation layout as the other side chats. The worker header and step bar stay at the top, the live step shimmers, the steps fold into a "Used N tools" card, the result reads as markdown, a permission waits in place, and Stop or Retry sits in the header. It has no composer: a subagent works from its own brief and hands back one short result, so it can’t be messaged.',
     guidelines: {
       doUse: [
         'Open it from the subagent card in the Inspector or the chat.',
         'Let the step card open while the run works and fold once it settles.',
       ],
-      avoid: ['Answering a permission for the subagent anywhere but its own gate.'],
+      avoid: [
+        'Answering a permission for the subagent anywhere but its own gate.',
+        'Adding a composer or follow-up box; a subagent run takes no messages.',
+      ],
     },
     importStatement:
       "import { SubagentSideChatPane } from '../features/subagents/SubagentSideChatPane';",
@@ -343,7 +339,6 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
         type: 'readonly PendingApprovalItem[]',
         description: 'Permissions a run waits on.',
       },
-      { name: 'onSendFollowUp', type: '(run, message) => void', description: 'Steers the run.' },
       { name: 'onAbort / onRetry', type: '(run) => void', description: 'Stop or retry the run.' },
     ],
     playground: () => {
@@ -367,7 +362,7 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
         </div>
       );
     },
-    keywords: ['subagent', 'side chat', 'worker', 'steer', 'steps', 'used tools', 'approval'],
+    keywords: ['subagent', 'side chat', 'worker', 'view only', 'steps', 'used tools', 'approval'],
   },
   {
     id: 'side-chat-composer',
@@ -375,7 +370,7 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'The composer every side chat uses, in the main composer’s shell. Quote is compact with a 28px send and a note that side answers stay in the thread. Parallel adds the attach pill and the model capsule with a 32px send. Worker steers a subagent and shows "Esc to stop". While a turn runs, send becomes the Stop pill.',
+      'The composer every side chat uses, in the main composer’s shell. Quote is compact with a 28px send and a note that side answers stay in the thread. Parallel adds the attach pill and the model capsule with a 32px send. While a turn runs, send becomes the Stop pill.',
     guidelines: {
       doUse: [
         'Pick the variant from the pane it sits in.',
@@ -388,7 +383,7 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
     props: [
       {
         name: 'variant',
-        type: "'quote' | 'parallel' | 'worker'",
+        type: "'quote' | 'parallel'",
         description: 'Which pane it is in.',
       },
       { name: 'value / onInput', type: 'string / (value) => void', description: 'The draft.' },
@@ -420,7 +415,6 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
               options={[
                 { value: 'quote', label: 'Quote' },
                 { value: 'parallel', label: 'Parallel' },
-                { value: 'worker', label: 'Subagent' },
               ]}
             />
             <SegmentedControl
@@ -445,7 +439,7 @@ export const sideChatDocs: readonly ComponentDocEntry[] = [
         </div>
       );
     },
-    keywords: ['side chat', 'composer', 'send', 'stop', 'steer', 'quote', 'parallel'],
+    keywords: ['side chat', 'composer', 'send', 'stop', 'quote', 'parallel'],
   },
   {
     id: 'side-chat-model-capsule',

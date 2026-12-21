@@ -6,7 +6,6 @@ import type {
   SubagentStep,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-import { SideChatComposer } from '../../components/chat/SideChatComposer';
 import { MarkdownReplyBody } from '../../components/chat/timeline/MarkdownReplyBody';
 import { Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
@@ -34,23 +33,21 @@ export interface SubagentSideChatPaneProps {
   readonly onRespondApproval?: (requestId: string, decision: 'allow_once' | 'reject_once') => void;
   readonly onAbort?: (run: SubagentRunState) => void;
   readonly onRetry?: (run: SubagentRunState) => void;
-  readonly onSendFollowUp?: (run: SubagentRunState, message: string) => void;
 }
 
 /**
  * @primitive SubagentSideChatPane
  * @invariants
  * - Domain view mounted strictly inside `rightPaneRegistry` (`'subagent-chat'`) hosted by `<RightSplitHost />` + `<PaneTabBar />`; owns zero split, tab, or resize chrome.
- * - Displays live worker status, clean model subtitle, zero-shift proportional step bar, full step-by-step roadmap, bounded return envelope, synchronized approval gate (`Decline`/`Allow`), and follow-up steer composer.
+ * - Displays live worker status, clean model subtitle, zero-shift proportional step bar, full step-by-step roadmap, bounded return envelope, synchronized approval gate (`Decline`/`Allow`), and Stop/Retry. View-only: a subagent runs on its own brief and returns one bounded envelope, so the pane has no composer and the user cannot message the run.
  * - Composes strictly from `<SmartScrollArea />`, `<Button />`, `<Input />`, and `<Icon />` primitives with zero raw interactive tags or hardcoded literals.
- * - Live `subagent.update` frames patch the mounted pane in place (non-keyed `<Show>`, `<For keyed={false}>` step lists), so scroll position, the follow-up input and its focus survive updates.
+ * - Live `subagent.update` frames patch the mounted pane in place (non-keyed `<Show>`, `<For keyed={false}>` step lists), so scroll position survives updates.
  * - `activeRunId` set but absent from `runs` renders the empty state (never a different run); with no selection the latest run shows.
  * - The run switcher is a `<fieldset>` (implicit `role="group"`) of `aria-pressed` toggle buttons labelled by the Subagents heading.
  * @consumers `AppShell.tsx` (`shellRightPaneRegistry` `'subagent-chat'`), `packages/ui/test/subagent-inspector-card.test.tsx`
  */
 export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [draftsByRunId, setDraftsByRunId] = createSignal<ReadonlyMap<string, string>>(new Map());
   const [nowMs, setNowMs] = createSignal(Date.now());
   const [stepsOverride, setStepsOverride] = createSignal<
     { readonly runId: string; readonly open: boolean } | undefined
@@ -62,22 +59,6 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
     if (props.activeRunId) return props.runs.find((r) => r.runId === props.activeRunId);
     return props.runs[props.runs.length - 1];
   });
-
-  const draft = (): string => {
-    const id = activeRun()?.runId;
-    return id ? (draftsByRunId().get(id) ?? '') : '';
-  };
-
-  const setDraft = (next: string): void => {
-    const id = activeRun()?.runId;
-    if (!id) return;
-    setDraftsByRunId((prev) => {
-      const copy = new Map(prev);
-      if (next.length === 0) copy.delete(id);
-      else copy.set(id, next);
-      return copy;
-    });
-  };
 
   const activeProfile = createMemo((): SubagentProfile | undefined => {
     const run = activeRun();
@@ -128,14 +109,6 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
         return t('subagents.status.running');
     }
   });
-
-  const handleSend = (): void => {
-    const run = activeRun();
-    const text = draft().trim();
-    if (!run || !text || !props.onSendFollowUp) return;
-    props.onSendFollowUp(run, text);
-    setDraft('');
-  };
 
   const segmentVisualState = (
     run: SubagentRunState,
@@ -459,29 +432,6 @@ export function SubagentSideChatPane(props: SubagentSideChatPaneProps): JSX.Elem
                   </div>
                 </div>
               </SmartScrollArea>
-
-              <Show when={props.onSendFollowUp}>
-                <SideChatComposer
-                  variant="worker"
-                  value={draft()}
-                  placeholder={t('subagents.sideChat.followUpPlaceholder', { name: roleName() })}
-                  label={t('subagents.sideChat.followUpPlaceholder', { name: roleName() })}
-                  canSend={draft().trim().length > 0}
-                  busy={isRunning()}
-                  showStop={false}
-                  hint={isRunning() && props.onAbort ? t('sideChat.escToStop') : undefined}
-                  onEscape={
-                    isRunning() && props.onAbort
-                      ? () => {
-                          props.onAbort?.(run());
-                        }
-                      : undefined
-                  }
-                  onInput={setDraft}
-                  onSubmit={handleSend}
-                  sendLabel={t('subagents.sideChat.sendFollowUp')}
-                />
-              </Show>
             </>
           );
         }}

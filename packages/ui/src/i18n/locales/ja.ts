@@ -735,7 +735,6 @@ export const JA_CATALOG = {
   'sideChat.quotePlaceholder': 'サイドの質問を入力…',
   'sideChat.quoteNote': 'サイドの回答はこのスレッド内に残ります — メインには表示されません。',
   'sideChat.attach': 'ファイルを添付',
-  'sideChat.escToStop': 'Esc で停止',
   'sideChat.clear': 'チャットをクリア',
   'sideChat.contextView': 'サイドチャットのコンテキスト',
   'sideChat.contextSources': '含まれるソース',
@@ -1854,8 +1853,6 @@ export const JA_CATALOG = {
   'subagents.sideChat.heading': 'サブエージェント',
   'subagents.sideChat.empty':
     'インスペクターからサブエージェントを選択して進行状況を確認できます。',
-  'subagents.sideChat.followUpPlaceholder': '{name} にメッセージ…',
-  'subagents.sideChat.sendFollowUp': 'フォローアップを送信',
   'subagents.sideChat.retryPrompt': '{name} サブエージェントタスクを再試行してください。',
   'subagents.sideChat.abortFailed':
     'サブエージェントを停止できませんでした。もう一度お試しください。',
