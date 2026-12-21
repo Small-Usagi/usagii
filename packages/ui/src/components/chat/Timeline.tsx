@@ -71,6 +71,7 @@ import { PassageToolbar } from './PassageToolbar';
 import {
   CompactingBlock,
   CompactionDivider,
+  type CompactionSummaryTarget,
   HarnessSwitchDivider,
   harnessSwitchBetween,
 } from './timeline/ContextDividers';
@@ -85,10 +86,10 @@ export interface TimelineProps {
   readonly onOpenGit?: () => void;
   readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
-  /** Opens the compaction cut at the end of turn `turnId` in the side panel. */
-  readonly onOpenCompactionSummary?: (turnId: string) => void;
-  /** Turn whose compaction summary the side panel shows, to mark its Summary button. */
-  readonly activeCompactionTurnId?: string | null;
+  /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
+  readonly onOpenCompactionSummary?: (target: CompactionSummaryTarget) => void;
+  /** The summary the side panel shows, to mark its Summary button. */
+  readonly activeCompactionSummary?: CompactionSummaryTarget | null;
   readonly onOpenSettings?: () => void;
   readonly inlineBlocks?: InlineBlockRegistry;
   readonly followStreaming?: boolean;
@@ -1326,12 +1327,20 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                     compaction={compaction()}
                                     onOpenSummary={
                                       props.onOpenCompactionSummary
-                                        ? () => props.onOpenCompactionSummary?.(currentTurn.turnId)
+                                        ? () =>
+                                            props.onOpenCompactionSummary?.({
+                                              kind: 'turn',
+                                              turnId: currentTurn.turnId,
+                                            })
                                         : undefined
                                     }
-                                    summaryActive={
-                                      props.activeCompactionTurnId === currentTurn.turnId
-                                    }
+                                    summaryActive={(() => {
+                                      const active = props.activeCompactionSummary;
+                                      return (
+                                        active?.kind === 'turn' &&
+                                        active.turnId === currentTurn.turnId
+                                      );
+                                    })()}
                                   />
                                 )}
                               </Show>
@@ -1347,7 +1356,17 @@ export function Timeline(props: TimelineProps): JSX.Element {
             {/* Normal flow after the virtual track: inside it, absolutely positioned rows would
                 overlap this block at y=0 and the track height would not count it. */}
             <Show when={props.session.compactionInProgress?.()}>
-              {(compacting) => <CompactingBlock compaction={compacting()} />}
+              {(compacting) => (
+                <CompactingBlock
+                  compaction={compacting()}
+                  onOpenSummary={
+                    props.onOpenCompactionSummary
+                      ? () => props.onOpenCompactionSummary?.({ kind: 'live' })
+                      : undefined
+                  }
+                  summaryActive={props.activeCompactionSummary?.kind === 'live'}
+                />
+              )}
             </Show>
             <PendingSteersList
               steers={props.pendingSteers ?? []}

@@ -2708,43 +2708,40 @@ body,
   gap: var(--ura-space-2);
 }
 
-/* Compaction marker's Summary button: opens the compacted context in the side panel. */
-.ura-timeline-divider-action {
-  display: inline-flex;
+/* Compaction marker: the line, then its Summary pill centred under the title. */
+.ura-timeline-compaction {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--ura-space-1);
-  padding: 1px var(--ura-space-2);
-  border: var(--ura-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-radius-pill);
-  background: transparent;
-  color: var(--ura-fg-secondary);
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--ura-motion-fast) var(--ura-motion-ease),
-    border-color var(--ura-motion-fast) var(--ura-motion-ease),
-    color var(--ura-motion-fast) var(--ura-motion-ease);
+  width: 100%;
 }
 
-.ura-timeline-divider-action:hover,
-.ura-timeline-divider-action[data-active="true"] {
-  background: var(--ura-bg-subtle);
-  border-color: var(--ura-border-strong);
-  color: var(--ura-fg-primary);
+.ura-timeline-compaction-action {
+  display: flex;
+  justify-content: center;
+  margin-top: calc(var(--ura-space-1) * -1);
+  padding-bottom: var(--ura-space-1);
 }
 
-.ura-timeline-divider-action:focus-visible,
+.ura-timeline-compaction-action-icon {
+  flex: none;
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+}
+
 .ura-compaction-summary-copy:focus-visible {
   outline: 2px solid var(--ura-accent-solid);
   outline-offset: 2px;
 }
 
-.ura-timeline-divider-action-icon {
+/* A side-panel-sized frame for the summary, for the component kit's stand-in panel. */
+.ura-compaction-summary-frame {
   flex: none;
-  width: var(--ura-space-3);
-  height: var(--ura-space-3);
+  width: 20rem;
+  height: 24rem;
+  overflow: hidden;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
 }
 
 /* Compacted context in the side panel. */
@@ -2848,6 +2845,12 @@ body,
   color: var(--ura-fg-muted);
   font-size: var(--ura-type-caption);
   text-align: center;
+}
+
+.ura-compaction-summary-wait {
+  margin: 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
 }
 
 .ura-compaction-summary-empty p {

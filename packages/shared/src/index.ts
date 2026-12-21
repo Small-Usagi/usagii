@@ -670,6 +670,7 @@ export {
   type BlobMediaType,
   blobMediaTypeSchema,
   CHECKPOINT_TURN_LIST_CAP,
+  COMPACTION_LIVE_SUMMARY_MAX_CHARS,
   type ChecklistItem,
   type CommittedRow,
   checklistItemSchema,

@@ -480,6 +480,10 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
       }),
     );
 
+    const livePushes: Message[] = [];
+    const unsubscribeLive = chat.subscribeGenUi((msg) => {
+      if (msg.type === 'context.compaction.state') livePushes.push(msg);
+    });
     for (let i = 7; i <= 20; i += 1) {
       await chat.handleCommand(
         cmd('thread.send', {
@@ -492,7 +496,18 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
       await waitIdle(chat);
     }
     await new Promise((r) => setTimeout(r, 250));
+    unsubscribeLive();
     expect(compactorCalls).toBeGreaterThanOrEqual(1);
+    // While the utility model writes, a running push carries the summary so far.
+    const partial = livePushes.find(
+      (m) =>
+        m.type === 'context.compaction.state' &&
+        m.payload.state === 'running' &&
+        m.payload.summaryMd !== undefined,
+    );
+    expect(partial?.type === 'context.compaction.state' ? partial.payload.summaryMd : '').toContain(
+      'Core architecture stabilized',
+    );
   }, 15_000);
 
   test('NoopTxcriptCodec reports clean unsupported seam without bundling WASM', async () => {

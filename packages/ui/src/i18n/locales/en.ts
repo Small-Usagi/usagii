@@ -535,8 +535,12 @@ export const EN_CATALOG = {
   'chat.divider.compacted.title': 'Context compacted',
   'chat.divider.compacted.summary': 'Summary',
   'chat.divider.compacted.openSummary': 'Open the compacted context in the side panel',
+  'chat.divider.compacted.openLiveSummary': 'Watch the summary being written in the side panel',
   'chat.divider.compacted.tokensMeta': '{from} → {to} tokens',
   'chat.compactionSummary.empty': 'Open a summary from a Context compacted line in the chat.',
+  'chat.compactionSummary.writing': 'Writing the summary…',
+  'chat.compactionSummary.waiting':
+    'The summary shows here as it is written, or when compaction finishes.',
   'chat.divider.compacted.docTitle': 'Compacted context',
   'chat.divider.compacted.source.model': 'Summarised by {model}',
   'chat.divider.compacted.source.snapshot': 'Built from the chat without a model',

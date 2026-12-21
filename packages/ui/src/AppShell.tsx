@@ -14,7 +14,10 @@ import {
 import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
 import { SideChatPane } from './components/chat/SideChatPane';
 import { ThreadSidebar } from './components/chat/ThreadSidebar';
-import { CompactionSummaryDoc } from './components/chat/timeline/ContextDividers';
+import {
+  CompactionSummaryDoc,
+  type CompactionSummaryTarget,
+} from './components/chat/timeline/ContextDividers';
 import { Button, PrimitiveI18nProvider } from './components/primitives';
 import { GlobalGlassTooltip, spawnToast, TOAST_DURATION_MS } from './components/primitives/shared';
 import { AppShellHotkeys } from './components/shell/AppShellHotkeys';
@@ -45,7 +48,12 @@ import { createAutomationSession } from './lib/automation-session';
 import { createBrowserSettings } from './lib/browser-settings';
 import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
-import { createChatSession, type NewSessionCheckout } from './lib/chat-session';
+import {
+  type CompactionInProgress,
+  createChatSession,
+  type HydratedCompaction,
+  type NewSessionCheckout,
+} from './lib/chat-session';
 import { createContextSession } from './lib/context-session';
 import {
   type DetachedPaneIpcPort,
@@ -787,17 +795,35 @@ export function AppShell(props: AppShellProps): JSX.Element {
   );
   const leftWidthPx = layout.leftWidthPx;
   const [rightPanesCollapsed, setRightPanesCollapsed] = createSignal(false);
-  // Turn whose compaction summary the `compaction-summary` side pane shows (null: none chosen).
-  const [compactionSummaryTurnId, setCompactionSummaryTurnId] = createSignal<string | null>(null);
-  const compactionSummary = () => {
-    const turnId = compactionSummaryTurnId();
-    if (!turnId) return null;
-    return (
-      chatSession.activeThread()?.turns.find((turn) => turn.turnId === turnId)?.compaction ?? null
-    );
+  // Which summary the `compaction-summary` side pane shows: one cut at a turn, or the one being
+  // written. A live pick follows the compaction: once it settles, the newest checkpoint shows.
+  const [compactionSummaryPick, setCompactionSummaryPick] =
+    createSignal<CompactionSummaryTarget | null>(null);
+  const compactionSummaryView = (): {
+    readonly target: CompactionSummaryTarget;
+    readonly compaction: HydratedCompaction | null;
+    readonly live: CompactionInProgress | null;
+  } | null => {
+    const pick = compactionSummaryPick();
+    if (!pick) return null;
+    const turns = chatSession.activeThread()?.turns ?? [];
+    if (pick.kind === 'live') {
+      const live = chatSession.compactionInProgress();
+      if (live) return { target: pick, compaction: null, live };
+      const newest = [...turns].reverse().find((turn) => turn.compaction);
+      return newest?.compaction
+        ? {
+            target: { kind: 'turn', turnId: newest.turnId },
+            compaction: newest.compaction,
+            live: null,
+          }
+        : null;
+    }
+    const compaction = turns.find((turn) => turn.turnId === pick.turnId)?.compaction ?? null;
+    return compaction ? { target: pick, compaction, live: null } : null;
   };
-  const openCompactionSummary = (turnId: string) => {
-    setCompactionSummaryTurnId(turnId);
+  const openCompactionSummary = (target: CompactionSummaryTarget) => {
+    setCompactionSummaryPick(target);
     setRightPanesCollapsed(false);
     layout.openSplit('compaction-summary');
   };
@@ -1681,7 +1707,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           layout.openSplit('git');
         }}
         onOpenCompactionSummary={openCompactionSummary}
-        activeCompactionTurnId={compactionSummary() ? compactionSummaryTurnId() : null}
+        activeCompactionSummary={compactionSummaryView()?.target ?? null}
         onOpenFile={(relPath) => {
           void workspaceSession.openExplorerFile(relPath).then((ok) => {
             if (!ok) {
@@ -2058,7 +2084,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <ListCollapse class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       allowMultiple: false,
-      component: () => <CompactionSummaryDoc compaction={compactionSummary()} />,
+      component: () => (
+        <CompactionSummaryDoc
+          compaction={compactionSummaryView()?.compaction ?? null}
+          live={compactionSummaryView()?.live ?? null}
+        />
+      ),
     },
     {
       kind: 'new-tab',

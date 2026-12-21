@@ -548,9 +548,13 @@ export const JA_CATALOG = {
   'chat.divider.compacted.title': 'コンテキストを圧縮しました',
   'chat.divider.compacted.summary': '要約',
   'chat.divider.compacted.openSummary': '圧縮したコンテキストをサイドパネルで開く',
+  'chat.divider.compacted.openLiveSummary': '作成中の要約をサイドパネルで見る',
   'chat.divider.compacted.tokensMeta': '{from} → {to} トークン',
   'chat.compactionSummary.empty':
     'チャットの「コンテキストを圧縮しました」の行から要約を開いてください。',
+  'chat.compactionSummary.writing': '要約を作成中…',
+  'chat.compactionSummary.waiting':
+    '要約は作成されるにつれて、または圧縮が終わるとここに表示されます。',
   'chat.divider.compacted.docTitle': '圧縮されたコンテキスト',
   'chat.divider.compacted.source.model': '{model} が要約',
   'chat.divider.compacted.source.snapshot': 'モデルを使わずにチャットから作成',

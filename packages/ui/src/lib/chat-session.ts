@@ -1001,6 +1001,8 @@ export interface CompactionInProgress {
   /** True when started with Compact; false for background compaction after a turn. */
   readonly manual: boolean;
   readonly startedAt: number;
+  /** The summary so far, while a utility model writes it; absent until the first part arrives. */
+  readonly summaryMd?: string;
 }
 
 /** How long a `running` compaction stays shown without its settle push. */
@@ -1313,10 +1315,18 @@ export function createChatSession(
   const applyCompactionPush = (payload: PayloadOf<'context.compaction.state'>): void => {
     const tid = payload.threadId;
     if (payload.state === 'running') {
-      setCompactingByThread((prev) => ({
-        ...prev,
-        [tid]: { manual: payload.manual, startedAt: Date.now() },
-      }));
+      // A later `running` push carries the summary so far: keep when the compaction started.
+      setCompactingByThread((prev) => {
+        const summaryMd = payload.summaryMd ?? prev[tid]?.summaryMd;
+        return {
+          ...prev,
+          [tid]: {
+            manual: payload.manual,
+            startedAt: prev[tid]?.startedAt ?? Date.now(),
+            ...(summaryMd ? { summaryMd } : {}),
+          },
+        };
+      });
       const old = compactionTimers.get(tid);
       if (old) clearTimeout(old);
       // A lost settle push (engine restart) must not leave the block up forever.

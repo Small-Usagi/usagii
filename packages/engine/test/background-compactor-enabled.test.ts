@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import type { ContextSettings, ProviderRecord } from '@usagii/shared';
-import { BackgroundCompactor } from '../src/context/background-compactor';
+import {
+  COMPACTION_LIVE_SUMMARY_MAX_CHARS,
+  type ContextSettings,
+  type ProviderRecord,
+} from '@usagii/shared';
+import { BackgroundCompactor, LIVE_SUMMARY_INTERVAL_MS } from '../src/context/background-compactor';
 import type { SqliteWorkerClient } from '../src/db/worker-client';
 import { ProviderKeyStore } from '../src/providers/key-store';
 
@@ -100,5 +104,37 @@ describe('background compactor live state', () => {
     const outcome = await compactor.compactNow('thread-1');
     expect(outcome.reason).toBe('too_few_turns');
     expect(states).toEqual([]);
+  });
+
+  test('the summary being written is pushed as running, throttled, trimmed and capped', () => {
+    const pushes: { state: string; summaryMd?: string }[] = [];
+    let clock = 1_000;
+    const compactor = new BackgroundCompactor({
+      worker: {} as unknown as SqliteWorkerClient,
+      keyStore: new ProviderKeyStore(),
+      localCache: {} as never,
+      tokenCounter: {} as never,
+      astLedger: {} as never,
+      handoffCompiler: {} as never,
+      readThreadRows: async () => [],
+      getWorktreeRoot: async () => undefined,
+      now: () => clock,
+      onCompactionState: (_tid, state, _manual, summaryMd) =>
+        pushes.push(summaryMd === undefined ? { state } : { state, summaryMd }),
+    });
+    const notify = (
+      compactor as unknown as {
+        liveSummaryNotifier(threadId: string, manual: boolean): (text: string) => void;
+      }
+    ).liveSummaryNotifier('thread-1', true);
+    notify('   ');
+    notify('## Goal ');
+    clock += LIVE_SUMMARY_INTERVAL_MS - 1;
+    notify('## Goal\nShip');
+    clock += 1;
+    notify(`## Goal\nShip ${'x'.repeat(COMPACTION_LIVE_SUMMARY_MAX_CHARS)}`);
+    expect(pushes).toHaveLength(2);
+    expect(pushes[0]).toEqual({ state: 'running', summaryMd: '## Goal' });
+    expect(pushes[1]?.summaryMd?.length).toBe(COMPACTION_LIVE_SUMMARY_MAX_CHARS);
   });
 });

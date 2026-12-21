@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, For } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { Composer } from '../../../components/chat/Composer';
 import { ComposerContextRing } from '../../../components/chat/composer/ComposerContextRing';
 import { ComposerInlineEditor } from '../../../components/chat/composer/ComposerInlineEditor';
@@ -943,7 +943,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'One dashed line in the chat under the last turn that compaction summarised: Context compacted, and a Summary button. Summary opens the compacted context in the side panel (CompactionSummaryDoc): what the model now reads instead of those turns, who wrote it, how far it shrank and a Copy button. Here a box on the right stands in for the side panel.',
+      'A dashed line in the chat under the last turn that compaction summarised, Context compacted, with a Summary pill under it. Summary opens the compacted context in the side panel (CompactionSummaryDoc): what the model now reads instead of those turns, who wrote it, how far it shrank and a Copy button. While compaction runs, the live row has the same pill, and the panel shows the summary as the model writes it. Run compaction plays one; a box on the right stands in for the side panel.',
     guidelines: {
       doUse: [
         'Let the timeline place it after the turn the compaction cut at, so everything above it is the summarised part.',
@@ -979,7 +979,10 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     ],
     playground: () => {
       const [source, setSource] = createSignal<'model' | 'snapshot' | 'none'>('model');
-      const [open, setOpen] = createSignal(false);
+      const [open, setOpen] = createSignal<'turn' | 'live' | null>(null);
+      const [live, setLive] = createSignal<{ startedAt: number; summaryMd?: string } | null>(null);
+      let streamTimer: ReturnType<typeof setInterval> | undefined;
+      onCleanup(() => clearInterval(streamTimer));
       const compaction = createMemo(() => ({
         sourceTokens: 48_200,
         keptTokens: 6_000,
@@ -995,37 +998,75 @@ export const chatDocs: readonly ComponentDocEntry[] = [
               summaryTruncated: source() === 'snapshot',
             }),
       }));
+      // Plays a compaction: the summary arrives a few words at a time, then the line settles.
+      const run = () => {
+        clearInterval(streamTimer);
+        const words = DEMO_MODEL_SUMMARY.split(/(?<=\s)/);
+        let shown = 0;
+        setLive({ startedAt: Date.now() });
+        streamTimer = setInterval(() => {
+          shown += 3;
+          if (shown >= words.length) {
+            clearInterval(streamTimer);
+            setLive(null);
+            if (open() === 'live') setOpen('turn');
+            return;
+          }
+          setLive((prev) => (prev ? { ...prev, summaryMd: words.slice(0, shown).join('') } : prev));
+        }, 160);
+      };
       return (
         <div class="flex w-full flex-col items-center gap-6">
-          <SegmentedControl
-            ariaLabel="Summary"
-            compact
-            value={source()}
-            onChange={(value) => {
-              setSource(value as 'model' | 'snapshot' | 'none');
-              if (value === 'none') setOpen(false);
-            }}
-            options={[
-              { value: 'model', label: 'Model summary' },
-              { value: 'snapshot', label: 'No model' },
-              { value: 'none', label: 'Older row' },
-            ]}
-          />
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <SegmentedControl
+              ariaLabel="Summary"
+              compact
+              value={source()}
+              onChange={(value) => {
+                setSource(value as 'model' | 'snapshot' | 'none');
+                if (value === 'none' && open() === 'turn') setOpen(null);
+              }}
+              options={[
+                { value: 'model', label: 'Model summary' },
+                { value: 'snapshot', label: 'No model' },
+                { value: 'none', label: 'Older row' },
+              ]}
+            />
+            <Button variant="secondary" size="sm" onClick={run} disabled={live() !== null}>
+              Run compaction
+            </Button>
+          </div>
           <div class="flex w-full items-stretch gap-4">
             <div class="flex min-w-0 flex-1 items-center">
               <DividerScene>
-                <CompactionDivider
-                  compaction={compaction()}
-                  onOpenSummary={() => setOpen(true)}
-                  summaryActive={open()}
-                />
+                <Show
+                  when={live()}
+                  fallback={
+                    <CompactionDivider
+                      compaction={compaction()}
+                      onOpenSummary={() => setOpen('turn')}
+                      summaryActive={open() === 'turn'}
+                    />
+                  }
+                >
+                  {(running) => (
+                    <CompactingBlock
+                      compaction={{ manual: true, ...running() }}
+                      onOpenSummary={() => setOpen('live')}
+                      summaryActive={open() === 'live'}
+                    />
+                  )}
+                </Show>
               </DividerScene>
             </div>
             <div
-              class="h-96 w-80 shrink-0 overflow-hidden rounded-lg border border-border-subtle"
+              class="ura-compaction-summary-frame"
               data-kit-side-panel="true"
             >
-              <CompactionSummaryDoc compaction={open() ? compaction() : null} />
+              <CompactionSummaryDoc
+                compaction={open() === 'turn' && source() !== 'none' ? compaction() : null}
+                live={open() === 'live' ? (live() ? { manual: true, ...live()! } : null) : null}
+              />
             </div>
           </div>
         </div>
@@ -1051,7 +1092,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'chat',
     status: 'canonical',
     summary:
-      'A live one-line row at the end of the chat while the context is being compacted. The dashed lines move, the title shimmers, and the time it has taken counts up; screen readers also hear why it is running. When compaction finishes it goes away and the CompactionDivider appears in its place.',
+      'A live row at the end of the chat while the context is being compacted. The dashed lines move, the title shimmers and the time it has taken counts up; screen readers also hear why it is running. A Summary pill under it opens the summary as it is written. When compaction finishes it goes away and the CompactionDivider appears in its place.',
     guidelines: {
       doUse: [
         'Drive it from the chat session (compactionInProgress), which follows the engine for both kinds of compaction.',
@@ -1069,6 +1110,17 @@ export const chatDocs: readonly ComponentDocEntry[] = [
         name: 'compaction',
         type: '{ manual: boolean, startedAt: number }',
         description: 'Whether you started it, and when, for the elapsed time.',
+      },
+      {
+        name: 'onOpenSummary',
+        type: '() => void',
+        description:
+          'Opens the summary being written in the side panel. Without it the row has no Summary pill.',
+      },
+      {
+        name: 'summaryActive',
+        type: 'boolean',
+        description: 'The side panel shows this live summary; the pill stays pressed.',
       },
       {
         name: 'now',
@@ -1095,7 +1147,10 @@ export const chatDocs: readonly ComponentDocEntry[] = [
             ]}
           />
           <DividerScene>
-            <CompactingBlock compaction={{ manual: manual(), startedAt: startedAt() }} />
+            <CompactingBlock
+              compaction={{ manual: manual(), startedAt: startedAt() }}
+              onOpenSummary={() => undefined}
+            />
           </DividerScene>
         </div>
       );

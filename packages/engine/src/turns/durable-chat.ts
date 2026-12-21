@@ -1744,8 +1744,8 @@ export class DurableChatService implements ContextChatDelegate {
           },
         });
       },
-      onCompactionState: (threadId, state, manual) => {
-        this.emitCompactionState(threadId, state, manual);
+      onCompactionState: (threadId, state, manual, summaryMd) => {
+        this.emitCompactionState(threadId, state, manual, summaryMd);
       },
       getWorktreeRoot: async (tid) => {
         const binding = await this.worker
@@ -4453,13 +4453,17 @@ export class DurableChatService implements ContextChatDelegate {
     threadId: string,
     state: 'running' | 'done' | 'failed',
     manual: boolean,
+    summaryMd?: string,
   ): void {
     if (!UUID_LIKE.test(threadId)) return;
     this.emitGenUiFrame({
       v: PROTOCOL_VERSION,
       id: `ccs-${randomUUID()}`,
       type: 'context.compaction.state',
-      payload: { threadId, state, manual },
+      payload:
+        state === 'running' && summaryMd
+          ? { threadId, state, manual, summaryMd }
+          : { threadId, state, manual },
     });
   }
 

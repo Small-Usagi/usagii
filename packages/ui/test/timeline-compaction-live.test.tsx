@@ -110,7 +110,7 @@ describe('compaction summary hydration', () => {
   });
 });
 
-describe('CompactionDivider Summary button and CompactionSummaryDoc', () => {
+describe('CompactionDivider Summary pill and CompactionSummaryDoc', () => {
   const base = { sourceTokens: 48200, keptTokens: 6000, pinnedTokens: 400 };
   const withSummary = {
     ...base,
@@ -120,23 +120,25 @@ describe('CompactionDivider Summary button and CompactionSummaryDoc', () => {
     manual: true,
   };
 
-  test('no Summary button when the row has no summary or nothing can open it', () => {
+  test('no Summary pill when the row has no summary or nothing can open it', () => {
     const none = withI18n(() => <CompactionDivider compaction={base} onOpenSummary={() => {}} />);
-    expect(none.container.querySelector('.ura-timeline-divider-action')).toBeNull();
+    expect(none.container.querySelector('.ura-timeline-compaction-action')).toBeNull();
     none.unmount();
     const noHandler = withI18n(() => <CompactionDivider compaction={withSummary} />);
-    expect(noHandler.container.querySelector('.ura-timeline-divider-action')).toBeNull();
+    expect(noHandler.container.querySelector('.ura-timeline-compaction-action')).toBeNull();
   });
 
-  test('one line: no token counts, no pinned note and no summary text in the chat', () => {
+  test('the Summary pill sits under the line, with no token counts or summary in the chat', () => {
     const { container } = withI18n(() => (
       <CompactionDivider compaction={withSummary} onOpenSummary={() => {}} />
     ));
-    const text = container.textContent ?? '';
-    expect(text).toBe('Context compactedSummary');
-    expect(container.querySelector('.ura-timeline-divider-body')?.getAttribute('data-layout')).toBe(
-      'row',
-    );
+    const wrap = container.querySelector('.ura-timeline-compaction');
+    const line = wrap?.querySelector('[data-timeline-divider="compaction"]');
+    const pill = wrap?.querySelector('.ura-timeline-compaction-action');
+    expect(line?.textContent).toBe('Context compacted');
+    expect(line?.contains(pill ?? null)).toBe(false);
+    expect(pill?.textContent).toBe('Summary');
+    expect(wrap?.lastElementChild).toBe(pill ?? null);
   });
 
   test('Summary hands the compaction to the side panel and shows when it is open', () => {
@@ -166,6 +168,25 @@ describe('CompactionDivider Summary button and CompactionSummaryDoc', () => {
     expect(text).toContain('48.2k → 6.0k tokens');
     expect(text).toContain('You started it');
     expect(text).toContain('Ship the dividers');
+  });
+
+  test('while compacting, the side panel shows the summary as it is written', () => {
+    const [live, setLive] = createSignal<{
+      manual: boolean;
+      startedAt: number;
+      summaryMd?: string;
+    }>({ manual: false, startedAt: 0 });
+    const { container } = withI18n(() => <CompactionSummaryDoc compaction={null} live={live()} />);
+    const doc = container.querySelector('.ura-compaction-summary');
+    expect(doc?.getAttribute('data-live')).toBe('true');
+    expect(doc?.getAttribute('aria-busy')).toBe('true');
+    expect(container.textContent).toContain('Writing the summary…');
+    expect(container.textContent).toContain('The summary shows here as it is written');
+    expect(container.querySelector('.ura-compaction-summary-copy')).toBeNull();
+    setLive({ manual: false, startedAt: 0, summaryMd: '## Goal\n\nShip the' });
+    flush();
+    expect(container.textContent).toContain('Ship the');
+    expect(container.querySelector('.ura-compaction-summary-copy')).not.toBeNull();
   });
 
   test('a snapshot summary says no model was used, and a cut summary says so', () => {
@@ -205,9 +226,6 @@ describe('CompactingBlock', () => {
       <CompactingBlock compaction={{ manual: false, startedAt: 1_000 }} now={() => 13_000} />
     ));
     const status = getByRole('status');
-    expect(status.querySelector('.ura-timeline-divider-body')?.getAttribute('data-layout')).toBe(
-      'row',
-    );
     expect(status.textContent).toContain('Compacting context…');
     expect(status.textContent).toContain('This chat got long');
     expect(status.textContent).toContain('0:12');
@@ -216,6 +234,39 @@ describe('CompactingBlock', () => {
       <CompactingBlock compaction={{ manual: true, startedAt: 0 }} now={() => 0} />
     ));
     expect(manual.getByRole('status').textContent).toContain('as you asked');
+  });
+});
+
+describe('CompactingBlock Summary pill', () => {
+  test('the live row has a Summary pill under it that opens the summary being written', () => {
+    let opened = 0;
+    const { container, getByRole } = withI18n(() => (
+      <CompactingBlock
+        compaction={{ manual: true, startedAt: 0 }}
+        now={() => 0}
+        onOpenSummary={() => {
+          opened += 1;
+        }}
+        summaryActive
+      />
+    ));
+    const pill = getByRole('button', {
+      name: 'Watch the summary being written in the side panel',
+    });
+    expect(pill.getAttribute('aria-pressed')).toBe('true');
+    expect(getByRole('status').contains(pill)).toBe(false);
+    fireEvent.click(pill);
+    expect(opened).toBe(1);
+    expect(
+      container.querySelector('.ura-timeline-compaction-action')?.getAttribute('data-live'),
+    ).toBe('true');
+  });
+
+  test('no pill when nothing can open the side panel', () => {
+    const { container } = withI18n(() => (
+      <CompactingBlock compaction={{ manual: false, startedAt: 0 }} now={() => 0} />
+    ));
+    expect(container.querySelector('.ura-timeline-compaction-action')).toBeNull();
   });
 });
 
@@ -243,6 +294,14 @@ describe('chat-session live compaction', () => {
       expect(session.compactionInProgress()).toBeNull();
       push({ threadId: tid as string, state: 'running', manual: true });
       expect(session.compactionInProgress()?.manual).toBe(true);
+      const startedAt = session.compactionInProgress()?.startedAt;
+      // Later running pushes carry the summary so far and keep when it started.
+      await new Promise((r) => setTimeout(r, 5));
+      push({ threadId: tid as string, state: 'running', manual: true, summaryMd: '## Goal' });
+      expect(session.compactionInProgress()?.summaryMd).toBe('## Goal');
+      expect(session.compactionInProgress()?.startedAt).toBe(startedAt as number);
+      push({ threadId: tid as string, state: 'running', manual: true });
+      expect(session.compactionInProgress()?.summaryMd).toBe('## Goal');
       const before = opens;
       push({ threadId: tid as string, state: 'done', manual: true });
       expect(session.compactionInProgress()).toBeNull();
