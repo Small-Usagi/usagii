@@ -308,7 +308,16 @@
     "script:abort.result",
     "script:setIncludeInPrompt",
     "script:setIncludeInPrompt.result",
-    "script:event"
+    "script:event",
+    "devserver:list",
+    "devserver:list.result",
+    "devserver:launch",
+    "devserver:launch.result",
+    "devserver:stop",
+    "devserver:stop.result",
+    "dev_server_detected",
+    "dev_server_ready",
+    "dev_server_stopped"
   ],
   "cases": [
     {

@@ -37,6 +37,9 @@ fn is_unsolicited_push_kind(kind: &str) -> bool {
         || kind == "mock_preview.server.ready"
         || kind == "explorer.dir.changed"
         || kind == "shell:event"
+        || kind == "dev_server_detected"
+        || kind == "dev_server_ready"
+        || kind == "dev_server_stopped"
 }
 
 /// True when a frame read while waiting on `outstanding_id` is an unsolicited push rather than
@@ -1020,6 +1023,9 @@ mod tests {
         assert!(is_unsolicited_push_kind("subagent.update"));
         assert!(is_unsolicited_push_kind("explorer.dir.changed"));
         assert!(is_unsolicited_push_kind("shell:event"));
+        assert!(is_unsolicited_push_kind("dev_server_detected"));
+        assert!(is_unsolicited_push_kind("dev_server_ready"));
+        assert!(is_unsolicited_push_kind("dev_server_stopped"));
         assert!(!is_unsolicited_push_kind("explorer.watch.result"));
         assert!(!is_unsolicited_push_kind("ui_action_result"));
         assert!(!is_unsolicited_push_kind("thread.snapshot"));
