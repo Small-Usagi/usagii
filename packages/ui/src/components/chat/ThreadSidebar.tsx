@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type {
   SearchHitItem,
+  SubagentRunState,
   ThreadFilter,
   ThreadListItem,
   ThreadReviewStatus,
@@ -72,6 +73,7 @@ import { ProjectFolderBlock } from './sidebar/ProjectFolderBlock';
 import { type ProjectMoveTarget, ProjectThreadGroup } from './sidebar/ProjectThreadGroup';
 import { SidebarFooter } from './sidebar/SidebarFooter';
 import { SidebarGroupBlock } from './sidebar/SidebarGroupBlock';
+import { SubagentRows } from './sidebar/SubagentRows';
 import {
   createSidebarDrag,
   type SidebarDragItem,
@@ -102,6 +104,21 @@ import {
   writeSidebarLayout,
 } from './sidebar/sidebar-layout';
 import { type ThreadMoveTarget, ThreadRow } from './sidebar/ThreadRow';
+
+/** Where the sessions pane gets the subagents it nests under their session. */
+export interface ThreadSidebarSubagents {
+  /** The runs known for a session, oldest first (live updates included). */
+  readonly runsFor: (threadId: string) => readonly SubagentRunState[];
+  /** Fetches a session's runs; called when its list is first shown. */
+  readonly load: (threadId: string) => void;
+  /** The run shown in the Subagent Side Chat pane (null: none). */
+  readonly activeRunId: () => string | null;
+  /** Opens a run in the Subagent Side Chat pane, switching Main to its session first if needed. */
+  readonly open: (threadId: string, runId: string) => void;
+}
+
+/** Sessions whose subagent list is shown; every other session's list starts collapsed. */
+const SUBAGENTS_OPEN_KEY = 'usagii.sidebarSubagentsOpen';
 
 export interface ThreadSidebarProps {
   readonly session: ChatSession;
@@ -144,6 +161,11 @@ export interface ThreadSidebarProps {
   readonly onSessionPointerDown?: (sessionId: string, event: PointerEvent) => void;
   /** Sessions currently open in another visible docked pane (renders subtle secondary indicator). */
   readonly secondaryOpenSessionIds?: () => ReadonlySet<string>;
+  /**
+   * Nests each session's subagents under its row, behind a disclosure pill (collapsed by default;
+   * the open ones are remembered). Omitted: no subagents are shown.
+   */
+  readonly subagents?: ThreadSidebarSubagents;
 }
 
 const localStore = (): Storage | undefined => {
@@ -300,6 +322,40 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
       return updated;
     });
   };
+  // Subagent lists: collapsed unless the person opened one (remembered per session).
+  const [subagentsOpen, setSubagentsOpen] = createSignal<Record<string, string>>(
+    readStoredMap(SUBAGENTS_OPEN_KEY),
+  );
+  /** Sessions whose runs were already fetched this visit (live updates keep them current). */
+  const loadedSubagentThreads = new Set<string>();
+  const loadSubagents = (threadId: string): void => {
+    if (!props.subagents || loadedSubagentThreads.has(threadId)) return;
+    loadedSubagentThreads.add(threadId);
+    props.subagents.load(threadId);
+  };
+  // Lists remembered as open fetch their runs once, when the pane mounts.
+  createEffect(
+    () => (props.subagents ? Object.keys(subagentsOpen()) : []),
+    (threadIds) => {
+      for (const threadId of threadIds) loadSubagents(threadId);
+    },
+  );
+  const toggleSubagents = (threadId: string): void => {
+    const opening = !subagentsOpen()[threadId];
+    setSubagentsOpen((prev) => {
+      const { [threadId]: _wasOpen, ...rest } = prev;
+      const updated = opening ? { ...prev, [threadId]: '1' } : rest;
+      writeStoredMap(SUBAGENTS_OPEN_KEY, updated);
+      return updated;
+    });
+    if (opening) loadSubagents(threadId);
+  };
+  /** Runs the engine counted for the session, or the live ones when more arrived since. */
+  const subagentCountOf = (item: ThreadListItem): number =>
+    props.subagents
+      ? Math.max(item.subagentCount ?? 0, props.subagents.runsFor(item.threadId).length)
+      : 0;
+  const subagentsRegionPrefix = createUniqueId();
   const [displayMode, setDisplayModeSignal] = createSignal<SidebarDisplayMode>(
     readStoredString(DISPLAY_MODE_KEY) === 'segmented' ? 'segmented' : 'grouped',
   );
@@ -906,9 +962,35 @@ export function ThreadSidebar(props: ThreadSidebarProps): JSX.Element {
     </For>
   );
 
-  const renderThreadRow = (item: ThreadListItem): JSX.Element => (
+  const renderThreadRow = (item: ThreadListItem): JSX.Element => {
+    const regionId = `${subagentsRegionPrefix}-${item.threadId}`;
+    const subagentsShown = (): boolean => Boolean(subagentsOpen()[item.threadId]);
+    return (
+      <>
+        {renderSessionRow(item, regionId)}
+        <Show when={props.subagents && subagentCountOf(item) > 0 ? props.subagents : undefined}>
+          {(subagents) => (
+            <SubagentRows
+              id={regionId}
+              parentTitle={displayTitle(item)}
+              open={subagentsShown()}
+              runs={subagents().runsFor(item.threadId)}
+              activeRunId={subagents().activeRunId()}
+              onOpenRun={(runId) => subagents().open(item.threadId, runId)}
+            />
+          )}
+        </Show>
+      </>
+    );
+  };
+
+  const renderSessionRow = (item: ThreadListItem, regionId: string): JSX.Element => (
     <ThreadRow
       item={item}
+      subagentCount={subagentCountOf(item)}
+      subagentsExpanded={Boolean(subagentsOpen()[item.threadId])}
+      onToggleSubagents={props.subagents ? () => toggleSubagents(item.threadId) : undefined}
+      subagentsRegionId={regionId}
       title={displayTitle(item)}
       branch={threadBranch(item)?.branch ?? null}
       worktree={threadBranch(item)?.worktree ?? false}

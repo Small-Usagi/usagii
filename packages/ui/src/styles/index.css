@@ -6136,6 +6136,108 @@ aside[data-dragging] * {
   flex-shrink: 0;
 }
 
+/* DisclosurePill (primitives/controls): a 20px pill that shows and hides a region. */
+.ura-disclosure-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  block-size: var(--ura-space-5);
+  padding: 0 6px 0 4px;
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-disclosure-pill:hover,
+.ura-disclosure-pill[aria-expanded="true"] {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-disclosure-pill:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.ura-disclosure-pill-chev {
+  --ura-chevron-open-angle: 90deg;
+  inline-size: 10px;
+  block-size: 10px;
+  flex-shrink: 0;
+}
+
+.ura-disclosure-pill-icon {
+  inline-size: 11px;
+  block-size: 11px;
+  flex-shrink: 0;
+}
+
+/* A session's subagents, in an <li> after its row: one small step in, 28px rows. The <li>
+   leaves the list entirely while closed, so it adds no gap. */
+.ura-thread-subagents:has(> [hidden]) {
+  display: none;
+}
+
+.ura-thread-subagent-list {
+  margin-inline-start: var(--ura-space-2);
+}
+
+.ura-thread-row.ura-thread-subagent-row {
+  min-block-size: 28px;
+  padding-inline-end: var(--ura-space-2);
+}
+
+.ura-thread-subagent-icon {
+  inline-size: 12px;
+  block-size: 12px;
+  flex-shrink: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-thread-subagent-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex-shrink: 0;
+}
+
+.ura-thread-subagent-meta {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-muted);
+  white-space: nowrap;
+}
+
+.ura-thread-subagent-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.ura-thread-subagent-mark svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.ura-thread-subagent-mark [data-tone="success"] {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-thread-subagent-mark [data-tone="error"] {
+  color: var(--ura-safety-error-fg);
+}
+
 .ura-thread-trail-slot {
   position: relative;
   display: inline-flex;

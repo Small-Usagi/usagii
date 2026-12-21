@@ -64,6 +64,7 @@ export {
   detentPctFromPointer,
   nearestDetentIndex,
 } from './DetentSlider';
+export { DisclosurePill, type DisclosurePillProps } from './DisclosurePill';
 export { ErrorBoundaryCard, type ErrorBoundaryCardProps } from './ErrorBoundaryCard';
 export {
   HoldToConfirmButton,

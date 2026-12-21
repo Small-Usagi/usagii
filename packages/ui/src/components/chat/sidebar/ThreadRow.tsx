@@ -2,9 +2,11 @@ import type { JSX } from '@solidjs/web';
 import type { ThreadListItem, ThreadReviewStatus } from '@usagii/shared';
 import { For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
+import { DisclosurePill } from '../../../primitives/controls';
 import {
   Archive,
   ArchiveRestore,
+  Bot,
   Copy,
   Ellipsis,
   Folder,
@@ -83,6 +85,16 @@ export interface ThreadRowProps {
   readonly onRenameDraftChange: (value: string) => void;
   readonly onCommitRename: () => void;
   readonly onCancelRename: () => void;
+  /**
+   * How many subagents the session spawned. Above 0 (with `onToggleSubagents`) it shows a
+   * disclosure pill (chevron, robot, count) in place of the age; the host renders the nested rows
+   * after this row.
+   */
+  readonly subagentCount?: number;
+  readonly subagentsExpanded?: boolean;
+  readonly onToggleSubagents?: () => void;
+  /** Id of the nested subagent list, for the pill's `aria-controls`. */
+  readonly subagentsRegionId?: string;
 }
 
 /** A place a session can be moved to from its ••• menu. */
@@ -109,6 +121,7 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
 
   const isRunning = () => props.item.activeTurnId !== null || props.status === 'running';
   const relativeAge = () => formatShortRelativeTime(props.item.updatedAt);
+  const showsSubagents = () => (props.subagentCount ?? 0) > 0 && Boolean(props.onToggleSubagents);
 
   return (
     // A list item holding two sibling buttons (open thread, ••• menu): an ARIA option may not
@@ -206,11 +219,26 @@ export function ThreadRow(props: ThreadRowProps): JSX.Element {
         </div>
       </Show>
       <div class="ura-thread-row-trail">
+        <Show when={showsSubagents()}>
+          <DisclosurePill
+            class="ura-thread-subagents-pill"
+            expanded={props.subagentsExpanded ?? false}
+            onToggle={() => props.onToggleSubagents?.()}
+            controls={props.subagentsRegionId}
+            label={t(
+              props.subagentsExpanded ? 'chat.threads.subagentsHide' : 'chat.threads.subagentsShow',
+              { count: String(props.subagentCount ?? 0) },
+            )}
+          >
+            <Bot class="stroke-icon ura-disclosure-pill-icon" aria-hidden="true" />
+            <span class="ura-disclosure-pill-count">{props.subagentCount}</span>
+          </DisclosurePill>
+        </Show>
         <span class="ura-thread-trail-slot">
           <Show
             when={isRunning()}
             fallback={
-              <Show when={relativeAge().length > 0}>
+              <Show when={relativeAge().length > 0 && !showsSubagents()}>
                 <span class="ura-thread-age" aria-hidden="true">
                   {relativeAge()}
                 </span>
