@@ -1,5 +1,5 @@
 import { Dynamic, type JSX } from '@solidjs/web';
-import { For, omit } from 'solid-js';
+import { createEffect, createSignal, For, omit } from 'solid-js';
 import { cn } from '../../lib/cn';
 import { computeAreaOpticalOffset, computeOpticalOffset } from './optical-centroid';
 import {
@@ -121,6 +121,7 @@ interface ResolvedFrameOffset {
  * - React `key` attributes are stripped; camelCase Hugeicons AST keys (`strokeLinecap`, `strokeLinejoin`, `fillRule`, `clipRule`, `strokeMiterlimit`, `strokeDasharray`, `strokeOpacity`, `fillOpacity`) map to kebab-case SVG attributes.
  * - Explicit child `fill` (solid accent dots), `opacity`, `stroke-dasharray`, and `transform` are preserved; child `strokeWidth` matching `1.5` is stripped so the damped `<svg stroke-width>` presentation attribute (and `.stroke-icon` CSS rules) are never shadowed.
  * - Optical offsets come from the tree-shaken `OPTICAL_OFFSETS` WeakMap (or explicit `opticalOffset` / `opticalVector` / opt-in `opticalWeight`). Unmapped icons default to `transform: none` with zero auto-centroid fallback.
+ * - Damped stroke sizing resolves explicit `size`, live measured frame dimensions, or square Tailwind/`[12px]` class widths before defaulting to 16px.
  * - Rotating icons (`rotating` prop or `ura-chevron` / `rotate-*` / `animate-spin` classes) force `optical="none"` so rotation stays centered around `(12, 12)`.
  * - Under `[dir="rtl"]` with `data-rtl-mirror="true"`, `.ura-icon-frame` emits a single atomic `scaleX(-1) translate(...)` transform.
  * - All reads of `props.icon`, `props.size`, `props.optical`, `props.strokeWidth`, and `props.rotating` are reactive, updating in place without remounting `<svg>`.
@@ -148,6 +149,62 @@ export function Icon(props: IconProps): JSX.Element {
     Boolean(
       props.rotating || (typeof props.class === 'string' && ROTATING_CLASS_RE.test(props.class)),
     );
+
+  const [measuredSize, setMeasuredSize] = createSignal<number | undefined>(undefined);
+  let frameEl: HTMLSpanElement | undefined;
+
+  const inferSizeFromClass = (): number | undefined => {
+    if (typeof props.class !== 'string') return undefined;
+    const widthMatch =
+      props.class.match(/(?:^|\s)w-\[(\d+(?:\.\d+)?)px\](?:\s|$)/) ??
+      props.class.match(/(?:^|\s)w-(\d+(?:\.\d+)?)?(?:\s|$)/);
+    if (!widthMatch) return undefined;
+    const arbitrary = props.class.match(/(?:^|\s)w-\[(\d+(?:\.\d+)?)px\](?:\s|$)/);
+    if (arbitrary) return Number(arbitrary[1]);
+    const name = widthMatch[1];
+    const units: Record<string, number> = {
+      '0.5': 2,
+      '1': 4,
+      '1.5': 6,
+      '2': 8,
+      '2.5': 10,
+      '3': 12,
+      '3.5': 14,
+      '4': 16,
+      '5': 20,
+      '6': 24,
+      '8': 32,
+    };
+    return name !== undefined ? units[name] : undefined;
+  };
+
+  const effectiveSize = (): number | undefined => {
+    if (props.size !== undefined && Number.isFinite(props.size) && props.size > 0)
+      return props.size;
+    if (measuredSize() !== undefined) return measuredSize();
+    return inferSizeFromClass();
+  };
+
+  createEffect(
+    () => ({ size: props.size, frame: frameEl }),
+    ({ size, frame }) => {
+      if (size !== undefined && Number.isFinite(size) && size > 0) {
+        setMeasuredSize(undefined);
+        return;
+      }
+      if (typeof ResizeObserver === 'undefined' || !frame) return;
+      const measure = (): void => {
+        const rect = frame.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) return;
+        const size = Math.round(Math.min(rect.width, rect.height) * 100) / 100;
+        if (size > 0) setMeasuredSize(size);
+      };
+      const observer = new ResizeObserver(measure);
+      observer.observe(frame);
+      measure();
+      return () => observer.disconnect();
+    },
+  );
 
   const effectiveOpticalMode = (): IconOpticalMode => {
     if (isRotating()) return 'none';
@@ -218,8 +275,9 @@ export function Icon(props: IconProps): JSX.Element {
   const frameStyle = (): JSX.CSSProperties | undefined => {
     const frame = resolvedFrame();
     const vars: Record<string, string> = {};
-    if (props.size !== undefined && Number.isFinite(props.size) && props.size > 0) {
-      vars['--ura-icon-size'] = `${props.size}px`;
+    const size = effectiveSize();
+    if (size !== undefined) {
+      vars['--ura-icon-size'] = `${size}px`;
     }
     if (frame.xCss !== undefined) vars['--ura-opt-x'] = frame.xCss;
     if (frame.yCss !== undefined) vars['--ura-opt-y'] = frame.yCss;
@@ -228,12 +286,14 @@ export function Icon(props: IconProps): JSX.Element {
 
   const color = (): string => props.color ?? 'currentColor';
   const resolvedStrokeWidth = (): number =>
-    props.strokeWidth ?? computeDampedStrokeWidth(props.size);
-  const isSized = (): boolean =>
-    props.size !== undefined && Number.isFinite(props.size) && props.size > 0;
+    props.strokeWidth ?? computeDampedStrokeWidth(effectiveSize());
+  const isSized = (): boolean => effectiveSize() !== undefined;
 
   return (
     <span
+      ref={(el) => {
+        frameEl = el;
+      }}
       data-ura-icon="true"
       data-sized={isSized() ? 'true' : undefined}
       data-optical-mode={effectiveOpticalMode()}

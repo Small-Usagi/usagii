@@ -48,6 +48,7 @@ const HALF_CLASS =
  *   the joined chevron (right) opens an origin-blooming `<GlassPopover role="menu" />` of alternatives.
  * - The menu is hidden when there are no items; the primary action still works.
  * - The halves share one elevated pill surface divided by a soft inset hairline (`.ura-split-menu`).
+ * - A direct `.ura-btn-visual` child owns the elevated surface and receives the shared `data-press-mode="surface"` shrink; the native halves stay stationary above it.
  * - Supports optional `section` dividers and `checked` toggle rows without leaking domain concepts.
  * @consumers Terminal "new terminal" + profile picker (`features/terminal`), File Preview "Open | v" desktop-app picker, future browser/composer split actions
  */
@@ -68,6 +69,7 @@ export function SplitMenuButton(props: SplitMenuButtonProps): JSX.Element {
         props.class,
       )}
     >
+      <span aria-hidden="true" class="ura-btn-visual" />
       <button
         type="button"
         aria-label={props.label}

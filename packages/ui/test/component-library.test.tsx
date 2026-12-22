@@ -178,6 +178,11 @@ describe('@usagii/ui premade component library', () => {
     expect(view.getByText('Explorers')).toBeTruthy();
     fireEvent.click(view.getByRole('menuitem', { name: 'Open in File Explorer' }));
     expect(picked).toEqual(['explorer']);
+    expect(
+      view
+        .getByRole('button', { name: 'Open in Visual Studio Code' })
+        .parentElement?.querySelector(':scope > .ura-btn-visual'),
+    ).toBeTruthy();
   });
 
   test('CommitGraph honors laneHint to render a blue Lane 1 worktree curve beside main Lane 0', () => {

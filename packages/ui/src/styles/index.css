@@ -13507,17 +13507,25 @@ span.ura-thinking-detail {
   height: 28px;
   align-self: flex-start;
   overflow: hidden;
-  background: var(--ura-element-fill-rest);
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
-  transition:
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-split-menu:active {
-  transform: translate3d(0, 0, 0) scale(0.96);
-  transition: transform 90ms var(--ura-ease-snap-in);
+.ura-split-menu > .ura-btn-visual {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ura-element-fill-rest);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ura-split-menu-labeled > .ura-btn-visual {
+  background: var(--ura-bg-elevated);
+  box-shadow: var(--ura-elevation-floating);
+}
+
+.ura-split-menu > button {
+  position: relative;
+  z-index: 1;
 }
 
 /* The pill clips its halves, so an outset ring would be cut off: draw each half's ring inside it. */

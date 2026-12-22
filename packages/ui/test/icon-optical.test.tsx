@@ -26,6 +26,7 @@ import {
   Bookmark,
   ChevronDown,
   computeDampedStrokeWidth,
+  Download,
   ExternalLink,
   Icon,
   type IconOpticalMode,
@@ -139,6 +140,26 @@ describe('Hugeicons 4-layer optical centering system', () => {
     flush();
     expect(frameBefore?.getAttribute('data-has-optical')).toBeNull();
     expect(frameBefore?.getAttribute('data-optical-mode')).toBe('none');
+  });
+
+  test('CSS-sized icons derive the damped stroke from their square Tailwind frame', () => {
+    const view = render(() => (
+      <div>
+        <Download class="w-3 h-3" data-testid="css-12" />
+        <Download class="w-3.5 h-3.5" data-testid="css-14" />
+        <Download class="w-[18px] h-[18px]" data-testid="css-arbitrary" />
+      </div>
+    ));
+
+    expect(view.getByTestId('css-12').getAttribute('stroke-width')).toBe(
+      String(computeDampedStrokeWidth(12)),
+    );
+    expect(view.getByTestId('css-14').getAttribute('stroke-width')).toBe(
+      String(computeDampedStrokeWidth(14)),
+    );
+    expect(view.getByTestId('css-arbitrary').getAttribute('stroke-width')).toBe(
+      String(computeDampedStrokeWidth(18)),
+    );
   });
 
   test('symmetric/unmapped icons, spinners, rotating chevrons, and optical="none" emit no optical transform', () => {
