@@ -1,6 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    // Runs on Bun 1.5+, which implements ES2026. Browser-facing packages stay on the base target.
+    "target": "ES2026",
+    "lib": ["ES2026"],
     "rootDir": ".",
     "outDir": ".tsbuild",
     "types": ["bun"]

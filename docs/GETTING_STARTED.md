@@ -97,14 +97,30 @@ Individual checks:
 | :--- | :--- |
 | `bun run check:ui-tokens` | Enforces zero raw hex/px literals, raw controls and restricted imports in UI features, and primitive import boundaries |
 | `bun run check:motion-boundaries` | Enforces the motion import boundaries (run separately from `check:ui-tokens`; `verify` and `build` run both) |
-| `bun run lint:oxlint` | Type-aware Oxlint + `@shadcn/lint` rules on `packages/ui/src/features/**` |
+| `bun run lint:oxlint` | Type-aware Oxlint (1.99+, `tsrs` 7.1 backend) + `@shadcn/lint` rules on `packages/ui/src/features/**` |
 | `bun run lint` | Biome formatting and linting (`biome ci .`) |
-| `bun run typecheck` | Strict `tsc -b` across `shared`, `engine`, and `ui` |
+| `bun run typecheck` | Strict `tsc -b` (TypeScript 7.1.2) across `shared`, `engine`, `ui`, `tests`, and `scripts` |
+| `bun run typecheck:low-mem` | The same check with `--checkers 2`: about 20% less peak memory, slower on a cold build. For 16 GB machines, e.g. next to a Tauri/Rust build |
 | `bun run test` | Default suite (WCAG AA contrast, protocol parity, `tests/architecture.test.ts`, ...), ~100 s: `test:core` (shared globals) then `test:ui` (isolated files). Skips `*.integration.test.ts` |
 | `bun run test:integration` | Real-process suite, run serially in isolated globals: real `git`/`wsl.exe`/ConPTY, compiled exes, the subagent permission and worktree merge-back checks, and `fake-adapter` |
 | `bun run test:all` | Default + integration suites; every suite runs even if an earlier one fails, and the exit code is non-zero if any failed |
 | `bun run verify` | Final gate: UI token and motion checks, oxlint, Biome, `tsc -b`, and `test:all` |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Rust host unit and protocol parity tests |
+
+### Type-Aware Lint Backend
+
+`bun run lint:oxlint` gets its type information from [`tsrs`](https://github.com/oxc-project/tsrs), a Rust port of the TypeScript 7.1 compiler. `oxlint-tsgolint` is no longer used; do not add it back. `tsc -b` remains the canonical typecheck (`typeCheck: false` in `oxlint.config.ts`).
+
+`OXC_LOG=debug` does not name the `tsrs` backend. To confirm it, look for a `tsrs --lint headless` process while the lint runs. A `Starting tsgolint` log line means the old backend is still installed: delete `node_modules` and run `bun install`.
+
+### ECMAScript Targets
+
+| Projects | `target` / `lib` | Why |
+| :--- | :--- | :--- |
+| `packages/engine`, `tests`, `scripts` | ES2026 / ES2026 | Run on Bun 1.5+, which implements the ES2026 APIs |
+| `packages/shared`, `packages/ui` | ES2022 / ES2023 (`ui` adds DOM) | Run in WebView2. The full ES2026 API set needs Chromium 147, and the app enforces no minimum WebView2 version |
+
+Vite's `build.target` (`chrome120`) lowers syntax only; it does not polyfill APIs. The `lib` setting is also not a complete guard: `Error.isError`, `Uint8Array.fromBase64` and `Array.fromAsync` typecheck in `shared` and `ui` despite `lib: ES2023`, so check browser support before using a newer API there.
 
 ---
 

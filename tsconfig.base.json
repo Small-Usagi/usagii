@@ -1,5 +1,9 @@
 {
   "compilerOptions": {
+    // Browser-safe floor for code that runs in WebView2 (packages/shared, packages/ui). The full ES2026
+    // API set needs Chromium 147, the app enforces no minimum WebView2 version, and Vite's
+    // build.target only lowers syntax. Bun-only projects (packages/engine, tests, scripts) override
+    // target/lib to ES2026. See docs/GETTING_STARTED.md.
     "target": "ES2022",
     "lib": ["ES2023"],
     "module": "ESNext",

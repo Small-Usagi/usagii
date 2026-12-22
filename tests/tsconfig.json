@@ -1,6 +1,13 @@
 {
   "extends": "../tsconfig.base.json",
-  "compilerOptions": { "rootDir": ".", "outDir": ".tsbuild", "types": ["bun"] },
+  "compilerOptions": {
+    // Runs on Bun 1.5+ (see packages/engine/tsconfig.json).
+    "target": "ES2026",
+    "lib": ["ES2026"],
+    "rootDir": ".",
+    "outDir": ".tsbuild",
+    "types": ["bun"]
+  },
   "include": ["*.ts"],
   "references": [{ "path": "../packages/shared" }]
 }
