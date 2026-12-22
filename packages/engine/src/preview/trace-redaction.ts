@@ -556,3 +556,49 @@ export function maskSecretsWithPlaceholders(text: string): {
   }
   return { text: out, findings };
 }
+
+/**
+ * @primitive TabCanaryRegistry
+ * @invariants
+ * - Memory only, per tab: holds the secrets filled into that tab, raw and in both URL encodings, and
+ *   replaces every exact echo of them with `[REDACTED_CREDENTIAL]`. Cleared on tab close and on
+ *   engine shutdown, never written anywhere.
+ * - Exact echoes only: a page that hashes, splits or re-encodes a secret is not detected.
+ * @consumers `BrowserAgentService` (every tool result and error), `credential-fill.ts`,
+ * `packages/engine/test/browser-credential-fill.test.ts`
+ */
+export class TabCanaryRegistry {
+  private readonly canaries = new Map<string, Set<string>>();
+
+  register(tabId: string, secret: string): void {
+    if (secret.length === 0) return;
+    const set = this.canaries.get(tabId) ?? new Set<string>();
+    const encoded = encodeURIComponent(secret);
+    set.add(secret);
+    set.add(encoded);
+    // Form encoding writes spaces as `+`.
+    set.add(encoded.replaceAll('%20', '+'));
+    this.canaries.set(tabId, set);
+  }
+
+  has(tabId: string): boolean {
+    return this.canaries.has(tabId);
+  }
+
+  redact(tabId: string, text: string): string {
+    const set = this.canaries.get(tabId);
+    if (!set) return text;
+    let out = '';
+    let cursor = 0;
+    for (const [start, end] of mergeSpans(canarySpans(text, [...set]))) {
+      out += `${text.slice(cursor, start)}[REDACTED_CREDENTIAL]`;
+      cursor = end;
+    }
+    return out + text.slice(cursor);
+  }
+
+  clear(tabId?: string): void {
+    if (tabId === undefined) this.canaries.clear();
+    else this.canaries.delete(tabId);
+  }
+}

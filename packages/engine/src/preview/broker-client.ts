@@ -1,5 +1,8 @@
 import net from 'node:net';
+import { StringDecoder } from 'node:string_decoder';
 import {
+  type BrowserControlMode,
+  type BrowserCredentialFieldKind,
   decodePreviewBrokerMessage,
   encodePreviewBrokerMessage,
   PREVIEW_BROKER_VERSION,
@@ -17,6 +20,9 @@ export class BrokerClientError extends Error {
   }
 }
 
+/** How long the user may take in the native credential prompt. */
+const CREDENTIAL_PROMPT_TIMEOUT_MS = 5 * 60_000;
+
 export interface BrokerLineTransport {
   connect(): Promise<void>;
   sendLine(line: string): Promise<void>;
@@ -29,6 +35,8 @@ export interface BrokerLineTransport {
 export function createNamedPipeBrokerTransport(pipeName: string): BrokerLineTransport {
   let socket: net.Socket | null = null;
   let buffer = '';
+  // Keeps a multi-byte character that is split across two reads intact.
+  let decoder = new StringDecoder('utf8');
   const lineHandlers = new Set<(line: string) => void>();
   const closeHandlers = new Set<() => void>();
 
@@ -52,8 +60,10 @@ export function createNamedPipeBrokerTransport(pipeName: string): BrokerLineTran
         const onConnect = (): void => {
           client.off('error', onError);
           socket = client;
+          buffer = '';
+          decoder = new StringDecoder('utf8');
           client.on('data', (chunk) => {
-            buffer += chunk.toString('utf8');
+            buffer += decoder.write(chunk);
             let idx = buffer.indexOf('\n');
             while (idx !== -1) {
               const line = buffer.slice(0, idx).trim();
@@ -207,6 +217,55 @@ export class BrokerClient {
     return JSON.parse(reply.payload.resultJson) as T;
   }
 
+  onClose(handler: () => void): () => void {
+    return this.transport.onClose(handler);
+  }
+
+  /** Tells the host who drives the tab and which loopback `host:port` pairs an agent may reach. */
+  async setControl(mode: BrowserControlMode, allowedLoopback: readonly string[]): Promise<void> {
+    const reply = await this.sendAndWait({
+      v: PREVIEW_BROKER_VERSION,
+      id: this.nextId('ctl'),
+      type: 'broker.control.set',
+      payload: {
+        targetId: this.targetId,
+        sessionHandle: this.sessionHandle,
+        mode,
+        allowedLoopback: [...allowedLoopback],
+      },
+    });
+    if (reply.type !== 'broker.control.ack') {
+      throw new BrokerClientError('malformed', 'unexpected control reply type');
+    }
+  }
+
+  /**
+   * Opens the host's native masked prompt. The secret goes to the engine's private pipe under
+   * `credentialRef`; this reply only says whether that happened.
+   */
+  async promptCredential(request: {
+    readonly credentialRef: string;
+    readonly origin: string;
+    readonly fieldKind: BrowserCredentialFieldKind;
+    readonly fieldLabel: string;
+    readonly requester: string;
+    readonly reason: string;
+  }): Promise<'staged' | 'canceled' | 'failed'> {
+    const reply = await this.sendAndWait(
+      {
+        v: PREVIEW_BROKER_VERSION,
+        id: this.nextId('crd'),
+        type: 'broker.credential.prompt',
+        payload: { targetId: this.targetId, sessionHandle: this.sessionHandle, ...request },
+      },
+      CREDENTIAL_PROMPT_TIMEOUT_MS,
+    );
+    if (reply.type !== 'broker.credential.result') {
+      throw new BrokerClientError('malformed', 'unexpected credential reply type');
+    }
+    return reply.payload.status;
+  }
+
   async detach(): Promise<void> {
     if (!this.attached) {
       return;
@@ -271,13 +330,16 @@ export class BrokerClient {
     waiter.resolve(msg);
   }
 
-  private sendAndWait(msg: PreviewBrokerMessage): Promise<PreviewBrokerMessage> {
+  private sendAndWait(
+    msg: PreviewBrokerMessage,
+    timeoutMs = this.requestTimeoutMs,
+  ): Promise<PreviewBrokerMessage> {
     const encoded = encodePreviewBrokerMessage(msg);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(msg.id);
         reject(new BrokerClientError('disconnected', 'broker request timed out'));
-      }, this.requestTimeoutMs);
+      }, timeoutMs);
       this.pending.set(msg.id, { resolve, reject, timer });
       void this.transport.sendLine(encoded).catch((err) => {
         const entry = this.pending.get(msg.id);

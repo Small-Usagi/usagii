@@ -317,7 +317,17 @@
     "devserver:stop.result",
     "dev_server_detected",
     "dev_server_ready",
-    "dev_server_stopped"
+    "dev_server_stopped",
+    "browser.bridge.call",
+    "browser.bridge.result",
+    "browser.host.tab",
+    "browser.host.ack",
+    "browser.control.get",
+    "browser.control.action",
+    "browser.control.state",
+    "browser.credential.request",
+    "browser.credential.cancel",
+    "browser.credential.receipt"
   ],
   "cases": [
     {
@@ -1391,6 +1401,72 @@
     {
       "name": "context-compaction-state-bad-state",
       "raw": "{\"v\":1,\"id\":\"ccs-2\",\"type\":\"context.compaction.state\",\"payload\":{\"threadId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"state\":\"paused\",\"manual\":true}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-bridge-call-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.bridge.call\",\"payload\":{\"token\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"tool\":\"browser_snapshot\",\"arguments\":{}}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-bridge-call-bad-token",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.bridge.call\",\"payload\":{\"token\":\"x\",\"tool\":\"browser_snapshot\",\"arguments\":{}}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-host-tab-opened-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.host.tab\",\"payload\":{\"state\":\"opened\",\"tabId\":\"preview-1\",\"openedUrl\":\"http://localhost:3000/\",\"pipeName\":\"p\",\"attachNonce\":\"nonce-12345678\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-host-tab-main-rejected",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.host.tab\",\"payload\":{\"state\":\"activated\",\"tabId\":\"main\"}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-control-action-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.control.action\",\"payload\":{\"tabId\":\"preview-1\",\"action\":\"take_over\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-control-state-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.control.state\",\"payload\":{\"leases\":[{\"tabId\":\"preview-1\",\"mode\":\"agent\",\"leaseEpoch\":1,\"ownerLabel\":\"Fix login\"}]}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-credential-request-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.credential.request\",\"payload\":{\"requestId\":\"bcr-00000000000000000000000000000000\",\"tabId\":\"preview-1\",\"origin\":\"https://example.com\",\"fieldKind\":\"password\",\"fieldLabel\":\"Password\",\"ownerLabel\":\"Fix login\",\"reason\":\"Sign in\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-credential-request-secret-rejected",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.credential.request\",\"payload\":{\"requestId\":\"bcr-00000000000000000000000000000000\",\"tabId\":\"preview-1\",\"origin\":\"https://example.com\",\"fieldKind\":\"password\",\"fieldLabel\":\"Password\",\"ownerLabel\":\"Fix login\",\"reason\":\"Sign in\",\"secret\":\"x\"}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-credential-cancel-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.credential.cancel\",\"payload\":{\"requestId\":\"bcr-00000000000000000000000000000000\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-credential-receipt-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.credential.receipt\",\"payload\":{\"requestId\":\"bcr-00000000000000000000000000000000\",\"status\":\"filled\",\"fieldKind\":\"password\",\"origin\":\"https://example.com\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "browser-credential-receipt-suffix-rejected",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.credential.receipt\",\"payload\":{\"requestId\":\"bcr-00000000000000000000000000000000\",\"status\":\"filled\",\"fieldKind\":\"password\",\"origin\":\"https://example.com\",\"suffix\":\"1234\"}}",
       "expect": "malformed",
       "expectEnvelope": "ok"
     }

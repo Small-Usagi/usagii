@@ -7,7 +7,11 @@
     "broker.cdp.call",
     "broker.cdp.result",
     "broker.cdp.event",
-    "broker.error"
+    "broker.error",
+    "broker.control.set",
+    "broker.control.ack",
+    "broker.credential.prompt",
+    "broker.credential.result"
   ],
   "cases": [
     {
@@ -115,6 +119,36 @@
     {
       "name": "broker-empty-cdp-method-rejected",
       "raw": "{\"v\":1,\"id\":\"b12\",\"type\":\"broker.cdp.call\",\"payload\":{\"targetId\":\"preview-1\",\"sessionHandle\":\"sess-1\",\"method\":\"\",\"paramsJson\":\"{}\"}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "broker-control-set-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"broker.control.set\",\"payload\":{\"targetId\":\"preview-1\",\"sessionHandle\":\"sess-1\",\"mode\":\"agent\",\"allowedLoopback\":[\"localhost:3000\"]}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "broker-control-ack-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"broker.control.ack\",\"payload\":{\"targetId\":\"preview-1\",\"sessionHandle\":\"sess-1\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "broker-credential-prompt-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"broker.credential.prompt\",\"payload\":{\"targetId\":\"preview-1\",\"sessionHandle\":\"sess-1\",\"credentialRef\":\"browser:00000000000000000000000000000000\",\"origin\":\"https://example.com\",\"fieldKind\":\"password\",\"fieldLabel\":\"Password\",\"requester\":\"Fix login\",\"reason\":\"Sign in\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "broker-credential-result-ok",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"broker.credential.result\",\"payload\":{\"targetId\":\"preview-1\",\"sessionHandle\":\"sess-1\",\"status\":\"staged\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "broker-credential-result-secret-rejected",
+      "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"broker.credential.result\",\"payload\":{\"targetId\":\"preview-1\",\"sessionHandle\":\"sess-1\",\"status\":\"staged\",\"secret\":\"x\"}}",
       "expect": "malformed",
       "expectEnvelope": "ok"
     }

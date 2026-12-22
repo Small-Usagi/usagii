@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  BROWSER_CREDENTIAL_REF_RE,
+  browserControlModeSchema,
+  browserCredentialFieldKindSchema,
+} from './browser-control';
 import { ProtocolError } from './errors';
 
 /** Wire protocol version for the isolated preview CDP broker. */
@@ -13,6 +18,10 @@ export const PREVIEW_BROKER_MESSAGE_TYPES = [
   'broker.cdp.result',
   'broker.cdp.event',
   'broker.error',
+  'broker.control.set',
+  'broker.control.ack',
+  'broker.credential.prompt',
+  'broker.credential.result',
 ] as const;
 
 export type PreviewBrokerMessageType = (typeof PREVIEW_BROKER_MESSAGE_TYPES)[number];
@@ -115,6 +124,42 @@ export const previewBrokerMessageSchema = z.discriminatedUnion('type', [
     z.strictObject({
       code: z.enum(PREVIEW_BROKER_ERROR_CODES),
       message: z.string().min(1).max(512),
+    }),
+  ),
+  // Control mode plus the exact loopback `host:port` pairs reachable while an agent drives the tab.
+  brokerEnvelope(
+    'broker.control.set',
+    z.strictObject({
+      targetId: targetIdSchema,
+      sessionHandle: sessionHandleSchema,
+      mode: browserControlModeSchema,
+      allowedLoopback: z.array(z.string().min(3).max(64)).max(64),
+    }),
+  ),
+  brokerEnvelope(
+    'broker.control.ack',
+    z.strictObject({ targetId: targetIdSchema, sessionHandle: sessionHandleSchema }),
+  ),
+  // Asks the host for its native masked prompt. The secret never comes back on this pipe.
+  brokerEnvelope(
+    'broker.credential.prompt',
+    z.strictObject({
+      targetId: targetIdSchema,
+      sessionHandle: sessionHandleSchema,
+      credentialRef: z.string().regex(BROWSER_CREDENTIAL_REF_RE),
+      origin: z.string().min(1).max(512),
+      fieldKind: browserCredentialFieldKindSchema,
+      fieldLabel: z.string().max(80),
+      requester: z.string().max(80),
+      reason: z.string().max(200),
+    }),
+  ),
+  brokerEnvelope(
+    'broker.credential.result',
+    z.strictObject({
+      targetId: targetIdSchema,
+      sessionHandle: sessionHandleSchema,
+      status: z.enum(['staged', 'canceled', 'failed']),
     }),
   ),
 ]);

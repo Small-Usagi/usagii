@@ -3,6 +3,8 @@ import net from 'node:net';
 import { resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import {
+  BROWSER_BRIDGE_TOOL_NAMES,
+  type BrowserBridgeToolName,
   decodeMessage,
   encodeMessage,
   GENUI_BRIDGE_TOOL_NAMES,
@@ -15,6 +17,8 @@ import { readEnvWithLegacy } from '../adapters/env-access';
 import type { AcpMcpServerEntry } from '../context/mcp-gate';
 import { buildGenUiMcpTools } from '../genui/semantic-tool-schemas';
 import { ENGINE_VERSION } from '../hello';
+import type { BrowserToolReply } from '../preview/browser-agent-service';
+import { buildBrowserMcpTools } from './browser-tool-schemas';
 
 declare const USAGII_STANDALONE: boolean;
 
@@ -30,7 +34,11 @@ export const SUBAGENT_BRIDGE_TOOLS_ENV = 'USAGII_SUBAGENT_TOOLS';
 
 export type GenUiBridgeToolName = (typeof GENUI_BRIDGE_TOOL_NAMES)[number];
 export type SideChatBridgeToolName = (typeof SIDECHAT_BRIDGE_TOOL_NAMES)[number];
-export type BridgeToolName = 'spawn_subagent' | GenUiBridgeToolName | SideChatBridgeToolName;
+export type BridgeToolName =
+  | 'spawn_subagent'
+  | GenUiBridgeToolName
+  | SideChatBridgeToolName
+  | BrowserBridgeToolName;
 /** The GenUI tools the bridge can serve, in catalog order. */
 export const GENUI_BRIDGE_MCP_TOOL_NAMES: readonly GenUiBridgeToolName[] = GENUI_BRIDGE_TOOL_NAMES;
 /** The side-chat & pane tools the bridge can serve, in catalog order. */
@@ -40,9 +48,16 @@ const CANONICAL_BRIDGE_TOOLS: readonly BridgeToolName[] = [
   'spawn_subagent',
   ...GENUI_BRIDGE_TOOL_NAMES,
   ...SIDECHAT_BRIDGE_TOOL_NAMES,
+  ...BROWSER_BRIDGE_TOOL_NAMES,
 ];
 const GENUI_TOOL_SET: ReadonlySet<string> = new Set(GENUI_BRIDGE_TOOL_NAMES);
 const SIDECHAT_TOOL_SET: ReadonlySet<string> = new Set(SIDECHAT_BRIDGE_TOOL_NAMES);
+
+const BROWSER_TOOL_SET: ReadonlySet<string> = new Set(BROWSER_BRIDGE_TOOL_NAMES);
+
+export function isBrowserBridgeTool(name: unknown): name is BrowserBridgeToolName {
+  return typeof name === 'string' && BROWSER_TOOL_SET.has(name);
+}
 
 function isGenUiBridgeTool(name: unknown): name is GenUiBridgeToolName {
   return typeof name === 'string' && GENUI_TOOL_SET.has(name);
@@ -455,6 +470,56 @@ export async function callEngineGenUiPipe(input: {
   });
 }
 
+export interface BrowserBridgeRequest {
+  readonly tool: BrowserBridgeToolName;
+  readonly arguments: Readonly<Record<string, unknown>>;
+}
+
+/** Forwards one browser tool call; aborting `signal` drops the connection, which cancels it. */
+export type BrowserBridgeTransport = (
+  request: BrowserBridgeRequest,
+  signal: AbortSignal,
+) => Promise<BrowserToolReply>;
+
+/**
+ * @primitive callEngineBrowserPipe
+ * @invariants Sends one authenticated `browser.bridge.call` over its own engine pipe connection and
+ * resolves with the matching `browser.bridge.result`. No bridge-side timeout, because a credential
+ * request waits for the user; the engine bounds every step. Aborting destroys the connection, so
+ * the engine cancels the action or closes the pending credential request.
+ * @consumers `runMcpSpawnBridge` browser transport
+ */
+export async function callEngineBrowserPipe(input: {
+  readonly pipeName: string;
+  readonly token: string;
+  readonly request: BrowserBridgeRequest;
+  readonly signal?: AbortSignal;
+}): Promise<BrowserToolReply> {
+  return requestEnginePipe<BrowserToolReply>({
+    pipeName: input.pipeName,
+    message: {
+      v: PROTOCOL_VERSION,
+      id: `bb-${randomUUID().slice(0, 24)}`,
+      type: 'browser.bridge.call',
+      payload: {
+        token: input.token,
+        tool: input.request.tool,
+        arguments: { ...input.request.arguments },
+      },
+    },
+    accept: (msg) => {
+      if (msg.type === 'browser.bridge.result') return msg.payload;
+      if (msg.type === 'error') {
+        return { ok: false, errorCode: msg.payload.code, text: msg.payload.message };
+      }
+      return undefined;
+    },
+    closedMessage: 'engine pipe closed before browser.bridge.result',
+    ...(input.signal ? { signal: input.signal } : {}),
+    onAbort: () => ({ ok: false, errorCode: 'client_cancelled', text: 'The call was cancelled.' }),
+  });
+}
+
 interface JsonRpcRequest {
   readonly jsonrpc?: unknown;
   readonly id?: string | number | null;
@@ -671,6 +736,8 @@ export interface McpSpawnBridgeHandlerOptions {
   readonly genUiTransport?: GenUiBridgeTransport;
   /** Transport for the side-chat / subagent-pane tools. */
   readonly sideChatTransport?: SideChatBridgeTransport;
+  /** Transport for the browser tools. */
+  readonly browserTransport?: BrowserBridgeTransport;
   /** Out-of-band line writer for `notifications/progress` (serialized by `runMcpSpawnBridge`). */
   readonly notify?: (line: string) => void;
   /** Aborts every in-flight GenUI call (bridge stdin closed). */
@@ -714,6 +781,16 @@ function genUiReplyToToolResult(id: unknown, reply: GenUiBridgeReply): string {
   }
 }
 
+function browserReplyToToolResult(id: unknown, reply: BrowserToolReply): string {
+  return jsonRpcResult(id, {
+    isError: !reply.ok,
+    content: [
+      { type: 'text', text: reply.text },
+      ...(reply.image ? [{ type: 'image', ...reply.image }] : []),
+    ],
+  });
+}
+
 /** Stable map key for a JSON-RPC id (`1` and `"1"` stay distinct). */
 function idKey(id: unknown): string {
   return JSON.stringify(id ?? null);
@@ -726,7 +803,8 @@ function idKey(id: unknown): string {
  * GenUI tools (`ask_user_choice`, `request_user_form`, `render_diagram`, schemas shared with
  * `catalog-compiler.ts` through `buildGenUiMcpTools`) via `genUiTransport`, and side-chat / pane
  * tools (`open_side_chat`, `send_side_chat`, `open_subagent_pane`) via
- * `sideChatTransport`. No other engine tools,
+ * `sideChatTransport`, and the browser tools via `browserTransport` (a screenshot is returned as MCP
+ * image content). No other engine tools,
  * resources or prompts; unknown methods/tools are rejected without echoing input. GenUI results
  * are text content holding the answer JSON (`structuredContent` mirrors it); cancelled/refused
  * calls are `isError` and never carry a fabricated answer. `notifications/cancelled` aborts the
@@ -749,6 +827,7 @@ export function createMcpSpawnBridgeHandler(
     ...(enabledSet.has('spawn_subagent') ? [spawnTool] : []),
     ...buildGenUiMcpTools(enabled.filter(isGenUiBridgeTool)),
     ...buildSideChatMcpTools(enabled.filter(isSideChatBridgeTool)),
+    ...buildBrowserMcpTools(enabled.filter(isBrowserBridgeTool)),
   ];
   const unknownToolMessage =
     enabled.length === 0
@@ -760,14 +839,22 @@ export function createMcpSpawnBridgeHandler(
   /** Ids the client cancelled: their responses are suppressed. */
   const clientCancelled = new Set<string>();
 
-  const runGenUiCall = async (
+  /** Runs a GenUI or browser call that the client can cancel and that may wait for the user. */
+  const runCancellableCall = async (
     id: unknown,
-    tool: GenUiBridgeToolName,
+    tool: GenUiBridgeToolName | BrowserBridgeToolName,
     rawArguments: unknown,
     progressToken: unknown,
   ): Promise<string | null> => {
-    const genUiTransport = options?.genUiTransport;
-    if (!genUiTransport) {
+    const { genUiTransport, browserTransport } = options ?? {};
+    const call = isBrowserBridgeTool(tool)
+      ? browserTransport &&
+        (async (args: Record<string, unknown>, signal: AbortSignal) =>
+          browserReplyToToolResult(id, await browserTransport({ tool, arguments: args }, signal)))
+      : genUiTransport &&
+        (async (args: Record<string, unknown>, signal: AbortSignal) =>
+          genUiReplyToToolResult(id, await genUiTransport({ tool, arguments: args }, signal)));
+    if (!call) {
       return toolTextResult(id, true, `${tool} is unavailable on this bridge.`);
     }
     if (
@@ -784,7 +871,9 @@ export function createMcpSpawnBridgeHandler(
     else options?.signal?.addEventListener('abort', onLifetimeAbort, { once: true });
 
     let progress = 0;
-    const blocking = tool !== 'render_diagram';
+    const blocking = isBrowserBridgeTool(tool)
+      ? tool === 'browser_request_credential_fill'
+      : tool !== 'render_diagram';
     const canProgress =
       blocking &&
       options?.notify !== undefined &&
@@ -804,12 +893,8 @@ export function createMcpSpawnBridgeHandler(
     progressTimer?.unref?.();
 
     try {
-      const reply = await genUiTransport(
-        { tool, arguments: (rawArguments ?? {}) as Record<string, unknown> },
-        controller.signal,
-      );
-      if (clientCancelled.has(key)) return null;
-      return genUiReplyToToolResult(id, reply);
+      const result = await call((rawArguments ?? {}) as Record<string, unknown>, controller.signal);
+      return clientCancelled.has(key) ? null : result;
     } catch (err) {
       if (clientCancelled.has(key)) return null;
       const message = err instanceof Error ? err.message : `${tool} transport error`;
@@ -898,12 +983,12 @@ export function createMcpSpawnBridgeHandler(
             error: { code: -32601, message: unknownToolMessage },
           });
         }
-        if (isGenUiBridgeTool(name)) {
+        if (isGenUiBridgeTool(name) || isBrowserBridgeTool(name)) {
           const meta =
             params?._meta && typeof params._meta === 'object'
               ? (params._meta as { readonly progressToken?: unknown })
               : undefined;
-          return runGenUiCall(id, name, params?.arguments, meta?.progressToken);
+          return runCancellableCall(id, name, params?.arguments, meta?.progressToken);
         }
         if (isSideChatBridgeTool(name)) {
           const sideChatTransport = options?.sideChatTransport;
@@ -991,6 +1076,7 @@ export async function runMcpSpawnBridge(options?: {
   readonly transport?: SpawnBridgeTransport;
   readonly genUiTransport?: GenUiBridgeTransport;
   readonly sideChatTransport?: SideChatBridgeTransport;
+  readonly browserTransport?: BrowserBridgeTransport;
   /** Served tools; default from `USAGII_SUBAGENT_TOOLS` (absent = `spawn_subagent` only). */
   readonly tools?: readonly BridgeToolName[];
   /** Test seam: overrides the per-line JSON-RPC handler built from `transport`. */
@@ -1034,7 +1120,15 @@ export async function runMcpSpawnBridge(options?: {
           return (request) => callEngineSideChatPipe({ pipeName, token, request });
         })()
       : undefined);
-  /** Aborted on stdin EOF: cancels every in-flight GenUI call. */
+  const browserTransport: BrowserBridgeTransport | undefined =
+    options?.browserTransport ??
+    (tools.some(isBrowserBridgeTool)
+      ? (() => {
+          const { pipeName, token } = resolvePipeAuth();
+          return (request, signal) => callEngineBrowserPipe({ pipeName, token, request, signal });
+        })()
+      : undefined);
+  /** Aborted on stdin EOF: cancels every in-flight GenUI or browser call. */
   const lifetime = new AbortController();
 
   // Serialize only stdout writes so concurrent responses never interleave mid-line.
@@ -1060,6 +1154,7 @@ export async function runMcpSpawnBridge(options?: {
       tools,
       ...(genUiTransport ? { genUiTransport } : {}),
       ...(sideChatTransport ? { sideChatTransport } : {}),
+      ...(browserTransport ? { browserTransport } : {}),
       notify: writeLine,
       signal: lifetime.signal,
       ...(options?.progressIntervalMs !== undefined
