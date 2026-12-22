@@ -1,12 +1,18 @@
-import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { InlineShellRun, InlineShellTarget } from '@usagii/shared';
 import { z } from 'zod';
+import { buildSafeChildEnv } from '../acp/transport/process-tree';
 import { resolveGit, toProcessArgv } from '../git/which-git';
 import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import { ProcessRunner } from '../process/process-runner';
 import type { InlineShellRunner } from '../shell/inline-shell-runner';
+
+/** Combined stdout + stderr ceiling for one `rg` / `git` host call. */
+export const MAX_HOST_OUTPUT_BYTES = 2 * 1024 * 1024;
+/** Largest file `fs.read` returns and the fallback scanner opens. */
+export const MAX_HOST_FILE_BYTES = 512 * 1024;
 
 /** Structured error thrown by host bindings so Psychoscript scripts can catch & self-correct. */
 export class ScriptHostError extends Error {
@@ -242,6 +248,12 @@ function createAbortError(message = 'Aborted'): Error {
   return err;
 }
 
+/**
+ * Keeps repository config from running programs during read-only git calls: `core.fsmonitor` can name
+ * a hook that both `status` and `diff` execute, and optional locks would write the index.
+ */
+const SAFE_GIT_GLOBAL_ARGS = ['-c', 'core.fsmonitor=false', '--no-optional-locks'] as const;
+
 async function runManagedProcess(
   runner: ProcessRunner,
   input: {
@@ -254,22 +266,33 @@ async function runManagedProcess(
   },
 ): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> {
   if (input.signal.aborted) throw createAbortError(`${input.label} aborted`);
-  const cleanEnv: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (typeof v === 'string') cleanEnv[k] = v;
-  }
   const handle = runner.spawnManaged({
     worktreeRoot: input.cwd,
     command: input.command,
     args: [...input.args],
-    env: cleanEnv,
+    env: buildSafeChildEnv(process.env, []),
     label: input.label,
   });
 
   const stdoutChunks: Buffer[] = [];
   const stderrChunks: Buffer[] = [];
-  handle.process.stdout?.on('data', (chunk: Buffer) => stdoutChunks.push(Buffer.from(chunk)));
-  handle.process.stderr?.on('data', (chunk: Buffer) => stderrChunks.push(Buffer.from(chunk)));
+  let outputBytes = 0;
+  let overflowed = false;
+  const capture = (chunks: Buffer[], chunk: Buffer): void => {
+    // Keep draining after an overflow so the child can exit, but hold nothing more.
+    if (overflowed) return;
+    outputBytes += chunk.length;
+    if (outputBytes > MAX_HOST_OUTPUT_BYTES) {
+      overflowed = true;
+      stdoutChunks.length = 0;
+      stderrChunks.length = 0;
+      void handle.requestStop();
+      return;
+    }
+    chunks.push(Buffer.from(chunk));
+  };
+  handle.process.stdout?.on('data', (chunk: Buffer) => capture(stdoutChunks, chunk));
+  handle.process.stderr?.on('data', (chunk: Buffer) => capture(stderrChunks, chunk));
 
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -288,6 +311,13 @@ async function runManagedProcess(
       handle.process.once('close', (code) => resolveExit(code ?? 1));
     });
     if (input.signal.aborted) throw createAbortError(`${input.label} aborted`);
+    if (overflowed) {
+      throw new ScriptHostError(
+        'output_limit_exceeded',
+        `${input.label} produced more than ${MAX_HOST_OUTPUT_BYTES} bytes of output.`,
+        ['Narrow the request with a path, a glob or a more specific pattern.'],
+      );
+    }
     if (timedOut) throw new Error(`${input.label} timed out after ${input.timeoutMs}ms`);
     return {
       exitCode,
@@ -320,17 +350,19 @@ async function runRipgrepParameterized(
     : resolve(worktreePath);
 
   const rgArgs: string[] = [
+    '--no-config',
     '--json',
     '--no-heading',
     '--color=never',
     '--hidden',
-    '--glob',
-    '!.git',
-    '--glob',
-    '!.env*',
+    // No file can contribute more than the whole result, so stop early in match-heavy files.
+    '--max-count',
+    String(maxResults),
   ];
   if (opts.ignoreCase) rgArgs.push('--ignore-case');
   if (opts.glob) rgArgs.push('--glob', opts.glob);
+  // The last matching glob wins: these follow the caller's so it can never re-include them.
+  rgArgs.push('--glob', '!.git', '--glob', '!.env*');
   rgArgs.push('--', pattern, searchTarget);
 
   try {
@@ -379,6 +411,7 @@ async function runRipgrepParameterized(
     return matches;
   } catch (err) {
     if (signal.aborted) throw createAbortError('rg aborted');
+    if (err instanceof ScriptHostError) throw err;
     // Fallback pure-TS regex scan if `rg` binary is unavailable on PATH.
     const msg = err instanceof Error ? err.message : String(err);
     if (
@@ -398,6 +431,82 @@ async function runRipgrepParameterized(
   }
 }
 
+const MAX_SCAN_LINE_CHARS = 4_000;
+const MAX_SCAN_PATTERN_CHARS = 256;
+/** Longest line a pattern must handle within budget to be worth running as a regex. */
+const MIN_SCAN_LINE_CHARS = 40;
+/** Upper bound on backtracking steps for one line. */
+const MAX_SCAN_STEPS_PER_LINE = 5e7;
+const FALLBACK_SCAN_TIMEOUT_MS = 5_000;
+
+/**
+ * Longest line `pattern` may be tested against with bounded backtracking, or `null` when it must be
+ * matched literally instead: too long, look-arounds, back-references, or a repeated group that
+ * itself holds a quantifier or alternation (exponential).
+ *
+ * The bound is `2^choices * length^(repeats + 1)`: each large repeat outside such a group multiplies
+ * the work by the line length, each optional atom or grouped alternative by at most two.
+ * `pattern` must already have compiled.
+ */
+export function safeScanLineLength(pattern: string): number | null {
+  if (pattern.length > MAX_SCAN_PATTERN_CHARS) return null;
+  let repeats = 0;
+  let choices = 0;
+  /** One entry per open group: true once it holds a quantifier or alternation. */
+  const groups: boolean[] = [];
+  let i = 0;
+  while (i < pattern.length) {
+    const ch = pattern[i];
+    let ambiguousGroup = false;
+    if (ch === '\\') {
+      if (/[1-9k]/.test(pattern[i + 1] ?? '')) return null;
+      i += 2;
+    } else if (ch === '[') {
+      i += 1;
+      while (i < pattern.length && pattern[i] !== ']') i += pattern[i] === '\\' ? 2 : 1;
+      i += 1;
+    } else if (ch === '(') {
+      if (/^\(\?<?[=!]/.test(pattern.slice(i, i + 4))) return null;
+      groups.push(false);
+      // Skip `(?` so its `?` is not read as a quantifier.
+      i += pattern[i + 1] === '?' ? 2 : 1;
+      continue;
+    } else if (ch === '|') {
+      if (groups.length > 0) {
+        choices += 1;
+        groups[groups.length - 1] = true;
+      }
+      i += 1;
+      continue;
+    } else if (ch === ')') {
+      ambiguousGroup = groups.pop() ?? false;
+      if (ambiguousGroup && groups.length > 0) groups[groups.length - 1] = true;
+      i += 1;
+    } else {
+      i += 1;
+    }
+
+    const quantifier = /^(?:[*+?]|\{(\d+)(,(\d*))?\})\??/.exec(pattern.slice(i));
+    if (!quantifier) continue;
+    i += quantifier[0].length;
+    if (ambiguousGroup) return null;
+    if (groups.length > 0) groups[groups.length - 1] = true;
+    const min = Number(quantifier[1] ?? 0);
+    const max =
+      quantifier[1] === undefined
+        ? quantifier[0].startsWith('?')
+          ? 1
+          : Number.POSITIVE_INFINITY
+        : quantifier[2] === undefined
+          ? min
+          : Number(quantifier[3] || Number.POSITIVE_INFINITY);
+    if (max > 8) repeats += 1;
+    else choices += max - min;
+  }
+  const length = Math.floor((MAX_SCAN_STEPS_PER_LINE / 2 ** choices) ** (1 / (repeats + 1)));
+  return length < MIN_SCAN_LINE_CHARS ? null : Math.min(length, MAX_SCAN_LINE_CHARS);
+}
+
 function fallbackScanWorktree(
   worktreePath: string,
   targetPath: string,
@@ -414,6 +523,14 @@ function fallbackScanWorktree(
       `Invalid search pattern: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+  const safeLength = safeScanLineLength(pattern);
+  const maxLineLength = safeLength ?? MAX_SCAN_LINE_CHARS;
+  const literal = ignoreCase ? pattern.toLowerCase() : pattern;
+  const matchesLine = (line: string): boolean =>
+    safeLength === null
+      ? (ignoreCase ? line.toLowerCase() : line).includes(literal)
+      : regex.test(line);
+  const deadline = Date.now() + FALLBACK_SCAN_TIMEOUT_MS;
   const matches: RgMatch[] = [];
   const walk = (dirOrFile: string): void => {
     if (matches.length >= maxResults) return;
@@ -433,7 +550,7 @@ function fallbackScanWorktree(
       }
       return;
     }
-    if (!st.isFile() || isEnvFileName(basename(dirOrFile))) return;
+    if (!st.isFile() || st.size > MAX_HOST_FILE_BYTES || isEnvFileName(basename(dirOrFile))) return;
     let content: string;
     try {
       content = readFileSync(dirOrFile, 'utf8');
@@ -445,7 +562,15 @@ function fallbackScanWorktree(
     for (let i = 0; i < lines.length; i += 1) {
       if (matches.length >= maxResults) return;
       const lineText = lines[i] ?? '';
-      if (regex.test(lineText)) {
+      if (lineText.length > maxLineLength) continue;
+      if (Date.now() > deadline) {
+        throw new ScriptHostError(
+          'rg_failed',
+          `Search timed out after ${FALLBACK_SCAN_TIMEOUT_MS}ms.`,
+          ['Narrow the search with a path or a simpler pattern.'],
+        );
+      }
+      if (matchesLine(lineText)) {
         matches.push({
           file: relFile,
           line: i + 1,
@@ -467,6 +592,14 @@ function fallbackScanWorktree(
  *   `Bun.stripANSI()`, `maskSecretsWithPlaceholders`, `<250ms` `AbortSignal`, and `allow`/`ask`/`deny` rules).
  * - `fs.read` resolves canonical/symlink paths and hard-blocks `.env*`, `~/.claude`, `~/.codex`,
  *   `~/.gemini`, `~/.config/opencode`, and any path outside `worktreePath`.
+ * - `rg` and `git` children get `buildSafeChildEnv(process.env, [])` (never API keys or tokens) and at
+ *   most `MAX_HOST_OUTPUT_BYTES` of output; past it the child is stopped and `output_limit_exceeded` thrown.
+ * - `rg` runs with `--no-config`, and `!.git` / `!.env*` follow the caller's glob so it cannot re-include them.
+ *   `git` runs with `core.fsmonitor=false`, `--no-optional-locks`, and (diff) `--no-ext-diff --no-textconv`.
+ *   Configured `filter.<name>.clean` commands are not disabled.
+ * - `fs.read` accepts regular files up to `MAX_HOST_FILE_BYTES` (`file_too_large` above it).
+ * - The no-`rg` fallback scan bounds regex backtracking: patterns that can backtrack without a useful bound
+ *   are matched literally, and oversized files and lines are skipped (`safeScanLineLength`).
  * - Every host call validates arguments via `zod/v4` `safeParse` and throws catchable `ScriptHostError` hints.
  * - Never exposes vendor auth files, OS keychain secrets, `profile:switch`, or quota-rotation hooks.
  * @consumers `PsychoscriptVm`, `MacroRunner`, `createRunScriptTool`, `packages/engine/test/psychoscript-vm.test.ts`
@@ -627,7 +760,12 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
       if (args.length > 0) {
         throw new ScriptHostError('invalid_arguments', 'git.status() takes no arguments.');
       }
-      const [command, ...cmdArgs] = buildGitCmd(['status', '--porcelain=v1', '-b']);
+      const [command, ...cmdArgs] = buildGitCmd([
+        ...SAFE_GIT_GLOBAL_ARGS,
+        'status',
+        '--porcelain=v1',
+        '-b',
+      ]);
       const res = await runManagedProcess(processRunner, {
         command: command ?? 'git',
         args: cmdArgs,
@@ -658,7 +796,13 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
         );
       }
       const [opts] = parsed.data;
-      const gitArgs: string[] = ['diff', '--no-color'];
+      const gitArgs: string[] = [
+        ...SAFE_GIT_GLOBAL_ARGS,
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-textconv',
+      ];
       if (opts?.statOnly) gitArgs.push('--stat');
       if (opts?.path) {
         const jailed = resolveJailedWorktreePath(ctx.worktreePath, opts.path, homeDir);
@@ -709,8 +853,18 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
       const jailedPath = resolveJailedWorktreePath(ctx.worktreePath, reqPath, homeDir);
       let raw: string;
       try {
+        const stats = statSync(jailedPath);
+        if (!stats.isFile()) throw new Error('not a regular file');
+        if (stats.size > MAX_HOST_FILE_BYTES) {
+          throw new ScriptHostError(
+            'file_too_large',
+            `Unable to read "${reqPath}": ${stats.size} bytes exceeds the ${MAX_HOST_FILE_BYTES}-byte limit.`,
+            ['Use rg.search to find the relevant lines instead.'],
+          );
+        }
         raw = readFileSync(jailedPath, 'utf8');
       } catch (err) {
+        if (err instanceof ScriptHostError) throw err;
         throw new ScriptHostError(
           'fs_read_failed',
           `Unable to read "${reqPath}": ${err instanceof Error ? err.message : String(err)}`,

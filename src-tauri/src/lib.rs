@@ -2318,6 +2318,19 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .setup(move |app| {
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
+            let identifier = app.config().identifier.clone();
+            let vault_root = secrets::resolve_data_root(
+                &identifier,
+                app.path().local_data_dir().ok(),
+                app.path().app_local_data_dir().ok(),
+            );
+            if vault_root.is_none() {
+                eprintln!("usagii: no local data directory; the profile secret vault is disabled");
+            }
+            app.manage(secrets::SystemProfileSecretVault::new(
+                vault_root,
+                secrets::OsKeychainMasterKeyBackend::new(identifier),
+            ));
             if let Some(ref inst) = setup_dev_instance {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_title(&format!("Usagii [dev:{inst}]"));
@@ -2404,13 +2417,6 @@ pub fn run() {
         .manage(EngineStatusState::default())
         .manage(relay)
         .manage(provider_keys::SystemKeyVault::default())
-        .manage(secrets::SystemProfileSecretVault::new(
-            std::env::var_os("LOCALAPPDATA")
-                .map(PathBuf::from)
-                .unwrap_or_else(std::env::temp_dir)
-                .join("Usagii"),
-            secrets::OsKeychainMasterKeyBackend,
-        ))
         .manage(PreviewRuntimeState::new())
         .manage(TabRuntimeState::default())
         .manage(webview2_bridge::WebView2BridgeState::default())

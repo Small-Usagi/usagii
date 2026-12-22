@@ -1,10 +1,12 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { DEFAULT_SUBAGENT_PROFILES, type SubagentProfile } from '@usagii/shared';
 import {
   AgentHookRunner,
+  defaultHookCommandExecutor,
   type HookCommandExecutor,
   withLegacyHookEnv,
 } from '../src/orchestrator/agent-hook-runner';
+import { windowsCmdExe } from '../src/process/windows-cmd';
 
 function implementProfile(): SubagentProfile {
   const found = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === 'implement');
@@ -57,5 +59,36 @@ describe('hook env pre-rename URAURA_* aliases', () => {
       USAGII_SUBAGENT_PROFILE: profile.id,
       URAURA_SUBAGENT_PROFILE: profile.id,
     });
+  });
+});
+
+describe('defaultHookCommandExecutor on Windows', () => {
+  test('spawns the system-directory cmd.exe with a hidden window, never a bare name', async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    if (!platform) throw new Error('missing process.platform');
+    const spawn = spyOn(Bun, 'spawn').mockImplementation((() => {
+      throw new Error('spawn intercepted');
+    }) as never);
+    try {
+      Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+      await expect(
+        defaultHookCommandExecutor({
+          command: 'echo hi',
+          cwd: 'C:\\wt',
+          timeoutMs: 1000,
+          env: {},
+        }),
+      ).rejects.toThrow('spawn intercepted');
+      const [argv, options] = spawn.mock.calls[0] as unknown as [
+        string[],
+        { windowsHide?: boolean },
+      ];
+      expect(argv).toEqual([windowsCmdExe(), '/d', '/s', '/c', 'echo hi']);
+      expect(argv[0]).toMatch(/^[A-Za-z]:\\.+\\cmd\.exe$/);
+      expect(options.windowsHide).toBe(true);
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+      spawn.mockRestore();
+    }
   });
 });
