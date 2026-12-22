@@ -220,7 +220,8 @@ function shellOf({ pipeName, tabId }: { pipeName: string; tabId: string }): stri
  * - A screenshot masks every filled field and is refused while a filled secret is shown anywhere
  *   else on the page, because pixels cannot be scrubbed. Its overlay is removed in `finally`.
  * - `browser_set_viewport` never writes emulation itself: the host does. Its first change keeps the
- *   user's device, and Stop or `reset` puts that back unless the user changed the device since.
+ *   user's device, and Stop, `reset` or deleting the session puts that back unless the user
+ *   changed the device since. `reset` without an own change does nothing.
  * - `browser_fallback_agent` runs a separate headless browser and never attaches to a tab. Opening a
  *   tab's address there needs a broker failure on that tab in the same turn (the engine's opt-in),
  *   is refused during `human_takeover` / `credential_fill` and once a secret was filled into the
@@ -353,9 +354,9 @@ export class BrowserAgentService {
     this.stoppedTurns.delete(sessionId);
     this.brokerFailures.delete(sessionId);
     this.fallbackSources.delete(sessionId);
-    this.leases.pause(sessionId);
-    const pinned = this.tabs.get(this.leases.pinnedTab(sessionId) ?? '');
-    if (pinned) this.restoreViewport(pinned);
+    // Like Stop, also during a takeover: frees the tab for other sessions and restores its device.
+    const pinned = this.leases.pinnedTab(sessionId);
+    if (pinned !== undefined) this.leases.stopControl(pinned);
     await this.options.fallback?.close(sessionId).catch(() => undefined);
   }
 
@@ -637,17 +638,17 @@ export class BrowserAgentService {
     for (let attempt = 0; attempt < MAX_VIEWPORT_ATTEMPTS; attempt += 1) {
       const live = await gate(() => host.getDevice());
       const own = tab.viewport?.revision === live.revision ? tab.viewport : null;
-      if (input.mode === 'reset' && tab.viewport && !own) {
-        // The user picked a device after the agent did: theirs stays.
+      if (input.mode === 'reset' && !own) {
+        // The live device is the user's: the agent changed nothing, or they picked one since.
         tab.viewport = null;
         this.layoutChanged(tab);
         return { before: live.device, after: live };
       }
       const preLeaseDeviceState = own ? own.preLeaseDeviceState : live.device;
-      const undone = input.mode === 'reset' && own !== null;
+      const undone = input.mode === 'reset';
       const next =
         input.mode === 'reset'
-          ? (own?.preLeaseDeviceState ?? null)
+          ? preLeaseDeviceState
           : resolveViewportDevice({ ...input, mode: input.mode }, live.device);
       const after = await gate(() => {
         const write = host.setDevice(next, live.revision).then((reply) => {
