@@ -19,6 +19,34 @@
   display: block;
 }
 
+.ura-icon-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  pointer-events: none;
+  transform: none;
+}
+
+.ura-icon-frame[data-sized="true"] {
+  width: var(--ura-icon-size);
+  height: var(--ura-icon-size);
+}
+
+.ura-icon-frame[data-has-optical="true"] {
+  transform: translate(var(--ura-opt-x, 0%), var(--ura-opt-y, 0%));
+}
+
+[dir="rtl"] .ura-icon-frame[data-rtl-mirror="true"] {
+  transform: scaleX(-1) translate(var(--ura-opt-x, 0%), var(--ura-opt-y, 0%));
+}
+
+.ura-icon-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .ura-icon-optical-wrap {
   transform: translate(var(--ura-icon-nudge-x, 0px), var(--ura-icon-nudge-y, 0px));
 }
@@ -60,6 +88,196 @@
   line-height: 1;
 }
 
+/* Layer 2: visual surface decoupled from stationary outer <button> hitbox & focus ring. */
+.ura-btn-visual {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  pointer-events: none;
+  overflow: hidden;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    box-shadow 180ms var(--ura-ease-expo-out);
+}
+
+.ura-btn-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Button variant fills and borders on .ura-btn-visual (resting 1px solid transparent). */
+.ura-btn[data-variant="primary"] > .ura-btn-visual {
+  background-color: var(--ura-accent-solid);
+}
+
+.ura-btn[data-variant="primary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual,
+.ura-btn[data-variant="primary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  background-color: var(--ura-accent-solid-hover);
+}
+
+.ura-btn[data-variant="secondary"] > .ura-btn-visual {
+  border-color: var(--ura-border-subtle);
+  background-color: transparent;
+}
+
+.ura-btn[data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual {
+  border-color: var(--ura-border-strong);
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-btn[data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  background-color: var(--ura-element-fill-selected);
+}
+
+.ura-btn[data-variant="secondary"][aria-pressed="true"] > .ura-btn-visual {
+  border-color: var(--ura-accent-solid);
+  background-color: var(--ura-accent-subtle);
+}
+
+.ura-btn[data-variant="secondary"][aria-invalid="true"] > .ura-btn-visual {
+  border-color: var(--ura-safety-error-border);
+}
+
+.ura-btn[data-variant="ghost"] > .ura-btn-visual {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.ura-btn[data-variant="ghost"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-btn[data-variant="ghost"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  background-color: var(--ura-element-fill-selected);
+}
+
+.ura-btn[data-variant="ghost"][aria-pressed="true"] > .ura-btn-visual {
+  background-color: var(--ura-accent-subtle);
+}
+
+.ura-btn[data-variant="destructive"] > .ura-btn-visual {
+  border-color: transparent;
+  background-color: var(--ura-safety-error-bg);
+}
+
+.ura-btn[data-variant="destructive"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual {
+  background-color: var(--ura-safety-error-solid);
+}
+
+.ura-btn:disabled > .ura-btn-visual,
+.ura-btn[aria-disabled="true"] > .ura-btn-visual {
+  border-color: transparent;
+  background-color: var(--ura-element-fill-rest);
+}
+
+/* Mutually exclusive press mode: surface shrink on .ura-btn-visual only. */
+[data-press-mode="surface"] > .ura-btn-visual {
+  transform: translate3d(0, 0, 0) scale(1);
+  backface-visibility: hidden;
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color 150ms var(--ura-ease-expo-out),
+    border-color 150ms var(--ura-ease-expo-out),
+    box-shadow 180ms var(--ura-ease-expo-out);
+}
+
+[data-press-mode="surface"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  transform: translate3d(0, 0, 0) scale(0.95);
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+/* Persistent compositor promotion strictly on interactive button glyphs (never on static feed/virtual icons). */
+.ura-btn .ura-icon-glyph,
+.ura-icon-btn .ura-icon-glyph {
+  transform: translate3d(0, 0, 0) scale(1);
+  backface-visibility: hidden;
+}
+
+/* Mutually exclusive press mode: glyph hover/press scale on .ura-icon-glyph only. */
+[data-press-mode="glyph"] {
+  --ura-glyph-hover-scale: 1.125;
+  --ura-glyph-active-scale: 0.9375;
+}
+
+[data-press-mode="glyph"][data-icon-size="12"] {
+  --ura-glyph-hover-scale: 1.1667;
+  --ura-glyph-active-scale: 0.8333;
+}
+
+[data-press-mode="glyph"][data-icon-size="14"] {
+  --ura-glyph-hover-scale: 1.1428;
+  --ura-glyph-active-scale: 0.857;
+}
+
+[data-press-mode="glyph"][data-icon-size="16"] {
+  --ura-glyph-hover-scale: 1.125;
+  --ura-glyph-active-scale: 0.9375;
+}
+
+[data-press-mode="glyph"][data-icon-size="18"] {
+  --ura-glyph-hover-scale: 1.1111;
+  --ura-glyph-active-scale: 0.8889;
+}
+
+[data-press-mode="glyph"][data-icon-size="20"] {
+  --ura-glyph-hover-scale: 1.1;
+  --ura-glyph-active-scale: 0.9;
+}
+
+[data-press-mode="glyph"][data-icon-size="24"] {
+  --ura-glyph-hover-scale: 1.0833;
+  --ura-glyph-active-scale: 0.9167;
+}
+
+[data-press-mode="glyph"] .ura-icon-glyph {
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-press-mode="glyph"]:not(:disabled):not([aria-disabled="true"]):not(
+      [data-loading="true"]
+    ):hover
+    .ura-icon-glyph {
+    transform: translate3d(0, 0, 0) scale(var(--ura-glyph-hover-scale));
+  }
+}
+
+[data-press-mode="glyph"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  .ura-icon-glyph {
+  transform: translate3d(0, 0, 0) scale(var(--ura-glyph-active-scale));
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
 .ura-btn-icon-only {
   display: inline-grid;
   place-items: center;
@@ -69,22 +287,9 @@
   aspect-ratio: 1 / 1;
   flex-shrink: 0;
   user-select: none;
-  background-clip: padding-box;
-  will-change: transform;
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
-  transition:
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
-    background-color var(--ura-motion-fast) var(--ura-motion-ease),
-    color var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
-.ura-btn-icon-only:active:not(:disabled) {
-  transform: translate3d(0, 0, 0) scale(0.92);
-  transition: transform 90ms var(--ura-ease-snap-in);
-}
-
-.ura-btn-icon-only > span {
+.ura-btn-icon-only > span.ura-btn-content {
   display: inline-grid;
   place-items: center;
   line-height: 0;
@@ -95,8 +300,8 @@
 }
 
 .ura-btn-xs.ura-btn-icon-only svg {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
 }
 
 .ura-btn-sm.ura-btn-icon-only,
@@ -135,31 +340,28 @@
 
 .ura-chrome-icon-btn {
   user-select: none;
-  background-clip: padding-box;
-  will-change: transform;
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
-  transition:
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
-    background-color var(--ura-motion-fast) var(--ura-motion-ease),
-    color var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
-.ura-chrome-icon-btn:active:not(:disabled) {
-  transform: translate3d(0, 0, 0) scale(0.92);
-  transition: transform 90ms var(--ura-ease-snap-in);
+.ura-chrome-icon-btn:not(:disabled):not([aria-disabled="true"]):hover > .ura-btn-visual {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-chrome-icon-btn[aria-pressed="true"]:not([data-quiet-pressed="true"]) > .ura-btn-visual {
+  background-color: var(--ura-element-fill-selected);
 }
 
 .ura-btn-tone-info {
-  border-color: color-mix(in srgb, var(--ura-status-info-fg) 38%, transparent);
-  background: color-mix(in srgb, var(--ura-status-info-fg) 10%, transparent);
   color: var(--ura-status-info-fg);
 }
 
-.ura-btn-tone-info:hover:not(:disabled) {
+.ura-btn-tone-info > .ura-btn-visual {
+  border-color: color-mix(in srgb, var(--ura-status-info-fg) 38%, transparent);
+  background-color: color-mix(in srgb, var(--ura-status-info-fg) 10%, transparent);
+}
+
+.ura-btn-tone-info:hover:not(:disabled) > .ura-btn-visual {
   border-color: color-mix(in srgb, var(--ura-status-info-fg) 58%, transparent);
-  background: color-mix(in srgb, var(--ura-status-info-fg) 18%, transparent);
-  color: var(--ura-status-info-fg);
+  background-color: color-mix(in srgb, var(--ura-status-info-fg) 18%, transparent);
 }
 
 .ura-select-trigger {
@@ -1051,22 +1253,8 @@ body,
 
 .ura-btn-kinetic {
   position: relative;
-  overflow: hidden;
   user-select: none;
-  will-change: transform;
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
-  transition:
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
-    background-color 150ms var(--ura-ease-expo-out),
-    border-color 150ms var(--ura-ease-expo-out),
-    box-shadow 180ms var(--ura-ease-expo-out),
-    color 150ms ease;
-}
-
-.ura-btn-shine {
-  position: relative;
-  overflow: hidden;
+  transition: color 150ms ease;
 }
 
 .ura-btn-shine::after {
@@ -1083,23 +1271,17 @@ body,
   pointer-events: none;
 }
 
-.ura-btn-shine:hover:not(:disabled)::after {
+.ura-btn:hover:not(:disabled) > .ura-btn-shine::after {
   transform: translateX(130%) skewX(-18deg);
   transition: transform 520ms var(--ura-ease-expo-out);
 }
 
-.ura-btn-kinetic:active:not(:disabled) {
-  transform: translate3d(0, 0, 0) scale(0.95);
-  transition: transform 90ms var(--ura-ease-snap-in);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .ura-btn-kinetic,
-  .ura-btn-kinetic:active:not(:disabled),
-  .ura-btn-icon-only,
-  .ura-btn-icon-only:active:not(:disabled),
-  .ura-chrome-icon-btn,
-  .ura-chrome-icon-btn:active:not(:disabled),
+  [data-press-mode="surface"] > .ura-btn-visual,
+  [data-press-mode="surface"]:active > .ura-btn-visual,
+  [data-press-mode="glyph"] .ura-icon-glyph,
+  [data-press-mode="glyph"]:hover .ura-icon-glyph,
+  [data-press-mode="glyph"]:active .ura-icon-glyph,
   .ura-stepper-btn svg,
   .ura-stepper-btn:active:not(:disabled) svg,
   .ura-hold-btn,
@@ -1111,14 +1293,13 @@ body,
   }
 }
 
-[data-reduced-motion="true"]
+:is([data-reduced-motion="true"], [data-instant-motion="true"])
   :is(
-    .ura-btn-kinetic,
-    .ura-btn-kinetic:active:not(:disabled),
-    .ura-btn-icon-only,
-    .ura-btn-icon-only:active:not(:disabled),
-    .ura-chrome-icon-btn,
-    .ura-chrome-icon-btn:active:not(:disabled),
+    [data-press-mode="surface"] > .ura-btn-visual,
+    [data-press-mode="surface"]:active > .ura-btn-visual,
+    [data-press-mode="glyph"] .ura-icon-glyph,
+    [data-press-mode="glyph"]:hover .ura-icon-glyph,
+    [data-press-mode="glyph"]:active .ura-icon-glyph,
     .ura-stepper-btn svg,
     .ura-stepper-btn:active:not(:disabled) svg,
     .ura-hold-btn,
@@ -3237,7 +3418,9 @@ body,
   --ura-inline-alert-icon: var(--ura-safety-error-fg);
 }
 
-.ura-inline-alert-docked[data-variant="docked"] > svg {
+.ura-inline-alert-docked[data-variant="docked"] > svg,
+.ura-inline-alert-docked[data-variant="docked"] > .ura-icon-frame,
+.ura-inline-alert-docked[data-variant="docked"] > .ura-icon-frame > svg {
   width: 16px;
   height: 16px;
   color: var(--ura-inline-alert-icon);
@@ -3627,6 +3810,7 @@ body,
   height: var(--ura-chat-harness-icon-size, var(--ura-space-4));
 }
 
+.ura-cmp-trigger-icon > .ura-icon-frame,
 .ura-cmp-trigger-icon > .ura-icon-optical-wrap,
 .ura-cmp-trigger-icon svg {
   display: block;
@@ -5722,7 +5906,9 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   color: var(--ura-fg-muted);
 }
 
-.ura-orbital-icon > svg {
+.ura-orbital-icon > svg,
+.ura-orbital-icon > .ura-icon-frame,
+.ura-orbital-icon > .ura-icon-frame > svg {
   width: 14px;
   height: 14px;
 }
@@ -7218,7 +7404,9 @@ aside[data-dragging] * {
   block-size: 16px;
 }
 
-.ura-file-icon > svg {
+.ura-file-icon > svg,
+.ura-file-icon > .ura-icon-frame,
+.ura-file-icon > .ura-icon-frame > svg {
   inline-size: 100%;
   block-size: 100%;
 }
@@ -7603,19 +7791,20 @@ aside[data-dragging] * {
    descenders, which pushes the digit above the arrow's middle. Trimming it to the cap height lets
    align-items: center line the digit's middle up with the arrow's; the nudge is the fallback where
    text-box isn't supported. */
-.ura-git-sync-count > svg {
-  display: block;
+.ura-git-sync-count > svg,
+.ura-git-sync-count > .ura-icon-frame {
+  display: inline-flex;
   flex-shrink: 0;
 }
 
-.ura-git-sync-count > span {
+.ura-git-sync-count > span:not(.ura-icon-frame) {
   display: block;
   line-height: 1;
   transform: translateY(0.5px);
 }
 
 @supports (text-box: trim-both cap alphabetic) {
-  .ura-git-sync-count > span {
+  .ura-git-sync-count > span:not(.ura-icon-frame) {
     text-box: trim-both cap alphabetic;
     transform: none;
   }
@@ -19160,7 +19349,9 @@ span.ura-thinking-detail {
   color: var(--ura-fg-primary);
 }
 
-.ura-prop-identity-tile > svg {
+.ura-prop-identity-tile > svg,
+.ura-prop-identity-tile > .ura-icon-frame,
+.ura-prop-identity-tile > .ura-icon-frame > svg {
   width: 18px;
   height: 18px;
 }
@@ -21678,7 +21869,9 @@ line.ura-genui-radar-ring[data-active="true"] {
   outline: none;
 }
 
-.ura-chat-ref-chip-label > svg {
+.ura-chat-ref-chip-label > svg,
+.ura-chat-ref-chip-label > .ura-icon-frame,
+.ura-chat-ref-chip-label > .ura-icon-frame > svg {
   color: var(--ura-accent-fg);
 }
 
@@ -22642,4 +22835,72 @@ line.ura-genui-radar-ring[data-active="true"] {
   white-space: pre-wrap;
   word-break: break-word;
   font-variant-numeric: tabular-nums;
+}
+
+/* Dev-only IconOpticalAudit calibration harness layout & crosshair grid */
+.ura-optical-audit {
+  min-width: 0;
+}
+
+.ura-optical-audit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--ura-space-3);
+}
+
+.ura-optical-audit-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+}
+
+.ura-optical-audit-cell,
+.ura-optical-audit-zoom-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ura-optical-audit-zoom-box {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-canvas);
+  border: 1px solid var(--ura-border-subtle);
+  overflow: hidden;
+}
+
+.ura-optical-audit-zoom-box::before,
+.ura-optical-audit-zoom-box::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  background: color-mix(in srgb, var(--ura-accent-solid) 45%, transparent);
+}
+
+.ura-optical-audit-zoom-box::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  transform: translateX(-0.5px);
+}
+
+.ura-optical-audit-zoom-box::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  transform: translateY(-0.5px);
+}
+
+.ura-optical-audit-zoom-inner {
+  transform: scale(3);
+  transform-origin: center;
 }

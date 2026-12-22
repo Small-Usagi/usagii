@@ -170,6 +170,7 @@ export function SegmentedControl<T extends string = string>(
                 aria-pressed={isSelected() ? 'true' : 'false'}
                 disabled={isDisabled()}
                 aria-disabled={isDisabled() ? 'true' : undefined}
+                data-press-mode="none"
                 tabindex={isTabStop(index()) ? 0 : -1}
                 class={SEGMENT_CLASS}
                 onClick={() => {

@@ -61,6 +61,7 @@ export function SplitMenuButton(props: SplitMenuButtonProps): JSX.Element {
       data-split-menu-button="true"
       data-labeled={isLabeled() ? 'true' : undefined}
       data-open={open() ? 'true' : undefined}
+      data-press-mode={props.disabled ? 'none' : 'surface'}
       class={cn(
         'ura-split-menu relative inline-flex items-center rounded-pill shrink-0',
         isLabeled() && 'ura-split-menu-labeled',
@@ -72,14 +73,17 @@ export function SplitMenuButton(props: SplitMenuButtonProps): JSX.Element {
         aria-label={props.label}
         title={props.label}
         data-ripple={!props.disabled ? 'true' : undefined}
+        data-press-mode={props.disabled ? 'none' : isLabeled() ? 'none' : 'glyph'}
+        data-icon-size={!isLabeled() ? '14' : undefined}
         disabled={props.disabled}
+        aria-disabled={props.disabled ? 'true' : undefined}
         onClick={() => props.onClick()}
         class={cn(
           HALF_CLASS,
           isLabeled()
-            ? 'h-8 pl-3 pr-2.5 gap-1.5 text-caption font-label text-fg-primary rounded-l-pill'
-            : 'ura-pane-bar-btn p-0 rounded-l-pill',
-          props.items.length === 0 && 'rounded-r-pill',
+            ? 'h-8 ps-3 pe-2.5 gap-1.5 text-caption font-label text-fg-primary rounded-s-pill'
+            : 'ura-pane-bar-btn ura-icon-btn p-0 rounded-s-pill',
+          props.items.length === 0 && 'rounded-e-pill',
         )}
       >
         {props.icon()}
@@ -93,17 +97,19 @@ export function SplitMenuButton(props: SplitMenuButtonProps): JSX.Element {
           title={props.menuLabel}
           aria-haspopup="menu"
           aria-expanded={open() ? 'true' : 'false'}
+          aria-disabled={props.disabled ? 'true' : undefined}
           data-open={open() ? 'true' : undefined}
           data-ripple={!props.disabled ? 'true' : undefined}
           disabled={props.disabled}
           onClick={() => setOpen((prev) => !prev)}
           class={cn(
             HALF_CLASS,
-            'ura-split-menu-chevron relative rounded-r-pill',
+            'ura-split-menu-chevron relative rounded-e-pill',
             isLabeled() && 'h-8 w-8',
           )}
         >
           <ChevronDown
+            rotating
             class="ura-chevron w-3 h-3 stroke-icon shrink-0"
             data-open={open() ? 'true' : undefined}
             aria-hidden="true"
