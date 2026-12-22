@@ -192,8 +192,20 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
     execFileSync('git', ['init', '-q'], { cwd: worktree });
     execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: worktree });
     execFileSync('git', ['config', 'user.name', 'Test'], { cwd: worktree });
+    execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: worktree });
     execFileSync('git', ['add', 'hello.txt'], { cwd: worktree });
-    execFileSync('git', ['commit', '-q', '-m', 'init'], { cwd: worktree });
+    execFileSync(
+      'git',
+      [
+        'commit',
+        '-q',
+        '-m',
+        'init',
+        '-m',
+        'Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>',
+      ],
+      { cwd: worktree },
+    );
     writeFileSync(join(worktree, 'hello.txt'), 'line 1\nline 2 needle updated\nline 3\n', 'utf8');
 
     const vm = createPsychoscriptVm();
