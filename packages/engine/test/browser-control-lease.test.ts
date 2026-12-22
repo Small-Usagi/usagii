@@ -112,6 +112,19 @@ describe('BrowserAgentService control', () => {
     expect(third.ok).toBe(true);
   });
 
+  test('tabs of an earlier shell process are dropped when a new shell announces one', () => {
+    const { service } = setup();
+    service.handleHostTab({
+      state: 'opened',
+      tabId: 'preview-1',
+      openedUrl: 'https://app.example/',
+      pipeName: 'other-preview-1',
+      attachNonce: 'nonce-new-shell',
+    });
+    expect(service.handleHostTab({ state: 'activated', tabId: 'preview-1' })).toBe(true);
+    expect(service.handleHostTab({ state: 'activated', tabId: 'preview-2' })).toBe(false);
+  });
+
   test('subagents and read-only turns can look but not act or ask for credentials', async () => {
     const { service } = setup();
     const acting = [

@@ -138,7 +138,7 @@ describe('fallback isolation', () => {
     const production = /fn production_preview_browser_args\(\)[^{]*\{([^}]*)\}/.exec(source)?.[1];
     // `None` is the debugging port argument.
     expect(production?.trim()).toBe('preview_browser_args(None)');
-    expect(source).not.toContain('--cdp');
+    expect(source.split('#[cfg(test)]\nmod tests')[0]).not.toContain('--cdp');
   });
 });
 

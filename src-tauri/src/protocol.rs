@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 317] = [
+pub const MESSAGE_TYPES: [&str; 327] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -330,6 +330,16 @@ pub const MESSAGE_TYPES: [&str; 317] = [
     "dev_server_detected",
     "dev_server_ready",
     "dev_server_stopped",
+    "browser.bridge.call",
+    "browser.bridge.result",
+    "browser.host.tab",
+    "browser.host.ack",
+    "browser.control.get",
+    "browser.control.action",
+    "browser.control.state",
+    "browser.credential.request",
+    "browser.credential.cancel",
+    "browser.credential.receipt",
 ];
 
 const MAX_ID_CHARS: usize = 64;
@@ -623,11 +633,14 @@ fn require_uuid(obj: &serde_json::Map<String, Value>, key: &str) -> Result<(), P
 /// Request types that exist on the wire (`MESSAGE_TYPES`) but that the webview must never
 /// send. `subagent.spawn` and `genui.bridge.call` are issued only by the engine's
 /// `--mcp-spawn-bridge` subprocess (bridge-token authenticated), which connects to the engine
-/// pipe directly and never goes through this Rust shell.
-pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 3] = [
+/// pipe directly and never goes through this Rust shell. `browser.host.tab` carries a per-tab broker
+/// nonce and is sent only by the shell itself (`Supervisor::request_host_frame`).
+pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 5] = [
     "subagent.spawn",
     "genui.bridge.call",
     "sidechat.bridge.call",
+    "browser.bridge.call",
+    "browser.host.tab",
 ];
 
 /// True when `kind` is a request the webview must not send (see
@@ -2023,7 +2036,33 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "ui_interaction_submit" => validate_ui_interaction_submit(obj),
-        "mock_preview.server.get" => require_only(obj, &[]),
+        "mock_preview.server.get" | "browser.control.get" => require_only(obj, &[]),
+        "browser.control.action" => {
+            require_only(obj, &["tabId", "action"])?;
+            if crate::preview_tabs::is_preview_tab_label(require_str(obj, "tabId")?)
+                && matches!(
+                    require_str(obj, "action")?,
+                    "take_over" | "hand_back" | "stop"
+                )
+            {
+                Ok(())
+            } else {
+                Err(durable_rejected())
+            }
+        }
+        "browser.credential.cancel" => {
+            require_only(obj, &["requestId"])?;
+            let valid = require_str(obj, "requestId")?
+                .strip_prefix("bcr-")
+                .is_some_and(|id| {
+                    id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                });
+            if valid {
+                Ok(())
+            } else {
+                Err(durable_rejected())
+            }
+        }
         // Reply types are produced by the engine; the shell validates their
         // envelope only. Full reply payload validation is done on the TS side.
         "thread.accepted"
@@ -4112,7 +4151,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 317);
+        assert_eq!(MESSAGE_TYPES.len(), 327);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {
@@ -4121,6 +4160,34 @@ mod tests {
                 "{kind} must stay a known wire type"
             );
         }
+    }
+
+    #[test]
+    fn webview_cannot_drive_the_browser_or_register_tabs() {
+        rejects("browser.bridge.call", "{}");
+        rejects("browser.host.tab", r#"{"state":"activated","tabId":"preview-1"}"#);
+        for (kind, payload) in [
+            ("browser.control.get", "{}"),
+            (
+                "browser.control.action",
+                r#"{"tabId":"preview-1","action":"take_over"}"#,
+            ),
+            (
+                "browser.credential.cancel",
+                r#"{"requestId":"bcr-0123456789abcdef0123456789abcdef"}"#,
+            ),
+        ] {
+            accepts(kind, payload);
+        }
+        rejects(
+            "browser.control.action",
+            r#"{"tabId":"main","action":"take_over"}"#,
+        );
+        rejects(
+            "browser.control.action",
+            r#"{"tabId":"preview-1","action":"drive"}"#,
+        );
+        rejects("browser.credential.cancel", r#"{"requestId":"bcr-SECRET"}"#);
     }
 
     #[test]

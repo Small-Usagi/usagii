@@ -406,6 +406,122 @@ struct PreviewNavigationState {
     explicit_targets: Vec<(String, String, Instant)>,
     /// Labels whose next navigation is a history move, with the arming time.
     allow_next: HashMap<String, Instant>,
+    /// Who drives each agent-reachable tab, with the loopback `host:port` pairs an agent may open.
+    agent_control: HashMap<String, (AgentControlMode, Vec<String>)>,
+}
+
+/// Mirror of `BrowserControlMode` in `packages/shared/src/browser-control.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AgentControlMode {
+    #[default]
+    Idle,
+    Agent,
+    HumanTakeover,
+    CredentialFill,
+}
+
+impl AgentControlMode {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "idle" => Some(Self::Idle),
+            "agent" => Some(Self::Agent),
+            "human_takeover" => Some(Self::HumanTakeover),
+            "credential_fill" => Some(Self::CredentialFill),
+            _ => None,
+        }
+    }
+
+    /// True while physical input means a takeover and page navigations are guarded.
+    pub fn is_agent_driven(self) -> bool {
+        matches!(self, Self::Agent | Self::CredentialFill)
+    }
+}
+
+/// Records who drives `label` (`Idle` forgets it). Set by the engine through `broker.control.set`.
+pub fn set_agent_control(label: &str, mode: AgentControlMode, allowed_loopback: Vec<String>) {
+    let mut state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if mode == AgentControlMode::Idle {
+        state.agent_control.remove(label);
+    } else {
+        state
+            .agent_control
+            .insert(label.to_string(), (mode, allowed_loopback));
+    }
+}
+
+pub fn agent_control_mode(label: &str) -> AgentControlMode {
+    preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .agent_control
+        .get(label)
+        .map(|(mode, _)| *mode)
+        .unwrap_or_default()
+}
+
+/// True for loopback, link-local and private-network hosts, as spelled by `Url::host_str`.
+fn is_local_network_host(host: &str) -> bool {
+    use std::net::{IpAddr, Ipv4Addr};
+    let v4_local = |ip: Ipv4Addr| {
+        ip.octets()[0] == 0 || ip.is_loopback() || ip.is_private() || ip.is_link_local()
+    };
+    if host == "localhost" || host.ends_with(".localhost") {
+        return true;
+    }
+    match host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse::<IpAddr>()
+    {
+        Ok(IpAddr::V4(ip)) => v4_local(ip),
+        Ok(IpAddr::V6(ip)) => {
+            let first = ip.segments()[0];
+            ip.is_unspecified()
+                || ip.is_loopback()
+                || first & 0xfe00 == 0xfc00
+                || first & 0xffc0 == 0xfe80
+                || ip.to_ipv4_mapped().is_some_and(v4_local)
+        }
+        Err(_) => false,
+    }
+}
+
+/// Localhost-pivot guard: whether an agent-driven tab may load `target_url`. Public `http(s)` URLs
+/// are allowed; a loopback, link-local or private address only when its exact `host:port` is in
+/// `allowed_loopback`. Must match `isAgentNavigationAllowed` in
+/// `packages/engine/src/preview/navigation-guard.ts`.
+pub fn agent_navigation_allowed(target_url: &str, allowed_loopback: &[String]) -> bool {
+    let Ok(url) = tauri::Url::parse(target_url) else {
+        return false;
+    };
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    let (Some(host), Some(port)) = (url.host_str(), url.port_or_known_default()) else {
+        return false;
+    };
+    let host = host.to_ascii_lowercase();
+    let host = host.strip_suffix('.').unwrap_or(&host);
+    !is_local_network_host(host) || allowed_loopback.contains(&format!("{host}:{port}"))
+}
+
+/// Applies the localhost-pivot guard to `label`; always true while no agent drives it.
+pub fn agent_may_navigate(label: &str, target_url: &str) -> bool {
+    let state = preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    agent_guard_allows(&state, label, target_url)
+}
+
+fn agent_guard_allows(state: &PreviewNavigationState, label: &str, target_url: &str) -> bool {
+    match state.agent_control.get(label) {
+        Some((mode, allowed)) if mode.is_agent_driven() => {
+            agent_navigation_allowed(target_url, allowed)
+        }
+        _ => true,
+    }
 }
 
 fn preview_navigation_state() -> &'static Mutex<PreviewNavigationState> {
@@ -627,12 +743,13 @@ pub fn preview_navigation_permitted(label: &str, target_url: &str) -> bool {
     });
     let current = state.current_urls.get(label).cloned();
     let mock_origin = state.mock_origin.clone();
-    is_preview_navigation_allowed(
-        current.as_deref(),
-        &normalized,
-        mock_origin.as_deref(),
-        explicit,
-    )
+    (explicit || agent_guard_allows(&state, label, &normalized))
+        && is_preview_navigation_allowed(
+            current.as_deref(),
+            &normalized,
+            mock_origin.as_deref(),
+            explicit,
+        )
 }
 
 /// `on_navigation` predicate for a preview webview label. Updates the tracked document URL
@@ -675,12 +792,14 @@ pub fn preview_navigation_allowed(label: &str, target_url: &str) -> bool {
     };
     let current = state.current_urls.get(label).cloned();
     let mock_origin = state.mock_origin.clone();
-    let allowed = is_preview_navigation_allowed(
-        current.as_deref(),
-        &normalized,
-        mock_origin.as_deref(),
-        explicit,
-    );
+    // A redirect after an explicit navigation is a new, non-explicit navigation here.
+    let allowed = (explicit || agent_guard_allows(&state, label, &normalized))
+        && is_preview_navigation_allowed(
+            current.as_deref(),
+            &normalized,
+            mock_origin.as_deref(),
+            explicit,
+        );
     if allowed {
         state
             .current_urls
@@ -990,7 +1109,8 @@ impl WebView2CdpBackend {
         use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, CoTaskMemPWSTR};
 
         let method_owned = method.to_string();
-        let params_owned = params_json.to_string();
+        // May carry a credential being filled, so the copies made here are wiped.
+        let params_owned = zeroize::Zeroizing::new(params_json.to_string());
         let (tx, rx) = mpsc::channel::<Result<String, String>>();
 
         self.webview
@@ -1021,11 +1141,17 @@ impl WebView2CdpBackend {
                             Ok(())
                         },
                     ));
-                    core.CallDevToolsProtocolMethod(
+                    let params_ptr = *params_w.as_ref().as_pcwstr();
+                    let invoked = core.CallDevToolsProtocolMethod(
                         *method_w.as_ref().as_pcwstr(),
-                        *params_w.as_ref().as_pcwstr(),
+                        params_ptr,
                         &handler,
-                    )
+                    );
+                    let units = params_ptr.0.cast_mut();
+                    for index in 0..params_ptr.len() {
+                        units.add(index).write_volatile(0);
+                    }
+                    invoked
                 };
                 if let Err(err) = invoke_res {
                     let _ = tx.send(Err(format!("CallDevToolsProtocolMethod failed: {err}")));
@@ -1047,6 +1173,91 @@ mod tests {
     fn default_capability_excludes_preview_and_wildcard() {
         let raw = include_str!("../capabilities/default.json");
         assert_capability_excludes_preview(raw).expect("default capability must exclude preview");
+    }
+
+    #[test]
+    fn production_args_expose_no_cdp_endpoint() {
+        let args = production_preview_browser_args();
+        for flag in [
+            "--cdp",
+            "--remote-debugging-port",
+            "--remote-debugging-pipe",
+            "--remote-allow-origins",
+        ] {
+            assert!(!args.contains(flag), "{flag}");
+        }
+    }
+
+    #[test]
+    fn agent_guard_blocks_local_pivots_and_allows_tracked_loopback() {
+        // The same cases as `packages/engine/test/browser-target-safety.test.ts`.
+        let allowed: Vec<String> = [
+            "localhost:5173",
+            "127.0.0.1:5173",
+            "[::1]:5173",
+            "127.0.0.1:3000",
+        ]
+        .map(str::to_string)
+        .to_vec();
+        for url in [
+            "https://accounts.example.com/oauth",
+            "http://localhost:5173/x",
+            "http://[::1]:5173/",
+            "http://127.0.0.1:3000/callback?code=1",
+        ] {
+            assert!(agent_navigation_allowed(url, &allowed), "{url}");
+        }
+        for url in [
+            "http://127.0.0.1:8080/",
+            "http://localhost:3000/",
+            "http://0.0.0.0:5173/",
+            "http://2130706433:8080/",
+            "http://0x7f.1:8080/",
+            "http://[::ffff:127.0.0.1]:8080/",
+            "http://localhost.:8080/",
+            "http://a.localhost:8080/",
+            "http://10.0.0.1/",
+            "http://172.16.0.1/",
+            "http://192.168.1.1/",
+            "http://169.254.169.254/latest",
+            "http://[fd00::1]/",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+        ] {
+            assert!(!agent_navigation_allowed(url, &allowed), "{url}");
+        }
+    }
+
+    #[test]
+    fn agent_guard_applies_to_page_navigations_only_while_an_agent_drives() {
+        let _guard = PREVIEW_NAV_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        reset_preview_navigation_state();
+        let label = "preview-7";
+        let local = "http://127.0.0.1:9000/admin";
+        register_preview_document(label, "https://example.com/");
+        assert!(preview_navigation_allowed(label, local));
+        for mode in [AgentControlMode::Agent, AgentControlMode::CredentialFill] {
+            set_agent_control(label, mode, vec!["localhost:5173".to_string()]);
+            assert!(!preview_navigation_allowed(label, local));
+            assert!(!preview_navigation_permitted(label, local));
+            assert!(preview_navigation_allowed(label, "http://localhost:5173/"));
+            assert!(preview_navigation_allowed(
+                label,
+                "https://example.com/next"
+            ));
+            assert!(preview_navigation_allowed("preview-8", local));
+        }
+        // The user's own address bar is exempt, but a redirect that follows it is not.
+        note_explicit_preview_navigation(label, local);
+        assert!(preview_navigation_allowed(label, local));
+        assert!(!preview_navigation_allowed(label, local));
+        set_agent_control(label, AgentControlMode::HumanTakeover, Vec::new());
+        assert!(preview_navigation_allowed(label, local));
+        set_agent_control(label, AgentControlMode::Idle, Vec::new());
+        assert_eq!(agent_control_mode(label), AgentControlMode::Idle);
+        reset_preview_navigation_state();
     }
 
     #[test]

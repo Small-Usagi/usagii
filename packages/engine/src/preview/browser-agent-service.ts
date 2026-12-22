@@ -174,6 +174,11 @@ function requiredArg(args: Readonly<Record<string, unknown>>, name: string): str
   return value;
 }
 
+/** A tab's pipe name is `<shell process prefix>-<tabId>`. */
+function shellOf({ pipeName, tabId }: { pipeName: string; tabId: string }): string {
+  return pipeName.endsWith(tabId) ? pipeName.slice(0, -tabId.length) : pipeName;
+}
+
 /**
  * @primitive BrowserAgentService
  * @invariants
@@ -253,6 +258,11 @@ export class BrowserAgentService {
       const known = this.tabs.get(frame.tabId);
       if (known?.opened.attachNonce === frame.attachNonce) return true;
       if (known) this.dropTab(frame.tabId);
+      // The engine can outlive a shell. Tabs of an earlier shell process are gone with their pipes.
+      const shell = shellOf(frame);
+      for (const [tabId, tab] of [...this.tabs]) {
+        if (shellOf(tab.opened) !== shell) this.dropTab(tabId);
+      }
       this.tabs.set(frame.tabId, {
         opened: frame,
         refs: new InteractiveRefTable(),
