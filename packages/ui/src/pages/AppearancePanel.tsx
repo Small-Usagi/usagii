@@ -23,6 +23,7 @@ import { appearanceErrorKey } from '../i18n/appearance-error';
 import type { CatalogKey } from '../i18n/types';
 import type { AppearanceSession, SlotTarget, ThemeScanEntry } from '../lib/appearance-session';
 import type { FilePickerFn } from '../lib/file-picker';
+import type { ThreadTitleSettingsStore } from '../lib/thread-title-settings';
 import {
   ChoiceCardGrid,
   type ChoiceCardItem,
@@ -42,6 +43,8 @@ export interface AppearancePanelProps {
   readonly session: AppearanceSession;
   readonly resolved: ResolvedAppearance;
   readonly pickFile: FilePickerFn;
+  /** Automatic session titles; the row is left out when the engine has no such setting. */
+  readonly threadTitles?: ThreadTitleSettingsStore;
 }
 
 type Field =
@@ -784,6 +787,26 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                   onChange={(visualResponses) => save('visualResponses', { visualResponses })}
                 />
               </PropertyRow>
+
+              <Show when={props.threadTitles}>
+                {(titles) => (
+                  <PropertyRow
+                    label={t('appearance.autoThreadTitles.label')}
+                    info={t('appearance.autoThreadTitles.info')}
+                    settingId="appearance.autoThreadTitles"
+                  >
+                    <Switch
+                      ariaLabel={t('appearance.autoThreadTitles.label')}
+                      checked={titles().autoGenerate()}
+                      disabled={!titles().ready()}
+                      error={
+                        titles().saveFailed() ? t('appearance.error.operationFailed') : undefined
+                      }
+                      onChange={(enabled) => void titles().setAutoGenerate(enabled)}
+                    />
+                  </PropertyRow>
+                )}
+              </Show>
 
               <PropertyRow
                 label={t('appearance.activeTurnSendMode.label')}

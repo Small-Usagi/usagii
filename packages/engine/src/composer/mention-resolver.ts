@@ -97,6 +97,7 @@ const SEARCH_LIMIT = 50;
 const ALWAYS_MASKED_KINDS: ReadonlySet<string> = new Set([
   'file',
   'terminal',
+  'errors',
   'symbol',
   'diff',
   'staged',

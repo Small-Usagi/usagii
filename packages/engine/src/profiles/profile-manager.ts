@@ -40,6 +40,7 @@ export const BUILTIN_SETTING_DEFAULTS: Readonly<Record<string, SettingValue>> = 
   theme: 'system',
   compactDensity: false,
   sendOnEnter: true,
+  autoGenerateThreadTitles: true,
 });
 
 export interface ProfileSwitchResult {

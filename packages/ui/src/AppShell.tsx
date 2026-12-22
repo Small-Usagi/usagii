@@ -56,6 +56,8 @@ import {
   type HydratedCompaction,
   type NewSessionCheckout,
 } from './lib/chat-session';
+import { createChecklistSync } from './lib/checklist-sync';
+import { createClipboardErrorWatcher } from './lib/clipboard-error-watcher';
 import { createContextSession } from './lib/context-session';
 import {
   type DetachedPaneIpcPort,
@@ -63,7 +65,7 @@ import {
   serializeTabsForDetach,
 } from './lib/detached-pane';
 import { createDraftTarget } from './lib/draft-target';
-import type { ProjectSettingsIpc } from './lib/engine-ipc';
+import type { DailyDriverIpc, ProjectSettingsIpc, ThreadTitleSettingsIpc } from './lib/engine-ipc';
 import {
   AppearanceIpcError,
   type AutomationSessionIpc,
@@ -108,12 +110,14 @@ import { createPreviewTabOwnership, createPreviewTabSession } from './lib/previe
 import { createProjectSettings } from './lib/project-settings';
 import { createProviderSession } from './lib/provider-session';
 import { createQualificationSession } from './lib/qualification-session';
+import { createSessionRecap } from './lib/session-recap';
 import { createModelQuoteAnchor, createSideChatLifecycle } from './lib/side-chat-lifecycle';
 import { bindSpawnSlashCommands } from './lib/spawn-slash-commands';
 import { type SubagentPromptPort, sendSubagentPrompt } from './lib/subagent-prompt';
 import { createSubagentSession, type SubagentSessionIpcPort } from './lib/subagent-session';
 import { createSubagentSettings, type SubagentSettingsIpcPort } from './lib/subagent-settings';
 import { resolveSubagentSideChatPlacement } from './lib/subagent-side-chat';
+import { createThreadTitleSettings } from './lib/thread-title-settings';
 import { resolveThreadTitle } from './lib/thread-titles';
 import {
   createUndoableThreadDelete,
@@ -559,6 +563,56 @@ export function AppShell(props: AppShellProps): JSX.Element {
     workspaceSession.activeWorktreePath,
     projectSettingsIpc,
   );
+  const threadTitleSettings = untrack(() => {
+    const ipc = props.ipc;
+    return 'getThreadTitleSettings' in ipc && typeof ipc.getThreadTitleSettings === 'function'
+      ? createThreadTitleSettings(ipc as unknown as ThreadTitleSettingsIpc)
+      : undefined;
+  });
+  void threadTitleSettings?.load();
+  // Clipboard error chip, "Where you left off" and `/sync-checklist`: present only with an engine
+  // that answers them.
+  const dailyDriverIpc: DailyDriverIpc | undefined = untrack(() => {
+    const ipc = props.ipc;
+    return 'readClipboardSafe' in ipc && typeof ipc.readClipboardSafe === 'function'
+      ? (ipc as unknown as DailyDriverIpc)
+      : undefined;
+  });
+  const clipboardError = dailyDriverIpc
+    ? createClipboardErrorWatcher({
+        ipc: dailyDriverIpc,
+        scope: () => {
+          const project = workspaceSession
+            .projects()
+            .find((p) => p.projectId === workspaceSession.activeProjectId());
+          return {
+            rootPath: workspaceSession.activeWorktreePath(),
+            ...(project?.distro ? { distro: project.distro } : {}),
+          };
+        },
+      })
+    : undefined;
+  onCleanup(() => clipboardError?.dispose());
+  const sessionRecap = dailyDriverIpc
+    ? createSessionRecap({
+        ipc: dailyDriverIpc,
+        activeThreadId: chatSession.activeThreadId,
+        turnRunning: () =>
+          chatSession.activeThread()?.turns.some((turn) => turn.status === 'open') ?? false,
+      })
+    : undefined;
+  const checklistSync = dailyDriverIpc
+    ? createChecklistSync({
+        ipc: dailyDriverIpc,
+        registry: slashCommandRegistry,
+        activeThreadId: chatSession.activeThreadId,
+        refreshChecklist: chatSession.refreshChecklist,
+        t: (key, params) => i18n.t(key, params),
+        notify: (tone, message) => {
+          spawnToast(tone, message);
+        },
+      })
+    : undefined;
   // Real sources only: `usageMeterRegistry` ships empty, so the rail tracker stays hidden until one registers.
   const railUsageMeters = createMemo(() =>
     resolveRailUsageMeters(
@@ -1699,6 +1753,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
         pickFile={props.pickFile}
         sessionTitle={activeSessionTitle()}
         hideHeader
+        clipboardError={clipboardError}
+        recap={sessionRecap}
+        checklistSync={checklistSync}
         inspectorOpen={visibleRightPanes().length === 0 || rightPaneRevealing()}
         activeTurnSendMode={appearanceSession.state().settings.activeTurnSendMode}
         queuedFollowUps={chatSession.queuedItems()}
@@ -2266,6 +2323,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               session={appearanceSession}
               resolved={current()}
               pickFile={props.pickFile}
+              threadTitles={threadTitleSettings}
             />
           )}
         </Show>
@@ -2331,6 +2389,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
             id: 'appearance.visualResponses',
             label: i18n.t('appearance.visualResponses.label'),
           },
+          ...(threadTitleSettings
+            ? [
+                {
+                  id: 'appearance.autoThreadTitles',
+                  label: i18n.t('appearance.autoThreadTitles.label'),
+                },
+              ]
+            : []),
           {
             id: 'appearance.activeTurnSendMode',
             label: i18n.t('appearance.activeTurnSendMode.label'),

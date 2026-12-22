@@ -29,6 +29,13 @@ import {
 } from './model-controls';
 import { AutoVerifyConfigSchema } from './permissions';
 import {
+  ChecklistSyncProposalSchema,
+  CLIPBOARD_MAX_BYTES,
+  ClipboardErrorCandidateSchema,
+  SessionRecapSchema,
+  ThreadTitleSourceSchema,
+} from './polish';
+import {
   repoAgentImportCandidateSchema,
   repoAgentScanErrorSchema,
   subagentOrchestrationSettingsSchema,
@@ -1248,6 +1255,93 @@ const projectSettingsResult = durableEnvelope(
   }),
 );
 
+/**
+ * @primitive Daily-driver polish durable frames (`thread.title.*`, `titles.settings.*`,
+ * `clipboard.*`, `recap.*`, `checklist.syncToDiff` / `checklist.applySyncProposal`, push
+ * `thread_title_updated`)
+ * @invariants
+ * - `thread.title.set` is a person's rename and always stores `title_source = 'user'`.
+ * - `clipboard.inspectError` text is capped at 64 KB and never persisted.
+ * - `checklist.syncToDiff` is read-only; only `checklist.applySyncProposal` writes, and only the
+ *   listed items at the listed revisions.
+ * - Mirrored in `src-tauri/src/protocol.rs`.
+ * @consumers `DurableChatService`, `packages/ui/src/lib/engine-ipc.ts`, `createChatSession`
+ */
+const threadTitle = utf8Bytes(1, 256).refine(nonWhitespace, REFINE_MSG);
+const threadTitlePayload = z.strictObject({
+  threadId,
+  title: threadTitle,
+  titleSource: ThreadTitleSourceSchema,
+});
+const threadTitleSet = durableEnvelope(
+  'thread.title.set',
+  z.strictObject({ threadId, title: threadTitle }),
+);
+const threadTitleResult = durableEnvelope('thread.title.result', threadTitlePayload);
+const threadTitleUpdated = durableEnvelope('thread_title_updated', threadTitlePayload);
+const titlesSettingsGet = durableEnvelope('titles.settings.get', z.strictObject({}));
+const titlesSettingsSet = durableEnvelope(
+  'titles.settings.set',
+  z.strictObject({ autoGenerateThreadTitles: z.boolean() }),
+);
+const titlesSettingsResult = durableEnvelope(
+  'titles.settings.result',
+  z.strictObject({ autoGenerateThreadTitles: z.boolean() }),
+);
+const clipboardHash = z.string().regex(/^[0-9a-f]{1,16}$/);
+const clipboardInspectError = durableEnvelope(
+  'clipboard.inspectError',
+  z.strictObject({
+    rootPath: utf8Bytes(1, 1024).refine(nonWhitespace, REFINE_MSG).nullable(),
+    /** WSL distro of a Linux `rootPath`. */
+    distro: utf8Bytes(1, 64).refine(nonWhitespace, REFINE_MSG).optional(),
+    text: utf8Bytes(1, CLIPBOARD_MAX_BYTES),
+  }),
+);
+const clipboardDismissError = durableEnvelope(
+  'clipboard.dismissError',
+  z.strictObject({ hash: clipboardHash }),
+);
+const clipboardInspectResult = durableEnvelope(
+  'clipboard.inspectError.result',
+  z.strictObject({ candidate: ClipboardErrorCandidateSchema.nullable() }),
+);
+const recapGet = durableEnvelope('recap.get', z.strictObject({ threadId }));
+const recapDismiss = durableEnvelope(
+  'recap.dismiss',
+  z.strictObject({ threadId, fingerprint: digestHex }),
+);
+const recapResult = durableEnvelope(
+  'recap.result',
+  z.strictObject({ threadId, recap: SessionRecapSchema.nullable() }),
+);
+const checklistSyncToDiff = durableEnvelope('checklist.syncToDiff', z.strictObject({ threadId }));
+const checklistSyncResult = durableEnvelope(
+  'checklist.syncToDiff.result',
+  z.strictObject({ proposal: ChecklistSyncProposalSchema }),
+);
+const checklistApplySync = durableEnvelope(
+  'checklist.applySyncProposal',
+  z.strictObject({
+    threadId,
+    turnId,
+    items: z
+      .array(z.strictObject({ itemId, expectedRevision: safeNonnegative }))
+      .min(1)
+      .max(128),
+  }),
+);
+const checklistApplySyncResult = durableEnvelope(
+  'checklist.applySyncProposal.result',
+  z.strictObject({
+    threadId,
+    turnId,
+    applied: z.array(itemId).max(128),
+    /** Items that changed since the proposal was made; nothing was written for them. */
+    stale: z.array(itemId).max(128),
+  }),
+);
+
 /** Every durable v1 request/reply frame, in fixture order. */
 export const DURABLE_MESSAGE_TYPES = [
   'thread.create',
@@ -1345,6 +1439,22 @@ export const DURABLE_MESSAGE_TYPES = [
   'hotkeys.settings.get',
   'hotkeys.settings.set',
   'hotkeys.settings.result',
+  'thread.title.set',
+  'thread.title.result',
+  'thread_title_updated',
+  'titles.settings.get',
+  'titles.settings.set',
+  'titles.settings.result',
+  'clipboard.inspectError',
+  'clipboard.dismissError',
+  'clipboard.inspectError.result',
+  'recap.get',
+  'recap.dismiss',
+  'recap.result',
+  'checklist.syncToDiff',
+  'checklist.syncToDiff.result',
+  'checklist.applySyncProposal',
+  'checklist.applySyncProposal.result',
 ] as const;
 
 /** Fixed, code-only error vocabulary; never carries paths, values or metadata. */
@@ -1474,6 +1584,22 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   openMockPreview,
   mockPreviewServerGet,
   mockPreviewServerReady,
+  threadTitleSet,
+  threadTitleResult,
+  threadTitleUpdated,
+  titlesSettingsGet,
+  titlesSettingsSet,
+  titlesSettingsResult,
+  clipboardInspectError,
+  clipboardDismissError,
+  clipboardInspectResult,
+  recapGet,
+  recapDismiss,
+  recapResult,
+  checklistSyncToDiff,
+  checklistSyncResult,
+  checklistApplySync,
+  checklistApplySyncResult,
 ]);
 
 export type DurableMessage = z.infer<typeof durableMessageSchema>;

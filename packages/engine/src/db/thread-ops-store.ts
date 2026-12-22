@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import {
   type ChecklistItem,
+  canReplaceThreadTitle,
   type HydratedMessagePart,
   type MessagePartDescriptor,
   modelIdSchema,
@@ -11,6 +12,7 @@ import {
   type SearchHitItem,
   type ThreadFilter,
   type ThreadListItem,
+  type ThreadTitleSource,
 } from '@usagii/shared';
 import { isOpaqueRef } from '../attachments/source';
 import { literalTerm, pretokenize } from '../search/tokenize';
@@ -21,6 +23,8 @@ import { createQueuedFollowupsOps, type QueuedFollowupsOps } from './queued-foll
 
 const FILTER_META_KEY = 'thread_list_filter';
 const SPLIT_CMD_PREFIX = 'split_cmd:';
+const AUTO_TITLES_META_KEY = 'auto_generate_thread_titles';
+const RECAP_DISMISSED_PREFIX = 'recap_dismissed:';
 
 interface RawEventRow {
   seq: string;
@@ -306,13 +310,53 @@ export interface ThreadOpsStore {
   }): { readonly blockId: string; readonly turnId: string; readonly source: string } | null;
 }
 
-export interface ThreadOpsStore extends QueuedFollowupsOps {}
+/** Journal facts the session recap and checklist sync read in one indexed pass. */
+export interface ThreadProgressFacts {
+  readonly turnCount: number;
+  readonly lastTurn: {
+    readonly turnId: string;
+    readonly status: 'open' | 'completed' | 'stopped';
+    readonly needsReview: boolean;
+    /** Time of the turn's newest journal row. */
+    readonly at: number;
+    readonly prompt: string;
+  } | null;
+  /** Items of the newest turn that has a checklist. */
+  readonly checklistTurnId: string | null;
+  readonly checklist: readonly ChecklistItem[];
+  /** `status` of the newest finished `auto_verify.result` receipt. */
+  readonly verification: 'passed' | 'failed' | 'none';
+  /** Fingerprint of the last dismissed recap. */
+  readonly dismissedRecap: string | null;
+}
+
+export interface ThreadOpsStore extends QueuedFollowupsOps {
+  /**
+   * Retitles a live thread when `canReplaceThreadTitle` allows it. Automatic sources only apply to
+   * `kind = 'session'` threads; the two automatic phases also only while the thread has one turn.
+   */
+  setThreadTitle(input: {
+    principalId: string;
+    threadId: string;
+    title: string;
+    source: ThreadTitleSource;
+  }): {
+    readonly changed: boolean;
+    readonly title: string;
+    readonly titleSource: ThreadTitleSource;
+  };
+  getAutoTitles(): boolean;
+  setAutoTitles(input: { enabled: boolean }): boolean;
+  getThreadProgress(input: { principalId: string; threadId: string }): ThreadProgressFacts;
+  dismissRecap(input: { principalId: string; threadId: string; fingerprint: string }): void;
+}
 
 /** Real SQLite thread-ops store operating cleanly over migrations 0001-0005. */
 /**
  * @primitive ThreadOpsStore
  * @invariants Scopes thread reads to the principal; separates historical messages and new UI
  * answers by their journal sequence and applies the checkpoint watermark to both answer sets.
+ * `setThreadTitle` applies the monotonic `title_source` rules in one transaction (`'user'` is locked).
  * @consumers SqliteWorkerClient, DurableChatService
  */
 export function createThreadOpsStore(db: Database, now: () => number): ThreadOpsStore {
@@ -967,6 +1011,146 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
           excerpt,
         };
       });
+    },
+
+    setThreadTitle({ principalId, threadId, title, source }) {
+      const clean = truncateUtf8(title.trim(), 256);
+      if (!clean) throw new DbError('invalid_event', 'thread title is empty');
+      return db
+        .transaction(() => {
+          assertOwnedThread(principalId, threadId);
+          const row = db
+            .query<
+              { title: string; source: ThreadTitleSource; kind: string; turns: number },
+              [string]
+            >(
+              `SELECT title, title_source AS source, kind,
+                      (SELECT COUNT(*) FROM turn WHERE thread_id = thread.thread_id) AS turns
+                 FROM thread WHERE thread_id = ?1`,
+            )
+            .get(threadId);
+          if (!row) throw new DbError('not_found', 'thread not found');
+          const isPhase = source === 'auto_draft' || source === 'auto_refined';
+          const allowed =
+            canReplaceThreadTitle(row.source, source) &&
+            (source === 'user' || row.kind === 'session') &&
+            (!isPhase || row.turns === 1);
+          if (!allowed || (row.title === clean && row.source === source)) {
+            return { changed: false, title: row.title, titleSource: row.source };
+          }
+          // `updated_at` is left alone: a title is not activity and must not reorder the list.
+          db.run('UPDATE thread SET title = ?2, title_source = ?3 WHERE thread_id = ?1', [
+            threadId,
+            clean,
+            source,
+          ]);
+          if (row.kind === 'session') {
+            const sourceId = `th:${threadId.slice(0, 36)}`;
+            upsertSearchDocInternal({
+              sourceId,
+              kind: 'turn',
+              threadId,
+              title: clean,
+              body: clean,
+            });
+          }
+          return { changed: true, title: clean, titleSource: source };
+        })
+        .immediate();
+    },
+
+    getAutoTitles() {
+      const row = db
+        .query<{ meta_value: string }, [string]>(
+          'SELECT meta_value FROM profile_meta WHERE meta_key = ?1',
+        )
+        .get(AUTO_TITLES_META_KEY);
+      return row?.meta_value !== '0';
+    },
+
+    setAutoTitles({ enabled }) {
+      db.run(
+        `INSERT INTO profile_meta (meta_key, meta_value) VALUES (?1, ?2)
+         ON CONFLICT(meta_key) DO UPDATE SET meta_value = excluded.meta_value`,
+        [AUTO_TITLES_META_KEY, enabled ? '1' : '0'],
+      );
+      return enabled;
+    },
+
+    getThreadProgress({ principalId, threadId }) {
+      assertOwnedThread(principalId, threadId);
+      const last = db
+        .query<
+          {
+            turnId: string;
+            ordinal: number;
+            status: 'open' | 'completed' | 'stopped';
+            needsReview: number;
+            at: number | null;
+            prompt: string | null;
+          },
+          [string]
+        >(
+          `SELECT t.turn_id AS turnId, t.ordinal AS ordinal, t.status AS status,
+                  t.needs_review AS needsReview,
+                  (SELECT MAX(created_at) FROM event_log e
+                    WHERE e.thread_id = t.thread_id AND e.turn_id = t.turn_id) AS at,
+                  (SELECT json_extract(payload_json, '$.prompt') FROM event_log e
+                    WHERE e.thread_id = t.thread_id AND e.turn_id = t.turn_id
+                      AND e.kind = 'turn.started' LIMIT 1) AS prompt
+             FROM turn t WHERE t.thread_id = ?1 ORDER BY t.ordinal DESC LIMIT 1`,
+        )
+        .get(threadId);
+      const checklistTurnId =
+        db
+          .query<{ turnId: string }, [string]>(
+            `SELECT t.turn_id AS turnId FROM turn t
+              WHERE t.thread_id = ?1
+                AND EXISTS (SELECT 1 FROM checklist_item c
+                             WHERE c.thread_id = t.thread_id AND c.turn_id = t.turn_id)
+              ORDER BY t.ordinal DESC LIMIT 1`,
+          )
+          .get(threadId)?.turnId ?? null;
+      const verify = db
+        .query<{ status: string | null }, [string]>(
+          `SELECT json_extract(payload_json, '$.status') AS status FROM event_log
+            WHERE thread_id = ?1 AND kind = 'auto_verify.result'
+              AND json_extract(payload_json, '$.status') IN ('passed', 'failed')
+            ORDER BY seq DESC LIMIT 1`,
+        )
+        .get(threadId)?.status;
+      const dismissed = db
+        .query<{ meta_value: string }, [string]>(
+          'SELECT meta_value FROM profile_meta WHERE meta_key = ?1',
+        )
+        .get(`${RECAP_DISMISSED_PREFIX}${threadId}`);
+      return {
+        turnCount: last?.ordinal ?? 0,
+        lastTurn: last
+          ? {
+              turnId: last.turnId,
+              status: last.status,
+              needsReview: last.needsReview === 1,
+              at: last.at ?? 0,
+              prompt: last.prompt ?? '',
+            }
+          : null,
+        checklistTurnId,
+        checklist: checklistTurnId
+          ? this.getChecklist({ principalId, threadId, turnId: checklistTurnId })
+          : [],
+        verification: verify === 'passed' || verify === 'failed' ? verify : 'none',
+        dismissedRecap: dismissed?.meta_value ?? null,
+      };
+    },
+
+    dismissRecap({ principalId, threadId, fingerprint }) {
+      assertOwnedThread(principalId, threadId);
+      db.run(
+        `INSERT INTO profile_meta (meta_key, meta_value) VALUES (?1, ?2)
+         ON CONFLICT(meta_key) DO UPDATE SET meta_value = excluded.meta_value`,
+        [`${RECAP_DISMISSED_PREFIX}${threadId}`, fingerprint],
+      );
     },
 
     seedChecklistItems({ principalId, threadId, turnId, items }) {

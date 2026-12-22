@@ -2,6 +2,7 @@
 
 pub mod ahp_relay;
 pub mod attachment_picker;
+pub mod clipboard_guard;
 pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
@@ -2480,6 +2481,7 @@ pub fn run() {
             open_external,
             attachment_picker::pick_attachment_file,
             attachment_picker::read_picked_file,
+            clipboard_guard::clipboard_read_safe,
             webview2_bridge::webview2_bridge_capture_frame,
             webview2_bridge::webview2_bridge_set_visible,
             webview2_bridge::webview2_bridge_set_cutouts,

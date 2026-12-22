@@ -379,6 +379,17 @@ function supportsSessionResume(initResult: unknown): boolean {
   return typeof sc === 'object' && sc !== null && 'resume' in sc && sc.resume !== null;
 }
 
+/** True only when `initialize` advertised `agentCapabilities.sessionCapabilities.title`. */
+function supportsSessionTitle(initResult: unknown): boolean {
+  if (typeof initResult !== 'object' || initResult === null) return false;
+  const caps = (initResult as Record<string, unknown>).agentCapabilities;
+  if (typeof caps !== 'object' || caps === null) return false;
+  const sc = (caps as Record<string, unknown>).sessionCapabilities;
+  if (typeof sc !== 'object' || sc === null) return false;
+  const title = (sc as Record<string, unknown>).title;
+  return title === true || (typeof title === 'object' && title !== null);
+}
+
 function supportsSystemPrompt(initResult: unknown): boolean {
   if (typeof initResult !== 'object' || initResult === null) return false;
   const caps = (initResult as Record<string, unknown>).agentCapabilities;
@@ -424,6 +435,7 @@ export class AcpAdapter implements AdapterContract {
   private jobGuard: ProcessTreeGuard | null = null;
   private peer: AcpJsonRpcPeer | undefined;
   private activeSessionId: string | undefined;
+  private sessionTitleSupported = false;
   private activeTurnId = '';
   private stopRequested = false;
   private settled = false;
@@ -1093,6 +1105,8 @@ export class AcpAdapter implements AdapterContract {
       return;
     }
 
+    this.sessionTitleSupported = supportsSessionTitle(initRes);
+
     const sessionCwd = specCwd ?? this.options.worktreeRoot;
     const mcpServers = this.options.mcpServers ?? [];
     const sendSystemPrompt = Boolean(systemPrompt && supportsSystemPrompt(initRes));
@@ -1155,6 +1169,17 @@ export class AcpAdapter implements AdapterContract {
       const fallback = await this.options.onResumeFallback();
       this.resumeFallbackPrefix =
         typeof fallback === 'string' && fallback.length > 0 ? fallback : null;
+    }
+  }
+
+  /** See `AdapterContract.setSessionTitle`. An agent error reads as "not renamed". */
+  async setSessionTitle(title: string): Promise<boolean> {
+    if (!this.peer || !this.activeSessionId || !this.sessionTitleSupported) return false;
+    try {
+      await this.peer.request('session/set_title', { sessionId: this.activeSessionId, title });
+      return true;
+    } catch {
+      return false;
     }
   }
 

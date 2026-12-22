@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import {
+  type ClipboardErrorCandidate,
   composerMentionKindSchema,
   type ModelRouteRecord,
   type PermissionLevel,
@@ -7,6 +8,10 @@ import {
   type SendQueueMode,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
+import {
+  ClipboardErrorChip,
+  clipboardErrorMention,
+} from '../../features/composer/ClipboardErrorChip';
 import {
   applyArgumentDefaults,
   ComposerArgumentsBar,
@@ -30,6 +35,7 @@ import {
   GenUiReferenceChips,
 } from '../../features/genui';
 import type { ChatSession } from '../../lib/chat-session';
+import type { ClipboardErrorWatcher } from '../../lib/clipboard-error-watcher';
 import type { ContextSession } from '../../lib/context-session';
 import type { FilePickerFn } from '../../lib/file-picker';
 import { imageMediaTypeForPath } from '../../lib/image-media-type';
@@ -140,6 +146,8 @@ export interface ComposerProps {
   readonly plan?: ComposerPlanDockProps;
   /** `@` `$` `#` `!` trigger providers (default: the shared `mentionProviderRegistry`). */
   readonly mentionProviders?: MentionProviderRegistry;
+  /** Error found on the clipboard when the window regained focus, offered as a chip. */
+  readonly clipboardError?: ClipboardErrorWatcher;
 }
 
 /** Picker row for "let the harness use its own default"; sent as no modelId. */
@@ -463,6 +471,25 @@ export function Composer(props: ComposerProps): JSX.Element {
       focusSegment(after.id, 1);
     }
     resolveMention(pillId, candidate.ref);
+  };
+  /** Turns the offered clipboard error into a pill at the caret (else at the end of the draft). */
+  const attachClipboardError = (candidate: ClipboardErrorCandidate): void => {
+    const seg = activeSegment();
+    const before = draft();
+    const at = seg
+      ? { partIndex: seg.index, start: seg.caret, end: seg.caret }
+      : { partIndex: before.parts.length, start: 0, end: 0 };
+    const next = insertMentionAt(before, at, clipboardErrorMention(candidate));
+    props.session.updateCurrentDraft(() => next);
+    props.clipboardError?.markAttached();
+    const pillIndex = next.parts.findIndex(
+      (p) => p.kind === 'mention' && !before.parts.some((b) => b.id === p.id),
+    );
+    const after = next.parts[pillIndex + 1];
+    if (after?.kind === 'text') {
+      setActivePos({ partIndex: pillIndex + 1, offset: 1 });
+      focusSegment(after.id, 1);
+    }
   };
   /** Applies a popover pick: scope rows drill in, snippets expand inline, the rest become pills. */
   const pickTrigger = (candidate: MentionCandidate): void => {
@@ -1378,6 +1405,16 @@ export function Composer(props: ComposerProps): JSX.Element {
             }
           />
         </div>
+      </Show>
+
+      <Show when={props.clipboardError}>
+        {(watcher) => (
+          <ClipboardErrorChip
+            candidate={watcher().candidate()}
+            onAttach={attachClipboardError}
+            onDismiss={() => watcher().dismiss()}
+          />
+        )}
       </Show>
 
       {/* The plan: a docked tab on the shell's top edge, collapsed to the step in progress. */}

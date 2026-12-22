@@ -37,6 +37,7 @@ import { m0035ThreadDeleted } from './0035-thread-deleted';
 import { m0036EphemeralToolArtifacts } from './0036-ephemeral-tool-artifacts';
 import { m0037HotkeySettings } from './0037-hotkey-settings';
 import { m0038ThreadSideKind } from './0038-thread-side-kind';
+import { m0039ThreadTitleSource } from './0039-thread-title-source';
 
 /** Every migration, in order. Append only; never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
@@ -78,4 +79,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m0036EphemeralToolArtifacts,
   m0037HotkeySettings,
   m0038ThreadSideKind,
+  m0039ThreadTitleSource,
 ];

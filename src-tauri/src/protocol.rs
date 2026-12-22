@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 317] = [
+pub const MESSAGE_TYPES: [&str; 333] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -273,6 +273,22 @@ pub const MESSAGE_TYPES: [&str; 317] = [
     "hotkeys.settings.get",
     "hotkeys.settings.set",
     "hotkeys.settings.result",
+    "thread.title.set",
+    "thread.title.result",
+    "thread_title_updated",
+    "titles.settings.get",
+    "titles.settings.set",
+    "titles.settings.result",
+    "clipboard.inspectError",
+    "clipboard.dismissError",
+    "clipboard.inspectError.result",
+    "recap.get",
+    "recap.dismiss",
+    "recap.result",
+    "checklist.syncToDiff",
+    "checklist.syncToDiff.result",
+    "checklist.applySyncProposal",
+    "checklist.applySyncProposal.result",
     "skills.list",
     "skills.list.result",
     "projects.importExternal",
@@ -971,6 +987,88 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "hotkeys.settings.set" => validate_hotkeys_settings_set(obj),
+        "thread.title.set" => {
+            require_only(obj, &["threadId", "title"])?;
+            require_uuid(obj, "threadId")?;
+            if bounded_text(obj.get("title"), 1, 256) {
+                Ok(())
+            } else {
+                Err(durable_rejected())
+            }
+        }
+        "titles.settings.get" => {
+            require_only(obj, &[])?;
+            Ok(())
+        }
+        "titles.settings.set" => {
+            require_only(obj, &["autoGenerateThreadTitles"])?;
+            match obj.get("autoGenerateThreadTitles") {
+                Some(Value::Bool(_)) => Ok(()),
+                _ => Err(durable_rejected()),
+            }
+        }
+        "clipboard.inspectError" => {
+            require_only(obj, &["rootPath", "distro", "text"])?;
+            if obj.contains_key("distro") && !bounded_text(obj.get("distro"), 1, 64) {
+                return Err(durable_rejected());
+            }
+            let root_ok = matches!(obj.get("rootPath"), Some(Value::Null))
+                || bounded_text(obj.get("rootPath"), 1, 1024);
+            let text_ok = obj.get("text").and_then(Value::as_str).is_some_and(|text| {
+                !text.is_empty() && text.len() <= crate::clipboard_guard::MAX_CLIPBOARD_BYTES
+            });
+            if root_ok && text_ok {
+                Ok(())
+            } else {
+                Err(durable_rejected())
+            }
+        }
+        "clipboard.dismissError" => {
+            require_only(obj, &["hash"])?;
+            let hash = require_str(obj, "hash")?;
+            if (1..=16).contains(&hash.len())
+                && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            {
+                Ok(())
+            } else {
+                Err(durable_rejected())
+            }
+        }
+        "recap.get" | "checklist.syncToDiff" => {
+            require_only(obj, &["threadId"])?;
+            require_uuid(obj, "threadId")
+        }
+        "recap.dismiss" => {
+            require_only(obj, &["threadId", "fingerprint"])?;
+            require_uuid(obj, "threadId")?;
+            if is_sha256_hex(require_str(obj, "fingerprint")?) {
+                Ok(())
+            } else {
+                Err(durable_rejected())
+            }
+        }
+        "checklist.applySyncProposal" => {
+            require_only(obj, &["threadId", "turnId", "items"])?;
+            require_uuid(obj, "threadId")?;
+            require_uuid(obj, "turnId")?;
+            let items = obj
+                .get("items")
+                .and_then(Value::as_array)
+                .ok_or_else(durable_rejected)?;
+            if items.is_empty() || items.len() > 128 {
+                return Err(durable_rejected());
+            }
+            for item in items {
+                let item = item.as_object().ok_or_else(durable_rejected)?;
+                require_only(item, &["itemId", "expectedRevision"])?;
+                if !is_identifier(require_str(item, "itemId")?)
+                    || as_nonnegative_int(item.get("expectedRevision")).is_none()
+                {
+                    return Err(durable_rejected());
+                }
+            }
+            Ok(())
+        }
         "turn.stop" | "turn.retry" | "turn.display.get" => {
             if kind == "turn.display.get" {
                 require_only(obj, &["threadId", "turnId", "afterByte"])?;
@@ -2103,7 +2201,14 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "subagents.repoAgents.scan.result"
         | "usage.settings.result"
         | "project.settings.result"
-        | "hotkeys.settings.result" => Ok(()),
+        | "hotkeys.settings.result"
+        | "thread.title.result"
+        | "thread_title_updated"
+        | "titles.settings.result"
+        | "clipboard.inspectError.result"
+        | "recap.result"
+        | "checklist.syncToDiff.result"
+        | "checklist.applySyncProposal.result" => Ok(()),
         _ => Err(durable_rejected()),
     }
 }
@@ -3900,6 +4005,41 @@ mod tests {
     }
 
     #[test]
+    fn daily_driver_polish_frames_mirror_ts_schema() {
+        const T: &str = "11111111-1111-4111-8111-111111111111";
+        accepts("thread.title.set", &format!(r#"{{"threadId":"{T}","title":"Fix auth"}}"#));
+        rejects("thread.title.set", &format!(r#"{{"threadId":"{T}","title":"  "}}"#));
+        accepts("titles.settings.get", "{}");
+        accepts("titles.settings.set", r#"{"autoGenerateThreadTitles":false}"#);
+        rejects("titles.settings.set", r#"{"autoGenerateThreadTitles":"no"}"#);
+        accepts("clipboard.inspectError", r#"{"rootPath":null,"text":"x"}"#);
+        rejects("clipboard.inspectError", r#"{"text":"x"}"#);
+        rejects(
+            "clipboard.inspectError",
+            &format!(r#"{{"rootPath":null,"text":"{}"}}"#, "a".repeat(64 * 1024 + 1)),
+        );
+        accepts("clipboard.dismissError", r#"{"hash":"0af3"}"#);
+        rejects("clipboard.dismissError", r#"{"hash":"XYZ"}"#);
+        accepts("recap.get", &format!(r#"{{"threadId":"{T}"}}"#));
+        accepts(
+            "recap.dismiss",
+            &format!(r#"{{"threadId":"{T}","fingerprint":"{}"}}"#, "a".repeat(64)),
+        );
+        rejects("recap.dismiss", &format!(r#"{{"threadId":"{T}","fingerprint":"a"}}"#));
+        accepts("checklist.syncToDiff", &format!(r#"{{"threadId":"{T}"}}"#));
+        accepts(
+            "checklist.applySyncProposal",
+            &format!(
+                r#"{{"threadId":"{T}","turnId":"{T}","items":[{{"itemId":"chk-1","expectedRevision":0}}]}}"#
+            ),
+        );
+        rejects(
+            "checklist.applySyncProposal",
+            &format!(r#"{{"threadId":"{T}","turnId":"{T}","items":[]}}"#),
+        );
+    }
+
+    #[test]
     fn usage_settings_frames_mirror_ts_schema() {
         accepts("usage.settings.get", r#"{}"#);
         rejects("usage.settings.get", r#"{"extra":1}"#);
@@ -4112,7 +4252,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 317);
+        assert_eq!(MESSAGE_TYPES.len(), 333);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

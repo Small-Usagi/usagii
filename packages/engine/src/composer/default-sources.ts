@@ -1,9 +1,10 @@
 import { COMPOSER_HARNESS_TARGETS, DEFAULT_SUBAGENT_PROFILES } from '@usagii/shared';
 import type { HandoffSourceRow } from '../acp/handoff';
 import type { AstWorkingSetLedger } from '../context/ast-ledger';
-import { type HandoffCompiler, resolveGitArgv } from '../context/handoff-compiler';
+import type { HandoffCompiler } from '../context/handoff-compiler';
 import type { TokenCounter } from '../context/tokenizer';
 import { defaultGitExec, type GitExecFn } from '../git/service';
+import { gitArgvFor } from '../git/which-git';
 import { aggregateSkills } from '../skills/skill-aggregator';
 import {
   ComposerMentionResolver,
@@ -33,7 +34,7 @@ export function createGitDiffProvider(input: {
   const exec = input.gitExec ?? defaultGitExec;
   const run = async (args: readonly string[]): Promise<string | null> => {
     try {
-      const git = resolveGitArgv(input.root, input.distro);
+      const git = gitArgvFor(input.root, input.distro);
       const res = await exec([...git, ...args], {
         timeoutMs: 5_000,
         maxOutputBytes: DIFF_MAX_BYTES,
