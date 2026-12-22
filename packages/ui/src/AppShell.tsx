@@ -108,6 +108,7 @@ import { createPreviewTabOwnership, createPreviewTabSession } from './lib/previe
 import { createProjectSettings } from './lib/project-settings';
 import { createProviderSession } from './lib/provider-session';
 import { createQualificationSession } from './lib/qualification-session';
+import { bindShSlashCommand } from './lib/sh-slash-command';
 import { createModelQuoteAnchor, createSideChatLifecycle } from './lib/side-chat-lifecycle';
 import { bindSpawnSlashCommands } from './lib/spawn-slash-commands';
 import { type SubagentPromptPort, sendSubagentPrompt } from './lib/subagent-prompt';
@@ -1063,6 +1064,23 @@ export function AppShell(props: AppShellProps): JSX.Element {
     bottomDrawer.toggleTerminalButton(mainStageHeightPx());
     layout.setTerminalOpen(bottomDrawer.open());
   };
+  const unbindShSlashCommand = bindShSlashCommand({
+    registry: slashCommandRegistry,
+    openTerminalDrawer: () => {
+      if (!bottomDrawer.open()) handleToggleTerminalButton();
+      const termTab = bottomDrawer.tabs().find((t) => t.kind === 'terminal');
+      if (termTab) bottomDrawer.selectTab(termTab.id);
+    },
+    terminalSessions,
+    getDefaultEnvKind: () => {
+      const distro = workspaceSession
+        .projects()
+        .find((p) => p.projectId === workspaceSession.activeProjectId())?.distro;
+      return distro ? 'wsl' : 'windows';
+    },
+    t: (key, params) => i18n.t(key, params),
+  });
+  onCleanup(unbindShSlashCommand);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [pendingProviderId, setPendingProviderId] = createSignal<string | null>(null);
   // Unsaved-changes guard for the Settings hub: the host hands us its check, and a pending leave shows the confirm.
@@ -3293,6 +3311,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
     ipc: workspaceIpc,
     getActiveWorktreePath: () => workspaceSession.activeWorktreePath() ?? null,
     getActiveThreadId: () => chatSession.activeThreadId(),
+    getActiveDistro: () =>
+      workspaceSession.projects().find((p) => p.projectId === workspaceSession.activeProjectId())
+        ?.distro ?? undefined,
     onOpenBrowserPreview: (url, opts) => {
       const prevFocused =
         opts.preserveFocus && typeof document !== 'undefined'
@@ -3305,15 +3326,34 @@ export function AppShell(props: AppShellProps): JSX.Element {
         });
       }
     },
-    onFocusTerminal: (_ptyId) => {
+    onPtyLaunched: (ptyId, target) => {
+      void terminalSessions.attach(ptyId, {
+        label: target.label,
+        select: false,
+      });
+    },
+    onFocusTerminal: (ptyId, target) => {
       if (!bottomDrawer.open()) handleToggleTerminalButton();
       const termTab = bottomDrawer.tabs().find((t) => t.kind === 'terminal');
       if (termTab) bottomDrawer.selectTab(termTab.id);
+      void terminalSessions.attach(ptyId, {
+        ...(target?.label ? { label: target.label } : {}),
+        select: true,
+      });
+    },
+    onOpenExternalUrl: (url) => {
+      if (/^https?:\/\//i.test(url)) void previewIpc.openExternal?.(url);
     },
   });
 
   createEffect(
-    () => [appearanceSession.ready(), workspaceSession.activeWorktreePath()] as const,
+    () =>
+      [
+        appearanceSession.ready(),
+        workspaceSession.activeWorktreePath(),
+        workspaceSession.projects().find((p) => p.projectId === workspaceSession.activeProjectId())
+          ?.distro ?? null,
+      ] as const,
     ([ready, worktreePath]) => {
       if (ready && worktreePath) {
         void devServerStore.refresh(worktreePath);

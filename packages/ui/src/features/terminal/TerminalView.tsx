@@ -53,9 +53,9 @@ export function TerminalView(props: TerminalViewProps): JSX.Element {
   const listItems = createMemo(() => {
     const seen = new Map<string, number>();
     return s.sessions().map((session) => {
-      const base = session.profile
-        ? props.profiles.label(session.profile)
-        : props.t('terminal.new');
+      const base =
+        session.label ??
+        (session.profile ? props.profiles.label(session.profile) : props.t('terminal.new'));
       const n = (seen.get(base) ?? 0) + 1;
       seen.set(base, n);
       return { session, label: n > 1 ? `${base} ${n}` : base };
