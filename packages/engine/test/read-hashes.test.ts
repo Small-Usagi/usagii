@@ -311,7 +311,11 @@ describe('buildUnifiedLineDiff', () => {
       }
       writeFileSync(join(dir, 'f'), previous);
       writeFileSync(join(dir, 'p'), `${diff}\n`);
-      execFileSync('git', ['apply', '--whitespace=nowarn', 'p'], { cwd: dir, stdio: 'pipe' });
+      // Git for Windows defaults to `core.autocrlf=true`, which would rewrite the applied file.
+      execFileSync('git', ['-c', 'core.autocrlf=false', 'apply', '--whitespace=nowarn', 'p'], {
+        cwd: dir,
+        stdio: 'pipe',
+      });
       expect(readFileSync(join(dir, 'f'), 'utf8')).toBe(next);
     }
   });
