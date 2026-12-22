@@ -11,7 +11,7 @@ export interface ChromeIconButtonProps {
   readonly ariaLabel: string;
   readonly icon: () => JSX.Element;
   readonly variant: ChromeIconButtonVariant;
-  /** Standardized square size (`sm` 28px, `md` 32px, `lg` 38px). Defaults per variant (`toolbar` → `sm`, `rail`/`nav` → `md`). */
+  /** Standardized square size (`sm` 28px, `md` 40px `--ura-control-height`, `lg` 38px). Defaults per variant (`toolbar` → `sm`, `rail`/`nav` → `md`). */
   readonly size?: StandardButtonSize;
   readonly pressed?: boolean;
   /** Keep `aria-pressed` semantics without painting a persistent active background fill. */
@@ -30,9 +30,9 @@ export interface ChromeIconButtonProps {
 }
 
 const BASE_CLASS =
-  'ura-chrome-icon-btn inline-flex items-center justify-center border border-solid border-transparent bg-transparent hover:bg-element-fill-hover text-fg-secondary cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring';
+  'ura-chrome-icon-btn ura-icon-btn relative shrink-0 inline-flex items-center justify-center border-0 bg-transparent text-fg-secondary cursor-pointer focus-visible:outline-solid focus-visible:outline-focus-width focus-visible:outline-focus-offset focus-visible:outline-safety-focus-ring disabled:text-fg-disabled disabled:cursor-not-allowed';
 
-const PRESSED_FILL_CLASS = 'aria-pressed:bg-element-fill-selected aria-pressed:text-fg-primary';
+const PRESSED_TEXT_CLASS = 'aria-pressed:text-fg-primary';
 
 const DEFAULT_SIZE_BY_VARIANT: Readonly<Record<ChromeIconButtonVariant, StandardButtonSize>> = {
   rail: 'md',
@@ -46,6 +46,12 @@ const SIZE_CLASS: Readonly<Record<StandardButtonSize, string>> = {
   lg: 'ura-chrome-btn-lg rounded-control',
 };
 
+const ICON_SIZE_BY_CHROME_SIZE: Readonly<Record<StandardButtonSize, string>> = {
+  sm: '14',
+  md: '16',
+  lg: '18',
+};
+
 const VARIANT_CLASS: Readonly<Record<ChromeIconButtonVariant, string>> = {
   rail: 'p-0 shrink-0 leading-none font-label ura-icon-pressable',
   nav: 'font-label',
@@ -55,28 +61,33 @@ const VARIANT_CLASS: Readonly<Record<ChromeIconButtonVariant, string>> = {
 /**
  * @primitive ChromeIconButton
  * @invariants
- * - Shared icon-only chrome button with three closed visual recipes (`rail`, `nav`, `toolbar`) and standardized `sm` (28px), `md` (32px), `lg` (38px) sizes (`data-size`).
- * - Defaults `toolbar` to `sm` (28px) and `rail`/`nav` to `md` (32px), preserving existing shell chrome metrics while exposing the unified size scale.
- * - Uses `rounded-control`, `--element-fill-*` hover/pressed states, the standard focus ring and `.ura-icon-pressable` only where the original recipe had it; zero feature or registry imports.
- * - `pressed` sets `aria-pressed`; it paints `--element-fill-selected` + `fg-primary` unless `quietPressed`, which keeps
- *   the `aria-pressed` semantics without a persistent active fill (hover fill only), e.g. the gliding sidebar toggle.
- * - Requires `ariaLabel`; renders one native button with no wrapper so layout and drag regions stay unchanged.
+ * - Shared icon-only chrome button with three closed visual recipes (`rail`, `nav`, `toolbar`) and `sm` (28px), `md` (40px via `--ura-control-height`), and `lg` (38px) sizes (`data-size`; pre-existing `md = 40px` vs `lg = 38px` heights are preserved to keep rail/shell density intact).
+ * - Implements the 4-node DOM split: stationary outer `<button>`, `.ura-btn-visual` surface layer (resting `1px solid transparent` border, hover/pressed fills), and inner `<Icon />` (`.ura-icon-frame` + `.ura-icon-glyph`) driven by `data-press-mode="glyph"` (or `"none"` when disabled / `nav`).
+ * - `pressed` sets `aria-pressed`; it paints `--ura-element-fill-selected` + `fg-primary` unless `quietPressed`, which keeps `aria-pressed` semantics without a persistent active fill.
+ * - Requires `ariaLabel`; renders one native button with no outer wrapper so layout and drag regions stay unchanged.
  * @consumers `<ActivityRailItem />`, `AppShell.tsx`, `<ThreadSidebar />`, `<InspectorTitlebarButton />`, `<WindowControls />`
  */
 export function ChromeIconButton(props: ChromeIconButtonProps): JSX.Element {
   const resolvedSize = (): StandardButtonSize =>
     props.size ?? DEFAULT_SIZE_BY_VARIANT[props.variant];
+  const pressMode = (): 'glyph' | 'none' =>
+    props.disabled || props.variant === 'nav' ? 'none' : 'glyph';
 
   return (
     <button
       ref={props.ref}
       type="button"
       data-size={resolvedSize()}
+      data-chrome-variant={props.variant}
+      data-quiet-pressed={props.quietPressed ? 'true' : undefined}
+      data-press-mode={pressMode()}
+      data-icon-size={ICON_SIZE_BY_CHROME_SIZE[resolvedSize()]}
       data-ripple={!props.disabled ? 'true' : undefined}
       data-rail-item={props.railItemId}
       data-shortcut={props.shortcut}
       aria-label={props.ariaLabel}
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? 'true' : 'false'}
+      aria-disabled={props.disabled ? 'true' : undefined}
       aria-haspopup={props.ariaHasPopup}
       aria-expanded={props.ariaExpanded ? 'true' : 'false'}
       aria-controls={props.ariaControls}
@@ -86,13 +97,14 @@ export function ChromeIconButton(props: ChromeIconButtonProps): JSX.Element {
       onPointerEnter={props.onPointerEnter}
       class={cn(
         BASE_CLASS,
-        !props.quietPressed && PRESSED_FILL_CLASS,
+        !props.quietPressed && PRESSED_TEXT_CLASS,
         SIZE_CLASS[resolvedSize()],
         VARIANT_CLASS[props.variant],
         props.class,
       )}
     >
-      {props.icon()}
+      <span aria-hidden="true" class="ura-btn-visual" />
+      <span class="ura-btn-content inline-flex items-center justify-center">{props.icon()}</span>
     </button>
   );
 }

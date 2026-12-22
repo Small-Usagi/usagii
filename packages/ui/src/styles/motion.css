@@ -26,7 +26,8 @@
 }
 
 .ura-chevron[data-open="true"],
-[data-open="true"] > .ura-chevron:not([data-open]) {
+[data-open="true"] > .ura-chevron:not([data-open]),
+[data-open="true"] > .ura-icon-frame > .ura-chevron:not([data-open]) {
   transform: rotate(var(--ura-chevron-open-angle, 180deg));
 }
 

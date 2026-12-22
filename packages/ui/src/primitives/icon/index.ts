@@ -12,5 +12,14 @@ export {
   type FolderTypeIconProps,
 } from './FileTypeIcon';
 export { preloadFileIcons } from './file-icon-theme';
-export { Icon, type IconOpticalOffset, type IconProps } from './Icon';
+export { Icon, type IconOpticalOffset, type IconProps, type IconSvgElement } from './Icon';
 export * from './icons';
+export {
+  computeDampedStrokeWidth,
+  type IconOpticalMode,
+  OPTICAL_OFFSETS,
+  type OpticalVector,
+  type ResolvedOpticalVector,
+  registerOpticalOffset,
+  resolveOpticalVector,
+} from './opticalOffsets';

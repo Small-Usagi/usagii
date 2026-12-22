@@ -33,10 +33,10 @@ export interface IconButtonProps {
 /**
  * @primitive IconButton
  * @invariants
- * - Equal-dimension (`w === h`, `p-0`, even px `24/28/32/36px`, constant `1px solid transparent` border) icon-only button backed by `<Button iconOnly />` with closed semantic `size` and `variant` props.
- * - Uses `.ura-icon-pressable`: the outer button hit-box stays stationary while only the inner `<svg>` (`display: block`, permanent `translate3d(0, 0, 0) scale(1)` layer) scales with pixel-aligned ratios (`1.125` / `0.9375` at 16px; `1.1428` / `0.857` at 14px/`xs`).
+ * - Equal-dimension (`w === h`, `p-0`, `24/28/32/38px` container heights with even `12/14/16/18px` icons; `md` `32/16` passes strict mod-4/mod-8 DPR parity, while `xs`/`sm`/`lg` retain desktop density with 125%/175% DPI rounding) icon-only button backed by `<Button iconOnly />`.
+ * - Uses the 4-node DOM split with `data-press-mode="glyph"`: outer `<button>` and `.ura-btn-visual` (resting `1px solid transparent` border) stay stationary while only `.ura-icon-glyph` (`<svg>`) scales with pixel-aligned ratios (`12px`: `1.1667 / 0.8333`, `14px`: `1.1428 / 0.857`, `16px`: `1.125 / 0.9375`, `18px`: `1.1111 / 0.8889`, `20px`: `1.10 / 0.90`, `24px`: `1.0833 / 0.9167`) guarded by `@media (hover: hover) and (pointer: fine)`.
  * - Requires `ariaLabel` so icon-only triggers are never unlabeled for assistive technology.
- * - Merges caller layout overrides cleanly via `cn()` without breaking pill (`9999px`) or row (`8px`) geometry.
+ * - Merges caller layout overrides cleanly via `cn()` without breaking pill (`9999px`) or control (`12px`) geometry.
  * @consumers Titlebar & sidebar actions, composer dock, pane toolbars, inspector & settings headers
  */
 export function IconButton(props: IconButtonProps): JSX.Element {
