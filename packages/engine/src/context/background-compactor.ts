@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
   type ChecklistItem,
+  COMPACTION_LIVE_SUMMARY_MAX_CHARS,
+  COMPACTION_SUMMARY_MAX_CHARS,
   type ContextPin,
   type ContextSettings,
   type ContextTokenBreakdown,
@@ -43,6 +45,9 @@ export const DEFAULT_KEEP_RECENT_TURNS = 4;
 const PRUNABLE_TOOL_PREFIX_RE =
   /\b(?:fs_read|rg_search|terminal_exec|read_file|grep|search|shell|bash|terminal)\b/i;
 
+/** Shortest gap between two live summary pushes while a utility model writes the summary. */
+export const LIVE_SUMMARY_INTERVAL_MS = 250;
+
 export interface Stage1PruneResult {
   readonly items: readonly HandoffReplayItem[];
   readonly prunedText: string;
@@ -63,6 +68,15 @@ export interface CompactionOutcome {
   readonly prunedToolCount?: number;
   readonly deferredForCache?: boolean;
   readonly reason?: string;
+}
+
+/** What a finished compaction wrote, for the `context_compacted` row the UI reads. */
+export interface CompactionDetails {
+  readonly summaryMd: string;
+  readonly checkpointId: string;
+  readonly stage: 'stage1' | 'stage2';
+  readonly modelUsed: string | null;
+  readonly manual: boolean;
 }
 
 export interface CompactionMeasurement extends ResolveCachePolicyInput {
@@ -95,11 +109,37 @@ export interface BackgroundCompactorOptions {
     turnId: string,
     sourceTokens: number,
     tokens: ContextTokenBreakdown,
+    details?: CompactionDetails,
   ) => Promise<void>;
+  /**
+   * Called with `running` once a compaction has real work to do (past the too-few-turns and
+   * up-to-date checks), then once with `done` or `failed` when it settles. While a utility model
+   * writes the summary, it is called again with `running` and `summaryMd`, the summary so far, at
+   * most every {@link LIVE_SUMMARY_INTERVAL_MS}. Never throws back.
+   */
+  readonly onCompactionState?: (
+    threadId: string,
+    state: 'running' | 'done' | 'failed',
+    manual: boolean,
+    summaryMd?: string,
+  ) => void;
+  /** Clock for throttling live summary pushes; tests pass a fixed one. */
+  readonly now?: () => number;
   readonly fetchImpl?: (
     url: string,
     init?: Record<string, unknown>,
   ) => Promise<OpenRouterFetchResponse>;
+}
+
+/** Cuts a compaction summary to the wire cap on a whole line where it can. */
+export function capCompactionSummary(text: string): { text: string; truncated: boolean } {
+  if (text.length <= COMPACTION_SUMMARY_MAX_CHARS) return { text, truncated: false };
+  const head = text.slice(0, COMPACTION_SUMMARY_MAX_CHARS);
+  const lastBreak = head.lastIndexOf('\n');
+  const cut = lastBreak > COMPACTION_SUMMARY_MAX_CHARS * 0.8 ? head.slice(0, lastBreak) : head;
+  // Never end on a lone high surrogate.
+  const safe = /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+  return { text: safe, truncated: true };
 }
 
 function groupTurnIds(rows: readonly HandoffSourceRow[]): string[] {
@@ -408,6 +448,10 @@ export class BackgroundCompactor {
       };
     }
     this.inFlight.add(threadId);
+    // Manual compaction is the only caller that forces the utility model (`compactNow`).
+    const manual = forceUtilityIfConfigured;
+    let announced = false;
+    let settled: 'done' | 'failed' = 'failed';
     try {
       const turnIds = groupTurnIds(rows);
       const keepRecent = DEFAULT_KEEP_RECENT_TURNS;
@@ -432,6 +476,9 @@ export class BackgroundCompactor {
           reason: 'already_up_to_date',
         };
       }
+
+      announced = true;
+      this.notifyState(threadId, 'running', manual);
 
       const checkpointIdx = latest?.upToTurnId ? turnIds.indexOf(latest.upToTurnId) : -1;
       const targetTurnIds = new Set(turnIds.slice(checkpointIdx + 1, turnIds.length - keepRecent));
@@ -531,6 +578,7 @@ export class BackgroundCompactor {
               resolved,
               unpinnedStage1Lines,
               latest?.summaryMd ?? null,
+              this.liveSummaryNotifier(threadId, manual),
             );
             summaryMd = [llmSummary, pinnedVerbatimSection].filter(Boolean).join('\n\n');
             modelUsed = `${resolved.providerId}:${resolved.modelId}`;
@@ -574,16 +622,23 @@ export class BackgroundCompactor {
 
       this.options.onCompactionCut?.(threadId);
 
-      await this.options.onCompacted?.(threadId, cutoffTurnId, sourceTokens, {
-        system: 0,
-        pinned: this.options.tokenCounter.countTokens(
-          [pins.length ? JSON.stringify(pins) : '', pinnedVerbatimSection]
-            .filter(Boolean)
-            .join('\n'),
-        ),
-        tools: this.options.tokenCounter.countTokens(stage1.toolReferences.join('\n')),
-        history: summaryTokens,
-      });
+      await this.options.onCompacted?.(
+        threadId,
+        cutoffTurnId,
+        sourceTokens,
+        {
+          system: 0,
+          pinned: this.options.tokenCounter.countTokens(
+            [pins.length ? JSON.stringify(pins) : '', pinnedVerbatimSection]
+              .filter(Boolean)
+              .join('\n'),
+          ),
+          tools: this.options.tokenCounter.countTokens(stage1.toolReferences.join('\n')),
+          history: summaryTokens,
+        },
+        { summaryMd, checkpointId, stage, modelUsed, manual },
+      );
+      settled = 'done';
 
       const saved = Math.max(0, sourceTokens - summaryTokens);
       if (saved > 0) {
@@ -607,7 +662,44 @@ export class BackgroundCompactor {
       };
     } finally {
       this.inFlight.delete(threadId);
+      if (announced) this.notifyState(threadId, settled, manual);
     }
+  }
+
+  private notifyState(
+    threadId: string,
+    state: 'running' | 'done' | 'failed',
+    manual: boolean,
+    summaryMd?: string,
+  ): void {
+    try {
+      if (summaryMd === undefined) this.options.onCompactionState?.(threadId, state, manual);
+      else this.options.onCompactionState?.(threadId, state, manual, summaryMd);
+    } catch {
+      // A UI push must never break compaction.
+    }
+  }
+
+  /**
+   * Pushes the summary so far as a `running` state, at most every `LIVE_SUMMARY_INTERVAL_MS`
+   * and capped at `COMPACTION_LIVE_SUMMARY_MAX_CHARS`, so the UI can show it being written.
+   */
+  private liveSummaryNotifier(threadId: string, manual: boolean): (text: string) => void {
+    const clock = this.options.now ?? Date.now;
+    let last = Number.NEGATIVE_INFINITY;
+    return (text) => {
+      const at = clock();
+      if (at - last < LIVE_SUMMARY_INTERVAL_MS) return;
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      last = at;
+      this.notifyState(
+        threadId,
+        'running',
+        manual,
+        trimmed.slice(0, COMPACTION_LIVE_SUMMARY_MAX_CHARS),
+      );
+    };
   }
 
   /**
@@ -705,6 +797,7 @@ export class BackgroundCompactor {
     },
     transcript: string,
     priorSummary: string | null,
+    onPartial?: (textSoFar: string) => void,
   ): Promise<string> {
     const adapter = createOpenRouterAdapter({
       apiKey: target.apiKey,
@@ -740,6 +833,7 @@ export class BackgroundCompactor {
     )) {
       if (ev.kind === 'text') {
         out += ev.text;
+        onPartial?.(out);
       }
     }
     const settled = await adapter.settle();

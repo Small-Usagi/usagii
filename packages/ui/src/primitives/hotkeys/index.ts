@@ -11,7 +11,8 @@
  *   by the underlying `@tanstack/hotkeys` normalizer and `ignoreInputs: 'auto'` defaults.
  * @consumers `packages/ui/src/registries/appHotkeys.ts`, `<ModalHost />`, `AppShell.tsx`,
  *   `DetachedPaneShell.tsx`, `<CommandPalette />`, `<KeybindingsSettingsPanel />`,
- *   `features/terminal/screen.ts`, `lib/browser-shortcuts.ts`
+ *   `features/terminal/screen.ts`, `lib/browser-shortcuts.ts`, `<BrowserOverflowMenu />`,
+ *   `<ModelEffortCapsule />`, `<AppShellHotkeys />`
  */
 
 import {

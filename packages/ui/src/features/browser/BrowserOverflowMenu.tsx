@@ -8,6 +8,7 @@ import {
 import { cn } from '../../lib/cn';
 import type { createPreviewTabSession } from '../../lib/preview-tab-session';
 import { UnstyledButton, type UnstyledButtonProps } from '../../primitives/controls/UnstyledButton';
+import { createFormatForDisplay, useOptionalAppHotkeys } from '../../primitives/hotkeys';
 import {
   Code,
   Ellipsis,
@@ -26,6 +27,7 @@ import {
   setPopoverOverlayActive,
 } from '../../primitives/modal/modal-overlay-bridge';
 import { createPopoverBloom, PopoverPortal } from '../../primitives/overlay/PopoverPortal';
+import { appHotkeys } from '../../registries/appHotkeys';
 
 type PreviewTabSession = ReturnType<typeof createPreviewTabSession>;
 
@@ -189,6 +191,14 @@ export function BrowserOverflowMenu(props: {
     void props.session.setZoom(tab.tabId, zoom);
   }
 
+  const effectiveHotkeys = useOptionalAppHotkeys();
+  const formatForDisplay = createFormatForDisplay();
+  /** The effective (user-overridden) manifest binding, platform-formatted; unbound: no hint. */
+  const manifestShortcut = (id: 'browser.find' | 'browser.hardReload'): string | undefined => {
+    const entry = effectiveHotkeys()?.[id] ?? appHotkeys[id];
+    return entry && entry.hotkey !== null ? formatForDisplay(entry.hotkey) : undefined;
+  };
+
   function openExternal(): void {
     const tab = props.session.activeTab();
     if (tab) void props.session.openExternal(tab.url);
@@ -339,14 +349,14 @@ export function BrowserOverflowMenu(props: {
         >
           <Item
             label={props.labels.openExternal}
-            shortcut="Ctrl+Enter"
+            shortcut={formatForDisplay('Mod+Enter')}
             icon={<ExternalLink aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
             onSelect={openExternal}
           />
           <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
           <Item
             label={props.labels.devtools}
-            shortcut="F12"
+            shortcut={formatForDisplay('F12')}
             icon={<Code aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
             onSelect={() => {
               const tabId = props.session.activeTabId();
@@ -356,26 +366,26 @@ export function BrowserOverflowMenu(props: {
           <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
           <Item
             label={props.labels.zoomIn}
-            shortcut="Ctrl +"
+            shortcut={formatForDisplay('Mod+=')}
             icon={<ZoomIn aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
             onSelect={() => setZoom(0.1)}
           />
           <Item
             label={props.labels.zoomOut}
-            shortcut="Ctrl −"
+            shortcut={formatForDisplay('Mod+-')}
             icon={<ZoomOut aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
             onSelect={() => setZoom(-0.1)}
           />
           <Item
             label={props.labels.zoomReset}
-            shortcut="Ctrl 0"
+            shortcut={formatForDisplay('Mod+0')}
             icon={<Maximize2 aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
             onSelect={() => setZoom()}
           />
           <div aria-hidden="true" class="my-1 mx-1 ura-divider-b" />
           <Item
             label={props.labels.hardReload}
-            shortcut="Ctrl+Shift+R"
+            shortcut={manifestShortcut('browser.hardReload')}
             icon={<RefreshCw aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
             onSelect={() => {
               const tabId = props.session.activeTabId();
@@ -384,7 +394,7 @@ export function BrowserOverflowMenu(props: {
           />
           <Item
             label={props.labels.find}
-            shortcut="Ctrl+F"
+            shortcut={manifestShortcut('browser.find')}
             icon={<Search aria-hidden="true" class="size-4 shrink-0 stroke-icon" />}
             onSelect={() => props.onOpenFind()}
           />

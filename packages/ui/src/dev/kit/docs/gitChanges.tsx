@@ -368,10 +368,10 @@ export const gitChangesDocs: readonly ComponentDocEntry[] = [
   {
     id: 'git-changes-pane',
     name: 'GitWorkspace (Changes)',
-    section: 'layout',
+    section: 'workspace',
     status: 'canonical',
     summary:
-      "The Git changes pane: the worktree's unstaged and staged files, each opening to its hunks, with stage, revert, ask-to-fix and preview actions, a commit box with commit, commit and push, and commit and sync, and the branch and sync menus in its header. With nothing to review it shows a No changes to review state. The sample repository has a modified file with two hunks, a new staged file, a docs change and a binary picture; staging, reverting and committing all work.",
+      "The Git changes pane: the worktree's unstaged and staged files, each opening to its hunks, with stage, revert, ask-to-fix and preview actions, a commit box with commit, commit and push, and commit and sync, and a two-row header: the branch and sync menus on the left with More options and Commit on the right, then Unstaged / Staged with the line totals and icon-only view tools (stage all, split view, wrap lines, refresh). Every action is an icon button with a label for screen readers and a tooltip; only Commit, Open shell, Refresh after a stale index and the load-more rows keep words beside their icon. With nothing to review it shows a No changes to review state. The sample repository has a modified file with two hunks, a new staged file, a docs change and a binary picture; staging, reverting and committing all work.",
     importStatement: "import { GitWorkspace } from '../pages/GitWorkspace';",
     sourcePath: 'packages/ui/src/pages/GitWorkspace.tsx',
     props: [

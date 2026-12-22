@@ -14,12 +14,18 @@ import {
 import { DraftTargetBar } from './components/chat/composer/DraftTargetBar';
 import { SideChatPane } from './components/chat/SideChatPane';
 import { ThreadSidebar, type ThreadSidebarSubagents } from './components/chat/ThreadSidebar';
+import {
+  CompactionSummaryDoc,
+  type CompactionSummaryTarget,
+} from './components/chat/timeline/ContextDividers';
 import { Button, PrimitiveI18nProvider } from './components/primitives';
 import { GlobalGlassTooltip, spawnToast, TOAST_DURATION_MS } from './components/primitives/shared';
 import { AppShellHotkeys } from './components/shell/AppShellHotkeys';
 import { BrowserTabStrip } from './features/browser/BrowserTabStrip';
 import { registerDefaultChatInlineBlocks } from './features/chat/ChatInlineBlocks';
 import { bindComposerMentionProviders } from './features/composer/bind-mention-providers';
+import { DevServerPill } from './features/devserver/DevServerPill';
+import { useDevServerStore } from './features/devserver/useDevServerStore';
 import { ExplorerHeaderActions } from './features/explorer/ExplorerHeaderActions';
 import { registerGenUiInlineBlocks } from './features/genui';
 import {
@@ -41,10 +47,16 @@ import { type AhpClientPort, createAhpClient } from './lib/ahp-client';
 import type { AppCloseHooks } from './lib/app-close';
 import { createAppearanceSession } from './lib/appearance-session';
 import { createAutomationSession } from './lib/automation-session';
+import { createBrowserControl } from './lib/browser-control';
 import { createBrowserSettings } from './lib/browser-settings';
 import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
-import { createChatSession, type NewSessionCheckout } from './lib/chat-session';
+import {
+  type CompactionInProgress,
+  createChatSession,
+  type HydratedCompaction,
+  type NewSessionCheckout,
+} from './lib/chat-session';
 import { createContextSession } from './lib/context-session';
 import {
   type DetachedPaneIpcPort,
@@ -97,6 +109,7 @@ import { createPreviewTabOwnership, createPreviewTabSession } from './lib/previe
 import { createProjectSettings } from './lib/project-settings';
 import { createProviderSession } from './lib/provider-session';
 import { createQualificationSession } from './lib/qualification-session';
+import { bindShSlashCommand } from './lib/sh-slash-command';
 import { createModelQuoteAnchor, createSideChatLifecycle } from './lib/side-chat-lifecycle';
 import { bindSpawnSlashCommands } from './lib/spawn-slash-commands';
 import { type SubagentPromptPort, sendSubagentPrompt } from './lib/subagent-prompt';
@@ -214,6 +227,7 @@ import {
   Globe,
   History,
   Layers,
+  ListCollapse,
   MessageSquare,
   MinimizeScreen,
   Palette,
@@ -715,6 +729,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
     projectId: 'preview',
     storage: browserStorage,
   });
+  const browserControl = createBrowserControl({
+    getBrowserControl: chatIpc.getBrowserControl,
+    browserControlAction: chatIpc.browserControlAction,
+    subscribeBrowserControl: chatIpc.subscribeBrowserControl,
+    subscribeEngineStatus:
+      chatIpc.subscribeEngineStatus ??
+      (props.ipc as Partial<EngineIpc> | undefined)?.subscribeEngineStatus,
+  });
+  onCleanup(browserControl.dispose);
   const [previewFindOpen, setPreviewFindOpen] = createSignal(false);
   let focusPreviewAddress = (): void => undefined;
   // The controller applies the theme synchronously on start (inside this component's owner, where Solid 2.0
@@ -785,6 +808,50 @@ export function AppShell(props: AppShellProps): JSX.Element {
   );
   const leftWidthPx = layout.leftWidthPx;
   const [rightPanesCollapsed, setRightPanesCollapsed] = createSignal(false);
+  // Which summary the `compaction-summary` side pane shows: one cut at a turn, or the one being
+  // written. A live pick follows the compaction: once it settles, the newest checkpoint shows.
+  const [compactionSummaryPick, setCompactionSummaryPick] =
+    createSignal<CompactionSummaryTarget | null>(null);
+  const compactionSummaryView = (): {
+    readonly target: CompactionSummaryTarget;
+    readonly compaction: HydratedCompaction | null;
+    readonly live: CompactionInProgress | null;
+  } | null => {
+    const pick = compactionSummaryPick();
+    if (!pick) return null;
+    const turns = chatSession.activeThread()?.turns ?? [];
+    if (pick.kind === 'live') {
+      const live = chatSession.compactionInProgress();
+      if (live) return { target: pick, compaction: null, live };
+      const newest = [...turns].reverse().find((turn) => turn.compaction);
+      return newest?.compaction
+        ? {
+            target: { kind: 'turn', turnId: newest.turnId },
+            compaction: newest.compaction,
+            live: null,
+          }
+        : null;
+    }
+    const compaction = turns.find((turn) => turn.turnId === pick.turnId)?.compaction ?? null;
+    return compaction ? { target: pick, compaction, live: null } : null;
+  };
+  const openCompactionSummary = (target: CompactionSummaryTarget) => {
+    setCompactionSummaryPick(target);
+    setRightPanesCollapsed(false);
+    layout.openSplit('compaction-summary');
+    // Opening onto a split that already has this pane as its root writes the same values, so the
+    // split effect does not rerun; select the root tab here, as the explorer and Git openers do.
+    setPrimaryActiveTabId(primaryRootTabId());
+  };
+  // The Summary pill shows as pressed only while its pane is the tab on screen.
+  const visibleCompactionSummaryTarget = (): CompactionSummaryTarget | null => {
+    const shown =
+      layout.splitOpen() &&
+      layout.splitTab() === 'compaction-summary' &&
+      !rightPanesCollapsed() &&
+      primaryActiveTabId() === primaryRootTabId();
+    return shown ? (compactionSummaryView()?.target ?? null) : null;
+  };
   // True while the right split slides over the context panel; the panel stays mounted underneath until covered.
   const [rightPaneRevealing, setRightPaneRevealing] = createSignal(false);
   const [primaryExtraTabs, setPrimaryExtraTabs] = createSignal<readonly RightPaneTabState[]>([]);
@@ -1007,6 +1074,23 @@ export function AppShell(props: AppShellProps): JSX.Element {
     bottomDrawer.toggleTerminalButton(mainStageHeightPx());
     layout.setTerminalOpen(bottomDrawer.open());
   };
+  const unbindShSlashCommand = bindShSlashCommand({
+    registry: slashCommandRegistry,
+    openTerminalDrawer: () => {
+      if (!bottomDrawer.open()) handleToggleTerminalButton();
+      const termTab = bottomDrawer.tabs().find((t) => t.kind === 'terminal');
+      if (termTab) bottomDrawer.selectTab(termTab.id);
+    },
+    terminalSessions,
+    getDefaultEnvKind: () => {
+      const distro = workspaceSession
+        .projects()
+        .find((p) => p.projectId === workspaceSession.activeProjectId())?.distro;
+      return distro ? 'wsl' : 'windows';
+    },
+    t: (key, params) => i18n.t(key, params),
+  });
+  onCleanup(unbindShSlashCommand);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [pendingProviderId, setPendingProviderId] = createSignal<string | null>(null);
   // Unsaved-changes guard for the Settings hub: the host hands us its check, and a pending leave shows the confirm.
@@ -1374,10 +1458,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       toggleSplitExpand,
     },
-    // Browser chords typed in the shell act only while the preview pane is showing.
-    isBrowserActive: () => visibleRightPanes().length > 0 && isActivePreviewTabVisible(),
-    ownsNewTabKey: (target) =>
-      target instanceof Element && Boolean(target.closest('[data-split-tab="preview"]')),
   });
 
   // The open session's live title: a blank draft reads "New session"; otherwise the sidebar
@@ -1511,6 +1591,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }
           secondaryOpenSessionIds={secondaryOpenSessionIds}
           subagents={sidebarSubagents}
+          newSessionShortcut={shortcutLabelFor('thread.new')}
         />
       ),
     },
@@ -1665,6 +1746,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           setRightPanesCollapsed(false);
           layout.openSplit('git');
         }}
+        onOpenCompactionSummary={openCompactionSummary}
+        activeCompactionSummary={visibleCompactionSummaryTarget()}
         onOpenFile={(relPath) => {
           void workspaceSession.openExplorerFile(relPath).then((ok) => {
             if (!ok) {
@@ -1770,6 +1853,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               chrome={{
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
+                control: browserControl,
                 get findOpen() {
                   return previewFindOpen();
                 },
@@ -1808,6 +1892,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               chrome={{
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
+                control: browserControl,
                 get findOpen() {
                   return previewFindOpen();
                 },
@@ -2032,6 +2117,20 @@ export function AppShell(props: AppShellProps): JSX.Element {
             onRetrySubagent={handleRetrySubagent}
           />
         </div>
+      ),
+    },
+    {
+      kind: 'compaction-summary',
+      get label() {
+        return i18n.t('chat.divider.compacted.docTitle');
+      },
+      icon: () => <ListCollapse class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      allowMultiple: false,
+      component: () => (
+        <CompactionSummaryDoc
+          compaction={compactionSummaryView()?.compaction ?? null}
+          live={compactionSummaryView()?.live ?? null}
+        />
       ),
     },
     {
@@ -2891,6 +2990,16 @@ export function AppShell(props: AppShellProps): JSX.Element {
     tabId: string,
     options?: { readonly disposeStore?: boolean },
   ): void => {
+    const closingPane = rightPanes().find((p) => p.id === paneId);
+    const closingTab = closingPane?.tabs.find((t) => t.id === tabId);
+    if (closingTab?.kind === 'preview') {
+      const tid = chatSession.activeThreadId() ?? 'default';
+      for (const target of devServerStore.activeTargets()) {
+        if (target.kind === 'web' && target.detectedPort !== undefined) {
+          devServerStore.recordPreviewDismissed(tid, target.detectedPort);
+        }
+      }
+    }
     if (options?.disposeStore !== false) {
       sideChatLifecycle.disposeSideChatStore(tabId);
     }
@@ -3209,6 +3318,61 @@ export function AppShell(props: AppShellProps): JSX.Element {
     getActiveThreadId: () => chatSession.activeThreadId(),
     onOpenInRightSplit: openMockPreviewInRightSplit,
   });
+
+  const devServerStore = useDevServerStore({
+    ipc: workspaceIpc,
+    getActiveWorktreePath: () => workspaceSession.activeWorktreePath() ?? null,
+    getActiveThreadId: () => chatSession.activeThreadId(),
+    getActiveDistro: () =>
+      workspaceSession.projects().find((p) => p.projectId === workspaceSession.activeProjectId())
+        ?.distro ?? undefined,
+    onOpenBrowserPreview: (url, opts) => {
+      const prevFocused =
+        opts.preserveFocus && typeof document !== 'undefined'
+          ? (document.activeElement as HTMLElement | null)
+          : null;
+      openMockPreviewInRightSplit(url, 'Preview');
+      if (prevFocused?.isConnected) {
+        queueMicrotask(() => {
+          if (prevFocused.isConnected) prevFocused.focus?.();
+        });
+      }
+    },
+    onPtyLaunched: (ptyId, target) => {
+      void terminalSessions.attach(ptyId, {
+        label: target.label,
+        select: false,
+      });
+    },
+    onFocusTerminal: (ptyId, target) => {
+      if (!bottomDrawer.open()) handleToggleTerminalButton();
+      const termTab = bottomDrawer.tabs().find((t) => t.kind === 'terminal');
+      if (termTab) bottomDrawer.selectTab(termTab.id);
+      void terminalSessions.attach(ptyId, {
+        ...(target?.label ? { label: target.label } : {}),
+        select: true,
+      });
+    },
+    onOpenExternalUrl: (url) => {
+      if (/^https?:\/\//i.test(url)) void previewIpc.openExternal?.(url);
+    },
+  });
+
+  createEffect(
+    () =>
+      [
+        appearanceSession.ready(),
+        workspaceSession.activeWorktreePath(),
+        workspaceSession.projects().find((p) => p.projectId === workspaceSession.activeProjectId())
+          ?.distro ?? null,
+      ] as const,
+    ([ready, worktreePath]) => {
+      if (ready && worktreePath) {
+        void devServerStore.refresh(worktreePath);
+      }
+    },
+  );
+
   // On UI reload the controller starts with baseUrl=null and no server.ready replays, so ask once
   // the engine connection is ready; the controller's subscription still handles later updates.
   createEffect(
@@ -3220,11 +3384,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const unsubscribeEngineReconnected = (props.ipc as Partial<EngineIpc>).onEngineReconnected?.(
     () => {
       void mockPreviewController.requestServerBaseUrl();
+      const wt = workspaceSession.activeWorktreePath();
+      if (wt) void devServerStore.refresh(wt);
     },
   );
   onCleanup(() => {
     unsubscribeEngineReconnected?.();
     mockPreviewController.dispose();
+    devServerStore.dispose();
   });
 
   const handleAbortSubagent = (run: SubagentRunState): void => {
@@ -3797,6 +3964,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
 
   const renderTopRightControls = (): JSX.Element => (
     <div class="flex items-center gap-1 shrink-0">
+      <DevServerPill store={devServerStore} />
       <InspectorTitlebarButton
         session={chatSession}
         workspaceSession={workspaceSession}
@@ -3887,6 +4055,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           ownsNewTabKey={(target) =>
             target instanceof Element && Boolean(target.closest('[data-split-tab="preview"]'))
           }
+          isRelayedKey={browserShortcuts.isRelaying}
           previewSession={shortcutPreviewSession}
           onBrowserFocusAddress={() => focusPreviewAddress()}
           onBrowserOpenFind={() => setPreviewFindOpen(true)}

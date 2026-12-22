@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 307] = [
+pub const MESSAGE_TYPES: [&str; 327] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -241,6 +241,7 @@ pub const MESSAGE_TYPES: [&str; 307] = [
     "queue.promote",
     "queue.items",
     "queue.updated",
+    "context.compaction.state",
     "checkpoint.list",
     "checkpoint.list.result",
     "subagent.update",
@@ -320,6 +321,25 @@ pub const MESSAGE_TYPES: [&str; 307] = [
     "script:setIncludeInPrompt",
     "script:setIncludeInPrompt.result",
     "script:event",
+    "devserver:list",
+    "devserver:list.result",
+    "devserver:launch",
+    "devserver:launch.result",
+    "devserver:stop",
+    "devserver:stop.result",
+    "dev_server_detected",
+    "dev_server_ready",
+    "dev_server_stopped",
+    "browser.bridge.call",
+    "browser.bridge.result",
+    "browser.host.tab",
+    "browser.host.ack",
+    "browser.control.get",
+    "browser.control.action",
+    "browser.control.state",
+    "browser.credential.request",
+    "browser.credential.cancel",
+    "browser.credential.receipt",
 ];
 
 const MAX_ID_CHARS: usize = 64;
@@ -613,11 +633,14 @@ fn require_uuid(obj: &serde_json::Map<String, Value>, key: &str) -> Result<(), P
 /// Request types that exist on the wire (`MESSAGE_TYPES`) but that the webview must never
 /// send. `subagent.spawn` and `genui.bridge.call` are issued only by the engine's
 /// `--mcp-spawn-bridge` subprocess (bridge-token authenticated), which connects to the engine
-/// pipe directly and never goes through this Rust shell.
-pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 3] = [
+/// pipe directly and never goes through this Rust shell. `browser.host.tab` carries a per-tab broker
+/// nonce and is sent only by the shell itself (`Supervisor::request_host_frame`).
+pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 5] = [
     "subagent.spawn",
     "genui.bridge.call",
     "sidechat.bridge.call",
+    "browser.bridge.call",
+    "browser.host.tab",
 ];
 
 /// True when `kind` is a request the webview must not send (see
@@ -829,7 +852,14 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         "turn.rewind.symbol" => {
             require_only(
                 obj,
-                &["threadId", "turnId", "filePath", "symbolName", "kind", "worktreePath"],
+                &[
+                    "threadId",
+                    "turnId",
+                    "filePath",
+                    "symbolName",
+                    "kind",
+                    "worktreePath",
+                ],
             )?;
             require_uuid(obj, "threadId")?;
             require_uuid(obj, "turnId")?;
@@ -2013,7 +2043,33 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             Ok(())
         }
         "ui_interaction_submit" => validate_ui_interaction_submit(obj),
-        "mock_preview.server.get" => require_only(obj, &[]),
+        "mock_preview.server.get" | "browser.control.get" => require_only(obj, &[]),
+        "browser.control.action" => {
+            require_only(obj, &["tabId", "action"])?;
+            if crate::preview_tabs::is_preview_tab_label(require_str(obj, "tabId")?)
+                && matches!(
+                    require_str(obj, "action")?,
+                    "take_over" | "hand_back" | "stop"
+                )
+            {
+                Ok(())
+            } else {
+                Err(durable_rejected())
+            }
+        }
+        "browser.credential.cancel" => {
+            require_only(obj, &["requestId"])?;
+            let valid = require_str(obj, "requestId")?
+                .strip_prefix("bcr-")
+                .is_some_and(|id| {
+                    id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                });
+            if valid {
+                Ok(())
+            } else {
+                Err(durable_rejected())
+            }
+        }
         // Reply types are produced by the engine; the shell validates their
         // envelope only. Full reply payload validation is done on the TS side.
         "thread.accepted"
@@ -2080,6 +2136,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "checkpoint.list.result"
         | "queue.items"
         | "queue.updated"
+        | "context.compaction.state"
         | "subagent.update"
         | "subagent.list.result"
         | "subagent.abort.result"
@@ -2092,7 +2149,57 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "subagents.repoAgents.scan.result"
         | "usage.settings.result"
         | "project.settings.result"
-        | "hotkeys.settings.result" => Ok(()),
+        | "hotkeys.settings.result"
+        | "browser.bridge.result"
+        | "browser.host.ack"
+        | "browser.control.state"
+        | "browser.credential.request"
+        | "browser.credential.receipt" => Ok(()),
+        "devserver:list" => {
+            require_only(obj, &["worktreePath", "threadId", "distro"])?;
+            if !bounded_text(obj.get("worktreePath"), 1, 4096)
+                || obj
+                    .get("worktreePath")
+                    .and_then(Value::as_str)
+                    .is_none_or(|s| s.contains('\0'))
+            {
+                return Err(durable_rejected());
+            }
+            if obj.contains_key("threadId") && !bounded_text(obj.get("threadId"), 1, 128) {
+                return Err(durable_rejected());
+            }
+            if let Some(distro) = obj.get("distro") {
+                if !bounded_text(Some(distro), 1, 64)
+                    || distro.as_str().is_none_or(|s| s.contains('\0'))
+                {
+                    return Err(durable_rejected());
+                }
+            }
+            Ok(())
+        }
+        "devserver:launch" => {
+            require_only(obj, &["worktreePath", "targetId", "threadId", "distro"])?;
+            if !bounded_text(obj.get("worktreePath"), 1, 4096)
+                || obj
+                    .get("worktreePath")
+                    .and_then(Value::as_str)
+                    .is_none_or(|s| s.contains('\0'))
+                || !bounded_text(obj.get("targetId"), 1, 128)
+            {
+                return Err(durable_rejected());
+            }
+            if obj.contains_key("threadId") && !bounded_text(obj.get("threadId"), 1, 128) {
+                return Err(durable_rejected());
+            }
+            if let Some(distro) = obj.get("distro") {
+                if !bounded_text(Some(distro), 1, 64)
+                    || distro.as_str().is_none_or(|s| s.contains('\0'))
+                {
+                    return Err(durable_rejected());
+                }
+            }
+            Ok(())
+        }
         _ => Err(durable_rejected()),
     }
 }
@@ -2123,7 +2230,11 @@ fn validate_hotkeys_settings_set(
         let valid_chord = |s: &str| {
             let trimmed = s.trim();
             let len = trimmed.chars().count();
-            len > 0 && len <= MAX_CHORD_LEN && !s.contains('\0') && !s.contains('\r') && !s.contains('\n')
+            len > 0
+                && len <= MAX_CHORD_LEN
+                && !s.contains('\0')
+                && !s.contains('\r')
+                && !s.contains('\n')
         };
         for (id, value) in overrides {
             let trimmed_id = id.trim();
@@ -2540,9 +2651,9 @@ fn is_safe_branch_name(branch: &str) -> bool {
     bounded_text(Some(&Value::String(branch.to_string())), 1, 128)
         && !branch.starts_with('-')
         && !branch.contains("..")
-        && !branch
-            .chars()
-            .any(|c| c.is_whitespace() || matches!(c, '\0' | '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
+        && !branch.chars().any(|c| {
+            c.is_whitespace() || matches!(c, '\0' | '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+        })
 }
 
 fn optional_relative_worktree_path(val: Option<&Value>) -> bool {
@@ -2954,7 +3065,9 @@ mod tests {
     fn thread_create_accepts_a_side_kind_and_parent_but_nothing_else() {
         let ok = |v: Value| validate_durable_request("thread.create", &v).is_ok();
         assert!(ok(serde_json::json!({ "title": "Session" })));
-        assert!(ok(serde_json::json!({ "title": "Side chat", "kind": "side" })));
+        assert!(ok(
+            serde_json::json!({ "title": "Side chat", "kind": "side" })
+        ));
         assert!(ok(serde_json::json!({
             "title": "Side chat",
             "kind": "side",
@@ -2962,7 +3075,9 @@ mod tests {
         })));
         assert!(!ok(serde_json::json!({ "title": "x", "kind": "session" })));
         assert!(!ok(serde_json::json!({ "title": "x", "kind": 1 })));
-        assert!(!ok(serde_json::json!({ "title": "x", "parentThreadId": "not-a-uuid" })));
+        assert!(!ok(
+            serde_json::json!({ "title": "x", "parentThreadId": "not-a-uuid" })
+        ));
         assert!(!ok(serde_json::json!({ "title": "x", "extra": true })));
     }
 
@@ -3096,9 +3211,8 @@ mod tests {
     fn symbol_rewind_request_accepts_bounded_worktree_path() {
         let t = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
         let u = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-        let base = format!(
-            r#""threadId":"{t}","turnId":"{u}","filePath":"src/a.ts","symbolName":"foo""#
-        );
+        let base =
+            format!(r#""threadId":"{t}","turnId":"{u}","filePath":"src/a.ts","symbolName":"foo""#);
         accepts("turn.rewind.symbol", &format!("{{{base}}}"));
         accepts(
             "turn.rewind.symbol",
@@ -3215,7 +3329,9 @@ mod tests {
         );
         rejects(
             "git.hunk.apply",
-            &format!(r#"{{"repoPath":"C:\\repo","mode":"revert_file","expectedIndexVersion":"{sha}"}}"#),
+            &format!(
+                r#"{{"repoPath":"C:\\repo","mode":"revert_file","expectedIndexVersion":"{sha}"}}"#
+            ),
         );
         rejects(
             "git.hunk.apply",
@@ -3238,7 +3354,19 @@ mod tests {
             "git.branch.action",
             r#"{"repoPath":"C:\\repo","action":"create","branch":"fix/y-1"}"#,
         );
-        for bad in ["-f", "a..b", "has space", "a~1", "a^", "a:b", "a?", "a*", "a[b", "a\\b", ""] {
+        for bad in [
+            "-f",
+            "a..b",
+            "has space",
+            "a~1",
+            "a^",
+            "a:b",
+            "a?",
+            "a*",
+            "a[b",
+            "a\\b",
+            "",
+        ] {
             let bad = serde_json::to_string(bad).expect("json string");
             rejects(
                 "git.branch.action",
@@ -3601,11 +3729,23 @@ mod tests {
 
         accepts("explorer.list", r#"{"rootPath":"C:\\repo"}"#);
         accepts("explorer.list", r#"{"rootPath":"C:\\repo","relPath":""}"#);
-        accepts("explorer.list", r#"{"rootPath":"C:\\repo","relPath":"src/lib"}"#);
-        accepts("explorer.read", r#"{"rootPath":"C:\\repo","relPath":"src/a..b.ts"}"#);
-        accepts("git.diff", r#"{"repoPath":"C:\\repo","staged":false,"filePath":"src/a.ts"}"#);
+        accepts(
+            "explorer.list",
+            r#"{"rootPath":"C:\\repo","relPath":"src/lib"}"#,
+        );
+        accepts(
+            "explorer.read",
+            r#"{"rootPath":"C:\\repo","relPath":"src/a..b.ts"}"#,
+        );
+        accepts(
+            "git.diff",
+            r#"{"repoPath":"C:\\repo","staged":false,"filePath":"src/a.ts"}"#,
+        );
         accepts("git.log", r#"{"repoPath":"C:\\repo","filePath":""}"#);
-        accepts("git.blame", r#"{"repoPath":"C:\\repo","filePath":"src/a.ts"}"#);
+        accepts(
+            "git.blame",
+            r#"{"repoPath":"C:\\repo","filePath":"src/a.ts"}"#,
+        );
         accepts(
             "git.hunk.apply",
             &format!(
@@ -4101,7 +4241,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 307);
+        assert_eq!(MESSAGE_TYPES.len(), 327);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {
@@ -4110,6 +4250,37 @@ mod tests {
                 "{kind} must stay a known wire type"
             );
         }
+    }
+
+    #[test]
+    fn webview_cannot_drive_the_browser_or_register_tabs() {
+        rejects("browser.bridge.call", "{}");
+        rejects(
+            "browser.host.tab",
+            r#"{"state":"activated","tabId":"preview-1"}"#,
+        );
+        for (kind, payload) in [
+            ("browser.control.get", "{}"),
+            (
+                "browser.control.action",
+                r#"{"tabId":"preview-1","action":"take_over"}"#,
+            ),
+            (
+                "browser.credential.cancel",
+                r#"{"requestId":"bcr-0123456789abcdef0123456789abcdef"}"#,
+            ),
+        ] {
+            accepts(kind, payload);
+        }
+        rejects(
+            "browser.control.action",
+            r#"{"tabId":"main","action":"take_over"}"#,
+        );
+        rejects(
+            "browser.control.action",
+            r#"{"tabId":"preview-1","action":"drive"}"#,
+        );
+        rejects("browser.credential.cancel", r#"{"requestId":"bcr-SECRET"}"#);
     }
 
     #[test]

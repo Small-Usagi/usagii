@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, For } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import { Composer } from '../../../components/chat/Composer';
 import { ComposerContextRing } from '../../../components/chat/composer/ComposerContextRing';
 import { ComposerInlineEditor } from '../../../components/chat/composer/ComposerInlineEditor';
@@ -8,8 +8,18 @@ import { ComposerSendButton } from '../../../components/chat/composer/ComposerSe
 import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
 import { ModelEffortCapsule } from '../../../components/chat/composer/ModelEffortCapsule';
 import type { PickerModel } from '../../../components/chat/composer/ModelPickerGroup';
+import {
+  CompactingBlock,
+  CompactionDivider,
+  CompactionSummaryDoc,
+  HarnessSwitchDivider,
+} from '../../../components/chat/timeline/ContextDividers';
 import type { GenUiQuotedReference } from '../../../features/genui/GenUiQuotePopover';
-import { createChatSession, type HydratedPlanEntry } from '../../../lib/chat-session';
+import {
+  createChatSession,
+  type HydratedContextHandoff,
+  type HydratedPlanEntry,
+} from '../../../lib/chat-session';
 import type { ComposerStoragePort } from '../../../lib/composer-preferences';
 import { createEngineIpc } from '../../../lib/engine-ipc';
 import {
@@ -348,6 +358,67 @@ function PlanDockDemo(props: { readonly withComposer?: boolean }): JSX.Element {
     </div>
   );
 }
+
+type HandoffDemo = HydratedContextHandoff['strategy'] | 'none';
+
+const HANDOFF_DEMOS: readonly { value: HandoffDemo; label: string }[] = [
+  { value: 'lean-snapshot-replay', label: 'Summary' },
+  { value: 'cache-prefix-reuse', label: 'Cache' },
+  { value: 'warm-session-delta', label: 'Warm' },
+  { value: 'none', label: 'Unknown' },
+];
+
+const DEMO_MODEL_SUMMARY = `## Goal
+Add chat markers for harness switches and context compaction to the Usagii timeline.
+
+## Decisions
+- The harness switch is a wavy line with "From → To" and a note on what happened to the context.
+- Compaction is a dashed line under the last summarised turn.
+
+## Done so far
+- Dividers built and tested in \`ContextDividers.tsx\`.
+- Kit pages added under Chat Timeline.
+
+## Open
+- Show compaction live while it runs.
+
+### Pinned Plan & Decisions (Verbatim)
+- [plan event_id=42] Keep commits local until the user says push.`;
+
+const DEMO_SNAPSHOT_SUMMARY = `### Files touched
+- packages/ui/src/components/chat/timeline/ContextDividers.tsx
+- packages/ui/src/styles/index.css
+
+### Last requests
+- Design a line for a harness switch.
+- Show what compaction did to the context.`;
+
+const DIVIDER_HARNESSES = [
+  { id: 'claude-code', name: 'Claude Code' },
+  { id: 'codex', name: 'Codex' },
+] as const;
+
+const demoHandoff = (strategy: HandoffDemo): HydratedContextHandoff | undefined =>
+  strategy === 'none'
+    ? undefined
+    : {
+        fromHarness: 'claude-code',
+        toHarness: 'codex',
+        fromModel: null,
+        toModel: null,
+        strategy,
+        snapshotTokens: 1840,
+        savedTokensEstimate: strategy === 'cache-prefix-reuse' ? 12_400 : 0,
+      };
+
+/** A slice of chat with the divider between two short turns, at timeline width. */
+const DividerScene = (props: { readonly children: JSX.Element }): JSX.Element => (
+  <div class="flex w-full flex-col gap-4">
+    <p class="text-body text-fg-secondary">Earlier turn: the refactor plan is done.</p>
+    {props.children}
+    <p class="text-body text-fg-secondary">Next turn: carry on with step 2.</p>
+  </div>
+);
 
 export const chatDocs: readonly ComponentDocEntry[] = [
   {
@@ -777,5 +848,319 @@ export const chatDocs: readonly ComponentDocEntry[] = [
       );
     },
     keywords: ['attach', 'attachment', 'session', 'chip', 'composer', 'inline', 'editor'],
+  },
+  {
+    id: 'timeline-harness-divider',
+    name: 'HarnessSwitchDivider',
+    section: 'timeline',
+    status: 'canonical',
+    summary:
+      'A wavy line in the chat above the first turn that ran on another harness. It reads "Claude Code → Codex" with each harness icon, and one line under it says what the new harness got of the chat: a short summary, the cached history, or its own earlier session plus changes.',
+    guidelines: {
+      doUse: [
+        'Let the timeline place it: it draws one wherever two turns in a row ran on different harnesses.',
+        'Word the note from the handoff the engine recorded, so it says what actually happened to the context.',
+      ],
+      avoid: [
+        'Drawing it for a model change inside the same harness; that is not a switch.',
+        'Using the wavy line for anything else, so it keeps meaning "the harness changed here".',
+      ],
+    },
+    importStatement:
+      "import { HarnessSwitchDivider } from '../components/chat/timeline/ContextDividers';",
+    sourcePath: 'packages/ui/src/components/chat/timeline/ContextDividers.tsx',
+    props: [
+      { name: 'fromId / toId', type: 'string', description: 'Harness ids, for the icons.' },
+      {
+        name: 'fromLabel / toLabel',
+        type: 'string',
+        description: 'Harness names shown either side of the arrow.',
+      },
+      {
+        name: 'handoff',
+        type: 'HydratedContextHandoff',
+        description:
+          'The recorded handoff. Its strategy picks the note; absent says the history was passed on.',
+      },
+    ],
+    playground: () => {
+      const [strategy, setStrategy] = createSignal<HandoffDemo>('lean-snapshot-replay');
+      return (
+        <div class="flex w-full flex-col items-center gap-6">
+          <SegmentedControl
+            ariaLabel="What happened to the context"
+            compact
+            value={strategy()}
+            onChange={setStrategy}
+            options={HANDOFF_DEMOS}
+          />
+          <DividerScene>
+            <HarnessSwitchDivider
+              fromId={DIVIDER_HARNESSES[0].id}
+              fromLabel={DIVIDER_HARNESSES[0].name}
+              toId={DIVIDER_HARNESSES[1].id}
+              toLabel={DIVIDER_HARNESSES[1].name}
+              handoff={demoHandoff(strategy())}
+            />
+          </DividerScene>
+        </div>
+      );
+    },
+    examples: [
+      {
+        title: 'Every context note',
+        render: () => (
+          <div class="flex w-full flex-col gap-4">
+            <For each={HANDOFF_DEMOS}>
+              {(demo) => (
+                <HarnessSwitchDivider
+                  fromId="claude-code"
+                  fromLabel="Claude Code"
+                  toId="codex"
+                  toLabel="Codex"
+                  handoff={demoHandoff(demo.value)}
+                />
+              )}
+            </For>
+          </div>
+        ),
+      },
+    ],
+    keywords: [
+      'harness',
+      'switch',
+      'handoff',
+      'divider',
+      'timeline',
+      'context',
+      'wavy',
+      'squiggle',
+    ],
+  },
+  {
+    id: 'timeline-compaction-divider',
+    name: 'CompactionDivider',
+    section: 'timeline',
+    status: 'canonical',
+    summary:
+      'A dashed line in the chat under the last turn that compaction summarised, Context compacted, with a Summary pill under it. Summary opens the compacted context in the side panel (CompactionSummaryDoc): what the model now reads instead of those turns, who wrote it, how far it shrank and a Copy button. While compaction runs, the live row has the same pill, and the panel shows the summary as the model writes it. Run compaction plays one; a box on the right stands in for the side panel.',
+    guidelines: {
+      doUse: [
+        'Let the timeline place it after the turn the compaction cut at, so everything above it is the summarised part.',
+        'Show it for compaction you start from the Compact button and for compaction that runs on its own.',
+        'Open the summary in the side panel, where a long document has room.',
+      ],
+      avoid: [
+        'Hiding it after a while; it is the only mark of where the context was cut.',
+        'Putting token counts or the summary itself in the chat line; they belong in the side panel.',
+      ],
+    },
+    importStatement:
+      "import { CompactionDivider, CompactionSummaryDoc } from '../components/chat/timeline/ContextDividers';",
+    sourcePath: 'packages/ui/src/components/chat/timeline/ContextDividers.tsx',
+    props: [
+      {
+        name: 'compaction',
+        type: '{ sourceTokens, keptTokens, pinnedTokens, summaryMd?, summaryTruncated?, stage?, modelUsed?, manual? }',
+        description:
+          'Tokens before and kept, plus the checkpoint document and who wrote it. No summaryMd (older rows) hides Summary.',
+      },
+      {
+        name: 'onOpenSummary',
+        type: '(compaction) => void',
+        description:
+          'Opens the summary in the side panel. Without it the line shows no Summary button.',
+      },
+      {
+        name: 'summaryActive',
+        type: 'boolean',
+        description: 'The side panel shows this summary; the button stays pressed.',
+      },
+    ],
+    playground: () => {
+      const [source, setSource] = createSignal<'model' | 'snapshot' | 'none'>('model');
+      const [open, setOpen] = createSignal<'turn' | 'live' | null>(null);
+      const [live, setLive] = createSignal<{ startedAt: number; summaryMd?: string } | null>(null);
+      let streamTimer: ReturnType<typeof setInterval> | undefined;
+      onCleanup(() => clearInterval(streamTimer));
+      const compaction = createMemo(() => ({
+        sourceTokens: 48_200,
+        keptTokens: 6_000,
+        pinnedTokens: 400,
+        ...(source() === 'none'
+          ? {}
+          : {
+              summaryMd: source() === 'model' ? DEMO_MODEL_SUMMARY : DEMO_SNAPSHOT_SUMMARY,
+              stage: source() === 'model' ? ('stage2' as const) : ('stage1' as const),
+              modelUsed:
+                source() === 'model' ? 'openrouter:claude-haiku-4.5' : 'deterministic-snapshot',
+              manual: source() === 'snapshot',
+              summaryTruncated: source() === 'snapshot',
+            }),
+      }));
+      // Plays a compaction: the summary arrives a few words at a time, then the line settles.
+      const run = () => {
+        clearInterval(streamTimer);
+        const words = DEMO_MODEL_SUMMARY.split(/(?<=\s)/);
+        let shown = 0;
+        setLive({ startedAt: Date.now() });
+        streamTimer = setInterval(() => {
+          shown += 3;
+          if (shown >= words.length) {
+            clearInterval(streamTimer);
+            setLive(null);
+            if (open() === 'live') setOpen('turn');
+            return;
+          }
+          setLive((prev) => (prev ? { ...prev, summaryMd: words.slice(0, shown).join('') } : prev));
+        }, 160);
+      };
+      return (
+        <div class="flex w-full flex-col items-center gap-6">
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <SegmentedControl
+              ariaLabel="Summary"
+              compact
+              value={source()}
+              onChange={(value) => {
+                setSource(value as 'model' | 'snapshot' | 'none');
+                if (value === 'none' && open() === 'turn') setOpen(null);
+              }}
+              options={[
+                { value: 'model', label: 'Model summary' },
+                { value: 'snapshot', label: 'No model' },
+                { value: 'none', label: 'Older row' },
+              ]}
+            />
+            <Button variant="secondary" size="sm" onClick={run} disabled={live() !== null}>
+              Run compaction
+            </Button>
+          </div>
+          <div class="flex w-full items-stretch gap-4">
+            <div class="flex min-w-0 flex-1 items-center">
+              <DividerScene>
+                <Show
+                  when={live()}
+                  fallback={
+                    <CompactionDivider
+                      compaction={compaction()}
+                      onOpenSummary={() => setOpen('turn')}
+                      summaryActive={open() === 'turn'}
+                    />
+                  }
+                >
+                  {(running) => (
+                    <CompactingBlock
+                      compaction={{ manual: true, ...running() }}
+                      onOpenSummary={() => setOpen('live')}
+                      summaryActive={open() === 'live'}
+                    />
+                  )}
+                </Show>
+              </DividerScene>
+            </div>
+            <div class="ura-compaction-summary-frame" data-kit-side-panel="true">
+              <CompactionSummaryDoc
+                compaction={open() === 'turn' && source() !== 'none' ? compaction() : null}
+                live={open() === 'live' ? (live() ? { manual: true, ...live()! } : null) : null}
+              />
+            </div>
+          </div>
+        </div>
+      );
+    },
+    keywords: [
+      'compact',
+      'compaction',
+      'compacting',
+      'summary',
+      'checkpoint',
+      'document',
+      'divider',
+      'timeline',
+      'context',
+      'side panel',
+      'tokens',
+    ],
+  },
+  {
+    id: 'timeline-compacting-block',
+    name: 'CompactingBlock',
+    section: 'timeline',
+    status: 'canonical',
+    summary:
+      'A live row at the end of the chat while the context is being compacted. The dashed lines move, the title shimmers and the time it has taken counts up; screen readers also hear why it is running. A Summary pill under it opens the summary as it is written. When compaction finishes it goes away and the CompactionDivider appears in its place.',
+    guidelines: {
+      doUse: [
+        'Drive it from the chat session (compactionInProgress), which follows the engine for both kinds of compaction.',
+        'Keep it at the end of the chat, after the last turn, where the divider will land.',
+      ],
+      avoid: [
+        'Showing it for a compaction that had nothing to do; the engine sends no state then.',
+      ],
+    },
+    importStatement:
+      "import { CompactingBlock } from '../components/chat/timeline/ContextDividers';",
+    sourcePath: 'packages/ui/src/components/chat/timeline/ContextDividers.tsx',
+    props: [
+      {
+        name: 'compaction',
+        type: '{ manual: boolean, startedAt: number }',
+        description: 'Whether you started it, and when, for the elapsed time.',
+      },
+      {
+        name: 'onOpenSummary',
+        type: '() => void',
+        description:
+          'Opens the summary being written in the side panel. Without it the row has no Summary pill.',
+      },
+      {
+        name: 'summaryActive',
+        type: 'boolean',
+        description: 'The side panel shows this live summary; the pill stays pressed.',
+      },
+      {
+        name: 'now',
+        type: '() => number',
+        description: 'Clock for the elapsed time. Tests pass a fixed one.',
+      },
+    ],
+    playground: () => {
+      const [manual, setManual] = createSignal(false);
+      const [startedAt, setStartedAt] = createSignal(Date.now());
+      return (
+        <div class="flex w-full flex-col items-center gap-6">
+          <SegmentedControl
+            ariaLabel="Started by"
+            compact
+            value={manual() ? 'manual' : 'auto'}
+            onChange={(value) => {
+              setManual(value === 'manual');
+              setStartedAt(Date.now());
+            }}
+            options={[
+              { value: 'auto', label: 'On its own' },
+              { value: 'manual', label: 'Compact button' },
+            ]}
+          />
+          <DividerScene>
+            <CompactingBlock
+              compaction={{ manual: manual(), startedAt: startedAt() }}
+              onOpenSummary={() => undefined}
+            />
+          </DividerScene>
+        </div>
+      );
+    },
+    keywords: [
+      'compact',
+      'compacting',
+      'compaction',
+      'progress',
+      'live',
+      'timeline',
+      'context',
+      'status',
+    ],
   },
 ];

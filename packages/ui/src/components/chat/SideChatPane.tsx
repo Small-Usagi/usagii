@@ -32,7 +32,7 @@ import {
   ChevronRight,
   Copy,
   CornerDownLeft,
-  File,
+  FileTypeIcon,
   GitPullRequest,
   Image,
   MessageSquare,
@@ -256,11 +256,17 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     },
   );
 
-  // Reset quote collapse and invalidate stale in-flight restores when the thread or anchor changes.
+  // A new or reset thread invalidates stale in-flight restores. Removing or changing the optional
+  // quote does not: the conversation is the same, so a failed send still gets its draft back.
   createEffect(
-    () => ({ anchor: props.anchor, threadId: props.store.threadId() }),
+    () => props.store.threadId(),
     () => {
       conversationGen += 1;
+    },
+  );
+  createEffect(
+    () => props.anchor,
+    () => {
       setQuoteCollapsed(false);
     },
   );
@@ -794,7 +800,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
                   if (att.kindTag === 'session') {
                     return <MessageSquare class="size-3 shrink-0" aria-hidden="true" />;
                   }
-                  return <File class="size-3 shrink-0" aria-hidden="true" />;
+                  return <FileTypeIcon path={att.label} class="size-3 shrink-0" />;
                 };
                 return (
                   <span class="ura-sidechat-chip-item" data-status={status()}>

@@ -48,6 +48,7 @@ const HALF_CLASS =
  *   the joined chevron (right) opens an origin-blooming `<GlassPopover role="menu" />` of alternatives.
  * - The menu is hidden when there are no items; the primary action still works.
  * - The halves share one elevated pill surface divided by a soft inset hairline (`.ura-split-menu`).
+ * - A direct `.ura-btn-visual` child owns the elevated surface and receives the shared `data-press-mode="surface"` shrink; the native halves stay stationary above it.
  * - Supports optional `section` dividers and `checked` toggle rows without leaking domain concepts.
  * @consumers Terminal "new terminal" + profile picker (`features/terminal`), File Preview "Open | v" desktop-app picker, future browser/composer split actions
  */
@@ -61,25 +62,30 @@ export function SplitMenuButton(props: SplitMenuButtonProps): JSX.Element {
       data-split-menu-button="true"
       data-labeled={isLabeled() ? 'true' : undefined}
       data-open={open() ? 'true' : undefined}
+      data-press-mode={props.disabled ? 'none' : 'surface'}
       class={cn(
         'ura-split-menu relative inline-flex items-center rounded-pill shrink-0',
         isLabeled() && 'ura-split-menu-labeled',
         props.class,
       )}
     >
+      <span aria-hidden="true" class="ura-btn-visual" />
       <button
         type="button"
         aria-label={props.label}
         title={props.label}
         data-ripple={!props.disabled ? 'true' : undefined}
+        data-press-mode={props.disabled ? 'none' : isLabeled() ? 'none' : 'glyph'}
+        data-icon-size={!isLabeled() ? '14' : undefined}
         disabled={props.disabled}
+        aria-disabled={props.disabled ? 'true' : undefined}
         onClick={() => props.onClick()}
         class={cn(
           HALF_CLASS,
           isLabeled()
-            ? 'h-8 pl-3 pr-2.5 gap-1.5 text-caption font-label text-fg-primary rounded-l-pill'
-            : 'ura-pane-bar-btn p-0 rounded-l-pill',
-          props.items.length === 0 && 'rounded-r-pill',
+            ? 'h-8 ps-3 pe-2.5 gap-1.5 text-caption font-label text-fg-primary rounded-s-pill'
+            : 'ura-pane-bar-btn ura-icon-btn p-0 rounded-s-pill',
+          props.items.length === 0 && 'rounded-e-pill',
         )}
       >
         {props.icon()}
@@ -93,17 +99,19 @@ export function SplitMenuButton(props: SplitMenuButtonProps): JSX.Element {
           title={props.menuLabel}
           aria-haspopup="menu"
           aria-expanded={open() ? 'true' : 'false'}
+          aria-disabled={props.disabled ? 'true' : undefined}
           data-open={open() ? 'true' : undefined}
           data-ripple={!props.disabled ? 'true' : undefined}
           disabled={props.disabled}
           onClick={() => setOpen((prev) => !prev)}
           class={cn(
             HALF_CLASS,
-            'ura-split-menu-chevron relative rounded-r-pill',
+            'ura-split-menu-chevron relative rounded-e-pill',
             isLabeled() && 'h-8 w-8',
           )}
         >
           <ChevronDown
+            rotating
             class="ura-chevron w-3 h-3 stroke-icon shrink-0"
             data-open={open() ? 'true' : undefined}
             aria-hidden="true"

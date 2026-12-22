@@ -4,17 +4,13 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { runInNewContext } from 'node:vm';
 import { waitFor } from '@solidjs/testing-library';
 import type { PreviewTabSnapshot } from '@usagii/shared';
-import { EN_CATALOG } from '../src/i18n/locales/en';
-import { JA_CATALOG } from '../src/i18n/locales/ja';
-import { ZH_HANS_CATALOG } from '../src/i18n/locales/zh-Hans';
-import { ZH_HANT_CATALOG } from '../src/i18n/locales/zh-Hant';
 import { createBrowserShortcuts } from '../src/lib/browser-shortcuts';
 import { createPreviewTabSession } from '../src/lib/preview-tab-session';
 import { createMemoryLayoutStorage, createWorkspaceLayout } from '../src/lib/workspace-layout';
 import { createRecordingPreviewTabIpc } from './fixtures/preview-ipc-tabs';
 
 type Keystroke = KeyboardEventInit & { key: string };
-type Source = 'shell' | 'relayed';
+type Source = 'relayed';
 
 const ctrl = (key: string, shiftKey = false): Keystroke => ({ key, ctrlKey: true, shiftKey });
 
@@ -45,7 +41,7 @@ afterEach(() => {
   for (const dispose of cleanup.splice(0).reverse()) dispose();
 });
 
-async function setup(isEditableTarget?: (target: EventTarget | null) => boolean) {
+async function setup() {
   const fake = createRecordingPreviewTabIpc(({ cmd, args }) => {
     if (cmd === 'tab_list') return { tabs: [snapshot(1), snapshot(2)], activeTabId: 'preview-1' };
     if (cmd === 'tab_open') return { ...snapshot(3), url: args?.url };
@@ -93,31 +89,21 @@ async function setup(isEditableTarget?: (target: EventTarget | null) => boolean)
     closeFind: mock(() => {}),
     isFindOpen: () => false,
   };
-  const shortcuts = createBrowserShortcuts({
-    session,
-    actions,
-    layout,
-    ...(isEditableTarget ? { isEditableTarget } : {}),
-  });
+  const shortcuts = createBrowserShortcuts({ session, actions, layout });
   cleanup.push(shortcuts.dispose);
-  const press = (source: Source, init: Keystroke, target?: EventTarget) => {
-    if (source === 'relayed') {
-      return shortcuts.handleRelayedKey({
-        ctrlKey: false,
-        shiftKey: false,
-        altKey: false,
-        metaKey: false,
-        ...init,
-      });
-    }
-    const event = new KeyboardEvent('keydown', init);
-    if (target) Object.defineProperty(event, 'target', { value: target });
-    return shortcuts.handleKeyDown(event);
-  };
+  const press = (_source: Source, init: Keystroke) =>
+    shortcuts.handleRelayedKey({
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      ...init,
+    });
   return { fake, session, store, layout, actions, shortcuts, press };
 }
 
-describe.each(['shell', 'relayed'] as const)('%s layout shortcuts', (source) => {
+// Keys typed in the shell DOM go through <AppShellHotkeys /> (app-shell-hotkeys.test.tsx).
+describe.each(['relayed'] as const)('%s layout shortcuts', (source) => {
   test('Ctrl+B toggles the left drawer', async () => {
     const { store, layout, press } = await setup();
     const before = store.leftOpen();
@@ -203,69 +189,6 @@ describe.each(['shell', 'relayed'] as const)('%s layout shortcuts', (source) => 
   });
 });
 
-test('shell layout chords are ignored in an editable target while browser chords still act', async () => {
-  const field = document.createElement('textarea');
-  const { store, layout, actions, press } = await setup((target) => target === field);
-  const before = {
-    left: store.leftOpen(),
-    terminal: store.terminalOpen(),
-    inspector: store.inspectorOpen(),
-    split: store.splitOpen(),
-  };
-  for (const chord of Object.values(layoutChords)) {
-    expect(press('shell', chord, field)).toBe(false);
-  }
-  for (const toggle of Object.values(layout)) expect(toggle).not.toHaveBeenCalled();
-  expect({
-    left: store.leftOpen(),
-    terminal: store.terminalOpen(),
-    inspector: store.inspectorOpen(),
-    split: store.splitOpen(),
-  }).toEqual(before);
-  expect(press('shell', ctrl('l'), field)).toBe(true);
-  expect(actions.focusAddress).toHaveBeenCalledTimes(1);
-});
-
-test('shell IME frames with legacy keyCode 229 never toggle the layout', async () => {
-  const { layout, shortcuts } = await setup();
-  for (const chord of Object.values(layoutChords)) {
-    const event = new KeyboardEvent('keydown', chord);
-    Object.defineProperty(event, 'keyCode', { value: 229 });
-    expect(shortcuts.handleKeyDown(event)).toBe(false);
-  }
-  for (const toggle of Object.values(layout)) expect(toggle).not.toHaveBeenCalled();
-});
-
-test('browser chords stay inactive in the shell when the preview is hidden, layout chords do not', async () => {
-  const fake = createRecordingPreviewTabIpc(() => undefined);
-  const session = createPreviewTabSession({ ipc: fake.port as never });
-  cleanup.push(session.dispose);
-  const actions = {
-    focusAddress: mock(() => {}),
-    openFind: mock(() => {}),
-    closeFind: mock(() => {}),
-    isFindOpen: () => false,
-  };
-  const toggleLeft = mock(() => {});
-  const shortcuts = createBrowserShortcuts({
-    session,
-    actions,
-    layout: {
-      toggleLeft,
-      toggleTerminal: () => {},
-      toggleInspector: () => {},
-      toggleSplit: () => {},
-    },
-    isBrowserActive: () => false,
-  });
-  cleanup.push(shortcuts.dispose);
-  expect(shortcuts.handleKeyDown(new KeyboardEvent('keydown', ctrl('l')))).toBe(false);
-  expect(shortcuts.handleKeyDown(new KeyboardEvent('keydown', ctrl('b')))).toBe(true);
-  expect(shortcuts.handleRelayedKey({ ...ctrl('l') })).toBe(true);
-  expect(actions.focusAddress).toHaveBeenCalledTimes(1);
-  expect(toggleLeft).toHaveBeenCalledTimes(1);
-});
-
 test('the injected relay posts the four layout chords, but not from editable page fields', async () => {
   const { shortcuts } = await setup();
   const listeners: EventListener[] = [];
@@ -308,20 +231,4 @@ test('the injected relay posts the four layout chords, but not from editable pag
   expect(webview.postMessage).toHaveBeenCalledTimes(4);
   expect(press(ctrl('t'), { tagName: 'INPUT' })).toBe(true);
   expect(webview.postMessage).toHaveBeenCalledTimes(5);
-});
-
-test('every layout shortcut has a localized title hint in all four locales', () => {
-  const keys = [
-    ['shell.shortcutHint.sidebar', 'Ctrl+B'],
-    ['shell.shortcutHint.terminal', 'Ctrl+`'],
-    ['shell.shortcutHint.inspector', 'Ctrl+I'],
-    ['shell.shortcutHint.split', 'Ctrl+\\'],
-  ] as const;
-  for (const catalog of [EN_CATALOG, JA_CATALOG, ZH_HANS_CATALOG, ZH_HANT_CATALOG]) {
-    for (const [key, chord] of keys) {
-      const value = (catalog as Record<string, string>)[key];
-      expect(typeof value).toBe('string');
-      expect(value).toContain(chord);
-    }
-  }
 });

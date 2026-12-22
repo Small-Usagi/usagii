@@ -1,7 +1,19 @@
 import { DataTable } from '../../../primitives';
+import { IconOpticalAudit } from '../IconOpticalAudit';
 import type { ComponentDocEntry } from '../types';
 
 export const auditDocs: readonly ComponentDocEntry[] = [
+  {
+    id: 'icon-optical-audit',
+    name: 'Icon Optical Audit',
+    section: 'audit',
+    status: 'canonical',
+    summary:
+      'Visual calibration harness for Hugeicons 4-layer optical centering, 1x/3x crosshairs, damped stroke scaling, LTR/RTL mirroring, and button archetypes.',
+    importStatement: "import { IconOpticalAudit } from '../dev/kit/IconOpticalAudit';",
+    sourcePath: 'packages/ui/src/dev/kit/IconOpticalAudit.tsx',
+    playground: () => <IconOpticalAudit />,
+  },
   {
     id: 'use-this-not-that',
     name: 'Use This, Not That',

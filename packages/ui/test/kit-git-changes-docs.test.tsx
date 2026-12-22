@@ -15,6 +15,7 @@ const byId = (id: string) => {
 
 const DOCS = 'docs/PRIMITIVES.md';
 const CARD = 'packages/ui/src/features/inspector/ProjectDetailsCard.tsx';
+const LOGO = 'packages/ui/src/assets/logo.png';
 
 describe('kit git changes pages', () => {
   test('documents the Changes pane only', () => {
@@ -39,6 +40,23 @@ describe('kit git changes pages', () => {
     await waitFor(() =>
       expect(view.container.querySelector(`[data-diff-file="${DOCS}"]`)).toBeNull(),
     );
+  });
+
+  test('a binary file opens onto a note instead of an empty card', async () => {
+    const view = render(() => byId('git-changes-pane').playground());
+    const card = await waitFor(() => {
+      const el = view.container.querySelector<HTMLElement>(`[data-diff-file="${LOGO}"]`);
+      if (!el) throw new Error('picture not listed yet');
+      return el;
+    });
+    // Each file card shows the same file-type icon as the explorer, not a letter badge.
+    expect(card.querySelector('.ura-file-icon, .ura-file-ext-icon, svg')).toBeTruthy();
+    fireEvent.click(within(card).getByRole('button', { name: /Toggle diff for/ }));
+    await waitFor(() =>
+      expect(card.textContent).toContain("Binary file, so there's no text diff to show."),
+    );
+    expect(card.getAttribute('data-open')).toBe('true');
+    expect(card.querySelector('.ura-git-skeleton')).toBeNull();
   });
 
   test('the clean example shows the review empty state', async () => {

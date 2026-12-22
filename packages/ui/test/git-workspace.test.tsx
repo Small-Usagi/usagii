@@ -620,12 +620,19 @@ describe('M4 GitWorkspace UI, IPC round-trips & noop fallbacks', () => {
     await waitFor(() => expect(document.querySelector('[data-diff-hunk]')).not.toBeNull());
     await flush();
 
-    // Switch to Split view via More options popover menu.
-    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'More options' }));
-    await flush();
-    fireEvent.click(view.getByRole('menuitemradio', { name: 'Split' }));
+    // Switch to Split view with the toolbar's view tools; the toggle reports its pressed state.
+    const splitToggle = within(gitDrawer).getByRole('button', { name: 'Split view' });
+    expect(splitToggle.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(splitToggle);
     await flush();
     expect(document.querySelector('[data-diff-split="true"]')).not.toBeNull();
+    expect(splitToggle.getAttribute('aria-pressed')).toBe('true');
+    // Diff view options no longer live in the More options menu.
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'More options' }));
+    await flush();
+    expect(view.queryByRole('menuitemradio', { name: 'Split' })).toBeNull();
+    fireEvent.click(within(gitDrawer).getByRole('button', { name: 'More options' }));
+    await flush();
 
     ws.triggerStaleOnce();
     fireEvent.click(within(gitDrawer).getByRole('button', { name: 'Stage file' }));

@@ -94,6 +94,7 @@ interface SidebarOptions {
   readonly hiddenThreadIds?: ReadonlySet<string>;
   /** Puts the list in search mode with these hits. */
   readonly searchHits?: readonly { threadId: string; title: string; excerpt: string }[];
+  readonly newSessionShortcut?: string;
 }
 
 function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
@@ -132,6 +133,7 @@ function renderSidebar(onCollapse?: () => void, options: SidebarOptions = {}) {
         onRemoveProject={options.onRemoveProject}
         mode={options.mode}
         onToggleArchive={options.onToggleArchive}
+        newSessionShortcut={options.newSessionShortcut}
       />
     </PrimitiveI18nProvider>
   ));
@@ -200,6 +202,17 @@ describe('ThreadSidebar redesign', () => {
         ? search.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING
         : 0,
     ).toBeTruthy();
+  });
+
+  test('the New session key hint shows the effective binding, and hides when unbound', () => {
+    const bound = renderSidebar(undefined, { newSessionShortcut: 'Ctrl+Shift+N' });
+    expect(
+      bound.container.querySelector('.ura-sidebar-new-btn .ura-sidebar-kbd')?.textContent,
+    ).toBe('Ctrl+Shift+N');
+    bound.unmount();
+    const unbound = renderSidebar();
+    expect(unbound.container.querySelector('.ura-sidebar-new-btn')).not.toBeNull();
+    expect(unbound.container.querySelector('.ura-sidebar-kbd')).toBeNull();
   });
 
   test('the header names the pane, and an empty project offers its first session', () => {

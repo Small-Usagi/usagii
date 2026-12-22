@@ -19,7 +19,7 @@ describe('kit Inspector pages', () => {
       'subagents-list-card',
     ]);
     for (const doc of inspectorDocs) {
-      expect(doc.section).toBe('layout');
+      expect(doc.section).toBe('workspace');
       expect(doc.guidelines?.doUse.length).toBeGreaterThan(0);
       expect(doc.guidelines?.avoid.length).toBeGreaterThan(0);
     }

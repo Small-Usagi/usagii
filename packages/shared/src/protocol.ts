@@ -7,8 +7,16 @@ import {
   themeScanEntrySchema,
   themeSnapshotSchema,
 } from './appearance';
+import { BROWSER_CONTROL_MESSAGE_TYPES, browserControlMessageSchema } from './browser-control';
 import { ContextTokenBreakdownSchema, HandoffRecordSchema } from './context';
 import { CONTEXT_MESSAGE_TYPES, contextMessageSchema } from './context-protocol';
+import {
+  DEVSERVER_MESSAGE_TYPES,
+  DevServerDetectedAgentEventSchema,
+  DevServerReadyAgentEventSchema,
+  DevServerStoppedAgentEventSchema,
+  devServerMessageSchema,
+} from './devserver';
 import { ProtocolError } from './errors';
 import { queuedFollowUpItemSchema } from './extensions';
 import {
@@ -180,6 +188,8 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...stateMessageSchema.options,
   ...shellMessageSchema.options,
   ...scriptMessageSchema.options,
+  ...devServerMessageSchema.options,
+  ...browserControlMessageSchema.options,
 ]);
 
 /** A validated v1 message. */
@@ -224,6 +234,8 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...STATE_MESSAGE_TYPES,
   ...SHELL_MESSAGE_TYPES,
   ...SCRIPT_MESSAGE_TYPES,
+  ...DEVSERVER_MESSAGE_TYPES,
+  ...BROWSER_CONTROL_MESSAGE_TYPES,
 ];
 
 /** Parses (if a string) and validates one wire message. Throws ProtocolError on rejection. */
@@ -298,6 +310,9 @@ export const inlineUiBlockSchema = z.discriminatedUnion('kind', [inlineQuestionB
 export type InlineUiBlock = z.infer<typeof inlineUiBlockSchema>;
 
 /** Normalized downstream execution event union. */
+/** Max characters of a compaction summary carried on a `context_compacted` event. */
+export const COMPACTION_SUMMARY_MAX_CHARS = 32_000;
+
 export const agentEventSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     v: z.literal(AGENT_EVENT_VERSION),
@@ -378,6 +393,16 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
     threadId: nonEmptyId,
     tokens: ContextTokenBreakdownSchema,
     sourceTokens: z.int().nonnegative(),
+    /** The checkpoint document the model now reads in place of the summarised turns (capped). */
+    summaryMd: z.string().max(COMPACTION_SUMMARY_MAX_CHARS).optional(),
+    /** True when `summaryMd` was cut to `COMPACTION_SUMMARY_MAX_CHARS`. */
+    summaryTruncated: z.boolean().optional(),
+    /** `stage1` = deterministic snapshot, `stage2` = utility-model summary. */
+    stage: z.enum(['stage1', 'stage2']).optional(),
+    /** `provider:model` of the utility model, or `deterministic-snapshot`. */
+    modelUsed: z.string().max(256).optional(),
+    /** True when the user started it with Compact; absent or false for background compaction. */
+    manual: z.boolean().optional(),
   }),
   z.strictObject({
     v: z.literal(AGENT_EVENT_VERSION),
@@ -434,6 +459,9 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
   InlineShellCompletedAgentEventSchema,
   InlineScriptStartedAgentEventSchema,
   InlineScriptCompletedAgentEventSchema,
+  DevServerDetectedAgentEventSchema,
+  DevServerReadyAgentEventSchema,
+  DevServerStoppedAgentEventSchema,
 ]);
 
 /** Normalized downstream execution event union. */

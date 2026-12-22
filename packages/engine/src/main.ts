@@ -7,11 +7,13 @@ import type { ActionArbitrator } from './ahp/arbitrator';
 import { arbitratorLifecycle } from './ahp/engine-runtime';
 import { type AhpService, startAhpService } from './ahp/service';
 import { DiskBlobStore } from './blobs/disk-store';
+import { AgentBrowserFallback } from './browser/agent-browser-fallback';
 import { createWorkerCacheBackend, LocalCache } from './cache/local-cache';
 import { parseEngineArgs } from './cli-args';
 import { ContextService } from './context/service';
 import { createWorkerSubagentStore } from './db/subagent-store';
 import { SqliteWorkerClient } from './db/worker-client';
+import { DevServerManager } from './devserver/dev-server-manager';
 import { ENGINE_VERSION } from './hello';
 import { PrivateKeyPipeServer } from './ipc/private-key-server';
 import { SkillsImportService } from './ipc/skills-import-service';
@@ -24,10 +26,12 @@ import { SUBAGENTS_ENV_OVERRIDE_VAR } from './orchestrator/subagent-gate';
 import { SubagentOrchestrator } from './orchestrator/subagent-orchestrator';
 import { ParallelFusionService } from './parallel/service';
 import { EnginePipeServer } from './pipe-server';
+import { BrowserAgentService } from './preview/browser-agent-service';
 import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
 import { ProviderRegistryService } from './providers/service';
+import { PtyTerminalManager } from './pty/manager';
 import { InlineShellRunner } from './shell/inline-shell-runner';
 import { InlineShellService } from './shell/service';
 import { createAppearanceService } from './theme/appearance-service';
@@ -85,6 +89,8 @@ async function main(): Promise<void> {
   let chat: DurableChatService | undefined;
   let subagentOrchestrator: SubagentOrchestrator | undefined;
   let workspace: WorkspaceService | undefined;
+  let devServer: DevServerManager | undefined;
+  let browserAgent: BrowserAgentService | undefined;
   let extensibility: ExtensibilityService | undefined;
   let inlineShell: InlineShellRunner | undefined;
   let shutdown: Promise<never> | undefined;
@@ -98,6 +104,8 @@ async function main(): Promise<void> {
         await chat?.abortAll();
         await chat?.disposeMockPreviewServer();
         await extensibility?.abortAll('shutdown');
+        await browserAgent?.dispose();
+        await devServer?.dispose();
         await workspace?.disposeAll();
       } finally {
         chat?.clearAllKeys();
@@ -156,7 +164,25 @@ async function main(): Promise<void> {
         `usagii-engine: subagent startup maintenance failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     });
+    const pty = new PtyTerminalManager();
+    devServer = new DevServerManager({ pty });
+    const devServers = devServer;
+    const optionalTools = new OptionalToolsService({ worker });
+    browserAgent = new BrowserAgentService({
+      devServerPorts: (worktreePath) =>
+        devServers
+          .list(worktreePath)
+          .flatMap(({ status, detectedPort }) =>
+            status === 'running' && detectedPort ? [detectedPort] : [],
+          ),
+      fallback: new AgentBrowserFallback({
+        toolManager: optionalTools.toolManager,
+        homeDir: join(dirname(path), 'agent-browser'),
+      }),
+    });
+    const browser = browserAgent;
     chat = new DurableChatService({
+      browserAgent,
       processRunner,
       // Children get only the sanitized subset (PATH, SystemRoot, ...) of the daemon env.
       acpBaseEnv: process.env,
@@ -180,6 +206,7 @@ async function main(): Promise<void> {
     const chatService = chat;
     workspace = new WorkspaceService({
       worker,
+      pty,
       onHunkReverted: (input) => chatService.recordHunkReverted(input),
     });
     const providers = new ProviderRegistryService({ worker, registry, keyStore, localCache });
@@ -203,7 +230,6 @@ async function main(): Promise<void> {
         return db;
       },
     });
-    const optionalTools = new OptionalToolsService({ worker });
     let shellService: InlineShellService | undefined;
     // Per-thread run context, refreshed by `InlineShellService` before each `shell:runInline`
     // (the runner's getters are synchronous; the worktree binding lives in the worker).
@@ -247,6 +273,9 @@ async function main(): Promise<void> {
         if (frame.op === 'stage-genui') {
           return Boolean(frame.key && chat?.stageGenUiSecret(frame.providerId, frame.key));
         }
+        if (frame.op === 'stage-browser-credential') {
+          return Boolean(frame.key && browser.credentials.stage(frame.providerId, frame.key));
+        }
         if (frame.op === 'set' && frame.key) {
           return chat?.installProviderKey(frame.providerId, frame.key) ?? false;
         }
@@ -271,10 +300,12 @@ async function main(): Promise<void> {
       automation,
       qualification,
       browserTabs,
+      browserAgent,
       context,
       optionalTools,
       skillsImport,
       shell: shellService,
+      devServer,
       onQuit: () => {
         void stop(0);
       },

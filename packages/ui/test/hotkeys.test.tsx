@@ -243,6 +243,53 @@ describe('appHotkeys manifest & @tanstack/solid-hotkeys integration', () => {
     unmount();
   });
 
+  it('drops persisted overrides for removed hotkey ids (composer.inlineShell) on load and save', async () => {
+    const saved: Array<Record<string, unknown>> = [];
+    const ipc: HotkeySettingsIpcPort = {
+      getHotkeySettings: mock(async () => ({
+        settings: {
+          version: 1 as const,
+          overrides: { 'composer.inlineShell': 'Mod+Shift+J', 'palette.toggle': 'Mod+P' },
+        },
+        isDefault: false,
+      })),
+      setHotkeySettings: mock(async (settings) => {
+        saved.push({ ...settings.overrides });
+        return { settings, isDefault: false };
+      }),
+    };
+    const store = createHotkeySettings(ipc);
+    await store.syncFromEngine();
+    expect(store.hydrated()).toBe(true);
+    expect(store.customHotkeys()).toEqual({ 'palette.toggle': 'Mod+P' });
+
+    const { container, unmount } = render(() => (
+      <HotkeysProvider
+        appHotkeys={appHotkeys}
+        defaultOptions={{ platform: 'windows' }}
+        customHotkeys={store.customHotkeys()}
+        onCustomHotkeysChange={(next) => {
+          store.saveOverrides(next);
+        }}
+      >
+        <KeybindingsSettingsPanel store={store} locale="en" />
+      </HotkeysProvider>
+    ));
+    expect(container.querySelector('[data-setting-id="keybindings.composer.inlineShell"]')).toBe(
+      null,
+    );
+
+    const result = store.saveOverrides({
+      ...(store.settings().overrides as Record<string, string>),
+      'thread.new': 'Mod+Shift+N',
+    } as never);
+    expect(result).toBe('saved');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(saved.at(-1)).toEqual({ 'palette.toggle': 'Mod+P', 'thread.new': 'Mod+Shift+N' });
+    unmount();
+  });
+
   it('xterm passthrough lets manifest app chords pass while keeping PTY shell chords terminal-owned', () => {
     const mk = (key: string, ctrlKey = true, shiftKey = false, altKey = false) =>
       new KeyboardEvent('keydown', { key, ctrlKey, shiftKey, altKey });

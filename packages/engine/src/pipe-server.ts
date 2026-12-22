@@ -2,6 +2,7 @@ import net from 'node:net';
 import {
   type AppearanceSettings,
   type AppearanceState,
+  type DevServerAgentEvent,
   decodeMessage,
   encodeMessage,
   type Message,
@@ -12,6 +13,10 @@ import {
 import type { AdapterContract } from './adapters/contract';
 import { createFakeAdapter } from './adapters/fake/adapter';
 import { CONTEXT_INBOUND_TYPES, type ContextInboundMessage } from './context/service';
+import {
+  DEVSERVER_INBOUND_TYPES,
+  type DevServerInboundMessage,
+} from './devserver/dev-server-manager';
 import { helloAck } from './hello';
 import { secureListeningPipe } from './ipc/pipe-dacl';
 import {
@@ -22,6 +27,7 @@ import { EXTENSIBILITY_INBOUND_TYPES, type ExtensibilityInboundMessage } from '.
 import { AUTOMATION_INBOUND_TYPES, type AutomationInboundMessage } from './m9/service';
 import { QUALIFICATION_INBOUND_TYPES, type QualificationInboundMessage } from './m10/service';
 import { PARALLEL_INBOUND_TYPES, type ParallelInboundMessage } from './parallel/service';
+import type { BrowserAgentService } from './preview/browser-agent-service';
 import {
   BROWSER_TABS_INBOUND_TYPES,
   type BrowserTabsInboundMessage,
@@ -142,6 +148,12 @@ export interface EnginePipeShellPort {
   readonly subscribePush?: (listener: (msg: Message) => void) => () => void;
 }
 
+/** Injectable dev-server port accepted by {@link EnginePipeServer}. */
+export interface EnginePipeDevServerPort {
+  readonly handleCommand: (msg: DevServerInboundMessage) => Promise<Message>;
+  readonly subscribe?: (listener: (event: DevServerAgentEvent) => void) => () => void;
+}
+
 /** Configuration options for {@link EnginePipeServer}. */
 export interface EnginePipeServerOptions {
   readonly pipeName: string;
@@ -165,6 +177,8 @@ export interface EnginePipeServerOptions {
   readonly qualification?: EnginePipeQualificationPort;
   /** Optional M11 browser tabs persistence service. */
   readonly browserTabs?: EnginePipeBrowserTabsPort;
+  /** Optional live browser control: host tab lifecycle, control pill actions and pushes. */
+  readonly browserAgent?: BrowserAgentService;
   /** Optional Zero-Spike Context & Caching service. */
   readonly context?: EnginePipeContextPort;
   /** Optional on-demand tool discovery, install, and schema gating service. */
@@ -173,6 +187,8 @@ export interface EnginePipeServerOptions {
   readonly skillsImport?: EnginePipeSkillsImportPort;
   /** Optional inline shell runner port (`shell:*` frames and `shell:event` pushes). */
   readonly shell?: EnginePipeShellPort;
+  /** Optional project-aware dev-server manager. */
+  readonly devServer?: EnginePipeDevServerPort;
 }
 
 interface ActiveStream {
@@ -205,10 +221,12 @@ export class EnginePipeServer {
   private readonly automation?: EnginePipeAutomationPort;
   private readonly qualification?: EnginePipeQualificationPort;
   private readonly browserTabs?: EnginePipeBrowserTabsPort;
+  private readonly browserAgent?: BrowserAgentService;
   private readonly context?: EnginePipeContextPort;
   private readonly optionalTools?: EnginePipeOptionalToolsPort;
   private readonly skillsImport?: EnginePipeSkillsImportPort;
   private readonly shell?: EnginePipeShellPort;
+  private readonly devServer?: EnginePipeDevServerPort;
   private readonly server: net.Server;
   private readonly sockets = new Set<net.Socket>();
   /** Per-connection close signal (aborted on `close`/`error`); weakly held, no cleanup needed. */
@@ -220,6 +238,8 @@ export class EnginePipeServer {
   private unsubscribeGenUi?: () => void;
   private unsubscribeWorkspacePush?: () => void;
   private unsubscribeShellPush?: () => void;
+  private unsubscribeDevServer?: () => void;
+  private unsubscribeBrowserAgent?: () => void;
 
   constructor(options: EnginePipeServerOptions) {
     this.pipeName = options.pipeName;
@@ -233,10 +253,12 @@ export class EnginePipeServer {
     this.automation = options.automation;
     this.qualification = options.qualification;
     this.browserTabs = options.browserTabs;
+    this.browserAgent = options.browserAgent;
     this.context = options.context;
     this.optionalTools = options.optionalTools;
     this.skillsImport = options.skillsImport;
     this.shell = options.shell;
+    this.devServer = options.devServer;
     this.server = net.createServer((socket) => this.handleConnection(socket));
   }
 
@@ -256,6 +278,19 @@ export class EnginePipeServer {
             this.broadcast(msg),
           );
           this.unsubscribeShellPush = this.shell?.subscribePush?.((msg) => this.broadcast(msg));
+          this.unsubscribeBrowserAgent = this.browserAgent?.subscribePush((msg) =>
+            this.broadcast(msg),
+          );
+          this.unsubscribeDevServer = this.devServer?.subscribe?.((event) => {
+            const { v: _v, kind, ...payload } = event;
+            const id = `ds-${++this.seqCounter}`;
+            this.broadcast({
+              v: PROTOCOL_VERSION,
+              id,
+              type: kind,
+              payload,
+            } as Message);
+          });
           resolve();
         } catch (error) {
           this.server.close();
@@ -277,6 +312,10 @@ export class EnginePipeServer {
     this.unsubscribeWorkspacePush = undefined;
     this.unsubscribeShellPush?.();
     this.unsubscribeShellPush = undefined;
+    this.unsubscribeDevServer?.();
+    this.unsubscribeDevServer = undefined;
+    this.unsubscribeBrowserAgent?.();
+    this.unsubscribeBrowserAgent = undefined;
     await this.abortAll();
     for (const sock of this.sockets) {
       sock.end();
@@ -291,6 +330,48 @@ export class EnginePipeServer {
   private nextId(prefix: string): string {
     this.seqCounter++;
     return `${prefix}-${this.seqCounter}`;
+  }
+
+  private handleBrowserControl(
+    msg: Extract<
+      Message,
+      {
+        type:
+          | 'browser.host.tab'
+          | 'browser.control.get'
+          | 'browser.control.action'
+          | 'browser.credential.cancel';
+      }
+    >,
+  ): Message {
+    const agent = this.browserAgent;
+    const { id } = msg;
+    if (!agent) {
+      return {
+        v: PROTOCOL_VERSION,
+        id,
+        type: 'error',
+        payload: {
+          code: 'browser_agent_unavailable',
+          message: 'Browser control service is unavailable.',
+        },
+      };
+    }
+    if (msg.type === 'browser.host.tab') {
+      const ok = agent.handleHostTab(msg.payload);
+      return { v: PROTOCOL_VERSION, id, type: 'browser.host.ack', payload: { ok } };
+    }
+    if (msg.type === 'browser.control.action') {
+      agent.handleControlAction(msg.payload.tabId, msg.payload.action);
+    } else if (msg.type === 'browser.credential.cancel') {
+      agent.cancelCredentialRequest(msg.payload.requestId);
+    }
+    return {
+      v: PROTOCOL_VERSION,
+      id,
+      type: 'browser.control.state',
+      payload: agent.controlState(),
+    };
   }
 
   private send(socket: net.Socket, msg: Message): void {
@@ -612,6 +693,32 @@ export class EnginePipeServer {
           }
           return;
         }
+        if (DEVSERVER_INBOUND_TYPES.has(msg.type)) {
+          if (this.devServer === undefined) {
+            this.send(socket, {
+              v: PROTOCOL_VERSION,
+              id: msg.id,
+              type: 'error',
+              payload: {
+                code: 'devserver_unavailable',
+                message: 'Dev server service is unavailable.',
+              },
+            });
+            return;
+          }
+          try {
+            const reply = await this.devServer.handleCommand(msg as DevServerInboundMessage);
+            this.send(socket, reply);
+          } catch {
+            this.send(socket, {
+              v: PROTOCOL_VERSION,
+              id: msg.id,
+              type: 'error',
+              payload: { code: 'worker_failed', message: 'dev server operation failed' },
+            });
+          }
+          return;
+        }
         if (QUALIFICATION_INBOUND_TYPES.has(msg.type)) {
           if (this.qualification === undefined) {
             this.send(socket, {
@@ -664,6 +771,15 @@ export class EnginePipeServer {
               payload: { code: 'worker_failed', message: 'browser tabs operation failed' },
             });
           }
+          return;
+        }
+        if (
+          msg.type === 'browser.host.tab' ||
+          msg.type === 'browser.control.get' ||
+          msg.type === 'browser.control.action' ||
+          msg.type === 'browser.credential.cancel'
+        ) {
+          this.send(socket, this.handleBrowserControl(msg));
           return;
         }
         if (CONTEXT_INBOUND_TYPES.has(msg.type)) {

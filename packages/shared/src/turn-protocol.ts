@@ -821,6 +821,30 @@ const queueUpdated = durableEnvelope(
   }),
 );
 
+/**
+ * @primitive `context.compaction.state` (unsolicited durable v1 push)
+ * @invariants Sent when a thread's context compaction starts (`running`) and when it settles
+ * (`done` wrote a checkpoint and a `context_compacted` row; `failed` wrote nothing). `manual` is
+ * true for the composer's Compact and false for background compaction. While a utility model
+ * writes the summary, further `running` pushes carry `summaryMd`, the summary so far (throttled,
+ * capped at `COMPACTION_LIVE_SUMMARY_MAX_CHARS`), so the UI can show it being written.
+ * Relayed like `queue.updated` (`EnginePipeServer`, Rust `is_unsolicited_push_kind`).
+ * @consumers `DurableChatService`, `src-tauri/src/protocol.rs`, `src-tauri/src/supervisor.rs`,
+ * `engine-ipc.ts` (`subscribeCompaction`), `chat-session.ts` (`compactingThreadIds`)
+ */
+/** Max characters of the partial summary a `running` compaction push carries. */
+export const COMPACTION_LIVE_SUMMARY_MAX_CHARS = 32_000;
+
+const contextCompactionState = durableEnvelope(
+  'context.compaction.state',
+  z.strictObject({
+    threadId,
+    state: z.enum(['running', 'done', 'failed']),
+    manual: z.boolean(),
+    summaryMd: z.string().max(COMPACTION_LIVE_SUMMARY_MAX_CHARS).optional(),
+  }),
+);
+
 /** Max turn ids in `checkpoint.list.result` (newest kept when a thread has more). */
 export const CHECKPOINT_TURN_LIST_CAP = 512;
 
@@ -1289,6 +1313,7 @@ export const DURABLE_MESSAGE_TYPES = [
   'queue.promote',
   'queue.items',
   'queue.updated',
+  'context.compaction.state',
   'checkpoint.list',
   'checkpoint.list.result',
   'subagent.update',
@@ -1414,6 +1439,7 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   queuePromote,
   queueItems,
   queueUpdated,
+  contextCompactionState,
   checkpointList,
   checkpointListResult,
   subagentUpdate,

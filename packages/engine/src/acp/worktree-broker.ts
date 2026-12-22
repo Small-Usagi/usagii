@@ -22,7 +22,6 @@ import { applyLineEnding, preferredLineEnding } from '../git/line-endings';
 import { buildWslAutoVerifyKillScript } from '../orchestrator/auto-verify';
 import { maybeSpillToolOutput } from '../tools/artifact-spiller';
 import { collapsePassingCheckOutput } from '../tools/output-collapser';
-import type { SessionReadHashTracker } from '../tools/read-hashes';
 import { classifyPath } from '../wsl/paths';
 import {
   attachProcessTreeGuard,
@@ -418,7 +417,6 @@ export interface WorktreeBrokerOptions {
   readonly maxFileBytes?: number;
   readonly maxTerminalOutputBytes?: number;
   readonly maxActiveTerminals?: number;
-  readonly readHashTracker?: SessionReadHashTracker;
   readonly sessionKey?: string;
   /**
    * Collapse passing (`exitCode === 0`) check runs to a 1-line receipt. A function is read on every
@@ -484,6 +482,8 @@ const DEFAULT_MAX_ACTIVE_TERMINALS = 4;
  * - Every path is contained in `worktreeRoot` (`resolveContainedPath`); `.git` writes are denied.
  * - Every mutation passes `authorizeMutation`; `onBeforeWrite(safePath)` runs after approval and
  *   before the write, `onBeforeTerminal(commandLine)` after approval and before the spawn.
+ * - `readTextFile` always returns the file's real text, never a receipt, delta or masked text: the
+ *   harness may edit it and send it back through `writeTextFile`.
  * - `writeTextFile` keeps the file's dominant CRLF/LF style, else `.editorconfig` `end_of_line`,
  *   else writes the content as sent (`preserveLineEndings`, default true).
  * - `maxFileBytes` bounds the UTF-8 bytes actually written (after line-ending conversion); an
@@ -524,7 +524,6 @@ export class WorktreeBroker {
   private readonly maxFileBytes: number;
   private readonly maxTerminalOutputBytes: number;
   private readonly maxActiveTerminals: number;
-  private readonly readHashTracker?: SessionReadHashTracker;
   private readonly sessionKey: string;
   private readonly collapsePassingChecks: () => boolean;
   private readonly artifactStore?: EphemeralArtifactStore;
@@ -571,7 +570,6 @@ export class WorktreeBroker {
     this.maxTerminalOutputBytes =
       options.maxTerminalOutputBytes ?? DEFAULT_MAX_TERMINAL_OUTPUT_BYTES;
     this.maxActiveTerminals = options.maxActiveTerminals ?? DEFAULT_MAX_ACTIVE_TERMINALS;
-    this.readHashTracker = options.readHashTracker;
     this.sessionKey = options.sessionKey ?? options.worktreeRoot;
     const collapse = options.collapsePassingChecks ?? false;
     this.collapsePassingChecks = typeof collapse === 'function' ? collapse : () => collapse;
@@ -661,18 +659,6 @@ export class WorktreeBroker {
       throw new WorktreeBrokerError('size_limit');
     }
     if (input.line === undefined && input.limit === undefined) {
-      if (this.readHashTracker) {
-        const { rootReal, isWinStyle } = this.rootInfo();
-        const relPath = isWinStyle
-          ? win32.relative(rootReal, safePath)
-          : relative(rootReal, safePath);
-        const tracked = this.readHashTracker.processRead({
-          sessionKey: this.sessionKey,
-          filePath: relPath || input.path,
-          content: raw,
-        });
-        return { content: tracked.content };
-      }
       return { content: raw };
     }
     const lines = raw.split(/\r?\n/);

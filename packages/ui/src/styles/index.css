@@ -19,6 +19,34 @@
   display: block;
 }
 
+.ura-icon-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  pointer-events: none;
+  transform: none;
+}
+
+.ura-icon-frame[data-sized="true"] {
+  width: var(--ura-icon-size);
+  height: var(--ura-icon-size);
+}
+
+.ura-icon-frame[data-has-optical="true"] {
+  transform: translate(var(--ura-opt-x, 0%), var(--ura-opt-y, 0%));
+}
+
+[dir="rtl"] .ura-icon-frame[data-rtl-mirror="true"] {
+  transform: scaleX(-1) translate(var(--ura-opt-x, 0%), var(--ura-opt-y, 0%));
+}
+
+.ura-icon-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .ura-icon-optical-wrap {
   transform: translate(var(--ura-icon-nudge-x, 0px), var(--ura-icon-nudge-y, 0px));
 }
@@ -60,6 +88,196 @@
   line-height: 1;
 }
 
+/* Layer 2: visual surface decoupled from stationary outer <button> hitbox & focus ring. */
+.ura-btn-visual {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  pointer-events: none;
+  overflow: hidden;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    box-shadow 180ms var(--ura-ease-expo-out);
+}
+
+.ura-btn-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Button variant fills and borders on .ura-btn-visual (resting 1px solid transparent). */
+.ura-btn[data-variant="primary"] > .ura-btn-visual {
+  background-color: var(--ura-accent-solid);
+}
+
+.ura-btn[data-variant="primary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual,
+.ura-btn[data-variant="primary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  background-color: var(--ura-accent-solid-hover);
+}
+
+.ura-btn[data-variant="secondary"] > .ura-btn-visual {
+  border-color: var(--ura-border-subtle);
+  background-color: transparent;
+}
+
+.ura-btn[data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual {
+  border-color: var(--ura-border-strong);
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-btn[data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  background-color: var(--ura-element-fill-selected);
+}
+
+.ura-btn[data-variant="secondary"][aria-pressed="true"] > .ura-btn-visual {
+  border-color: var(--ura-accent-solid);
+  background-color: var(--ura-accent-subtle);
+}
+
+.ura-btn[data-variant="secondary"][aria-invalid="true"] > .ura-btn-visual {
+  border-color: var(--ura-safety-error-border);
+}
+
+.ura-btn[data-variant="ghost"] > .ura-btn-visual {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.ura-btn[data-variant="ghost"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-btn[data-variant="ghost"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  background-color: var(--ura-element-fill-selected);
+}
+
+.ura-btn[data-variant="ghost"][aria-pressed="true"] > .ura-btn-visual {
+  background-color: var(--ura-accent-subtle);
+}
+
+.ura-btn[data-variant="destructive"] > .ura-btn-visual {
+  border-color: transparent;
+  background-color: var(--ura-safety-error-bg);
+}
+
+.ura-btn[data-variant="destructive"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):hover
+  > .ura-btn-visual {
+  background-color: var(--ura-safety-error-solid);
+}
+
+.ura-btn:disabled > .ura-btn-visual,
+.ura-btn[aria-disabled="true"] > .ura-btn-visual {
+  border-color: transparent;
+  background-color: var(--ura-element-fill-rest);
+}
+
+/* Mutually exclusive press mode: surface shrink on .ura-btn-visual only. */
+[data-press-mode="surface"] > .ura-btn-visual {
+  transform: translate3d(0, 0, 0) scale(1);
+  backface-visibility: hidden;
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color 150ms var(--ura-ease-expo-out),
+    border-color 150ms var(--ura-ease-expo-out),
+    box-shadow 180ms var(--ura-ease-expo-out);
+}
+
+[data-press-mode="surface"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  > .ura-btn-visual {
+  transform: translate3d(0, 0, 0) scale(0.95);
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+/* Persistent compositor promotion strictly on interactive button glyphs (never on static feed/virtual icons). */
+.ura-btn .ura-icon-glyph,
+.ura-icon-btn .ura-icon-glyph {
+  transform: translate3d(0, 0, 0) scale(1);
+  backface-visibility: hidden;
+}
+
+/* Mutually exclusive press mode: glyph hover/press scale on .ura-icon-glyph only. */
+[data-press-mode="glyph"] {
+  --ura-glyph-hover-scale: 1.125;
+  --ura-glyph-active-scale: 0.9375;
+}
+
+[data-press-mode="glyph"][data-icon-size="12"] {
+  --ura-glyph-hover-scale: 1.1667;
+  --ura-glyph-active-scale: 0.8333;
+}
+
+[data-press-mode="glyph"][data-icon-size="14"] {
+  --ura-glyph-hover-scale: 1.1428;
+  --ura-glyph-active-scale: 0.857;
+}
+
+[data-press-mode="glyph"][data-icon-size="16"] {
+  --ura-glyph-hover-scale: 1.125;
+  --ura-glyph-active-scale: 0.9375;
+}
+
+[data-press-mode="glyph"][data-icon-size="18"] {
+  --ura-glyph-hover-scale: 1.1111;
+  --ura-glyph-active-scale: 0.8889;
+}
+
+[data-press-mode="glyph"][data-icon-size="20"] {
+  --ura-glyph-hover-scale: 1.1;
+  --ura-glyph-active-scale: 0.9;
+}
+
+[data-press-mode="glyph"][data-icon-size="24"] {
+  --ura-glyph-hover-scale: 1.0833;
+  --ura-glyph-active-scale: 0.9167;
+}
+
+[data-press-mode="glyph"] .ura-icon-glyph {
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-press-mode="glyph"]:not(:disabled):not([aria-disabled="true"]):not(
+      [data-loading="true"]
+    ):hover
+    .ura-icon-glyph {
+    transform: translate3d(0, 0, 0) scale(var(--ura-glyph-hover-scale));
+  }
+}
+
+[data-press-mode="glyph"]:not(:disabled):not([aria-disabled="true"]):not(
+    [data-loading="true"]
+  ):active
+  .ura-icon-glyph {
+  transform: translate3d(0, 0, 0) scale(var(--ura-glyph-active-scale));
+  transition: transform 90ms var(--ura-ease-snap-in);
+}
+
 .ura-btn-icon-only {
   display: inline-grid;
   place-items: center;
@@ -69,22 +287,9 @@
   aspect-ratio: 1 / 1;
   flex-shrink: 0;
   user-select: none;
-  background-clip: padding-box;
-  will-change: transform;
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
-  transition:
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
-    background-color var(--ura-motion-fast) var(--ura-motion-ease),
-    color var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
-.ura-btn-icon-only:active:not(:disabled) {
-  transform: translate3d(0, 0, 0) scale(0.92);
-  transition: transform 90ms var(--ura-ease-snap-in);
-}
-
-.ura-btn-icon-only > span {
+.ura-btn-icon-only > span.ura-btn-content {
   display: inline-grid;
   place-items: center;
   line-height: 0;
@@ -95,8 +300,8 @@
 }
 
 .ura-btn-xs.ura-btn-icon-only svg {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
 }
 
 .ura-btn-sm.ura-btn-icon-only,
@@ -135,31 +340,28 @@
 
 .ura-chrome-icon-btn {
   user-select: none;
-  background-clip: padding-box;
-  will-change: transform;
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
-  transition:
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
-    background-color var(--ura-motion-fast) var(--ura-motion-ease),
-    color var(--ura-motion-fast) var(--ura-motion-ease);
 }
 
-.ura-chrome-icon-btn:active:not(:disabled) {
-  transform: translate3d(0, 0, 0) scale(0.92);
-  transition: transform 90ms var(--ura-ease-snap-in);
+.ura-chrome-icon-btn:not(:disabled):not([aria-disabled="true"]):hover > .ura-btn-visual {
+  background-color: var(--ura-element-fill-hover);
+}
+
+.ura-chrome-icon-btn[aria-pressed="true"]:not([data-quiet-pressed="true"]) > .ura-btn-visual {
+  background-color: var(--ura-element-fill-selected);
 }
 
 .ura-btn-tone-info {
-  border-color: color-mix(in srgb, var(--ura-status-info-fg) 38%, transparent);
-  background: color-mix(in srgb, var(--ura-status-info-fg) 10%, transparent);
   color: var(--ura-status-info-fg);
 }
 
-.ura-btn-tone-info:hover:not(:disabled) {
+.ura-btn-tone-info > .ura-btn-visual {
+  border-color: color-mix(in srgb, var(--ura-status-info-fg) 38%, transparent);
+  background-color: color-mix(in srgb, var(--ura-status-info-fg) 10%, transparent);
+}
+
+.ura-btn-tone-info:hover:not(:disabled) > .ura-btn-visual {
   border-color: color-mix(in srgb, var(--ura-status-info-fg) 58%, transparent);
-  background: color-mix(in srgb, var(--ura-status-info-fg) 18%, transparent);
-  color: var(--ura-status-info-fg);
+  background-color: color-mix(in srgb, var(--ura-status-info-fg) 18%, transparent);
 }
 
 .ura-select-trigger {
@@ -1051,22 +1253,8 @@ body,
 
 .ura-btn-kinetic {
   position: relative;
-  overflow: hidden;
   user-select: none;
-  will-change: transform;
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
-  transition:
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
-    background-color 150ms var(--ura-ease-expo-out),
-    border-color 150ms var(--ura-ease-expo-out),
-    box-shadow 180ms var(--ura-ease-expo-out),
-    color 150ms ease;
-}
-
-.ura-btn-shine {
-  position: relative;
-  overflow: hidden;
+  transition: color 150ms ease;
 }
 
 .ura-btn-shine::after {
@@ -1083,23 +1271,17 @@ body,
   pointer-events: none;
 }
 
-.ura-btn-shine:hover:not(:disabled)::after {
+.ura-btn:hover:not(:disabled) > .ura-btn-shine::after {
   transform: translateX(130%) skewX(-18deg);
   transition: transform 520ms var(--ura-ease-expo-out);
 }
 
-.ura-btn-kinetic:active:not(:disabled) {
-  transform: translate3d(0, 0, 0) scale(0.95);
-  transition: transform 90ms var(--ura-ease-snap-in);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .ura-btn-kinetic,
-  .ura-btn-kinetic:active:not(:disabled),
-  .ura-btn-icon-only,
-  .ura-btn-icon-only:active:not(:disabled),
-  .ura-chrome-icon-btn,
-  .ura-chrome-icon-btn:active:not(:disabled),
+  [data-press-mode="surface"] > .ura-btn-visual,
+  [data-press-mode="surface"]:active > .ura-btn-visual,
+  [data-press-mode="glyph"] .ura-icon-glyph,
+  [data-press-mode="glyph"]:hover .ura-icon-glyph,
+  [data-press-mode="glyph"]:active .ura-icon-glyph,
   .ura-stepper-btn svg,
   .ura-stepper-btn:active:not(:disabled) svg,
   .ura-hold-btn,
@@ -1111,14 +1293,13 @@ body,
   }
 }
 
-[data-reduced-motion="true"]
+:is([data-reduced-motion="true"], [data-instant-motion="true"])
   :is(
-    .ura-btn-kinetic,
-    .ura-btn-kinetic:active:not(:disabled),
-    .ura-btn-icon-only,
-    .ura-btn-icon-only:active:not(:disabled),
-    .ura-chrome-icon-btn,
-    .ura-chrome-icon-btn:active:not(:disabled),
+    [data-press-mode="surface"] > .ura-btn-visual,
+    [data-press-mode="surface"]:active > .ura-btn-visual,
+    [data-press-mode="glyph"] .ura-icon-glyph,
+    [data-press-mode="glyph"]:hover .ura-icon-glyph,
+    [data-press-mode="glyph"]:active .ura-icon-glyph,
     .ura-stepper-btn svg,
     .ura-stepper-btn:active:not(:disabled) svg,
     .ura-hold-btn,
@@ -2570,6 +2751,339 @@ body,
   --ura-chat-harness-icon-size: calc(var(--ura-space-3) - 1px);
 }
 
+/* Timeline dividers: a wavy line where the thread moved to another harness, a dashed rule where
+   compaction summarised the turns above. Both fade out toward the timeline's edges. */
+.ura-timeline-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-3);
+  width: 100%;
+  padding-block: var(--ura-space-2);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  line-height: 1.4;
+}
+
+.ura-timeline-divider-wave,
+.ura-timeline-divider-rule {
+  flex: 1 1 0;
+  min-width: var(--ura-space-6);
+  --ura-divider-fade: linear-gradient(to left, #000 40%, transparent);
+}
+
+.ura-timeline-divider-wave[data-side="end"],
+.ura-timeline-divider-rule[data-side="end"] {
+  --ura-divider-fade: linear-gradient(to right, #000 40%, transparent);
+}
+
+.ura-timeline-divider-wave {
+  --ura-divider-wave-r: 4px;
+  --ura-divider-wave-w: calc(var(--ura-hairline) * 1.25);
+  height: calc(var(--ura-divider-wave-r) * 2);
+  /* Two rows of half circles, offset by half a period: upper arcs on the top half, lower arcs on the
+     bottom half, which join into one continuous wave. */
+  background:
+    radial-gradient(
+      circle at 50% 100%,
+      transparent calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w)),
+      var(--ura-border-strong) calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w))
+        var(--ura-divider-wave-r),
+      transparent var(--ura-divider-wave-r)
+    )
+    0 0 / calc(var(--ura-divider-wave-r) * 4) var(--ura-divider-wave-r) repeat-x,
+    radial-gradient(
+      circle at 50% 0,
+      transparent calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w)),
+      var(--ura-border-strong) calc(var(--ura-divider-wave-r) - var(--ura-divider-wave-w))
+        var(--ura-divider-wave-r),
+      transparent var(--ura-divider-wave-r)
+    )
+    calc(var(--ura-divider-wave-r) * 2) 100% / calc(var(--ura-divider-wave-r) * 4)
+    var(--ura-divider-wave-r) repeat-x;
+  mask-image: var(--ura-divider-fade);
+}
+
+.ura-timeline-divider-wave[data-side="start"] {
+  background-position:
+    right 0 top 0,
+    right calc(var(--ura-divider-wave-r) * 2) bottom 0;
+}
+
+.ura-timeline-divider-rule {
+  height: 0;
+  border-top: var(--ura-hairline) dashed var(--ura-border-strong);
+  mask-image: var(--ura-divider-fade);
+}
+
+.ura-timeline-divider-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(36rem, 72%);
+  text-align: center;
+}
+
+.ura-timeline-divider-route {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  color: var(--ura-fg-secondary);
+  font-weight: 500;
+}
+
+.ura-timeline-divider-harness {
+  white-space: nowrap;
+}
+
+.ura-timeline-divider-arrow,
+.ura-timeline-divider-glyph {
+  flex: none;
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-divider-note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--ura-space-2);
+}
+
+.ura-timeline-divider-note > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-2);
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-divider-tokens {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  font-family: var(--ura-font-code);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-timeline-divider-tokens .ura-timeline-divider-arrow {
+  width: 10px;
+  height: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-timeline-divider {
+    animation: ura-timeline-divider-in var(--ura-motion-fast) var(--ura-ease-expo-out) both;
+  }
+}
+
+@keyframes ura-timeline-divider-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* One-line divider body: title, then a button or the elapsed time, on the same row. */
+.ura-timeline-divider-body[data-layout="row"] {
+  flex-direction: row;
+  gap: var(--ura-space-2);
+}
+
+/* Compaction marker: the line, then its Summary pill centred under the title. */
+.ura-timeline-compaction {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.ura-timeline-compaction-action {
+  display: flex;
+  justify-content: center;
+  margin-top: calc(var(--ura-space-1) * -1);
+  padding-bottom: var(--ura-space-1);
+}
+
+.ura-timeline-compaction-action-icon {
+  flex: none;
+  width: var(--ura-space-3);
+  height: var(--ura-space-3);
+}
+
+.ura-compaction-summary-copy:focus-visible {
+  outline: 2px solid var(--ura-accent-solid);
+  outline-offset: 2px;
+}
+
+/* A side-panel-sized frame for the summary, for the component kit's stand-in panel. */
+.ura-compaction-summary-frame {
+  flex: none;
+  width: 20rem;
+  height: 24rem;
+  overflow: hidden;
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-panel);
+}
+
+/* Compacted context in the side panel. */
+.ura-compaction-summary {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--ura-bg-surface);
+}
+
+.ura-compaction-summary-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-2) 0 var(--ura-space-4);
+}
+
+.ura-compaction-summary-title {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+}
+
+.ura-compaction-summary-icon {
+  flex: none;
+  width: var(--ura-space-4);
+  height: var(--ura-space-4);
+  color: var(--ura-fg-muted);
+}
+
+.ura-compaction-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1);
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-4) var(--ura-space-3);
+  border-bottom: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-compaction-summary-meta > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-1);
+}
+
+.ura-compaction-summary-copy {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ura-space-7);
+  height: var(--ura-space-7);
+  flex: none;
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: var(--ura-fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-compaction-summary-copy:hover,
+.ura-compaction-summary-copy[data-copied="true"] {
+  background: var(--ura-bg-subtle);
+  color: var(--ura-fg-primary);
+}
+
+.ura-compaction-summary-copy svg {
+  width: var(--ura-space-4);
+  height: var(--ura-space-4);
+}
+
+.ura-compaction-summary-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--ura-space-3) var(--ura-space-4) var(--ura-space-4);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ura-compaction-summary-foot {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-4);
+  border-top: var(--ura-hairline) solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-compaction-summary-empty {
+  align-items: center;
+  justify-content: center;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-6);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+  text-align: center;
+}
+
+.ura-compaction-summary-wait {
+  margin: 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-compaction-summary-empty p {
+  margin: 0;
+  max-width: 18rem;
+}
+
+.ura-compaction-summary-empty-icon {
+  width: var(--ura-space-5);
+  height: var(--ura-space-5);
+}
+
+/* Live Compacting block: the dashed rules march inward and the glyph breathes while it runs. */
+.ura-timeline-compacting .ura-timeline-divider-title {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"] {
+  height: var(--ura-hairline);
+  border-top: 0;
+  background:
+    linear-gradient(to right, var(--ura-border-strong) 50%, transparent 50%) 0 0 /
+    var(--ura-space-2) 100% repeat-x;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"][data-side="start"] {
+    animation: ura-compacting-march 0.9s linear infinite;
+  }
+
+  .ura-timeline-compacting .ura-timeline-divider-rule[data-live="true"][data-side="end"] {
+    animation: ura-compacting-march 0.9s linear infinite reverse;
+  }
+
+  .ura-timeline-compacting-glyph {
+    animation: ura-compacting-breathe 1.6s var(--ura-motion-ease) infinite;
+  }
+}
+
+@keyframes ura-compacting-march {
+  to {
+    background-position: var(--ura-space-2) 0;
+  }
+}
+
+@keyframes ura-compacting-breathe {
+  50% {
+    transform: scaleY(0.72);
+    opacity: 0.6;
+  }
+}
+
 .ura-chat-meta-field {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -2904,7 +3418,9 @@ body,
   --ura-inline-alert-icon: var(--ura-safety-error-fg);
 }
 
-.ura-inline-alert-docked[data-variant="docked"] > svg {
+.ura-inline-alert-docked[data-variant="docked"] > svg,
+.ura-inline-alert-docked[data-variant="docked"] > .ura-icon-frame,
+.ura-inline-alert-docked[data-variant="docked"] > .ura-icon-frame > svg {
   width: 16px;
   height: 16px;
   color: var(--ura-inline-alert-icon);
@@ -3294,6 +3810,7 @@ body,
   height: var(--ura-chat-harness-icon-size, var(--ura-space-4));
 }
 
+.ura-cmp-trigger-icon > .ura-icon-frame,
 .ura-cmp-trigger-icon > .ura-icon-optical-wrap,
 .ura-cmp-trigger-icon svg {
   display: block;
@@ -5389,7 +5906,9 @@ button.ura-cmp-slot[data-unavailable="true"]:hover > .ura-cmp-trigger-icon {
   color: var(--ura-fg-muted);
 }
 
-.ura-orbital-icon > svg {
+.ura-orbital-icon > svg,
+.ura-orbital-icon > .ura-icon-frame,
+.ura-orbital-icon > .ura-icon-frame > svg {
   width: 14px;
   height: 14px;
 }
@@ -6885,7 +7404,9 @@ aside[data-dragging] * {
   block-size: 16px;
 }
 
-.ura-file-icon > svg {
+.ura-file-icon > svg,
+.ura-file-icon > .ura-icon-frame,
+.ura-file-icon > .ura-icon-frame > svg {
   inline-size: 100%;
   block-size: 100%;
 }
@@ -7270,19 +7791,20 @@ aside[data-dragging] * {
    descenders, which pushes the digit above the arrow's middle. Trimming it to the cap height lets
    align-items: center line the digit's middle up with the arrow's; the nudge is the fallback where
    text-box isn't supported. */
-.ura-git-sync-count > svg {
-  display: block;
+.ura-git-sync-count > svg,
+.ura-git-sync-count > .ura-icon-frame {
+  display: inline-flex;
   flex-shrink: 0;
 }
 
-.ura-git-sync-count > span {
+.ura-git-sync-count > span:not(.ura-icon-frame) {
   display: block;
   line-height: 1;
   transform: translateY(0.5px);
 }
 
 @supports (text-box: trim-both cap alphabetic) {
-  .ura-git-sync-count > span {
+  .ura-git-sync-count > span:not(.ura-icon-frame) {
     text-box: trim-both cap alphabetic;
     transform: none;
   }
@@ -8650,15 +9172,41 @@ span.ura-thinking-detail {
   position: relative;
   z-index: 10;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 6px;
   background: var(--ura-surface-frosted-bg);
   border-bottom: var(--ura-hairline) solid transparent;
   transition: border-color var(--ura-motion-fast) var(--ura-ease-expo-out);
   flex-shrink: 0;
+}
+
+/* Top row: branch and sync on the left, more and Commit on the right. Second row: scope and
+   totals on the left, the icon-only view tools on the right. */
+.ura-git-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.ura-git-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ura-git-toolbar-row[data-row="scope"] .ura-git-toolbar-group:first-child {
+  gap: 10px;
+}
+
+.ura-git-toolbar-sep {
+  width: var(--ura-hairline);
+  height: 14px;
+  margin: 0 3px;
+  background: var(--ura-border-subtle);
 }
 
 .ura-git-changes-toolbar[data-scrolled="true"] {
@@ -8894,22 +9442,52 @@ span.ura-thinking-detail {
   margin-left: auto;
 }
 
-/* Unified Commit Composer Popover */
+/* Commit and line comment composers: an inset message field that carries its own focus ring
+   (the popover itself keeps its usual border), then one row with the context on the left
+   (staged count, or file and line) and the action on the right. */
 .ura-git-commit-popover {
   width: min(360px, calc(100vw - 24px));
-  padding: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.ura-git-commit-popover:focus-within {
-  border-color: var(--ura-accent-solid);
+.ura-git-composer-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-composer-field {
+  border: var(--ura-hairline) solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-subtle);
+  transition:
+    border-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    box-shadow var(--ura-motion-fast) var(--ura-ease-expo-out),
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+.ura-git-composer-field:hover {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-git-composer-field:focus-within {
+  border-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
+  background: var(--ura-bg-elevated);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
 }
 
 .ura-git-composer-textarea {
   display: block;
   width: 100%;
-  min-height: 88px;
+  min-height: 72px;
   max-height: 160px;
-  padding: 12px 14px 6px;
+  padding: 9px 11px;
   border: 0;
   background: transparent;
   color: var(--ura-fg-primary);
@@ -8918,6 +9496,10 @@ span.ura-thinking-detail {
   line-height: 1.5;
   resize: none;
   outline: none;
+}
+
+.ura-git-composer-textarea[data-size="compact"] {
+  min-height: 56px;
 }
 
 .ura-git-composer-textarea::placeholder {
@@ -8929,15 +9511,34 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 10px 10px 14px;
+  padding: 0 2px;
 }
 
-.ura-git-staged-dot {
+.ura-git-composer-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ura-fg-muted);
+}
+
+.ura-git-composer-dot {
   width: 6px;
   height: 6px;
+  flex-shrink: 0;
   border-radius: var(--ura-radius-pill);
+  background: var(--ura-fg-muted);
+}
+
+.ura-git-composer-hint[data-tone="staged"] {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-git-composer-hint[data-tone="staged"] .ura-git-composer-dot {
   background: var(--ura-status-success-fg);
-  display: inline-block;
 }
 
 /* ── Collapsible File Diff Card (code-snippet themed) ── */
@@ -9064,47 +9665,17 @@ span.ura-thinking-detail {
   pointer-events: auto;
 }
 
-/* File type badge next to filename */
-.ura-git-file-icon {
-  min-width: 20px;
-  height: 18px;
-  padding: 0 3px;
-  border-radius: 5px;
-  display: inline-flex;
+/* Opened card with no text patch (a binary file, or a mode-only change): a quiet note, with
+   the file preview one click away, instead of an empty body that looks like it closed again. */
+.ura-git-empty-diff {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  font-family: var(--ura-font-code);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-secondary);
-}
-
-.ura-git-file-icon[data-ext-group="ts"] {
-  background: var(--ura-role-sky-bg);
-  color: var(--ura-role-sky-fg);
-}
-
-.ura-git-file-icon[data-ext-group="style"] {
-  background: var(--ura-role-violet-bg);
-  color: var(--ura-role-violet-fg);
-}
-
-.ura-git-file-icon[data-ext-group="data"] {
-  background: var(--ura-role-amber-bg);
-  color: var(--ura-role-amber-fg);
-}
-
-.ura-git-file-icon[data-ext-group="rust"] {
-  background: var(--ura-role-coral-bg);
-  color: var(--ura-role-coral-fg);
-}
-
-.ura-git-file-icon[data-ext-group="doc"] {
-  background: var(--ura-role-emerald-bg);
-  color: var(--ura-role-emerald-fg);
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
 }
 
 .ura-git-diff-body {
@@ -9323,12 +9894,11 @@ span.ura-thinking-detail {
 
 /* Floating Line Comment Popover (unified composer shell) */
 .ura-git-line-comment-popover {
-  width: min(440px, calc(100vw - 24px));
-  padding: 0;
-}
-
-.ura-git-line-comment-popover:focus-within {
-  border-color: var(--ura-accent-solid);
+  width: min(400px, calc(100vw - 24px));
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .ura-git-line-chip {
@@ -9341,37 +9911,6 @@ span.ura-thinking-detail {
   font-family: var(--ura-font-code);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
-}
-
-.ura-git-attach-icon-btn {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-accent-solid);
-  color: var(--ura-accent-on-solid);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition:
-    background-color var(--ura-motion-fast) ease,
-    opacity var(--ura-motion-fast) ease,
-    transform 100ms ease-out;
-}
-
-.ura-git-attach-icon-btn:hover:not(:disabled) {
-  background: var(--ura-accent-solid-hover);
-}
-
-.ura-git-attach-icon-btn:active:not(:disabled) {
-  transform: scale(0.94);
-}
-
-.ura-git-attach-icon-btn:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
 }
 
 /* Compact Hover Preview Popover for saved line comments */
@@ -9398,12 +9937,44 @@ span.ura-thinking-detail {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border: var(--ura-hairline) dashed var(--ura-border-subtle);
-  border-radius: var(--ura-radius-control);
+  gap: 8px;
+  padding: 4px 10px;
   font-size: 11.5px;
-  color: var(--ura-fg-secondary);
+  color: var(--ura-fg-muted);
+}
+
+/* One-letter file status (M, A, D, R, U) as a small tinted chip, coloured by kind */
+.ura-git-status-chip {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  font-family: var(--ura-font-code);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--ura-safety-warning-bg);
+  color: var(--ura-safety-warning-fg);
+}
+
+.ura-git-status-chip[data-status="A"],
+.ura-git-status-chip[data-status="?"] {
+  background: var(--ura-status-success-bg);
+  color: var(--ura-status-success-fg);
+}
+
+.ura-git-status-chip[data-status="D"] {
+  background: var(--ura-safety-error-bg);
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-git-status-chip[data-status="R"],
+.ura-git-status-chip[data-status="C"] {
+  background: var(--ura-status-info-bg);
+  color: var(--ura-status-info-fg);
 }
 
 .ura-ctx-diff-card {
@@ -9689,6 +10260,66 @@ span.ura-thinking-detail {
 
 .ura-browser-address-input {
   height: 26px;
+}
+
+.ura-browser-control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  block-size: 28px;
+  margin-inline: var(--ura-space-1);
+  padding-inline-end: 2px;
+  border-radius: 9999px;
+  background: var(--ura-accent-subtle);
+  transition: background-color var(--ura-motion-base) var(--ura-ease-expo-out);
+  animation: uraBrowserControlIn var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-browser-control[data-status="human"] {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-browser-control-text {
+  padding-inline: 2px var(--ura-space-2);
+  white-space: nowrap;
+}
+
+@keyframes uraBrowserControlIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The frame always takes its 2px, so lighting it never moves or resizes the native view. */
+.ura-webview-frame {
+  box-sizing: border-box;
+  overflow: hidden; /* rounds the slot's own corners inside the ring */
+  border: 2px solid var(--ura-bg-canvas);
+  transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-webview-frame[data-frame-tone="active"] {
+  border-color: var(--ura-accent-solid);
+}
+
+:is([data-instant-motion="true"], [data-reduced-motion="true"])
+  :is(.ura-browser-control, .ura-webview-frame) {
+  animation: none;
+  transition: none;
+}
+
+:is([data-instant-motion="true"], [data-reduced-motion="true"])
+  .ura-browser-control
+  :is(.ura-orbital-arc, .ura-orbital-dash, .ura-orbital-dot-orbit, .ura-orbital-icon) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-browser-control,
+  .ura-webview-frame {
+    animation: none;
+    transition: none;
+  }
 }
 
 .ura-menu-shortcut {
@@ -12936,17 +13567,25 @@ span.ura-thinking-detail {
   height: 28px;
   align-self: flex-start;
   overflow: hidden;
-  background: var(--ura-element-fill-rest);
-  transform: translate3d(0, 0, 0) scale(1);
-  backface-visibility: hidden;
-  transition:
-    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
-    background-color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-split-menu:active {
-  transform: translate3d(0, 0, 0) scale(0.96);
-  transition: transform 90ms var(--ura-ease-snap-in);
+.ura-split-menu > .ura-btn-visual {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ura-element-fill-rest);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ura-split-menu-labeled > .ura-btn-visual {
+  background: var(--ura-bg-elevated);
+  box-shadow: var(--ura-elevation-floating);
+}
+
+.ura-split-menu > button {
+  position: relative;
+  z-index: 1;
 }
 
 /* The pill clips its halves, so an outset ring would be cut off: draw each half's ring inside it. */
@@ -18778,7 +19417,9 @@ span.ura-thinking-detail {
   color: var(--ura-fg-primary);
 }
 
-.ura-prop-identity-tile > svg {
+.ura-prop-identity-tile > svg,
+.ura-prop-identity-tile > .ura-icon-frame,
+.ura-prop-identity-tile > .ura-icon-frame > svg {
   width: 18px;
   height: 18px;
 }
@@ -21296,7 +21937,9 @@ line.ura-genui-radar-ring[data-active="true"] {
   outline: none;
 }
 
-.ura-chat-ref-chip-label > svg {
+.ura-chat-ref-chip-label > svg,
+.ura-chat-ref-chip-label > .ura-icon-frame,
+.ura-chat-ref-chip-label > .ura-icon-frame > svg {
   color: var(--ura-accent-fg);
 }
 
@@ -22260,4 +22903,72 @@ line.ura-genui-radar-ring[data-active="true"] {
   white-space: pre-wrap;
   word-break: break-word;
   font-variant-numeric: tabular-nums;
+}
+
+/* Dev-only IconOpticalAudit calibration harness layout & crosshair grid */
+.ura-optical-audit {
+  min-width: 0;
+}
+
+.ura-optical-audit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--ura-space-3);
+}
+
+.ura-optical-audit-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+}
+
+.ura-optical-audit-cell,
+.ura-optical-audit-zoom-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ura-optical-audit-zoom-box {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-canvas);
+  border: 1px solid var(--ura-border-subtle);
+  overflow: hidden;
+}
+
+.ura-optical-audit-zoom-box::before,
+.ura-optical-audit-zoom-box::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  background: color-mix(in srgb, var(--ura-accent-solid) 45%, transparent);
+}
+
+.ura-optical-audit-zoom-box::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  transform: translateX(-0.5px);
+}
+
+.ura-optical-audit-zoom-box::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  transform: translateY(-0.5px);
+}
+
+.ura-optical-audit-zoom-inner {
+  transform: scale(3);
+  transform-origin: center;
 }

@@ -366,7 +366,6 @@ describe('UI Primitive & Registry Alignment', () => {
   });
 
   test('RightSplitHost mounts InspectorContent and FileExplorerPane at MAX_RIGHT_PANES and shares PaneTabBar with BottomDrawerHost', async () => {
-    const toggledShortcuts: number[] = [];
     const openedDirs: string[] = [];
     const openedFiles: string[] = [];
     const [relPath, setRelPath] = createSignal('');
@@ -485,7 +484,6 @@ describe('UI Primitive & Registry Alignment', () => {
               setBottomOpen(false);
             }}
             onSpawnTab={() => {}}
-            onToggleShortcut={() => toggledShortcuts.push(1)}
           />
         </div>
       </PrimitiveI18nProvider>
@@ -528,11 +526,13 @@ describe('UI Primitive & Registry Alignment', () => {
     ).toBe(true);
 
     expect(view.getByTestId('bottom-terminal')).toBeTruthy();
+    // Ctrl+` belongs to the layout.toggleTerminal manifest entry (AppShellHotkeys); the drawer
+    // primitive owns no key of its own, so the key leaves it open.
     fireEvent.keyDown(
       view.container.querySelector('[data-bottom-drawer-host="true"]') as HTMLElement,
       { key: '`', ctrlKey: true },
     );
-    expect(toggledShortcuts).toHaveLength(1);
+    expect(view.getByTestId('bottom-terminal')).toBeTruthy();
 
     const pane2 = view.container.querySelector('[data-right-pane-id="pane-2"]') as HTMLElement;
     fireEvent.click(within(pane2).getByRole('button', { name: /close/i }));

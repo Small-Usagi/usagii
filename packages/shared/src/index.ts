@@ -105,6 +105,7 @@ export {
   type OfficialBinaryRoute,
   officialBinaryRouteSchema,
 } from './auth';
+export * from './browser-control';
 export { browserSettingsSchema } from './browser-settings';
 export * from './composer';
 export {
@@ -138,6 +139,7 @@ export {
   resolveOpaqueCanvas,
   wcagContrastRatio,
 } from './contrast';
+export * from './devserver';
 export { ProtocolError, type ProtocolErrorCode } from './errors';
 export {
   type ExtensionContextBlock,
@@ -503,6 +505,7 @@ export {
   AGENT_EVENT_VERSION,
   type AgentEvent,
   agentEventSchema,
+  COMPACTION_SUMMARY_MAX_CHARS,
   decodeMessage,
   encodeMessage,
   type InlineQuestionBlock,
@@ -670,6 +673,7 @@ export {
   blobMediaTypeSchema,
   CHECKPOINT_TURN_LIST_CAP,
   type ChecklistItem,
+  COMPACTION_LIVE_SUMMARY_MAX_CHARS,
   type CommittedRow,
   checklistItemSchema,
   committedRowSchema,

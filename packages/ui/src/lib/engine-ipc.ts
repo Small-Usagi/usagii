@@ -1,4 +1,5 @@
 import {
+  type DevServerAgentEvent,
   decodeMessage,
   encodeMessage,
   type Message,
@@ -191,9 +192,24 @@ export interface ChatSessionIpc {
   cancelQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   promoteQueued?(threadId: string, itemId: string): Promise<PayloadOf<'queue.items'>>;
   subscribeQueue?(listener: (payload: PayloadOf<'queue.updated'>) => void): () => void;
+  /** Live context compaction start/settle pushes (`context.compaction.state`). */
+  subscribeCompaction?(
+    listener: (payload: PayloadOf<'context.compaction.state'>) => void,
+  ): () => void;
   /** Unsolicited engine pushes from AI model side-chat / subagent-pane tools. */
   subscribeSideChatPaneAction?(
     listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
+  ): () => void;
+  /** Who controls each browser tab right now. */
+  getBrowserControl?(): Promise<PayloadOf<'browser.control.state'>>;
+  /** Control pill actions; the reply carries the resulting state. */
+  browserControlAction?(
+    tabId: string,
+    action: PayloadOf<'browser.control.action'>['action'],
+  ): Promise<PayloadOf<'browser.control.state'>>;
+  /** Unsolicited browser control changes, including takeovers by real mouse or keyboard input. */
+  subscribeBrowserControl?(
+    listener: (payload: PayloadOf<'browser.control.state'>) => void,
   ): () => void;
   /** Engine crash/restart notifications from the shell watchdog. */
   subscribeEngineStatus?(listener: (status: EngineLinkStatus) => void): () => void;
@@ -252,6 +268,16 @@ export interface WorkspaceSessionIpc {
   openExternal?(
     input: PayloadOf<'workspace.openExternal'>,
   ): Promise<PayloadOf<'workspace.openExternal.result'>>;
+  /** Lists detected or configured dev server targets for a worktree. */
+  listDevServers?(input: PayloadOf<'devserver:list'>): Promise<PayloadOf<'devserver:list.result'>>;
+  /** Launches a dev server target inside a managed PTY session. */
+  launchDevServer?(
+    input: PayloadOf<'devserver:launch'>,
+  ): Promise<PayloadOf<'devserver:launch.result'>>;
+  /** Cleanly stops a managed dev server target. */
+  stopDevServer?(input: PayloadOf<'devserver:stop'>): Promise<PayloadOf<'devserver:stop.result'>>;
+  /** Subscribes to unsolicited dev_server_detected / dev_server_ready / dev_server_stopped frames. */
+  subscribeDevServerEvents?(listener: (event: DevServerAgentEvent) => void): () => void;
 }
 
 export interface ProviderSessionIpc {
@@ -994,6 +1020,46 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       };
     },
 
+    subscribeCompaction(
+      listener: (payload: PayloadOf<'context.compaction.state'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      // Both supervisor sockets forward pushes: deliver each envelope id once.
+      // Never evict seen ids while subscribed: a long compaction (up to the 5-minute deadline at
+      // 4 Hz) can emit >1,024 frames, and a bounded FIFO window would thrash during a buffered
+      // request-socket replay and re-deliver the terminal `done` frame.
+      const seen = new Set<string>();
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'context.compaction.state') {
+            if (seen.has(msg.id)) return;
+            seen.add(msg.id);
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        seen.clear();
+        unlisten?.();
+      };
+    },
+
     subscribeSideChatPaneAction(
       listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
     ): () => void {
@@ -1030,6 +1096,63 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return () => {
         disposed = true;
         unlisten?.();
+      };
+    },
+
+    getBrowserControl(): Promise<PayloadOf<'browser.control.state'>> {
+      return request('browser.control.get', {}, 'browser.control.state');
+    },
+
+    browserControlAction(
+      tabId: string,
+      action: PayloadOf<'browser.control.action'>['action'],
+    ): Promise<PayloadOf<'browser.control.state'>> {
+      return request('browser.control.action', { tabId, action }, 'browser.control.state');
+    },
+
+    subscribeBrowserControl(
+      listener: (payload: PayloadOf<'browser.control.state'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlistenFrames: (() => void) | undefined;
+      let unlistenReconnect: (() => void) | undefined;
+      // Both supervisor sockets forward unsolicited pushes: deliver each envelope id once,
+      // and clear on engine reconnect because the engine's push sequence restarts at `bc-1`.
+      const seen = new Set<string>();
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'browser.control.state') {
+            if (seen.has(msg.id)) return;
+            seen.add(msg.id);
+            listener(msg.payload);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) fn();
+          else unlistenFrames = fn;
+        },
+        () => undefined,
+      );
+      void listen(ENGINE_RECONNECTED_EVENT, () => {
+        if (!disposed) seen.clear();
+      }).then(
+        (fn) => {
+          if (disposed) fn();
+          else unlistenReconnect = fn;
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        seen.clear();
+        unlistenFrames?.();
+        unlistenReconnect?.();
       };
     },
 
@@ -1196,6 +1319,62 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       input: PayloadOf<'workspace.openExternal'>,
     ): Promise<PayloadOf<'workspace.openExternal.result'>> {
       return request('workspace.openExternal', input, 'workspace.openExternal.result');
+    },
+
+    listDevServers(
+      input: PayloadOf<'devserver:list'>,
+    ): Promise<PayloadOf<'devserver:list.result'>> {
+      return request('devserver:list', input, 'devserver:list.result');
+    },
+
+    launchDevServer(
+      input: PayloadOf<'devserver:launch'>,
+    ): Promise<PayloadOf<'devserver:launch.result'>> {
+      return request('devserver:launch', input, 'devserver:launch.result');
+    },
+
+    stopDevServer(input: PayloadOf<'devserver:stop'>): Promise<PayloadOf<'devserver:stop.result'>> {
+      return request('devserver:stop', input, 'devserver:stop.result');
+    },
+
+    subscribeDevServerEvents(listener: (event: DevServerAgentEvent) => void): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      const seen = createRecentIdSet(MOCK_PREVIEW_DEDUPE_WINDOW);
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (
+            msg.type === 'dev_server_detected' ||
+            msg.type === 'dev_server_ready' ||
+            msg.type === 'dev_server_stopped'
+          ) {
+            if (!seen.add(msg.id)) return;
+            listener({
+              v: 1,
+              kind: msg.type,
+              ...msg.payload,
+            } as DevServerAgentEvent);
+          }
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
     },
 
     getProviderRoster(): Promise<PayloadOf<'provider.roster'>> {

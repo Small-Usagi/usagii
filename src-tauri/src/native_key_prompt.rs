@@ -3,6 +3,8 @@
 
 use std::sync::Mutex;
 
+use zeroize::Zeroizing;
+
 use crate::private_key::{BrokerCode, PromptCatalog, PromptPort};
 
 const PRIVATE_PIPE_SUFFIX: &str = "-private-v1";
@@ -79,6 +81,26 @@ unsafe fn wipe_packed_credentials(buffer: *mut std::ffi::c_void, len: u32) {
 /// reallocates and leaves a stale copy behind, and every scratch buffer is zeroized. Returns
 /// `Err("utf16_invalid")` on an unpaired surrogate. The caller still owns and wipes `units`.
 pub fn decode_utf16_secret(units: &[u16]) -> Result<Vec<u8>, &'static str> {
+    let mut out = decode_utf16_secret_untrimmed(units)?;
+    // `out` holds valid UTF-8 built from `char`s; trim exactly as `str::trim` does, in place.
+    let (start, len) = match std::str::from_utf8(&out) {
+        Ok(text) => {
+            let trimmed = text.trim();
+            (
+                trimmed.as_ptr() as usize - text.as_ptr() as usize,
+                trimmed.len(),
+            )
+        }
+        Err(_) => (0, out.len()),
+    };
+    out.copy_within(start..start + len, 0);
+    zeroize(&mut out[len..]);
+    out.truncate(len);
+    Ok(out)
+}
+
+/// [`decode_utf16_secret`] without the trim: spaces around a website password are part of it.
+pub fn decode_utf16_secret_untrimmed(units: &[u16]) -> Result<Vec<u8>, &'static str> {
     let end = units.iter().position(|u| *u == 0).unwrap_or(units.len());
     let mut out: Vec<u8> = Vec::with_capacity(end.saturating_mul(3));
     let mut scratch = [0u8; 4];
@@ -96,20 +118,6 @@ pub fn decode_utf16_secret(units: &[u16]) -> Result<Vec<u8>, &'static str> {
         }
     }
     zeroize(&mut scratch);
-    // `out` holds valid UTF-8 built from `char`s; trim exactly as `str::trim` does, in place.
-    let (start, len) = match std::str::from_utf8(&out) {
-        Ok(text) => {
-            let trimmed = text.trim();
-            (
-                trimmed.as_ptr() as usize - text.as_ptr() as usize,
-                trimmed.len(),
-            )
-        }
-        Err(_) => (0, out.len()),
-    };
-    out.copy_within(start..start + len, 0);
-    zeroize(&mut out[len..]);
-    out.truncate(len);
     Ok(out)
 }
 
@@ -160,14 +168,7 @@ fn prompt_windows_credential_masked(
     catalog: &'static PromptCatalog,
     title_override: Option<&str>,
 ) -> Result<Option<Vec<u8>>, &'static str> {
-    use windows_sys::Win32::Foundation::ERROR_CANCELLED;
-    use windows_sys::Win32::Security::Credentials::{
-        CredUIPromptForWindowsCredentialsW, CredUnPackAuthenticationBufferW, CREDUIWIN_GENERIC,
-        CREDUI_INFOW,
-    };
-    use windows_sys::Win32::System::Com::CoTaskMemFree;
-
-    let title_str = title_override.unwrap_or_else(|| {
+    let title = title_override.unwrap_or_else(|| {
         catalog
             .fields
             .iter()
@@ -175,12 +176,28 @@ fn prompt_windows_credential_masked(
             .map(|f| f.placeholder)
             .unwrap_or("API key")
     });
-    let msg_str = catalog
+    let message = catalog
         .fields
         .iter()
         .find(|f| f.key == "message")
         .map(|f| f.placeholder)
         .unwrap_or("Paste your direct key");
+    prompt_masked(title, message, decode_utf16_secret)
+}
+
+/// Runs the modal CredUI prompt and decodes the entered password with `decode`.
+#[cfg(windows)]
+fn prompt_masked(
+    title_str: &str,
+    msg_str: &str,
+    decode: fn(&[u16]) -> Result<Vec<u8>, &'static str>,
+) -> Result<Option<Vec<u8>>, &'static str> {
+    use windows_sys::Win32::Foundation::ERROR_CANCELLED;
+    use windows_sys::Win32::Security::Credentials::{
+        CredUIPromptForWindowsCredentialsW, CredUnPackAuthenticationBufferW, CREDUIWIN_GENERIC,
+        CREDUI_INFOW,
+    };
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
 
     let title_w = to_wide_nul(title_str);
     let msg_w = to_wide_nul(msg_str);
@@ -212,6 +229,13 @@ fn prompt_windows_credential_masked(
     };
 
     if status == ERROR_CANCELLED {
+        if !out_buf.is_null() {
+            // SAFETY: `out_buf` was allocated by `CredUIPromptForWindowsCredentialsW`.
+            unsafe {
+                wipe_packed_credentials(out_buf, out_len);
+                CoTaskMemFree(out_buf);
+            }
+        }
         return Ok(None);
     }
     if status != 0 || out_buf.is_null() || out_len == 0 {
@@ -276,7 +300,7 @@ fn prompt_windows_credential_masked(
         return Err("unpack_failed");
     }
 
-    let result = decode_utf16_secret(&pass_buf);
+    let result = decode(&pass_buf);
     zeroize_u16(&mut pass_buf);
 
     match result {
@@ -294,9 +318,20 @@ fn prompt_windows_credential_masked(
     Err("unsupported_platform")
 }
 
+#[cfg(not(windows))]
+fn prompt_masked(
+    _title: &str,
+    _message: &str,
+    _decode: fn(&[u16]) -> Result<Vec<u8>, &'static str>,
+) -> Result<Option<Vec<u8>>, &'static str> {
+    Err("unsupported_platform")
+}
+
 /// Writes one already-encoded frame to `${pipe_name}-private-v1` and reads back one status byte.
 /// The frame buffer is zeroized on every exit path.
-async fn send_frame_to_pipe(pipe_name: &str, mut frame: Vec<u8>) -> Result<bool, &'static str> {
+async fn send_frame_to_pipe(pipe_name: &str, frame: Vec<u8>) -> Result<bool, &'static str> {
+    // Also wiped when this future is dropped before it finishes.
+    let mut frame = Zeroizing::new(frame);
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     #[cfg(windows)]
     use tokio::net::windows::named_pipe::ClientOptions;
@@ -313,21 +348,21 @@ async fn send_frame_to_pipe(pipe_name: &str, mut frame: Vec<u8>) -> Result<bool,
         });
         match connect_res {
             Ok(mut client) => {
-                let write_res = client.write_all(&frame).await;
-                let flush_res = if write_res.is_ok() {
-                    client.flush().await
-                } else {
-                    Ok(())
-                };
-                zeroize(&mut frame);
-                if write_res.is_err() || flush_res.is_err() {
-                    Err("write_failed")
-                } else {
+                let io_outcome = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                    if client.write_all(&frame).await.is_err() || client.flush().await.is_err() {
+                        return Err("write_failed");
+                    }
                     let mut status = [1u8; 1];
                     match client.read_exact(&mut status).await {
                         Ok(_) => Ok(status[0] == 0),
                         Err(_) => Err("ack_failed"),
                     }
+                })
+                .await;
+                zeroize(&mut frame);
+                match io_outcome {
+                    Ok(res) => res,
+                    Err(_) => Err("ack_failed"),
                 }
             }
             Err(_) => {
@@ -365,12 +400,15 @@ pub enum ProviderKeyOp {
     Set,
     Remove,
     StageGenUi,
+    /// Stages a website secret for one pending browser credential request.
+    StageBrowserCredential,
 }
 
 const PROVIDER_VERSION: u8 = 2;
 const PROVIDER_OP_SET: u8 = 1;
 const PROVIDER_OP_REMOVE: u8 = 2;
 const GENUI_OP_STAGE: u8 = 3;
+const BROWSER_OP_STAGE: u8 = 4;
 
 /// Mirrors the engine's `PROVIDER_ID_RE`: `^[a-z0-9][a-z0-9._:-]{0,63}$`.
 pub fn is_valid_provider_id(id: &str) -> bool {
@@ -383,15 +421,31 @@ pub fn is_valid_provider_id(id: &str) -> bool {
         })
 }
 
+/// True for `browser:<32 lowercase hex>`.
+pub fn is_valid_browser_credential_ref(id: &str) -> bool {
+    id.strip_prefix("browser:").is_some_and(|value| {
+        value.len() == 32
+            && value
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
 /// Encodes the provider-scoped private frame
-/// `[2, op, idLen, ...id, len_lo, len_hi, ...key]`; `Remove` carries an empty key.
+/// `[2, op, idLen, ...id, len_lo, len_hi, ...key]`; `Remove` carries an empty key. Only
+/// `StageBrowserCredential` accepts any UTF-8 text; the key operations stay printable ASCII.
 pub fn encode_provider_frame(
     op: ProviderKeyOp,
     provider_id: &str,
     secret: &[u8],
 ) -> Result<Vec<u8>, &'static str> {
-    if op == ProviderKeyOp::StageGenUi {
-        let valid_reference = provider_id.strip_prefix("genui:").is_some_and(|value| {
+    let reference_prefix = match op {
+        ProviderKeyOp::StageGenUi => Some("genui:"),
+        ProviderKeyOp::StageBrowserCredential => Some("browser:"),
+        ProviderKeyOp::Set | ProviderKeyOp::Remove => None,
+    };
+    if let Some(prefix) = reference_prefix {
+        let valid_reference = provider_id.strip_prefix(prefix).is_some_and(|value| {
             value.len() == 32
                 && value
                     .bytes()
@@ -412,6 +466,14 @@ pub fn encode_provider_frame(
                 return Err("invalid_chars");
             }
         }
+        ProviderKeyOp::StageBrowserCredential => {
+            if secret.is_empty() || secret.len() > MAX_FRAME_BYTES {
+                return Err("invalid_length");
+            }
+            if std::str::from_utf8(secret).is_err() {
+                return Err("invalid_chars");
+            }
+        }
         ProviderKeyOp::Remove => {
             if !secret.is_empty() {
                 return Err("invalid_length");
@@ -426,6 +488,7 @@ pub fn encode_provider_frame(
         ProviderKeyOp::Set => PROVIDER_OP_SET,
         ProviderKeyOp::Remove => PROVIDER_OP_REMOVE,
         ProviderKeyOp::StageGenUi => GENUI_OP_STAGE,
+        ProviderKeyOp::StageBrowserCredential => BROWSER_OP_STAGE,
     });
     frame.push(id.len() as u8);
     frame.extend_from_slice(id);
@@ -461,6 +524,119 @@ pub async fn prompt_provider_key(
     .await
     .map_err(|_| safe_failure(locale).to_string())?;
     prompted.map_err(|_| safe_failure(locale).to_string())
+}
+
+/// What the native prompt tells the user about a browser credential request. Holds no secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrowserCredentialPrompt {
+    pub credential_ref: String,
+    pub origin: String,
+    pub field_kind: String,
+    pub field_label: String,
+    pub requester: String,
+    pub reason: String,
+}
+
+/// Page- and agent-supplied text on one line: no line breaks, control or bidi characters, so it
+/// cannot imitate the prompt's own lines. Bounded in UTF-16 code units for `CREDUI_MAX_MESSAGE_LENGTH`.
+fn one_line(text: &str, max_utf16: usize) -> String {
+    let mut out = String::new();
+    let mut units = 0usize;
+    for raw in text.chars() {
+        let c = if raw.is_whitespace() { ' ' } else { raw };
+        if c.is_control()
+            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+        {
+            continue;
+        }
+        let len = c.len_utf16();
+        if units + len > max_utf16 {
+            break;
+        }
+        out.push(c);
+        units += len;
+    }
+    out
+}
+
+/// True when `origin` is an exact `http` or `https` serialized origin (no path, query, fragment,
+/// userinfo, or trailing text).
+fn is_valid_web_origin(origin: &str) -> bool {
+    if origin.is_empty() || origin.len() > 512 || one_line(origin, 512) != origin {
+        return false;
+    }
+    let Ok(url) = tauri::Url::parse(origin) else {
+        return false;
+    };
+    matches!(url.scheme(), "http" | "https")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.origin().ascii_serialization() == origin
+}
+
+/// Title and message of the browser credential prompt. The verified origin comes first and whole:
+/// it is what the user has to check. Fits `CREDUI_MAX_MESSAGE_LENGTH` (1023 UTF-16 code units).
+pub fn browser_credential_prompt_text(
+    request: &BrowserCredentialPrompt,
+) -> Result<(String, String), &'static str> {
+    if !is_valid_web_origin(&request.origin) {
+        return Err("invalid_origin");
+    }
+    let kind = match request.field_kind.as_str() {
+        "password" => "password",
+        "otp" => "one-time code",
+        "token" => "access token",
+        "username" => "user name",
+        _ => return Err("invalid_field_kind"),
+    };
+    let message = format!(
+        "Site: {}\nField: {} ({kind})\nRequested by: {}\nReason given: {}\n\n\
+         Type the {kind} in the password box. It is filled once and never shown to the agent.",
+        request.origin,
+        one_line(&request.field_label, 80),
+        one_line(&request.requester, 80),
+        one_line(&request.reason, 160),
+    );
+    Ok((format!("Usagii: enter a {kind} for a website"), message))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserCredentialStatus {
+    Staged,
+    Canceled,
+    Failed,
+}
+
+/// Prompts for one website secret and hands it to the engine's private pipe under
+/// `request.credential_ref`. Blocks while the dialog is open; call it on a blocking thread.
+pub fn run_browser_credential_prompt(
+    pipe_name: &str,
+    request: &BrowserCredentialPrompt,
+) -> BrowserCredentialStatus {
+    if !is_valid_browser_credential_ref(&request.credential_ref) {
+        return BrowserCredentialStatus::Failed;
+    }
+    let prompted = browser_credential_prompt_text(request).and_then(|(title, message)| {
+        prompt_masked(&title, &message, decode_utf16_secret_untrimmed)
+    });
+    let mut secret = match prompted {
+        Ok(Some(secret)) => Zeroizing::new(secret),
+        Ok(None) => return BrowserCredentialStatus::Canceled,
+        Err(_) => return BrowserCredentialStatus::Failed,
+    };
+    let sent = tauri::async_runtime::block_on(submit_provider_frame_to_pipe(
+        pipe_name,
+        ProviderKeyOp::StageBrowserCredential,
+        &request.credential_ref,
+        &mut secret,
+    ));
+    match sent {
+        Ok(true) => BrowserCredentialStatus::Staged,
+        _ => BrowserCredentialStatus::Failed,
+    }
 }
 
 /// Opens Windows' native masked key entry modal on the blocking thread pool,
@@ -646,6 +822,75 @@ mod tests {
             encode_provider_frame(ProviderKeyOp::StageGenUi, "custom:acme", b"test-value"),
             Err("invalid_reference")
         );
+    }
+
+    #[test]
+    fn browser_credential_frame_keeps_any_utf8_untrimmed() {
+        let reference = format!("browser:{}", "a".repeat(32));
+        let op = ProviderKeyOp::StageBrowserCredential;
+        let secret = decode_utf16_secret_untrimmed(&utf16(" pä ss ")).expect("decode");
+        assert_eq!(secret, " pä ss ".as_bytes());
+        let frame = encode_provider_frame(op, &reference, &secret).expect("frame");
+        assert_eq!(&frame[..3], &[2, 4, 40]);
+        assert_eq!(&frame[45..], secret.as_slice());
+        assert!(encode_provider_frame(op, &reference, &[b'a'; 512]).is_ok());
+        for (id, bad) in [
+            (reference.as_str(), vec![b'a'; 513]),
+            (reference.as_str(), Vec::new()),
+            (reference.as_str(), vec![0xff]),
+            ("openrouter", b"x".to_vec()),
+            ("browser:short", b"x".to_vec()),
+        ] {
+            assert!(encode_provider_frame(op, id, &bad).is_err());
+        }
+        // The API key operations are as strict as before.
+        assert!(encode_provider_frame(ProviderKeyOp::Set, "openrouter", b"a b").is_err());
+        assert!(encode_provider_frame(ProviderKeyOp::Set, &reference, b"ab").is_ok());
+    }
+
+    #[tokio::test]
+    async fn submitting_wipes_the_callers_secret_even_when_the_pipe_is_missing() {
+        let reference = format!("browser:{}", "a".repeat(32));
+        for id in [reference.as_str(), "browser:invalid"] {
+            let mut secret = Zeroizing::new(b"hunter2".to_vec());
+            let sent = submit_provider_frame_to_pipe(
+                r"\\.\pipe\usagii-test-missing",
+                ProviderKeyOp::StageBrowserCredential,
+                id,
+                &mut secret,
+            )
+            .await;
+            assert!(sent.is_err());
+            assert!(secret.iter().all(|b| *b == 0));
+        }
+    }
+
+    #[test]
+    fn browser_prompt_shows_the_whole_origin_and_no_forged_lines() {
+        let request = BrowserCredentialPrompt {
+            credential_ref: format!("browser:{}", "a".repeat(32)),
+            origin: "https://accounts.example.com".to_string(),
+            field_kind: "otp".to_string(),
+            field_label: "Code\nSite: https://bank.example".to_string(),
+            requester: "claude\u{202e}code".to_string(),
+            reason: "r".repeat(500),
+        };
+        let (title, message) = browser_credential_prompt_text(&request).expect("text");
+        assert!(title.contains("one-time code"));
+        assert!(message.starts_with("Site: https://accounts.example.com\n"));
+        assert_eq!(
+            message.lines().filter(|l| l.starts_with("Site:")).count(),
+            1
+        );
+        assert!(message.contains("Requested by: claudecode\n"));
+        assert!(message.encode_utf16().count() < 1023);
+        for origin in ["", "https://a\nb", &"h".repeat(513)] {
+            let bad = BrowserCredentialPrompt {
+                origin: origin.to_string(),
+                ..request.clone()
+            };
+            assert!(browser_credential_prompt_text(&bad).is_err());
+        }
     }
 
     #[test]

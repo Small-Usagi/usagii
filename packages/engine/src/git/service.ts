@@ -75,43 +75,67 @@ const KILL_GRACE_MS = 2_000;
  */
 export const ALLOWED_GIT_EXECUTABLES: ReadonlySet<string> = new Set(['git.exe', 'wsl.exe', 'git']);
 
+function resolveAllowedGitExecutable(
+  raw: string | undefined,
+): 'git.exe' | 'wsl.exe' | 'git' | null {
+  switch (raw) {
+    case 'git.exe':
+      return 'git.exe';
+    case 'wsl.exe':
+      return 'wsl.exe';
+    case 'git':
+      return 'git';
+    default:
+      return null;
+  }
+}
+
 /**
  * @primitive defaultGitExec (production git executor)
  * @invariants Starts a process only when `argv[0]` is exactly one of `ALLOWED_GIT_EXECUTABLES`
- * (`git.exe`, `wsl.exe`, `git`); anything else rejects with `GitServiceError('git_failed')` and
- * nothing is spawned. Request data only ever reaches the arguments. Otherwise identical to
+ * (`git.exe`, `wsl.exe`, `git`), resolving it to a compile-time literal executable with
+ * `shell: false`; anything else rejects with `GitServiceError('git_failed')` and nothing is
+ * spawned. Request data only ever reaches the arguments. Otherwise identical to
  * `runCappedProcess`: no shell, `timeoutMs`, `maxOutputBytes` and process-tree kill.
  * @consumers `GitService`, `CheckpointManager`, `WorktreeManager`, `parallel/worktrees.ts`,
  * `WorkspaceService`, `git-patch-guard.test.ts`
  */
 export const defaultGitExec: GitExecFn = (argv, options = {}) => {
-  const cmd = argv[0];
-  if (cmd === undefined || !ALLOWED_GIT_EXECUTABLES.has(cmd)) {
+  const executable = resolveAllowedGitExecutable(argv[0]);
+  if (executable === null) {
     return Promise.reject(new GitServiceError('git_failed'));
   }
-  return runCappedProcess(argv, options);
+  return spawnCappedProcess(executable, argv.slice(1), options);
 };
 
 /**
  * @primitive runCappedProcess (unrestricted capped spawn)
- * @invariants Spawns `argv` directly (no shell), bounded by `timeoutMs` and `maxOutputBytes`
+ * @invariants Spawns `argv` directly (`shell: false`), bounded by `timeoutMs` and `maxOutputBytes`
  * (failing rather than truncating unless `truncateOverflow`), killing the whole process tree on
  * timeout or overflow and force-settling after a grace period. It does **not** restrict the
  * executable: production code must go through `defaultGitExec`.
- * @consumers `defaultGitExec`; `git-patch-guard.test.ts` (exercises the caps with a non-git child)
+ * @consumers `git-patch-guard.test.ts` (exercises the caps with a non-git child)
  */
-export const runCappedProcess: GitExecFn = (argv, options = {}) =>
-  new Promise((resolve, reject) => {
-    const cmd = argv[0];
-    if (!cmd) {
-      reject(new GitServiceError('git_failed'));
-      return;
-    }
+export const runCappedProcess: GitExecFn = (argv, options = {}) => {
+  const cmd = argv[0];
+  if (!cmd) {
+    return Promise.reject(new GitServiceError('git_failed'));
+  }
+  return spawnCappedProcess(cmd, argv.slice(1), options);
+};
+
+function spawnCappedProcess(
+  executable: string,
+  args: readonly string[],
+  options: Parameters<GitExecFn>[1] = {},
+): Promise<GitExecResult> {
+  return new Promise((resolve, reject) => {
     const timeoutMs = options.timeoutMs ?? DEFAULT_GIT_TIMEOUT_MS;
     const maxOutputBytes = options.maxOutputBytes ?? DEFAULT_GIT_MAX_OUTPUT_BYTES;
-    const proc = spawn(cmd, argv.slice(1), {
+    const proc = spawn(executable, args, {
       env: { ...buildSafeChildEnv(process.env, []), ...options.env },
       stdio: ['pipe', 'pipe', 'pipe'],
+      shell: false,
       windowsHide: true,
     });
 
@@ -224,6 +248,7 @@ export const runCappedProcess: GitExecFn = (argv, options = {}) =>
       proc.stdin?.end();
     }
   });
+}
 
 /** Unquotes a git C-style quoted path (`"a/sp ace\"q"`); returns plain paths unchanged. */
 function unquoteGitPath(raw: string): string {

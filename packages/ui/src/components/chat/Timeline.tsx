@@ -68,6 +68,13 @@ import {
 import { usePrimitiveTranslate } from '../primitives/shared';
 import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
+import {
+  CompactingBlock,
+  CompactionDivider,
+  type CompactionSummaryTarget,
+  HarnessSwitchDivider,
+  harnessSwitchBetween,
+} from './timeline/ContextDividers';
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
@@ -79,6 +86,10 @@ export interface TimelineProps {
   readonly onOpenGit?: () => void;
   readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
+  /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
+  readonly onOpenCompactionSummary?: (target: CompactionSummaryTarget) => void;
+  /** The summary the side panel shows, to mark its Summary button. */
+  readonly activeCompactionSummary?: CompactionSummaryTarget | null;
   readonly onOpenSettings?: () => void;
   readonly inlineBlocks?: InlineBlockRegistry;
   readonly followStreaming?: boolean;
@@ -210,6 +221,8 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const harnessName = (turn: HydratedTurn) =>
     props.session.harnesses().find((entry) => entry.harnessId === turn.harnessId)?.displayName ??
     turn.harnessId;
+  const harnessLabel = (id: string): string =>
+    props.session.harnesses().find((entry) => entry.harnessId === id)?.displayName ?? id;
   const duration = (elapsed: number) =>
     t('chat.timeline.duration', { seconds: (elapsed / 1000).toFixed(1) });
 
@@ -416,6 +429,21 @@ export function Timeline(props: TimelineProps): JSX.Element {
       setShowJumpToNew(true);
     }
   };
+
+  // The live Compacting block grows the scroll height without touching turns or the virtual
+  // track, so follow it on its own: keep the tail in view when the reader was already there.
+  createEffect(
+    () => ({
+      compacting: props.session.compactionInProgress?.() ?? null,
+      follow: shouldFollowStreaming(),
+    }),
+    ({ compacting, follow }) => {
+      if (!compacting || !follow || !scrollEl || !wasAtTail) return;
+      requestAnimationFrame(() => {
+        if (wasAtTail && shouldFollowStreaming()) scrollToTail();
+      });
+    },
+  );
 
   createEffect(
     // Fresh object: re-run on every stream/layout pulse, even when the derived values are equal.
@@ -665,6 +693,22 @@ export function Timeline(props: TimelineProps): JSX.Element {
                               data-highlighted={isHighlighted() ? 'true' : 'false'}
                               class="flex flex-col gap-6 w-full"
                             >
+                              <Show
+                                when={harnessSwitchBetween(
+                                  rendered.turns[virtualRow.index - 1],
+                                  currentTurn,
+                                )}
+                              >
+                                {(change) => (
+                                  <HarnessSwitchDivider
+                                    fromId={change().fromId}
+                                    fromLabel={harnessLabel(change().fromId)}
+                                    toId={change().toId}
+                                    toLabel={harnessLabel(change().toId)}
+                                    handoff={change().handoff}
+                                  />
+                                )}
+                              </Show>
                               <UserPromptBubble
                                 turn={currentTurn}
                                 stickyHeader={isStickyUserHeader()}
@@ -1280,6 +1324,29 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   </div>
                                 </footer>
                               </div>
+                              <Show when={currentTurn.compaction}>
+                                {(compaction) => (
+                                  <CompactionDivider
+                                    compaction={compaction()}
+                                    onOpenSummary={
+                                      props.onOpenCompactionSummary
+                                        ? () =>
+                                            props.onOpenCompactionSummary?.({
+                                              kind: 'turn',
+                                              turnId: currentTurn.turnId,
+                                            })
+                                        : undefined
+                                    }
+                                    summaryActive={(() => {
+                                      const active = props.activeCompactionSummary;
+                                      return (
+                                        active?.kind === 'turn' &&
+                                        active.turnId === currentTurn.turnId
+                                      );
+                                    })()}
+                                  />
+                                )}
+                              </Show>
                             </article>
                           </div>
                         );
@@ -1291,6 +1358,19 @@ export function Timeline(props: TimelineProps): JSX.Element {
             </div>
             {/* Normal flow after the virtual track: inside it, absolutely positioned rows would
                 overlap this block at y=0 and the track height would not count it. */}
+            <Show when={props.session.compactionInProgress?.()}>
+              {(compacting) => (
+                <CompactingBlock
+                  compaction={compacting()}
+                  onOpenSummary={
+                    props.onOpenCompactionSummary
+                      ? () => props.onOpenCompactionSummary?.({ kind: 'live' })
+                      : undefined
+                  }
+                  summaryActive={props.activeCompactionSummary?.kind === 'live'}
+                />
+              )}
+            </Show>
             <PendingSteersList
               steers={props.pendingSteers ?? []}
               onEditSteer={props.onEditSteer}

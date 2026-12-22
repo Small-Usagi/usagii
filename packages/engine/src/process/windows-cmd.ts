@@ -1,20 +1,21 @@
 /**
- * @primitive windowsCmdExe (trusted Windows command interpreter path)
- * @invariants Returns `<system directory>\cmd.exe`, where the system directory comes from
- * `GetSystemDirectoryW` (kernel32), never from `ComSpec`, `SystemRoot`, `windir`, `PATH` or the
- * working directory: an environment value would let whoever sets it choose the program that runs
- * every `.cmd`/`.bat` shim, and a bare `cmd.exe` is searched in the spawn cwd (an untrusted
- * worktree) first. Falls back to `C:\Windows\System32\cmd.exe` off Windows (never spawned there)
- * or if the call fails. Resolved once and cached.
+ * @primitive windowsCmdExe & windowsPowerShellExe (trusted Windows command interpreter paths)
+ * @invariants Returns `<system directory>\cmd.exe` or `<system directory>\WindowsPowerShell\v1.0\powershell.exe`,
+ * where the system directory comes from `GetSystemDirectoryW` (kernel32), never from `ComSpec`,
+ * `SystemRoot`, `windir`, `PATH` or the working directory: an environment value would let whoever
+ * sets it choose the program that runs every `.cmd`/`.bat` shim or shell command, and a bare
+ * `cmd.exe` / `powershell.exe` is searched in the spawn cwd (an untrusted worktree) first. Falls
+ * back to `C:\Windows\System32` off Windows (never spawned there) or if the call fails. Resolved
+ * once and cached.
  * @consumers `ProcessRunner.spawnManaged` (`.cmd`/`.bat` shims), `createProcessRunnerExec`
- * (Auto-Verify on Windows roots), `acp/probe.ts` (`runCliCommand` shims),
- * `packages/engine/test/windows-cmd.test.ts`
+ * (Auto-Verify on Windows roots), `InlineShellRunner` (Windows PowerShell target), `acp/probe.ts`
+ * (`runCliCommand` shims), `packages/engine/test/windows-cmd.test.ts`
  */
 import { dlopen, FFIType, ptr } from 'bun:ffi';
 
 const FALLBACK_SYSTEM_DIR = 'C:\\Windows\\System32';
 
-let cached: string | undefined;
+let cachedSystemDir: string | null | undefined;
 
 /** Reads the system directory through kernel32; `null` when unavailable. */
 function querySystemDirectory(): string | null {
@@ -37,8 +38,17 @@ function querySystemDirectory(): string | null {
   }
 }
 
-function cmdExeIn(systemDir: string | null): string {
-  return `${(systemDir ?? FALLBACK_SYSTEM_DIR).replace(/\\+$/, '')}\\cmd.exe`;
+function resolvedSystemDir(query?: () => string | null): string {
+  let raw: string | null;
+  if (query) {
+    raw = query();
+  } else {
+    if (cachedSystemDir === undefined) {
+      cachedSystemDir = querySystemDirectory();
+    }
+    raw = cachedSystemDir;
+  }
+  return (raw ?? FALLBACK_SYSTEM_DIR).replace(/\\+$/, '');
 }
 
 /**
@@ -46,7 +56,13 @@ function cmdExeIn(systemDir: string | null): string {
  * lookup (tests only) and bypasses the cache.
  */
 export function windowsCmdExe(query?: () => string | null): string {
-  if (query) return cmdExeIn(query());
-  cached ??= cmdExeIn(querySystemDirectory());
-  return cached;
+  return `${resolvedSystemDir(query)}\\cmd.exe`;
+}
+
+/**
+ * `<system directory>\WindowsPowerShell\v1.0\powershell.exe`, independent of the environment and
+ * spawn cwd. `query` replaces the kernel32 lookup (tests only) and bypasses the cache.
+ */
+export function windowsPowerShellExe(query?: () => string | null): string {
+  return `${resolvedSystemDir(query)}\\WindowsPowerShell\\v1.0\\powershell.exe`;
 }

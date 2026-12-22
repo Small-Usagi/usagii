@@ -9,6 +9,7 @@ import type {
 import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import { Composer, type ComposerModelSource } from '../components/chat/Composer';
 import { Timeline } from '../components/chat/Timeline';
+import type { CompactionSummaryTarget } from '../components/chat/timeline/ContextDividers';
 import { spawnToast, usePrimitiveTranslate } from '../components/primitives/shared';
 import { QueuedFollowUpStrip } from '../features/composer/QueuedFollowUpStrip';
 import type { GenUiQuotedReference } from '../features/genui';
@@ -35,6 +36,10 @@ export interface ChatWorkspaceProps {
   readonly onOpenGit?: () => void;
   readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
+  /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
+  readonly onOpenCompactionSummary?: (target: CompactionSummaryTarget) => void;
+  /** The summary the side panel shows. */
+  readonly activeCompactionSummary?: CompactionSummaryTarget | null;
   /** Inline shell runs for Run on shell code fences. */
   readonly inlineShell?: InlineShellSession;
   readonly onOpenTerminal?: () => void;
@@ -346,6 +351,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             onOpenGit={props.onOpenGit}
             onOpenParallel={props.onOpenParallel}
             onOpenFile={props.onOpenFile}
+            onOpenCompactionSummary={props.onOpenCompactionSummary}
+            activeCompactionSummary={props.activeCompactionSummary}
             inlineShell={props.inlineShell}
             onOpenTerminal={props.onOpenTerminal}
             onOpenSettings={props.composerModels?.onAddProvider}

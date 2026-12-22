@@ -126,6 +126,8 @@ export function createKitSideChatIpc(seed: KitSideChatSeed): ChatSessionIpc {
       return { threadId: input.threadId, turnId, firstSeq: String(seq), lastSeq: String(seq) };
     },
     async retryTurn(id, turnId) {
+      // Like the engine: one answer at a time per thread.
+      if (pending) throw Object.assign(new Error('thread_busy'), { code: 'thread_busy' });
       const started = rows.find((r) => r.turnId === turnId && r.kind === 'turn.started');
       const json = started?.payloadJson;
       const prompt = json ? (JSON.parse(json) as { prompt?: string }).prompt : '';

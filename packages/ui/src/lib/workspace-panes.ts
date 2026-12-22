@@ -227,6 +227,7 @@ export const SPAWN_MENU_HIDDEN_KINDS: ReadonlySet<PaneKind> = new Set<PaneKind>(
   'new-tab',
   'file-explorer',
   'context-inspector',
+  'compaction-summary',
 ]);
 
 /**

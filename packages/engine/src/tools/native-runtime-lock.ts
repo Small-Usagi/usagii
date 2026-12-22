@@ -18,7 +18,7 @@ export const NATIVE_RUNTIME_LOCK = {
       installStrategy: 'bun_add_ignore_scripts',
     },
     'agent-browser': {
-      version: '0.1.0',
+      version: '0.45.1',
       packageName: 'agent-browser',
       installStrategy: 'bun_add_ignore_scripts',
     },
