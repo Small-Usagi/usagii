@@ -283,6 +283,8 @@ export interface ThreadOpsStore {
     readonly status: 'open' | 'completed' | 'stopped';
   };
   getLatestTurnId(input: { principalId: string; threadId: string }): string | null;
+  /** 1-based position of a turn in its thread; `null` for an unknown turn. */
+  getTurnOrdinal(input: { principalId: string; threadId: string; turnId: string }): number | null;
   getTurnContextMessages(input: {
     principalId: string;
     threadId: string;
@@ -1389,6 +1391,17 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
         permission: permission.success ? permission.data : null,
         status: turnRow.status,
       };
+    },
+
+    getTurnOrdinal({ principalId, threadId, turnId }) {
+      assertOwnedThread(principalId, threadId);
+      return (
+        db
+          .query<{ ordinal: number }, [string, string]>(
+            'SELECT ordinal FROM turn WHERE thread_id = ?1 AND turn_id = ?2',
+          )
+          .get(threadId, turnId)?.ordinal ?? null
+      );
     },
 
     getLatestTurnId({ principalId, threadId }) {
