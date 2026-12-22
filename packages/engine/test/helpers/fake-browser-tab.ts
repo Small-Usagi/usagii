@@ -1,3 +1,4 @@
+import { compileFunction } from 'node:vm';
 import type {
   BrowserAgentCaller,
   BrowserHostSession,
@@ -186,7 +187,7 @@ export class FakeTab {
     const source = String(params.functionDeclaration);
     const args = (params.arguments as { value: unknown }[]).map(({ value }) => value);
     if (source.includes('__usagiiOverlay')) {
-      this.boxes.push(`${element.name}:${args[0]}`);
+      this.boxes.push(`${element.name}:${String(args[0])}`);
       return { result: {} };
     }
     const at = (x: number, y: number) => this.hit(x, y) ?? element;
@@ -212,7 +213,8 @@ export class FakeTab {
     class FakeEvent {
       constructor(readonly type: string) {}
     }
-    const fn = new Function('window', 'document', 'Event', 'InputEvent', `return (${source})`);
+    // The engine sends its page functions as source; run that text against the fake page.
+    const fn = compileFunction(`return (${source})`, ['window', 'document', 'Event', 'InputEvent']);
     const value = await fn(window, document, FakeEvent, FakeEvent).apply(element, args);
     return { result: { value } };
   }
