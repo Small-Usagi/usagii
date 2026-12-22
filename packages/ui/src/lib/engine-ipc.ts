@@ -200,6 +200,17 @@ export interface ChatSessionIpc {
   subscribeSideChatPaneAction?(
     listener: (payload: PayloadOf<'sidechat.pane.action'>) => void,
   ): () => void;
+  /** Who controls each browser tab right now. */
+  getBrowserControl?(): Promise<PayloadOf<'browser.control.state'>>;
+  /** Control pill actions; the reply carries the resulting state. */
+  browserControlAction?(
+    tabId: string,
+    action: PayloadOf<'browser.control.action'>['action'],
+  ): Promise<PayloadOf<'browser.control.state'>>;
+  /** Unsolicited browser control changes, including takeovers by real mouse or keyboard input. */
+  subscribeBrowserControl?(
+    listener: (payload: PayloadOf<'browser.control.state'>) => void,
+  ): () => void;
   /** Engine crash/restart notifications from the shell watchdog. */
   subscribeEngineStatus?(listener: (status: EngineLinkStatus) => void): () => void;
   /** Queries the current shell watchdog link state so a reloaded UI never misses `"online"`. */
@@ -1079,6 +1090,44 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
           } else {
             unlisten = fn;
           }
+        },
+        () => undefined,
+      );
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
+    },
+
+    getBrowserControl(): Promise<PayloadOf<'browser.control.state'>> {
+      return request('browser.control.get', {}, 'browser.control.state');
+    },
+
+    browserControlAction(
+      tabId: string,
+      action: PayloadOf<'browser.control.action'>['action'],
+    ): Promise<PayloadOf<'browser.control.state'>> {
+      return request('browser.control.action', { tabId, action }, 'browser.control.state');
+    },
+
+    subscribeBrowserControl(
+      listener: (payload: PayloadOf<'browser.control.state'>) => void,
+    ): () => void {
+      if (!listen) return () => {};
+      let disposed = false;
+      let unlisten: (() => void) | undefined;
+      void listen(GENUI_FRAME_EVENT, (raw) => {
+        if (disposed || typeof raw !== 'string') return;
+        try {
+          const msg = decodeMessage(raw);
+          if (msg.type === 'browser.control.state') listener(msg.payload);
+        } catch {
+          // Ignore malformed push frames.
+        }
+      }).then(
+        (fn) => {
+          if (disposed) fn();
+          else unlisten = fn;
         },
         () => undefined,
       );

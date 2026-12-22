@@ -11,6 +11,7 @@ import { AnnotationOverlay } from '../features/preview/AnnotationOverlay';
 import { AnnotationSendPreviewDialog } from '../features/preview/AnnotationSendPreviewDialog';
 import { previewErrorKey } from '../i18n/preview-error';
 import type { CatalogKey, SupportedLocale } from '../i18n/types';
+import type { BrowserControl, BrowserControlAction } from '../lib/browser-control';
 import { cn } from '../lib/cn';
 import type { createPreviewHistory } from '../lib/preview-history';
 import {
@@ -21,7 +22,7 @@ import {
 } from '../lib/preview-session';
 import type { createPreviewTabSession } from '../lib/preview-tab-session';
 import { withoutSyncFlush } from '../lib/sync-signal';
-import { PenLine, ShieldAlert, ShieldCheck, Smartphone } from '../primitives/icon';
+import { PenLine, ShieldAlert, Smartphone } from '../primitives/icon';
 import {
   hasUntrackedPopoverOverlay,
   isModalOverlayActive,
@@ -30,10 +31,12 @@ import { LAYOUT_MOTION_END_EVENT, layoutMotionCount } from '../primitives/motion
 import { MOTION_CLIP_ATTR } from '../primitives/motion/presence';
 import { notifyNativeSurfaceMoved } from '../primitives/overlay/OverlayBoundsRegistry';
 import {
+  BrowserControlPill,
   computeEdgeAlignedPhysicalBounds,
   fallbackDeviceScale,
   physicalBoundsKey,
   subscribeOsScaleFactor,
+  WEBVIEW2_SURFACE_FRAME_PX,
   WebView2Surface,
 } from '../primitives/webview-surface';
 
@@ -45,6 +48,8 @@ export interface BrowserPreviewChrome {
   readonly session: PreviewTabSession;
   readonly history: PreviewHistory;
   readonly findOpen: boolean;
+  /** Agent control state; without it no control pill is shown. */
+  readonly control?: BrowserControl;
   readonly hideTabStrip?: boolean;
   readonly hideNewTabButton?: boolean;
   readonly onOpenFind: () => void;
@@ -78,6 +83,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   const [paneSize, setPaneSize] = createSignal<{ width: number; height: number }>();
   const fitScale = createMemo(() => computePreviewFitScale(props.session.device(), paneSize()));
   const isResponsive = () => props.session.device().presetId === RESPONSIVE_PREVIEW_ID;
+  const [frameRadii, setFrameRadii] = createSignal({ bl: 0, br: 0 });
   const [surfaceSwapped, setSurfaceSwapped] = createSignal(false);
   const [surfaceIntersecting, setSurfaceIntersecting] = createSignal(false);
   const bridgeSupported = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -132,6 +138,34 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     deviceRotate: t(key('preview.device.rotate')),
     openExternal: b('openExternal'),
   }));
+  const controlLabels = createMemo(() => ({
+    group: b('control.group'),
+    agent: b('control.agent'),
+    human: b('control.human'),
+    credential: b('control.credential'),
+    takeOver: b('control.takeOver'),
+    handBack: b('control.handBack'),
+    stop: b('control.stop'),
+  }));
+  const controlLease = createMemo(() =>
+    props.chrome?.control?.leaseFor(props.chrome.session.activeTabId()),
+  );
+  const controlStatus = createMemo(() => {
+    switch (controlLease()?.mode) {
+      case 'agent':
+        return 'agent' as const;
+      case 'human_takeover':
+        return 'human' as const;
+      case 'credential_fill':
+        return 'credential' as const;
+      default:
+        return undefined;
+    }
+  });
+  const controlAct = (action: BrowserControlAction): void => {
+    const tabId = controlLease()?.tabId;
+    if (tabId) props.chrome?.control?.act(tabId, action);
+  };
   const findLabels = createMemo(() => ({
     find: b('find'),
     next: b('findNext'),
@@ -227,7 +261,12 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
     setPaneSize((previous) =>
       previous?.width === pane.width && previous.height === pane.height ? previous : pane,
     );
-    const radii = resolveBottomRadii(rect);
+    const outer = resolveBottomRadii(rect);
+    setFrameRadii((previous) =>
+      previous.bl === outer.bl && previous.br === outer.br ? previous : outer,
+    );
+    const inset = props.chrome ? WEBVIEW2_SURFACE_FRAME_PX : 0;
+    const radii = { bl: Math.max(0, outer.bl - inset), br: Math.max(0, outer.br - inset) };
     const keyStr = `${physicalBoundsKey(physical)}:${radii.bl}:${radii.br}:${props.chrome ? 'tabs' : 'single'}`;
     if (keyStr === lastSentBoundsKey) {
       return;
@@ -484,6 +523,19 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
               labels={toolbarLabels()}
               trailing={
                 <div class="flex items-center gap-1 shrink-0">
+                  <Show when={controlStatus()}>
+                    {(status) => (
+                      <BrowserControlPill
+                        status={status()}
+                        labels={controlLabels()}
+                        ownerLabel={controlLease()?.ownerLabel}
+                        compact={narrow()}
+                        onTakeOver={() => controlAct('take_over')}
+                        onHandBack={() => controlAct('hand_back')}
+                        onStop={() => controlAct('stop')}
+                      />
+                    )}
+                  </Show>
                   <button
                     type="button"
                     aria-label={t('preview.device.label')}
@@ -520,31 +572,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                     })}
                   >
                     <PenLine aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t(key('preview.inspector.open'))}
-                    title={t(
-                      key(isBlocked() ? 'preview.status.blocked' : 'preview.status.isolated'),
-                    )}
-                    aria-pressed={inspectorOpen() ? 'true' : 'false'}
-                    onClick={() => setInspectorOpen(true)}
-                    class={CHROME_ICON_BUTTON}
-                  >
-                    <Show
-                      when={isBlocked()}
-                      fallback={
-                        <ShieldCheck
-                          aria-hidden="true"
-                          class="size-4 shrink-0 stroke-icon text-status-success-fg"
-                        />
-                      }
-                    >
-                      <ShieldAlert
-                        aria-hidden="true"
-                        class="size-4 shrink-0 stroke-icon text-safety-error-fg"
-                      />
-                    </Show>
                   </button>
                   <BrowserOverflowMenu
                     session={chrome().session}
@@ -692,6 +719,14 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
           }
           hiddenNative={isNativeHidden()}
           dataNativePreviewSlot
+          frameTone={
+            hasChrome()
+              ? controlStatus() === 'agent' || controlStatus() === 'credential'
+                ? 'active'
+                : 'idle'
+              : undefined
+          }
+          frameRadii={frameRadii()}
           refSlot={(el) => {
             slotRef = el;
           }}
@@ -835,28 +870,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
             <p class="m-0">{props.session.status().certificationKind}</p>
             <p class="m-0">{props.session.device().userAgent}</p>
           </div>
-          <Show when={hasChrome()}>
-            <div class="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                disabled={isBlocked()}
-                locale={props.locale}
-                onClick={() => void props.session.focusPreview()}
-              >
-                {t(key('preview.focus.enterPreview'))}
-              </Button>
-              <Button
-                variant="ghost"
-                locale={props.locale}
-                onClick={() => {
-                  setInspectorOpen(false);
-                  focusAddress();
-                }}
-              >
-                {t(key('preview.focus.returnToShell'))}
-              </Button>
-            </div>
-          </Show>
         </div>
       </Sheet>
 

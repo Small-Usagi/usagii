@@ -10262,6 +10262,66 @@ span.ura-thinking-detail {
   height: 26px;
 }
 
+.ura-browser-control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  block-size: 28px;
+  margin-inline: var(--ura-space-1);
+  padding-inline-end: 2px;
+  border-radius: 9999px;
+  background: var(--ura-accent-subtle);
+  transition: background-color var(--ura-motion-base) var(--ura-ease-expo-out);
+  animation: uraBrowserControlIn var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-browser-control[data-status="human"] {
+  background: var(--ura-element-fill-hover);
+}
+
+.ura-browser-control-text {
+  padding-inline: 2px var(--ura-space-2);
+  white-space: nowrap;
+}
+
+@keyframes uraBrowserControlIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The frame always takes its 2px, so lighting it never moves or resizes the native view. */
+.ura-webview-frame {
+  box-sizing: border-box;
+  overflow: hidden; /* rounds the slot's own corners inside the ring */
+  border: 2px solid var(--ura-bg-canvas);
+  transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-webview-frame[data-frame-tone="active"] {
+  border-color: var(--ura-accent-solid);
+}
+
+:is([data-instant-motion="true"], [data-reduced-motion="true"])
+  :is(.ura-browser-control, .ura-webview-frame) {
+  animation: none;
+  transition: none;
+}
+
+:is([data-instant-motion="true"], [data-reduced-motion="true"])
+  .ura-browser-control
+  :is(.ura-orbital-arc, .ura-orbital-dash, .ura-orbital-dot-orbit, .ura-orbital-icon) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-browser-control,
+  .ura-webview-frame {
+    animation: none;
+    transition: none;
+  }
+}
+
 .ura-menu-shortcut {
   font-size: 10.5px;
   line-height: 1;

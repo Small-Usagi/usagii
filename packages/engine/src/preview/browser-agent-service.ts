@@ -285,8 +285,12 @@ export class BrowserAgentService {
 
   handleControlAction(tabId: string, action: 'take_over' | 'hand_back' | 'stop'): void {
     if (action === 'take_over') this.leases.takeOver(tabId, 'button');
-    else if (action === 'hand_back') this.leases.handBack(tabId);
-    else {
+    else if (action === 'hand_back') {
+      this.leases.handBack(tabId);
+      // Handed back after the turn ended: nobody is there to take it.
+      const owner = this.leases.get(tabId)?.ownerSessionId;
+      if (owner && !this.activeTurns.has(owner)) this.leases.pause(owner);
+    } else {
       const owner = this.leases.get(tabId)?.ownerSessionId;
       const turnId = owner ? this.activeTurns.get(owner) : undefined;
       // Without this the agent's next call would simply take the tab again.

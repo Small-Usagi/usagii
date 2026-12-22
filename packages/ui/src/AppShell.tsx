@@ -47,6 +47,7 @@ import { type AhpClientPort, createAhpClient } from './lib/ahp-client';
 import type { AppCloseHooks } from './lib/app-close';
 import { createAppearanceSession } from './lib/appearance-session';
 import { createAutomationSession } from './lib/automation-session';
+import { createBrowserControl } from './lib/browser-control';
 import { createBrowserSettings } from './lib/browser-settings';
 import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
@@ -727,6 +728,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
     projectId: 'preview',
     storage: browserStorage,
   });
+  const browserControl = createBrowserControl({
+    ...(props.ipc as Partial<EngineIpc>),
+    getBrowserControl: chatIpc.getBrowserControl,
+    browserControlAction: chatIpc.browserControlAction,
+    subscribeBrowserControl: chatIpc.subscribeBrowserControl,
+  });
+  onCleanup(browserControl.dispose);
   const [previewFindOpen, setPreviewFindOpen] = createSignal(false);
   let focusPreviewAddress = (): void => undefined;
   // The controller applies the theme synchronously on start (inside this component's owner, where Solid 2.0
@@ -1825,6 +1833,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               chrome={{
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
+                control: browserControl,
                 get findOpen() {
                   return previewFindOpen();
                 },
@@ -1863,6 +1872,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
               chrome={{
                 session: previewSessionForPane(paneId()),
                 history: previewHistory,
+                control: browserControl,
                 get findOpen() {
                   return previewFindOpen();
                 },

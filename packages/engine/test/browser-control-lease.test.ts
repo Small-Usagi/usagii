@@ -97,6 +97,17 @@ describe('BrowserAgentService control', () => {
     expect(busy.errorCode).toBe('TAB_BUSY');
   });
 
+  test('handing back after the turn ended leaves the tab idle', async () => {
+    const { service } = setup();
+    const who = caller();
+    await service.callTool(who, 'browser_snapshot', {});
+    service.handleControlAction('preview-1', 'take_over');
+    service.endTurn(who.sessionId, who.turnId);
+    expect(service.controlState().leases[0]?.mode).toBe('human_takeover');
+    service.handleControlAction('preview-1', 'hand_back');
+    expect(service.controlState().leases[0]?.mode).toBe('idle');
+  });
+
   test('a turn end pauses control, and Stop refuses the rest of that turn only', async () => {
     const { service } = setup();
     await service.callTool(caller(), 'browser_snapshot', {});
