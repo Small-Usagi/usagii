@@ -179,6 +179,7 @@ function CodeRunActions(props: CodeRunActionsProps): JSX.Element {
 
 interface CodeRunFooterProps {
   readonly view: () => CodeRunView | undefined;
+  readonly onApprove: () => void;
   readonly onToggleInclude: (include: boolean) => void;
   readonly t: Translate;
 }
@@ -233,6 +234,11 @@ function CodeRunFooter(props: CodeRunFooterProps): JSX.Element {
     return formatSeconds(now() - view.startedAt);
   });
 
+  const canApprove = createMemo(() => {
+    const view = props.view();
+    return Boolean(view?.live && view.status === 'pending_approval');
+  });
+
   const canToggle = createMemo(() => {
     const view = props.view();
     return Boolean(
@@ -279,6 +285,16 @@ function CodeRunFooter(props: CodeRunFooterProps): JSX.Element {
               <span class="ura-code-run-caption">{caption()}</span>
             </Show>
             <span class="ura-code-run-spacer" />
+            <Show when={canApprove()}>
+              <UnstyledButton
+                variant="code-block-toggle"
+                data-code-action="approve"
+                onClick={() => props.onApprove()}
+              >
+                <PlayGlyph />
+                {props.t('chat.codeRun.allowAndRun')}
+              </UnstyledButton>
+            </Show>
             <Show when={canToggle()}>
               <UnstyledButton
                 variant="code-block-toggle"
@@ -345,6 +361,21 @@ export function createCodeBlockRunAddon(
       const current = view();
       if (current) void options.shell.stop(current.threadId, current.runId);
     };
+    const approve = () => {
+      const current = view();
+      if (!current?.live || current.status !== 'pending_approval' || starting) return;
+      starting = true;
+      void options.shell
+        .run({
+          threadId: current.threadId,
+          command: current.command,
+          runId: current.runId,
+          approved: true,
+        })
+        .finally(() => {
+          starting = false;
+        });
+    };
     const openTerminal = options.onOpenTerminal;
     return {
       actions: (
@@ -364,6 +395,7 @@ export function createCodeBlockRunAddon(
           <CodeRunFooter
             view={view}
             t={options.t}
+            onApprove={approve}
             onToggleInclude={(include) => {
               const current = view();
               if (current) void options.shell.setInclude(current.threadId, current.runId, include);

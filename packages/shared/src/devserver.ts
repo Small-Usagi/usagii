@@ -30,6 +30,11 @@ const safePath = z
   .min(1)
   .max(4096)
   .refine((v) => !v.includes('\0'), { message: 'path must not contain NUL' });
+const safeDistro = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine((v) => !v.includes('\0'), { message: 'distro must not contain NUL' });
 
 /** Project runtime classification kinds. */
 export const RuntimeTargetKindSchema = z.enum([
@@ -170,6 +175,7 @@ export const devServerMessageSchema = z.discriminatedUnion('type', [
     z.strictObject({
       worktreePath: safePath,
       threadId: nonEmptyId.optional(),
+      distro: safeDistro.optional(),
     }),
   ),
   devServerEnvelope(
@@ -185,6 +191,7 @@ export const devServerMessageSchema = z.discriminatedUnion('type', [
       worktreePath: safePath,
       targetId: nonEmptyId,
       threadId: nonEmptyId.optional(),
+      distro: safeDistro.optional(),
     }),
   ),
   devServerEnvelope(

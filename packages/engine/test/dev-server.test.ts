@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { DevServerAgentEvent } from '@usagii/shared';
 import { DevServerManager, extractLoopbackUrls } from '../src/devserver/dev-server-manager';
 import { probeLoopbackReady } from '../src/devserver/port-probe';
-import { ProjectDetector } from '../src/devserver/project-detector';
+import { hostReadableRoot, ProjectDetector } from '../src/devserver/project-detector';
 import { type PtySpawnFn, PtyTerminalManager } from '../src/pty/manager';
 
 const tempDirs: string[] = [];
@@ -393,5 +393,69 @@ describe('DevServerManager', () => {
       probeOnce: async () => true,
     });
     expect(aborted).toBe(false);
+  });
+
+  test('resolves WSL distro paths via hostReadableRoot and forwards distro through handleCommand', async () => {
+    expect(hostReadableRoot('/home/dev/repo', 'Ubuntu', 'win32')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo',
+    );
+    expect(hostReadableRoot('/home/dev/repo', 'Ubuntu', 'linux')).toBe('/home/dev/repo');
+    expect(hostReadableRoot('C:\\repo', 'Ubuntu', 'win32')).toBe('C:\\repo');
+
+    const mappedLocalDir = makeTempWorkspace('wsl-mapped');
+    writeFileSync(join(mappedLocalDir, 'bun.lock'), '', 'utf8');
+    writeJson(join(mappedLocalDir, 'package.json'), {
+      scripts: { dev: 'vite' },
+      devDependencies: { vite: '^6.0.0' },
+    });
+
+    const resolvedCalls: Array<{ path: string; distro: string | undefined }> = [];
+    const detector = new ProjectDetector({
+      resolveRoot: (worktreePath, distro) => {
+        resolvedCalls.push({ path: worktreePath, distro });
+        return worktreePath === '/home/dev/repo' && distro === 'Ubuntu'
+          ? mappedLocalDir
+          : worktreePath;
+      },
+    });
+
+    const openedInputs: Array<{ worktreeRoot?: string; distro?: string }> = [];
+    const { manager: pty } = createFakePtyHarness();
+    const origOpen = pty.open.bind(pty);
+    pty.open = ((input: Parameters<typeof pty.open>[0]) => {
+      openedInputs.push({ worktreeRoot: input.worktreeRoot, distro: input.distro });
+      return origOpen(input);
+    }) as typeof pty.open;
+
+    const devServer = new DevServerManager({
+      pty,
+      detector,
+      batchMs: 0,
+      probeReady: async () => true,
+    });
+
+    const listReply = await devServer.handleCommand({
+      v: 1,
+      id: 'ds-list-wsl',
+      type: 'devserver:list',
+      payload: { worktreePath: '/home/dev/repo', distro: 'Ubuntu' },
+    });
+    expect(listReply.type).toBe('devserver:list.result');
+    if (listReply.type === 'devserver:list.result') {
+      expect(listReply.payload.targets).toHaveLength(1);
+      expect(listReply.payload.targets[0]?.cwd).toBe('/home/dev/repo');
+    }
+    expect(resolvedCalls[0]).toEqual({ path: '/home/dev/repo', distro: 'Ubuntu' });
+
+    const launchReply = await devServer.handleCommand({
+      v: 1,
+      id: 'ds-launch-wsl',
+      type: 'devserver:launch',
+      payload: { worktreePath: '/home/dev/repo', targetId: 'web', distro: 'Ubuntu' },
+    });
+    expect(launchReply.type).toBe('devserver:launch.result');
+    expect(openedInputs).toEqual([{ worktreeRoot: '/home/dev/repo', distro: 'Ubuntu' }]);
+
+    await devServer.dispose();
   });
 });

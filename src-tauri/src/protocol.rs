@@ -2143,6 +2143,51 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "usage.settings.result"
         | "project.settings.result"
         | "hotkeys.settings.result" => Ok(()),
+        "devserver:list" => {
+            require_only(obj, &["worktreePath", "threadId", "distro"])?;
+            if !bounded_text(obj.get("worktreePath"), 1, 4096)
+                || obj
+                    .get("worktreePath")
+                    .and_then(Value::as_str)
+                    .is_none_or(|s| s.contains('\0'))
+            {
+                return Err(durable_rejected());
+            }
+            if obj.contains_key("threadId") && !bounded_text(obj.get("threadId"), 1, 128) {
+                return Err(durable_rejected());
+            }
+            if let Some(distro) = obj.get("distro") {
+                if !bounded_text(Some(distro), 1, 64)
+                    || distro.as_str().is_none_or(|s| s.contains('\0'))
+                {
+                    return Err(durable_rejected());
+                }
+            }
+            Ok(())
+        }
+        "devserver:launch" => {
+            require_only(obj, &["worktreePath", "targetId", "threadId", "distro"])?;
+            if !bounded_text(obj.get("worktreePath"), 1, 4096)
+                || obj
+                    .get("worktreePath")
+                    .and_then(Value::as_str)
+                    .is_none_or(|s| s.contains('\0'))
+                || !bounded_text(obj.get("targetId"), 1, 128)
+            {
+                return Err(durable_rejected());
+            }
+            if obj.contains_key("threadId") && !bounded_text(obj.get("threadId"), 1, 128) {
+                return Err(durable_rejected());
+            }
+            if let Some(distro) = obj.get("distro") {
+                if !bounded_text(Some(distro), 1, 64)
+                    || distro.as_str().is_none_or(|s| s.contains('\0'))
+                {
+                    return Err(durable_rejected());
+                }
+            }
+            Ok(())
+        }
         _ => Err(durable_rejected()),
     }
 }

@@ -1469,6 +1469,24 @@
       "raw": "{\"v\":1,\"id\":\"c1\",\"type\":\"browser.credential.receipt\",\"payload\":{\"requestId\":\"bcr-00000000000000000000000000000000\",\"status\":\"filled\",\"fieldKind\":\"password\",\"origin\":\"https://example.com\",\"suffix\":\"1234\"}}",
       "expect": "malformed",
       "expectEnvelope": "ok"
+    },
+    {
+      "name": "devserver-list-wsl-valid",
+      "raw": "{\"v\":1,\"id\":\"ds-1\",\"type\":\"devserver:list\",\"payload\":{\"worktreePath\":\"/home/dev/repo\",\"distro\":\"Ubuntu\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "devserver-launch-wsl-valid",
+      "raw": "{\"v\":1,\"id\":\"ds-2\",\"type\":\"devserver:launch\",\"payload\":{\"worktreePath\":\"/home/dev/repo\",\"targetId\":\"web\",\"distro\":\"Ubuntu\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "devserver-list-bad-distro-rejected",
+      "raw": "{\"v\":1,\"id\":\"ds-3\",\"type\":\"devserver:list\",\"payload\":{\"worktreePath\":\"/home/dev/repo\",\"distro\":\"Ubuntu\\u0000\"}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
     }
   ]
 }

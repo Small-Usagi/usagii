@@ -34,8 +34,10 @@ export interface CreateDevServerStoreOptions {
   readonly ipc?: DevServerStoreIpc;
   readonly getActiveWorktreePath: () => string | null;
   readonly getActiveThreadId: () => string | null;
+  readonly getActiveDistro?: () => string | null | undefined;
   readonly onOpenBrowserPreview: (url: string, options: OpenBrowserPreviewOptions) => void;
-  readonly onFocusTerminal?: (ptyId: string) => void;
+  readonly onFocusTerminal?: (ptyId: string, target?: DevTarget) => void;
+  readonly onPtyLaunched?: (ptyId: string, target: DevTarget) => void;
   readonly onOpenExternalUrl?: (url: string) => void;
   readonly onCopyUrl?: (url: string) => void;
   readonly initialAutoOpenEnabled?: boolean;
@@ -190,9 +192,11 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
     const path = worktreePath ?? options.getActiveWorktreePath();
     if (!path || !options.ipc?.listDevServers) return [];
     const threadId = options.getActiveThreadId() ?? undefined;
+    const distro = options.getActiveDistro?.() ?? undefined;
     const reply = await options.ipc.listDevServers({
       worktreePath: path,
       ...(threadId ? { threadId } : {}),
+      ...(distro ? { distro } : {}),
     });
     setWorktreeTargets(reply.worktreePath, reply.targets);
     return reply.targets;
@@ -205,12 +209,17 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
     const path = worktreePath ?? options.getActiveWorktreePath();
     if (!path || !options.ipc?.launchDevServer) return null;
     const threadId = options.getActiveThreadId() ?? undefined;
+    const distro = options.getActiveDistro?.() ?? undefined;
     const reply = await options.ipc.launchDevServer({
       worktreePath: path,
       targetId,
       ...(threadId ? { threadId } : {}),
+      ...(distro ? { distro } : {}),
     });
     patchTarget(reply.worktreePath, reply.target);
+    if (reply.target.ptyId) {
+      options.onPtyLaunched?.(reply.target.ptyId, reply.target);
+    }
     return reply.target;
   };
 
@@ -238,7 +247,8 @@ export function useDevServerStore(options: CreateDevServerStoreOptions): DevServ
   };
 
   const focusTerminal = (ptyId: string): void => {
-    options.onFocusTerminal?.(ptyId);
+    const matched = activeTargets().find((t) => t.ptyId === ptyId);
+    options.onFocusTerminal?.(ptyId, matched);
   };
 
   const openExternal = (url: string): void => {
