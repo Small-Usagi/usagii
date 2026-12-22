@@ -303,7 +303,8 @@ impl DeviceStore {
         let layout = device_layout(device.as_ref(), pane);
         send_all(device.as_ref(), layout, call)?;
         lock(&tab.live).layout = layout;
-        *mouse_touch = false;
+        // What the tab kept is unknown, so send the wanted state even if it looks unchanged.
+        *mouse_touch = !Self::wants_mouse_touch(tab_id, &tab);
         Self::write_mouse_touch(tab_id, &tab, &mut mouse_touch, call);
         Ok(())
     }
@@ -336,9 +337,13 @@ impl DeviceStore {
         Ok(())
     }
 
-    fn write_mouse_touch(tab_id: &str, tab: &DeviceTab, current: &mut bool, call: CdpCall<'_>) {
+    fn wants_mouse_touch(tab_id: &str, tab: &DeviceTab) -> bool {
         let touch = lock(&tab.live).device.as_ref().is_some_and(|d| d.has_touch);
-        let wanted = touch && !agent_control_mode(tab_id).is_agent_driven();
+        touch && !agent_control_mode(tab_id).is_agent_driven()
+    }
+
+    fn write_mouse_touch(tab_id: &str, tab: &DeviceTab, current: &mut bool, call: CdpCall<'_>) {
+        let wanted = Self::wants_mouse_touch(tab_id, tab);
         if wanted == *current {
             return;
         }
@@ -594,6 +599,24 @@ mod tests {
         drive(AgentControlMode::Idle);
         let on = json!({ "enabled": true, "configuration": "mobile" });
         assert_eq!(cdp.take(), [(MOUSE_TOUCH.to_string(), on)]);
+    }
+
+    #[test]
+    fn a_reassert_turns_mouse_touch_off_for_an_agent_that_just_took_the_tab() {
+        let (store, cdp) = (DeviceStore::default(), Cdp::default());
+        let call = |m: &str, p: &str| cdp.call(m, p);
+        let tab = "preview-808";
+        store
+            .set(tab, Some(phone()), DeviceWriter::User, None, &call)
+            .unwrap();
+        cdp.take();
+        // The mode is recorded first; its own `control_changed` run comes after the reassert.
+        crate::preview::set_agent_control(tab, AgentControlMode::Agent, Vec::new());
+        store.reassert(tab, &call).unwrap();
+        store.control_changed(tab, &call);
+        let off = (MOUSE_TOUCH.to_string(), json!({ "enabled": false }));
+        assert_eq!(cdp.take()[4..], [off]);
+        crate::preview::set_agent_control(tab, AgentControlMode::Idle, Vec::new());
     }
 
     #[test]

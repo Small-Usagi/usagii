@@ -71,7 +71,7 @@ const DESCRIPTORS = {
   ),
   browser_set_viewport: tool(
     'browser_set_viewport',
-    'Emulates a phone, tablet or desktop viewport in the visible browser tab: size, rotation, pixel ratio, touch and user agent. mode preset needs presetId; mode custom sets single values; mode reset puts back the device the user had before your changes, or removes emulation if you changed nothing yet. All refs become stale, so take a browser_snapshot afterwards.',
+    'Emulates a phone, tablet or desktop viewport in the visible browser tab: size, rotation, pixel ratio, touch and user agent. mode preset needs presetId; mode custom sets single values; mode reset puts back the device the user had before your changes, and does nothing if you made none. All refs become stale, so take a browser_snapshot afterwards.',
     {
       tabId,
       mode: { type: 'string', enum: ['preset', 'custom', 'reset'] },

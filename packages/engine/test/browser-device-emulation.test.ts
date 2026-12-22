@@ -47,11 +47,14 @@ describe('browser_set_viewport', () => {
     for (const { name, input, device, effectiveScale } of golden.cases) {
       const { tab, set } = setup();
       tab.scale = effectiveScale;
+      // Only an agent that changed the device has something to reset.
+      const earlier = input.mode === 'reset' ? 1 : 0;
+      if (earlier) await set(PHONE);
       const result = await set(input);
-      expect(tab.deviceWrites, name).toEqual([device] as (DeviceState | null)[]);
+      expect(tab.deviceWrites.slice(earlier), name).toEqual([device] as (DeviceState | null)[]);
       expect(result, name).toMatchObject({
         tabId: 'preview-1',
-        revision: 1,
+        revision: earlier + 1,
         applied: device,
         effectiveScale,
         dirtySinceSnapshot: true,
@@ -186,6 +189,35 @@ describe('browser_set_viewport', () => {
     service.handleControlAction('preview-1', 'stop');
     await settle();
     expect(tab.deviceWrites.length).toBe(writes);
+  });
+
+  test("reset leaves the user's device alone when the agent changed nothing", async () => {
+    const { tab, service, set } = setup(IPAD);
+    expect(await set({ mode: 'reset', reload: true })).toMatchObject({
+      applied: IPAD,
+      requiresReload: false,
+    });
+    service.handleControlAction('preview-1', 'stop');
+    await settle();
+    expect(tab.deviceWrites).toEqual([]);
+    expect(tab.device).toEqual(IPAD);
+  });
+
+  test('deleting the chat restores the device and frees the tab, also after a takeover', async () => {
+    for (const takenOver of [false, true]) {
+      const { tab, service, set } = setup(IPAD);
+      await set(PHONE);
+      if (takenOver) service.handleControlAction('preview-1', 'take_over');
+      await service.closeSession('thread-1');
+      await settle();
+      expect(tab.device).toEqual(IPAD);
+      const next = await service.callTool(
+        caller({ sessionId: 'thread-2', turnId: 'turn-2' }),
+        'browser_snapshot',
+        {},
+      );
+      expect(next.ok, next.text).toBe(true);
+    }
   });
 
   test('requiresReload covers mobile, touch and user agent, not size, rotation or DPR', async () => {
