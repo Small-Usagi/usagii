@@ -422,13 +422,13 @@ export interface WebView2ViewportInset {
 /** Lifecycle state of the native-to-canvas mirror handoff. */
 export type WebView2SurfaceMode = 'native' | 'priming' | 'mirrored' | 'restoring';
 
-/** Props for {@link WebView2Surface}. */
 /** Tone of the frame a {@link WebView2Surface} draws around the native view. */
 export type WebView2SurfaceFrameTone = 'idle' | 'active';
 
 /** Width of that frame in CSS px; the native view's corner radii shrink by it. */
 export const WEBVIEW2_SURFACE_FRAME_PX = 2;
 
+/** Props for {@link WebView2Surface}. */
 export interface WebView2SurfaceProps {
   readonly surfaceId: string;
   readonly targetLabel: string | null;

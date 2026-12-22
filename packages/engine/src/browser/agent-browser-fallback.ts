@@ -29,6 +29,7 @@ export interface AgentBrowserFallbackOptions {
 const TOOL_ID = 'agent-browser';
 const COMMAND_TIMEOUT_MS = 60_000;
 const MAX_OUTPUT_CHARS = 48_000;
+const MAX_STDOUT_BYTES = 2 * 1024 * 1024;
 const NATIVE_PACKAGES: Readonly<Record<string, string>> = {
   'win32-x64': 'cli-win32-x64-msvc',
   'linux-x64': 'cli-linux-x64-gnu',
@@ -82,7 +83,27 @@ async function runCli(
     windowsHide: true,
     signal,
   });
-  const stdout = await new Response(proc.stdout).text();
+  const reader = proc.stdout.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_STDOUT_BYTES) {
+        proc.kill();
+        throw new BrowserControlError(
+          'FALLBACK_FAILED',
+          'The fallback browser output exceeded the size limit.',
+        );
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const stdout = Buffer.concat(chunks).toString('utf8');
   return { exitCode: await proc.exited, stdout };
 }
 
@@ -126,9 +147,10 @@ function commandFor({ action, url, ref, value }: AgentBrowserFallbackRequest): s
  *   `AGENT_BROWSER_*`, and `--config` pins an empty file so user configuration is not read.
  * - Available only when `ToolManager` reports the exact pinned `agent-browser` version, its native
  *   binary exists and Chrome or Edge is installed. It never installs or downloads anything.
- * - The page address is checked with `isAgentNavigationAllowed` before opening and after every
- *   command, before any page text is returned. Unlike the preview tab, a redirect is detected only
- *   after it loaded; the browser is then closed and nothing from the page is returned.
+ * - The page address is checked with `isAgentNavigationAllowed` before opening, before non-open
+ *   commands, and after every command, before any page text is returned. Unlike the preview tab, a
+ *   redirect is detected only after it loaded; the browser is then closed and nothing from the page
+ *   is returned.
  * - It knows nothing about credentials: no credential action exists and none may be added.
  * @consumers `BrowserAgentService` (`browser_fallback_agent`), `main.ts`,
  * `packages/engine/test/browser-fallback-agent.test.ts`
@@ -165,14 +187,12 @@ export class AgentBrowserFallback {
     if (action !== 'open' && !this.sessions.has(sessionId)) {
       throw invalid('Open a page in the fallback browser first.');
     }
-    this.sessions.add(sessionId);
-    const data = await this.invoke(sessionId, command, signal);
-    const at = await this.invoke(sessionId, ['get', 'url'], signal);
-    const address = String(at.url ?? '');
-    if (address !== 'about:blank' && !isAgentNavigationAllowed(address, allowedLoopback)) {
-      await this.close(sessionId);
-      throw this.blocked();
+    if (action !== 'open') {
+      await this.assertSessionUrlAllowed(sessionId, allowedLoopback, signal);
     }
+    const data = await this.invoke(sessionId, command, signal);
+    this.sessions.add(sessionId);
+    await this.assertSessionUrlAllowed(sessionId, allowedLoopback, signal);
     if (action !== 'snapshot') return `Done (${action}). Call snapshot to see the page.`;
     return [
       'Fallback browser (separate from the user’s browser pane, not signed in).',
@@ -185,17 +205,36 @@ export class AgentBrowserFallback {
     await Promise.allSettled([...this.sessions].map((id) => this.close(id)));
   }
 
+  async close(sessionId: string): Promise<void> {
+    if (!this.sessions.delete(sessionId)) return;
+    await this.invoke(sessionId, ['close'], AbortSignal.timeout(COMMAND_TIMEOUT_MS)).catch(
+      () => undefined,
+    );
+  }
+
+  private async assertSessionUrlAllowed(
+    sessionId: string,
+    allowedLoopback: readonly string[],
+    signal: AbortSignal,
+  ): Promise<void> {
+    let at: Record<string, unknown>;
+    try {
+      at = await this.invoke(sessionId, ['get', 'url'], signal);
+    } catch (error) {
+      await this.close(sessionId);
+      throw error;
+    }
+    const address = String(at.url ?? '');
+    if (address !== 'about:blank' && !isAgentNavigationAllowed(address, allowedLoopback)) {
+      await this.close(sessionId);
+      throw this.blocked();
+    }
+  }
+
   private blocked(): BrowserControlError {
     return new BrowserControlError(
       'NAVIGATION_BLOCKED',
       'Only public web pages and this workspace’s running dev servers can be opened.',
-    );
-  }
-
-  private async close(sessionId: string): Promise<void> {
-    if (!this.sessions.delete(sessionId)) return;
-    await this.invoke(sessionId, ['close'], AbortSignal.timeout(COMMAND_TIMEOUT_MS)).catch(
-      () => undefined,
     );
   }
 
@@ -239,7 +278,9 @@ export class AgentBrowserFallback {
     const { homeDir } = this.options;
     mkdirSync(homeDir, { recursive: true });
     const config = join(homeDir, 'config.json');
-    writeFileSync(config, '{}');
+    if (!existsSync(config)) {
+      writeFileSync(config, '{}');
+    }
     // Short on purpose: the CLI puts it in a socket path, which Unix limits to about 100 bytes.
     const session = `u${createHash('sha256').update(sessionId).digest('hex').slice(0, 12)}`;
     const { stdout } = await this.run(

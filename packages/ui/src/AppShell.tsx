@@ -730,10 +730,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
     storage: browserStorage,
   });
   const browserControl = createBrowserControl({
-    ...(props.ipc as Partial<EngineIpc>),
     getBrowserControl: chatIpc.getBrowserControl,
     browserControlAction: chatIpc.browserControlAction,
     subscribeBrowserControl: chatIpc.subscribeBrowserControl,
+    subscribeEngineStatus:
+      chatIpc.subscribeEngineStatus ??
+      (props.ipc as Partial<EngineIpc> | undefined)?.subscribeEngineStatus,
   });
   onCleanup(browserControl.dispose);
   const [previewFindOpen, setPreviewFindOpen] = createSignal(false);

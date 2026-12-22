@@ -1709,11 +1709,13 @@ async fn tab_navigate(
         .map_err(|_| "operation_failed".to_string())?;
     // The address bar is the user's: an agent driving this tab loses it before the page changes.
     #[cfg(windows)]
-    preview_agent::note_human_input(
-        webview.app_handle(),
-        &tab_id,
-        preview_broker::HumanInputKind::Key,
-    );
+    if registry.get(&tab_id).is_some() && tauri::Url::parse(&url).is_ok() {
+        preview_agent::note_human_input(
+            webview.app_handle(),
+            &tab_id,
+            preview_broker::HumanInputKind::Navigation,
+        );
+    }
     #[cfg(windows)]
     let navigate = |label: &str, url: &str| {
         let target = webview.app_handle().get_webview(label)?;
@@ -1794,7 +1796,7 @@ fn tab_history_command(
         preview_agent::note_human_input(
             webview.app_handle(),
             &target,
-            preview_broker::HumanInputKind::Key,
+            preview_broker::HumanInputKind::Navigation,
         );
         preview::allow_next_preview_navigation(&target);
         let result = preview_ipc::tab_history_move(&registry, &target, direction, &port);
@@ -2220,7 +2222,8 @@ fn show_main_window(app: &tauri::AppHandle) {
         // Reveal before maximizing so Windows DWM computes work-area bounds on a visible
         // undecorated window rather than treating it as borderless fullscreen/topmost.
         let _ = window.show();
-        if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>() {
+        if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>()
+        {
             win_state.apply_pending_maximize(&window);
         }
         let _ = window.set_focus();
@@ -2536,8 +2539,9 @@ pub fn run() {
                     }
                 }
                 if matches!(event, WindowEvent::Destroyed) {
-                    if let Some(detached) =
-                        window.app_handle().try_state::<detached_pane::DetachedPaneState>()
+                    if let Some(detached) = window
+                        .app_handle()
+                        .try_state::<detached_pane::DetachedPaneState>()
                     {
                         detached.remove(window.label());
                     }
@@ -2687,9 +2691,7 @@ pub struct MainWindowMinimizedState(std::sync::atomic::AtomicBool);
 
 impl MainWindowMinimizedState {
     pub fn update(&self, minimized: bool) -> Option<bool> {
-        let prev = self
-            .0
-            .swap(minimized, std::sync::atomic::Ordering::AcqRel);
+        let prev = self.0.swap(minimized, std::sync::atomic::Ordering::AcqRel);
         if prev != minimized {
             Some(minimized)
         } else {

@@ -268,7 +268,8 @@ function resolvePackageFromDir(packageRoot: string): { version: string; entryPat
     const version =
       typeof raw.version === 'string' && raw.version.length > 0 ? raw.version : '0.0.0';
     // CLI-only packages (`agent-browser`) declare no module entry; their launcher stands in for it.
-    const relBin = typeof raw.bin === 'string' ? raw.bin : Object.values(raw.bin ?? {})[0];
+    const rawBin = typeof raw.bin === 'string' ? raw.bin : Object.values(raw.bin ?? {})[0];
+    const relBin = typeof rawBin === 'string' && rawBin.length > 0 ? rawBin : undefined;
     const relMain =
       typeof raw.main === 'string' && raw.main.length > 0 ? raw.main : (relBin ?? 'index.js');
     const candidate = resolve(packageRoot, relMain);

@@ -79,6 +79,11 @@ export class EphemeralCredentialStore {
     if (!entry || entry.secret || bytes.length < 1 || bytes.length > MAX_CREDENTIAL_BYTES) {
       return false;
     }
+    try {
+      new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+      return false;
+    }
     entry.secret = bytes.slice();
     entry.expiresAt = this.now() + CREDENTIAL_TTL_MS;
     entry.timer = setTimeout(() => this.burn(ref), CREDENTIAL_TTL_MS);
@@ -198,7 +203,10 @@ async function insertAsOneEdit(
   binding: CredentialBinding,
   secret: string,
 ): Promise<void> {
-  const target = await world.callOn(cdp, binding, inspectCredentialTarget);
+  const target = await world.callOn(cdp, binding, inspectCredentialTarget).catch((error) => {
+    if (error instanceof BrowserControlError && error.code === 'STALE_REF') throw mismatch();
+    throw error;
+  });
   if (!target.ok || target.origin !== binding.expectedOrigin) throw mismatch();
   if (await world.callOn(cdp, binding, focusTarget, true)) {
     await cdp.callCdp('Input.insertText', { text: secret });

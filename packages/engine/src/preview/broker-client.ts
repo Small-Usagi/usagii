@@ -34,6 +34,7 @@ export interface BrokerLineTransport {
 /** Creates an NDJSON Windows named-pipe transport to the Rust preview CDP broker. */
 export function createNamedPipeBrokerTransport(pipeName: string): BrokerLineTransport {
   let socket: net.Socket | null = null;
+  let connecting: Promise<void> | null = null;
   let buffer = '';
   // Keeps a multi-byte character that is split across two reads intact.
   let decoder = new StringDecoder('utf8');
@@ -51,14 +52,19 @@ export function createNamedPipeBrokerTransport(pipeName: string): BrokerLineTran
       if (socket && !socket.destroyed) {
         return Promise.resolve();
       }
-      return new Promise((resolve, reject) => {
+      if (connecting) {
+        return connecting;
+      }
+      const attempt = new Promise<void>((resolve, reject) => {
         const client = net.createConnection(pipeName);
         const onError = (err: Error): void => {
           client.off('connect', onConnect);
+          if (connecting === attempt) connecting = null;
           reject(new BrokerClientError('disconnected', err.message));
         };
         const onConnect = (): void => {
           client.off('error', onError);
+          if (connecting === attempt) connecting = null;
           socket = client;
           buffer = '';
           decoder = new StringDecoder('utf8');
@@ -77,18 +83,19 @@ export function createNamedPipeBrokerTransport(pipeName: string): BrokerLineTran
             }
           });
           client.on('close', () => {
-            socket = null;
+            if (socket === client) socket = null;
             emitClose();
           });
           client.on('error', () => {
-            socket = null;
-            emitClose();
+            if (socket === client) socket = null;
           });
           resolve();
         };
         client.once('error', onError);
         client.once('connect', onConnect);
       });
+      connecting = attempt;
+      return attempt;
     },
     async sendLine(line: string): Promise<void> {
       if (!socket || socket.destroyed || !socket.writable) {
@@ -115,6 +122,7 @@ export function createNamedPipeBrokerTransport(pipeName: string): BrokerLineTran
     async close(): Promise<void> {
       const active = socket;
       socket = null;
+      connecting = null;
       if (active && !active.destroyed) {
         active.end();
         active.destroy();
@@ -138,7 +146,15 @@ interface PendingRequest {
 }
 
 /**
- * Authenticated NDJSON client talking exclusively to Rust's isolated WebView2 CDP broker.
+ * @primitive BrokerClient
+ * @invariants
+ * - Authenticated NDJSON client talking exclusively to Rust's isolated WebView2 CDP broker over
+ *   its per-tab named pipe.
+ * - Requires a completed `broker.attach` handshake before `callCdp`, `setControl`, or
+ *   `promptCredential`; malformed JSON replies throw `BrokerClientError('malformed')` and
+ *   malformed push events are dropped without crashing the socket loop.
+ * - `close()` fails all pending waiters, clears event listeners, and unsubscribes transport hooks.
+ * @consumers `BrowserAgentService`, `packages/engine/test/preview-broker.test.ts`
  */
 export class BrokerClient {
   private readonly transport: BrokerLineTransport;
@@ -153,6 +169,8 @@ export class BrokerClient {
   private attached = false;
   private reqCounter = 0;
   private subscribed = false;
+  private unsubLine: (() => void) | null = null;
+  private unsubClose: (() => void) | null = null;
 
   constructor(options: BrokerClientOptions) {
     this.transport = options.transport;
@@ -214,7 +232,11 @@ export class BrokerClient {
     if (reply.type !== 'broker.cdp.result') {
       throw new BrokerClientError('malformed', 'unexpected cdp reply type');
     }
-    return JSON.parse(reply.payload.resultJson) as T;
+    try {
+      return JSON.parse(reply.payload.resultJson) as T;
+    } catch {
+      throw new BrokerClientError('malformed', 'malformed cdp result json');
+    }
   }
 
   onClose(handler: () => void): () => void {
@@ -223,6 +245,9 @@ export class BrokerClient {
 
   /** Tells the host who drives the tab and which loopback `host:port` pairs an agent may reach. */
   async setControl(mode: BrowserControlMode, allowedLoopback: readonly string[]): Promise<void> {
+    if (!this.attached) {
+      throw new BrokerClientError('disconnected', 'broker client is not attached');
+    }
     const reply = await this.sendAndWait({
       v: PREVIEW_BROKER_VERSION,
       id: this.nextId('ctl'),
@@ -251,6 +276,9 @@ export class BrokerClient {
     readonly requester: string;
     readonly reason: string;
   }): Promise<'staged' | 'canceled' | 'failed'> {
+    if (!this.attached) {
+      throw new BrokerClientError('disconnected', 'broker client is not attached');
+    }
     const reply = await this.sendAndWait(
       {
         v: PREVIEW_BROKER_VERSION,
@@ -288,6 +316,12 @@ export class BrokerClient {
   async close(): Promise<void> {
     this.failAllPending(new BrokerClientError('disconnected', 'broker client closed'));
     this.attached = false;
+    this.unsubLine?.();
+    this.unsubClose?.();
+    this.unsubLine = null;
+    this.unsubClose = null;
+    this.subscribed = false;
+    this.eventListeners.clear();
     await this.transport.close();
   }
 
@@ -296,8 +330,8 @@ export class BrokerClient {
       return;
     }
     this.subscribed = true;
-    this.transport.onLine((line) => this.handleIncomingLine(line));
-    this.transport.onClose(() => {
+    this.unsubLine = this.transport.onLine((line) => this.handleIncomingLine(line));
+    this.unsubClose = this.transport.onClose(() => {
       this.attached = false;
       this.failAllPending(new BrokerClientError('disconnected', 'broker connection closed'));
     });
@@ -311,7 +345,12 @@ export class BrokerClient {
       return;
     }
     if (msg.type === 'broker.cdp.event') {
-      const params = JSON.parse(msg.payload.paramsJson) as Record<string, unknown>;
+      let params: Record<string, unknown>;
+      try {
+        params = JSON.parse(msg.payload.paramsJson) as Record<string, unknown>;
+      } catch {
+        return;
+      }
       for (const listener of [...this.eventListeners]) {
         listener({ method: msg.payload.method, params });
       }

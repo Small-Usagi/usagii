@@ -36,7 +36,10 @@ export async function resolveClickablePoint(
   if (!point.ok) return fail(point);
   const frames = new Map((await world.frames(cdp)).map((frame) => [frame.frameId, frame]));
   let frame = frames.get(node.frameId);
-  while (frame?.parentId !== undefined) {
+  if (!frame) {
+    throw new BrowserControlError('STALE_REF', 'That element is no longer on the page.');
+  }
+  while (frame.parentId !== undefined) {
     const { backendNodeId } = await cdp.callCdp<{ backendNodeId: number }>('DOM.getFrameOwner', {
       frameId: frame.frameId,
     });
@@ -44,6 +47,9 @@ export async function resolveClickablePoint(
     point = await world.callOn(cdp, owner, mapPointThroughFrame, point.x, point.y);
     if (!point.ok) return fail(point);
     frame = frames.get(frame.parentId);
+    if (!frame) {
+      throw new BrowserControlError('STALE_REF', 'That element is no longer on the page.');
+    }
   }
   return { x: point.x, y: point.y };
 }

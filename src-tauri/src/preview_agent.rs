@@ -44,7 +44,7 @@ impl CdpTransportBackend for TabBrokerBackend {
     }
 
     fn control_changed(&self, mode: AgentControlMode) {
-        if mode != AgentControlMode::Agent {
+        if !mode.is_agent_driven() {
             return;
         }
         let webview = self.webview.clone();
@@ -58,9 +58,36 @@ impl CdpTransportBackend for TabBrokerBackend {
     }
 
     fn prompt_credential(&self, request: &BrowserCredentialPrompt) -> BrowserCredentialStatus {
+        if let Some(current_url) = crate::preview::current_preview_url(self.webview.label()) {
+            let live_origin = tauri::Url::parse(&current_url)
+                .ok()
+                .map(|url| url.origin().ascii_serialization());
+            if live_origin.as_deref() != Some(request.origin.as_str()) {
+                return BrowserCredentialStatus::Failed;
+            }
+        }
         let supervisor = self.webview.state::<crate::supervisor::Supervisor>();
         crate::native_key_prompt::run_browser_credential_prompt(supervisor.pipe_name(), request)
     }
+}
+
+/// Bounds `openedUrl` to the protocol's 8192-char limit, preserving origin when truncated.
+fn bounded_opened_url(url: &str) -> String {
+    const MAX_OPENED_URL: usize = 8192;
+    if url.len() <= MAX_OPENED_URL {
+        return url.to_string();
+    }
+    if let Ok(parsed) = tauri::Url::parse(url) {
+        let origin = parsed.origin().ascii_serialization();
+        if origin.len() <= MAX_OPENED_URL {
+            return origin;
+        }
+    }
+    let mut end = MAX_OPENED_URL;
+    while !url.is_char_boundary(end) {
+        end -= 1;
+    }
+    url[..end].to_string()
 }
 
 struct AgentTab {
@@ -79,6 +106,7 @@ pub struct AgentTabBrokers {
     active: Mutex<Option<String>>,
     announcer: OnceLock<UnboundedSender<String>>,
     frame_seq: AtomicU64,
+    pipe_seq: AtomicU64,
 }
 
 impl AgentTabBrokers {
@@ -142,7 +170,9 @@ async fn run_announcer(app: tauri::AppHandle, mut queue: UnboundedReceiver<Strin
 
 /// Tells the engine about every open tab, e.g. after it restarted and lost them.
 pub fn announce_all_tabs(app: &tauri::AppHandle) {
-    let brokers = app.state::<AgentTabBrokers>();
+    let Some(brokers) = app.try_state::<AgentTabBrokers>() else {
+        return;
+    };
     let tabs = brokers.tabs();
     for (tab_id, tab) in tabs.iter().filter(|(_, tab)| tab.server.is_some()) {
         brokers.announce_opened(app, tab_id, tab);
@@ -162,8 +192,12 @@ pub fn tab_opened(
     let sid = crate::user::current_user_sid().map_err(|_| "unauthorized_peer".to_string())?;
     let session_id =
         crate::preview_broker::current_process_session_id().map_err(|err| err.to_string())?;
+    let pipe_seq = app
+        .state::<AgentTabBrokers>()
+        .pipe_seq
+        .fetch_add(1, Ordering::Relaxed);
     let pipe_name = format!(
-        r"\\.\pipe\usagii-preview-{sid}-{}-{tab_id}",
+        r"\\.\pipe\usagii-preview-{sid}-{}-{tab_id}-{pipe_seq}",
         std::process::id()
     );
     let (proof, _) = crate::evaluate_runtime_isolation(main_dir, preview_dir);
@@ -185,7 +219,7 @@ pub fn tab_opened(
     app.state::<AgentTabBrokers>().tabs().insert(
         tab_id.clone(),
         AgentTab {
-            opened_url: opened_url.to_string(),
+            opened_url: bounded_opened_url(opened_url),
             pipe_name: pipe_name.clone(),
             attach_nonce: attach_nonce.clone(),
             broker: broker.clone(),
@@ -197,7 +231,10 @@ pub fn tab_opened(
         let Ok(server) = Win32PipeBrokerServer::bind(&pipe_name, broker).await else {
             return;
         };
-        let brokers = app.state::<AgentTabBrokers>();
+        let Some(brokers) = app.try_state::<AgentTabBrokers>() else {
+            server.shutdown().await;
+            return;
+        };
         let unused = {
             let mut tabs = brokers.tabs();
             match tabs.get_mut(&tab_id) {
@@ -217,7 +254,9 @@ pub fn tab_opened(
 }
 
 pub fn tab_activated(app: &tauri::AppHandle, tab_id: &str) {
-    let brokers = app.state::<AgentTabBrokers>();
+    let Some(brokers) = app.try_state::<AgentTabBrokers>() else {
+        return;
+    };
     let tabs = brokers.tabs();
     *brokers.active() = Some(tab_id.to_string());
     if tabs.get(tab_id).is_some_and(|tab| tab.server.is_some()) {
@@ -226,7 +265,15 @@ pub fn tab_activated(app: &tauri::AppHandle, tab_id: &str) {
 }
 
 pub fn tab_closed(app: &tauri::AppHandle, tab_id: &str) {
-    let brokers = app.state::<AgentTabBrokers>();
+    let Some(brokers) = app.try_state::<AgentTabBrokers>() else {
+        return;
+    };
+    {
+        let mut active = brokers.active();
+        if active.as_deref() == Some(tab_id) {
+            *active = None;
+        }
+    }
     let Some(tab) = brokers.tabs().remove(tab_id) else {
         return;
     };
@@ -239,8 +286,10 @@ pub fn tab_closed(app: &tauri::AppHandle, tab_id: &str) {
 
 /// Reports input the shell itself knows is the user's, such as the address bar.
 pub fn note_human_input(app: &tauri::AppHandle, tab_id: &str, kind: HumanInputKind) {
-    if let Some(broker) = app.state::<AgentTabBrokers>().broker(tab_id) {
-        broker.note_human_input(kind);
+    if let Some(brokers) = app.try_state::<AgentTabBrokers>() {
+        if let Some(broker) = brokers.broker(tab_id) {
+            broker.note_human_input(kind);
+        }
     }
 }
 
@@ -276,17 +325,19 @@ unsafe extern "system" fn input_subclass_proc(
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{WM_NCDESTROY, WM_PARENTNOTIFY};
 
-    if message == WM_PARENTNOTIFY && is_pointer_press((wparam & 0xffff) as u32) {
-        // SAFETY: `sink` is the boxed `InputSink` leaked at install time and freed only below.
-        unsafe { (*(sink as *const InputSink))(HumanInputKind::Pointer) };
-    }
-    if message == WM_NCDESTROY {
-        // SAFETY: the window is going away; no message can reach this procedure afterwards.
-        unsafe {
-            RemoveWindowSubclass(hwnd, Some(input_subclass_proc), INPUT_SUBCLASS_ID);
-            drop(Box::from_raw(sink as *mut InputSink));
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if message == WM_PARENTNOTIFY && is_pointer_press((wparam & 0xffff) as u32) {
+            // SAFETY: `sink` is the boxed `InputSink` leaked at install time and freed only below.
+            unsafe { (*(sink as *const InputSink))(HumanInputKind::Pointer) };
         }
-    }
+        if message == WM_NCDESTROY {
+            // SAFETY: the window is going away; no message can reach this procedure afterwards.
+            unsafe {
+                RemoveWindowSubclass(hwnd, Some(input_subclass_proc), INPUT_SUBCLASS_ID);
+                drop(Box::from_raw(sink as *mut InputSink));
+            }
+        }
+    }));
     // SAFETY: forwards the unchanged message to the next procedure in the subclass chain.
     unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
 }
@@ -296,6 +347,11 @@ unsafe extern "system" fn input_subclass_proc(
 fn install_input_hooks(webview: &tauri::Webview) -> Result<(), String> {
     let app = webview.app_handle().clone();
     let tab_id = webview.label().to_string();
+    let main_hwnd_raw = app
+        .get_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as isize)
+        .unwrap_or(0);
     webview
         .with_webview(move |platform| {
             use webview2_com::AcceleratorKeyPressedEventHandler;
@@ -303,7 +359,7 @@ fn install_input_hooks(webview: &tauri::Webview) -> Result<(), String> {
                 COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
                 COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
             };
-            use windows_sys::Win32::UI::Shell::SetWindowSubclass;
+            use windows_sys::Win32::UI::Shell::{GetWindowSubclass, SetWindowSubclass};
 
             let controller = platform.controller();
             let (key_app, key_tab) = (app.clone(), tab_id.clone());
@@ -336,6 +392,22 @@ fn install_input_hooks(webview: &tauri::Webview) -> Result<(), String> {
                 }
                 hwnd.0
             };
+            if main_hwnd_raw != 0 && hwnd as isize == main_hwnd_raw {
+                return;
+            }
+            let mut existing = 0usize;
+            // SAFETY: UI thread owns `hwnd`; avoid replacing an existing subclass and leaking its sink.
+            if unsafe {
+                GetWindowSubclass(
+                    hwnd,
+                    Some(input_subclass_proc),
+                    INPUT_SUBCLASS_ID,
+                    &mut existing,
+                )
+            } != 0
+            {
+                return;
+            }
             let sink: InputSink = Box::new(move |kind| note_human_input(&app, &tab_id, kind));
             let sink = Box::into_raw(Box::new(sink));
             // SAFETY: UI thread owns `hwnd`; the procedure frees `sink` on `WM_NCDESTROY`.

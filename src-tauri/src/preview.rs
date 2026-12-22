@@ -461,6 +461,15 @@ pub fn agent_control_mode(label: &str) -> AgentControlMode {
         .unwrap_or_default()
 }
 
+pub fn current_preview_url(label: &str) -> Option<String> {
+    preview_navigation_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .current_urls
+        .get(label)
+        .cloned()
+}
+
 /// True for loopback, link-local and private-network hosts, as spelled by `Url::host_str`.
 fn is_local_network_host(host: &str) -> bool {
     use std::net::{IpAddr, Ipv4Addr};
@@ -1147,9 +1156,12 @@ impl WebView2CdpBackend {
                         params_ptr,
                         &handler,
                     );
-                    let units = params_ptr.0.cast_mut();
-                    for index in 0..params_ptr.len() {
-                        units.add(index).write_volatile(0);
+                    if !params_ptr.is_null() {
+                        let units = params_ptr.0.cast_mut();
+                        for index in 0..params_ptr.len() {
+                            units.add(index).write_volatile(0);
+                        }
+                        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
                     }
                     invoked
                 };

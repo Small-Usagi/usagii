@@ -32,12 +32,14 @@ export function createBrowserControl(port: BrowserControlPort): BrowserControl {
     revision += 1;
     setLeases(next);
   };
-  // A push that lands while a request is out is newer than, or equal to, its reply.
+  // Each request advances `revision` so a newer request or push supersedes any older in-flight
+  // reply, while an older reply landing first cannot invalidate a newer request's reply.
   const settle = (reply?: Promise<{ readonly leases: readonly BrowserControlLeaseState[] }>) => {
-    const asked = revision;
-    void reply?.then(
+    if (!reply) return;
+    const asked = ++revision;
+    void reply.then(
       (state) => {
-        if (!disposed && revision === asked) apply(state.leases);
+        if (!disposed && revision === asked) setLeases(state.leases);
       },
       () => undefined,
     );

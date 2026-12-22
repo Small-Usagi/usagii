@@ -293,7 +293,6 @@ function requestEnginePipe<T>(input: {
   const wire = `${encodeMessage(input.message)}\n`;
   return new Promise<T>((resolveReply, rejectReply) => {
     let settled = false;
-    let buffer: Buffer = Buffer.alloc(0);
     const socket = net.createConnection(input.pipeName);
     const timer =
       input.timeoutMs !== undefined
@@ -341,13 +340,17 @@ function requestEnginePipe<T>(input: {
       socket.write(wire);
     });
 
+    const chunks: Buffer[] = [];
     socket.on('data', (chunk) => {
       const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
-      buffer = buffer.length === 0 ? bytes : Buffer.concat([buffer, bytes]);
-      let nl = buffer.indexOf(0x0a);
+      chunks.push(bytes);
+      if (!bytes.includes(0x0a)) return;
+      let merged = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks);
+      chunks.length = 0;
+      let nl = merged.indexOf(0x0a);
       while (nl !== -1) {
-        const line = buffer.subarray(0, nl).toString('utf8').trim();
-        buffer = buffer.subarray(nl + 1);
+        const line = merged.subarray(0, nl).toString('utf8').trim();
+        merged = merged.subarray(nl + 1);
         if (line.length > 0) {
           let msg: Message | undefined;
           try {
@@ -363,8 +366,9 @@ function requestEnginePipe<T>(input: {
             }
           }
         }
-        nl = buffer.indexOf(0x0a);
+        nl = merged.indexOf(0x0a);
       }
+      if (merged.length > 0) chunks.push(merged);
     });
 
     socket.on('error', (err) => finishError(err));

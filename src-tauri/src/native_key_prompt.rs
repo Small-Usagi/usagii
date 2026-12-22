@@ -229,6 +229,13 @@ fn prompt_masked(
     };
 
     if status == ERROR_CANCELLED {
+        if !out_buf.is_null() {
+            // SAFETY: `out_buf` was allocated by `CredUIPromptForWindowsCredentialsW`.
+            unsafe {
+                wipe_packed_credentials(out_buf, out_len);
+                CoTaskMemFree(out_buf);
+            }
+        }
         return Ok(None);
     }
     if status != 0 || out_buf.is_null() || out_len == 0 {
@@ -341,21 +348,21 @@ async fn send_frame_to_pipe(pipe_name: &str, frame: Vec<u8>) -> Result<bool, &'s
         });
         match connect_res {
             Ok(mut client) => {
-                let write_res = client.write_all(&frame).await;
-                let flush_res = if write_res.is_ok() {
-                    client.flush().await
-                } else {
-                    Ok(())
-                };
-                zeroize(&mut frame);
-                if write_res.is_err() || flush_res.is_err() {
-                    Err("write_failed")
-                } else {
+                let io_outcome = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                    if client.write_all(&frame).await.is_err() || client.flush().await.is_err() {
+                        return Err("write_failed");
+                    }
                     let mut status = [1u8; 1];
                     match client.read_exact(&mut status).await {
                         Ok(_) => Ok(status[0] == 0),
                         Err(_) => Err("ack_failed"),
                     }
+                })
+                .await;
+                zeroize(&mut frame);
+                match io_outcome {
+                    Ok(res) => res,
+                    Err(_) => Err("ack_failed"),
                 }
             }
             Err(_) => {
@@ -412,6 +419,16 @@ pub fn is_valid_provider_id(id: &str) -> bool {
         && b.iter().all(|c| {
             c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b':' | b'-')
         })
+}
+
+/// True for `browser:<32 lowercase hex>`.
+pub fn is_valid_browser_credential_ref(id: &str) -> bool {
+    id.strip_prefix("browser:").is_some_and(|value| {
+        value.len() == 32
+            && value
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
 }
 
 /// Encodes the provider-scoped private frame
@@ -521,27 +538,51 @@ pub struct BrowserCredentialPrompt {
 }
 
 /// Page- and agent-supplied text on one line: no line breaks, control or bidi characters, so it
-/// cannot imitate the prompt's own lines.
-fn one_line(text: &str, max: usize) -> String {
-    text.chars()
-        .map(|c| if c.is_whitespace() { ' ' } else { c })
-        .filter(|c| {
-            !c.is_control()
-                && !matches!(*c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
-        })
-        .take(max)
-        .collect()
+/// cannot imitate the prompt's own lines. Bounded in UTF-16 code units for `CREDUI_MAX_MESSAGE_LENGTH`.
+fn one_line(text: &str, max_utf16: usize) -> String {
+    let mut out = String::new();
+    let mut units = 0usize;
+    for raw in text.chars() {
+        let c = if raw.is_whitespace() { ' ' } else { raw };
+        if c.is_control()
+            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+        {
+            continue;
+        }
+        let len = c.len_utf16();
+        if units + len > max_utf16 {
+            break;
+        }
+        out.push(c);
+        units += len;
+    }
+    out
+}
+
+/// True when `origin` is an exact `http` or `https` serialized origin (no path, query, fragment,
+/// userinfo, or trailing text).
+fn is_valid_web_origin(origin: &str) -> bool {
+    if origin.is_empty() || origin.len() > 512 || one_line(origin, 512) != origin {
+        return false;
+    }
+    let Ok(url) = tauri::Url::parse(origin) else {
+        return false;
+    };
+    matches!(url.scheme(), "http" | "https")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.origin().ascii_serialization() == origin
 }
 
 /// Title and message of the browser credential prompt. The verified origin comes first and whole:
-/// it is what the user has to check. Fits `CREDUI_MAX_MESSAGE_LENGTH` (1023).
+/// it is what the user has to check. Fits `CREDUI_MAX_MESSAGE_LENGTH` (1023 UTF-16 code units).
 pub fn browser_credential_prompt_text(
     request: &BrowserCredentialPrompt,
 ) -> Result<(String, String), &'static str> {
-    if request.origin.is_empty()
-        || request.origin.len() > 512
-        || one_line(&request.origin, 512) != request.origin
-    {
+    if !is_valid_web_origin(&request.origin) {
         return Err("invalid_origin");
     }
     let kind = match request.field_kind.as_str() {
@@ -575,6 +616,9 @@ pub fn run_browser_credential_prompt(
     pipe_name: &str,
     request: &BrowserCredentialPrompt,
 ) -> BrowserCredentialStatus {
+    if !is_valid_browser_credential_ref(&request.credential_ref) {
+        return BrowserCredentialStatus::Failed;
+    }
     let prompted = browser_credential_prompt_text(request).and_then(|(title, message)| {
         prompt_masked(&title, &message, decode_utf16_secret_untrimmed)
     });

@@ -79,12 +79,14 @@ export function BrowserControlPill(props: BrowserControlPillProps): JSX.Element 
         size="xs"
         variant={human() ? 'primary' : 'ghost'}
         ariaLabel={human() ? props.labels.handBack : props.labels.takeOver}
+        dataTooltip={human() ? props.labels.handBack : props.labels.takeOver}
         icon={<Hand aria-hidden="true" class="stroke-icon" />}
         onClick={() => (human() ? props.onHandBack() : props.onTakeOver())}
       />
       <IconButton
         size="xs"
         ariaLabel={props.labels.stop}
+        dataTooltip={props.labels.stop}
         icon={<Square aria-hidden="true" class="stroke-icon" />}
         onClick={() => props.onStop()}
       />

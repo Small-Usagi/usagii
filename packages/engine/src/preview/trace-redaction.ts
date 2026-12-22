@@ -578,6 +578,15 @@ export class TabCanaryRegistry {
     set.add(encoded);
     // Form encoding writes spaces as `+`.
     set.add(encoded.replaceAll('%20', '+'));
+    // Snapshot rendering collapses whitespace and JSON-stringifies values/names.
+    const jsonEscaped = JSON.stringify(secret).slice(1, -1);
+    if (jsonEscaped.length > 0) set.add(jsonEscaped);
+    const collapsed = secret.replace(/\s+/g, ' ').trim();
+    if (collapsed.length > 0) {
+      set.add(collapsed);
+      const collapsedJson = JSON.stringify(collapsed).slice(1, -1);
+      if (collapsedJson.length > 0) set.add(collapsedJson);
+    }
     this.canaries.set(tabId, set);
   }
 

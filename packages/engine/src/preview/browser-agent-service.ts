@@ -316,7 +316,27 @@ export class BrowserAgentService {
     this.leases.pause(sessionId);
   }
 
+  /** Releases a deleted chat session's leases, fallback browser, and per-session tracking. */
+  async closeSession(sessionId: string): Promise<void> {
+    this.activeTurns.delete(sessionId);
+    this.stoppedTurns.delete(sessionId);
+    this.brokerFailures.delete(sessionId);
+    this.fallbackSources.delete(sessionId);
+    this.leases.pause(sessionId);
+    await this.options.fallback?.close(sessionId).catch(() => undefined);
+  }
+
   async dispose(): Promise<void> {
+    for (const cancel of this.prompts.values()) cancel.abort('DISPOSED');
+    this.prompts.clear();
+    for (const runs of this.fallbackRuns.values()) {
+      for (const run of runs) run.abort('DISPOSED');
+    }
+    this.fallbackRuns.clear();
+    this.fallbackSources.clear();
+    this.stoppedTurns.clear();
+    this.activeTurns.clear();
+    this.brokerFailures.clear();
     const pages = [...this.tabs.values()].map((tab) => tab.page);
     for (const tabId of [...this.tabs.keys()]) this.dropTab(tabId);
     this.credentials.clear();
@@ -517,7 +537,14 @@ export class BrowserAgentService {
       unsubscribe();
     }
     const [frame] = await ctx.world.frames(ctx.cdp);
-    if (ctx.tab.navigationBlocked) {
+    const landedUrl = frame?.url ?? '';
+    if (
+      ctx.tab.navigationBlocked ||
+      (landedUrl !== '' &&
+        landedUrl !== 'about:blank' &&
+        !isAgentNavigationAllowed(landedUrl, ctx.tab.loopback))
+    ) {
+      ctx.tab.navigationBlocked = true;
       throw new BrowserControlError(
         'NAVIGATION_BLOCKED',
         'The page redirected to a private address.',
@@ -526,10 +553,18 @@ export class BrowserAgentService {
     return `Opened ${redactSensitiveText(frame?.url ?? url)}. Call browser_snapshot to see it.`;
   }
 
-  private async readTrees({ world, cdp }: ActionContext) {
-    const frames = (await world.frames(cdp)).slice(0, MAX_SNAPSHOT_FRAMES);
+  private async readTrees({ tab, world, cdp }: ActionContext, allFrames = false) {
+    const rawFrames = await world.frames(cdp);
+    const selected = allFrames ? rawFrames : rawFrames.slice(0, MAX_SNAPSHOT_FRAMES);
+    const allowedFrames = selected.filter(
+      ({ parentId, url }) =>
+        parentId === undefined ||
+        url === '' ||
+        url === 'about:blank' ||
+        isAgentNavigationAllowed(url, tab.loopback),
+    );
     return Promise.all(
-      frames.map(async ({ frameId, origin, parentId, url }) => {
+      allowedFrames.map(async ({ frameId, origin, parentId, url }) => {
         try {
           const { nodes } = await cdp.callCdp<{ nodes: AxNode[] }>('Accessibility.getFullAXTree', {
             frameId,
@@ -569,8 +604,15 @@ export class BrowserAgentService {
   ): Promise<ToolOutput> {
     const { tab, world, cdp, host } = ctx;
     const { tabId } = tab.opened;
-    const trees = await this.readTrees(ctx);
-    if (this.canaries.has(tabId)) {
+    const hasCanaries = this.canaries.has(tabId);
+    if (fullPage && tab.tainted.size > 0) {
+      throw new BrowserControlError(
+        'SCREENSHOT_BLOCKED',
+        'Cannot take a full-page screenshot while a filled credential field is on the page. Take a viewport screenshot instead.',
+      );
+    }
+    const trees = await this.readTrees(ctx, hasCanaries);
+    if (hasCanaries) {
       for (const { frameId, nodes } of trees) {
         const text = visibleText(nodes, (nodeId) => tab.tainted.has(`${frameId}:${nodeId}`));
         if (this.canaries.redact(tabId, text) !== text) {
@@ -642,6 +684,7 @@ export class BrowserAgentService {
 
   /** Refuses the headless copy of a tab whenever the tab itself is off limits. */
   private assertFallbackTab(caller: BrowserAgentCaller, tabId: string): void {
+    this.assertNotStopped(caller);
     const lease = this.leases.get(tabId);
     if (lease?.mode === 'human_takeover' || lease?.mode === 'credential_fill') {
       throw new BrowserControlError(
@@ -929,7 +972,8 @@ export class BrowserAgentService {
     if (tab.page) return tab.page;
     const host = this.connect(tab.opened);
     const world = new IsolatedWorld(host);
-    const page = (async () => {
+    let page: NonNullable<TabState['page']> | null = null;
+    page = (async () => {
       host.onEvent((event) => this.onHostEvent(tab, world, event));
       host.onClose(() => {
         if (tab.page !== page) return;
@@ -941,7 +985,7 @@ export class BrowserAgentService {
         await host.attach();
         await world.install();
       } catch (error) {
-        tab.page = null;
+        if (tab.page === page) tab.page = null;
         await host.close().catch(() => undefined);
         throw error;
       }
@@ -976,16 +1020,22 @@ export class BrowserAgentService {
     if (child) return;
     tab.url = frame.url ?? tab.url;
     const mode = this.leases.get(tabId)?.mode;
+    const nextUrl = frame.url ?? '';
     // The host refuses these navigations first; if one still commits, stop observing the tab.
     tab.navigationBlocked =
       (mode === 'agent' || mode === 'credential_fill') &&
-      /^https?:/.test(frame.url ?? '') &&
-      !isAgentNavigationAllowed(frame.url as string, tab.loopback);
+      nextUrl !== '' &&
+      nextUrl !== 'about:blank' &&
+      !isAgentNavigationAllowed(nextUrl, tab.loopback);
   }
 
   private onLeaseChange(lease: BrowserControlLease): void {
     const tab = this.tabs.get(lease.tabId);
-    if (lease.mode === 'human_takeover' || lease.mode === 'credential_fill') {
+    if (
+      lease.mode === 'human_takeover' ||
+      lease.mode === 'credential_fill' ||
+      lease.mode === 'idle'
+    ) {
       for (const run of this.fallbackRuns.get(lease.tabId) ?? []) run.abort('USER_TAKEN_OVER');
     }
     if (tab) {
@@ -1020,6 +1070,7 @@ export class BrowserAgentService {
   private dropTab(tabId: string): void {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
+    for (const run of this.fallbackRuns.get(tabId) ?? []) run.abort('TAB_CLOSED');
     this.leases.dropTab(tabId);
     this.tabs.delete(tabId);
     this.canaries.clear(tabId);

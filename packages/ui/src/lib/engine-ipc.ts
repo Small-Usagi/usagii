@@ -1115,25 +1115,44 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
     ): () => void {
       if (!listen) return () => {};
       let disposed = false;
-      let unlisten: (() => void) | undefined;
+      let unlistenFrames: (() => void) | undefined;
+      let unlistenReconnect: (() => void) | undefined;
+      // Both supervisor sockets forward unsolicited pushes: deliver each envelope id once,
+      // and clear on engine reconnect because the engine's push sequence restarts at `bc-1`.
+      const seen = new Set<string>();
       void listen(GENUI_FRAME_EVENT, (raw) => {
         if (disposed || typeof raw !== 'string') return;
         try {
           const msg = decodeMessage(raw);
-          if (msg.type === 'browser.control.state') listener(msg.payload);
+          if (msg.type === 'browser.control.state') {
+            if (seen.has(msg.id)) return;
+            seen.add(msg.id);
+            listener(msg.payload);
+          }
         } catch {
           // Ignore malformed push frames.
         }
       }).then(
         (fn) => {
           if (disposed) fn();
-          else unlisten = fn;
+          else unlistenFrames = fn;
+        },
+        () => undefined,
+      );
+      void listen(ENGINE_RECONNECTED_EVENT, () => {
+        if (!disposed) seen.clear();
+      }).then(
+        (fn) => {
+          if (disposed) fn();
+          else unlistenReconnect = fn;
         },
         () => undefined,
       );
       return () => {
         disposed = true;
-        unlisten?.();
+        seen.clear();
+        unlistenFrames?.();
+        unlistenReconnect?.();
       };
     },
 

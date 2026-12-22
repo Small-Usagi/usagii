@@ -112,13 +112,15 @@ impl std::error::Error for BrokerError {}
 pub enum HumanInputKind {
     Pointer,
     Key,
+    /// Shell-initiated navigation (address bar, back/forward); bypasses `key_dispatch_depth`.
+    Navigation,
 }
 
 impl HumanInputKind {
     fn as_str(self) -> &'static str {
         match self {
             Self::Pointer => "pointer",
-            Self::Key => "key",
+            Self::Key | Self::Navigation => "key",
         }
     }
 }
@@ -177,6 +179,19 @@ pub struct ParsedBrokerFrame {
     pub id: String,
     pub kind: String,
     pub payload: Value,
+}
+
+impl Drop for ParsedBrokerFrame {
+    fn drop(&mut self) {
+        if let Some(Value::String(raw)) = self
+            .payload
+            .as_object_mut()
+            .and_then(|o| o.get_mut("paramsJson"))
+        {
+            use zeroize::Zeroize;
+            raw.zeroize();
+        }
+    }
 }
 
 /// Parses and validates a preview broker v1 envelope without echoing payload keys or values.
@@ -292,6 +307,8 @@ pub struct PreviewCdpBroker<V: PeerVerifier, B: CdpTransportBackend> {
     events_subscribed: Mutex<bool>,
     /// CDP keyboard injections running now, so they are not mistaken for the user's keys.
     key_dispatch_depth: AtomicUsize,
+    /// Prevents overlapping native CredUI dialogs for the same tab.
+    prompt_in_flight: AtomicBool,
 }
 
 impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
@@ -314,6 +331,7 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
             event_rx: Mutex::new(Some(event_rx)),
             events_subscribed: Mutex::new(false),
             key_dispatch_depth: AtomicUsize::new(0),
+            prompt_in_flight: AtomicBool::new(false),
         }
     }
 
@@ -391,8 +409,29 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
         mode: AgentControlMode,
         allowed_loopback: Vec<String>,
     ) -> Result<(), BrokerError> {
-        self.authorize(peer, target_id, session_handle)?;
-        crate::preview::set_agent_control(&self.target_id, mode, allowed_loopback);
+        self.ensure_isolation_proven()?;
+        self.verifier.verify_peer(peer)?;
+        self.validate_target_id(target_id)?;
+        {
+            let guard = self.active_session.lock().map_err(|_| {
+                BrokerError::new(BrokerErrorCode::Disconnected, "broker lock poisoned")
+            })?;
+            let Some(active) = guard.as_ref() else {
+                return Err(BrokerError::new(
+                    BrokerErrorCode::Disconnected,
+                    "no active preview attachment",
+                ));
+            };
+            if active.session_handle != session_handle || &active.peer != peer {
+                return Err(BrokerError::new(
+                    BrokerErrorCode::UnauthorizedPeer,
+                    "session handle does not match attached peer",
+                ));
+            }
+            // Record control while holding `active_session` so a concurrent `drop_connection`
+            // cannot be overwritten by a stale `set_control`.
+            crate::preview::set_agent_control(&self.target_id, mode, allowed_loopback);
+        }
         self.backend.control_changed(mode);
         Ok(())
     }
@@ -406,12 +445,35 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
         request: &BrowserCredentialPrompt,
     ) -> Result<BrowserCredentialStatus, BrokerError> {
         self.authorize(peer, target_id, session_handle)?;
+        if !crate::native_key_prompt::is_valid_browser_credential_ref(&request.credential_ref) {
+            return Err(BrokerError::new(
+                BrokerErrorCode::Malformed,
+                "invalid credentialRef",
+            ));
+        }
         if crate::preview::agent_control_mode(&self.target_id) != AgentControlMode::CredentialFill {
             return Err(BrokerError::new(
                 BrokerErrorCode::AutomationBlocked,
                 "no credential fill is in progress",
             ));
         }
+        if self
+            .prompt_in_flight
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err(BrokerError::new(
+                BrokerErrorCode::AlreadyAttached,
+                "a credential prompt is already open for this tab",
+            ));
+        }
+        struct PromptGuard<'a>(&'a AtomicBool);
+        impl Drop for PromptGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = PromptGuard(&self.prompt_in_flight);
         Ok(self.backend.prompt_credential(request))
     }
 
@@ -530,14 +592,20 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
         } else {
             None
         };
-        let injects_key = method == "Input.dispatchKeyEvent";
-        if injects_key {
+        struct KeyDispatchGuard<'a>(&'a AtomicUsize);
+        impl Drop for KeyDispatchGuard<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let _key_guard = if method == "Input.dispatchKeyEvent" {
             self.key_dispatch_depth.fetch_add(1, Ordering::SeqCst);
-        }
+            Some(KeyDispatchGuard(&self.key_dispatch_depth))
+        } else {
+            None
+        };
         let called = self.backend.call_method(method, params_json);
-        if injects_key {
-            self.key_dispatch_depth.fetch_sub(1, Ordering::SeqCst);
-        }
+        drop(_key_guard);
         let result_json = match called {
             Ok(json) => json,
             Err(err) => {
@@ -621,7 +689,6 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
             ));
         }
         *guard = None;
-        drop(guard);
         self.release_control();
         Ok(())
     }
@@ -639,7 +706,6 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
                 .is_some_and(|s| s.session_handle == session_handle)
             {
                 *guard = None;
-                drop(guard);
                 self.release_control();
             }
         }
@@ -757,13 +823,14 @@ fn resolve_pipe_peer(
 }
 
 fn error_reply(id: &str, err: BrokerError) -> String {
+    let message: String = err.message.chars().take(512).collect();
     json!({
         "v": PREVIEW_BROKER_VERSION,
         "id": if id.is_empty() { "err-1" } else { id },
         "type": "broker.error",
         "payload": {
             "code": err.code.as_str(),
-            "message": err.message,
+            "message": message,
         }
     })
     .to_string()
@@ -917,11 +984,84 @@ fn reply_frame(
     json!({ "v": PREVIEW_BROKER_VERSION, "id": id, "type": kind, "payload": payload }).to_string()
 }
 
+const MAX_BROKER_LINE_BYTES: usize = 2 * 1024 * 1024;
+const ATTACH_HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+async fn read_bounded_line<R: tokio::io::AsyncBufRead + Unpin>(
+    reader: &mut R,
+    buf: &mut Vec<u8>,
+) -> std::io::Result<Option<Zeroizing<String>>> {
+    use tokio::io::AsyncBufReadExt;
+    use zeroize::Zeroize;
+
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            if buf.is_empty() {
+                return Ok(None);
+            }
+            let raw = std::mem::take(buf);
+            let out = match String::from_utf8(raw) {
+                Ok(s) => Zeroizing::new(s),
+                Err(e) => {
+                    let mut bytes = e.into_bytes();
+                    bytes.zeroize();
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "invalid utf8",
+                    ));
+                }
+            };
+            return Ok(Some(out));
+        }
+        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+            if buf.len() + pos > MAX_BROKER_LINE_BYTES {
+                buf.zeroize();
+                buf.clear();
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "broker line exceeds size limit",
+                ));
+            }
+            buf.extend_from_slice(&available[..pos]);
+            reader.consume(pos + 1);
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+            let raw = std::mem::take(buf);
+            let out = match String::from_utf8(raw) {
+                Ok(s) => Zeroizing::new(s),
+                Err(e) => {
+                    let mut bytes = e.into_bytes();
+                    bytes.zeroize();
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "invalid utf8",
+                    ));
+                }
+            };
+            return Ok(Some(out));
+        }
+        let chunk_len = available.len();
+        if buf.len() + chunk_len > MAX_BROKER_LINE_BYTES {
+            buf.zeroize();
+            buf.clear();
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "broker line exceeds size limit",
+            ));
+        }
+        buf.extend_from_slice(available);
+        reader.consume(chunk_len);
+    }
+}
+
 /// Serves one connected client until it disconnects or `shutdown` fires.
 ///
 /// Reading, writing and forwarding events never wait for a CDP call: calls run in order on one
-/// blocking thread, while control changes and the credential prompt run beside them, so a takeover
-/// reaches the host even while a call hangs. Events go out before any reply that is already queued.
+/// blocking thread, control changes run in strict FIFO order on a separate blocking thread, and
+/// the credential prompt runs beside them, so a takeover reaches the host even while a call hangs.
+/// Events go out before any reply that is already queued.
 async fn serve_connection<V, B, S>(
     broker: &Arc<PreviewCdpBroker<V, B>>,
     peer: BrokerPeer,
@@ -933,12 +1073,15 @@ async fn serve_connection<V, B, S>(
     B: CdpTransportBackend + 'static,
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite,
 {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::io::{AsyncWriteExt, BufReader};
+    use zeroize::Zeroize;
 
     let (reader, mut writer) = tokio::io::split(stream);
-    let mut lines = BufReader::new(reader).lines();
+    let mut reader = BufReader::new(reader);
+    let mut line_buf = Vec::<u8>::new();
     let (out_tx, mut out_rx) = unbounded_channel::<String>();
     let (call_tx, call_rx) = std::sync::mpsc::channel::<ParsedBrokerFrame>();
+    let (control_tx, control_rx) = std::sync::mpsc::channel::<ParsedBrokerFrame>();
     let closed = Arc::new(AtomicBool::new(false));
     let worker = {
         let (broker, peer, out_tx, closed) =
@@ -952,12 +1095,27 @@ async fn serve_connection<V, B, S>(
             }
         })
     };
+    let control_worker = {
+        let (broker, peer, out_tx, closed) =
+            (broker.clone(), peer.clone(), out_tx.clone(), closed.clone());
+        tokio::task::spawn_blocking(move || {
+            while let Ok(frame) = control_rx.recv() {
+                if closed.load(Ordering::SeqCst) {
+                    break;
+                }
+                let _ = out_tx.send(dispatch_broker_frame(&broker, &peer, frame));
+            }
+        })
+    };
+    let attach_deadline = tokio::time::sleep(ATTACH_HANDSHAKE_TIMEOUT);
+    tokio::pin!(attach_deadline);
     let mut event_seq = 0u64;
 
     loop {
         let line = tokio::select! {
             biased;
             _ = &mut *shutdown => break,
+            _ = &mut attach_deadline, if !broker.is_target_attached(&broker.target_id) => break,
             Some((method, params_json)) = events.recv() => {
                 let Some(session_handle) = broker.session_handle() else {
                     continue;
@@ -972,22 +1130,23 @@ async fn serve_connection<V, B, S>(
                 )
             }
             Some(reply) = out_rx.recv() => reply,
-            read = lines.next_line() => {
+            read = read_bounded_line(&mut reader, &mut line_buf) => {
                 let Ok(Some(line)) = read else { break };
-                let line = Zeroizing::new(line);
                 let trimmed = line.trim();
                 if trimmed.is_empty() {
                     continue;
                 }
                 match parse_broker_frame(trimmed) {
-                    Ok(frame)
-                        if matches!(
-                            frame.kind.as_str(),
-                            "broker.control.set" | "broker.credential.prompt"
-                        ) =>
-                    {
-                        let (broker, peer, out_tx) = (broker.clone(), peer.clone(), out_tx.clone());
+                    Ok(frame) if frame.kind == "broker.control.set" => {
+                        let _ = control_tx.send(frame);
+                    }
+                    Ok(frame) if frame.kind == "broker.credential.prompt" => {
+                        let (broker, peer, out_tx, closed) =
+                            (broker.clone(), peer.clone(), out_tx.clone(), closed.clone());
                         tokio::task::spawn_blocking(move || {
+                            if closed.load(Ordering::SeqCst) {
+                                return;
+                            }
                             let _ = out_tx.send(dispatch_broker_frame(&broker, &peer, frame));
                         });
                     }
@@ -1009,9 +1168,12 @@ async fn serve_connection<V, B, S>(
         }
     }
 
+    line_buf.zeroize();
     closed.store(true, Ordering::SeqCst);
     drop(call_tx);
+    drop(control_tx);
     // A call still running is bounded by the backend timeout; the next client waits for it.
+    let _ = control_worker.await;
     let _ = worker.await;
     if let Some(session_handle) = broker.session_handle() {
         broker.drop_connection(&session_handle);
@@ -1066,15 +1228,35 @@ impl Win32PipeBrokerServer {
             loop {
                 let server = match current.take() {
                     Some(s) => s,
-                    None => match ServerOptions::new()
-                        .first_pipe_instance(true)
-                        .reject_remote_clients(true)
-                        .max_instances(1)
-                        .create(&loop_name)
-                    {
-                        Ok(s) => s,
-                        Err(_) => break,
-                    },
+                    None => {
+                        let mut created = None;
+                        for _ in 0..20 {
+                            match ServerOptions::new()
+                                .reject_remote_clients(true)
+                                .max_instances(1)
+                                .create(&loop_name)
+                            {
+                                Ok(s) => {
+                                    created = Some(s);
+                                    break;
+                                }
+                                Err(err)
+                                    if err.kind() == std::io::ErrorKind::PermissionDenied
+                                        || err.raw_os_error() == Some(231) =>
+                                {
+                                    tokio::select! {
+                                        _ = &mut shutdown_rx => return,
+                                        _ = tokio::time::sleep(std::time::Duration::from_millis(50)) => {}
+                                    }
+                                }
+                                Err(_) => break,
+                            }
+                        }
+                        let Some(s) = created else {
+                            break;
+                        };
+                        s
+                    }
                 };
 
                 tokio::select! {

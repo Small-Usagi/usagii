@@ -1,6 +1,17 @@
 import { randomBytes } from 'node:crypto';
+import { BrokerClientError } from './broker-client';
 import { BrowserControlError } from './control-lease';
 import { installHumanInputListener } from './page-functions';
+
+function isStaleNodeError(error: unknown): boolean {
+  if (error instanceof BrowserControlError) return false;
+  if (error instanceof BrokerClientError && error.code !== 'cdp_failed') return false;
+  if (!(error instanceof Error)) return false;
+  if (error.name === 'AbortError') return false;
+  return /no node|no frame|could not find node|cannot find context|execution context was destroyed|frame.*not found/i.test(
+    error.message,
+  );
+}
 
 /** Minimal CDP port; `BrokerClient` satisfies it. */
 export interface BrowserCdp {
@@ -111,26 +122,30 @@ export class IsolatedWorld {
       });
       objectId = reply.object?.objectId;
     } catch (error) {
-      if (error instanceof BrowserControlError) throw error;
+      if (!isStaleNodeError(error)) throw error;
     }
     if (objectId === undefined) {
       throw new BrowserControlError('STALE_REF', 'That element is no longer on the page.');
     }
-    const reply = await cdp.callCdp<{
-      result?: { value?: Awaited<R> };
-      exceptionDetails?: unknown;
-    }>('Runtime.callFunctionOn', {
-      functionDeclaration: fn.toString(),
-      objectId,
-      arguments: args.map((value) => ({ value })),
-      returnByValue: true,
-      awaitPromise: true,
-    });
-    if (reply.exceptionDetails !== undefined) {
-      // Never forward the page's exception: it may quote field values.
-      throw new BrowserControlError('ELEMENT_NOT_ACTIONABLE', 'The page rejected that action.');
+    try {
+      const reply = await cdp.callCdp<{
+        result?: { value?: Awaited<R> };
+        exceptionDetails?: unknown;
+      }>('Runtime.callFunctionOn', {
+        functionDeclaration: fn.toString(),
+        objectId,
+        arguments: args.map((value) => ({ value })),
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      if (reply.exceptionDetails !== undefined) {
+        // Never forward the page's exception: it may quote field values.
+        throw new BrowserControlError('ELEMENT_NOT_ACTIONABLE', 'The page rejected that action.');
+      }
+      return reply.result?.value as Awaited<R>;
+    } finally {
+      void this.session.callCdp('Runtime.releaseObject', { objectId }).catch(() => undefined);
     }
-    return reply.result?.value as Awaited<R>;
   }
 
   /** Runs one engine input dispatch with the matching listener suppressed in every frame. */

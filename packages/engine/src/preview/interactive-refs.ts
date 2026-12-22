@@ -183,16 +183,18 @@ const refOf = (line: string): string | null => /^@e\d+/.exec(line)?.[0] ?? null;
  * Refs in `+` and `~` lines are current.
  */
 export function diffSnapshots(before: string, after: string): string {
+  const beforeLines = before === '' ? [] : before.split('\n');
+  const afterLines = after === '' ? [] : after.split('\n');
   const old = new Map<string, number>();
   const oldRefs = new Set<string>();
-  for (const line of before.split('\n')) {
+  for (const line of beforeLines) {
     old.set(line, (old.get(line) ?? 0) + 1);
     const ref = refOf(line);
     if (ref) oldRefs.add(ref);
   }
   const changed = new Set<string>();
   const out: string[] = [];
-  for (const line of after.split('\n')) {
+  for (const line of afterLines) {
     const count = old.get(line) ?? 0;
     if (count > 0) {
       old.set(line, count - 1);

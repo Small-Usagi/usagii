@@ -5554,6 +5554,7 @@ export class DurableChatService implements ContextChatDelegate {
           });
           this.artifactRegistry.clearThread(threadId);
           this.readHashTracker.invalidateThread(threadId, 'closed');
+          void this.browserAgent?.closeSession(threadId);
         } finally {
           this.deletingThreads.delete(threadId);
         }
