@@ -25,7 +25,6 @@ import {
   permissionCallFromAcpToolCall,
 } from '../../security/permission-rules';
 import type { MaybeSpillToolOutputResult } from '../../tools/artifact-spiller';
-import type { SessionReadHashTracker } from '../../tools/read-hashes';
 import type {
   AdapterCapabilities,
   AdapterContract,
@@ -58,6 +57,8 @@ import {
 /**
  * @primitive AcpAdapter
  * @invariants
+ * - `preparePrompt` may rewrite only the turn's own prompt, after the receiving session is known;
+ *   its `onDelivered` runs only when that prompt completed.
  * - Locks `initialize` strictly to ACP v1 (`protocolVersion: 1`) and rejects non-v1 server
  *   handshakes (`-32002`) before starting any session.
  * - Opts into stabilized v1 extensions (`systemPrompt` injection on `session/new`/`session/resume`/
@@ -233,7 +234,17 @@ export interface AcpAdapterOptions {
     readonly env?: Readonly<Record<string, string>>;
   }>;
   readonly onResumeFallback?: () => Promise<string | null>;
-  readonly readHashTracker?: SessionReadHashTracker;
+  /**
+   * Last rewrite of the turn's prompt, once the session that receives it is known. `resumed` is
+   * true only when that session still holds this thread's earlier prompts. `onDelivered` runs after
+   * the agent finished the prompt (never on stop, refusal or error). A throw sends the prompt as is.
+   */
+  readonly preparePrompt?: (input: {
+    readonly prompt: string;
+    readonly turnId: string;
+    readonly sessionId: string;
+    readonly resumed: boolean;
+  }) => { readonly prompt: string; readonly onDelivered?: () => void };
   /** See `WorktreeBrokerOptions.collapsePassingChecks`; a function is re-read per output. */
   readonly collapsePassingChecks?: boolean | (() => boolean);
   /** Optional async spill interceptor for oversized (`>3,000` token) `terminal/output` results. */
@@ -438,6 +449,8 @@ export class AcpAdapter implements AdapterContract {
   private contextInjectedForSession = false;
   private systemPromptInjectedOnSession = false;
   private resumeFallbackPrefix: string | null = null;
+  /** Session this process already completed a prompt on (it stays live between `start()` calls). */
+  private promptedSessionId: string | null = null;
   private turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
   /** The teardown currently running (see `teardownProcess`), or `null`. */
   private teardownInFlight: Promise<void> | null = null;
@@ -449,7 +462,6 @@ export class AcpAdapter implements AdapterContract {
       baseEnv: options.baseEnv,
       envAllowlist: options.launch.envAllowlist,
       maxFileBytes: options.maxFileBytes,
-      readHashTracker: options.readHashTracker,
       sessionKey: options.threadId,
       collapsePassingChecks: options.collapsePassingChecks,
       ...(options.onBeforeWrite
@@ -704,7 +716,19 @@ export class AcpAdapter implements AdapterContract {
         if (policy.uiAnswerDelta?.length) {
           promptParts.push(`<ui_responses>\n${policy.uiAnswerDelta.join('\n')}\n</ui_responses>`);
         }
-        promptParts.push(turnInput.prompt);
+        const resumed = this.sessionLoaded || this.promptedSessionId === this.activeSessionId;
+        let prepared: ReturnType<NonNullable<AcpAdapterOptions['preparePrompt']>> | undefined;
+        try {
+          prepared = this.options.preparePrompt?.({
+            prompt: turnInput.prompt,
+            turnId: turnInput.turnId,
+            sessionId: this.activeSessionId,
+            resumed,
+          });
+        } catch {
+          // Best effort: the original prompt is always complete.
+        }
+        promptParts.push(prepared?.prompt ?? turnInput.prompt);
         const combinedPrompt = promptParts.join('\n\n');
 
         const promptTimeoutOptions =
@@ -783,6 +807,10 @@ export class AcpAdapter implements AdapterContract {
           this.stopRequested || stopReason === 'cancelled' || stopReason === 'refusal'
             ? 'stopped'
             : 'completed';
+        if (outcome === 'completed') {
+          this.promptedSessionId = this.activeSessionId ?? null;
+          prepared?.onDelivered?.();
+        }
         queue.push({ kind: 'done', reason: outcome, usage: this.usageReport });
         return {
           outcome,
@@ -898,6 +926,7 @@ export class AcpAdapter implements AdapterContract {
     // instead of issuing requests on a closed peer.
     this.peer?.close();
     this.peer = undefined;
+    this.promptedSessionId = null;
     this.activeSessionId = undefined;
     this.sessionLoaded = false;
     this.loadingSession = false;

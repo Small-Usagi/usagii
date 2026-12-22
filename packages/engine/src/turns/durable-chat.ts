@@ -93,6 +93,7 @@ import {
   type TurnCheckpointManifest,
   TurnCheckpointStore,
 } from '../checkpoints/turn-checkpoint-store';
+import { dedupeAttachedFiles } from '../composer/attachment-read-dedupe';
 import { createDefaultComposerResolver } from '../composer/default-sources';
 import {
   type ComposerMentionResolver,
@@ -402,6 +403,8 @@ export interface DurableChatOptions {
    * turn envelope are expanded (masked, token-counted) before hooks run. Never the system prefix.
    */
   readonly composerMentionResolver?: ComposerMentionResolver;
+  /** Delta-read baselines (default: a service-owned tracker). */
+  readonly readHashTracker?: SessionReadHashTracker;
   readonly lifecycle?: DurableChatLifecycle;
   readonly blobStore: DiskBlobStore;
   readonly principalId: string;
@@ -508,6 +511,7 @@ export interface DurableChatOptions {
     readonly onApprovedPermissionReleased?: AcpAdapterOptions['onApprovedPermissionReleased'];
     readonly onApprovedPermissionCancelled?: AcpAdapterOptions['onApprovedPermissionCancelled'];
     readonly interceptToolCall?: AcpAdapterOptions['interceptToolCall'];
+    readonly preparePrompt?: AcpAdapterOptions['preparePrompt'];
     readonly onElicitation?: AcpAdapterOptions['onElicitation'];
     readonly mcpServers?: readonly AcpMcpServerEntry[];
   }) => AdapterContract;
@@ -1651,7 +1655,7 @@ export class DurableChatService implements ContextChatDelegate {
       });
     this.recallHistoryRegistry = new RecallHistoryRegistry();
     this.artifactRegistry = new EphemeralArtifactRegistry();
-    this.readHashTracker = new SessionReadHashTracker();
+    this.readHashTracker = options.readHashTracker ?? new SessionReadHashTracker();
     this.subagentBridgePipeName = options.subagentBridgePipeName;
     this.subagentBridgeEnvOverride = options.subagentBridgeEnvOverride ?? false;
     this.subagentWorktreeLifecycle = options.subagentWorktreeLifecycle;
@@ -1695,6 +1699,7 @@ export class DurableChatService implements ContextChatDelegate {
       harnessPool: this.harnessPool,
       onCrossHarnessSwitch: (tid) => {
         this.recallHistoryRegistry.markCrossHarnessSwitch(tid);
+        this.readHashTracker.invalidateThread(tid, 'harness_switch');
       },
     });
     this.fetchImpl = options.fetchImpl ?? defaultFetchImpl;
@@ -1710,7 +1715,7 @@ export class DurableChatService implements ContextChatDelegate {
       onCompactionCut: (tid) => {
         this.recallHistoryRegistry.markCompacted(tid);
         this.artifactRegistry.clearThread(tid);
-        this.readHashTracker.resetSession(tid);
+        this.readHashTracker.invalidateThread(tid, 'compacted');
       },
       onCompacted: async (threadId, turnId, sourceTokens, tokens, details) => {
         const id = `compact:${turnId}`;
@@ -3399,6 +3404,8 @@ export class DurableChatService implements ContextChatDelegate {
     for (const key of rootKeys) this.rewindingRoots.delete(key);
     this.rewindingUnresolvedDistros.delete(threadId);
     this.rewindingThreads.delete(threadId);
+    // Also after a refused or partial rewind: files may have changed, and a full re-read is cheap.
+    this.readHashTracker.invalidateThread(threadId, 'rewind');
     this.rewindEpoch += 1;
     this.resumeDeferredQueues();
   }
@@ -5528,6 +5535,7 @@ export class DurableChatService implements ContextChatDelegate {
             commandId: msg.id,
           });
           this.artifactRegistry.clearThread(threadId);
+          this.readHashTracker.invalidateThread(threadId, 'closed');
         } finally {
           this.deletingThreads.delete(threadId);
         }
@@ -8777,6 +8785,8 @@ export class DurableChatService implements ContextChatDelegate {
     let approvals: ApprovalPolicyEngine | undefined;
     let adapter: AdapterContract;
     let acpSessionKey: string | null = null;
+    /** Turn number shown in attachment receipts; loaded only for prompts with attachments. */
+    let turnOrdinal: number | null = null;
     let subagentBridgeToken: string | null = null;
     let effectiveMcpServers: readonly AcpMcpServerEntry[] | undefined = input.mcpServers;
     const controls = input.controls;
@@ -8968,6 +8978,19 @@ export class DurableChatService implements ContextChatDelegate {
         const { blocked } = await this.applyToolCallHooks(call);
         return { blocked };
       };
+      // Runs once the receiving session is known. The journaled prompt keeps the full attachments.
+      const preparePrompt: NonNullable<AcpAdapterOptions['preparePrompt']> = (request) => {
+        this.readHashTracker.bindContext(input.threadId, request.sessionId, request.resumed);
+        if (turnOrdinal === null) return { prompt: request.prompt };
+        const deduped = dedupeAttachedFiles({
+          tracker: this.readHashTracker,
+          threadId: input.threadId,
+          turnId: turnOrdinal,
+          worktreeRoot: root,
+          prompt: request.prompt,
+        });
+        return { prompt: deduped.prompt, onDelivered: deduped.commit };
+      };
       acpSessionKey = JSON.stringify([
         input.threadId,
         input.launch.manifest.harnessId,
@@ -9053,6 +9076,7 @@ export class DurableChatService implements ContextChatDelegate {
             ...(onBeforeTerminal ? { onBeforeTerminal } : {}),
             ...permissionHooks,
             interceptToolCall,
+            preparePrompt,
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
           })
@@ -9073,7 +9097,7 @@ export class DurableChatService implements ContextChatDelegate {
             ...(onBeforeTerminal ? { onBeforeTerminal } : {}),
             ...permissionHooks,
             interceptToolCall,
-            readHashTracker: this.readHashTracker,
+            preparePrompt,
             collapsePassingChecks: () => this.lastContextSettings.collapsePassingChecks,
             spillToolOutput: async (spillInput) => {
               const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
@@ -9580,6 +9604,15 @@ export class DurableChatService implements ContextChatDelegate {
             genUiBundle.tools.length > 0 && toolBridge ? staticPrefix.tools : [],
           ),
         );
+        if (input.route === 'acp' && input.prompt.includes('<context ')) {
+          turnOrdinal = await this.worker
+            .threadOp<ReturnType<ThreadOpsStore['getTurnOrdinal']>>('getTurnOrdinal', {
+              principalId: this.principalId,
+              threadId: input.threadId,
+              turnId: input.turnId,
+            })
+            .catch(() => null);
+        }
         for await (const ev of adapter.start(
           { turnId: input.turnId, prompt: input.prompt, seed: seedFromUuid(input.turnId) },
           {
