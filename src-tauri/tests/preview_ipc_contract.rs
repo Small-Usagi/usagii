@@ -12,7 +12,10 @@ use std::sync::Arc;
 use usagii_lib::preview::{IsolationVerdict, PreviewBounds};
 use usagii_lib::preview_com::{
     detect_preview_features, find_in_page, FakePreviewCom, PermissionKind, PreviewComPort,
-    PreviewDeviceMetrics, RuntimeFeatureFlags,
+    RuntimeFeatureFlags,
+};
+use usagii_lib::preview_device::{
+    DeviceSnapshot, DeviceState, DeviceStateChanged, DeviceStore, DEVICE_STATE_CHANGED_EVENT,
 };
 use usagii_lib::preview_events::{
     emit_tab_event, KeyRelayPayload, PreviewEventKind, RecordingEventSink, TabEventFields,
@@ -61,10 +64,8 @@ const RUST_COMMAND_ARGS: &[(&str, &[(&str, bool)])] = &[
         &[("tabId", false), ("text", true), ("opts", false)],
     ),
     ("tab_set_color_scheme", &[("scheme", true)]),
-    (
-        "tab_set_device_metrics",
-        &[("tabId", true), ("metrics", false)],
-    ),
+    ("tab_set_device", &[("tabId", true), ("device", false)]),
+    ("tab_get_device", &[("tabId", true)]),
     ("open_external", &[("url", true)]),
     ("tab_capture_preview", &[("tabId", false)]),
     ("tab_runtime_capabilities", &[("tabId", true)]),
@@ -116,6 +117,10 @@ fn rust_response(command: &str) -> Value {
             json(tab_list(&registry, "main").expect("main may list tabs"))
         }
         "tab_open" => blank_tab_snapshot(),
+        "tab_get_device" => json(DeviceStore::default().snapshot("preview-1")),
+        "tab_set_device" => json(device_snapshot(
+            &fixture()["commands"]["tab_set_device"]["response"],
+        )),
         "tab_find" => json(
             find_in_page(&FakePreviewCom::new(), "preview-1", "Example").expect("find succeeds"),
         ),
@@ -139,7 +144,6 @@ fn rust_response(command: &str) -> Value {
         | "tab_set_zoom"
         | "tab_clear_data"
         | "tab_set_color_scheme"
-        | "tab_set_device_metrics"
         | "open_external" => json(()),
         other => panic!("fixture command `{other}` has no Rust response builder"),
     }
@@ -210,10 +214,13 @@ fn typed_request_arguments_deserialise_into_the_rust_types() {
     let factor: f64 = serde_json::from_value(commands["tab_set_zoom"]["request"]["factor"].clone())
         .expect("zoom factor");
     assert_eq!(factor, 1.25);
-    let metrics: Option<PreviewDeviceMetrics> =
-        serde_json::from_value(commands["tab_set_device_metrics"]["request"]["metrics"].clone())
-            .expect("device metrics");
-    assert!(metrics.is_some());
+    let device: DeviceState =
+        serde_json::from_value(commands["tab_set_device"]["request"]["device"].clone())
+            .expect("device");
+    assert_eq!(
+        json(device),
+        commands["tab_set_device"]["request"]["device"]
+    );
 }
 
 #[test]
@@ -299,6 +306,26 @@ fn every_tab_event_sample_equals_the_emitted_rust_payload() {
         let (target, channel, payload) = &emissions[0];
         assert_eq!((*target, *channel), ("main", "preview-tab-event"));
         assert_eq!(&json(payload), sample, "{kind_name}: payload differs");
+    }
+}
+
+fn device_snapshot(sample: &Value) -> DeviceSnapshot {
+    DeviceSnapshot {
+        device: serde_json::from_value(sample["device"].clone()).expect("device"),
+        revision: sample["revision"].as_u64().expect("revision"),
+        effective_scale: sample["effectiveScale"].as_f64().expect("scale"),
+        accepted: true,
+    }
+}
+
+#[test]
+fn every_device_event_sample_equals_the_rust_payload() {
+    let fixture = fixture();
+    let samples = fixture["events"][DEVICE_STATE_CHANGED_EVENT]["samples"].as_array();
+    for sample in samples.expect("device samples") {
+        let tab_id = sample["tabId"].as_str().expect("tab id");
+        let payload = DeviceStateChanged::new(tab_id, &device_snapshot(sample));
+        assert_eq!(&json(payload), sample);
     }
 }
 

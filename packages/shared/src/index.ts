@@ -106,6 +106,7 @@ export {
   officialBinaryRouteSchema,
 } from './auth';
 export * from './browser-control';
+export * from './browser-device';
 export { browserSettingsSchema } from './browser-settings';
 export * from './composer';
 export {

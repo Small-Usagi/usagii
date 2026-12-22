@@ -5,6 +5,7 @@ import type {
   NetworkFinding,
 } from '@usagii/shared';
 import type { BrokerClient } from './broker-client';
+import { requiresContextRecreation } from './device-presets';
 import { isAllowedPreviewOrigin, PreviewRegistryError } from './target-registry';
 
 export interface PreviewAutomationPage {
@@ -63,20 +64,9 @@ export function createBrokerCdpPage(client: BrokerClient): PreviewAutomationPage
       return { frameId: res.frameId ?? 'main' };
     },
     async applyDevice(device: DeviceDescriptor): Promise<{ recreated: boolean }> {
-      const recreated =
-        activeDevice === null ||
-        activeDevice.deviceScaleFactor !== device.deviceScaleFactor ||
-        activeDevice.hasTouch !== device.hasTouch ||
-        activeDevice.isMobile !== device.isMobile ||
-        activeDevice.userAgent !== device.userAgent;
-      await client.callCdp('Emulation.setDeviceMetricsOverride', {
-        width: device.viewportWidth,
-        height: device.viewportHeight,
-        deviceScaleFactor: device.deviceScaleFactor,
-        mobile: device.isMobile,
-      });
-      await client.callCdp('Emulation.setUserAgentOverride', { userAgent: device.userAgent });
-      await client.callCdp('Emulation.setTouchEmulationEnabled', { enabled: device.hasTouch });
+      const recreated = requiresContextRecreation(activeDevice, device);
+      // The host is the only writer of emulation: it computes the fit and runs the CDP sequence.
+      await client.setDevice(device);
       activeDevice = device;
       return { recreated };
     },

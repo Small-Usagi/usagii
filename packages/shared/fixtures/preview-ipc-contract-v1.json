@@ -22,10 +22,23 @@
     },
     "preview_open": {
       "method": "openPreview",
-      "params": ["https://example.test/", { "x": 0, "y": 40, "width": 800, "height": 600 }],
+      "params": [
+        "https://example.test/",
+        {
+          "x": 0,
+          "y": 40,
+          "width": 800,
+          "height": 600
+        }
+      ],
       "request": {
         "url": "https://example.test/",
-        "bounds": { "x": 0, "y": 40, "width": 800, "height": 600 }
+        "bounds": {
+          "x": 0,
+          "y": 40,
+          "width": 800,
+          "height": 600
+        }
       },
       "response": {
         "targetId": "preview",
@@ -44,7 +57,9 @@
     "preview_navigate": {
       "method": "navigate",
       "params": ["https://example.test/docs"],
-      "request": { "url": "https://example.test/docs" },
+      "request": {
+        "url": "https://example.test/docs"
+      },
       "response": {
         "targetId": "preview",
         "kind": "isolated_webview2",
@@ -61,20 +76,38 @@
     },
     "preview_set_bounds": {
       "method": "setBounds",
-      "params": [{ "x": 0, "y": 40, "width": 800, "height": 600 }],
-      "request": { "bounds": { "x": 0, "y": 40, "width": 800, "height": 600 } },
+      "params": [
+        {
+          "x": 0,
+          "y": 40,
+          "width": 800,
+          "height": 600
+        }
+      ],
+      "request": {
+        "bounds": {
+          "x": 0,
+          "y": 40,
+          "width": 800,
+          "height": 600
+        }
+      },
       "response": null
     },
     "preview_set_visibility": {
       "method": "setVisibility",
       "params": [true],
-      "request": { "visible": true },
+      "request": {
+        "visible": true
+      },
       "response": null
     },
     "preview_focus": {
       "method": "focusPreview",
       "params": [],
-      "request": { "target": "preview" },
+      "request": {
+        "target": "preview"
+      },
       "response": null
     },
     "tab_list": {
@@ -128,82 +161,123 @@
     "tab_close": {
       "method": "closeTab",
       "params": ["preview-1"],
-      "request": { "tabId": "preview-1" },
+      "request": {
+        "tabId": "preview-1"
+      },
       "response": null
     },
     "tab_switch": {
       "method": "switchTab",
       "params": ["preview-1"],
-      "request": { "tabId": "preview-1" },
+      "request": {
+        "tabId": "preview-1"
+      },
       "response": null
     },
     "tab_navigate": {
       "method": "navigateTab",
       "params": ["preview-1", "https://example.test/next"],
-      "request": { "tabId": "preview-1", "url": "https://example.test/next" },
+      "request": {
+        "tabId": "preview-1",
+        "url": "https://example.test/next"
+      },
       "response": null
     },
     "tab_set_bounds": {
       "method": "setTabBounds",
-      "params": ["preview-1", { "x": 0, "y": 40, "width": 800, "height": 600 }],
+      "params": [
+        "preview-1",
+        {
+          "x": 0,
+          "y": 40,
+          "width": 800,
+          "height": 600
+        }
+      ],
       "request": {
         "tabId": "preview-1",
-        "bounds": { "x": 0, "y": 40, "width": 800, "height": 600 }
+        "bounds": {
+          "x": 0,
+          "y": 40,
+          "width": 800,
+          "height": 600
+        }
       },
       "response": null
     },
     "tab_set_visibility": {
       "method": "setTabVisibility",
       "params": ["preview-1", false],
-      "request": { "tabId": "preview-1", "visible": false },
+      "request": {
+        "tabId": "preview-1",
+        "visible": false
+      },
       "response": null
     },
     "tab_set_suspended": {
       "method": "setTabSuspended",
       "params": ["preview-1", true],
-      "request": { "tabId": "preview-1", "suspended": true },
+      "request": {
+        "tabId": "preview-1",
+        "suspended": true
+      },
       "response": null
     },
     "tab_back": {
       "method": "back",
       "params": ["preview-1"],
-      "request": { "tabId": "preview-1" },
+      "request": {
+        "tabId": "preview-1"
+      },
       "response": null
     },
     "tab_forward": {
       "method": "forward",
       "params": ["preview-1"],
-      "request": { "tabId": "preview-1" },
+      "request": {
+        "tabId": "preview-1"
+      },
       "response": null
     },
     "tab_reload": {
       "method": "reload",
       "params": ["preview-1"],
-      "request": { "tabId": "preview-1" },
+      "request": {
+        "tabId": "preview-1"
+      },
       "response": null
     },
     "tab_stop": {
       "method": "stop",
       "params": ["preview-1"],
-      "request": { "tabId": "preview-1" },
+      "request": {
+        "tabId": "preview-1"
+      },
       "response": null
     },
     "tab_hard_reload": {
       "method": "hardReload",
       "params": ["preview-1"],
-      "request": { "tabId": "preview-1" },
+      "request": {
+        "tabId": "preview-1"
+      },
       "response": null
     },
     "tab_open_devtools": {
       "method": "openDevtools",
       "params": ["preview-1"],
-      "request": { "tabId": "preview-1" },
+      "request": {
+        "tabId": "preview-1"
+      },
       "response": null
     },
     "tab_set_zoom": {
       "method": "setZoom",
       "params": ["preview-1", 1.25],
-      "request": { "tabId": "preview-1", "factor": 1.25 },
+      "request": {
+        "tabId": "preview-1",
+        "factor": 1.25
+      },
       "response": null
     },
     "tab_clear_data": {
@@ -214,79 +288,144 @@
     },
     "tab_find": {
       "method": "find",
-      "params": ["preview-1", "Example", { "matchCase": true, "backwards": false }],
+      "params": [
+        "preview-1",
+        "Example",
+        {
+          "matchCase": true,
+          "backwards": false
+        }
+      ],
       "request": {
         "tabId": "preview-1",
         "text": "Example",
-        "opts": { "matchCase": true, "backwards": false }
+        "opts": {
+          "matchCase": true,
+          "backwards": false
+        }
       },
       "response": "ok"
     },
     "tab_set_color_scheme": {
       "method": "setTheme",
       "params": ["dark"],
-      "request": { "scheme": "dark" },
+      "request": {
+        "scheme": "dark"
+      },
       "response": null
     },
-    "tab_set_device_metrics": {
-      "method": "setDeviceMetrics",
+    "tab_set_device": {
+      "method": "setDevice",
       "params": [
         "preview-1",
         {
-          "width": 390,
-          "height": 844,
-          "scale": 0.75,
-          "deviceScaleFactor": 3,
-          "mobile": true,
-          "touch": true,
-          "landscape": false
+          "presetId": "android-pixel-emulated",
+          "labelKey": "preview.preset.androidPixel",
+          "viewportWidth": 412,
+          "viewportHeight": 915,
+          "deviceScaleFactor": 2.625,
+          "userAgent": "Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+          "orientation": "portrait",
+          "hasTouch": true,
+          "isMobile": true,
+          "certificationNotice": "emulated_not_real_device"
         }
       ],
       "request": {
         "tabId": "preview-1",
-        "metrics": {
-          "width": 390,
-          "height": 844,
-          "scale": 0.75,
-          "deviceScaleFactor": 3,
-          "mobile": true,
-          "touch": true,
-          "landscape": false
+        "device": {
+          "presetId": "android-pixel-emulated",
+          "labelKey": "preview.preset.androidPixel",
+          "viewportWidth": 412,
+          "viewportHeight": 915,
+          "deviceScaleFactor": 2.625,
+          "userAgent": "Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+          "orientation": "portrait",
+          "hasTouch": true,
+          "isMobile": true,
+          "certificationNotice": "emulated_not_real_device"
         }
       },
-      "response": null
+      "response": {
+        "device": {
+          "presetId": "android-pixel-emulated",
+          "labelKey": "preview.preset.androidPixel",
+          "viewportWidth": 412,
+          "viewportHeight": 915,
+          "deviceScaleFactor": 2.625,
+          "userAgent": "Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+          "orientation": "portrait",
+          "hasTouch": true,
+          "isMobile": true,
+          "certificationNotice": "emulated_not_real_device"
+        },
+        "revision": 1,
+        "effectiveScale": 0.5,
+        "accepted": true
+      }
+    },
+    "tab_get_device": {
+      "method": "getDevice",
+      "params": ["preview-1"],
+      "request": {
+        "tabId": "preview-1"
+      },
+      "response": {
+        "device": null,
+        "revision": 0,
+        "effectiveScale": 1.0,
+        "accepted": true
+      }
     },
     "open_external": {
       "method": "openExternal",
       "params": ["https://example.test/"],
-      "request": { "url": "https://example.test/" },
+      "request": {
+        "url": "https://example.test/"
+      },
       "response": null
     },
     "tab_capture_preview": {
       "method": "captureTabPreview",
       "params": ["preview-1"],
-      "request": { "tabId": "preview-1" },
+      "request": {
+        "tabId": "preview-1"
+      },
       "response": "data:image/jpeg;base64,AA=="
     },
     "tab_runtime_capabilities": {
       "method": "getTabCapabilities",
       "params": ["preview-1"],
-      "request": { "tabId": "preview-1" },
-      "response": { "favicon": "supported", "theme": "supported", "find": "supported" }
+      "request": {
+        "tabId": "preview-1"
+      },
+      "response": {
+        "favicon": "supported",
+        "theme": "supported",
+        "find": "supported"
+      }
     }
   },
   "events": {
     "preview-tab-event": {
       "method": "subscribeTabEvents",
       "samples": [
-        { "tabId": "preview-1", "navigationGeneration": 3, "kind": "started" },
+        {
+          "tabId": "preview-1",
+          "navigationGeneration": 3,
+          "kind": "started"
+        },
         {
           "tabId": "preview-1",
           "navigationGeneration": 3,
           "kind": "committed",
           "url": "https://example.test/docs"
         },
-        { "tabId": "preview-1", "navigationGeneration": 3, "kind": "completed" },
+        {
+          "tabId": "preview-1",
+          "navigationGeneration": 3,
+          "kind": "completed"
+        },
         {
           "tabId": "preview-1",
           "navigationGeneration": 4,
@@ -335,7 +474,11 @@
           },
           "openerTabId": "preview-1"
         },
-        { "tabId": "preview-0", "navigationGeneration": 0, "kind": "tab_closed" },
+        {
+          "tabId": "preview-0",
+          "navigationGeneration": 0,
+          "kind": "tab_closed"
+        },
         {
           "tabId": "preview-1",
           "navigationGeneration": 3,
@@ -354,6 +497,34 @@
           "altKey": false,
           "metaKey": false,
           "isComposing": false
+        }
+      ]
+    },
+    "preview://device-state-changed": {
+      "method": "subscribeDeviceState",
+      "samples": [
+        {
+          "tabId": "preview-1",
+          "device": {
+            "presetId": "android-pixel-emulated",
+            "labelKey": "preview.preset.androidPixel",
+            "viewportWidth": 412,
+            "viewportHeight": 915,
+            "deviceScaleFactor": 2.625,
+            "userAgent": "Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+            "orientation": "portrait",
+            "hasTouch": true,
+            "isMobile": true,
+            "certificationNotice": "emulated_not_real_device"
+          },
+          "revision": 2,
+          "effectiveScale": 0.5
+        },
+        {
+          "tabId": "preview-1",
+          "device": null,
+          "revision": 3,
+          "effectiveScale": 1.0
         }
       ]
     }

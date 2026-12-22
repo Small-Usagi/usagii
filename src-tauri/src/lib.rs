@@ -16,6 +16,7 @@ pub mod preview;
 pub mod preview_agent;
 pub mod preview_broker;
 pub mod preview_com;
+pub mod preview_device;
 pub mod preview_devtools_dock;
 pub mod preview_events;
 pub mod preview_tabs;
@@ -1524,6 +1525,7 @@ async fn tab_switch(
             if let Some((bounds, radii)) = active_clip {
                 preview_tabs::apply_preview_corner_clip(&app, &preview_wv, bounds, radii);
             }
+            preview_device::native::reassert(&preview_wv);
         }
         for label in others {
             if let Some(other) = app.get_webview(&label) {
@@ -1581,6 +1583,8 @@ async fn tab_set_bounds(
             .map_err(|_| "operation_failed".to_string())?;
         let _ = registry.set_physical_bounds(&tab_id, physical);
         manager.set_bounds(&mut registry, &tab_id)?;
+        drop(registry);
+        preview_device::native::pane_changed(&app, &tab_id, bounds.width, bounds.height);
     }
     #[cfg(not(windows))]
     let _ = app;
@@ -1626,6 +1630,7 @@ async fn tab_set_visibility(
                         preview_tabs::apply_preview_corner_clip(&app, &preview_wv, bounds, radii);
                     }
                 }
+                preview_device::native::reassert(&preview_wv);
             } else {
                 // The shell holds popover glides back until this hide is confirmed, so report a failed hide.
                 preview_wv.hide().map_err(|err| format!("{err}"))?;
@@ -2066,38 +2071,47 @@ async fn tab_set_color_scheme(
     }
 }
 
+/// Emulates `device` in a tab, or nothing for `null`. The toolbar's side of the device store.
 #[tauri::command]
-async fn tab_set_device_metrics(
+async fn tab_set_device(
     webview: tauri::Webview,
     state: tauri::State<'_, TabRuntimeState>,
     tab_id: String,
-    metrics: Option<preview_com::PreviewDeviceMetrics>,
-) -> Result<(), String> {
+    device: Option<preview_device::DeviceState>,
+) -> Result<preview_device::DeviceSnapshot, String> {
     require_main_caller(&webview)?;
     let target = resolve_target_tab_id(&state, Some(tab_id))?;
     #[cfg(windows)]
     {
-        let app = webview.app_handle();
-        let child = app
+        let child = webview
+            .app_handle()
             .get_webview(&target)
             .ok_or_else(|| "unknown_target".to_string())?;
-        preview_com::apply_device_metrics(child.clone(), metrics.as_ref())?;
-        preview_tabs::force_webview_viewport_sync(&child);
-        let clip_info = state.registry.lock().ok().and_then(|registry| {
-            registry
-                .get(&target)
-                .map(|record| (record.bounds, record.corner_radii))
-        });
-        if let Some((bounds, radii)) = clip_info {
-            preview_tabs::apply_preview_corner_clip(app, &child, bounds, radii);
-        }
-        Ok(())
+        tauri::async_runtime::spawn_blocking(move || {
+            let user = preview_device::DeviceWriter::User;
+            preview_device::native::set(&child, device, user, None)
+        })
+        .await
+        .map_err(|_| "operation_failed".to_string())?
+        .map_err(|error| error.code().to_string())
     }
     #[cfg(not(windows))]
     {
-        let _ = (target, metrics);
+        let _ = (target, device);
         Err("unsupported".to_string())
     }
+}
+
+/// The device a tab emulates now, e.g. for a toolbar that just mounted.
+#[tauri::command]
+async fn tab_get_device(
+    webview: tauri::Webview,
+    state: tauri::State<'_, TabRuntimeState>,
+    tab_id: String,
+) -> Result<preview_device::DeviceSnapshot, String> {
+    require_main_caller(&webview)?;
+    let target = resolve_target_tab_id(&state, Some(tab_id))?;
+    Ok(preview_device::device_store().snapshot(&target))
 }
 
 /// Minimal RFC 4648 base64 decoder used to convert CDP screenshot payloads into raw binary
@@ -2498,7 +2512,8 @@ pub fn run() {
             tab_find,
             tab_runtime_capabilities,
             tab_set_color_scheme,
-            tab_set_device_metrics,
+            tab_set_device,
+            tab_get_device,
             tab_capture_preview,
             perf_binary_probe,
             open_external,

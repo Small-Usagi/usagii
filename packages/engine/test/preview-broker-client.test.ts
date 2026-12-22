@@ -310,13 +310,14 @@ describe('S5.3 BrokerClient authenticated CDP transport (RED until S5.7)', () =>
       attachNonce: 'nonce-cdp-1234',
     });
 
+    const deviceFrames: { device?: unknown }[] = [];
     const originalSend = fake.transport.sendLine.bind(fake.transport);
     fake.transport.sendLine = async (line: string) => {
       await originalSend(line);
       const req = JSON.parse(line) as {
         id: string;
         type: string;
-        payload: { method?: string };
+        payload: { method?: string; device?: unknown };
       };
       if (req.type === 'broker.attach' || req.type === 'broker.detach') {
         queueMicrotask(() =>
@@ -333,8 +334,29 @@ describe('S5.3 BrokerClient authenticated CDP transport (RED until S5.7)', () =>
             }),
           ),
         );
+      } else if (req.type === 'broker.device.set') {
+        deviceFrames.push(req.payload);
+        const { device } = req.payload;
+        queueMicrotask(() =>
+          fake.emitLine(
+            JSON.stringify({
+              v: 1,
+              id: req.id,
+              type: 'broker.device.state',
+              payload: {
+                targetId: 'preview-cdp',
+                sessionHandle: 'sess-cdp',
+                device,
+                revision: 1,
+                effectiveScale: 1,
+                accepted: true,
+              },
+            }),
+          ),
+        );
       } else if (req.type === 'broker.cdp.call') {
         const m = req.payload.method ?? '';
+        expect(m).not.toStartWith('Emulation.');
         let res: Record<string, unknown> = {};
         if (m === 'Page.navigate') res = { frameId: 'f1' };
         else if (m === 'Page.captureScreenshot')
@@ -387,6 +409,7 @@ describe('S5.3 BrokerClient authenticated CDP transport (RED until S5.7)', () =>
         isMobile: false,
       }),
     ).toEqual({ recreated: true });
+    expect(deviceFrames).toMatchObject([{ device: { presetId: 'desktop-1280', userAgent: 'UA' } }]);
     const shot = await page.captureScreenshot();
     expect(Array.from(shot.bytes)).toEqual([1, 2, 3, 4]);
     expect(shot.width).toBe(2560);

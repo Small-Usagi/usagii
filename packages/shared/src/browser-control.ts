@@ -11,6 +11,7 @@ export const BROWSER_BRIDGE_TOOL_NAMES = [
   'browser_snapshot',
   'browser_screenshot',
   'browser_interact',
+  'browser_set_viewport',
   'browser_request_credential_fill',
   'browser_fallback_agent',
 ] as const;
