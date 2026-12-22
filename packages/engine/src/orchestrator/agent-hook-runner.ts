@@ -11,6 +11,7 @@ import {
   canonicalizeToolName,
   isGenUiOrUserPromptTool,
   isKnownWriteOrShellTool,
+  isParentOnlyBrowserTool,
   isSubagentSpawningTool,
   isWriteOrShellTool,
 } from './tool-aliases';
@@ -498,6 +499,12 @@ export class AgentHookRunner {
         return {
           allowed: false,
           reason: `${candidate} emits Generative UI or prompts the user directly; subagents must ask the parent agent instead`,
+        };
+      }
+      if (isParentOnlyBrowserTool(candidate)) {
+        return {
+          allowed: false,
+          reason: `${candidate} acts in the user's browser; subagents must ask the parent agent instead`,
         };
       }
     }

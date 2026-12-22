@@ -40,6 +40,9 @@ fn is_unsolicited_push_kind(kind: &str) -> bool {
         || kind == "dev_server_detected"
         || kind == "dev_server_ready"
         || kind == "dev_server_stopped"
+        || kind == "browser.control.state"
+        || kind == "browser.credential.request"
+        || kind == "browser.credential.receipt"
 }
 
 /// True when a frame read while waiting on `outstanding_id` is an unsolicited push rather than
@@ -557,6 +560,15 @@ impl Supervisor {
     /// Sends one R4-validated JSON frame to the engine and reads one R4-validated reply frame.
     pub async fn request_frame(&self, raw_json: &str) -> Result<String, SupervisorError> {
         reject_webview_forbidden(raw_json)?;
+        self.request_host_frame(raw_json).await
+    }
+
+    /// [`Self::request_frame`] for frames the shell itself builds, which may use a
+    /// webview-forbidden type (`browser.host.tab`). Never pass it webview input.
+    pub(crate) async fn request_host_frame(
+        &self,
+        raw_json: &str,
+    ) -> Result<String, SupervisorError> {
         let request_id = crate::protocol::parse_envelope(raw_json)
             .map_err(|e| SupervisorError::Pipe(PipeError::Protocol(e)))?
             .id;
@@ -1026,6 +1038,10 @@ mod tests {
         assert!(is_unsolicited_push_kind("dev_server_detected"));
         assert!(is_unsolicited_push_kind("dev_server_ready"));
         assert!(is_unsolicited_push_kind("dev_server_stopped"));
+        assert!(is_unsolicited_push_kind("browser.control.state"));
+        assert!(is_unsolicited_push_kind("browser.credential.request"));
+        assert!(is_unsolicited_push_kind("browser.credential.receipt"));
+        assert!(!is_unsolicited_push_kind("browser.host.ack"));
         assert!(!is_unsolicited_push_kind("explorer.watch.result"));
         assert!(!is_unsolicited_push_kind("ui_action_result"));
         assert!(!is_unsolicited_push_kind("thread.snapshot"));

@@ -65,10 +65,14 @@ const EXPECTED_BROKER_TYPES = [
   'broker.cdp.result',
   'broker.cdp.event',
   'broker.error',
+  'broker.control.set',
+  'broker.control.ack',
+  'broker.credential.prompt',
+  'broker.credential.result',
 ] as const;
 
 describe('preview broker protocol v1 & M5 domain schemas', () => {
-  test('fixture declares all 7 broker v1 message types and valid/negative cases', () => {
+  test('fixture declares all 11 broker v1 message types and valid/negative cases', () => {
     expect(brokerFixture.protocolVersion).toBe(1);
     expect([...brokerFixture.messageTypes].sort()).toEqual([...EXPECTED_BROKER_TYPES].sort());
     expect(brokerFixture.cases.length).toBeGreaterThanOrEqual(16);

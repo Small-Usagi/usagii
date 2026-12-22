@@ -7,7 +7,13 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use zeroize::Zeroizing;
+
+use crate::native_key_prompt::{BrowserCredentialPrompt, BrowserCredentialStatus};
+use crate::preview::AgentControlMode;
 
 pub use crate::preview::{
     assert_all_capabilities_exclude_preview, evaluate_isolation_verdict, is_allowed_preview_url,
@@ -19,7 +25,7 @@ pub use crate::preview::{
 pub const PREVIEW_BROKER_VERSION: i64 = 1;
 
 /// All v1 preview broker message types.
-pub const PREVIEW_BROKER_MESSAGE_TYPES: [&str; 7] = [
+pub const PREVIEW_BROKER_MESSAGE_TYPES: [&str; 11] = [
     "broker.attach",
     "broker.attach.ack",
     "broker.detach",
@@ -27,9 +33,25 @@ pub const PREVIEW_BROKER_MESSAGE_TYPES: [&str; 7] = [
     "broker.cdp.result",
     "broker.cdp.event",
     "broker.error",
+    "broker.control.set",
+    "broker.control.ack",
+    "broker.credential.prompt",
+    "broker.credential.result",
 ];
 
+/// CDP events forwarded to the attached client as `broker.cdp.event`.
+pub const FORWARDED_CDP_EVENTS: [&str; 3] = [
+    "Runtime.bindingCalled",
+    "Page.frameNavigated",
+    "Page.loadEventFired",
+];
+
+/// Host-made event: the user pressed a key or mouse button in a tab an agent drives. CDP has no
+/// `Usagii` domain, so a page cannot produce it.
+pub const HUMAN_INPUT_EVENT: &str = "Usagii.humanInput";
+
 const MAX_ID_CHARS: usize = 64;
+const MAX_LOOPBACK_ENTRIES: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -86,6 +108,23 @@ impl std::fmt::Display for BrokerError {
 
 impl std::error::Error for BrokerError {}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HumanInputKind {
+    Pointer,
+    Key,
+    /// Shell-initiated navigation (address bar, back/forward); bypasses `key_dispatch_depth`.
+    Navigation,
+}
+
+impl HumanInputKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Pointer => "pointer",
+            Self::Key | Self::Navigation => "key",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BrokerPeer {
     pub local: bool,
@@ -98,8 +137,22 @@ pub trait PeerVerifier: Send + Sync {
     fn verify_peer(&self, peer: &BrokerPeer) -> Result<(), BrokerError>;
 }
 
+/// Host side of one preview target. Methods run on a blocking thread, never on the UI thread.
 pub trait CdpTransportBackend: Send + Sync {
     fn call_method(&self, method: &str, params_json: &str) -> Result<String, BrokerError>;
+
+    /// Sends every [`FORWARDED_CDP_EVENTS`] event as `(method, params JSON)`. Called once.
+    fn subscribe_events(&self, _tx: UnboundedSender<(String, String)>) -> Result<(), BrokerError> {
+        Ok(())
+    }
+
+    /// The tab's controller changed; `Agent` must leave the tab running (not suspended).
+    fn control_changed(&self, _mode: AgentControlMode) {}
+
+    /// Asks the user for one website secret and stages it with the engine.
+    fn prompt_credential(&self, _request: &BrowserCredentialPrompt) -> BrowserCredentialStatus {
+        BrowserCredentialStatus::Failed
+    }
 }
 
 #[cfg(windows)]
@@ -126,6 +179,19 @@ pub struct ParsedBrokerFrame {
     pub id: String,
     pub kind: String,
     pub payload: Value,
+}
+
+impl Drop for ParsedBrokerFrame {
+    fn drop(&mut self) {
+        if let Some(Value::String(raw)) = self
+            .payload
+            .as_object_mut()
+            .and_then(|o| o.get_mut("paramsJson"))
+        {
+            use zeroize::Zeroize;
+            raw.zeroize();
+        }
+    }
 }
 
 /// Parses and validates a preview broker v1 envelope without echoing payload keys or values.
@@ -198,6 +264,13 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
     diff == 0
 }
 
+/// CDP methods whose parameters are checked before they run.
+const GUARDED_CDP_METHODS: [&str; 3] = [
+    "Page.navigate",
+    "Target.createTarget",
+    "Target.attachToTarget",
+];
+
 fn is_valid_cdp_method(method: &str) -> bool {
     let Some((domain, name)) = method.split_once('.') else {
         return false;
@@ -229,6 +302,13 @@ pub struct PreviewCdpBroker<V: PeerVerifier, B: CdpTransportBackend> {
     expected_nonce: String,
     isolation_proof: IsolationProof,
     active_session: Mutex<Option<ActiveSession>>,
+    event_tx: UnboundedSender<(String, String)>,
+    event_rx: Mutex<Option<UnboundedReceiver<(String, String)>>>,
+    events_subscribed: Mutex<bool>,
+    /// CDP keyboard injections running now, so they are not mistaken for the user's keys.
+    key_dispatch_depth: AtomicUsize,
+    /// Prevents overlapping native CredUI dialogs for the same tab.
+    prompt_in_flight: AtomicBool,
 }
 
 impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
@@ -239,6 +319,7 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
         expected_nonce: String,
         isolation_proof: IsolationProof,
     ) -> Self {
+        let (event_tx, event_rx) = unbounded_channel();
         Self {
             verifier,
             backend,
@@ -246,7 +327,154 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
             expected_nonce,
             isolation_proof,
             active_session: Mutex::new(None),
+            event_tx,
+            event_rx: Mutex::new(Some(event_rx)),
+            events_subscribed: Mutex::new(false),
+            key_dispatch_depth: AtomicUsize::new(0),
+            prompt_in_flight: AtomicBool::new(false),
         }
+    }
+
+    /// Events for the attached client, in order. The pipe server takes this once.
+    fn take_event_receiver(&self) -> Option<UnboundedReceiver<(String, String)>> {
+        self.event_rx.lock().ok().and_then(|mut guard| guard.take())
+    }
+
+    fn session_handle(&self) -> Option<String> {
+        self.active_session
+            .lock()
+            .ok()
+            .and_then(|guard| guard.as_ref().map(|s| s.session_handle.clone()))
+    }
+
+    fn ensure_event_subscription(&self) -> Result<(), BrokerError> {
+        let mut subscribed = self
+            .events_subscribed
+            .lock()
+            .map_err(|_| BrokerError::new(BrokerErrorCode::Disconnected, "broker lock poisoned"))?;
+        if !*subscribed {
+            self.backend.subscribe_events(self.event_tx.clone())?;
+            *subscribed = true;
+        }
+        Ok(())
+    }
+
+    /// Reports physical input on this tab to the attached client, only while an agent drives it.
+    pub fn note_human_input(&self, kind: HumanInputKind) {
+        if !crate::preview::agent_control_mode(&self.target_id).is_agent_driven()
+            || (kind == HumanInputKind::Key && self.key_dispatch_depth.load(Ordering::SeqCst) > 0)
+        {
+            return;
+        }
+        let params = json!({ "kind": kind.as_str() }).to_string();
+        let _ = self.event_tx.send((HUMAN_INPUT_EVENT.to_string(), params));
+    }
+
+    /// Checks isolation, peer, target and session for a request on an attached connection.
+    fn authorize(
+        &self,
+        peer: &BrokerPeer,
+        target_id: &str,
+        session_handle: &str,
+    ) -> Result<(), BrokerError> {
+        self.ensure_isolation_proven()?;
+        self.verifier.verify_peer(peer)?;
+        self.validate_target_id(target_id)?;
+        let guard = self
+            .active_session
+            .lock()
+            .map_err(|_| BrokerError::new(BrokerErrorCode::Disconnected, "broker lock poisoned"))?;
+        let Some(active) = guard.as_ref() else {
+            return Err(BrokerError::new(
+                BrokerErrorCode::Disconnected,
+                "no active preview attachment",
+            ));
+        };
+        if active.session_handle != session_handle || &active.peer != peer {
+            return Err(BrokerError::new(
+                BrokerErrorCode::UnauthorizedPeer,
+                "session handle does not match attached peer",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Records who drives the tab. While that is an agent, page navigations are guarded against
+    /// localhost pivots, the tab is not suspended and physical input is reported.
+    pub fn set_control(
+        &self,
+        peer: &BrokerPeer,
+        target_id: &str,
+        session_handle: &str,
+        mode: AgentControlMode,
+        allowed_loopback: Vec<String>,
+    ) -> Result<(), BrokerError> {
+        self.ensure_isolation_proven()?;
+        self.verifier.verify_peer(peer)?;
+        self.validate_target_id(target_id)?;
+        {
+            let guard = self.active_session.lock().map_err(|_| {
+                BrokerError::new(BrokerErrorCode::Disconnected, "broker lock poisoned")
+            })?;
+            let Some(active) = guard.as_ref() else {
+                return Err(BrokerError::new(
+                    BrokerErrorCode::Disconnected,
+                    "no active preview attachment",
+                ));
+            };
+            if active.session_handle != session_handle || &active.peer != peer {
+                return Err(BrokerError::new(
+                    BrokerErrorCode::UnauthorizedPeer,
+                    "session handle does not match attached peer",
+                ));
+            }
+            // Record control while holding `active_session` so a concurrent `drop_connection`
+            // cannot be overwritten by a stale `set_control`.
+            crate::preview::set_agent_control(&self.target_id, mode, allowed_loopback);
+        }
+        self.backend.control_changed(mode);
+        Ok(())
+    }
+
+    /// Opens the native credential prompt; only while the engine holds the credential lease.
+    pub fn prompt_credential(
+        &self,
+        peer: &BrokerPeer,
+        target_id: &str,
+        session_handle: &str,
+        request: &BrowserCredentialPrompt,
+    ) -> Result<BrowserCredentialStatus, BrokerError> {
+        self.authorize(peer, target_id, session_handle)?;
+        if !crate::native_key_prompt::is_valid_browser_credential_ref(&request.credential_ref) {
+            return Err(BrokerError::new(
+                BrokerErrorCode::Malformed,
+                "invalid credentialRef",
+            ));
+        }
+        if crate::preview::agent_control_mode(&self.target_id) != AgentControlMode::CredentialFill {
+            return Err(BrokerError::new(
+                BrokerErrorCode::AutomationBlocked,
+                "no credential fill is in progress",
+            ));
+        }
+        if self
+            .prompt_in_flight
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err(BrokerError::new(
+                BrokerErrorCode::AlreadyAttached,
+                "a credential prompt is already open for this tab",
+            ));
+        }
+        struct PromptGuard<'a>(&'a AtomicBool);
+        impl Drop for PromptGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = PromptGuard(&self.prompt_in_flight);
+        Ok(self.backend.prompt_credential(request))
     }
 
     /// Returns true when an automation peer is currently attached to `target_id`.
@@ -336,35 +564,21 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
         method: &str,
         params_json: &str,
     ) -> Result<String, BrokerError> {
-        self.ensure_isolation_proven()?;
-        self.verifier.verify_peer(peer)?;
-        self.validate_target_id(target_id)?;
-
-        {
-            let guard = self.active_session.lock().map_err(|_| {
-                BrokerError::new(BrokerErrorCode::Disconnected, "broker lock poisoned")
-            })?;
-            let Some(active) = guard.as_ref() else {
-                return Err(BrokerError::new(
-                    BrokerErrorCode::Disconnected,
-                    "no active preview attachment",
-                ));
-            };
-            if active.session_handle != session_handle || &active.peer != peer {
-                return Err(BrokerError::new(
-                    BrokerErrorCode::UnauthorizedPeer,
-                    "session handle does not match attached peer",
-                ));
-            }
-        }
-
+        self.authorize(peer, target_id, session_handle)?;
         if !is_valid_cdp_method(method) {
             return Err(BrokerError::new(
                 BrokerErrorCode::InvalidMethod,
                 "invalid CDP method name",
             ));
         }
-        let params: Value = serde_json::from_str(params_json).map_err(|_| {
+        // Only the guarded methods need their parameters; the others may carry a credential that
+        // must not be copied into a `Value`.
+        let parsed = if GUARDED_CDP_METHODS.contains(&method) {
+            serde_json::from_str::<Value>(params_json)
+        } else {
+            serde_json::from_str::<serde::de::IgnoredAny>(params_json).map(|_| Value::Null)
+        };
+        let params = parsed.map_err(|_| {
             BrokerError::new(BrokerErrorCode::Malformed, "CDP paramsJson must be JSON")
         })?;
         self.guard_cdp_request(method, &params)?;
@@ -378,7 +592,21 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
         } else {
             None
         };
-        let result_json = match self.backend.call_method(method, params_json) {
+        struct KeyDispatchGuard<'a>(&'a AtomicUsize);
+        impl Drop for KeyDispatchGuard<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let _key_guard = if method == "Input.dispatchKeyEvent" {
+            self.key_dispatch_depth.fetch_add(1, Ordering::SeqCst);
+            Some(KeyDispatchGuard(&self.key_dispatch_depth))
+        } else {
+            None
+        };
+        let called = self.backend.call_method(method, params_json);
+        drop(_key_guard);
+        let result_json = match called {
             Ok(json) => json,
             Err(err) => {
                 if armed_navigation.is_some() {
@@ -394,12 +622,11 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
     }
 
     fn guard_cdp_request(&self, method: &str, params: &Value) -> Result<(), BrokerError> {
-        if matches!(
-            method,
-            "Page.navigate" | "Target.createTarget" | "Target.attachToTarget"
-        ) {
+        if GUARDED_CDP_METHODS.contains(&method) {
             if let Some(url) = params.get("url").and_then(Value::as_str) {
-                if !is_allowed_preview_url(url) {
+                if !is_allowed_preview_url(url)
+                    || !crate::preview::agent_may_navigate(&self.target_id, url)
+                {
                     return Err(BrokerError::new(
                         BrokerErrorCode::ForbiddenTarget,
                         "forbidden preview navigation URL",
@@ -462,7 +689,13 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
             ));
         }
         *guard = None;
+        self.release_control();
         Ok(())
+    }
+
+    /// Nobody can drive the tab without a connection, so its guards must not outlive one.
+    fn release_control(&self) {
+        crate::preview::set_agent_control(&self.target_id, AgentControlMode::Idle, Vec::new());
     }
 
     /// Releases an exclusive session when the pipe drops unexpectedly.
@@ -473,6 +706,7 @@ impl<V: PeerVerifier, B: CdpTransportBackend> PreviewCdpBroker<V, B> {
                 .is_some_and(|s| s.session_handle == session_handle)
             {
                 *guard = None;
+                self.release_control();
             }
         }
     }
@@ -589,187 +823,360 @@ fn resolve_pipe_peer(
 }
 
 fn error_reply(id: &str, err: BrokerError) -> String {
+    let message: String = err.message.chars().take(512).collect();
     json!({
         "v": PREVIEW_BROKER_VERSION,
         "id": if id.is_empty() { "err-1" } else { id },
         "type": "broker.error",
         "payload": {
             "code": err.code.as_str(),
-            "message": err.message,
+            "message": message,
         }
     })
     .to_string()
 }
 
-fn dispatch_broker_line<V: PeerVerifier, B: CdpTransportBackend>(
+fn payload_str<'a>(
+    obj: &'a serde_json::Map<String, Value>,
+    key: &str,
+) -> Result<&'a str, BrokerError> {
+    obj.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| BrokerError::new(BrokerErrorCode::Malformed, format!("invalid {key}")))
+}
+
+/// Fields each inbound frame may carry besides `targetId` and `sessionHandle`.
+fn extra_fields(kind: &str) -> Option<&'static [&'static str]> {
+    match kind {
+        "broker.attach" => Some(&["attachNonce"]),
+        "broker.detach" => Some(&[]),
+        "broker.cdp.call" => Some(&["method", "paramsJson"]),
+        "broker.control.set" => Some(&["mode", "allowedLoopback"]),
+        "broker.credential.prompt" => Some(&[
+            "credentialRef",
+            "origin",
+            "fieldKind",
+            "fieldLabel",
+            "requester",
+            "reason",
+        ]),
+        _ => None,
+    }
+}
+
+/// Runs one parsed frame and returns its reply line. Blocks for as long as the operation takes.
+fn dispatch_broker_frame<V: PeerVerifier, B: CdpTransportBackend>(
     broker: &PreviewCdpBroker<V, B>,
     peer: &BrokerPeer,
-    line: &str,
-    bound_session: &mut Option<String>,
+    frame: ParsedBrokerFrame,
 ) -> String {
-    let frame = match parse_broker_frame(line) {
-        Ok(f) => f,
-        Err(err) => return error_reply("err-1", err),
-    };
-    let id = frame.id.as_str();
-    let Some(obj) = frame.payload.as_object() else {
-        return error_reply(
-            id,
-            BrokerError::new(BrokerErrorCode::Malformed, "invalid payload"),
-        );
-    };
+    let id = frame.id.clone();
+    run_broker_frame(broker, peer, frame).unwrap_or_else(|err| error_reply(&id, err))
+}
 
-    let req_str = |key: &str| -> Result<&str, BrokerError> {
-        obj.get(key)
-            .and_then(Value::as_str)
-            .ok_or_else(|| BrokerError::new(BrokerErrorCode::Malformed, "missing required string"))
+fn run_broker_frame<V: PeerVerifier, B: CdpTransportBackend>(
+    broker: &PreviewCdpBroker<V, B>,
+    peer: &BrokerPeer,
+    mut frame: ParsedBrokerFrame,
+) -> Result<String, BrokerError> {
+    let malformed = |message: &str| BrokerError::new(BrokerErrorCode::Malformed, message);
+    let Some(extra) = extra_fields(&frame.kind) else {
+        return Err(malformed("unsupported inbound broker message type"));
     };
+    let Some(obj) = frame.payload.as_object_mut() else {
+        return Err(malformed("invalid payload"));
+    };
+    if !obj
+        .keys()
+        .all(|k| matches!(k.as_str(), "targetId" | "sessionHandle") || extra.contains(&k.as_str()))
+    {
+        return Err(malformed("unexpected payload field"));
+    }
+    // May carry a credential being filled: wiped when this call ends, also on early returns.
+    let params_json = match obj.remove("paramsJson") {
+        Some(Value::String(raw)) => Zeroizing::new(raw),
+        _ => Zeroizing::new(String::new()),
+    };
+    let target_id = payload_str(obj, "targetId")?;
+    let session_handle = payload_str(obj, "sessionHandle")?;
 
-    match frame.kind.as_str() {
+    let (kind, extra_payload) = match frame.kind.as_str() {
         "broker.attach" => {
-            if !obj
-                .keys()
-                .all(|k| matches!(k.as_str(), "targetId" | "sessionHandle" | "attachNonce"))
-            {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "unexpected attach field"),
-                );
+            broker.attach(
+                peer,
+                target_id,
+                session_handle,
+                payload_str(obj, "attachNonce")?,
+            )?;
+            if let Err(err) = broker.ensure_event_subscription() {
+                // Without navigation and input events an agent would act on stale state.
+                broker.drop_connection(session_handle);
+                return Err(err);
             }
-            let Ok(target_id) = req_str("targetId") else {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "invalid attach targetId"),
-                );
-            };
-            let Ok(session_handle) = req_str("sessionHandle") else {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "invalid attach sessionHandle"),
-                );
-            };
-            let Ok(attach_nonce) = req_str("attachNonce") else {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "invalid attach nonce"),
-                );
-            };
-            match broker.attach(peer, target_id, session_handle, attach_nonce) {
-                Ok(()) => {
-                    *bound_session = Some(session_handle.to_string());
-                    json!({
-                        "v": PREVIEW_BROKER_VERSION,
-                        "id": id,
-                        "type": "broker.attach.ack",
-                        "payload": {
-                            "targetId": target_id,
-                            "sessionHandle": session_handle,
-                            "isolationVerdict": "proven"
-                        }
-                    })
-                    .to_string()
-                }
-                Err(err) => error_reply(id, err),
-            }
-        }
-        "broker.cdp.call" => {
-            if !obj.keys().all(|k| {
-                matches!(
-                    k.as_str(),
-                    "targetId" | "sessionHandle" | "method" | "paramsJson"
-                )
-            }) {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "unexpected cdp call field"),
-                );
-            }
-            let Ok(target_id) = req_str("targetId") else {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "invalid targetId"),
-                );
-            };
-            let Ok(session_handle) = req_str("sessionHandle") else {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "invalid sessionHandle"),
-                );
-            };
-            let Ok(method) = req_str("method") else {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "invalid method"),
-                );
-            };
-            let Ok(params_json) = req_str("paramsJson") else {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "invalid paramsJson"),
-                );
-            };
-            match broker.call_cdp(peer, target_id, session_handle, method, params_json) {
-                Ok(result_json) => json!({
-                    "v": PREVIEW_BROKER_VERSION,
-                    "id": id,
-                    "type": "broker.cdp.result",
-                    "payload": {
-                        "targetId": target_id,
-                        "sessionHandle": session_handle,
-                        "resultJson": result_json
-                    }
-                })
-                .to_string(),
-                Err(err) => error_reply(id, err),
-            }
+            ("broker.attach.ack", json!({ "isolationVerdict": "proven" }))
         }
         "broker.detach" => {
-            if !obj
-                .keys()
-                .all(|k| matches!(k.as_str(), "targetId" | "sessionHandle"))
-            {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "unexpected detach field"),
-                );
-            }
-            let Ok(target_id) = req_str("targetId") else {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "invalid detach targetId"),
-                );
-            };
-            let Ok(session_handle) = req_str("sessionHandle") else {
-                return error_reply(
-                    id,
-                    BrokerError::new(BrokerErrorCode::Malformed, "invalid detach sessionHandle"),
-                );
-            };
-            match broker.detach(peer, target_id, session_handle) {
-                Ok(()) => {
-                    *bound_session = None;
-                    json!({
-                        "v": PREVIEW_BROKER_VERSION,
-                        "id": id,
-                        "type": "broker.attach.ack",
-                        "payload": {
-                            "targetId": target_id,
-                            "sessionHandle": session_handle,
-                            "isolationVerdict": "proven"
-                        }
-                    })
-                    .to_string()
-                }
-                Err(err) => error_reply(id, err),
-            }
+            broker.detach(peer, target_id, session_handle)?;
+            ("broker.attach.ack", json!({ "isolationVerdict": "proven" }))
         }
-        _ => error_reply(
-            id,
-            BrokerError::new(
-                BrokerErrorCode::Malformed,
-                "unsupported inbound broker message type",
-            ),
-        ),
+        "broker.cdp.call" => {
+            let result_json = broker.call_cdp(
+                peer,
+                target_id,
+                session_handle,
+                payload_str(obj, "method")?,
+                &params_json,
+            )?;
+            ("broker.cdp.result", json!({ "resultJson": result_json }))
+        }
+        "broker.control.set" => {
+            let mode = AgentControlMode::parse(payload_str(obj, "mode")?)
+                .ok_or_else(|| malformed("invalid mode"))?;
+            let loopback = obj
+                .get("allowedLoopback")
+                .and_then(Value::as_array)
+                .filter(|list| list.len() <= MAX_LOOPBACK_ENTRIES)
+                .and_then(|list| {
+                    list.iter()
+                        .map(|entry| entry.as_str().map(str::to_string))
+                        .collect::<Option<Vec<_>>>()
+                })
+                .ok_or_else(|| malformed("invalid allowedLoopback"))?;
+            broker.set_control(peer, target_id, session_handle, mode, loopback)?;
+            ("broker.control.ack", json!({}))
+        }
+        _ => {
+            let request = BrowserCredentialPrompt {
+                credential_ref: payload_str(obj, "credentialRef")?.to_string(),
+                origin: payload_str(obj, "origin")?.to_string(),
+                field_kind: payload_str(obj, "fieldKind")?.to_string(),
+                field_label: payload_str(obj, "fieldLabel")?.to_string(),
+                requester: payload_str(obj, "requester")?.to_string(),
+                reason: payload_str(obj, "reason")?.to_string(),
+            };
+            let status =
+                match broker.prompt_credential(peer, target_id, session_handle, &request)? {
+                    BrowserCredentialStatus::Staged => "staged",
+                    BrowserCredentialStatus::Canceled => "canceled",
+                    BrowserCredentialStatus::Failed => "failed",
+                };
+            ("broker.credential.result", json!({ "status": status }))
+        }
+    };
+    Ok(reply_frame(
+        &frame.id,
+        kind,
+        target_id,
+        session_handle,
+        extra_payload,
+    ))
+}
+
+fn reply_frame(
+    id: &str,
+    kind: &str,
+    target_id: &str,
+    session_handle: &str,
+    mut payload: Value,
+) -> String {
+    payload["targetId"] = json!(target_id);
+    payload["sessionHandle"] = json!(session_handle);
+    json!({ "v": PREVIEW_BROKER_VERSION, "id": id, "type": kind, "payload": payload }).to_string()
+}
+
+const MAX_BROKER_LINE_BYTES: usize = 2 * 1024 * 1024;
+const ATTACH_HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+async fn read_bounded_line<R: tokio::io::AsyncBufRead + Unpin>(
+    reader: &mut R,
+    buf: &mut Vec<u8>,
+) -> std::io::Result<Option<Zeroizing<String>>> {
+    use tokio::io::AsyncBufReadExt;
+    use zeroize::Zeroize;
+
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            if buf.is_empty() {
+                return Ok(None);
+            }
+            let raw = std::mem::take(buf);
+            let out = match String::from_utf8(raw) {
+                Ok(s) => Zeroizing::new(s),
+                Err(e) => {
+                    let mut bytes = e.into_bytes();
+                    bytes.zeroize();
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "invalid utf8",
+                    ));
+                }
+            };
+            return Ok(Some(out));
+        }
+        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+            if buf.len() + pos > MAX_BROKER_LINE_BYTES {
+                buf.zeroize();
+                buf.clear();
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "broker line exceeds size limit",
+                ));
+            }
+            buf.extend_from_slice(&available[..pos]);
+            reader.consume(pos + 1);
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+            let raw = std::mem::take(buf);
+            let out = match String::from_utf8(raw) {
+                Ok(s) => Zeroizing::new(s),
+                Err(e) => {
+                    let mut bytes = e.into_bytes();
+                    bytes.zeroize();
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "invalid utf8",
+                    ));
+                }
+            };
+            return Ok(Some(out));
+        }
+        let chunk_len = available.len();
+        if buf.len() + chunk_len > MAX_BROKER_LINE_BYTES {
+            buf.zeroize();
+            buf.clear();
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "broker line exceeds size limit",
+            ));
+        }
+        buf.extend_from_slice(available);
+        reader.consume(chunk_len);
+    }
+}
+
+/// Serves one connected client until it disconnects or `shutdown` fires.
+///
+/// Reading, writing and forwarding events never wait for a CDP call: calls run in order on one
+/// blocking thread, control changes run in strict FIFO order on a separate blocking thread, and
+/// the credential prompt runs beside them, so a takeover reaches the host even while a call hangs.
+/// Events go out before any reply that is already queued.
+async fn serve_connection<V, B, S>(
+    broker: &Arc<PreviewCdpBroker<V, B>>,
+    peer: BrokerPeer,
+    stream: S,
+    events: &mut UnboundedReceiver<(String, String)>,
+    shutdown: &mut tokio::sync::oneshot::Receiver<()>,
+) where
+    V: PeerVerifier + 'static,
+    B: CdpTransportBackend + 'static,
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite,
+{
+    use tokio::io::{AsyncWriteExt, BufReader};
+    use zeroize::Zeroize;
+
+    let (reader, mut writer) = tokio::io::split(stream);
+    let mut reader = BufReader::new(reader);
+    let mut line_buf = Vec::<u8>::new();
+    let (out_tx, mut out_rx) = unbounded_channel::<String>();
+    let (call_tx, call_rx) = std::sync::mpsc::channel::<ParsedBrokerFrame>();
+    let (control_tx, control_rx) = std::sync::mpsc::channel::<ParsedBrokerFrame>();
+    let closed = Arc::new(AtomicBool::new(false));
+    let worker = {
+        let (broker, peer, out_tx, closed) =
+            (broker.clone(), peer.clone(), out_tx.clone(), closed.clone());
+        tokio::task::spawn_blocking(move || {
+            while let Ok(frame) = call_rx.recv() {
+                if closed.load(Ordering::SeqCst) {
+                    break;
+                }
+                let _ = out_tx.send(dispatch_broker_frame(&broker, &peer, frame));
+            }
+        })
+    };
+    let control_worker = {
+        let (broker, peer, out_tx, closed) =
+            (broker.clone(), peer.clone(), out_tx.clone(), closed.clone());
+        tokio::task::spawn_blocking(move || {
+            while let Ok(frame) = control_rx.recv() {
+                if closed.load(Ordering::SeqCst) {
+                    break;
+                }
+                let _ = out_tx.send(dispatch_broker_frame(&broker, &peer, frame));
+            }
+        })
+    };
+    let attach_deadline = tokio::time::sleep(ATTACH_HANDSHAKE_TIMEOUT);
+    tokio::pin!(attach_deadline);
+    let mut event_seq = 0u64;
+
+    loop {
+        let line = tokio::select! {
+            biased;
+            _ = &mut *shutdown => break,
+            _ = &mut attach_deadline, if !broker.is_target_attached(&broker.target_id) => break,
+            Some((method, params_json)) = events.recv() => {
+                let Some(session_handle) = broker.session_handle() else {
+                    continue;
+                };
+                event_seq += 1;
+                reply_frame(
+                    &format!("ev-{event_seq}"),
+                    "broker.cdp.event",
+                    &broker.target_id,
+                    &session_handle,
+                    json!({ "method": method, "paramsJson": params_json }),
+                )
+            }
+            Some(reply) = out_rx.recv() => reply,
+            read = read_bounded_line(&mut reader, &mut line_buf) => {
+                let Ok(Some(line)) = read else { break };
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                match parse_broker_frame(trimmed) {
+                    Ok(frame) if frame.kind == "broker.control.set" => {
+                        let _ = control_tx.send(frame);
+                    }
+                    Ok(frame) if frame.kind == "broker.credential.prompt" => {
+                        let (broker, peer, out_tx, closed) =
+                            (broker.clone(), peer.clone(), out_tx.clone(), closed.clone());
+                        tokio::task::spawn_blocking(move || {
+                            if closed.load(Ordering::SeqCst) {
+                                return;
+                            }
+                            let _ = out_tx.send(dispatch_broker_frame(&broker, &peer, frame));
+                        });
+                    }
+                    Ok(frame) => {
+                        let _ = call_tx.send(frame);
+                    }
+                    Err(err) => {
+                        let _ = out_tx.send(error_reply("err-1", err));
+                    }
+                }
+                continue;
+            }
+        };
+        if writer.write_all(line.as_bytes()).await.is_err()
+            || writer.write_all(b"\n").await.is_err()
+            || writer.flush().await.is_err()
+        {
+            break;
+        }
+    }
+
+    line_buf.zeroize();
+    closed.store(true, Ordering::SeqCst);
+    drop(call_tx);
+    drop(control_tx);
+    // A call still running is bounded by the backend timeout; the next client waits for it.
+    let _ = control_worker.await;
+    let _ = worker.await;
+    if let Some(session_handle) = broker.session_handle() {
+        broker.drop_connection(&session_handle);
     }
 }
 
@@ -788,7 +1195,6 @@ impl Win32PipeBrokerServer {
         pipe_name: &str,
         broker: Arc<PreviewCdpBroker<V, B>>,
     ) -> Result<Self, BrokerError> {
-        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
         use tokio::net::windows::named_pipe::ServerOptions;
 
         let initial = ServerOptions::new()
@@ -803,6 +1209,13 @@ impl Win32PipeBrokerServer {
                 )
             })?;
 
+        let Some(mut events) = broker.take_event_receiver() else {
+            return Err(BrokerError::new(
+                BrokerErrorCode::AlreadyAttached,
+                "broker is already served",
+            ));
+        };
+
         let owned_name = pipe_name.to_string();
         let loop_name = owned_name.clone();
         let (shutdown_tx, mut shutdown_rx) = tokio::sync::oneshot::channel::<()>();
@@ -815,15 +1228,35 @@ impl Win32PipeBrokerServer {
             loop {
                 let server = match current.take() {
                     Some(s) => s,
-                    None => match ServerOptions::new()
-                        .first_pipe_instance(true)
-                        .reject_remote_clients(true)
-                        .max_instances(1)
-                        .create(&loop_name)
-                    {
-                        Ok(s) => s,
-                        Err(_) => break,
-                    },
+                    None => {
+                        let mut created = None;
+                        for _ in 0..20 {
+                            match ServerOptions::new()
+                                .reject_remote_clients(true)
+                                .max_instances(1)
+                                .create(&loop_name)
+                            {
+                                Ok(s) => {
+                                    created = Some(s);
+                                    break;
+                                }
+                                Err(err)
+                                    if err.kind() == std::io::ErrorKind::PermissionDenied
+                                        || err.raw_os_error() == Some(231) =>
+                                {
+                                    tokio::select! {
+                                        _ = &mut shutdown_rx => return,
+                                        _ = tokio::time::sleep(std::time::Duration::from_millis(50)) => {}
+                                    }
+                                }
+                                Err(_) => break,
+                            }
+                        }
+                        let Some(s) = created else {
+                            break;
+                        };
+                        s
+                    }
                 };
 
                 tokio::select! {
@@ -843,49 +1276,10 @@ impl Win32PipeBrokerServer {
                                 continue;
                             }
                         };
-                        let (reader, mut writer) = tokio::io::split(server);
-                        let mut lines = BufReader::new(reader).lines();
-                        let mut bound_session: Option<String> = None;
-
-                        loop {
-                            tokio::select! {
-                                _ = &mut shutdown_rx => {
-                                    if let Some(sess) = bound_session.take() {
-                                        broker.drop_connection(&sess);
-                                    }
-                                    return;
-                                }
-                                line_res = lines.next_line() => {
-                                    match line_res {
-                                        Ok(Some(line)) => {
-                                            let trimmed = line.trim();
-                                            if trimmed.is_empty() {
-                                                continue;
-                                            }
-                                            let reply = dispatch_broker_line(
-                                                &broker,
-                                                &peer,
-                                                trimmed,
-                                                &mut bound_session,
-                                            );
-                                            if writer.write_all(reply.as_bytes()).await.is_err()
-                                                || writer.write_all(b"\n").await.is_err()
-                                                || writer.flush().await.is_err()
-                                            {
-                                                break;
-                                            }
-                                        }
-                                        _ => break,
-                                    }
-                                }
-                            }
+                        serve_connection(&broker, peer, server, &mut events, &mut shutdown_rx).await;
+                        if shutdown_rx.is_terminated() {
+                            return;
                         }
-
-                        if let Some(sess) = bound_session.take() {
-                            broker.drop_connection(&sess);
-                        }
-                        drop(lines);
-                        drop(writer);
                     }
                 }
             }
@@ -914,5 +1308,312 @@ impl Win32PipeBrokerServer {
         if let Some(task) = self.task.take() {
             let _ = task.await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
+
+    type EventSender = UnboundedSender<(String, String)>;
+
+    /// Records calls. `Slow.call` and `Input.dispatchKeyEvent` wait for `release`.
+    #[derive(Default)]
+    struct FakeHost {
+        calls: Mutex<Vec<String>>,
+        modes: Mutex<Vec<AgentControlMode>>,
+        prompts: Mutex<Vec<BrowserCredentialPrompt>>,
+        events: Mutex<Option<EventSender>>,
+        release: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+        fail_subscribe: bool,
+    }
+
+    struct FakeBackend(Arc<FakeHost>);
+
+    impl CdpTransportBackend for FakeBackend {
+        fn call_method(&self, method: &str, _params: &str) -> Result<String, BrokerError> {
+            self.0.calls.lock().unwrap().push(method.to_string());
+            if matches!(method, "Slow.call" | "Input.dispatchKeyEvent") {
+                if let Some(release) = self.0.release.lock().unwrap().as_ref() {
+                    let _ = release.recv_timeout(Duration::from_secs(5));
+                }
+            }
+            if method == "Page.navigate" {
+                // Chromium reports the commit before it answers the call.
+                if let Some(tx) = self.0.events.lock().unwrap().as_ref() {
+                    let _ = tx.send(("Page.frameNavigated".to_string(), "{}".to_string()));
+                }
+            }
+            Ok("{}".to_string())
+        }
+
+        fn subscribe_events(&self, tx: EventSender) -> Result<(), BrokerError> {
+            if self.0.fail_subscribe {
+                return Err(BrokerError::new(BrokerErrorCode::CdpFailed, "no events"));
+            }
+            assert!(self.0.events.lock().unwrap().replace(tx).is_none());
+            Ok(())
+        }
+
+        fn control_changed(&self, mode: AgentControlMode) {
+            self.0.modes.lock().unwrap().push(mode);
+        }
+
+        fn prompt_credential(&self, request: &BrowserCredentialPrompt) -> BrowserCredentialStatus {
+            self.0.prompts.lock().unwrap().push(request.clone());
+            BrowserCredentialStatus::Staged
+        }
+    }
+
+    struct AnyPeer;
+    impl PeerVerifier for AnyPeer {
+        fn verify_peer(&self, _peer: &BrokerPeer) -> Result<(), BrokerError> {
+            Ok(())
+        }
+    }
+
+    struct Client {
+        target: String,
+        host: Arc<FakeHost>,
+        broker: Arc<PreviewCdpBroker<AnyPeer, FakeBackend>>,
+        lines: tokio::io::Lines<BufReader<ReadHalf<DuplexStream>>>,
+        writer: WriteHalf<DuplexStream>,
+        server: tokio::task::JoinHandle<()>,
+        _shutdown: tokio::sync::oneshot::Sender<()>,
+    }
+
+    impl Client {
+        /// `target` must be unique per test: control state is process-wide and keyed by it.
+        fn connect(target: &str, host: FakeHost) -> Self {
+            let host = Arc::new(host);
+            let broker = Arc::new(PreviewCdpBroker::new(
+                AnyPeer,
+                FakeBackend(host.clone()),
+                target.to_string(),
+                "nonce-12345678".to_string(),
+                IsolationProof {
+                    separate_user_data_dir: true,
+                    zero_capabilities: true,
+                    no_debug_port: true,
+                    no_app_global_debug_flag: true,
+                    brokered_pipe_only: true,
+                },
+            ));
+            let (client, served) = tokio::io::duplex(64 * 1024);
+            let (shutdown, mut shutdown_rx) = tokio::sync::oneshot::channel();
+            let server = {
+                let broker = broker.clone();
+                tokio::spawn(async move {
+                    let peer = BrokerPeer {
+                        local: true,
+                        pid: 1,
+                        sid: "S-1".to_string(),
+                        session_id: 1,
+                    };
+                    let mut events = broker.take_event_receiver().unwrap();
+                    serve_connection(&broker, peer, served, &mut events, &mut shutdown_rx).await;
+                })
+            };
+            let (reader, writer) = tokio::io::split(client);
+            Self {
+                target: target.to_string(),
+                host,
+                broker,
+                lines: BufReader::new(reader).lines(),
+                writer,
+                server,
+                _shutdown: shutdown,
+            }
+        }
+
+        async fn send(&mut self, id: &str, kind: &str, mut payload: Value) {
+            payload["targetId"] = json!(self.target);
+            payload["sessionHandle"] = json!("sess-1");
+            let frame = json!({ "v": 1, "id": id, "type": kind, "payload": payload });
+            let line = format!("{frame}\n");
+            self.writer.write_all(line.as_bytes()).await.unwrap();
+        }
+
+        async fn next(&mut self) -> Value {
+            let line = tokio::time::timeout(Duration::from_secs(5), self.lines.next_line())
+                .await
+                .expect("frame in time")
+                .unwrap()
+                .expect("open connection");
+            serde_json::from_str(&line).unwrap()
+        }
+
+        async fn request(&mut self, kind: &str, payload: Value) -> Value {
+            self.send("r", kind, payload).await;
+            self.next().await
+        }
+
+        async fn attach(&mut self) {
+            let nonce = json!({ "attachNonce": "nonce-12345678" });
+            let ack = self.request("broker.attach", nonce).await;
+            assert_eq!(ack["type"], "broker.attach.ack");
+        }
+
+        async fn control(&mut self, mode: &str, loopback: &[&str]) {
+            let payload = json!({ "mode": mode, "allowedLoopback": loopback });
+            let ack = self.request("broker.control.set", payload).await;
+            assert_eq!(ack["type"], "broker.control.ack", "{ack}");
+        }
+
+        async fn cdp(&mut self, method: &str, params: Value) -> Value {
+            let payload = json!({ "method": method, "paramsJson": params.to_string() });
+            self.request("broker.cdp.call", payload).await
+        }
+    }
+
+    #[tokio::test]
+    async fn events_reach_the_client_before_the_reply_they_preceded() {
+        let mut client = Client::connect("preview-9001", FakeHost::default());
+        client.attach().await;
+        let event = client
+            .cdp("Page.navigate", json!({ "url": "https://example.com/" }))
+            .await;
+        assert_eq!(event["type"], "broker.cdp.event");
+        assert_eq!(event["payload"]["method"], "Page.frameNavigated");
+        assert_eq!(event["payload"]["targetId"], "preview-9001");
+        assert_eq!(client.next().await["type"], "broker.cdp.result");
+    }
+
+    #[tokio::test]
+    async fn attach_fails_closed_without_events() {
+        let host = FakeHost {
+            fail_subscribe: true,
+            ..Default::default()
+        };
+        let mut client = Client::connect("preview-9002", host);
+        let nonce = json!({ "attachNonce": "nonce-12345678" });
+        let reply = client.request("broker.attach", nonce).await;
+        assert_eq!(reply["type"], "broker.error");
+        assert!(!client.broker.is_target_attached("preview-9002"));
+    }
+
+    #[tokio::test]
+    async fn control_changes_and_human_input_pass_a_hanging_call() {
+        let (release, wait) = std::sync::mpsc::channel();
+        let host = FakeHost {
+            release: Mutex::new(Some(wait)),
+            ..Default::default()
+        };
+        let mut client = Client::connect("preview-9003", host);
+        client.attach().await;
+        client.broker.note_human_input(HumanInputKind::Pointer);
+        client.control("agent", &[]).await;
+        let slow = json!({ "method": "Slow.call", "paramsJson": "{}" });
+        client.send("slow", "broker.cdp.call", slow).await;
+        client.broker.note_human_input(HumanInputKind::Pointer);
+        // The press before the agent took the tab was not reported, so this is the only event.
+        let event = client.next().await;
+        assert_eq!(event["payload"]["method"], HUMAN_INPUT_EVENT);
+        assert_eq!(event["payload"]["paramsJson"], r#"{"kind":"pointer"}"#);
+        client.control("human_takeover", &[]).await;
+        client.broker.note_human_input(HumanInputKind::Pointer);
+        release.send(()).unwrap();
+        let reply = client.next().await;
+        assert_eq!(
+            reply["id"], "slow",
+            "no input event during a takeover: {reply}"
+        );
+        let modes = client.host.modes.lock().unwrap().clone();
+        assert_eq!(
+            modes,
+            [AgentControlMode::Agent, AgentControlMode::HumanTakeover]
+        );
+    }
+
+    #[tokio::test]
+    async fn keys_are_ignored_only_while_the_agent_injects_one() {
+        let (release, wait) = std::sync::mpsc::channel();
+        let host = FakeHost {
+            release: Mutex::new(Some(wait)),
+            ..Default::default()
+        };
+        let mut client = Client::connect("preview-9004", host);
+        client.attach().await;
+        client.control("agent", &[]).await;
+        let key = json!({ "method": "Input.dispatchKeyEvent", "paramsJson": "{}" });
+        client.send("key", "broker.cdp.call", key).await;
+        while client.host.calls.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        client.broker.note_human_input(HumanInputKind::Key);
+        client.broker.note_human_input(HumanInputKind::Pointer);
+        let event = client.next().await;
+        assert_eq!(event["payload"]["paramsJson"], r#"{"kind":"pointer"}"#);
+        release.send(()).unwrap();
+        assert_eq!(client.next().await["id"], "key");
+        client.broker.note_human_input(HumanInputKind::Key);
+        assert_eq!(
+            client.next().await["payload"]["paramsJson"],
+            r#"{"kind":"key"}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn agent_navigation_to_an_untracked_local_port_never_reaches_cdp() {
+        let mut client = Client::connect("preview-9005", FakeHost::default());
+        client.attach().await;
+        client.control("agent", &["localhost:5173"]).await;
+        for url in ["http://localhost:9000/", "http://192.168.0.1/"] {
+            let reply = client.cdp("Page.navigate", json!({ "url": url })).await;
+            assert_eq!(reply["payload"]["code"], "forbidden_target");
+        }
+        assert!(client.host.calls.lock().unwrap().is_empty());
+        client
+            .cdp("Page.navigate", json!({ "url": "http://localhost:5173/" }))
+            .await;
+        assert_eq!(client.next().await["type"], "broker.cdp.result");
+    }
+
+    #[tokio::test]
+    async fn the_credential_prompt_needs_the_credential_lease_and_returns_only_a_status() {
+        let mut client = Client::connect("preview-9006", FakeHost::default());
+        client.attach().await;
+        let prompt = json!({
+            "credentialRef": format!("browser:{}", "a".repeat(32)),
+            "origin": "https://example.com",
+            "fieldKind": "password",
+            "fieldLabel": "Password",
+            "requester": "claude-code",
+            "reason": "sign in",
+        });
+        client.control("agent", &[]).await;
+        let refused = client
+            .request("broker.credential.prompt", prompt.clone())
+            .await;
+        assert_eq!(refused["payload"]["code"], "automation_blocked");
+        assert!(client.host.prompts.lock().unwrap().is_empty());
+        client.control("credential_fill", &[]).await;
+        let reply = client.request("broker.credential.prompt", prompt).await;
+        assert_eq!(
+            reply["payload"],
+            json!({ "status": "staged", "targetId": "preview-9006", "sessionHandle": "sess-1" })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_lost_connection_releases_the_tab() {
+        let mut client = Client::connect("preview-9007", FakeHost::default());
+        client.attach().await;
+        client.control("agent", &[]).await;
+        let mode = || crate::preview::agent_control_mode("preview-9007");
+        assert_eq!(mode(), AgentControlMode::Agent);
+        let Client {
+            server,
+            broker,
+            writer,
+            lines,
+            ..
+        } = client;
+        drop((writer, lines));
+        server.await.unwrap();
+        assert_eq!(mode(), AgentControlMode::Idle);
+        assert!(!broker.is_target_attached("preview-9007"));
     }
 }

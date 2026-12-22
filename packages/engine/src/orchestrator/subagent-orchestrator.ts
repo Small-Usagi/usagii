@@ -27,7 +27,11 @@ import {
   StepTracker,
   type StepTrackerTimers,
 } from './step-tracker';
-import { isGenUiOrUserPromptTool, isSubagentSpawningTool } from './tool-aliases';
+import {
+  isGenUiOrUserPromptTool,
+  isParentOnlyBrowserTool,
+  isSubagentSpawningTool,
+} from './tool-aliases';
 
 export const SUBAGENT_MAX_DEPTH = 1;
 export const SUBAGENT_MAX_PARALLEL = 4;
@@ -43,9 +47,9 @@ export const SUBAGENT_WORKTREE_CLEANUP_TIMEOUT_MS = 15_000;
 export const SUBAGENT_NO_GENUI_GUARDRAIL =
   'Subagent rule: Never emit Generative UI blocks (```openui or ```spec) or prompt the user directly. If you need user input, clarification, or a decision to proceed, return the question clearly to the parent agent so it can ask the user.';
 
-/** Tool names a child may never get: spawning tools (`maxDepth = 1`) and GenUI / user-prompt tools. */
+/** Tool names a child may never get: spawning, GenUI / user-prompt and acting browser tools. */
 const isBlockedChildTool = (name: string): boolean =>
-  isSubagentSpawningTool(name) || isGenUiOrUserPromptTool(name);
+  isSubagentSpawningTool(name) || isGenUiOrUserPromptTool(name) || isParentOnlyBrowserTool(name);
 
 /**
  * Strips any ` ```openui `, ` ```openui-lang `, or ` ```spec ` fenced blocks (backtick or tilde

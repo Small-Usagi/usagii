@@ -1,4 +1,9 @@
-import { isSubagentProfileEnabled, type SubagentOrchestrationSettings } from '@usagii/shared';
+import {
+  BROWSER_BRIDGE_TOOL_NAMES,
+  type BrowserBridgeToolName,
+  isSubagentProfileEnabled,
+  type SubagentOrchestrationSettings,
+} from '@usagii/shared';
 import type { AcpMcpServerEntry } from '../context/mcp-gate';
 import {
   type BridgeToolName,
@@ -79,6 +84,8 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
   readonly genUiTools?: readonly GenUiBridgeToolName[];
   /** Side-chat / subagent-pane tools wanted on the bridge this turn; empty = none. */
   readonly sideChatTools?: readonly SideChatBridgeToolName[];
+  /** Browser tools wanted on the bridge this turn; empty = none. */
+  readonly browserTools?: readonly BrowserBridgeToolName[];
   readonly pipeName: string | undefined;
   readonly distro: string | undefined;
   readonly base: readonly AcpMcpServerEntry[];
@@ -93,8 +100,13 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
   const genUiTools = GENUI_BRIDGE_MCP_TOOL_NAMES.filter((name) => wantedGenUi.has(name));
   const wantedSideChat = new Set<string>(input.sideChatTools ?? []);
   const sideChatTools = SIDECHAT_BRIDGE_MCP_TOOL_NAMES.filter((name) => wantedSideChat.has(name));
+  const wantedBrowser = new Set<string>(input.browserTools ?? []);
+  const browserTools = BROWSER_BRIDGE_TOOL_NAMES.filter((name) => wantedBrowser.has(name));
   if (
-    (!input.enabled && genUiTools.length === 0 && sideChatTools.length === 0) ||
+    (!input.enabled &&
+      genUiTools.length === 0 &&
+      sideChatTools.length === 0 &&
+      browserTools.length === 0) ||
     !isTurnBridgeAvailable(input)
   ) {
     return { servers: input.base };
@@ -104,6 +116,7 @@ export function buildTurnMcpServersWithSubagentBridge(input: {
     ...(input.enabled ? (['spawn_subagent'] as const) : []),
     ...genUiTools,
     ...sideChatTools,
+    ...browserTools,
   ];
   const token = input.mintToken();
   return {

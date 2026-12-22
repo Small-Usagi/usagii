@@ -121,7 +121,7 @@ interface ResolvedFrameOffset {
  * - React `key` attributes are stripped; camelCase Hugeicons AST keys (`strokeLinecap`, `strokeLinejoin`, `fillRule`, `clipRule`, `strokeMiterlimit`, `strokeDasharray`, `strokeOpacity`, `fillOpacity`) map to kebab-case SVG attributes.
  * - Explicit child `fill` (solid accent dots), `opacity`, `stroke-dasharray`, and `transform` are preserved; child `strokeWidth` matching `1.5` is stripped so the damped `<svg stroke-width>` presentation attribute (and `.stroke-icon` CSS rules) are never shadowed.
  * - Optical offsets come from the tree-shaken `OPTICAL_OFFSETS` WeakMap (or explicit `opticalOffset` / `opticalVector` / opt-in `opticalWeight`). Unmapped icons default to `transform: none` with zero auto-centroid fallback.
- * - Damped stroke sizing resolves explicit `size`, live measured frame dimensions, or square Tailwind/`[12px]` class widths before defaulting to 16px.
+ * - Damped stroke sizing resolves explicit `size`, live measured frame dimensions, or Tailwind `w-*` / `size-*` / `[12px]` class widths before defaulting to 16px.
  * - Rotating icons (`rotating` prop or `ura-chevron` / `rotate-*` / `animate-spin` classes) force `optical="none"` so rotation stays centered around `(12, 12)`.
  * - Under `[dir="rtl"]` with `data-rtl-mirror="true"`, `.ura-icon-frame` emits a single atomic `scaleX(-1) translate(...)` transform.
  * - All reads of `props.icon`, `props.size`, `props.optical`, `props.strokeWidth`, and `props.rotating` are reactive, updating in place without remounting `<svg>`.
@@ -156,10 +156,10 @@ export function Icon(props: IconProps): JSX.Element {
   const inferSizeFromClass = (): number | undefined => {
     if (typeof props.class !== 'string') return undefined;
     const widthMatch =
-      props.class.match(/(?:^|\s)w-\[(\d+(?:\.\d+)?)px\](?:\s|$)/) ??
-      props.class.match(/(?:^|\s)w-(\d+(?:\.\d+)?)?(?:\s|$)/);
+      props.class.match(/(?:^|\s)(?:w|size)-\[(\d+(?:\.\d+)?)px\](?:\s|$)/) ??
+      props.class.match(/(?:^|\s)(?:w|size)-(\d+(?:\.\d+)?)?(?:\s|$)/);
     if (!widthMatch) return undefined;
-    const arbitrary = props.class.match(/(?:^|\s)w-\[(\d+(?:\.\d+)?)px\](?:\s|$)/);
+    const arbitrary = props.class.match(/(?:^|\s)(?:w|size)-\[(\d+(?:\.\d+)?)px\](?:\s|$)/);
     if (arbitrary) return Number(arbitrary[1]);
     const name = widthMatch[1];
     const units: Record<string, number> = {

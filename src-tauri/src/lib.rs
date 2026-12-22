@@ -12,6 +12,8 @@ pub mod native_key_prompt;
 pub mod pipe;
 pub mod platform;
 pub mod preview;
+#[cfg(windows)]
+pub mod preview_agent;
 pub mod preview_broker;
 pub mod preview_com;
 pub mod preview_devtools_dock;
@@ -1497,6 +1499,7 @@ async fn tab_switch(
     }
     #[cfg(windows)]
     {
+        preview_agent::tab_activated(&app, &tab_id);
         use tauri::Manager;
         if let Some(bridge) = app.try_state::<webview2_bridge::WebView2BridgeState>() {
             bridge.stop_all(&app);
@@ -1669,8 +1672,7 @@ async fn tab_set_suspended(
     preview_com::set_tab_suspended_async(preview_wv.clone(), suspended).await?;
     // An automation client that attached while TrySuspend was in flight must not be left talking
     // to a frozen renderer: undo the suspend. Limits: this runs only if TrySuspend completed in
-    // time, and today the broker is bound to the standalone preview target, so a tab id never
-    // matches `is_target_attached` until the two target identities are unified.
+    // time.
     #[cfg(windows)]
     if suspended && broker_target_attached(&preview_state, &tab_id).await {
         preview_com::set_tab_suspended_async(preview_wv, false).await?;
@@ -1678,15 +1680,17 @@ async fn tab_set_suspended(
     Ok(())
 }
 
-/// True when a CDP automation peer is attached to `tab_id` through the preview broker.
+/// True while `tab_id` must keep running: an agent session holds its control lease, or a CDP
+/// automation peer is attached to it through the preview broker.
 #[cfg(windows)]
 async fn broker_target_attached(preview_state: &PreviewRuntimeState, tab_id: &str) -> bool {
-    preview_state
-        .broker_server
-        .lock()
-        .await
-        .as_ref()
-        .is_some_and(|server| server.is_target_attached(tab_id))
+    preview::agent_control_mode(tab_id) != preview::AgentControlMode::Idle
+        || preview_state
+            .broker_server
+            .lock()
+            .await
+            .as_ref()
+            .is_some_and(|server| server.is_target_attached(tab_id))
 }
 
 // ---- M11 navigation command wrappers (S11.14) ----------------------------
@@ -1703,6 +1707,15 @@ async fn tab_navigate(
         .registry
         .lock()
         .map_err(|_| "operation_failed".to_string())?;
+    // The address bar is the user's: an agent driving this tab loses it before the page changes.
+    #[cfg(windows)]
+    if registry.get(&tab_id).is_some() && tauri::Url::parse(&url).is_ok() {
+        preview_agent::note_human_input(
+            webview.app_handle(),
+            &tab_id,
+            preview_broker::HumanInputKind::Navigation,
+        );
+    }
     #[cfg(windows)]
     let navigate = |label: &str, url: &str| {
         let target = webview.app_handle().get_webview(label)?;
@@ -1780,6 +1793,11 @@ fn tab_history_command(
             .registry
             .lock()
             .map_err(|_| "operation_failed".to_string())?;
+        preview_agent::note_human_input(
+            webview.app_handle(),
+            &target,
+            preview_broker::HumanInputKind::Navigation,
+        );
         preview::allow_next_preview_navigation(&target);
         let result = preview_ipc::tab_history_move(&registry, &target, direction, &port);
         if result.is_err() {
@@ -2204,7 +2222,8 @@ fn show_main_window(app: &tauri::AppHandle) {
         // Reveal before maximizing so Windows DWM computes work-area bounds on a visible
         // undecorated window rather than treating it as borderless fullscreen/topmost.
         let _ = window.show();
-        if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>() {
+        if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>()
+        {
             win_state.apply_pending_maximize(&window);
         }
         let _ = window.set_focus();
@@ -2288,7 +2307,7 @@ pub fn run() {
     let close_relay = relay.clone();
 
     // Tauri requires the single-instance plugin to be registered first.
-    let result = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_window("main") {
                 let _ = window.set_always_on_top(false);
@@ -2351,6 +2370,8 @@ pub fn run() {
                     supervisor::ENGINE_RECONNECTED_EVENT,
                     (),
                 );
+                #[cfg(windows)]
+                preview_agent::announce_all_tabs(&reconnect_app);
             }));
             app.manage(preview_events::TabEventState::new(std::sync::Arc::new(
                 preview_events::TauriEventSink::new(app.handle().clone()),
@@ -2412,7 +2433,10 @@ pub fn run() {
             secrets::OsKeychainMasterKeyBackend,
         ))
         .manage(PreviewRuntimeState::new())
-        .manage(TabRuntimeState::default())
+        .manage(TabRuntimeState::default());
+    #[cfg(windows)]
+    let builder = builder.manage(preview_agent::AgentTabBrokers::default());
+    let result = builder
         .manage(webview2_bridge::WebView2BridgeState::default())
         .manage(attachment_picker::AttachmentPickState::default())
         .manage(preview_com::PreviewWindowLifecycleState::new())
@@ -2515,8 +2539,9 @@ pub fn run() {
                     }
                 }
                 if matches!(event, WindowEvent::Destroyed) {
-                    if let Some(detached) =
-                        window.app_handle().try_state::<detached_pane::DetachedPaneState>()
+                    if let Some(detached) = window
+                        .app_handle()
+                        .try_state::<detached_pane::DetachedPaneState>()
                     {
                         detached.remove(window.label());
                     }
@@ -2666,9 +2691,7 @@ pub struct MainWindowMinimizedState(std::sync::atomic::AtomicBool);
 
 impl MainWindowMinimizedState {
     pub fn update(&self, minimized: bool) -> Option<bool> {
-        let prev = self
-            .0
-            .swap(minimized, std::sync::atomic::Ordering::AcqRel);
+        let prev = self.0.swap(minimized, std::sync::atomic::Ordering::AcqRel);
         if prev != minimized {
             Some(minimized)
         } else {

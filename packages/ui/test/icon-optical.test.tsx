@@ -148,6 +148,7 @@ describe('Hugeicons 4-layer optical centering system', () => {
         <Download class="w-3 h-3" data-testid="css-12" />
         <Download class="w-3.5 h-3.5" data-testid="css-14" />
         <Download class="w-[18px] h-[18px]" data-testid="css-arbitrary" />
+        <Download class="size-4 shrink-0" data-testid="css-size-16" />
       </div>
     ));
 
@@ -157,6 +158,10 @@ describe('Hugeicons 4-layer optical centering system', () => {
     expect(view.getByTestId('css-14').getAttribute('stroke-width')).toBe(
       String(computeDampedStrokeWidth(14)),
     );
+    // Without a sized frame the glyph falls back to `width: 100%` and fills its button.
+    const size16 = view.getByTestId('css-size-16').closest<HTMLElement>('.ura-icon-frame');
+    expect(size16?.getAttribute('data-sized')).toBe('true');
+    expect(size16?.style.getPropertyValue('--ura-icon-size')).toBe('16px');
     expect(view.getByTestId('css-arbitrary').getAttribute('stroke-width')).toBe(
       String(computeDampedStrokeWidth(18)),
     );

@@ -7,6 +7,7 @@ import {
   themeScanEntrySchema,
   themeSnapshotSchema,
 } from './appearance';
+import { BROWSER_CONTROL_MESSAGE_TYPES, browserControlMessageSchema } from './browser-control';
 import { ContextTokenBreakdownSchema, HandoffRecordSchema } from './context';
 import { CONTEXT_MESSAGE_TYPES, contextMessageSchema } from './context-protocol';
 import {
@@ -188,6 +189,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...shellMessageSchema.options,
   ...scriptMessageSchema.options,
   ...devServerMessageSchema.options,
+  ...browserControlMessageSchema.options,
 ]);
 
 /** A validated v1 message. */
@@ -233,6 +235,7 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...SHELL_MESSAGE_TYPES,
   ...SCRIPT_MESSAGE_TYPES,
   ...DEVSERVER_MESSAGE_TYPES,
+  ...BROWSER_CONTROL_MESSAGE_TYPES,
 ];
 
 /** Parses (if a string) and validates one wire message. Throws ProtocolError on rejection. */

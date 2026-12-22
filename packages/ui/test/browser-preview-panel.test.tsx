@@ -696,20 +696,10 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
         view.getByRole('button', { name: i18n.t('preview.send.review' as never) }),
       ).toBeTruthy();
 
-      // Preview inspector icon button opens the sheet with isolation badge and focus actions.
-      const inspectorToggle = view.getByRole('button', {
-        name: i18n.t('preview.inspector.open' as never),
-      });
-      fireEvent.click(inspectorToggle);
+      // The toolbar has no inspector button.
       expect(
-        view.getByRole('dialog', { name: i18n.t('preview.inspector.title' as never) }),
-      ).toBeTruthy();
-      expect(
-        view.getByRole('button', { name: i18n.t('preview.focus.enterPreview' as never) }),
-      ).toBeTruthy();
-      expect(
-        view.getByRole('button', { name: i18n.t('preview.focus.returnToShell' as never) }),
-      ).toBeTruthy();
+        view.queryByRole('button', { name: i18n.t('preview.inspector.open' as never) }),
+      ).toBeNull();
       cleanup();
     } finally {
       tabSession.dispose();

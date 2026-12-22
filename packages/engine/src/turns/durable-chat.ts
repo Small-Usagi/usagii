@@ -10,6 +10,8 @@ import {
   type ApprovalDecision,
   AUTO_VERIFY_ROW_KIND,
   type AutoVerifyResultPayload,
+  BROWSER_BRIDGE_TOOL_NAMES,
+  type BrowserBridgeToolName,
   buildHarnessSessionConfig,
   buildHarnessTurnArgs,
   CHECKPOINT_TURN_LIST_CAP,
@@ -188,6 +190,7 @@ import { AutoVerifyRunner, createProcessRunnerExec } from '../orchestrator/auto-
 import {
   GENUI_BRIDGE_MCP_TOOL_NAMES,
   type GenUiBridgeReply,
+  isBrowserBridgeTool,
   SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
   type SideChatBridgeReply,
   type SideChatBridgeToolName,
@@ -212,7 +215,11 @@ import {
   stripGenUiBlocksFromSubagentOutput,
   subagentModelCandidates,
 } from '../orchestrator/subagent-orchestrator';
-import { isFileWriteTool, subagentToolLabel } from '../orchestrator/tool-aliases';
+import {
+  isFileWriteTool,
+  isParentOnlyBrowserTool,
+  subagentToolLabel,
+} from '../orchestrator/tool-aliases';
 import { type QueuedTurnInput, TurnQueue } from '../orchestrator/turn-queue';
 import {
   cleanupIsolatedWorktree,
@@ -224,6 +231,7 @@ import {
   resolveSubagentWorktreePath,
   snapshotWorkingTreeBase,
 } from '../parallel/worktrees';
+import type { BrowserAgentService, BrowserToolReply } from '../preview/browser-agent-service';
 import type { ProcessRunner } from '../process/process-runner';
 import { buildEndpointLaunch, isLocalEndpoint } from '../providers/endpoint';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from '../providers/key-store';
@@ -407,6 +415,8 @@ export interface DurableChatOptions {
   readonly readHashTracker?: SessionReadHashTracker;
   readonly lifecycle?: DurableChatLifecycle;
   readonly blobStore: DiskBlobStore;
+  /** Live browser control; without it no browser tool is offered. */
+  readonly browserAgent?: BrowserAgentService;
   readonly principalId: string;
   readonly profileId: string;
   readonly fakeAdapterDefaults?: {
@@ -1229,6 +1239,7 @@ export type DurableInboundMessage = Extract<
       | 'ui_interaction_submit'
       | 'genui.bridge.call'
       | 'sidechat.bridge.call'
+      | 'browser.bridge.call'
       | 'mock_preview.server.get';
   }
 >;
@@ -1286,6 +1297,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'project.settings.set',
   'genui.bridge.call',
   'sidechat.bridge.call',
+  'browser.bridge.call',
   'mock_preview.server.get',
 ]);
 
@@ -1577,6 +1589,7 @@ export class DurableChatService implements ContextChatDelegate {
     Map<ApprovalMode, { readonly engine: ApprovalPolicyEngine; users: number }>
   >();
   private readonly subagentWorktreeLifecycle: DurableChatOptions['subagentWorktreeLifecycle'];
+  private readonly browserAgent: BrowserAgentService | undefined;
   private readonly subagentBridgeSessions = new Map<
     string,
     {
@@ -1594,6 +1607,10 @@ export class DurableChatService implements ContextChatDelegate {
       readonly subagentsEnabled: boolean;
       readonly genUi?: GenUiBridgeScope;
       readonly sideChatTools?: ReadonlySet<SideChatBridgeToolName>;
+      readonly browser?: {
+        readonly tools: ReadonlySet<BrowserBridgeToolName>;
+        readonly signal: AbortSignal;
+      };
     }
   >();
   private displayBatchSeq = 0;
@@ -1626,6 +1643,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.worker = options.worker;
     this.lifecycle = options.lifecycle;
     this.blobStore = options.blobStore;
+    this.browserAgent = options.browserAgent;
     this.principalId = options.principalId;
     this.profileId = options.profileId;
     this.registry = options.registry ?? new HarnessRegistry();
@@ -5536,6 +5554,7 @@ export class DurableChatService implements ContextChatDelegate {
           });
           this.artifactRegistry.clearThread(threadId);
           this.readHashTracker.invalidateThread(threadId, 'closed');
+          void this.browserAgent?.closeSession(threadId);
         } finally {
           this.deletingThreads.delete(threadId);
         }
@@ -6512,6 +6531,16 @@ export class DurableChatService implements ContextChatDelegate {
         };
       }
 
+      case 'browser.bridge.call': {
+        const result = await this.handleBrowserBridgeCall(msg.payload, context?.signal);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'browser.bridge.result',
+          payload: result,
+        };
+      }
+
       case 'subagent.dispatch': {
         const result = await this.handleSubagentDispatch(msg.payload);
         return {
@@ -6743,6 +6772,63 @@ export class DurableChatService implements ContextChatDelegate {
     return await this.runSubagentForParent(
       { ...session, isActive: () => this.subagentBridgeSessions.has(input.token) },
       input,
+    );
+  }
+
+  /**
+   * Executes a `browser.bridge.call` from the turn's `usagii-subagents` MCP bridge. Requires a live
+   * token whose scope lists the tool; extension `tool.call` hooks may block it. The turn's abort
+   * signal and a closed bridge connection both cancel the action or the pending credential prompt.
+   */
+  private async handleBrowserBridgeCall(
+    input: {
+      readonly token: string;
+      readonly tool: BrowserBridgeToolName;
+      readonly arguments: Record<string, unknown>;
+    },
+    connectionSignal?: AbortSignal,
+  ): Promise<BrowserToolReply> {
+    const session = this.subagentBridgeSessions.get(input.token);
+    const refuse = (errorCode: string, text: string): BrowserToolReply => ({
+      ok: false,
+      errorCode,
+      text,
+    });
+    if (!session) {
+      return refuse('unauthorized_bridge_token', 'Invalid or expired bridge session token.');
+    }
+    const { browser } = session;
+    if (!this.browserAgent || !browser?.tools.has(input.tool)) {
+      return refuse('browser_tool_disabled', `${input.tool} is not available for this turn.`);
+    }
+    const hooked = await this.applyToolCallHooks({
+      callId: `mcp-${randomUUID()}`,
+      name: input.tool,
+      arguments: input.arguments,
+    });
+    if (hooked.blocked) return refuse('blocked_by_extension', hooked.reason.slice(0, 1200));
+    return this.browserAgent.callTool(
+      {
+        sessionId: session.threadId,
+        turnId: session.turnId,
+        ownerLabel: session.parentHarnessId,
+        worktreePath: session.worktreeRoot,
+        readOnly: session.permission === 'read_only' || session.presetId === 'reviewer',
+        isSubagent: false,
+      },
+      input.tool,
+      hooked.arguments,
+      connectionSignal ? AbortSignal.any([browser.signal, connectionSignal]) : browser.signal,
+    );
+  }
+
+  /** Browser tools a turn can be offered; `launchTurn` drops the acting ones when read-only. */
+  private async availableBrowserTools(): Promise<readonly BrowserBridgeToolName[]> {
+    const agent = this.browserAgent;
+    if (!agent) return [];
+    const fallback = await agent.fallbackAvailable();
+    return BROWSER_BRIDGE_TOOL_NAMES.filter((name) =>
+      name === 'browser_fallback_agent' ? fallback : agent.hasTabs(),
     );
   }
 
@@ -8402,6 +8488,7 @@ export class DurableChatService implements ContextChatDelegate {
     readonly contextCheckpoint: CompactionCheckpointRecord | null;
     readonly mcpServers?: readonly AcpMcpServerEntry[];
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
+    readonly browserTools?: readonly BrowserBridgeToolName[];
   }> {
     const { threadId, presetId, route, harnessId, providerId } = input;
     if (
@@ -8585,6 +8672,7 @@ export class DurableChatService implements ContextChatDelegate {
       route === 'acp' && this.subagentBridgePipeName && !distro
         ? await this.resolveSubagentGate()
         : undefined;
+    const browserTools = subagentGate ? await this.availableBrowserTools() : [];
 
     return {
       launch,
@@ -8595,7 +8683,7 @@ export class DurableChatService implements ContextChatDelegate {
       pendingHandoff,
       mcpServers,
       contextCheckpoint,
-      ...(subagentGate ? { subagentGate } : {}),
+      ...(subagentGate ? { subagentGate, browserTools } : {}),
     };
   }
 
@@ -8750,6 +8838,7 @@ export class DurableChatService implements ContextChatDelegate {
     readonly mcpServers?: readonly AcpMcpServerEntry[];
     /** Resolved per turn by `prepareTurnLaunch`; absent/`enabled: false` => no spawn bridge. */
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
+    readonly browserTools?: readonly BrowserBridgeToolName[];
     /**
      * `Stop` Auto-Verify context: the 1-based verification attempt this turn will run (1 = user
      * turn, `n + 1` = self-heal turn `n`) and the original `thread.send` payload a self-heal turn
@@ -8860,6 +8949,11 @@ export class DurableChatService implements ContextChatDelegate {
         enabled: subagentsEnabled,
         genUiTools: genUiRouting.bridgeTools,
         sideChatTools: SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
+        browserTools: (input.browserTools ?? []).filter(
+          (name) =>
+            !isParentOnlyBrowserTool(name) ||
+            (controls?.permission !== 'read_only' && input.presetId !== 'reviewer'),
+        ),
         pipeName: this.subagentBridgePipeName,
         distro: input.distro,
         base: input.mcpServers ?? [],
@@ -8874,6 +8968,7 @@ export class DurableChatService implements ContextChatDelegate {
         const sideChatTools = (withBridge.tools ?? []).filter((t): t is SideChatBridgeToolName =>
           sideChatSet.has(t),
         );
+        const browserTools = (withBridge.tools ?? []).filter(isBrowserBridgeTool);
         this.subagentBridgeSessions.set(subagentBridgeToken, {
           token: subagentBridgeToken,
           threadId: input.threadId,
@@ -8890,6 +8985,9 @@ export class DurableChatService implements ContextChatDelegate {
             ? { genUi: { tools: new Set(genUiTools), signal: turnAbort.signal, sink: genUiSink } }
             : {}),
           ...(sideChatTools.length > 0 ? { sideChatTools: new Set(sideChatTools) } : {}),
+          ...(browserTools.length > 0
+            ? { browser: { tools: new Set(browserTools), signal: turnAbort.signal } }
+            : {}),
         });
         effectiveMcpServers = [...withBridge.servers];
       }
@@ -10059,6 +10157,7 @@ export class DurableChatService implements ContextChatDelegate {
             .abortRunsForTurn(input.threadId, input.turnId)
             .catch(() => undefined);
         }
+        this.browserAgent?.endTurn(input.threadId, input.turnId);
         this.genUiCoordinator.abortTurn(input.threadId, input.turnId);
         flushGenUiFrames();
         active.approvals?.cancelAllPending(active.stopRequested ? 'stop' : 'shutdown');
