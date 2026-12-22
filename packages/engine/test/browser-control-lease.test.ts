@@ -141,6 +141,7 @@ describe('BrowserAgentService control', () => {
     const acting = [
       'browser_navigate',
       'browser_interact',
+      'browser_set_viewport',
       'browser_request_credential_fill',
       'browser_fallback_agent',
     ] as const;

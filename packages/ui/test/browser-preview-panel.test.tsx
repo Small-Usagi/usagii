@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import type { FrozenFrameMetadata, PreviewTabSnapshot } from '@usagii/shared';
-import type { Component } from 'solid-js';
+import {
+  BROWSER_DEVICE_PRESETS,
+  type DeviceState,
+  type FrozenFrameMetadata,
+  type PreviewTabSnapshot,
+} from '@usagii/shared';
+import { type Component, flush } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives';
 import { GlobalGlassTooltip } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
@@ -431,8 +436,18 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       canGoBack: false,
       canGoForward: false,
     };
-    const recording = createRecordingPreviewTabIpc(({ cmd }) =>
-      cmd === 'tab_list' ? { tabs: [tab], activeTabId: tab.tabId } : undefined,
+    let revision = 0;
+    const recording = createRecordingPreviewTabIpc(({ cmd, args }) =>
+      cmd === 'tab_list'
+        ? { tabs: [tab], activeTabId: tab.tabId }
+        : cmd === 'tab_set_device'
+          ? {
+              device: args?.device ?? null,
+              revision: ++revision,
+              effectiveScale: 1,
+              accepted: true,
+            }
+          : undefined,
     );
     const { listTabs, openTab, closeTab, switchTab, setZoom, setTheme, subscribeTabEvents } =
       recording.port;
@@ -540,22 +555,19 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       // Mobile preset keeps the native WebView2 pinned to 100% of the 420x600 outer slot and
       // lets CDP Emulation.setDeviceMetricsOverride frame and center the device internally.
       await waitFor(() =>
-        expect(
-          recording.calls.filter(({ cmd }) => cmd === 'tab_set_device_metrics').at(-1)?.args,
-        ).toEqual({
+        expect(recording.calls.filter(({ cmd }) => cmd === 'tab_set_device').at(-1)?.args).toEqual({
           tabId: tab.tabId,
-          metrics: {
-            width: 390,
-            height: 844,
-            scale: 600 / 844,
+          device: {
+            presetId: 'mobile-iphone-emulated',
+            labelKey: 'preview.preset.mobileIphone',
+            viewportWidth: 390,
+            viewportHeight: 844,
             deviceScaleFactor: 3,
-            mobile: true,
-            touch: true,
-            landscape: false,
-            screenWidth: 390,
-            screenHeight: 844,
-            positionX: 72,
-            positionY: 0,
+            userAgent: expect.stringContaining('iPhone'),
+            orientation: 'portrait',
+            hasTouch: true,
+            isMobile: true,
+            certificationNotice: 'emulated_not_real_device',
           },
         }),
       );
@@ -593,21 +605,15 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       expect([width.value, height.value]).toEqual(['700', '500']);
       await waitFor(() =>
         expect(
-          recording.calls.filter(({ cmd }) => cmd === 'tab_set_device_metrics').at(-1)?.args,
-        ).toEqual({
+          recording.calls.filter(({ cmd }) => cmd === 'tab_set_device').at(-1)?.args,
+        ).toMatchObject({
           tabId: tab.tabId,
-          metrics: {
-            width: 700,
-            height: 500,
-            scale: 0.6,
-            deviceScaleFactor: 3,
-            mobile: true,
-            touch: true,
-            landscape: true,
-            screenWidth: 700,
-            screenHeight: 500,
-            positionX: 0,
-            positionY: 150,
+          device: {
+            presetId: 'custom',
+            viewportWidth: 700,
+            viewportHeight: 500,
+            orientation: 'landscape',
+            hasTouch: true,
           },
         }),
       );
@@ -619,20 +625,20 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       await waitFor(() =>
         expect(
           (
-            recording.calls.filter(({ cmd }) => cmd === 'tab_set_device_metrics').at(-1)?.args as {
-              metrics?: { touch?: boolean };
+            recording.calls.filter(({ cmd }) => cmd === 'tab_set_device').at(-1)?.args as {
+              device?: { hasTouch?: boolean };
             }
-          )?.metrics?.touch,
+          )?.device?.hasTouch,
         ).toBe(false),
       );
       fireEvent.click(touchToggle);
       await waitFor(() =>
         expect(
           (
-            recording.calls.filter(({ cmd }) => cmd === 'tab_set_device_metrics').at(-1)?.args as {
-              metrics?: { touch?: boolean };
+            recording.calls.filter(({ cmd }) => cmd === 'tab_set_device').at(-1)?.args as {
+              device?: { hasTouch?: boolean };
             }
-          )?.metrics?.touch,
+          )?.device?.hasTouch,
         ).toBe(true),
       );
 
@@ -655,18 +661,44 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
         });
       });
 
-      // Covering and uncovering re-asserts active device metrics after visibility returns.
-      const countBeforeCover = recording.calls.filter(
-        ({ cmd }) => cmd === 'tab_set_device_metrics',
-      ).length;
+      // The host re-applies the device when the view shows again. A second write from here could
+      // undo an agent's change.
+      const writes = () => recording.calls.filter(({ cmd }) => cmd === 'tab_set_device').length;
+      const writesBefore = writes();
       tabSession.setCovered(true);
       await Promise.resolve();
       tabSession.setCovered(false);
-      await waitFor(() =>
-        expect(
-          recording.calls.filter(({ cmd }) => cmd === 'tab_set_device_metrics').length,
-        ).toBeGreaterThan(countBeforeCover),
+      await tabSession.resyncVisibility();
+      window.dispatchEvent(new window.Event('resize'));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(writes()).toBe(writesBefore);
+
+      // An agent's change reaches every control of the bar at once and is not written back.
+      const emitDevice = (device: DeviceState | null, at: number) => {
+        recording.emit({ tabId: tab.tabId, device, revision: at, effectiveScale: 0.5 });
+        flush();
+      };
+      const pixel = BROWSER_DEVICE_PRESETS.find((d) => d.presetId === 'android-pixel-emulated');
+      if (!pixel) throw new Error('Missing preset');
+      emitDevice(
+        { ...pixel, viewportWidth: 915, viewportHeight: 412, orientation: 'landscape' },
+        ++revision,
       );
+      expect([width.value, height.value]).toEqual(['915', '412']);
+      expect(preset.textContent).toContain('Pixel');
+      expect(view.getByTitle(i18n.t('preview.device.scale')).textContent).toContain('46%');
+      expect((rotate as HTMLButtonElement).disabled).toBe(false);
+      // A late event with an older revision is ignored.
+      emitDevice(null, revision - 1);
+      expect([width.value, height.value]).toEqual(['915', '412']);
+      expect(writes()).toBe(writesBefore);
+
+      // Closing the bar removes the device, opening it brings it back.
+      fireEvent.click(deviceToggle);
+      await waitFor(() => expect(tabSession.device()).toBeNull());
+      fireEvent.click(deviceToggle);
+      expect(tabSession.device()).toMatchObject({ viewportWidth: 915 });
+      await waitFor(() => expect(writes()).toBe(writesBefore + 2));
 
       fireEvent.click(view.getByRole('button', { name: i18n.t('preview.browser.themeDark') }));
       await waitFor(() => expect(tabSession.theme()).toBe('dark'));
@@ -676,9 +708,10 @@ describe('S5.19 accessible BrowserPreviewPanel across 4 locales (RED until S5.22
       expect(floatingNotices).toBeNull();
       fireEvent.click(deviceToggle);
       await waitFor(() =>
-        expect(
-          recording.calls.filter(({ cmd }) => cmd === 'tab_set_device_metrics').at(-1)?.args,
-        ).toEqual({ tabId: tab.tabId, metrics: null }),
+        expect(recording.calls.filter(({ cmd }) => cmd === 'tab_set_device').at(-1)?.args).toEqual({
+          tabId: tab.tabId,
+          device: null,
+        }),
       );
       await tabSession.captureSnapshot();
       expect(slot.getAttribute('data-native-preview-hidden')).toBe('false');

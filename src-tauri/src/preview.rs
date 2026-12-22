@@ -1015,6 +1015,10 @@ impl WebView2CdpBackend {
         Self { webview }
     }
 
+    pub fn webview(&self) -> &tauri::Webview {
+        &self.webview
+    }
+
     /// Subscribes to a named CDP event via `ICoreWebView2::GetDevToolsProtocolEventReceiver`.
     pub fn subscribe_devtools_event(
         &self,

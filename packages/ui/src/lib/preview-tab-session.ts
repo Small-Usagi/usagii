@@ -1,5 +1,6 @@
 import {
   browserSettingsSchema,
+  type DeviceState,
   type PreviewTabEvent,
   type PreviewTabSnapshot,
 } from '@usagii/shared';
@@ -11,8 +12,9 @@ import {
   trackNativeSurfaceHide,
   trackNativeSurfaceMove,
 } from '../primitives/overlay/OverlayBoundsRegistry';
-import type { PreviewDeviceMetrics, PreviewIpcPort } from './preview-ipc';
+import type { PreviewIpcPort } from './preview-ipc';
 import { validateTargetUrl } from './preview-session';
+import { createPreviewTabDevices } from './preview-tab-devices';
 import { createSyncedSignal } from './sync-signal';
 
 type PreviewTheme = 'system' | 'light' | 'dark';
@@ -37,7 +39,9 @@ interface PreviewTabSessionPort
     | 'setTabBounds'
     | 'setTabVisibility'
     | 'setTabSuspended'
-    | 'setDeviceMetrics'
+    | 'getDevice'
+    | 'setDevice'
+    | 'subscribeDeviceState'
   > {
   listTabs(): Promise<{ tabs: readonly PreviewTabSnapshot[]; activeTabId: string | null }>;
   openTab(url: string): Promise<PreviewTabSnapshot>;
@@ -183,6 +187,7 @@ export function createPreviewTabSession({
   const nativeViewKey = (tabId: string): string => `preview-tab:${tabId}`;
   const release = (tabId: string): void => {
     ownership?.release(owner, tabId);
+    devices.forget(tabId);
     sentVisibility.delete(tabId);
     unconfirmedHides.delete(tabId);
     // A bounds update still waiting for this tab is dropped, so it cannot land on a new tab that reuses the label.
@@ -223,12 +228,16 @@ export function createPreviewTabSession({
   /** One latest-only sender per tab for its native bounds. */
   const boundsSenders = new Map<string, LatestSender<NonNullable<typeof bounds>>>();
   let bounds: Parameters<NonNullable<PreviewIpcPort['setTabBounds']>>[1] | undefined;
-  const metricsByTab = new Map<string, PreviewDeviceMetrics | null>();
-  const desiredMetricsByTab = new Map<string, PreviewDeviceMetrics | null>();
-  const failedMetricsTabs = new Set<string>();
-  let pendingMetrics: { tabId: string; metrics: PreviewDeviceMetrics | null } | undefined;
-  let applyingMetrics = false;
-  const [deviceMetricsError, setDeviceMetricsError] = createSyncedSignal(false);
+  let unsubscribeDevices: Unsubscribe | undefined;
+  const devices = createPreviewTabDevices({
+    ipc,
+    activeTabId,
+    isOpen: (tabId) => !disposed && tabs().some((tab) => tab.tabId === tabId),
+    boundsSettled: () => boundsSync,
+    onApplied: (tabId) => {
+      if (tabId === activeTabId() && !covered) void captureSnapshot(tabId);
+    },
+  });
 
   function activeTab(): PreviewTab | null {
     const id = activeTabId();
@@ -287,13 +296,6 @@ export function createPreviewTabSession({
           return change;
         }),
       );
-      if (visibleId) {
-        const desired = desiredMetricsByTab.get(visibleId);
-        if (desired !== undefined && (!pendingMetrics || pendingMetrics.tabId !== visibleId)) {
-          metricsByTab.delete(visibleId);
-          setDeviceMetrics(visibleId, desired);
-        }
-      }
     });
     return visibility;
   }
@@ -402,9 +404,6 @@ export function createPreviewTabSession({
     }
     release(closed.tabId);
     closedUrls.push(closed.url);
-    metricsByTab.delete(closed.tabId);
-    desiredMetricsByTab.delete(closed.tabId);
-    failedMetricsTabs.delete(closed.tabId);
     const remaining = tabs().filter((entry) => entry !== closed);
     setTabs(remaining);
     if (activeTabId() === closed.tabId) {
@@ -494,14 +493,12 @@ export function createPreviewTabSession({
         }
         const prevActiveId = activeTabId();
         const wasActive = prevActiveId === deadTabId;
+        const device = devices.userDevice(deadTabId);
         await ipc.closeTab(deadTabId).catch(() => undefined);
         if (disposed) {
           return false;
         }
         release(deadTabId);
-        metricsByTab.delete(deadTabId);
-        desiredMetricsByTab.delete(deadTabId);
-        failedMetricsTabs.delete(deadTabId);
         autoReloadedTabs.delete(deadTabId);
         pendingReloadTabs.delete(deadTabId);
         setTabs((current) => current.filter((entry) => entry.tabId !== deadTabId));
@@ -519,6 +516,7 @@ export function createPreviewTabSession({
             browserRecoveredTabs.add(tabId);
           },
           suspendPrevious: wasActive,
+          device,
         });
         if (!ok || disposed) {
           return false;
@@ -688,6 +686,17 @@ export function createPreviewTabSession({
       if (unsubscribe) {
         return true;
       }
+      const removeDevices = await Promise.resolve(
+        ipc.subscribeDeviceState?.((state) => {
+          if (!disposed && !isForeign(state.tabId)) devices.onChanged(state);
+        }),
+      ).catch(() => undefined);
+      if (disposed) {
+        removeDevices?.();
+        return false;
+      }
+      unsubscribeDevices?.();
+      unsubscribeDevices = removeDevices;
       if (isolated) {
         const removeListener = await ipc.subscribeTabEvents(onTabEvent);
         if (disposed) {
@@ -734,6 +743,7 @@ export function createPreviewTabSession({
 
         if (bounds) setBounds(bounds);
         await syncVisibility();
+        await Promise.all(ownTabs.map(({ tabId }) => devices.load(tabId)));
         return true;
       } catch (error) {
         unsubscribe?.();
@@ -749,7 +759,11 @@ export function createPreviewTabSession({
   // caller can tag the tab (e.g. as a crash replacement) before those events are judged.
   async function adoptNewTab(
     url: string,
-    options?: { beforeReplay?: (tabId: string) => void; suspendPrevious?: boolean },
+    options?: {
+      beforeReplay?: (tabId: string) => void;
+      suspendPrevious?: boolean;
+      device?: DeviceState | null;
+    },
   ): Promise<boolean> {
     const events: PreviewTabEvent[] = [];
     pending = events;
@@ -773,6 +787,7 @@ export function createPreviewTabSession({
       }
 
       if (bounds) void sendTabBounds(tab.tabId, bounds);
+      devices.place(tab.tabId, options?.device);
       await syncVisibility();
       // Native tab_open hid the previously selected tab; suspend it like switchTab does, unless
       // the caller is recreating a background tab and will immediately re-select it.
@@ -860,9 +875,6 @@ export function createPreviewTabSession({
       }
       const wasActive = activeTabId() === tabId;
       release(tabId);
-      metricsByTab.delete(tabId);
-      desiredMetricsByTab.delete(tabId);
-      failedMetricsTabs.delete(tabId);
       autoReloadedTabs.delete(tabId);
       pendingReloadTabs.delete(tabId);
       browserRecoveredTabs.delete(tabId);
@@ -929,50 +941,6 @@ export function createPreviewTabSession({
       setProfileTheme(scheme);
       return true;
     });
-  }
-
-  function setDeviceMetrics(tabId: string, metrics: PreviewDeviceMetrics | null): void {
-    if (!ipc.setDeviceMetrics || disposed) return;
-    setDeviceMetricsError(failedMetricsTabs.has(tabId));
-    desiredMetricsByTab.set(tabId, metrics);
-    // Resize animations can report bounds every frame. Keep only the latest intent
-    // while WebView2 applies the last one, without delaying tab or navigation commands.
-    pendingMetrics = { tabId, metrics };
-    if (applyingMetrics) return;
-    applyingMetrics = true;
-    void (async () => {
-      while (pendingMetrics && !disposed) {
-        const next = pendingMetrics;
-        pendingMetrics = undefined;
-        const previous = metricsByTab.get(next.tabId) ?? null;
-        if (!tabs().some((tab) => tab.tabId === next.tabId)) continue;
-        if (
-          !failedMetricsTabs.has(next.tabId) &&
-          JSON.stringify(previous) === JSON.stringify(next.metrics)
-        )
-          continue;
-        try {
-          await boundsSync;
-          await ipc.setDeviceMetrics?.(next.tabId, next.metrics);
-          if (disposed || !tabs().some((tab) => tab.tabId === next.tabId)) continue;
-          if (next.metrics) metricsByTab.set(next.tabId, next.metrics);
-          else metricsByTab.delete(next.tabId);
-          failedMetricsTabs.delete(next.tabId);
-          if (activeTabId() === next.tabId) {
-            setDeviceMetricsError(false);
-            if (!covered) {
-              void captureSnapshot(next.tabId);
-            }
-          }
-        } catch {
-          if (disposed || !tabs().some((tab) => tab.tabId === next.tabId)) continue;
-          // Retrying also covers partly applied overrides.
-          failedMetricsTabs.add(next.tabId);
-          if (activeTabId() === next.tabId) setDeviceMetricsError(true);
-        }
-      }
-      applyingMetrics = false;
-    })();
   }
 
   function runPortAction(action: () => Promise<void> | undefined): Promise<boolean> {
@@ -1066,10 +1034,9 @@ export function createPreviewTabSession({
     deferred.clear();
     sentVisibility.clear();
     pending = undefined;
-    pendingMetrics = undefined;
-    metricsByTab.clear();
-    desiredMetricsByTab.clear();
-    failedMetricsTabs.clear();
+    unsubscribeDevices?.();
+    unsubscribeDevices = undefined;
+    devices.clear();
     closedUrls.length = 0;
     setTabs([]);
     setSnapshotUrl(null);
@@ -1097,8 +1064,9 @@ export function createPreviewTabSession({
     reopenClosedTab,
     setZoom,
     setTheme,
-    setDeviceMetrics,
-    deviceMetricsError,
+    device: devices.device,
+    pickDevice: devices.pick,
+    deviceError: devices.failed,
     navigate,
     back,
     forward,

@@ -1,4 +1,5 @@
 import type { JSX } from '@solidjs/web';
+import type { DeviceState } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, Show } from 'solid-js';
 import { Badge, Button, Input, Select, Sheet } from '../components/primitives';
 import { usePrimitiveTranslate } from '../components/primitives/shared';
@@ -16,10 +17,12 @@ import { cn } from '../lib/cn';
 import type { createPreviewHistory } from '../lib/preview-history';
 import {
   computePreviewFitScale,
+  createDeviceControl,
   type PreviewSession,
   RESPONSIVE_PREVIEW_ID,
   UI_DEVICE_PRESETS,
 } from '../lib/preview-session';
+import { shownDevice } from '../lib/preview-tab-devices';
 import type { createPreviewTabSession } from '../lib/preview-tab-session';
 import { withoutSyncFlush } from '../lib/sync-signal';
 import { PenLine, ShieldAlert, Smartphone } from '../primitives/icon';
@@ -77,11 +80,41 @@ const CHROME_ICON_BUTTON =
 export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);
   const [inspectorOpen, setInspectorOpen] = createSignal(false);
-  const [emulationOpen, setEmulationOpen] = createSignal(false);
+  const [barOpen, setBarOpen] = createSignal(false);
+  /** Device each tab had when the user closed the bar, for opening it again. */
+  const parkedDevices = new Map<string, DeviceState>();
+  // Browser tabs each have their own device, which an agent may change; the chrome-less preview
+  // keeps the session's.
+  const tabControl = createDeviceControl(
+    () => shownDevice(props.chrome?.session.device() ?? null),
+    (next) => {
+      setBarOpen(true);
+      props.chrome?.session.pickDevice(next);
+    },
+  );
+  const control = () => (props.chrome ? tabControl : props.session);
+  // A tab with a device always shows the bar, so an agent's choice is never invisible.
+  const emulationOpen = () => barOpen() || Boolean(props.chrome?.session.device());
+  const toggleEmulation = (): void => {
+    const tabs = props.chrome?.session;
+    const parkKey = tabs?.activeTabId() ?? '';
+    const current = tabs?.device();
+    if (emulationOpen()) {
+      setBarOpen(false);
+      if (!current) return;
+      parkedDevices.set(parkKey, current);
+      tabs?.pickDevice(null);
+      return;
+    }
+    setBarOpen(true);
+    const parked = parkedDevices.get(parkKey);
+    if (parked) tabs?.pickDevice(parked);
+    parkedDevices.delete(parkKey);
+  };
   const emulationId = createUniqueId();
   const surfaceId = `browser-preview-${createUniqueId()}`;
   const [paneSize, setPaneSize] = createSignal<{ width: number; height: number }>();
-  const fitScale = createMemo(() => computePreviewFitScale(props.session.device(), paneSize()));
+  const fitScale = createMemo(() => computePreviewFitScale(control().device(), paneSize()));
   const isResponsive = () => props.session.device().presetId === RESPONSIVE_PREVIEW_ID;
   const [frameRadii, setFrameRadii] = createSignal({ bl: 0, br: 0 });
   const [surfaceSwapped, setSurfaceSwapped] = createSignal(false);
@@ -398,59 +431,6 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
   );
 
   createEffect(
-    () => {
-      const tabs = props.chrome?.session;
-      const tabId = tabs?.activeTabId();
-      if (!tabs || !tabId || isBlocked()) return null;
-      const device = props.session.device();
-      const scale = fitScale();
-      const pane = paneSize();
-      const metrics =
-        emulationOpen() && !isResponsive()
-          ? (() => {
-              const paneWidth = pane && pane.width > 0 ? pane.width : device.viewportWidth;
-              const paneHeight = pane && pane.height > 0 ? pane.height : device.viewportHeight;
-              const scaledW = Math.round(device.viewportWidth * scale);
-              const scaledH = Math.round(device.viewportHeight * scale);
-              const positionX = Math.max(0, Math.round((paneWidth - scaledW) / 2));
-              const positionY = Math.max(0, Math.round((paneHeight - scaledH) / 2));
-              return {
-                width: device.viewportWidth,
-                height: device.viewportHeight,
-                scale,
-                deviceScaleFactor: device.deviceScaleFactor,
-                mobile: device.isMobile,
-                touch: device.hasTouch,
-                landscape: device.orientation === 'landscape',
-                screenWidth: device.viewportWidth,
-                screenHeight: device.viewportHeight,
-                positionX,
-                positionY,
-              };
-            })()
-          : emulationOpen() && device.hasTouch && pane && pane.width > 0 && pane.height > 0
-            ? {
-                width: pane.width,
-                height: pane.height,
-                scale: 1,
-                deviceScaleFactor: 1,
-                mobile: false,
-                touch: true,
-                landscape: pane.width >= pane.height,
-                screenWidth: Math.round(pane.width),
-                screenHeight: Math.round(pane.height),
-                positionX: 0,
-                positionY: 0,
-              }
-            : null;
-      return { tabs, tabId, metrics };
-    },
-    (next) => {
-      if (next) next.tabs.setDeviceMetrics(next.tabId, next.metrics);
-    },
-  );
-
-  createEffect(
     () => (props.chrome ? isTabCovered() : isCovered()),
     (covered) => {
       // The native view is about to show again: end any popover glide before it can sit on the card's path.
@@ -543,7 +523,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                     aria-controls={emulationOpen() ? emulationId : undefined}
                     aria-pressed={emulationOpen() ? 'true' : 'false'}
                     disabled={isBlocked()}
-                    onClick={() => setEmulationOpen((open) => !open)}
+                    onClick={toggleEmulation}
                     class={`${CHROME_ICON_BUTTON} ura-emulation-toggle`}
                   >
                     <Smartphone aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
@@ -585,7 +565,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
             <Show when={emulationOpen()}>
               <DeviceEmulationBar
                 id={emulationId}
-                session={props.session}
+                control={tabControl}
                 locale={props.locale}
                 paneSize={paneSize()}
                 fitScale={fitScale()}
@@ -595,7 +575,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                 onSchemeChange={(scheme) => void chrome().session.setTheme(scheme)}
               />
             </Show>
-            <Show when={chrome().session.activeTabId() && chrome().session.deviceMetricsError()}>
+            <Show when={chrome().session.deviceError()}>
               <p role="status" class="m-0 px-2 py-1 text-caption text-safety-error-fg">
                 {t('preview.device.applyFailed')}
               </p>

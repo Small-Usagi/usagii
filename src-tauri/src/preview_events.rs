@@ -109,7 +109,7 @@ pub fn next_generation(tab_id: &str) -> u64 {
     *entry
 }
 
-const TAB_EVENT_TARGET: &str = "main";
+pub(crate) const TAB_EVENT_TARGET: &str = "main";
 const TAB_EVENT_CHANNEL: &str = "preview-tab-event";
 
 /// Fields for a tab event. Callers must allowlist URLs before passing them in.

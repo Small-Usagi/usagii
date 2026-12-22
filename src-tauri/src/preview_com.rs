@@ -6,181 +6,197 @@
 //! weakened and no capability is granted by this module.
 
 use crate::preview_broker::{BrokerPeer, CdpTransportBackend, PeerVerifier, PreviewCdpBroker};
+use crate::preview_device::{DeviceOrientation, DeviceState, RESPONSIVE_DEVICE_ID};
 use crate::preview_events::{emit_tab_event, PreviewEventKind, TabEventFields, TabEventState};
 use crate::preview_tabs::{is_preview_tab_label, TabRegistry};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-/// Validated shell-side input for the preview tab's viewport override.
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PreviewDeviceMetrics {
+/// Where an emulated device sits in its pane.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct DeviceLayout {
     width: u32,
     height: u32,
-    scale: f64,
-    device_scale_factor: f64,
-    mobile: bool,
-    touch: bool,
-    landscape: bool,
-    #[serde(default)]
-    screen_width: Option<u32>,
-    #[serde(default)]
-    screen_height: Option<u32>,
-    #[serde(default)]
-    position_x: Option<u32>,
-    #[serde(default)]
-    position_y: Option<u32>,
+    pub(crate) scale: f64,
+    position_x: u32,
+    position_y: u32,
 }
 
-#[cfg(any(windows, test))]
-fn device_emulation_calls(
-    metrics: Option<&PreviewDeviceMetrics>,
-) -> Result<[(&'static str, serde_json::Value); 4], String> {
+impl DeviceLayout {
+    pub(crate) const NONE: Self = Self {
+        width: 0,
+        height: 0,
+        scale: 1.0,
+        position_x: 0,
+        position_y: 0,
+    };
+}
+
+/// Fits `device` into `pane` (logical size), never enlarging it. An unknown pane means no fit.
+pub(crate) fn device_layout(
+    device: Option<&DeviceState>,
+    pane: Option<(f64, f64)>,
+) -> DeviceLayout {
+    let Some(device) = device else {
+        return DeviceLayout::NONE;
+    };
+    let pane = pane.filter(|(width, height)| *width > 0.0 && *height > 0.0);
+    let (mut width, mut height) = (device.viewport_width, device.viewport_height);
+    let Some((pane_width, pane_height)) = pane else {
+        return DeviceLayout {
+            width,
+            height,
+            ..DeviceLayout::NONE
+        };
+    };
+    if device.preset_id == RESPONSIVE_DEVICE_ID {
+        width = pane_width.round().max(1.0) as u32;
+        height = pane_height.round().max(1.0) as u32;
+        return DeviceLayout {
+            width,
+            height,
+            ..DeviceLayout::NONE
+        };
+    }
+    let scale = (pane_width / f64::from(width))
+        .min(pane_height / f64::from(height))
+        .min(1.0);
+    let margin = |pane: f64, side: u32| {
+        ((pane - (f64::from(side) * scale).round()) / 2.0)
+            .round()
+            .max(0.0) as u32
+    };
+    DeviceLayout {
+        width,
+        height,
+        scale,
+        position_x: margin(pane_width, width),
+        position_y: margin(pane_height, height),
+    }
+}
+
+/// The complete CDP sequence for a device, or for removing the override.
+pub(crate) fn device_emulation_calls(
+    device: Option<&DeviceState>,
+    layout: DeviceLayout,
+) -> [(&'static str, serde_json::Value); 4] {
     use serde_json::json;
-    let (method, params, touch) = match metrics {
-        None => ("Emulation.clearDeviceMetricsOverride", json!({}), false),
-        Some(m) => {
-            if !(160..=4320).contains(&m.width)
-                || !(160..=4320).contains(&m.height)
-                || !(0.0 < m.scale && m.scale <= 1.0)
-                || !(0.5..=6.0).contains(&m.device_scale_factor)
-            {
-                return Err("unsupported".to_string());
-            }
-            let screen_w = m.screen_width.unwrap_or(m.width);
-            let screen_h = m.screen_height.unwrap_or(m.height);
-            if !(160..=8640).contains(&screen_w) || !(160..=8640).contains(&screen_h) {
-                return Err("unsupported".to_string());
-            }
-            let pos_x = m.position_x.unwrap_or(0).min(8640);
-            let pos_y = m.position_y.unwrap_or(0).min(8640);
-            (
-                "Emulation.setDeviceMetricsOverride",
-                json!({
-                    "width": m.width,
-                    "height": m.height,
-                    "screenWidth": screen_w,
-                    "screenHeight": screen_h,
-                    "positionX": pos_x,
-                    "positionY": pos_y,
-                    "scale": m.scale,
-                    "deviceScaleFactor": m.device_scale_factor,
-                    "mobile": m.mobile,
-                    "screenOrientation": if m.landscape {
-                        json!({ "type": "landscapePrimary", "angle": 90 })
-                    } else {
-                        json!({ "type": "portraitPrimary", "angle": 0 })
-                    },
-                }),
-                m.touch,
-            )
+    let landscape = device.is_some_and(|d| {
+        if d.preset_id == RESPONSIVE_DEVICE_ID {
+            layout.width >= layout.height
+        } else {
+            d.orientation == DeviceOrientation::Landscape
         }
+    });
+    let metrics = match device {
+        None => ("Emulation.clearDeviceMetricsOverride", json!({})),
+        Some(device) => (
+            "Emulation.setDeviceMetricsOverride",
+            json!({
+                "width": layout.width,
+                "height": layout.height,
+                "screenWidth": layout.width,
+                "screenHeight": layout.height,
+                "positionX": layout.position_x,
+                "positionY": layout.position_y,
+                "scale": layout.scale,
+                "deviceScaleFactor": device.device_scale_factor,
+                "mobile": device.is_mobile,
+                "screenOrientation": if landscape {
+                    json!({ "type": "landscapePrimary", "angle": 90 })
+                } else {
+                    json!({ "type": "portraitPrimary", "angle": 0 })
+                },
+            }),
+        ),
     };
-    let mouse_touch = if touch {
-        json!({ "enabled": true, "configuration": "mobile" })
-    } else {
-        json!({ "enabled": false })
-    };
-    Ok([
-        (method, params),
+    [
+        metrics,
         (
             "Emulation.setPageScaleFactor",
             json!({ "pageScaleFactor": 1 }),
         ),
         (
             "Emulation.setTouchEmulationEnabled",
-            json!({ "enabled": touch }),
+            json!({ "enabled": device.is_some_and(|d| d.has_touch) }),
         ),
-        ("Emulation.setEmitTouchEventsForMouse", mouse_touch),
-    ])
+        (
+            "Emulation.setUserAgentOverride",
+            json!({ "userAgent": device.map_or("", |d| d.user_agent.as_str()) }),
+        ),
+    ]
 }
 
-#[cfg(windows)]
-pub(crate) fn apply_device_metrics(
-    webview: tauri::Webview,
-    metrics: Option<&PreviewDeviceMetrics>,
-) -> Result<(), String> {
-    let backend = crate::preview::WebView2CdpBackend::new(webview);
-    for (method, params) in device_emulation_calls(metrics)? {
-        backend
-            .call_devtools_protocol_method(method, &params.to_string())
-            .map_err(|_| "operation_failed".to_string())?;
-    }
-    Ok(())
+/// Turns the user's mouse into touch. Not part of the device sequence: it follows who drives.
+pub(crate) fn mouse_touch_call(enabled: bool) -> (&'static str, serde_json::Value) {
+    let params = if enabled {
+        serde_json::json!({ "enabled": true, "configuration": "mobile" })
+    } else {
+        serde_json::json!({ "enabled": false })
+    };
+    ("Emulation.setEmitTouchEventsForMouse", params)
 }
 
 #[cfg(test)]
 mod device_metrics_tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{json, Value};
 
-    #[test]
-    fn applies_fit_and_orientation_without_changing_page_zoom() {
-        let metrics = serde_json::from_value(json!({
-            "width": 844, "height": 390, "scale": 0.5, "deviceScaleFactor": 3,
-            "mobile": true, "touch": true, "landscape": true,
-        }))
-        .unwrap();
-        let [(method, params), (scale_method, scale_params), (touch_method, touch_params), (mouse_method, mouse_params)] =
-            device_emulation_calls(Some(&metrics)).unwrap();
-        assert_eq!(method, "Emulation.setDeviceMetricsOverride");
-        assert_eq!(params["screenWidth"], 844);
-        assert_eq!(params["screenHeight"], 390);
-        assert_eq!(params["positionX"], 0);
-        assert_eq!(params["positionY"], 0);
-        assert_eq!(params["scale"], 0.5);
-        assert_eq!(params["screenOrientation"]["type"], "landscapePrimary");
-        assert_eq!(scale_method, "Emulation.setPageScaleFactor");
-        assert_eq!(scale_params, json!({ "pageScaleFactor": 1 }));
-        assert_eq!(touch_method, "Emulation.setTouchEmulationEnabled");
-        assert_eq!(touch_params, json!({ "enabled": true }));
-        assert_eq!(mouse_method, "Emulation.setEmitTouchEventsForMouse");
-        assert_eq!(
-            mouse_params,
-            json!({ "enabled": true, "configuration": "mobile" })
-        );
+    /// Compares by value: Rust writes `3.0` where the fixture has `3`.
+    fn floats(value: &Value) -> Value {
+        match value {
+            Value::Number(n) => json!(n.as_f64()),
+            Value::Array(items) => items.iter().map(floats).collect(),
+            Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), floats(v))).collect(),
+            other => other.clone(),
+        }
     }
 
     #[test]
-    fn responsive_clears_metrics_and_touch_and_invalid_sizes_are_rejected() {
-        let [(method, _), (scale_method, scale_params), (_, touch_params), (mouse_method, mouse_params)] =
-            device_emulation_calls(None).unwrap();
-        assert_eq!(method, "Emulation.clearDeviceMetricsOverride");
-        assert_eq!(scale_method, "Emulation.setPageScaleFactor");
-        assert_eq!(scale_params, json!({ "pageScaleFactor": 1 }));
-        assert_eq!(touch_params, json!({ "enabled": false }));
-        assert_eq!(mouse_method, "Emulation.setEmitTouchEventsForMouse");
-        assert_eq!(mouse_params, json!({ "enabled": false }));
-        let invalid = PreviewDeviceMetrics {
-            width: 0,
-            height: 390,
-            scale: 1.0,
-            device_scale_factor: 1.0,
-            mobile: false,
-            touch: false,
-            landscape: false,
-            screen_width: None,
-            screen_height: None,
-            position_x: None,
-            position_y: None,
-        };
-        assert!(device_emulation_calls(Some(&invalid)).is_err());
+    fn every_golden_case_emits_exactly_the_four_calls() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../packages/shared/fixtures/device-emulation-v1.json"
+        ))
+        .unwrap();
+        for case in fixture["cases"].as_array().unwrap() {
+            let device: Option<DeviceState> =
+                serde_json::from_value(case["device"].clone()).unwrap();
+            let pane = case["pane"]["width"]
+                .as_f64()
+                .zip(case["pane"]["height"].as_f64());
+            let layout = device_layout(device.as_ref(), pane);
+            let calls: Vec<Value> = device_emulation_calls(device.as_ref(), layout)
+                .into_iter()
+                .map(|(method, params)| json!({ "method": method, "params": params }))
+                .collect();
+            assert_eq!(
+                floats(&json!(calls)),
+                floats(&case["calls"]),
+                "{}",
+                case["name"]
+            );
+            assert_eq!(Some(layout.scale), case["effectiveScale"].as_f64());
+        }
+    }
 
-        let centered = serde_json::from_value::<PreviewDeviceMetrics>(json!({
-            "width": 390, "height": 844, "scale": 0.71, "deviceScaleFactor": 3,
-            "mobile": true, "touch": true, "landscape": false,
-            "screenWidth": 744, "screenHeight": 755, "positionX": 234, "positionY": 0,
+    #[test]
+    fn a_responsive_touch_override_fills_the_pane() {
+        let device: DeviceState = serde_json::from_value(json!({
+            "presetId": "responsive", "labelKey": "preview.preset.responsive",
+            "viewportWidth": 1280, "viewportHeight": 720, "deviceScaleFactor": 1,
+            "userAgent": "", "orientation": "landscape", "hasTouch": true, "isMobile": false,
         }))
         .unwrap();
-        let [(c_method, c_params), _, _, _] = device_emulation_calls(Some(&centered)).unwrap();
-        assert_eq!(c_method, "Emulation.setDeviceMetricsOverride");
-        assert_eq!(c_params["width"], 390);
-        assert_eq!(c_params["height"], 844);
-        assert_eq!(c_params["screenWidth"], 744);
-        assert_eq!(c_params["screenHeight"], 755);
-        assert_eq!(c_params["positionX"], 234);
-        assert_eq!(c_params["positionY"], 0);
+        let layout = device_layout(Some(&device), Some((512.4, 300.0)));
+        let expected = DeviceLayout {
+            width: 512,
+            height: 300,
+            ..DeviceLayout::NONE
+        };
+        assert_eq!(layout, expected);
+        let hidden = device_layout(Some(&device), Some((0.0, 0.0)));
+        assert_eq!((hidden.width, hidden.scale), (1280, 1.0));
     }
 }
 
