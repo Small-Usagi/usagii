@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, posix, resolve } from 'node:path';
 import {
   type DevTarget,
   DevTargetSchema,
@@ -7,6 +7,7 @@ import {
   type PackageManager,
   type RuntimeTargetKind,
 } from '@usagii/shared';
+import { classifyPath, toWslUnc } from '../wsl/paths';
 
 /**
  * @primitive ProjectDetector (`packages/engine/src/devserver/project-detector.ts`)
@@ -214,8 +215,34 @@ function buildTarget(input: Omit<DevTarget, 'status'>): DevTarget {
   });
 }
 
+/**
+ * Resolves a workspace `worktreePath` to a path readable by host filesystem APIs.
+ * On Windows, a Linux-absolute WSL path (`/home/...`) paired with `distro` maps to its
+ * `\\wsl.localhost\<distro>\...` UNC root; invalid distro names fall back to `worktreePath`.
+ */
+export function hostReadableRoot(
+  worktreePath: string,
+  distro?: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform === 'win32' && distro) {
+    try {
+      const classified = classifyPath(worktreePath);
+      if (classified.kind === 'posix') {
+        return toWslUnc(distro, classified.path);
+      }
+    } catch {
+      return worktreePath;
+    }
+  }
+  return worktreePath;
+}
+
 function resolveLaunchOverrideCwd(worktreePath: string, rawCwd: string | undefined): string {
   if (!rawCwd) return worktreePath;
+  if (worktreePath.startsWith('/') && !worktreePath.startsWith('//')) {
+    return rawCwd.startsWith('/') ? rawCwd : posix.resolve(worktreePath, rawCwd);
+  }
   return isAbsolute(rawCwd) ? rawCwd : resolve(worktreePath, rawCwd);
 }
 
@@ -223,10 +250,8 @@ function defaultAutoOpen(kind: RuntimeTargetKind): boolean {
   return kind === 'web';
 }
 
-function readTauriDevUrlPort(worktreePath: string): number | undefined {
-  const conf = readJsonFile(
-    join(worktreePath, 'src-tauri', 'tauri.conf.json'),
-  ) as TauriConfShape | null;
+function readTauriDevUrlPort(fsRoot: string): number | undefined {
+  const conf = readJsonFile(join(fsRoot, 'src-tauri', 'tauri.conf.json')) as TauriConfShape | null;
   if (!conf?.build) return undefined;
   return extractPortFromUrl(conf.build.devUrl ?? conf.build.devPath);
 }
@@ -248,18 +273,25 @@ function resolveTauriCommand(pkg: PackageJsonShape | null, pm: PackageManager): 
   return 'cargo tauri dev';
 }
 
-function detectLaunchConfigTargets(worktreePath: string, pm: PackageManager): DevTarget[] | null {
-  const launchPath = join(worktreePath, '.uraura', 'launch.json');
+function detectLaunchConfigTargets(
+  fsRoot: string,
+  worktreePath: string,
+  pm: PackageManager,
+  resolveRoot: (path: string) => string,
+): DevTarget[] | null {
+  const launchPath = join(fsRoot, '.uraura', 'launch.json');
   const raw = readJsonFile(launchPath);
   if (raw === null) return null;
   const parsed = LaunchConfigSchema.safeParse(raw);
   if (!parsed.success || parsed.data.targets.length === 0) return null;
 
-  const tauriRendererPort = readTauriDevUrlPort(worktreePath);
+  const tauriRendererPort = readTauriDevUrlPort(fsRoot);
   return parsed.data.targets.map((entry) => {
     const cwd = resolveLaunchOverrideCwd(worktreePath, entry.cwd);
     const suppressedRendererPort =
-      entry.kind === 'desktop-tauri' ? (readTauriDevUrlPort(cwd) ?? tauriRendererPort) : undefined;
+      entry.kind === 'desktop-tauri'
+        ? (readTauriDevUrlPort(resolveRoot(cwd)) ?? tauriRendererPort)
+        : undefined;
     return buildTarget({
       id: entry.id,
       label: entry.label,
@@ -274,16 +306,20 @@ function detectLaunchConfigTargets(worktreePath: string, pm: PackageManager): De
   });
 }
 
-function detectHeuristicTargets(worktreePath: string, pm: PackageManager): DevTarget[] {
+function detectHeuristicTargets(
+  fsRoot: string,
+  worktreePath: string,
+  pm: PackageManager,
+): DevTarget[] {
   const targets: DevTarget[] = [];
-  const pkg = readJsonFile(join(worktreePath, 'package.json')) as PackageJsonShape | null;
+  const pkg = readJsonFile(join(fsRoot, 'package.json')) as PackageJsonShape | null;
   const scripts = pkg?.scripts ?? {};
-  const hasTauriConf = existsSync(join(worktreePath, 'src-tauri', 'tauri.conf.json'));
+  const hasTauriConf = existsSync(join(fsRoot, 'src-tauri', 'tauri.conf.json'));
   const hasTauriCli = pkg !== null && hasAnyDep(pkg, ['@tauri-apps/cli']);
 
   // 1. Desktop Tauri
   if (hasTauriConf || hasTauriCli) {
-    const suppressedRendererPort = readTauriDevUrlPort(worktreePath);
+    const suppressedRendererPort = readTauriDevUrlPort(fsRoot);
     targets.push(
       buildTarget({
         id: 'desktop-tauri',
@@ -329,7 +365,7 @@ function detectHeuristicTargets(worktreePath: string, pm: PackageManager): DevTa
   }
 
   // 3. Mobile (Expo / React Native) & Flutter
-  if (existsSync(join(worktreePath, 'pubspec.yaml'))) {
+  if (existsSync(join(fsRoot, 'pubspec.yaml'))) {
     targets.push(
       buildTarget({
         id: 'desktop-native-flutter',
@@ -428,8 +464,8 @@ function detectHeuristicTargets(worktreePath: string, pm: PackageManager): DevTa
   }
 
   // 6. Python API backends (FastAPI / Django)
-  const pyProject = readTextFile(join(worktreePath, 'pyproject.toml')) ?? '';
-  const pyReq = readTextFile(join(worktreePath, 'requirements.txt')) ?? '';
+  const pyProject = readTextFile(join(fsRoot, 'pyproject.toml')) ?? '';
+  const pyReq = readTextFile(join(fsRoot, 'requirements.txt')) ?? '';
   const pyCombined = `${pyProject}\n${pyReq}`.toLowerCase();
   if (pyCombined.includes('fastapi') || pyCombined.includes('uvicorn')) {
     targets.push(
@@ -445,7 +481,7 @@ function detectHeuristicTargets(worktreePath: string, pm: PackageManager): DevTa
     );
     return targets;
   }
-  if (pyCombined.includes('django') && existsSync(join(worktreePath, 'manage.py'))) {
+  if (pyCombined.includes('django') && existsSync(join(fsRoot, 'manage.py'))) {
     targets.push(
       buildTarget({
         id: 'api-backend-django',
@@ -461,7 +497,7 @@ function detectHeuristicTargets(worktreePath: string, pm: PackageManager): DevTa
   }
 
   // 7. Go HTTP backend
-  if (existsSync(join(worktreePath, 'go.mod'))) {
+  if (existsSync(join(fsRoot, 'go.mod'))) {
     targets.push(
       buildTarget({
         id: 'api-backend-go',
@@ -477,7 +513,7 @@ function detectHeuristicTargets(worktreePath: string, pm: PackageManager): DevTa
   }
 
   // 8. Rust Cargo.toml (HTTP server vs native binary)
-  const cargoToml = readTextFile(join(worktreePath, 'Cargo.toml'));
+  const cargoToml = readTextFile(join(fsRoot, 'Cargo.toml'));
   if (cargoToml !== null) {
     const lowerCargo = cargoToml.toLowerCase();
     const isRustApi =
@@ -517,30 +553,49 @@ function detectHeuristicTargets(worktreePath: string, pm: PackageManager): DevTa
   return targets;
 }
 
+export interface ProjectDetectorOptions {
+  readonly platform?: NodeJS.Platform;
+  readonly resolveRoot?: (worktreePath: string, distro?: string) => string;
+}
+
 /**
  * Deterministic workspace runtime classifier with per-worktree mtime cache invalidation.
  */
 export class ProjectDetector {
   private readonly cache = new Map<string, CacheEntry>();
+  private readonly resolveRoot: (worktreePath: string, distro?: string) => string;
 
-  private computeFingerprint(worktreePath: string): string {
-    return WATCHED_MANIFESTS.map((rel) => `${rel}:${safeMtimeMs(join(worktreePath, rel))}`).join(
-      '|',
-    );
+  constructor(options?: ProjectDetectorOptions) {
+    const platform = options?.platform ?? process.platform;
+    this.resolveRoot =
+      options?.resolveRoot ??
+      ((worktreePath, distro) => hostReadableRoot(worktreePath, distro, platform));
+  }
+
+  private computeFingerprint(fsRoot: string): string {
+    return WATCHED_MANIFESTS.map((rel) => `${rel}:${safeMtimeMs(join(fsRoot, rel))}`).join('|');
+  }
+
+  private cacheKey(worktreePath: string, distro?: string): string {
+    return distro ? `${worktreePath}\0${distro}` : worktreePath;
   }
 
   /** Classifies `worktreePath`, returning cached targets when manifest mtimes are unchanged. */
-  detect(worktreePath: string): readonly DevTarget[] {
-    const fingerprint = this.computeFingerprint(worktreePath);
-    const cached = this.cache.get(worktreePath);
+  detect(worktreePath: string, distro?: string): readonly DevTarget[] {
+    const fsRoot = this.resolveRoot(worktreePath, distro);
+    const key = this.cacheKey(worktreePath, distro);
+    const fingerprint = this.computeFingerprint(fsRoot);
+    const cached = this.cache.get(key);
     if (cached && cached.fingerprint === fingerprint) {
       return cached.targets.map((t) => ({ ...t }));
     }
 
-    const pm = detectPackageManager(worktreePath);
-    const overrideTargets = detectLaunchConfigTargets(worktreePath, pm);
-    const targets = overrideTargets ?? detectHeuristicTargets(worktreePath, pm);
-    this.cache.set(worktreePath, { fingerprint, targets });
+    const pm = detectPackageManager(fsRoot);
+    const overrideTargets = detectLaunchConfigTargets(fsRoot, worktreePath, pm, (p) =>
+      this.resolveRoot(p, distro),
+    );
+    const targets = overrideTargets ?? detectHeuristicTargets(fsRoot, worktreePath, pm);
+    this.cache.set(key, { fingerprint, targets });
     return targets.map((t) => ({ ...t }));
   }
 
@@ -549,7 +604,11 @@ export class ProjectDetector {
     if (worktreePath === undefined) {
       this.cache.clear();
     } else {
-      this.cache.delete(worktreePath);
+      for (const key of [...this.cache.keys()]) {
+        if (key === worktreePath || key.startsWith(`${worktreePath}\0`)) {
+          this.cache.delete(key);
+        }
+      }
     }
   }
 }

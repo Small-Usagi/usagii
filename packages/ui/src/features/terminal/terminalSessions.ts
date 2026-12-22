@@ -15,6 +15,10 @@ export interface TerminalSession {
   readonly id: string;
   /** Requested profile (null = platform default); replaced by the engine's resolved profile once open. */
   readonly profile: string | null;
+  /** Optional explicit tab label (e.g. a dev-server target label for an attached PTY). */
+  readonly label?: string;
+  /** Resolved shell environment kind for line-ending selection (`\r` on Windows ConPTY, `\n` on WSL). */
+  readonly envKind?: 'windows' | 'wsl';
   readonly screen: TerminalScreen;
   readonly exited: boolean;
   readonly exitCode: number | null;
@@ -340,7 +344,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       rt.terminalId = opened.terminalId;
       rt.openedAt = Date.now();
       rt.lastSize = { cols: opened.cols, rows: opened.rows };
-      patch(id, { profile: opened.profile ?? profile });
+      patch(id, { profile: opened.profile ?? profile, envKind: opened.envKind });
       if (rt.pendingInput) {
         const queued = rt.pendingInput;
         rt.pendingInput = '';
@@ -357,6 +361,89 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       await close(id, { silent: true });
       return null;
     }
+  }
+
+  /**
+   * Attaches an externally spawned engine PTY (e.g. a DevServerManager managed process) as a
+   * selectable session tab, or selects/focuses the existing tab if already attached.
+   */
+  async function attach(
+    terminalId: string,
+    opts: {
+      readonly label?: string;
+      readonly profile?: string | null;
+      readonly envKind?: 'windows' | 'wsl';
+      readonly select?: boolean;
+    } = {},
+  ): Promise<string | null> {
+    const shouldSelect = opts.select ?? true;
+    for (const [existingId, rt] of runtimes.entries()) {
+      if (rt.terminalId === terminalId && !rt.disposed) {
+        if (shouldSelect) {
+          setActiveId(existingId);
+          active()?.screen.focus();
+        }
+        return existingId;
+      }
+    }
+    if (!options.available()) {
+      setError('unavailable');
+      return null;
+    }
+    setError(null);
+    sessionSeq += 1;
+    const id = `term-${sessionSeq}`;
+    const rt: Runtime = {
+      terminalId,
+      cursor: 0,
+      idle: 0,
+      timer: undefined,
+      pumping: false,
+      disposed: false,
+      writes: Promise.resolve(),
+      pendingInput: '',
+      openedAt: Date.now(),
+      lastSize: null,
+    };
+    runtimes.set(id, rt);
+    let screen: TerminalScreen;
+    try {
+      screen = await createScreen({
+        theme: readTerminalTheme(),
+        font: readTerminalFont(),
+        openLink: options.openLink,
+      });
+    } catch {
+      runtimes.delete(id);
+      setError('open_failed');
+      return null;
+    }
+    screen.onData((data) => sendTo(id, applyModifiers(data, consumeMods())));
+    setSessions((prev) => [
+      ...prev,
+      {
+        id,
+        profile: opts.profile ?? null,
+        ...(opts.label ? { label: opts.label } : {}),
+        ...(opts.envKind ? { envKind: opts.envKind } : {}),
+        screen,
+        exited: false,
+        exitCode: null,
+      },
+    ]);
+    if (shouldSelect) {
+      setActiveId(id);
+    }
+
+    await nextFrame();
+    if (rt.disposed) return null;
+    const size = screen.fit();
+    if (size) resize(id, size);
+    if (shouldSelect) {
+      screen.focus();
+    }
+    void pump(id);
+    return id;
   }
 
   /** Kills the session's shell and removes its tab. */
@@ -399,6 +486,7 @@ export function createTerminalSessions(options: TerminalSessionsOptions) {
       active()?.screen.focus();
     },
     create,
+    attach,
     close,
     refreshProfiles,
     clear(): void {

@@ -1393,6 +1393,24 @@
       "raw": "{\"v\":1,\"id\":\"ccs-2\",\"type\":\"context.compaction.state\",\"payload\":{\"threadId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"state\":\"paused\",\"manual\":true}}",
       "expect": "malformed",
       "expectEnvelope": "ok"
+    },
+    {
+      "name": "devserver-list-wsl-valid",
+      "raw": "{\"v\":1,\"id\":\"ds-1\",\"type\":\"devserver:list\",\"payload\":{\"worktreePath\":\"/home/dev/repo\",\"distro\":\"Ubuntu\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "devserver-launch-wsl-valid",
+      "raw": "{\"v\":1,\"id\":\"ds-2\",\"type\":\"devserver:launch\",\"payload\":{\"worktreePath\":\"/home/dev/repo\",\"targetId\":\"web\",\"distro\":\"Ubuntu\"}}",
+      "expect": "ok",
+      "expectEnvelope": "ok"
+    },
+    {
+      "name": "devserver-list-bad-distro-rejected",
+      "raw": "{\"v\":1,\"id\":\"ds-3\",\"type\":\"devserver:list\",\"payload\":{\"worktreePath\":\"/home/dev/repo\",\"distro\":\"Ubuntu\\u0000\"}}",
+      "expect": "malformed",
+      "expectEnvelope": "ok"
     }
   ]
 }

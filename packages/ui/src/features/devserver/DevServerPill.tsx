@@ -3,6 +3,7 @@ import type { DevTarget } from '@usagii/shared';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { Switch } from '../../components/primitives/Switch';
 import { cn } from '../../lib/cn';
+import { createCopyFeedback } from '../../lib/copy-feedback';
 import { Button, PillButton } from '../../primitives/controls';
 import {
   Check,
@@ -104,7 +105,7 @@ function isDesktopTarget(kind: DevTarget['kind']): boolean {
 
 export function DevServerPill(props: DevServerPillProps): JSX.Element {
   const [menuOpen, setMenuOpen] = createSignal(false);
-  const [copiedId, setCopiedId] = createSignal<string | null>(null);
+  const copyFeedback = createCopyFeedback();
   let anchorRef: HTMLDivElement | undefined;
 
   const targets = createMemo(() => props.store.activeTargets());
@@ -144,11 +145,7 @@ export function DevServerPill(props: DevServerPillProps): JSX.Element {
   };
 
   const handleCopy = (target: DevTarget, url: string): void => {
-    props.store.copyUrl(url);
-    setCopiedId(target.id);
-    setTimeout(() => {
-      if (copiedId() === target.id) setCopiedId(null);
-    }, 1500);
+    copyFeedback.copy(target.id, url);
   };
 
   return (
@@ -322,7 +319,7 @@ export function DevServerPill(props: DevServerPillProps): JSX.Element {
                                 radius="row"
                                 onClick={() => handleCopy(target, url())}
                                 leadingIcon={
-                                  copiedId() === target.id ? (
+                                  copyFeedback.copiedKey() === target.id ? (
                                     <Check
                                       class="stroke-icon w-3 h-3 shrink-0"
                                       aria-hidden="true"
@@ -332,7 +329,7 @@ export function DevServerPill(props: DevServerPillProps): JSX.Element {
                                   )
                                 }
                               >
-                                {copiedId() === target.id ? 'Copied' : 'Copy URL'}
+                                {copyFeedback.copiedKey() === target.id ? 'Copied' : 'Copy URL'}
                               </Button>
                             </>
                           )}
