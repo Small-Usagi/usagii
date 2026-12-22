@@ -7,6 +7,13 @@ import { resolveGit, toProcessArgv } from '../git/which-git';
 import { maskSecretsWithPlaceholders } from '../preview/trace-redaction';
 import { ProcessRunner } from '../process/process-runner';
 import type { InlineShellRunner } from '../shell/inline-shell-runner';
+import {
+  maskFileText,
+  type ReadLineRange,
+  type SessionReadHashTracker,
+  type StagedRead,
+  sliceLineRange,
+} from '../tools/read-hashes';
 
 /** Structured error thrown by host bindings so Psychoscript scripts can catch & self-correct. */
 export class ScriptHostError extends Error {
@@ -54,6 +61,16 @@ export interface ScriptHostBindingsContext {
   readonly prepareShellContext?: (threadId: string) => Promise<void>;
   /** Optional home directory override (used in tests to verify vendor auth path blocking). */
   readonly homeDir?: string;
+  /** Enables deduplication in `fs.readDelta`; without it (user macros) it returns the file text. */
+  readonly readDelta?: ScriptReadDeltaContext;
+}
+
+export interface ScriptReadDeltaContext {
+  readonly tracker: SessionReadHashTracker;
+  /** 1-based number of the turn the script runs in. */
+  readonly turnNumber: number;
+  /** Receives every read; the owner commits those whose text reached the model. */
+  readonly onStaged: (read: StagedRead) => void;
 }
 
 const shellRunArgsSchema = z.tuple([
@@ -93,6 +110,20 @@ const fsReadArgsSchema = z.tuple([
     .strictObject({
       startLine: z.int().min(1).optional(),
       endLine: z.int().min(1).optional(),
+    })
+    .optional(),
+]);
+
+const fsReadDeltaArgsSchema = z.tuple([
+  z
+    .string()
+    .min(1, 'fs.readDelta requires a non-empty relative path inside the worktree')
+    .max(1024),
+  z
+    .strictObject({
+      startLine: z.int().min(1).optional(),
+      endLine: z.int().min(1).optional(),
+      forceFull: z.boolean().optional(),
     })
     .optional(),
 ]);
@@ -458,14 +489,43 @@ function fallbackScanWorktree(
   return matches;
 }
 
+interface LineRangeOptions {
+  readonly startLine?: number;
+  readonly endLine?: number;
+}
+
+function assertLineOrder(bindingName: string, opts: LineRangeOptions | undefined): void {
+  if (
+    opts?.startLine !== undefined &&
+    opts.endLine !== undefined &&
+    opts.endLine < opts.startLine
+  ) {
+    throw new ScriptHostError(
+      'invalid_arguments',
+      `${bindingName}: endLine must be greater than or equal to startLine.`,
+    );
+  }
+}
+
+function toLineRange(opts: LineRangeOptions | undefined): ReadLineRange | undefined {
+  if (opts?.startLine === undefined && opts?.endLine === undefined) return undefined;
+  return {
+    startLine: opts.startLine ?? 1,
+    ...(opts.endLine !== undefined ? { endLine: opts.endLine } : {}),
+  };
+}
+
 /**
  * @primitive createScriptHostBindings
  * @invariants
  * - Exposes strictly 4 safe local host capability groups (`sh`/`shell.run`, `rg`/`rg.search`,
- *   read-only `git.status()`/`git.diff()`, and worktree-jailed `fs.read()`) with zero `psychoscript` imports.
+ *   read-only `git.status()`/`git.diff()`, and worktree-jailed `fs.read()`/`fs.readDelta()`) with zero `psychoscript` imports.
  * - `sh`/`shell.run` delegates exclusively to `InlineShellRunner` (inheriting Windows/WSL2 routing,
  *   `Bun.stripANSI()`, `maskSecretsWithPlaceholders`, `<250ms` `AbortSignal`, and `allow`/`ask`/`deny` rules).
- * - `fs.read` resolves canonical/symlink paths and hard-blocks `.env*`, `~/.claude`, `~/.codex`,
+ * - `fs.read` always returns masked file text, so `JSON.parse(await fs.read(...))` is safe.
+ *   `fs.readDelta` may return an unchanged receipt or a unified diff, only when `ctx.readDelta` is set.
+ * - Both mask the whole file before cutting a line range.
+ * - Both resolve canonical/symlink paths and hard-block `.env*`, `~/.claude`, `~/.codex`,
  *   `~/.gemini`, `~/.config/opencode`, and any path outside `worktreePath`.
  * - Every host call validates arguments via `zod/v4` `safeParse` and throws catchable `ScriptHostError` hints.
  * - Never exposes vendor auth files, OS keychain secrets, `profile:switch`, or quota-rotation hooks.
@@ -683,6 +743,18 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
     },
   };
 
+  const readJailedFile = (reqPath: string): string => {
+    const jailedPath = resolveJailedWorktreePath(ctx.worktreePath, reqPath, homeDir);
+    try {
+      return readFileSync(jailedPath, 'utf8');
+    } catch (err) {
+      throw new ScriptHostError(
+        'fs_read_failed',
+        `Unable to read "${reqPath}": ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  };
+
   const fsReadBinding: ScriptHostBindingSpec = {
     type: 'sync-thenable',
     handler: (args, signal) => {
@@ -696,35 +768,46 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
         );
       }
       const [reqPath, opts] = parsed.data;
-      if (
-        opts?.startLine !== undefined &&
-        opts?.endLine !== undefined &&
-        opts.endLine < opts.startLine
-      ) {
+      assertLineOrder('fs.read', opts);
+      const masked = maskFileText(readJailedFile(reqPath));
+      const range = toLineRange(opts);
+      return range ? sliceLineRange(masked, range) : masked;
+    },
+  };
+
+  const fsReadDeltaBinding: ScriptHostBindingSpec = {
+    type: 'sync-thenable',
+    handler: (args, signal) => {
+      if (signal.aborted) throw createAbortError('fs.readDelta aborted');
+      const parsed = fsReadDeltaArgsSchema.safeParse(args);
+      if (!parsed.success) {
         throw new ScriptHostError(
           'invalid_arguments',
-          'fs.read: endLine must be greater than or equal to startLine.',
+          formatZodHint('fs.readDelta', parsed.error.issues),
+          [
+            'Call fs.readDelta(path: string, opts?: { startLine?: number, endLine?: number, forceFull?: boolean })',
+          ],
         );
       }
-      const jailedPath = resolveJailedWorktreePath(ctx.worktreePath, reqPath, homeDir);
-      let raw: string;
-      try {
-        raw = readFileSync(jailedPath, 'utf8');
-      } catch (err) {
-        throw new ScriptHostError(
-          'fs_read_failed',
-          `Unable to read "${reqPath}": ${err instanceof Error ? err.message : String(err)}`,
-        );
+      const [reqPath, opts] = parsed.data;
+      assertLineOrder('fs.readDelta', opts);
+      const content = readJailedFile(reqPath);
+      const range = toLineRange(opts);
+      if (!ctx.readDelta) {
+        const masked = maskFileText(content);
+        return range ? sliceLineRange(masked, range) : masked;
       }
-      let sliced = raw;
-      if (opts?.startLine !== undefined || opts?.endLine !== undefined) {
-        const lines = raw.split(/\r?\n/);
-        const startIdx = Math.max(0, (opts.startLine ?? 1) - 1);
-        const endIdx =
-          opts.endLine !== undefined ? Math.min(lines.length, opts.endLine) : lines.length;
-        sliced = lines.slice(startIdx, endIdx).join('\n');
-      }
-      return maskSecretsWithPlaceholders(sliced).text;
+      const read = ctx.readDelta.tracker.stageRead({
+        threadId: ctx.threadId,
+        filePath: reqPath,
+        worktreeRoot: ctx.worktreePath,
+        content,
+        turnId: ctx.readDelta.turnNumber,
+        ...(range ? { range } : {}),
+        ...(opts?.forceFull ? { forceFull: true } : {}),
+      });
+      ctx.readDelta.onStaged(read);
+      return read.text;
     },
   };
 
@@ -740,6 +823,7 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
     },
     fs: {
       read: fsReadBinding,
+      readDelta: fsReadDeltaBinding,
     },
   };
 }

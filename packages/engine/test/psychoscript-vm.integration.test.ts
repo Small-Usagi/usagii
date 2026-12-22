@@ -9,9 +9,10 @@ import { createEphemeralArtifactStore } from '../src/db/ephemeral-artifact-store
 import { m0036EphemeralToolArtifacts } from '../src/db/migrations/0036-ephemeral-tool-artifacts';
 import { createScriptHostBindings, quoteShellSubstitution } from '../src/script/host-bindings';
 import { MacroRunner, prependMacroRunsToPrompt } from '../src/script/macro-runner';
-import { createRunScriptTool } from '../src/script/run-script-tool';
+import { createRunScriptTool, RUN_SCRIPT_TOOL_SCHEMA } from '../src/script/run-script-tool';
 import { createPsychoscriptVm } from '../src/script/vm';
 import { InlineShellRunner } from '../src/shell/inline-shell-runner';
+import { SessionReadHashTracker } from '../src/tools/read-hashes';
 
 function createFts5TestDb(): Database {
   const db = new Database(':memory:');
@@ -419,5 +420,84 @@ describe('PsychoscriptVm v1.0 Local Scripting Slice', () => {
     });
     expect(res.ok).toBe(true);
     expect(res.telemetry.hostCallCount).toBe(1);
+  });
+
+  test('fs.readDelta never commits a baseline whose text spilled, was truncated, or came from a failed script', async () => {
+    const tracker = new SessionReadHashTracker();
+    const big = Array.from({ length: 600 }, (_, i) => `row ${i} alpha beta gamma delta`).join('\n');
+    writeFileSync(join(worktree, 'big.txt'), big, 'utf8');
+    const small = Array.from({ length: 60 }, (_, i) => `small ${i}`).join('\n');
+    writeFileSync(join(worktree, 'small.txt'), small, 'utf8');
+    const common = {
+      inlineShellRunner: makeShellRunner(),
+      homeDir: fakeHome,
+      readHashTracker: tracker,
+    };
+    const spilling = createRunScriptTool({ ...common, artifactDb: db });
+    const inline = createRunScriptTool(common);
+    const truncating = createRunScriptTool({
+      ...common,
+      vm: createPsychoscriptVm({ defaultMaxOutputBytes: 200 }),
+    });
+    const run = (tool: typeof spilling, code: string, turnNumber: number) =>
+      tool.execute({
+        threadId: 'thread-delta',
+        worktreePath: worktree,
+        turnNumber,
+        args: { description: 'read', code },
+      });
+
+    const spilled = await run(spilling, `await fs.readDelta('big.txt')`, 1);
+    expect(spilled.telemetry.spilledArtifactId).toBeTruthy();
+    expect(tracker.getStats().missesFull).toBe(0);
+
+    await run(truncating, `await fs.readDelta('small.txt')`, 2);
+    const failed = await run(
+      inline,
+      `console.log(await fs.readDelta('small.txt')); throw new Error('boom')`,
+      3,
+    );
+    expect(failed.ok).toBe(false);
+    expect(tracker.getStats().missesFull).toBe(0);
+
+    // Still the real text, and only now recorded.
+    expect((await run(inline, `await fs.readDelta('big.txt')`, 4)).output).toBe(big);
+    expect((await run(inline, `await fs.readDelta('big.txt')`, 5)).output).toBe(
+      '[Unchanged since Turn 4 — content already in context]',
+    );
+    // A delivered full read also covers any range of the unchanged file.
+    expect(
+      (await run(inline, `await fs.readDelta('big.txt', { startLine: 10, endLine: 80 })`, 6))
+        .output,
+    ).toBe('[Unchanged since Turn 4 — content already in context]');
+  });
+
+  test('user macros get file text from fs.read and fs.readDelta; run_script documents both', async () => {
+    mkdirSync(join(worktree, '.uraura', 'macros'), { recursive: true });
+    writeFileSync(join(worktree, 'data.json'), JSON.stringify({ rows: Array(80).fill('x') }));
+    writeFileSync(
+      join(worktree, '.uraura', 'macros', 'parse.js'),
+      `const a = JSON.parse(await fs.read('data.json'));
+       const b = JSON.parse(await fs.readDelta('data.json'));
+       ({ a: a.rows.length, b: b.rows.length });`,
+    );
+    const runner = new MacroRunner({
+      inlineShellRunner: makeShellRunner(),
+      defaultWorktreePath: worktree,
+      homeDir: fakeHome,
+    });
+    for (let i = 0; i < 2; i += 1) {
+      const res = await runner.runMacro({ threadId: 'thread-macro', name: 'parse' });
+      expect(res.status).toBe('completed');
+      expect(JSON.parse(res.output)).toEqual({ a: 80, b: 80 });
+    }
+
+    const description = JSON.stringify(RUN_SCRIPT_TOOL_SCHEMA.function);
+    expect(description).toContain(
+      'read(path: string, opts?: { startLine?: number; endLine?: number }): Promise<string>;',
+    );
+    expect(description).toContain(
+      'readDelta(path: string, opts?: { startLine?: number; endLine?: number; forceFull?: boolean }): Promise<string>;',
+    );
   });
 });

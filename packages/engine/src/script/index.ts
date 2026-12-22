@@ -7,6 +7,7 @@ export {
   type ScriptHostBindingsContext,
   type ScriptHostBindingsMap,
   ScriptHostError,
+  type ScriptReadDeltaContext,
   type ShellRunResult,
 } from './host-bindings';
 export {
