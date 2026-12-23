@@ -50,6 +50,8 @@ export interface ComposerPreferences {
   readonly harnessPicker: HarnessPickerPreferences;
   /** Last active route + harness so reopening Usagii resumes where you left off. */
   readonly lastTarget?: ComposerTarget;
+  /** The session last on screen; Usagii opens on it again. */
+  readonly lastThreadId?: string;
   /** Optional explicit default route/harness/model for newly created sessions. */
   readonly defaultNewSession?: SavedSessionModel;
 }
@@ -178,6 +180,7 @@ export function readComposerPreferences(port: ComposerStoragePort): ComposerPref
         hidden: harnessIds(harnessPicker.hidden),
       },
       ...(lastTarget ? { lastTarget } : {}),
+      ...(typeof value?.lastThreadId === 'string' ? { lastThreadId: value.lastThreadId } : {}),
       ...(defaultNewSession ? { defaultNewSession } : {}),
     };
   } catch {

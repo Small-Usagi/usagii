@@ -28,6 +28,7 @@ import {
   sendQueueModeSchema,
 } from './model-controls';
 import { AutoVerifyConfigSchema } from './permissions';
+import { USER_TURN_PROMPT_MAX_BYTES } from './shell';
 import {
   repoAgentImportCandidateSchema,
   repoAgentScanErrorSchema,
@@ -120,7 +121,7 @@ export type ThreadFilter = z.infer<typeof threadFilterSchema>;
 export const messagePartDescriptorSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('text'),
-    text: utf8Bytes(1, 16_384),
+    text: utf8Bytes(1, USER_TURN_PROMPT_MAX_BYTES),
   }),
   z.strictObject({
     kind: z.literal('image'),
@@ -192,7 +193,7 @@ const threadSend = durableEnvelope(
   'thread.send',
   z.strictObject({
     threadId,
-    prompt: utf8Bytes(1, 16_384).refine(nonWhitespace, REFINE_MSG),
+    prompt: utf8Bytes(1, USER_TURN_PROMPT_MAX_BYTES).refine(nonWhitespace, REFINE_MSG),
     presetId,
     route,
     harnessId: harnessIdOpt,

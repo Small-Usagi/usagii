@@ -114,6 +114,7 @@ export {
   computerAppRuleSchema,
   computerSettingsSchema,
 } from './app/computer';
+export { type ChatPlace, chatPlaceSchema } from './app/contract';
 export { type HarnessModelChoice, harnessModelChoiceSchema } from './app/model-choice';
 export {
   NOTIFICATION_CONTENT,

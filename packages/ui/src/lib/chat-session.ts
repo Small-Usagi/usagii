@@ -17,7 +17,6 @@ import {
   modelIdSchema,
   type PendingApprovalItem,
   type PermissionLevel,
-  parseUserTurnEnvelope,
   permissionLevelSchema,
   type QueuedFollowUpItem,
   type ReasoningEffort,
@@ -33,6 +32,7 @@ import {
   toolOutputRefSchema,
   UiCapabilityTierSchema,
   UiSpecPatchWirePayloadSchema,
+  USER_TURN_PROMPT_MAX_BYTES,
 } from '@usagii/shared';
 import type { Accessor } from 'solid-js';
 import type { AhpClient, AhpDispatchResult } from './ahp-client';
@@ -58,6 +58,7 @@ import {
   mergeGenUiBlocks,
   readBlockStateAt,
 } from './genui-store';
+import { decodeImageDimensionsFromBase64 } from './image-dimensions';
 import { trimMarkdownHighlightCache } from './markdown';
 import {
   jsonByteLength,
@@ -68,6 +69,7 @@ import {
 import {
   createOrderedDraft,
   type DraftPosition,
+  draftTitle,
   failImageSlot,
   type OrderedDraftState,
   reserveImageSlotAt,
@@ -430,8 +432,21 @@ function toolActivityMetadata(payload: Record<string, unknown>, previous?: ToolA
 
 /** Folds committed journal rows into hydrated turns (exported for tests). */
 /** `thread.send`'s prompt limit in UTF-8 bytes (see `turn-protocol.ts`). */
-const THREAD_SEND_PROMPT_MAX_BYTES = 16_384;
+const THREAD_SEND_PROMPT_MAX_BYTES = USER_TURN_PROMPT_MAX_BYTES;
+/** Attached sessions together, so one attachment can't fill the model's context by itself. */
+const SESSION_CONTEXT_MAX_BYTES = 32_768;
 const CONTEXT_SEPARATOR = '\n\n---\n\n';
+const CONTEXT_HEADER = 'Context from the attached session "';
+
+/** First line of an attached session's transcript, as the model reads it. */
+export const sessionContextHeader = (title: string, refId: string): string =>
+  `${CONTEXT_HEADER}${title}" (${refId}):\n\n`;
+
+/** The person's own words: a sent prompt without the attached transcripts only the model needs. */
+export function withoutSessionContext(prompt: string): string {
+  const start = prompt.indexOf(`${CONTEXT_SEPARATOR}${CONTEXT_HEADER}`);
+  return start < 0 ? prompt : prompt.slice(0, start);
+}
 /** Pages of 16 rows read from an attached session: far past any real session, still bounded. */
 const ATTACHED_SESSION_MAX_PAGES = 4_096;
 const CONTEXT_ELLIPSIS = '…';
@@ -467,7 +482,7 @@ export function fitSessionContext(
         sum + utf8Length(CONTEXT_SEPARATOR) + utf8Length(s.header) + utf8Length(CONTEXT_ELLIPSIS),
       0,
     );
-  let left = THREAD_SEND_PROMPT_MAX_BYTES - fixed;
+  let left = Math.min(THREAD_SEND_PROMPT_MAX_BYTES - fixed, SESSION_CONTEXT_MAX_BYTES);
   if (left <= 0) return prompt;
   const sizes = sessions.map((s) => utf8Length(s.transcript));
   const budget = new Array<number>(sessions.length).fill(0);
@@ -1166,7 +1181,15 @@ export interface ChatSession {
   readonly sendCurrentDraft: (
     effortOverride?: ReasoningEffort,
   ) => Promise<'accepted' | 'rejected' | 'unknown' | undefined>;
-  readonly sendMidStream: (mode: SendQueueMode, prompt: string) => Promise<boolean>;
+  /**
+   * Sends while a turn runs. `draft` adds its attachments; pictures can't join a running turn, so a
+   * steer with one is queued as the next message instead.
+   */
+  readonly sendMidStream: (
+    mode: SendQueueMode,
+    prompt: string,
+    draft?: OrderedDraftState,
+  ) => Promise<boolean>;
   readonly queuedItems: () => readonly QueuedFollowUpItem[];
   /** Set while the active thread's context is being compacted; null otherwise. */
   readonly compactionInProgress: () => CompactionInProgress | null;
@@ -1208,6 +1231,8 @@ export interface ChatSession {
    * `undefined` when the engine/IPC cannot serve it; callers keep showing `summary`.
    */
   readonly fetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
+  /** A sent picture as a `data:` URL; `undefined` when it can't be read. */
+  readonly readImage?: (digest: string) => Promise<string | undefined>;
   readonly openSideChat: (anchor: PassageAnchor) => void;
   readonly hideSideChat: () => void;
   readonly discardSideChat: () => void;
@@ -1800,6 +1825,9 @@ export function createChatSession(
       shellRuns: parseShellRunRows(rows),
     };
     setActiveThreadId(threadId);
+    if (composer().lastThreadId !== threadId) {
+      saveComposer({ ...composer(), lastThreadId: threadId });
+    }
     setActiveThread(hydrated);
     rememberHotThread(hydrated);
     setChecklistTurnId(nextChecklistTurnId);
@@ -2120,7 +2148,9 @@ export function createChatSession(
       setThreads(list.items);
       applyHarnesses(harnessList);
 
-      const firstId = list.items[0]?.threadId;
+      const last = composer().lastThreadId;
+      const firstId = (list.items.find((item) => item.threadId === last) ?? list.items[0])
+        ?.threadId;
       if (firstId && !activeThreadId()) {
         await hydrateThread(firstId);
       }
@@ -2332,10 +2362,11 @@ export function createChatSession(
       if (!base64) {
         throw new AppearanceIpcError('decode_failed');
       }
+      const size = decodeImageDimensionsFromBase64(input.mediaType, base64) ?? input;
       const stored = await ipc.putBlob({
         mediaType: input.mediaType,
-        width: input.width,
-        height: input.height,
+        width: size.width,
+        height: size.height,
         contentBase64: base64,
       });
       if (disposed) return;
@@ -2391,7 +2422,7 @@ export function createChatSession(
           .join('\n\n');
         if (!transcript) continue;
         found.push({
-          header: `Context from the attached session "${title || part.label}" (${part.refId}):\n\n`,
+          header: sessionContextHeader(title || part.label, part.refId),
           transcript,
         });
       } catch {
@@ -2407,6 +2438,10 @@ export function createChatSession(
     const draft = getDraftForKey(keyBefore);
     const prompt = toPlainPrompt(draft);
     if (!prompt) return 'rejected';
+    if (utf8Length(prompt) > THREAD_SEND_PROMPT_MAX_BYTES) {
+      setErrorCode('prompt_too_long');
+      return 'rejected';
+    }
 
     let parts: ReturnType<typeof toWireParts>;
     try {
@@ -2444,10 +2479,7 @@ export function createChatSession(
       }
       if (!targetThreadId) {
         const draftProjectId = newSessionProjectId();
-        // Title from what the user typed, never the leading attachment envelope markup.
-        const accepted = await ipc.createThread(
-          (parseUserTurnEnvelope(prompt).prompt.trim() || prompt).slice(0, 64),
-        );
+        const accepted = await ipc.createThread(truncateToGraphemes(draftTitle(draft), 64));
         targetThreadId = accepted.threadId;
         // Bind the thread to the draft's project before its first turn runs. If that fails, the
         // turn must not run somewhere else: drop the empty thread and keep the draft to retry.
@@ -2541,18 +2573,27 @@ export function createChatSession(
     }
   };
 
-  const sendMidStream: ChatSession['sendMidStream'] = async (mode, prompt) => {
+  const sendMidStream: ChatSession['sendMidStream'] = async (mode, prompt, draft) => {
     const clean = prompt.trim();
     const tid = activeThreadId();
     if (!clean || !tid) return false;
+    if (utf8Length(clean) > THREAD_SEND_PROMPT_MAX_BYTES) {
+      setErrorCode('prompt_too_long');
+      return false;
+    }
     try {
       setErrorCode(null);
+      const attached = draft?.parts.some(
+        (part) => part.kind === 'image' || part.kind === 'forge_ref',
+      );
+      const hasImage = draft?.parts.some((part) => part.kind === 'image');
       const selection = turnSelection();
       const accepted = await ipc.sendTurn({
         threadId: tid,
-        prompt: clean,
+        prompt: draft && attached ? await withSessionContext(clean, draft) : clean,
+        ...(draft && attached ? { parts: toWireParts(draft) } : {}),
         ...selection,
-        queueMode: mode,
+        queueMode: hasImage ? 'queue' : mode,
       });
       // The turn can end just before this send lands; the engine then starts a fresh turn
       // instead of buffering (no `queue.updated`, `firstSeq` past the `'0'` buffered marker).
@@ -4011,6 +4052,14 @@ export function createChatSession(
       try {
         const loaded = await ipc.getTextBlob?.(ref.digest);
         return loaded?.contentText;
+      } catch {
+        return undefined;
+      }
+    },
+    readImage: async (digest) => {
+      try {
+        const image = await ipc.getBlob(digest);
+        return `data:${image.mediaType};base64,${image.contentBase64}`;
       } catch {
         return undefined;
       }

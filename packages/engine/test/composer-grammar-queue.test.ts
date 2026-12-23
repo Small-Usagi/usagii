@@ -1222,3 +1222,21 @@ describe('review regressions (dev -> main promotion)', () => {
     expect(controller.items('t').map((i) => i.id)).toEqual(['q1']);
   });
 });
+
+describe('createFileSource ranking', () => {
+  test('file names come first; long paths that only contain the letters are left out', async () => {
+    const source = createFileSource({
+      root: '.',
+      listFiles: async () => [
+        'composer/readme.md',
+        'conductor/other/maps/old-server.ts',
+        'packages/ui/Composer.tsx',
+      ],
+    });
+    const found = await source.search('composer');
+    expect(found.map((item) => item.label)).toEqual([
+      'packages/ui/Composer.tsx',
+      'composer/readme.md',
+    ]);
+  });
+});

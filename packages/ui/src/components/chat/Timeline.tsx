@@ -80,6 +80,7 @@ import {
 import { MarkdownReplyBody } from './timeline/MarkdownReplyBody';
 import { PendingSteersList } from './timeline/PendingSteersList';
 import { PromptNavigator } from './timeline/PromptNavigator';
+import { turnModelName } from './timeline/turn-model-name';
 import { UserPromptBubble } from './timeline/UserPromptBubble';
 
 export interface TimelineProps {
@@ -223,12 +224,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const harnessName = (turn: HydratedTurn) =>
     props.session.harnesses().find((entry) => entry.harnessId === turn.harnessId)?.displayName ??
     turn.harnessId;
-  /** The model's name as the picker shows it; an unknown model keeps its id. */
-  const modelName = (turn: HydratedTurn): string =>
-    props.session
-      .harnesses()
-      .find((entry) => entry.harnessId === turn.harnessId)
-      ?.models?.find((model) => model.modelId === turn.model)?.displayName ?? turn.model;
+  const modelName = (turn: HydratedTurn): string => turnModelName(props.session.harnesses(), turn);
   const harnessLabel = (id: string): string =>
     props.session.harnesses().find((entry) => entry.harnessId === id)?.displayName ?? id;
   const duration = (elapsed: number) =>
@@ -734,6 +730,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                 collapseLongMessages={shouldCollapseUser()}
                                 expanded={isUserExpanded()}
                                 is12HourTime={is12HourTime()}
+                                readImage={props.session.readImage}
                                 onToggleExpanded={() =>
                                   setExpandedUserTurns((prev) => ({
                                     ...prev,

@@ -67,3 +67,10 @@ export const appMessageSchema = z.discriminatedUnion('type', [
 ]);
 
 export const APP_MESSAGE_TYPES = ['app.call', 'app.result', 'app.event'] as const;
+
+/** The chat a composer belongs to: its thread, or the project a new one will start in, or neither. */
+export const chatPlaceSchema = z.strictObject({
+  threadId: z.uuid().optional(),
+  project: z.string().min(1).max(1024).optional(),
+});
+export type ChatPlace = z.infer<typeof chatPlaceSchema>;

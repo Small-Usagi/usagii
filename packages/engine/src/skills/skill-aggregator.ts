@@ -126,12 +126,25 @@ function parseFrontmatter(
       blockFolded = marker === '>';
       continue;
     }
-    const val = marker.replace(/^['"]|['"]$/g, '');
+    const val = scalar(marker);
     if (key === 'name' && val) name = val;
     if (key === 'description' && val) description = val;
   }
   flushBlock();
   return { name, description };
+}
+
+/** One YAML value on its own line: quoted ones lose their quotes and escapes. */
+function scalar(raw: string): string {
+  if (/^".*"$/.test(raw)) {
+    try {
+      return String(JSON.parse(raw));
+    } catch {
+      return raw.slice(1, -1).replace(/\\(["\\])/g, '$1');
+    }
+  }
+  if (/^'.*'$/.test(raw)) return raw.slice(1, -1).replaceAll("''", "'");
+  return raw;
 }
 
 function collectSkillFiles(rootDir: string, maxDepth = 4): string[] {

@@ -6,6 +6,7 @@ import {
   type AppSettingMap,
   appMethod,
   appSetting,
+  chatPlaceSchema,
 } from './contract';
 import { SWITCH_LIST_DEFAULTS, switchListSchema } from './switches';
 
@@ -57,6 +58,11 @@ export const SKILLS_METHODS = {
   'skills.list': appMethod(
     z.strictObject({ project: projectRoot.optional() }),
     z.strictObject({ skills: z.array(skillItemSchema).max(2048) }),
+  ),
+  /** The skills `$name` can use in a chat: only those switched on. */
+  'skills.forChat': appMethod(
+    z.strictObject({ chat: chatPlaceSchema }),
+    z.strictObject({ skills: z.array(z.strictObject({ name, description })).max(2048) }),
   ),
   'skills.read': appMethod(
     z.strictObject({ id: itemId, project: projectRoot.optional() }),

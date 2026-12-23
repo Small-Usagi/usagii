@@ -8,6 +8,7 @@ import {
   DEFAULT_SUBAGENT_PROFILES,
   type HarnessSessionConfigEntry,
   type Message,
+  type SubagentProfile,
 } from '@usagii/shared';
 import type { ApprovalPolicyEngine } from '../src/acp/approvals';
 import { HarnessRegistry, type LaunchResolution } from '../src/acp/registry';
@@ -1202,6 +1203,18 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
   });
   test('child launch carries the profile model / effort / read-only args via withTurnArgs', async () => {
     const { chat, launches, startParentTurn } = await setup();
+    const pinned: Record<string, Partial<SubagentProfile>> = {
+      implement: { harnessId: 'claude-code', modelId: 'claude-sonnet-4-5' },
+      review: { harnessId: 'codex', modelId: 'gpt-5' },
+    };
+    await chat.handleCommand(
+      cmd('subagents.settings.set', {
+        settings: {
+          ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+          profiles: DEFAULT_SUBAGENT_PROFILES.map((p) => ({ ...p, ...pinned[p.id] })),
+        },
+      }),
+    );
     const parent = await startParentTurn('full');
 
     const impl = payloadOf(
@@ -1235,9 +1248,9 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
     expect(review.ok).toBe(true);
     expect(launches.at(-1)?.harnessId).toBe('codex');
     expect(launches.at(-1)?.sessionConfig).toEqual([
+      { configId: 'mode', value: 'read-only' },
       { configId: 'model', value: 'gpt-5' },
       { configId: 'reasoning_effort', value: 'high' },
-      { configId: 'mode', value: 'read-only' },
     ]);
     await parent.finishParent();
   });

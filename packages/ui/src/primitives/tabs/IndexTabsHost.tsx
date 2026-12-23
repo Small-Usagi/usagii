@@ -43,6 +43,8 @@ export interface IndexSearchHit<TId extends string = string> {
   readonly sectionLabel: string;
   readonly entryId?: string;
   readonly label: string;
+  /** Opens what was found (e.g. a sub-page) after the section shows, instead of revealing a row. */
+  readonly onPick?: () => void;
 }
 
 /** Optional search above the navigation. */
@@ -335,7 +337,8 @@ export function IndexTabsHost<TId extends string = string>(
       props.onChange(hit.sectionId);
       setQuery('');
       setNavOpen(false);
-      if (hit.entryId) revealEntry(hit.entryId);
+      if (hit.onPick) hit.onPick();
+      if (hit.entryId && !hit.onPick) revealEntry(hit.entryId);
       else headingEl?.focus();
     });
   };

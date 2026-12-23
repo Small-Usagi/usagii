@@ -395,6 +395,18 @@ function supportsSessionResume(initResult: unknown): boolean {
   return typeof sc === 'object' && sc !== null && 'resume' in sc && sc.resume !== null;
 }
 
+function supportsImages(initResult: unknown): boolean {
+  if (typeof initResult !== 'object' || initResult === null) return false;
+  const caps = (initResult as Record<string, unknown>).agentCapabilities;
+  if (typeof caps !== 'object' || caps === null) return false;
+  const prompt = (caps as Record<string, unknown>).promptCapabilities;
+  return (
+    typeof prompt === 'object' &&
+    prompt !== null &&
+    (prompt as Record<string, unknown>).image === true
+  );
+}
+
 function supportsSystemPrompt(initResult: unknown): boolean {
   if (typeof initResult !== 'object' || initResult === null) return false;
   const caps = (initResult as Record<string, unknown>).agentCapabilities;
@@ -463,6 +475,8 @@ export class AcpAdapter implements AdapterContract {
   private peer: AcpJsonRpcPeer | undefined;
   private activeSessionId: string | undefined;
   private activeTurnId = '';
+  /** Whether the harness takes image blocks in a prompt (`promptCapabilities.image`). */
+  private imagesSupported = false;
   private stopRequested = false;
   private settled = false;
   private signInBlocked = false;
@@ -756,6 +770,12 @@ export class AcpAdapter implements AdapterContract {
           // Best effort: the original prompt is always complete.
         }
         promptParts.push(prepared?.prompt ?? turnInput.prompt);
+        const images = turnInput.images ?? [];
+        if (images.length > 0 && !this.imagesSupported) {
+          promptParts.push(
+            '(The attached images could not be delivered: this agent does not accept images. Tell the user.)',
+          );
+        }
         const combinedPrompt = promptParts.join('\n\n');
 
         const promptTimeoutOptions =
@@ -766,7 +786,14 @@ export class AcpAdapter implements AdapterContract {
           'session/prompt',
           {
             sessionId: this.activeSessionId,
-            prompt: [{ type: 'text', text: combinedPrompt }],
+            prompt: [
+              { type: 'text', text: combinedPrompt },
+              ...(this.imagesSupported ? images : []).map((image) => ({
+                type: 'image',
+                mimeType: image.mediaType,
+                data: image.dataBase64,
+              })),
+            ],
           },
           promptTimeoutOptions,
         );
@@ -1159,6 +1186,7 @@ export class AcpAdapter implements AdapterContract {
       return;
     }
 
+    this.imagesSupported = supportsImages(initRes);
     const sessionCwd = specCwd ?? this.options.worktreeRoot;
     // ACP wants env as a list of names and values, always present; strict harnesses refuse the session otherwise.
     const mcpServers = (this.options.mcpServers ?? []).map((server) => ({

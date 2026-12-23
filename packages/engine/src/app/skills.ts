@@ -18,6 +18,7 @@ import {
   type SkillText,
   skillKey,
 } from '@usagii/shared';
+import type { ComposerSkill } from '../composer/mention-resolver';
 import { type AggregatedSkill, aggregateSkills } from '../skills/skill-aggregator';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { type PluginSkillContribution, readPluginContributions } from './plugins';
@@ -298,6 +299,30 @@ export function attachSkills(deps: {
 export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
   const home = homedir();
   const store = new SkillFileStore(home);
+  const pluginSkills = async (project?: string): Promise<PluginSkillContribution[]> => {
+    const plugins = await ctx.settings.get('plugins', project ?? null);
+    return readPluginContributions(home, (id) => isSwitchedOn(plugins, id)).skills;
+  };
+  // `$name` in a message: the skills shown as on in Settings, plugin ones included.
+  const chatSkills = async (root: string | null): Promise<ComposerSkill[]> => {
+    const { enabled } = await ctx.settings.get('skills', root);
+    const own = aggregateSkills({ ...(root ? { worktreeRoot: root } : {}), userHomeDir: home });
+    return [
+      ...own.filter((skill) => enabled[skillKey(skill.name)] ?? true),
+      ...(await pluginSkills(root ?? undefined)).map((skill) => ({
+        name: skill.name,
+        description: skill.description,
+        content: skill.instructions,
+      })),
+    ];
+  };
+  ctx.chat.setComposerSkills(chatSkills);
+  ctx.router.handle('skills.forChat', async ({ chat }) => ({
+    skills: (await chatSkills(await ctx.chat.chatRoot(chat))).map(({ name, description }) => ({
+      name: name.slice(0, 128),
+      description: description.slice(0, 256),
+    })),
+  }));
   attachSkills({
     router: ctx.router,
     store,
@@ -306,10 +331,7 @@ export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle 
       mkdirSync(dir, { recursive: true });
       await ctx.host.request('folder.open', { path: dir });
     },
-    pluginSkills: async (project) => {
-      const plugins = await ctx.settings.get('plugins', project ?? null);
-      return readPluginContributions(home, (id) => isSwitchedOn(plugins, id)).skills;
-    },
+    pluginSkills,
   });
   return undefined;
 }

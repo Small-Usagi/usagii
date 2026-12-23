@@ -15,6 +15,7 @@ import {
   buildHarnessSessionConfig,
   buildHarnessTurnArgs,
   CHECKPOINT_TURN_LIST_CAP,
+  type ChatPlace,
   type ChecklistItem,
   type ContextPin,
   type ContextSettings,
@@ -24,6 +25,7 @@ import {
   DEFAULT_SUBAGENT_PROFILES,
   type HandoffRecord,
   type HarnessSummary,
+  type HydratedMessagePart,
   harnessAllowsBlockingMcpTools,
   harnessSupportsMcpTools,
   type InlineShellRun,
@@ -62,6 +64,7 @@ import {
   type UiCapabilityTier,
   type UiRenderMode,
   type UiSpecPatch,
+  USER_TURN_PROMPT_MAX_BYTES,
 } from '@usagii/shared';
 import {
   AcpAdapter,
@@ -89,7 +92,7 @@ import {
 } from '../acp/transport/errors';
 import { buildWorktreeSpawnSpec } from '../acp/transport/process-tree';
 import type { WritePreparation } from '../acp/worktree-broker';
-import type { AdapterContract } from '../adapters/contract';
+import type { AdapterContract, TurnImage } from '../adapters/contract';
 import { createFakeAdapter } from '../adapters/fake/adapter';
 import { OPENROUTER_MODEL, type OpenRouterFetchResponse } from '../adapters/openrouter/adapter';
 import type { DiskBlobStore } from '../blobs/disk-store';
@@ -104,6 +107,7 @@ import { dedupeAttachedFiles } from '../composer/attachment-read-dedupe';
 import { createDefaultComposerResolver } from '../composer/default-sources';
 import {
   type ComposerMentionResolver,
+  type ComposerSkill,
   sanitizeUserTurnEnvelope,
 } from '../composer/mention-resolver';
 import { AstWorkingSetLedger } from '../context/ast-ledger';
@@ -271,7 +275,7 @@ import { ThinkTagSplitter } from './think-splitter';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
 
 /** `thread.send` / `startTurn` prompt limit (UTF-8 bytes); composer expansion must fit it. */
-const THREAD_SEND_PROMPT_MAX_BYTES = 16_384;
+const THREAD_SEND_PROMPT_MAX_BYTES = USER_TURN_PROMPT_MAX_BYTES;
 /** Shown on a block whose in-place edit ended with the turn stopped or failed. */
 const GENUI_EDIT_INTERRUPTED_MESSAGE = 'The edit was interrupted; kept the previous version.';
 
@@ -1440,6 +1444,34 @@ function describeTurnError(err: unknown): string {
  * optional dual-auth presets such as OpenCode Go do not gate the harness's native route.
  * @consumers EnginePipeServer, ContextService, adapter implementations, `main.ts`
  */
+/** Saved message parts as they were sent, so a retry keeps its attachments. */
+function toPartDescriptors(parts: readonly HydratedMessagePart[]): MessagePartDescriptor[] {
+  let caret = 0;
+  return parts.flatMap((part): MessagePartDescriptor[] => {
+    const label = part.label ?? 'attachment';
+    if (part.kind === 'text') {
+      if (!part.text) return [];
+      caret += part.text.length;
+      return [{ kind: 'text', text: part.text }];
+    }
+    if (part.kind === 'image') {
+      const { digest, mediaType, width, height } = part;
+      if (!digest || !mediaType || !width || !height) return [];
+      return [{ kind: 'image', digest, mediaType, width, height, label }];
+    }
+    if (!part.refId) return [];
+    return [
+      {
+        kind: 'forge_ref',
+        refId: part.refId,
+        label,
+        resourceKind: part.resourceKind ?? 'issue',
+        caret,
+      },
+    ];
+  });
+}
+
 export class DurableChatService implements ContextChatDelegate {
   private readonly worker: SqliteWorkerClient;
   private readonly blobStore: DiskBlobStore;
@@ -2490,6 +2522,17 @@ export class DurableChatService implements ContextChatDelegate {
    * Built-in composer sources for `threadId`'s worktree (files, folders, symbols, git diff, skills,
    * `#thread` handoff slices, `@` targets). Built per expanding send; read-only.
    */
+  private composerSkills?: (root: string | null) => Promise<readonly ComposerSkill[]>;
+
+  /** The folder a chat works in, or a new chat will; null for one without a project. */
+  async chatRoot(chat: ChatPlace): Promise<string | null> {
+    if (!chat.threadId) return chat.project ?? null;
+    const binding = await this.worker
+      .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId: chat.threadId })
+      .catch(() => null);
+    return binding?.rootPath ?? this.defaultWorktreeRoot ?? null;
+  }
+
   private async defaultComposerResolver(threadId: string): Promise<ComposerMentionResolver> {
     const binding = await this.worker
       .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId })
@@ -2502,9 +2545,12 @@ export class DurableChatService implements ContextChatDelegate {
       })
       .catch(() => null);
     const threads = (listed?.items ?? []).map((t) => ({ threadId: t.threadId, title: t.title }));
+    const root = binding?.rootPath ?? this.defaultWorktreeRoot ?? null;
+    const skills = await this.composerSkills?.(root);
     return createDefaultComposerResolver({
       threadId,
-      root: binding?.rootPath ?? this.defaultWorktreeRoot ?? null,
+      root,
+      ...(skills ? { skills } : {}),
       // Linux-form WSL roots need the distro for the Windows Git route (`!diff` would be empty).
       ...(binding?.distro ? { distro: binding.distro } : {}),
       tokenCounter: this.tokenCounter,
@@ -2702,6 +2748,11 @@ export class DurableChatService implements ContextChatDelegate {
   /** Exposes the extension lifecycle intercept host (`input.receive` & `tool.call`). */
   getExtensionHost(): ExtensionHost {
     return this.extensionHost;
+  }
+
+  /** Sets which skills `$name` may use; until then every skill found on disk can be used. */
+  setComposerSkills(read: (root: string | null) => Promise<readonly ComposerSkill[]>): void {
+    this.composerSkills = read;
   }
 
   /** Replaces the active extension lifecycle intercept host. */
@@ -5349,6 +5400,7 @@ export class DurableChatService implements ContextChatDelegate {
             threadId,
             turnId: started.turnId,
             prompt: meta.prompt,
+            parts: toPartDescriptors(await this.readTurnParts(threadId, turnId)),
           });
           const launchResolved = retryRoot
             ? await resolveCanonicalWorktreeKeyDetailed(retryRoot)
@@ -8928,6 +8980,35 @@ export class DurableChatService implements ContextChatDelegate {
     return out;
   }
 
+  private async readTurnParts(threadId: string, turnId: string): Promise<HydratedMessagePart[]> {
+    return this.worker.threadOp<HydratedMessagePart[]>('getMessageParts', {
+      principalId: this.principalId,
+      threadId,
+      turnId,
+      afterOrdinal: 0,
+      profile: this.profileId,
+    });
+  }
+
+  /** The pictures of a turn's message. A missing one fails the turn instead of being left out silently. */
+  private async loadTurnImages(input: {
+    readonly threadId: string;
+    readonly turnId: string;
+  }): Promise<TurnImage[]> {
+    const parts = await this.readTurnParts(input.threadId, input.turnId);
+    return parts.flatMap((part) => {
+      if (part.kind !== 'image' || !part.digest) return [];
+      const blob = this.blobStore.get(part.digest);
+      return [
+        {
+          mediaType: blob.mediaType,
+          dataBase64: blob.contentBase64,
+          label: part.label ?? 'image',
+        },
+      ];
+    });
+  }
+
   private async persistInitialTurnState(input: {
     readonly threadId: string;
     readonly turnId: string;
@@ -9859,8 +9940,14 @@ export class DurableChatService implements ContextChatDelegate {
             })
             .catch(() => null);
         }
+        const images = input.route === 'acp' ? await this.loadTurnImages(input) : [];
         for await (const ev of adapter.start(
-          { turnId: input.turnId, prompt: input.prompt, seed: seedFromUuid(input.turnId) },
+          {
+            turnId: input.turnId,
+            prompt: input.prompt,
+            seed: seedFromUuid(input.turnId),
+            ...(images.length > 0 ? { images } : {}),
+          },
           {
             mode: snapshot.mode,
             instructions: staticPrefix.instructions,

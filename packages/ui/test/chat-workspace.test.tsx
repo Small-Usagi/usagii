@@ -1761,7 +1761,9 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const preferences = port.load();
 
     expect(await session.createAndOpenThread('New conversation')).not.toBeNull();
-    expect(port.load()).toEqual(preferences);
+    // Only the session on screen changed.
+    const withoutLast = (raw: string | null) => ({ ...JSON.parse(raw ?? '{}'), lastThreadId: '' });
+    expect(withoutLast(port.load())).toEqual(withoutLast(preferences));
     expect(session.route()).toBe('acp');
     expect(session.selectedHarnessId()).toBe('opencode');
     expect(session.modelId()).toBe('openai/gpt-5');

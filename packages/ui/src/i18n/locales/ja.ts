@@ -1669,6 +1669,8 @@ export const JA_CATALOG = {
   'chat.error.promptBlocked': '有効な拡張フックによってメッセージがブロックされました。',
   'chat.error.sendStopped':
     'このメッセージが追加される前にターンが停止されました。送信元のセッションの入力欄に残っているので、もう一度送信できます。',
+  'chat.error.tooLong':
+    'メッセージが長すぎます。短くするか、テキストをファイルに保存して添付してください。',
   'chat.error.threadBusy':
     'このチャットは処理中です。現在のターンが終わってから、もう一度お試しください。',
   'chat.composer.steerTooltip': '実行中のターンを誘導',

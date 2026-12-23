@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { Dynamic } from '@solidjs/web';
-import { type SubagentRunState, TERMINAL_PROFILE_IDS } from '@usagii/shared';
+import { type ChatPlace, type SubagentRunState, TERMINAL_PROFILE_IDS } from '@usagii/shared';
 import {
   createEffect,
   createMemo,
@@ -169,7 +169,7 @@ import { McpPage } from './pages/settings/McpPage';
 import { NotificationsPage } from './pages/settings/NotificationsPage';
 import { PluginsPage } from './pages/settings/PluginsPage';
 import { ProvidersPage } from './pages/settings/ProvidersPage';
-import { plansLeftOff } from './pages/settings/providers/provider-data';
+import { harnessInstalled, plansLeftOff } from './pages/settings/providers/provider-data';
 import { SkillsPage } from './pages/settings/SkillsPage';
 import { SubagentsPage } from './pages/settings/SubagentsPage';
 import { HarnessModelsContext } from './pages/settings/shared/HarnessModelField';
@@ -477,7 +477,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
   createEffect(
     () => undefined,
     () => {
-      void ahpClient?.connect();
+      // After the effect run: connecting writes its state at once, which an effect may not do.
+      queueMicrotask(() => void ahpClient?.connect());
     },
   );
   onCleanup(() => ahpClient?.dispose());
@@ -650,6 +651,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
       onStarted: (threadId, runId) => watchDispatchApprovals(threadId, runId),
     });
   }
+  /** The open chat for composer lookups; a new one goes by the project picked for it. */
+  const chatPlace = (): ChatPlace => {
+    const threadId = chatSession.activeThreadId();
+    if (threadId) return { threadId };
+    const projectId = chatSession.newSessionProjectId?.();
+    const project = workspaceSession.projects().find((item) => item.projectId === projectId);
+    return project ? { project: project.rootPath } : {};
+  };
   // Built-in composer trigger providers (`@` agents/targets, `$` skills, `#` threads/projects, `!`
   // workspace context) over live session data; pills carry refs the engine expands and masks on send.
   onCleanup(
@@ -657,13 +666,19 @@ export function AppShell(props: AppShellProps): JSX.Element {
       agents: () => subagentSettings.settings().profiles,
       threads: () => chatSession.threads().filter((t) => !t.archived),
       projects: () => workspaceSession.projects(),
-      explorerEntries: () => workspaceSession.explorerEntries(),
+      searchProject: async (kind, query) =>
+        (
+          await appRpc.call('project.search', {
+            chat: chatPlace(),
+            kind,
+            query: query.slice(0, 256),
+          })
+        ).paths,
       commits: () => workspaceSession.commits(),
       hasGitRepo: () => workspaceSession.gitStatus() !== null,
       // Active terminal's scrollback; the engine masks `!terminal` content before dispatch.
       terminalOutput: () => terminalSessions.activeScrollback(),
-      // `$skill` names resolve engine-side against the installed skill catalogue.
-      skills: () => [],
+      skills: async () => (await appRpc.call('skills.forChat', { chat: chatPlace() })).skills,
     }),
   );
   /**
@@ -1190,7 +1205,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       })();
     });
   };
-  const openProviderFromHarnesses = (providerId: string): void => {
+  const openProviderPage = (providerId: string): void => {
     setPendingProviderId(providerId);
     setSettingsTab('providers');
   };
@@ -2621,8 +2636,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ),
       get entries() {
         return providerSession.providers().map((provider) => ({
-          id: 'providers.roster',
+          id: `providers.roster.${provider.providerId}`,
           label: i18n.t('settings.search.providerHit', { name: provider.displayName }),
+          onPick: () => openProviderPage(provider.providerId),
         }));
       },
     },
@@ -2640,7 +2656,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         <HarnessesPage
           session={providerSession}
           chat={chatSession}
-          onOpenProvider={openProviderFromHarnesses}
+          onOpenProvider={openProviderPage}
           onRunCommand={runHarnessCommandInTerminal}
           installs={harnessInstalls}
           onAddCustomHarness={async (custom) => {
@@ -2661,7 +2677,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
             keywords: [i18n.t('providers.harnessPicker.heading')],
           },
           ...providerSession.harnesses().map((entry) => ({
-            id: 'harnesses.roster',
+            id: harnessInstalled(entry)
+              ? `harnesses.roster.${entry.manifest.harnessId}`
+              : 'harnesses.install',
             label: i18n.t('settings.search.harnessHit', { name: entry.manifest.displayName }),
           })),
         ];

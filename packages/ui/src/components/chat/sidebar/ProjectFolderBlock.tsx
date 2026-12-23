@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { ThreadListItem } from '@usagii/shared';
 import { createUniqueId, For, Show } from 'solid-js';
+import { focusField } from '../../../lib/focus-field';
 import { isIMECompositionEvent } from '../../../lib/ime';
 import { ChevronRight, Ellipsis, Pencil, ProjectFolder, Trash2 } from '../../../primitives/icon';
 import { Collapse, createFlipList } from '../../../primitives/motion';
@@ -91,10 +92,7 @@ export function ProjectFolderBlock(props: ProjectFolderBlockProps): JSX.Element 
               type="text"
               value={props.renameDraft}
               aria-label={t('chat.threads.folderNameLabel')}
-              autofocus
-              ref={(el) => {
-                queueMicrotask(() => el.select());
-              }}
+              ref={focusField}
               onInput={(ev) => props.onRenameDraftChange(ev.currentTarget.value)}
               onBlur={() => props.onCommitRename()}
               onKeyDown={(ev) => {

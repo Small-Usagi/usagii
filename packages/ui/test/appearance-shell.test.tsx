@@ -28,6 +28,7 @@ import {
 import { flush as solidFlush } from 'solid-js';
 import { translate } from '../src/i18n/catalog';
 import type { AppearanceSessionIpc } from '../src/lib/appearance-session';
+import { createNoopWorkspaceIpc } from '../src/lib/noop-ipc';
 import type { PreviewIpcPort } from '../src/lib/preview-ipc';
 import {
   type MediaQueryListLike,
@@ -74,6 +75,7 @@ interface ShellProps {
   mediaPort: MediaQueryPort;
   themeRoot: HTMLElement;
   locale: 'en' | 'zh-Hans' | 'zh-Hant' | 'ja';
+  workspaceIpc?: ReturnType<typeof createNoopWorkspaceIpc>;
 }
 
 interface AppShellModule {
@@ -274,11 +276,32 @@ function createFakePreviewIpc(): PreviewIpcPort {
   };
 }
 
+/** A workspace with one project open, so Settings → Project shows its form. */
+const projectWorkspace = () => ({
+  ...createNoopWorkspaceIpc(),
+  listProjects: async () => ({
+    projects: [
+      {
+        projectId: 'p1',
+        name: 'demo',
+        rootPath: 'C:\\demo',
+        envKind: 'windows' as const,
+        distro: null,
+        defaultBranch: 'main',
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ],
+    activeProjectId: 'p1',
+  }),
+});
+
 async function mountShell(
   options: {
     server?: FakeServer;
     showDiagnostics?: boolean;
     previewIpc?: PreviewIpcPort;
+    workspaceIpc?: ReturnType<typeof createNoopWorkspaceIpc>;
     locale?: ShellProps['locale'];
   } = {},
 ): Promise<Mounted> {
@@ -293,6 +316,7 @@ async function mountShell(
       showDiagnostics={options.showDiagnostics ?? false}
       ipc={server.ipc}
       previewIpc={options.previewIpc}
+      workspaceIpc={options.workspaceIpc}
       pickFile={async () => null}
       mediaPort={port}
       themeRoot={themeRoot}
@@ -413,18 +437,17 @@ describe('AppShell views', () => {
       const settingsButton = view.getByRole('button', { name: 'Settings' });
       fireEvent.click(settingsButton);
       fireEvent.click(view.getByRole('tab', { name: 'Browser' }));
-      const homepage = view.getByLabelText<HTMLInputElement>('Browser homepage');
+      const homepage = view.getByLabelText<HTMLInputElement>('Homepage');
       expect(homepage.value).toBe('https://duckduckgo.com/');
-      const form = homepage.closest('form') as HTMLFormElement;
 
       fireEvent.input(homepage, { target: { value: 'file:///tmp/page.html' } });
-      fireEvent.submit(form);
-      expect(homepage.getAttribute('aria-invalid')).toBe('true');
+      fireEvent.keyDown(homepage, { key: 'Enter' });
+      expect(homepage.closest('[data-invalid="true"]')).not.toBeNull();
       expect(window.localStorage.getItem(settingsKey)).toBeNull();
 
       fireEvent.input(homepage, { target: { value: 'https://example.test/start' } });
-      fireEvent.submit(form);
-      expect(homepage.getAttribute('aria-invalid')).toBeNull();
+      fireEvent.keyDown(homepage, { key: 'Enter' });
+      expect(homepage.closest('[data-invalid="true"]')).toBeNull();
       expect(JSON.parse(window.localStorage.getItem(settingsKey) ?? '{}')).toEqual({
         homepage: 'https://example.test/start',
         playwrightEnabled: false,
@@ -571,11 +594,11 @@ describe('AppShell views', () => {
     ).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: 'Providers' }));
     await flush();
-    expect(view.getByLabelText('Model providers')).toBeTruthy();
+    expect(view.getByLabelText('Search providers')).toBeTruthy();
     expect(view.queryByRole('list', { name: 'Official CLI harnesses' })).toBeNull();
     fireEvent.click(view.getByRole('tab', { name: 'Harnesses' }));
     await flush();
-    expect(view.getByLabelText('Search harnesses')).toBeTruthy();
+    expect(settingsHub().querySelector('[data-setting-id="harnesses.install"]')).not.toBeNull();
     expect(view.queryByRole('list', { name: 'Providers' })).toBeNull();
 
     expect(view.queryByRole('tab', { name: 'Diagnostics' })).toBeNull();
@@ -615,7 +638,7 @@ describe('AppShell views', () => {
     ).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: 'Providers' }));
     await flush();
-    expect(view.getByLabelText('Model providers')).toBeTruthy();
+    expect(view.getByLabelText('Search providers')).toBeTruthy();
     expect(view.queryByText(/Usagii M1 Diagnostics/)).toBeNull();
   });
 });
@@ -1018,14 +1041,14 @@ describe('AppShell settings hub integration', () => {
     ).toBeNull();
   }, 20_000);
 
-  test('an unsaved homepage asks before Settings closes: Keep editing stays, Discard closes', async () => {
-    const { view } = await mountShell();
+  test('an unsaved check command asks before Settings closes: Keep editing stays, Discard closes', async () => {
+    const { view } = await mountShell({ workspaceIpc: projectWorkspace() });
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
-    fireEvent.click(view.getByRole('tab', { name: 'Browser' }));
+    fireEvent.click(view.getByRole('tab', { name: 'Project' }));
     await flush();
-    const draft = 'https://example.com/unsaved-draft';
-    fireEvent.input(view.getByLabelText('Browser homepage'), { target: { value: draft } });
+    const draft = 'bun test unsaved';
+    fireEvent.input(view.getByLabelText('Check command'), { target: { value: draft } });
 
     fireEvent.click(within(settingsDialog()).getByRole('button', { name: 'Close' }));
     await flush();
@@ -1034,7 +1057,7 @@ describe('AppShell settings hub integration', () => {
     await flush();
     expect(view.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
     expect(view.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
-    expect((view.getByLabelText('Browser homepage') as HTMLInputElement).value).toBe(draft);
+    expect((view.getByLabelText('Check command') as HTMLInputElement).value).toBe(draft);
 
     // Switching section is guarded the same way.
     fireEvent.click(view.getByRole('tab', { name: 'Appearance' }));
@@ -1051,16 +1074,16 @@ describe('AppShell settings hub integration', () => {
     expect(view.queryByRole('dialog', { name: 'Settings' })).toBeNull();
   }, 20_000);
   test("the palette's Switch Harness / Model asks before leaving an unsaved Settings section", async () => {
-    const { view } = await mountShell();
+    const { view } = await mountShell({ workspaceIpc: projectWorkspace() });
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
-    fireEvent.click(view.getByRole('tab', { name: 'Browser' }));
+    fireEvent.click(view.getByRole('tab', { name: 'Project' }));
     await flush();
-    const draft = 'https://example.com/unsaved-draft';
-    fireEvent.input(view.getByLabelText('Browser homepage'), { target: { value: draft } });
+    const draft = 'bun test unsaved';
+    fireEvent.input(view.getByLabelText('Check command'), { target: { value: draft } });
 
     // Ctrl+K opens the palette over the open Settings dialog.
-    fireEvent.keyDown(view.getByLabelText('Browser homepage'), { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(view.getByLabelText('Check command'), { key: 'k', ctrlKey: true });
     await flush();
     const option = await waitFor(() =>
       view.getByRole('option', { name: /Switch Harness \/ Model/ }),
@@ -1070,8 +1093,8 @@ describe('AppShell settings hub integration', () => {
     const confirm = view.getByRole('dialog', { name: 'Discard unsaved changes?' });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Keep editing' }));
     await flush();
-    expect((view.getByLabelText('Browser homepage') as HTMLInputElement).value).toBe(draft);
-    expect(textOf(settingsHub(), '.ura-index-sheet-title')).toBe('Browser');
+    expect((view.getByLabelText('Check command') as HTMLInputElement).value).toBe(draft);
+    expect(textOf(settingsHub(), '.ura-index-sheet-title')).toBe('Project');
   }, 20_000);
   test('normal Settings names the dialog once, with no sidebar title, localized nav toggle and active page subtitle', async () => {
     const { view } = await mountShell();
@@ -1133,7 +1156,7 @@ describe('AppShell settings hub integration', () => {
     expect(isPressed(view.getByRole('button', { name: 'Settings' }))).toBe(true);
   });
 
-  test('settings search reaches the harness picker and Re-probe on Harnesses, and Providers by name', async () => {
+  test('settings search reaches the harness picker on Harnesses, and Providers by name', async () => {
     const { view } = await mountShell();
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
@@ -1145,7 +1168,7 @@ describe('AppShell settings hub integration', () => {
     fireEvent.click(hit.querySelector('button') as HTMLElement);
     await flush();
     expect(textOf(settingsHub(), '.ura-index-nav-toggle-value')).toBe('Harnesses');
-    expect(within(settingsDialog()).getByLabelText('Search harnesses')).toBeTruthy();
+    expect(settingsHub().querySelector('[data-setting-id="harnesses.install"]')).not.toBeNull();
 
     fireEvent.input(search(), { target: { value: 'providers' } });
     fireEvent.click(
@@ -1155,7 +1178,7 @@ describe('AppShell settings hub integration', () => {
     );
     await flush();
     expect(textOf(settingsHub(), '.ura-index-nav-toggle-value')).toBe('Providers');
-    expect(within(settingsDialog()).getByLabelText('Model providers')).toBeTruthy();
+    expect(within(settingsDialog()).getByLabelText('Search providers')).toBeTruthy();
   });
 
   test('search finds real provider and harness names and focuses their anchors, read-only', async () => {
@@ -1190,17 +1213,18 @@ describe('AppShell settings hub integration', () => {
 
     await choose('quill', 'Harness: Quill Runner');
     expect(section()).toBe('Harnesses');
-    expect(anchor('harnesses.roster').contains(document.activeElement)).toBe(true);
-    expect(anchor('harnesses.roster').getAttribute('data-setting-flash')).toBe('true');
+    // Not installed, so the row that installs harnesses is what gets shown.
+    expect(anchor('harnesses.install').contains(document.activeElement)).toBe(true);
+    expect(anchor('harnesses.install').getAttribute('data-setting-flash')).toBe('true');
     expect(anchor('harnesses.picker').hasAttribute('data-setting-flash')).toBe(false);
 
     await choose('nimbus', 'Provider: Nimbus Relay');
     expect(section()).toBe('Providers');
-    expect(anchor('providers.roster').contains(document.activeElement)).toBe(true);
+    expect(textOf(settingsHub(), '.ura-index-sheet')).toContain('Nimbus Relay');
 
     await choose('model picker', 'Model picker');
     expect(section()).toBe('Harnesses');
-    expect(anchor('harnesses.picker').contains(document.activeElement)).toBe(true);
+    expect(anchor('harnesses.picker').getAttribute('data-setting-flash')).toBe('true');
 
     expect(probes).toBe(0);
     expect(server.counts.updateSettings).toBe(0);

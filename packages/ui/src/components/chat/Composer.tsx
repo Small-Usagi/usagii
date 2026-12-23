@@ -48,6 +48,7 @@ import {
   canSendDraft,
   createOrderedDraft,
   type DraftPosition,
+  draftHasWords,
   hasPendingOrFailedImages,
   insertMentionAt,
   insertTextAt,
@@ -57,7 +58,7 @@ import {
   replaceDraftText,
   setMentionResolution,
   setTextPart,
-  toMidStreamPrompt,
+  toPlainPrompt,
   undo,
   unwrapMentionPart,
 } from '../../lib/ordered-draft';
@@ -122,6 +123,7 @@ export interface ComposerProps {
   readonly onSendMidStream?: (
     mode: SendQueueMode,
     prompt: string,
+    draft?: OrderedDraftState,
   ) => Promise<boolean | undefined> | boolean | undefined;
   readonly onRewindTurn?: (turnId: string) => Promise<void> | void;
   /** Turns with captured pre-edit files (from `checkpoint.list`); unset = unknown, allow any. */
@@ -720,25 +722,27 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Registered `/` commands (e.g. `/spawn:<role>`) never go out as steer/queue prompts.
     if (runRegisteredCommand()) return;
     if (midStreamSending()) return;
-    // Text plus mention pills (serialized into the user turn envelope); attachments stay.
-    const text = toMidStreamPrompt(draft());
+    const sent = draft();
+    const text = toPlainPrompt(sent);
     if (!text) return;
-    const sentIdentity = midStreamDraftIdentity(draft());
+    const sentIdentity = midStreamDraftIdentity(sent);
+    const sentIds = new Set(sent.parts.map((part) => part.id));
     // Resolve the draft's thread before awaiting: a thread switch mid-flight must not edit
     // another thread's draft.
     const threadId = props.session.activeThreadId();
     setMidStreamSending(true);
     try {
-      const ok = await props.onSendMidStream?.(mode, text);
+      const ok = await props.onSendMidStream?.(mode, text, sent);
       if (ok !== false) {
-        // Queued/steer items carry text only; attachments (images, forge refs) stay in the
-        // draft so they are not silently dropped and can go with the next regular send. Text
-        // is cleared only if it is still exactly what was sent (edits made meanwhile survive).
+        // Cleared only if the words are still exactly what was sent (edits made meanwhile
+        // survive); an attachment added while the send was in flight stays too.
         const clearSent = (prev: OrderedDraftState): OrderedDraftState => {
           // Compared without resolution metadata: a pill resolving while the send was in flight
           // must not keep the sent text in the draft (a resend would duplicate it).
           if (midStreamDraftIdentity(prev) !== sentIdentity) return prev;
-          const kept = prev.parts.filter((p) => p.kind !== 'text' && p.kind !== 'mention');
+          const kept = prev.parts.filter(
+            (p) => p.kind !== 'text' && p.kind !== 'mention' && !sentIds.has(p.id),
+          );
           if (kept.length === 0) return createOrderedDraft('');
           return {
             ...prev,
@@ -1131,9 +1135,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       }
       if (activeOpenTurn() && canSendDraft(draft())) {
         event.preventDefault();
-        // Mid-stream sends carry text and mention pills only: an image-only draft waits for the
-        // turn to end (the send button is disabled in that state too).
-        if (!toMidStreamPrompt(draft())) return;
+        // Attachments alone don't interrupt a running turn: the button is still Stop then.
+        if (!draftHasWords(draft())) return;
         const mode =
           event.ctrlKey || event.metaKey ? alternateMidStreamMode() : defaultMidStreamMode();
         void sendMidStreamDraft(mode);
@@ -1619,7 +1622,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               activeOpenTurnId={activeOpenTurn()?.turnId ?? null}
               isAcpUnavailable={isAcpUnavailable()}
               canSendCurrent={canSendCurrent()}
-              canSendMidStream={Boolean(toMidStreamPrompt(draft())) && canSendDraft(draft())}
+              canSendMidStream={draftHasWords(draft()) && canSendDraft(draft())}
               effectiveMidStreamMode={effectiveMidStreamMode()}
               midStreamSending={midStreamSending()}
               onSendDraft={() => {

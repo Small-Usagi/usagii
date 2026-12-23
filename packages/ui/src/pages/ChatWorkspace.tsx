@@ -82,6 +82,7 @@ export interface ChatWorkspaceProps {
   readonly onSendMidStream?: (
     mode: SendQueueMode,
     prompt: string,
+    draft?: OrderedDraftState,
   ) => Promise<boolean | undefined> | boolean | undefined;
   /** `threadId` is the item's own thread, so the action holds across thread switches. */
   readonly onPromoteQueuedToSteer?: (
@@ -114,9 +115,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
       (item) => item.mode === 'steer' && item.status !== 'consumed' && item.status !== 'cancelled',
     );
 
-  const handleSendMidStream = async (mode: SendQueueMode, prompt: string): Promise<boolean> => {
+  const handleSendMidStream = async (
+    mode: SendQueueMode,
+    prompt: string,
+    draft?: OrderedDraftState,
+  ): Promise<boolean> => {
     if (props.onSendMidStream) {
-      const ok = await props.onSendMidStream(mode, prompt);
+      const ok = await props.onSendMidStream(mode, prompt, draft);
       return ok !== false;
     }
     const item: QueuedFollowUpItem = {
@@ -247,6 +252,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         return t('chat.error.promptBlocked');
       case 'thread_busy':
         return t('chat.error.threadBusy');
+      case 'prompt_too_long':
+        return t('chat.error.tooLong');
       case 'send_stopped':
         return t('chat.error.sendStopped');
       default:

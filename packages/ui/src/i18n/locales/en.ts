@@ -1642,6 +1642,8 @@ export const EN_CATALOG = {
   'chat.error.promptBlocked': 'Your message was blocked by an active extension hook.',
   'chat.error.sendStopped':
     'The turn was stopped before this message was added. It is still in the draft of the session you sent it from, so you can send it again.',
+  'chat.error.tooLong':
+    'This message is too long. Shorten it, or save the text as a file and attach that.',
   'chat.error.threadBusy':
     'This chat is busy. Wait for the current turn to finish, then try again.',
   'chat.composer.steerTooltip': 'Steer active turn',

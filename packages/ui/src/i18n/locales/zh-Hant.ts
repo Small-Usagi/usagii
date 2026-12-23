@@ -1596,6 +1596,7 @@ export const ZH_HANT_CATALOG = {
   'chat.error.promptBlocked': '目前啟用的擴充掛鉤已攔截此訊息。',
   'chat.error.sendStopped':
     '此訊息加入前輪次已停止。訊息仍在傳送它的工作階段的輸入框中，可以再次傳送。',
+  'chat.error.tooLong': '訊息太長。請縮短，或將文字儲存為檔案後附加。',
   'chat.error.threadBusy': '此對話正忙。請等待目前輪次結束後再試。',
   'chat.composer.steerTooltip': '引導目前輪次',
   'chat.composer.queueTooltip': '加入後續佇列',

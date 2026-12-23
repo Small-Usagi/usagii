@@ -1597,6 +1597,7 @@ export const ZH_HANS_CATALOG = {
   'chat.error.promptBlocked': '当前启用的扩展钩子已拦截此消息。',
   'chat.error.sendStopped':
     '此消息加入前轮次已停止。消息仍在发送它的会话的输入框中，可以再次发送。',
+  'chat.error.tooLong': '消息太长。请缩短，或将文本保存为文件后附加。',
   'chat.error.threadBusy': '此对话正忙。请等待当前轮次结束后再试。',
   'chat.composer.steerTooltip': '引导当前轮次',
   'chat.composer.queueTooltip': '加入后续队列',

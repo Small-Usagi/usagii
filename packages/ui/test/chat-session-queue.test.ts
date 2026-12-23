@@ -2,7 +2,11 @@ import './setup-dom';
 import { describe, expect, test } from 'bun:test';
 import { parseUserTurnEnvelope, type QueuedFollowUpItem } from '@usagii/shared';
 import { createNoopChatIpc } from '../src/AppShell';
-import { createChatSession, fitSessionContext } from '../src/lib/chat-session';
+import {
+  createChatSession,
+  fitSessionContext,
+  withoutSessionContext,
+} from '../src/lib/chat-session';
 import type { PayloadOf } from '../src/lib/engine-ipc';
 import {
   createOrderedDraft,
@@ -238,6 +242,10 @@ describe('chat-session attached sessions', () => {
       expect(sent[0]).toContain('Context from the attached session "Pricing chat"');
       expect(sent[0]).toContain('User: What does the pro plan cost?');
       expect(sent[0]).toContain('Assistant: It is 12 a month.');
+      // The bubble shows the person's words only.
+      expect(withoutSessionContext(sent[0] ?? '')).toBe(
+        `Summarise this: [session session:${OTHER}: Pricing chat]`,
+      );
     } finally {
       session.dispose();
     }
@@ -247,20 +255,22 @@ describe('chat-session attached sessions', () => {
 describe('fitSessionContext', () => {
   const bytes = (text: string) => new TextEncoder().encode(text).length;
 
-  test('long transcripts share the send limit and keep their newest end', () => {
+  test('long transcripts share the context budget and keep their newest end', () => {
     const out = fitSessionContext('Compare these', [
-      { header: 'A:\n', transcript: `old ${'a'.repeat(10_000)} newest-a` },
-      { header: 'B:\n', transcript: `old ${'b'.repeat(10_000)} newest-b` },
+      { header: 'A:\n', transcript: `old ${'a'.repeat(40_000)} newest-a` },
+      { header: 'B:\n', transcript: `old ${'b'.repeat(40_000)} newest-b` },
     ]);
-    expect(bytes(out)).toBeLessThanOrEqual(16_384);
+    expect(bytes(out)).toBeLessThanOrEqual(33_000);
     expect(out).toStartWith('Compare these');
     expect(out).toContain('newest-a');
     expect(out).toContain('newest-b');
   });
 
   test('multi-byte text is cut on a character boundary', () => {
-    const out = fitSessionContext('要約して', [{ header: 'S:\n', transcript: 'あ'.repeat(8_000) }]);
-    expect(bytes(out)).toBeLessThanOrEqual(16_384);
+    const out = fitSessionContext('要約して', [
+      { header: 'S:\n', transcript: 'あ'.repeat(20_000) },
+    ]);
+    expect(bytes(out)).toBeLessThanOrEqual(33_000);
     expect(out).not.toContain('\uFFFD');
     expect(out).toContain('S:\n…あ');
   });
@@ -271,11 +281,11 @@ describe('fitSessionContext', () => {
       { header: 'Long:\n', transcript: 'x'.repeat(40_000) },
     ]);
     expect(out).toContain('Short:\nUser: one line');
-    expect(bytes(out)).toBeLessThanOrEqual(16_384);
+    expect(bytes(out)).toBeLessThanOrEqual(33_000);
   });
 
   test('no room left keeps the prompt as typed', () => {
-    const prompt = 'p'.repeat(16_380);
+    const prompt = 'p'.repeat(131_068);
     expect(fitSessionContext(prompt, [{ header: 'S:\n', transcript: 'more' }])).toBe(prompt);
   });
 });
@@ -329,4 +339,38 @@ describe('chat-session long attached sessions', () => {
       session.dispose();
     }
   });
+});
+
+test('reopening shows the session last on screen, not the first in the list', async () => {
+  const rows = [THREAD, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'].map((threadId) => ({
+    threadId,
+    title: threadId,
+    archived: false,
+    pinned: false,
+    updatedAt: 1,
+    activeTurnId: null,
+  }));
+  const last = rows[1]?.threadId ?? '';
+  let saved: string | null = null;
+  const start = () =>
+    createChatSession(
+      { ...createNoopChatIpc(), listThreads: async () => ({ items: rows, nextCursor: null }) },
+      {
+        composerStorage: {
+          load: () => saved,
+          save: (next) => {
+            saved = JSON.stringify(next);
+          },
+        },
+      },
+    );
+  const first = start();
+  await first.load();
+  expect(first.activeThreadId()).toBe(THREAD);
+  await first.selectThread(last);
+  first.dispose();
+  const second = start();
+  await second.load();
+  expect(second.activeThreadId()).toBe(last);
+  second.dispose();
 });

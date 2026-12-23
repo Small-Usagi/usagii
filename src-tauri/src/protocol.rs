@@ -500,6 +500,9 @@ fn is_identifier(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'+' | b'-'))
 }
 
+/// Longest user message in UTF-8 bytes (mirrors `USER_TURN_PROMPT_MAX_BYTES` in `packages/shared`).
+const USER_TURN_PROMPT_MAX_BYTES: usize = 131_072;
+
 fn is_sha256_hex(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -563,7 +566,7 @@ fn validate_send_part(part: &Value) -> Result<(), ProtocolError> {
             let Some(text) = obj.get("text").and_then(Value::as_str) else {
                 return Err(durable_rejected());
             };
-            if text.is_empty() || text.len() > 16_384 {
+            if text.is_empty() || text.len() > USER_TURN_PROMPT_MAX_BYTES {
                 return Err(durable_rejected());
             }
             Ok(())
@@ -792,7 +795,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                 ],
             )?;
             require_uuid(obj, "threadId")?;
-            if !bounded_text(obj.get("prompt"), 1, 16_384) {
+            if !bounded_text(obj.get("prompt"), 1, USER_TURN_PROMPT_MAX_BYTES) {
                 return Err(durable_rejected());
             }
             if let Some(skills) = obj.get("activeSkillPaths") {

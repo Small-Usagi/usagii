@@ -27,6 +27,7 @@ import { waitIdle } from './helpers/timing';
 interface Launch {
   readonly harnessId: string;
   readonly args: readonly string[];
+  images?: TurnInput['images'];
   approval?: ApprovalResolution;
   execApproval?: ApprovalResolution;
 }
@@ -57,6 +58,7 @@ class CapturingAdapter implements AdapterContract {
 
   start(turn: TurnInput): AsyncIterable<AdapterEvent> {
     const { approvals, record, threadId, behaviour } = this;
+    record.images = turn.images;
     return (async function* () {
       // Non-interactive modes (allow/deny) settle immediately; `ask` stays pending.
       const pending = approvals.requestApproval({
@@ -298,6 +300,37 @@ describe('per-turn model / effort / permission', () => {
     expect(launches[1]?.args).toEqual(launches[0]?.args ?? []);
     expect(launches[1]?.args).toContain('gemini-2.5-pro');
     expect(launches[1]?.approval?.reason).toBe('policy_allow');
+  });
+
+  test('pictures reach the harness with their bytes, and a retry sends them again', async () => {
+    const { chat, threadId, launches } = await setup(['fail', 'ok']);
+    const contentBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const image = { mediaType: 'image/png', width: 1, height: 1 };
+    const stored = (await chat.handleCommand(
+      cmd('blob.put', { ...image, contentBase64 }),
+    )) as unknown as { payload: { digest: string } };
+    const failed = accepted(
+      await chat.handleCommand(
+        cmd('thread.send', {
+          threadId,
+          prompt: 'what is this[image: a.png]',
+          parts: [
+            { kind: 'text', text: 'what is this' },
+            { kind: 'image', digest: stored.payload.digest, ...image, label: 'a.png' },
+          ],
+          presetId: 'builder',
+          route: 'acp',
+          harnessId: 'gemini-cli',
+        }),
+      ),
+    );
+    await waitIdle(chat);
+    const expected = [{ mediaType: 'image/png', dataBase64: contentBase64, label: 'a.png' }];
+    expect(launches[0]?.images).toEqual(expected);
+    await chat.handleCommand(cmd('turn.retry', { threadId, turnId: failed.turnId }));
+    await waitIdle(chat);
+    expect(launches[1]?.images).toEqual(expected);
   });
 
   test('retry with controls uses those instead of the stored ones', async () => {

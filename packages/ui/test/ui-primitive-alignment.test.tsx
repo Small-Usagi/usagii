@@ -94,7 +94,7 @@ describe('UI Primitive & Registry Alignment', () => {
     const mixed = within(bubble(2));
     fireEvent.click(mixed.getByRole('button', { name: 'Show more' }));
     expect(collapsed(2)).toBeNull();
-    expect(bubble(2).textContent).toContain(`${mixedText}[image: diagram.png]After`);
+    expect(bubble(2).textContent).toContain(`${mixedText}diagram.pngAfter`);
     expect(collapsed(1)).not.toBeNull();
     fireEvent.click(mixed.getByRole('button', { name: 'Show less' }));
     expect(collapsed(2)).not.toBeNull();

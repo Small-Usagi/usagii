@@ -1,5 +1,10 @@
 import type { Database } from 'bun:sqlite';
-import type { PermissionLevel, ReasoningEffort, UiRenderMode } from '@usagii/shared';
+import {
+  type PermissionLevel,
+  type ReasoningEffort,
+  type UiRenderMode,
+  USER_TURN_PROMPT_MAX_BYTES,
+} from '@usagii/shared';
 import { DbError } from './errors';
 import { isCanonicalCursor, SqliteEventJournal } from './event-journal';
 import { detectAutoPin, estimateEventTokens, hasEventMetadataColumns } from './event-metadata';
@@ -804,7 +809,11 @@ export function createTurnStore(
       // Checked before the persistence limit: a retransmission matched on its raw input replays
       // even when this run's rewrite of that input is too long to journal.
       if (r) return replayStart(r);
-      if (utf8Length(prompt) < 1 || utf8Length(prompt) > 16_384 || !prompt.trim()) {
+      if (
+        utf8Length(prompt) < 1 ||
+        utf8Length(prompt) > USER_TURN_PROMPT_MAX_BYTES ||
+        !prompt.trim()
+      ) {
         throw invalid();
       }
       const entries: Entry[] = [];

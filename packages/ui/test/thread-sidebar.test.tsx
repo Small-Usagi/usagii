@@ -379,6 +379,7 @@ describe('ThreadSidebar redesign', () => {
     expect(menu.classList.contains('ura-context-menu')).toBe(true);
     const items = [...menu.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent);
     expect(items).toEqual([
+      'Attach session as context',
       'Pin session',
       'Rename session',
       'Mark as done',

@@ -266,7 +266,11 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
       }
     >
       <div class="ura-set-sections ura-set-sections-single">
-        <section class="ura-set-section" aria-labelledby="ura-set-h-harness-active">
+        <section
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-harness-active"
+          data-setting-id="harnesses.picker"
+        >
           <div class="ura-set-section-head">
             <h3 id="ura-set-h-harness-active" class="ura-set-section-title">
               {t('harnessesPage.active.title')}
@@ -411,6 +415,7 @@ function HarnessItem(props: {
   return (
     <li
       class="ura-harness-item"
+      data-setting-id={`harnesses.roster.${row().id}`}
       data-flip-item={props.draggable ? '' : undefined}
       data-dragging={props.dragging ? 'true' : undefined}
     >

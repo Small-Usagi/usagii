@@ -692,9 +692,6 @@ function truncateUtf8(text: string, maxBytes: number): string {
   return utf8Decoder.decode(bytes.subarray(0, end));
 }
 
-/** `thread.send`'s prompt limit in UTF-8 bytes (see `turn-protocol.ts`). */
-export const USER_TURN_PROMPT_MAX_BYTES = 16_384;
-
 /**
  * Trims attachment content, largest entry first, until the serialized envelope fits `maxBytes`.
  * Entries that cannot keep any content become bare refs; the prompt itself is never cut. Used by
