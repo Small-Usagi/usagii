@@ -55,7 +55,9 @@ export const accountName = (record: Pick<ProviderRecord, 'displayName' | 'kind'>
 
 export function harnessInstalled(entry: HarnessRosterEntry | undefined): boolean {
   if (!entry || entry.manifest.certification.blocker === 'binary_not_found') return false;
-  const { state, verifiedVersion } = entry.manifest.certification;
+  const { state, blocker, verifiedVersion } = entry.manifest.certification;
+  // Broken or too old: a working copy has to be installed first.
+  if (blocker === 'uncertified_build' || blocker === 'version_unsupported') return false;
   return state === 'available' || Boolean(entry.binaryPath) || Boolean(verifiedVersion);
 }
 

@@ -20962,6 +20962,26 @@ span.ura-thinking-detail {
   transition: width var(--ura-motion-base) var(--ura-ease-expo-out);
 }
 
+.ura-progress-fill[data-indeterminate] {
+  width: 35%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ura-progress-fill[data-indeterminate] {
+    animation: ura-progress-slide 1.4s var(--ura-ease-expo-out) infinite;
+  }
+}
+
+@keyframes ura-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(290%);
+  }
+}
+
 .ura-progress-fill[data-tone="accent"] {
   background: var(--ura-accent-solid);
 }

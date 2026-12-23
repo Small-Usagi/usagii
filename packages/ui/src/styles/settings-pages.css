@@ -1264,6 +1264,18 @@
   color: var(--ura-fg-secondary);
 }
 
+/* An install's step, with its bar underneath. */
+.ura-set-install-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1_5);
+  font-variant-numeric: tabular-nums;
+}
+
+.ura-set-install-status > .ura-progress-track {
+  max-width: 320px;
+}
+
 /* Room for the spinner, so nothing moves when an install starts. */
 .ura-set-install-list .ura-btn {
   min-width: 96px;

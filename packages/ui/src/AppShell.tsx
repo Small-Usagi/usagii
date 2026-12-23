@@ -86,7 +86,7 @@ import {
 } from './lib/engine-ipc';
 import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
-import { npmPackagesOf } from './lib/harness-icon-catalog';
+import { createHarnessInstalls } from './lib/harness-installs';
 import { createHotkeySettings, type HotkeySettingsIpcPort } from './lib/hotkey-settings';
 import { createInlineShellSession } from './lib/inline-shell-session';
 import { createMockPreviewController } from './lib/mock-preview-controller';
@@ -1148,33 +1148,26 @@ export function AppShell(props: AppShellProps): JSX.Element {
   createEffect(settingsOpen, (open) => {
     if (open && harnessCommandRan) void recheckHarnesses();
   });
-  /** The same install with the package manager this computer has; `null` when it has none. */
-  const localInstallCommand = async (command: string): Promise<string | null> => {
-    const packages = npmPackagesOf(command);
-    if (!packages) return command;
-    try {
-      return (await appRpc.call('providers.installCommand', { packages })).command;
-    } catch {
-      return command;
-    }
-  };
+  // Installs run in the engine and may finish after Settings closed, so this lives as long as the shell.
+  const harnessInstalls = createHarnessInstalls(appRpc, () => {
+    void recheckHarnesses().then(() => providerSession.refreshPlanAccess());
+  });
+  onCleanup(() => harnessInstalls.dispose());
+  createEffect(settingsOpen, (open) => {
+    if (open) void harnessInstalls.load();
+  });
   const runHarnessCommandInTerminal = (command: string): void => {
     harnessCommandRan = true;
     leaveSettings(() => {
       setSettingsOpen(false);
       if (!bottomDrawer.open()) handleToggleTerminalButton();
       void (async () => {
-        const line = await localInstallCommand(command);
-        if (line === null) {
-          spawnToast('error', i18n.t('harnessesPage.install.noManager'));
-          return;
-        }
         if (!terminalSessions.active()) {
           await terminalSessions.create();
           // Allow newly spawned ConPTY shell prompt to initialize before sending the login command.
           await new Promise((resolve) => setTimeout(resolve, 350));
         }
-        terminalSessions.sendInput(`${line}\r`);
+        terminalSessions.sendInput(`${command}\r`);
       })();
     });
   };
@@ -2604,6 +2597,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           initialProviderId={pendingProviderId() ?? undefined}
           onConsumedInitialProvider={() => setPendingProviderId(null)}
           onRunCommand={runHarnessCommandInTerminal}
+          installs={harnessInstalls}
         />
       ),
       get entries() {
@@ -2629,6 +2623,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           chat={chatSession}
           onOpenProvider={openProviderFromHarnesses}
           onRunCommand={runHarnessCommandInTerminal}
+          installs={harnessInstalls}
           onAddCustomHarness={async (custom) => {
             await chatIpc.upsertCustomHarness(custom);
             await recheckHarnesses();

@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
-import { dirname, join } from 'node:path';
-import { probeInstalledHarnesses } from './acp/probe';
+import { delimiter, dirname, join } from 'node:path';
+import { probeInstalledHarnesses, rememberAcpAnswers } from './acp/probe';
 import { HarnessRegistry } from './acp/registry';
 import { readEnv, readEnvWithLegacy } from './adapters/env-access';
 import type { ActionArbitrator } from './ahp/arbitrator';
@@ -21,6 +21,7 @@ import { ContextService } from './context/service';
 import { createWorkerSubagentStore } from './db/subagent-store';
 import { SqliteWorkerClient } from './db/worker-client';
 import { DevServerManager } from './devserver/dev-server-manager';
+import { HarnessInstaller } from './harness-install/installer';
 import { ENGINE_VERSION } from './hello';
 import { PrivateKeyPipeServer } from './ipc/private-key-server';
 import { SkillsImportService } from './ipc/skills-import-service';
@@ -154,6 +155,13 @@ async function main(): Promise<void> {
     const profileId = `profile-${sha256Hex(path).slice(0, 24)}`;
     const blobStore = new DiskBlobStore(join(dirname(path), 'blobs'));
     const registry = new HarnessRegistry();
+    const harnessInstaller = new HarnessInstaller({
+      root: join(dirname(path), 'harnesses'),
+      registry,
+    });
+    // Terminals, checks and chats all find Usagii's own copies here, before any other.
+    process.env.PATH = `${harnessInstaller.binDir}${delimiter}${process.env.PATH ?? ''}`;
+    rememberAcpAnswers(join(dirname(path), 'harness-checks.json'));
     await probeInstalledHarnesses(registry);
 
     // One supervisor for every harness child; reap children orphaned by a previous crash first.
@@ -337,6 +345,7 @@ async function main(): Promise<void> {
       workspace,
       providers,
       registry,
+      harnessInstaller,
       keyStore,
       processRunner,
       browserAgent,

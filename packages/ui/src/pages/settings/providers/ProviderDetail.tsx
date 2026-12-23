@@ -21,6 +21,7 @@ import { Button, Switch, usePrimitiveTranslate } from '../../../components/primi
 import { SpinnerIcon } from '../../../components/primitives/shared';
 import { HarnessLogo } from '../../../lib/HarnessLogo';
 import { getHarnessCliCommands } from '../../../lib/harness-icon-catalog';
+import type { HarnessInstalls } from '../../../lib/harness-installs';
 import { getProviderIcon } from '../../../lib/provider-icon-catalog';
 import type { ProviderSession } from '../../../lib/provider-session';
 import { PropertyGroup, PropertyRow } from '../../../primitives/form';
@@ -40,6 +41,7 @@ import { Collapse } from '../../../primitives/motion';
 import { SectionTabs } from '../../../primitives/tabs';
 import { endpointError } from '../../CustomEndpoints';
 import { ProviderLogo } from '../../ProvidersPanel';
+import { InstallStatus } from '../shared/InstallStatus';
 import { FieldRow, isName, ResetSection, rowIcon, SignedIn } from '../shared/SettingsRows';
 import { ApiFormatRow } from './ProviderForms';
 import { ModelSection } from './ProviderModels';
@@ -84,6 +86,7 @@ export interface ProviderDetailProps {
   /** In the user's list. */
   readonly added: boolean;
   readonly nameTaken: (name: string) => boolean;
+  readonly installs: HarnessInstalls;
   readonly onRunCommand?: (command: string) => void;
   readonly onSwitch: (on: boolean) => Promise<boolean>;
   /** A way in works now: `plan` for the subscription, `record` for the key, endpoint or local server. */
@@ -294,7 +297,7 @@ export function ProviderDetail(props: ProviderDetailProps): JSX.Element {
 /* ---------- Subscription ---------- */
 
 type Run = (work: Promise<unknown>) => Promise<boolean>;
-type Waiting = 'install' | 'sign_in' | 'sign_out';
+type Waiting = 'sign_in' | 'sign_out';
 
 function PlanRows(
   props: ProviderDetailProps & { readonly plan: ProviderRecord; readonly run: Run },
@@ -305,7 +308,8 @@ function PlanRows(
   const own = () => planOwner(props.plan);
   const name = () => harnessName(props.session, own());
   const state = createMemo(() => planState(props.session, props.plan));
-  const commands = () => getHarnessCliCommands(own());
+  const install = () => props.installs.of(own());
+  const commands = () => getHarnessCliCommands(own(), Boolean(install()?.installed));
   const options = createMemo(() => planHarnesses(props.session, props.plan));
   const picked = createMemo(() => planPicked(props.session, props.plan));
   const connecting = createMemo(() =>
@@ -381,10 +385,20 @@ function PlanRows(
   };
 
   const status = (): JSX.Element => {
-    if (waiting() === 'install') return t('providersPage.plan.installing', { name: name() });
     if (waiting() === 'sign_in') return t('providersPage.plan.signingIn', { name: name() });
     if (waiting() === 'sign_out') return t('providersPage.plan.signingOut', { name: name() });
-    if (state() === 'not_installed') return t('providersPage.plan.notInstalled', { name: name() });
+    if (state() === 'not_installed') {
+      const needed = () => t('providersPage.plan.notInstalled', { name: name() });
+      return (
+        <Show when={install()} fallback={needed()}>
+          {(now) => (
+            <InstallStatus install={now()} name={name()}>
+              {needed()}
+            </InstallStatus>
+          )}
+        </Show>
+      );
+    }
     if (state() === 'signed_out') return t('providersPage.plan.signIn', { name: name() });
     if (state() === 'unknown') return t('providersPage.plan.unknown', { name: name() });
     return (
@@ -411,17 +425,15 @@ function PlanRows(
     return t('providersPage.plan.includes');
   };
   const busyLabel = () =>
-    waiting() === 'install'
-      ? t('providersPage.plan.installingLabel')
-      : waiting() === 'sign_out'
-        ? t('providersPage.plan.signingOutLabel')
-        : t('providersPage.plan.signingInLabel');
+    waiting() === 'sign_out'
+      ? t('providersPage.plan.signingOutLabel')
+      : t('providersPage.plan.signingInLabel');
 
   return (
     <>
       <PropertyRow
         label={t('providersPage.way.subscription')}
-        description={<span role="status">{status()}</span>}
+        description={state() === 'not_installed' ? status() : <span role="status">{status()}</span>}
         settingId="providers.subscription"
         leading={
           <span class="ura-set-row-icon">
@@ -435,18 +447,22 @@ function PlanRows(
           </Button>
         </Show>
         <Switcher>
-          <Match when={state() === 'not_installed' || waiting() === 'install'}>
-            <Show when={commands().install && props.onRunCommand}>
-              <Button
-                variant="secondary"
-                loading={waiting() !== undefined}
-                loadingLabel={busyLabel()}
-                onClick={() =>
-                  start('install', commands().install, (now) => now !== 'not_installed')
-                }
-              >
-                {t('providersPage.plan.install', { name: name() })}
-              </Button>
+          <Match when={state() === 'not_installed'}>
+            <Show when={install()}>
+              {(now) => (
+                <Show
+                  when={now().job}
+                  fallback={
+                    <Button variant="secondary" onClick={() => props.installs.install(own())}>
+                      {t('providersPage.plan.install', { name: name() })}
+                    </Button>
+                  }
+                >
+                  <Button variant="ghost" onClick={() => props.installs.cancel(own())}>
+                    {t('providersPage.cancel')}
+                  </Button>
+                </Show>
+              )}
             </Show>
           </Match>
           <Match when={state() === 'signed_in'}>

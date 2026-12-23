@@ -1,5 +1,6 @@
 import type { HarnessRegistry } from '../acp/registry';
 import type { SqliteWorkerClient } from '../db/worker-client';
+import type { HarnessInstaller } from '../harness-install/installer';
 import type { SubagentOrchestrator } from '../orchestrator/subagent-orchestrator';
 import type { BrowserAgentService } from '../preview/browser-agent-service';
 import type { ProcessRunner } from '../process/process-runner';
@@ -43,6 +44,7 @@ export interface AppFeatureContext {
   readonly workspace: WorkspaceService;
   readonly providers: ProviderRegistryService;
   readonly registry: HarnessRegistry;
+  readonly harnessInstaller: HarnessInstaller;
   readonly keyStore: ProviderKeyStore;
   readonly processRunner: ProcessRunner;
   readonly browserAgent: BrowserAgentService;

@@ -130,6 +130,12 @@ export {
 } from './app/notifications';
 export { type PluginItem, pluginIdSchema, pluginItemSchema } from './app/plugins';
 export {
+  type HarnessInstall,
+  type HarnessInstallError,
+  harnessInstallErrorSchema,
+  harnessInstallSchema,
+} from './app/providers';
+export {
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,
   type SkillItem,

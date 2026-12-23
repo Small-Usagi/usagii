@@ -25,6 +25,7 @@ import {
 import { Badge, Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
 import type { ChatSession } from '../../lib/chat-session';
 import { HarnessLogo } from '../../lib/HarnessLogo';
+import type { HarnessInstalls } from '../../lib/harness-installs';
 import type { ProviderSession } from '../../lib/provider-session';
 import { ActionCardGrid, type ActionCardItem } from '../../primitives/controls';
 import { createFlipList } from '../../primitives/motion';
@@ -88,6 +89,7 @@ export interface ProvidersPageProps {
   /** Opens on this provider, e.g. from Harnesses. */
   readonly initialProviderId?: string;
   readonly onConsumedInitialProvider?: () => void;
+  readonly installs: HarnessInstalls;
   readonly onRunCommand?: (command: string) => void;
 }
 
@@ -339,6 +341,7 @@ export function ProvidersPage(props: ProvidersPageProps): JSX.Element {
                 account={account()}
                 added={isMine(account())}
                 nameTaken={(name) => nameTaken(name, id)}
+                installs={props.installs}
                 onRunCommand={props.onRunCommand}
                 onSwitch={(on) => switchAccount(account(), on)}
                 onConnected={(via) => connected(id, via)}

@@ -21,6 +21,13 @@ export interface LaunchResolution {
   readonly sessionConfig?: readonly HarnessSessionConfigEntry[];
 }
 
+/** A harness Usagii installed itself; it is used before any other copy on the computer. */
+export interface InstalledCopy {
+  readonly binaryPath: string;
+  /** Replaces the manifest's `acpArgs` when this build starts ACP mode another way. */
+  readonly args?: readonly string[];
+}
+
 export function compareSemver(a: string, b: string): number {
   const parse = (raw: string): [number, number, number] => {
     const clean = raw.replace(/^v/i, '').split(/[-+]/)[0] ?? '0.0.0';
@@ -45,6 +52,7 @@ export class HarnessRegistry {
   private readonly certifications = new Map<string, HarnessCertification>();
   private readonly resolvedBinaries = new Map<string, string>();
   private readonly customs = new Map<string, CustomAcpHarness>();
+  private readonly installedCopies = new Map<string, InstalledCopy>();
 
   constructor(initialManifests: readonly HarnessManifest[] = BUILTIN_HARNESS_MANIFESTS) {
     for (const m of initialManifests) {
@@ -69,6 +77,29 @@ export class HarnessRegistry {
     if (binaryPath !== undefined) {
       this.resolvedBinaries.set(harnessId, binaryPath);
     }
+  }
+
+  setInstalledCopy(harnessId: string, copy: InstalledCopy | null): void {
+    if (copy) this.installedCopies.set(harnessId, copy);
+    else this.installedCopies.delete(harnessId);
+  }
+
+  installedCopy(harnessId: string): InstalledCopy | undefined {
+    return this.installedCopies.get(harnessId);
+  }
+
+  /** The manifest's own ACP arguments, whatever copy is installed. */
+  builtInArgs(harnessId: string): readonly string[] {
+    return this.builtins.get(harnessId)?.acpArgs ?? [];
+  }
+
+  private currentBuiltin(base: HarnessManifest): HarnessManifest {
+    const args = this.installedCopies.get(base.harnessId)?.args;
+    return {
+      ...base,
+      ...(args ? { acpArgs: [...args] } : {}),
+      certification: this.certifications.get(base.harnessId) ?? base.certification,
+    };
   }
 
   upsertCustomHarness(raw: unknown): HarnessManifest {
@@ -97,8 +128,7 @@ export class HarnessRegistry {
   list(): HarnessManifest[] {
     const out: HarnessManifest[] = [];
     for (const base of this.builtins.values()) {
-      const cert = this.certifications.get(base.harnessId) ?? base.certification;
-      out.push({ ...base, certification: cert });
+      out.push(this.currentBuiltin(base));
     }
     for (const custom of this.customs.values()) {
       out.push(this.customToManifest(custom));
@@ -109,10 +139,7 @@ export class HarnessRegistry {
   getManifest(harnessId: string): HarnessManifest | undefined {
     const base = this.builtins.get(harnessId);
     if (base) {
-      return {
-        ...base,
-        certification: this.certifications.get(harnessId) ?? base.certification,
-      };
+      return this.currentBuiltin(base);
     }
     const custom = this.customs.get(harnessId);
     return custom ? this.customToManifest(custom) : undefined;

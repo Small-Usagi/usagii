@@ -1,12 +1,17 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { ACP_CERTIFIABLE_HARNESS_IDS, type HarnessBlockerCode } from '@usagii/shared';
 import { resolveWindowsCliShim } from '../process/env-sanitizer';
 import { windowsCmdExe } from '../process/windows-cmd';
+import { type AcpAnswer, acpHandshake } from './handshake';
 import { compareSemver, type HarnessRegistry } from './registry';
 import { buildSafeChildEnv, terminateProcessTree } from './transport/process-tree';
 
 const SEMVER_RE = /\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?/;
 const VERSION_TIMEOUT_MS = 3_000;
+/** An adapter starts its own copy of the CLI to answer, which takes longer the first time. */
+const ADAPTER_AUTH_TIMEOUT_MS = 10_000;
 
 export type HarnessAuthProbeState = 'authenticated' | 'auth_required' | 'unknown';
 
@@ -26,6 +31,12 @@ export interface ProbeHarnessesOptions {
    * when that is injected, else to an ACP `initialize` handshake.
    */
   readonly runAcpVersion?: (binaryPath: string) => Promise<string | null>;
+  /** Whether the program answers an ACP `initialize` when started with these arguments. */
+  readonly checkAcp?: (
+    binaryPath: string,
+    args: readonly string[],
+    isCertifiable: boolean,
+  ) => Promise<boolean>;
   readonly checkAuth?: (harnessId: string, binaryPath: string) => Promise<HarnessAuthProbeState>;
   readonly todayIso?: () => string;
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
@@ -135,82 +146,52 @@ export function vendorAuthStatusCommand(
     : { binaryPath: adapterPath, args: ['cli', 'login', 'status'] };
 }
 
-/**
- * Version read for ACP adapters with no `--version` flag: starts the adapter, sends one
- * `initialize` request (protocol v1) and returns `agentInfo.version`. The process is always
- * killed afterwards; no session is opened and nothing is sent beyond `initialize`.
- */
-function createDefaultRunAcpVersion(
-  baseEnv: Readonly<Record<string, string | undefined>>,
-): (binaryPath: string) => Promise<string | null> {
-  const safeEnv = buildSafeChildEnv(baseEnv, []);
-  return async (binaryPath: string) => {
-    let proc: ReturnType<typeof Bun.spawn> | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+type Handshake = (
+  path: string,
+  args: readonly string[],
+  timeoutMs?: number,
+) => Promise<AcpAnswer | null>;
+
+/** Whether a program answered, by file and arguments: a check starts the program, so one per file is enough. */
+const answered = new Map<string, boolean>();
+let answersFile: string | undefined;
+
+/** Remembers the answers in `file`, so the next engine start doesn't start every program again. */
+export function rememberAcpAnswers(file: string): void {
+  answersFile = file;
+  try {
+    const saved: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    for (const [key, answer] of Object.entries(saved ?? {})) answered.set(key, answer === true);
+  } catch {
+    // Nothing saved yet.
+  }
+}
+
+/** `keepFailure`: don't try this file again after it stayed silent, because waiting for it slows every start. */
+async function answersAcp(
+  binaryPath: string,
+  args: readonly string[],
+  handshake: Handshake,
+  keepFailure: boolean,
+): Promise<boolean> {
+  const file = await stat(binaryPath).catch(() => null);
+  const key = JSON.stringify([binaryPath, file?.mtimeMs, file?.size, args]);
+  const known = answered.get(key);
+  if (known === true || (known === false && keepFailure)) return known;
+  const answer = (await handshake(binaryPath, args, keepFailure ? 5_000 : undefined)) !== null;
+  if (!answer && !keepFailure) return false;
+  // A new build of the same program replaces what was known about the old one.
+  const program = `${JSON.stringify([binaryPath]).slice(0, -1)},`;
+  for (const old of answered.keys()) if (old.startsWith(program)) answered.delete(old);
+  answered.set(key, answer);
+  if (answersFile) {
     try {
-      const isCmdShim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath);
-      const cmd = isCmdShim ? windowsCmdExe() : binaryPath;
-      const args = isCmdShim ? ['/d', '/c', binaryPath] : [];
-      const child = Bun.spawn([cmd, ...args], {
-        env: safeEnv as Record<string, string>,
-        stdin: 'pipe',
-        stdout: 'pipe',
-        stderr: 'ignore',
-        windowsHide: true,
-      });
-      proc = child;
-      const timeout = new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), VERSION_TIMEOUT_MS);
-      });
-      await child.stdin.write(
-        `${JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'initialize',
-          params: { protocolVersion: 1, clientCapabilities: {} },
-        })}\n`,
-      );
-      await child.stdin.flush();
-      const read = (async (): Promise<string | null> => {
-        const decoder = new TextDecoder();
-        let buffer = '';
-        for await (const chunk of child.stdout) {
-          buffer += decoder.decode(chunk, { stream: true });
-          for (let nl = buffer.indexOf('\n'); nl !== -1; nl = buffer.indexOf('\n')) {
-            const line = buffer.slice(0, nl).trim();
-            buffer = buffer.slice(nl + 1);
-            if (!line) continue;
-            let msg: { id?: unknown; result?: { agentInfo?: { version?: unknown } } };
-            try {
-              msg = JSON.parse(line) as typeof msg;
-            } catch {
-              continue;
-            }
-            if (msg.id !== 1) continue;
-            const version = msg.result?.agentInfo?.version;
-            return typeof version === 'string' ? version : null;
-          }
-        }
-        return null;
-      })();
-      return await Promise.race([read, timeout]);
+      writeFileSync(answersFile, JSON.stringify(Object.fromEntries(answered)));
     } catch {
-      return null;
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-      if (proc) {
-        const pid = proc.pid;
-        const child = proc;
-        void terminateProcessTree(pid).finally(() => {
-          try {
-            child.kill();
-          } catch {
-            // Process already exited.
-          }
-        });
-      }
+      // Only costs time: the next start checks again.
     }
-  };
+  }
+  return answer;
 }
 
 /**
@@ -228,15 +209,20 @@ function createDefaultCheckAuth(
     }
     return null;
   };
-  return async (harnessId, binaryPath) => {
+  const check = async (
+    harnessId: string,
+    binaryPath: string,
+    vendorCli: string | null,
+  ): Promise<HarnessAuthProbeState> => {
     if (harnessId === 'claude-code') {
       // `claude-agent-acp` is the ACP stdio adapter; auth status lives on the `claude` CLI.
-      const cmd = vendorAuthStatusCommand(
-        harnessId,
-        binaryPath,
-        resolveAuthCli(['claude.cmd', 'claude.exe', 'claude'], harnessId),
+      const cmd = vendorAuthStatusCommand(harnessId, binaryPath, vendorCli);
+      const res = await runCliCommand(
+        cmd.binaryPath,
+        cmd.args,
+        safeEnv,
+        vendorCli ? VERSION_TIMEOUT_MS : ADAPTER_AUTH_TIMEOUT_MS,
       );
-      const res = await runCliCommand(cmd.binaryPath, cmd.args, safeEnv);
       if (!res) return 'unknown';
       const combined = `${res.stdout}\n${res.stderr}`.trim();
       try {
@@ -251,12 +237,13 @@ function createDefaultCheckAuth(
       return 'unknown';
     }
     if (harnessId === 'codex') {
-      const cmd = vendorAuthStatusCommand(
-        harnessId,
-        binaryPath,
-        resolveAuthCli(['codex.cmd', 'codex.exe', 'codex'], harnessId),
+      const cmd = vendorAuthStatusCommand(harnessId, binaryPath, vendorCli);
+      const res = await runCliCommand(
+        cmd.binaryPath,
+        cmd.args,
+        safeEnv,
+        vendorCli ? VERSION_TIMEOUT_MS : ADAPTER_AUTH_TIMEOUT_MS,
       );
-      const res = await runCliCommand(cmd.binaryPath, cmd.args, safeEnv);
       if (!res) return 'unknown';
       if (res.exitCode === 0) return 'authenticated';
       if (/not logged in|logged out|run\s+codex\s+login/i.test(`${res.stdout}\n${res.stderr}`)) {
@@ -275,6 +262,17 @@ function createDefaultCheckAuth(
     }
     return 'unknown';
   };
+  return async (harnessId, binaryPath) => {
+    const vendorCli =
+      harnessId === 'claude-code'
+        ? resolveAuthCli(['claude.cmd', 'claude.exe', 'claude'], harnessId)
+        : harnessId === 'codex'
+          ? resolveAuthCli(['codex.cmd', 'codex.exe', 'codex'], harnessId)
+          : null;
+    const state = await check(harnessId, binaryPath, vendorCli);
+    // A broken vendor CLI says nothing; the adapter brings its own and reads the same sign-in.
+    return state === 'unknown' && vendorCli ? check(harnessId, binaryPath, null) : state;
+  };
 }
 
 /**
@@ -290,11 +288,23 @@ export async function probeInstalledHarnesses(
   options: ProbeHarnessesOptions = {},
 ): Promise<ProbeOutcome[]> {
   const baseEnv = options.baseEnv ?? process.env;
+  const safeEnv = buildSafeChildEnv(baseEnv, []);
+  const handshake: Handshake = (path, args, timeoutMs) =>
+    acpHandshake(path, args, safeEnv, timeoutMs);
   const resolveBinary =
     options.resolveBinary ?? ((candidate, id) => defaultResolveBinary(candidate, id, baseEnv));
   const runVersion = options.runVersion ?? createDefaultRunVersion(baseEnv);
   const runAcpVersion =
-    options.runAcpVersion ?? options.runVersion ?? createDefaultRunAcpVersion(baseEnv);
+    options.runAcpVersion ??
+    options.runVersion ??
+    (async (path) => (await handshake(path, []))?.version ?? null);
+  // Tests that supply their own versions have no real program to start.
+  const checkAcp =
+    options.checkAcp ??
+    (options.runVersion
+      ? async () => true
+      : (path: string, args: readonly string[], isCertifiable: boolean) =>
+          answersAcp(path, args, handshake, !isCertifiable));
   const checkAuth =
     options.checkAuth ??
     (options.runVersion ? async () => 'unknown' : createDefaultCheckAuth(baseEnv));
@@ -303,8 +313,8 @@ export async function probeInstalledHarnesses(
   const manifests = registry.list();
   return Promise.all(
     manifests.map(async (manifest): Promise<ProbeOutcome> => {
-      let resolvedPath: string | null = null;
-      for (const candidate of manifest.executableCandidates.win32) {
+      let resolvedPath = registry.installedCopy(manifest.harnessId)?.binaryPath ?? null;
+      for (const candidate of resolvedPath ? [] : manifest.executableCandidates.win32) {
         const hit = resolveBinary(candidate, manifest.harnessId);
         if (hit) {
           resolvedPath = hit;
@@ -336,6 +346,28 @@ export async function probeInstalledHarnesses(
       const isCertifiable =
         ACP_CERTIFIABLE_HARNESS_IDS.has(manifest.harnessId) ||
         manifest.harnessId.startsWith('custom:');
+
+      // A program that merely has the right name is not a harness: it must speak ACP.
+      if (
+        (parsedVersion || !isCertifiable) &&
+        manifest.versionProbe !== 'acpInitialize' &&
+        !manifest.harnessId.startsWith('custom:') &&
+        !(await checkAcp(resolvedPath, manifest.acpArgs, isCertifiable))
+      ) {
+        registry.setCertification(manifest.harnessId, {
+          state: 'unavailable',
+          blocker: 'uncertified_build',
+          verifiedVersion: null,
+          capabilityTestDate: null,
+        });
+        return {
+          harnessId: manifest.harnessId,
+          state: 'unavailable',
+          blocker: 'uncertified_build',
+          verifiedVersion: null,
+          binaryPath: null,
+        };
+      }
 
       if (!parsedVersion && isCertifiable) {
         registry.setCertification(manifest.harnessId, {

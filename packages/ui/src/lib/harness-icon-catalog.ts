@@ -72,8 +72,8 @@ export function harnessIconTint(spec: HarnessIconSpec): string {
 
 /**
  * Official install & sign-in CLI commands launched in Usagii's terminal when the user clicks Install / Connect.
- * npm installs are written plainly here; `AppShell` asks the engine (`providers.installCommand`) for the same
- * install with Bun, pnpm or npm, whichever this computer has.
+ * Settings installs harnesses in the engine (`HarnessInstaller`) and uses `install` only for the ones that can't be
+ * installed that way.
  * An ACP adapter's install also installs the vendor CLI its Connect command runs: a global npm
  * install links only a package's own bins, so the adapter alone leaves `claude` / `codex` / `pi`
  * off PATH.
@@ -185,7 +185,7 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     connect: 'auggie auth login',
   },
   junie: {
-    install: 'npm install -g @jetbrains/junie',
+    // No install: its npm package doesn't support Windows.
     connect: 'junie',
   },
   blackbox: {
@@ -197,13 +197,26 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   },
 };
 
-const NPM_INSTALL = 'npm install -g ';
+/** Sign-in through the ACP adapter Usagii installed: there may be no separate vendor CLI. */
+const ADAPTER_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
+  'claude-code': {
+    connect: 'claude-agent-acp.cmd --cli auth login',
+    disconnect: 'claude-agent-acp.cmd --cli auth logout',
+  },
+  codex: { connect: 'codex-acp.cmd cli login', disconnect: 'codex-acp.cmd cli logout' },
+  // Only the ACP program is installed, which has no sign-in of its own.
+  'mistral-vibe': {},
+};
 
-/** The packages an install command from this catalog names; `undefined` for commands that don't use npm. */
-export const npmPackagesOf = (command: string): string[] | undefined =>
-  command.startsWith(NPM_INSTALL) ? command.slice(NPM_INSTALL.length).split(' ') : undefined;
-
-export function getHarnessCliCommands(harnessId: string): HarnessCliCommands {
+/** `ownCopy`: Usagii installed it, so its command files in the engine's `bin` folder are used. */
+export function getHarnessCliCommands(harnessId: string, ownCopy = false): HarnessCliCommands {
   const key = canonicalHarnessIconId(harnessId);
-  return Object.hasOwn(HARNESS_CLI_COMMANDS, key) ? (HARNESS_CLI_COMMANDS[key] ?? {}) : {};
+  const commands = Object.hasOwn(HARNESS_CLI_COMMANDS, key)
+    ? (HARNESS_CLI_COMMANDS[key] ?? {})
+    : {};
+  if (!ownCopy) return commands;
+  const adapter = Object.hasOwn(ADAPTER_COMMANDS, key) ? ADAPTER_COMMANDS[key] : undefined;
+  // With the extension, so Git Bash finds the command file too.
+  const own = (command?: string) => command?.replace(/^\S+/, '$&.cmd');
+  return adapter ?? { connect: own(commands.connect), disconnect: own(commands.disconnect) };
 }

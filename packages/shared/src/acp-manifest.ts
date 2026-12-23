@@ -246,7 +246,7 @@ export const ACP_CERTIFIABLE_HARNESS_IDS: ReadonlySet<string> = new Set([
   'goose',
   'hermes',
   'pi',
-  // Google Antigravity (`agy --acp`): first-class OfficialBinaryRoute; the probe certifies it from
+  // Google Antigravity (`agy acp`): first-class OfficialBinaryRoute; the probe certifies it from
   // the installed binary's version. Its login stays with the vendor CLI (no OAuth file reads).
   'antigravity',
 ]);
@@ -532,7 +532,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       win32: ['omp.cmd', 'omp.exe', 'omp'],
       wsl: ['omp'],
     },
-    acpArgs: ['--acp'],
+    acpArgs: ['acp'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
@@ -598,7 +598,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       win32: ['agy.cmd', 'agy.exe', 'antigravity'],
       wsl: ['agy', 'antigravity'],
     },
-    acpArgs: ['--acp'],
+    acpArgs: ['acp'],
     headlessPromptArgs: ['-p', '{prompt}'],
     envAllowlist: [],
     authOwner: 'officialBinary',
@@ -727,7 +727,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       win32: ['grok.exe', 'grok'],
       wsl: ['grok'],
     },
-    acpArgs: ['--acp'],
+    acpArgs: ['agent', 'stdio'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {
@@ -761,7 +761,7 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
       win32: ['kimi.exe', 'kimi'],
       wsl: ['kimi'],
     },
-    acpArgs: ['--acp'],
+    acpArgs: ['acp'],
     envAllowlist: [],
     authOwner: 'officialBinary',
     capabilities: {

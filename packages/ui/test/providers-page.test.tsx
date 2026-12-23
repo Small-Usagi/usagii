@@ -7,6 +7,7 @@ import { createI18n } from '../src/i18n/catalog';
 import type { ProviderSession } from '../src/lib/provider-session';
 import { ProvidersPage } from '../src/pages/settings/ProvidersPage';
 import { IndexTabsHost } from '../src/primitives/tabs';
+import { fakeInstalls } from './helpers/harness-installs';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);
@@ -116,6 +117,7 @@ function mount(initial: readonly ProviderRecord[] = [RECORD], harnesses: readonl
     },
     deleteEndpoint: async () => undefined,
   } as unknown as ProviderSession;
+  const engine = fakeInstalls(['codex', 'claude-code']);
   const i18n = createI18n('en');
   const view = render(() => (
     <PrimitiveI18nProvider i18n={i18n}>
@@ -125,7 +127,7 @@ function mount(initial: readonly ProviderRecord[] = [RECORD], harnesses: readonl
         value="providers"
         onChange={() => {}}
       >
-        <ProvidersPage session={session} />
+        <ProvidersPage session={session} installs={engine.installs} />
       </IndexTabsHost>
     </PrimitiveI18nProvider>
   ));
@@ -140,7 +142,7 @@ function mount(initial: readonly ProviderRecord[] = [RECORD], harnesses: readonl
     await settle();
   };
   const text = () => view.container.textContent ?? '';
-  return { view, calls, click, type, text };
+  return { view, calls, click, type, text, engine };
 }
 
 beforeEach(() => window.localStorage.clear());

@@ -7,6 +7,7 @@ import { createI18n } from '../src/i18n/catalog';
 import type { ChatSession } from '../src/lib/chat-session';
 import type { ProviderSession } from '../src/lib/provider-session';
 import { HarnessesPage } from '../src/pages/settings/HarnessesPage';
+import { fakeInstalls } from './helpers/harness-installs';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);
@@ -14,7 +15,7 @@ const settle = (): Promise<void> => flushMacrotasks(2);
 function rosterEntry(
   id: string,
   name: string,
-  state: 'available' | 'not_installed',
+  state: 'available' | 'not_installed' | 'broken',
 ): HarnessRosterEntry {
   return {
     manifest: {
@@ -24,21 +25,34 @@ function rosterEntry(
       acpArgs: ['--acp'],
       certification: {
         state,
-        blocker: state === 'not_installed' ? 'binary_not_found' : null,
+        blocker:
+          state === 'available'
+            ? null
+            : state === 'broken'
+              ? 'uncertified_build'
+              : 'binary_not_found',
         verifiedVersion: state === 'available' ? '1.2.0' : null,
       },
       vendorDocsUrl: `https://example.com/${id}`,
       capabilities: { modelSelection: true, enforceableReadOnly: true },
       models: [],
     },
-    binaryPath: state === 'available' ? `C:\\bin\\${id}.exe` : null,
+    binaryPath: state !== 'not_installed' ? `C:\\bin\\${id}.exe` : null,
   } as unknown as HarnessRosterEntry;
 }
 
 function mount(initialHidden: readonly string[] = []) {
+  let changes = 0;
+  const engine = fakeInstalls(['claude-code', 'codex', 'goose'], () => {
+    changes += 1;
+  });
   const entries = [
     rosterEntry('claude-code', 'Claude Code', 'available'),
     rosterEntry('codex', 'Codex', 'not_installed'),
+    rosterEntry('hermes', 'Hermes', 'not_installed'),
+    // Found on this computer, but it doesn't answer.
+    rosterEntry('goose', 'Goose', 'broken'),
+    rosterEntry('devin', 'Devin', 'not_installed'),
     rosterEntry('custom:mine', 'My agent', 'available'),
   ];
   const [picker, setPicker] = createSignal<{ order: string[]; hidden: string[] }>({
@@ -73,6 +87,7 @@ function mount(initialHidden: readonly string[] = []) {
       <HarnessesPage
         session={session}
         chat={chat}
+        installs={engine.installs}
         onRunCommand={(command) => commands.push(command)}
         onAddCustomHarness={async (harness) => {
           added.push(harness);
@@ -83,7 +98,7 @@ function mount(initialHidden: readonly string[] = []) {
       />
     </PrimitiveI18nProvider>
   ));
-  return { view, pickerSaves, commands, added, removed };
+  return { view, pickerSaves, commands, added, removed, engine, changes: () => changes };
 }
 
 describe('HarnessesPage', () => {
@@ -99,7 +114,7 @@ describe('HarnessesPage', () => {
     expect(page.pickerSaves).toEqual([{ order: [], hidden: ['claude-code'] }]);
   });
 
-  test('browses uninstalled harnesses, runs install, and adds a custom harness', async () => {
+  test('installs in the engine with progress, cancel and errors, never in the terminal', async () => {
     const page = mount();
     await settle();
     fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
@@ -108,8 +123,72 @@ describe('HarnessesPage', () => {
     const install = page.view.getByRole('button', { name: 'Install Codex' });
     fireEvent.click(install);
     await settle();
-    expect(page.commands[0]).toContain('npm install -g @agentclientprotocol/codex-acp');
+    expect(page.engine.calls).toEqual(['install:codex']);
     expect(page.view.container.textContent).toContain('Search harnesses');
+    expect(page.view.container.textContent).toContain('About 520 MB');
+
+    page.engine.emit('codex', {
+      job: { phase: 'downloading', received: 30_000_000, total: 120_000_000 },
+    });
+    await settle();
+    expect(page.view.container.textContent).toContain('Downloading, 30 MB of 120 MB');
+    const bar = page.view.getByRole('progressbar', { name: 'Installing Codex' });
+    expect(bar.getAttribute('aria-valuenow')).toBe('25');
+    fireEvent.click(page.view.getByRole('button', { name: 'Cancel installing Codex' }));
+    expect(page.engine.calls).toEqual(['install:codex', 'cancelInstall:codex']);
+
+    page.engine.emit('codex', { job: { phase: 'checking', received: 0, total: null } });
+    await settle();
+    expect(bar.hasAttribute('aria-valuenow')).toBe(false);
+
+    page.engine.emit('codex', { error: 'not_working' });
+    await settle();
+    expect(page.view.container.textContent).toContain("It didn't start after installing");
+    expect(page.view.getByRole('button', { name: 'Install Codex' }).textContent).toBe('Try again');
+    expect(page.changes()).toBe(0);
+
+    page.engine.emit('codex', { installed: { version: '2.0.0', bytes: 524_000_000 } });
+    await settle();
+    expect(page.changes()).toBe(1);
+    expect(page.view.queryByRole('button', { name: 'Install Codex' })).toBeNull();
+    expect(page.commands).toEqual([]);
+  });
+
+  test('offers only what works in Usagii, and replaces a broken copy', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    expect(page.view.queryByRole('button', { name: 'Install Hermes' })).toBeNull();
+    expect(page.view.container.textContent).toContain("Usagii can't install this one");
+    expect(page.view.queryByRole('button', { name: 'Install Devin' })).toBeNull();
+    expect(page.view.container.textContent).toContain("Usagii can't use this one yet.");
+    fireEvent.click(page.view.getByRole('button', { name: 'Install Goose' }));
+    expect(page.engine.calls).toEqual(['install:goose']);
+    expect(page.commands).toEqual([]);
+  });
+
+  test("updates, signs out of and removes Usagii's own copy", async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Claude Code' }));
+    await settle();
+    expect(page.view.container.textContent).toContain('the copy already on this computer');
+    page.engine.emit('claude-code', {
+      installed: { version: '1.2.0', bytes: 386_000_000 },
+      update: '1.3.0',
+    });
+    await settle();
+    expect(page.view.container.textContent).toContain('Usagii, 386 MB');
+    expect(page.view.container.textContent).toContain('Version 1.3.0 is available.');
+    fireEvent.click(page.view.getByRole('button', { name: 'Sign out of Claude Code' }));
+    expect(page.commands).toEqual(['claude-agent-acp.cmd --cli auth logout']);
+    fireEvent.click(page.view.getByRole('button', { name: 'Update Claude Code' }));
+    const hold = page.view.getByRole('button', { name: 'Hold to remove Claude Code' });
+    fireEvent.pointerDown(hold, { button: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(page.engine.calls).toEqual(['install:claude-code', 'uninstall:claude-code']);
+    expect(page.removed).toEqual([]);
   });
 
   test('signs out in the terminal, and removes only a harness the user added', async () => {
