@@ -52,7 +52,6 @@ import { McpPage } from './McpPage';
 import { createIntegrationsMock, createMcpMock } from './mcp-mock';
 import { createMockSettings, MOCK_PARAMS, themeById } from './mock-state';
 import { createNotificationMock, NotificationsPage } from './NotificationsPage';
-import { createPasswordMock, PasswordsPage } from './PasswordsPage';
 import { createPluginMock, PluginsPage } from './PluginsPage';
 import { createProjectMock, ProjectPage } from './ProjectPage';
 import { ProvidersPage } from './ProvidersPage';
@@ -116,13 +115,6 @@ const TABS: readonly IndexTab[] = [
     label: 'Computer use',
     description: 'Let agents see and use other apps on this computer.',
     icon: ic(Monitor),
-    group: G.workspace,
-  },
-  {
-    id: 'passwords',
-    label: 'Passwords',
-    description: 'Let agents sign in to websites without seeing your password.',
-    icon: ic(Lock),
     group: G.workspace,
   },
   {
@@ -247,7 +239,6 @@ export function SettingsMock() {
   const notifications = createNotificationMock();
   const recovery = createRecoveryMock();
   const computer = createComputerMock();
-  const passwords = createPasswordMock();
   const plugins = createPluginMock();
   const skills = createSkillMock();
   const commands = createCommandMock();
@@ -423,9 +414,6 @@ export function SettingsMock() {
               </Match>
               <Match when={tab() === 'computer'}>
                 <ComputerPage api={computer} />
-              </Match>
-              <Match when={tab() === 'passwords'}>
-                <PasswordsPage api={passwords} />
               </Match>
               <Match when={tab() === 'plugins'}>
                 <PluginsPage api={plugins} />
