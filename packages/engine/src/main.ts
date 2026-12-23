@@ -20,6 +20,7 @@ import { DiskBlobStore } from './blobs/disk-store';
 import { AgentBrowserFallback } from './browser/agent-browser-fallback';
 import { createWorkerCacheBackend, LocalCache } from './cache/local-cache';
 import { parseEngineArgs } from './cli-args';
+import { ComputerUseService } from './computer-use/service';
 import { ContextService } from './context/service';
 import { createWorkerSubagentStore } from './db/subagent-store';
 import { SqliteWorkerClient } from './db/worker-client';
@@ -214,13 +215,21 @@ async function main(): Promise<void> {
       secrets,
       projects: () => catalog.projectOp<ProjectRecord[]>('listProjects', undefined),
     });
+    const mcpRelay = new McpRelayServer(`${pipeName}${MCP_RELAY_PIPE_SUFFIX}`);
+    const host = new HostBridge(appRouter);
+    const computerUse = new ComputerUseService({
+      settings: async (root) =>
+        appSettings.get('computer', root ? await projectOverrides.owner(root) : null),
+      host: (kind, args, options) => host.request(kind, args, options),
+      relay: mcpRelay,
+    });
     const mcp = new McpService({
       worker,
       settings: appSettings,
       secrets,
       overrides: projectOverrides,
       runner: processRunner,
-      relay: new McpRelayServer(`${pipeName}${MCP_RELAY_PIPE_SUFFIX}`),
+      relay: mcpRelay,
       onChange: () => appRouter.emit('mcp.changed', {}),
     });
     const pty = new PtyTerminalManager();
@@ -275,6 +284,7 @@ async function main(): Promise<void> {
       localCache,
       projectOverrides,
       mcp,
+      computerUse,
       subagentOrchestrator,
       subagentBridgePipeName: pipeName,
       // The persisted `enableSubagents` setting gates subagents per turn; USAGII_SUBAGENTS=1 is a dev-only
@@ -383,7 +393,7 @@ async function main(): Promise<void> {
       settings: appSettings,
       secrets,
       projectOverrides,
-      host: new HostBridge(appRouter),
+      host,
       worker,
       dbPath: path,
       schemaVersion: opened.schemaVersion,

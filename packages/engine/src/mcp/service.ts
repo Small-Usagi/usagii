@@ -23,6 +23,7 @@ import { connectMcp, type McpConnection, McpError } from './connection';
 import { githubToken } from './github-cli';
 import { type SignInAttempt, type SignInStore, savedSignIn, startSignIn } from './oauth';
 import { type McpRelayServer, type McpRelaySession, mcpRelayEntry } from './relay';
+import { rpcSession } from './rpc-session';
 
 const STORE_KEY = 'mcp.server';
 /** A server nobody used for this long is stopped; the next call starts it again. */
@@ -31,7 +32,7 @@ const IDLE_MS = 10 * 60_000;
 const TOOLS_WAIT_MS = 25_000;
 const CALL_TIMEOUT_MS = 30 * 60_000;
 /** Taken by Usagii's own tools. */
-const RESERVED_SLUGS = new Set(['usagii-subagents', 'usagii']);
+const RESERVED_SLUGS = new Set(['usagii-subagents', 'usagii-computer', 'usagii']);
 
 /** What a chat's turn decides about one tool call. */
 export interface McpAsk {
@@ -40,6 +41,8 @@ export interface McpAsk {
   readonly title: string;
   /** Ask even when the chat allows everything. */
   readonly force: boolean;
+  /** Changes nothing, so it may also be asked for in a read-only chat. */
+  readonly reads?: boolean;
 }
 
 export interface McpTurnInput {
@@ -735,65 +738,12 @@ export class McpService {
 
   /** One agent's connection to one server. */
   private session(id: string, turn: McpTurnInput): McpRelaySession {
-    const calls = new Map<unknown, AbortController>();
-    const answer = async (
-      method: string,
-      params: Record<string, unknown>,
-      signal: AbortSignal,
-    ): Promise<object> => {
-      switch (method) {
-        case 'initialize':
-          return {
-            protocolVersion: params.protocolVersion ?? '2025-06-18',
-            capabilities: { tools: {} },
-            serverInfo: { name: (await this.one(id)).name, version: '1' },
-          };
-        case 'ping':
-          return {};
-        case 'tools/list':
-          return { tools: await this.toolsFor(id, turn) };
-        case 'tools/call':
-          return await this.callTool(id, params as CallToolRequest['params'], turn, signal);
-        default:
-          throw new RpcError(-32601, `Not supported: ${method}`);
-      }
-    };
-    return {
-      handle: (line, send) => {
-        let message: { id?: unknown; method?: unknown; params?: Record<string, unknown> };
-        try {
-          message = JSON.parse(line);
-        } catch {
-          send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Invalid JSON' } });
-          return;
-        }
-        const { id: requestId, method, params = {} } = message ?? {};
-        if (typeof method !== 'string') return;
-        if (requestId === undefined) {
-          if (method === 'notifications/cancelled') calls.get(params.requestId)?.abort();
-          return;
-        }
-        const abort = new AbortController();
-        calls.set(requestId, abort);
-        void answer(method, params, abort.signal)
-          .then(
-            (result) => send({ jsonrpc: '2.0', id: requestId, result }),
-            (error: unknown) =>
-              send({
-                jsonrpc: '2.0',
-                id: requestId,
-                error: {
-                  code: error instanceof RpcError ? error.code : -32603,
-                  message: error instanceof RpcError ? error.message : 'Failed',
-                },
-              }),
-          )
-          .finally(() => calls.delete(requestId));
-      },
-      end: () => {
-        for (const abort of calls.values()) abort.abort();
-      },
-    };
+    return rpcSession({
+      name: async () => (await this.one(id)).name,
+      tools: () => this.toolsFor(id, turn),
+      call: (_name, _args, signal, params) =>
+        this.callTool(id, params as CallToolRequest['params'], turn, signal),
+    });
   }
 
   private async toolsFor(id: string, turn: McpTurnInput): Promise<readonly object[]> {
@@ -849,6 +799,7 @@ export class McpService {
               toolKey,
               title: `${server.name}: ${params.name}${details === '{}' ? '' : ` ${details}`}`,
               force: server.approval === 'ask',
+              ...(changes ? {} : { reads: true }),
             },
             signal,
           );
@@ -879,15 +830,6 @@ export class McpService {
     this.signIns.clear();
     await this.deps.relay.close();
     if (this.servers) for (const id of (await this.servers).keys()) await this.stop(id);
-  }
-}
-
-class RpcError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
-    super(message);
   }
 }
 

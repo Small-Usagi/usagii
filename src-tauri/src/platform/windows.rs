@@ -12,16 +12,25 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
-    IUIAutomationTreeWalker, IUIAutomationValuePattern, UIA_ButtonControlTypeId,
+    IUIAutomationExpandCollapsePattern, IUIAutomationLegacyIAccessiblePattern,
+    IUIAutomationSelectionItemPattern, IUIAutomationTextPattern, IUIAutomationTogglePattern,
+    IUIAutomationTreeWalker, IUIAutomationValuePattern, TreeScope_Descendants, UIA_ButtonControlTypeId,
     UIA_CheckBoxControlTypeId, UIA_ComboBoxControlTypeId, UIA_CONTROLTYPE_ID,
-    UIA_EditControlTypeId, UIA_HyperlinkControlTypeId, UIA_InvokePatternId,
+    UIA_DocumentControlTypeId, UIA_EditControlTypeId, UIA_ExpandCollapsePatternId,
+    UIA_IsPasswordPropertyId, UIA_LegacyIAccessiblePatternId, UIA_SelectionItemPatternId,
+    UIA_TextPatternId, UIA_TogglePatternId, UIA_HyperlinkControlTypeId, UIA_InvokePatternId,
     UIA_ListItemControlTypeId, UIA_MenuItemControlTypeId, UIA_RadioButtonControlTypeId,
     UIA_SliderControlTypeId, UIA_SplitButtonControlTypeId, UIA_TabItemControlTypeId,
-    UIA_TreeItemControlTypeId, UIA_ValuePatternId,
+    UIA_TreeItemControlTypeId, UIA_PATTERN_ID, UIA_ValuePatternId,
 };
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, GetWindowRect, IsWindow, IsWindowVisible,
 };
+
+/// Longest field or document text in a snapshot.
+const MAX_VALUE_CHARS: usize = 4_000;
+const MAX_NAME_CHARS: usize = 500;
 
 #[derive(Debug, Clone)]
 struct CachedNodeTarget {
@@ -73,6 +82,8 @@ fn control_type_info(ct: UIA_CONTROLTYPE_ID) -> (&'static str, bool) {
         ("Button", true)
     } else if ct == UIA_EditControlTypeId {
         ("Edit", true)
+    } else if ct == UIA_DocumentControlTypeId {
+        ("Document", true)
     } else if ct == UIA_CheckBoxControlTypeId {
         ("CheckBox", true)
     } else if ct == UIA_RadioButtonControlTypeId {
@@ -127,16 +138,76 @@ fn resolve_target_hwnd(window_id: Option<&str>) -> Result<HWND, String> {
     Ok(fg)
 }
 
-fn read_value_pattern(el: &IUIAutomationElement) -> Option<String> {
-    let pattern_unk = unsafe { el.GetCurrentPattern(UIA_ValuePatternId) }.ok()?;
-    let value_pat: IUIAutomationValuePattern = pattern_unk.cast().ok()?;
-    let val = unsafe { value_pat.CurrentValue() }.ok()?;
-    let s = val.to_string();
-    if s.is_empty() {
-        None
-    } else {
-        Some(s)
+fn pattern<T: Interface>(el: &IUIAutomationElement, id: UIA_PATTERN_ID) -> Option<T> {
+    unsafe { el.GetCurrentPattern(id) }.ok()?.cast().ok()
+}
+
+fn shorten(text: String, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text;
     }
+    text.chars().take(max).chain(['…']).collect()
+}
+
+/// What is in a field, or the text of a document. Never called for a password field.
+fn read_value(el: &IUIAutomationElement, control_type: &str) -> Option<String> {
+    let value = pattern::<IUIAutomationValuePattern>(el, UIA_ValuePatternId)
+        .and_then(|value| unsafe { value.CurrentValue() }.ok())
+        .map(|text| text.to_string())
+        .filter(|text| !text.is_empty());
+    let text = value.or_else(|| {
+        if control_type != "Document" && control_type != "Edit" {
+            return None;
+        }
+        let text: IUIAutomationTextPattern = pattern(el, UIA_TextPatternId)?;
+        let all = unsafe { text.DocumentRange().ok()?.GetText(MAX_VALUE_CHARS as i32 + 1) }.ok()?;
+        Some(all.to_string()).filter(|text| !text.is_empty())
+    })?;
+    Some(shorten(text, MAX_VALUE_CHARS))
+}
+
+/// Where a window's password fields are on the screen: left, top, right, bottom.
+pub fn password_rects(hwnd: isize) -> Result<Vec<(i32, i32, i32, i32)>, String> {
+    let failed = |err: windows::core::Error| format!("uia_passwords_failed: {err}");
+    let uia = create_uia()?;
+    unsafe {
+        let root = uia.ElementFromHandle(HWND(hwnd as *mut core::ffi::c_void)).map_err(failed)?;
+        let wanted = uia
+            .CreatePropertyCondition(UIA_IsPasswordPropertyId, &VARIANT::from(true))
+            .map_err(failed)?;
+        let found = root.FindAll(TreeScope_Descendants, &wanted).map_err(failed)?;
+        (0..found.Length().map_err(failed)?)
+            .map(|index| {
+                let rect = found.GetElement(index)?.CurrentBoundingRectangle()?;
+                Ok((rect.left, rect.top, rect.right, rect.bottom))
+            })
+            .collect::<windows::core::Result<_>>()
+            .map_err(failed)
+    }
+}
+
+/// Presses a button, flips a check box, picks a list entry or opens a menu, whichever the element knows.
+fn press(el: &IUIAutomationElement) -> Result<(), String> {
+    let done = if let Some(button) = pattern::<IUIAutomationInvokePattern>(el, UIA_InvokePatternId) {
+        unsafe { button.Invoke() }
+    } else if let Some(toggle) = pattern::<IUIAutomationTogglePattern>(el, UIA_TogglePatternId) {
+        unsafe { toggle.Toggle() }
+    } else if let Some(item) =
+        pattern::<IUIAutomationSelectionItemPattern>(el, UIA_SelectionItemPatternId)
+    {
+        unsafe { item.Select() }
+    } else if let Some(menu) =
+        pattern::<IUIAutomationExpandCollapsePattern>(el, UIA_ExpandCollapsePatternId)
+    {
+        unsafe { menu.Expand() }
+    } else if let Some(old) =
+        pattern::<IUIAutomationLegacyIAccessiblePattern>(el, UIA_LegacyIAccessiblePatternId)
+    {
+        unsafe { old.DoDefaultAction() }
+    } else {
+        return Err("uia_invoke_pattern_unavailable".to_string());
+    };
+    done.map_err(|err| format!("uia_invoke_failed: {err}"))
 }
 
 struct WalkContext<'a> {
@@ -165,7 +236,9 @@ fn walk_element(ctx: &mut WalkContext<'_>, el: &IUIAutomationElement, depth: usi
         .filter(|s| !s.is_empty());
     let ct_id = unsafe { el.CurrentControlType() }.unwrap_or(UIA_CONTROLTYPE_ID(0));
     let (control_type, interactive) = control_type_info(ct_id);
-    let value = read_value_pattern(el);
+    // Unknown counts as a password.
+    let password = unsafe { el.CurrentIsPassword() }.map_or(true, |is| is.as_bool());
+    let value = if password { None } else { read_value(el, control_type) };
     let rect = unsafe { el.CurrentBoundingRectangle() }.unwrap_or(RECT {
         left: 0,
         top: 0,
@@ -186,7 +259,8 @@ fn walk_element(ctx: &mut WalkContext<'_>, el: &IUIAutomationElement, depth: usi
     );
     ctx.nodes.push(UiaNode {
         ref_id,
-        name,
+        name: shorten(name, MAX_NAME_CHARS),
+        password,
         control_type: control_type.to_string(),
         automation_id,
         value,
@@ -352,15 +426,7 @@ impl AccessibilityPlatform for WindowsUiaPlatform {
             .ok_or_else(|| format!("stale_ref: element {} is no longer present", request.ref_id))?;
 
         match request.action {
-            UiaActionKind::Invoke => {
-                let pat_unk = unsafe { el.GetCurrentPattern(UIA_InvokePatternId) }
-                    .map_err(|err| format!("uia_invoke_pattern_unavailable: {err}"))?;
-                let invoke_pat: IUIAutomationInvokePattern = pat_unk
-                    .cast()
-                    .map_err(|err| format!("uia_invoke_cast_failed: {err}"))?;
-                unsafe { invoke_pat.Invoke() }
-                    .map_err(|err| format!("uia_invoke_failed: {err}"))?;
-            }
+            UiaActionKind::Invoke => press(&el)?,
             UiaActionKind::SetValue => {
                 let text = request.value.as_deref().unwrap_or_default();
                 let pat_unk = unsafe { el.GetCurrentPattern(UIA_ValuePatternId) }

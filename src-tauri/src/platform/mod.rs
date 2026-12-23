@@ -39,6 +39,9 @@ pub struct UiaNode {
     pub value: Option<String>,
     pub depth: usize,
     pub interactive: bool,
+    /// A password field: its value is never read.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub password: bool,
     pub bounds: UiaNormalizedRect,
 }
 

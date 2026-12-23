@@ -115,6 +115,7 @@ import {
   type ComposerSkill,
   sanitizeUserTurnEnvelope,
 } from '../composer/mention-resolver';
+import type { ComputerUseService } from '../computer-use/service';
 import { AstWorkingSetLedger } from '../context/ast-ledger';
 import {
   BackgroundCompactor,
@@ -200,7 +201,7 @@ import {
   worktreeKeyContains,
   worktreeKeysOverlap,
 } from '../git/worktree-key';
-import type { McpAsk, McpService, McpTurn, McpTurnServer } from '../mcp/service';
+import type { McpAsk, McpService, McpTurn, McpTurnInput, McpTurnServer } from '../mcp/service';
 import { extractTier2MockSubPath, MockPreviewServer } from '../mocks/mock-preview-server';
 import { toolPolicyLookup } from '../orchestrator/agent-hook-runner';
 import { AutoVerifyRunner, createProcessRunnerExec } from '../orchestrator/auto-verify';
@@ -324,6 +325,8 @@ async function readBoundedText(
 interface ProjectLaunch {
   /** The user's MCP servers and integrations the chat can use. */
   readonly mcp: readonly McpTurnServer[];
+  /** Whether the chat gets the tools for other apps' windows. */
+  readonly computer: boolean;
   readonly settings: ContextSettings;
   readonly env: Readonly<Record<string, string>>;
 }
@@ -456,6 +459,8 @@ export interface DurableChatOptions {
   readonly blobStore: DiskBlobStore;
   /** The user's MCP servers and integrations. */
   readonly mcp?: Pick<McpService, 'serversFor' | 'openTurn'>;
+  /** Tools for other apps' windows; without it none is offered. */
+  readonly computerUse?: Pick<ComputerUseService, 'isOn' | 'openTurn' | 'forget'>;
   /** Live browser control; without it no browser tool is offered. */
   readonly browserAgent?: BrowserAgentService;
   readonly principalId: string;
@@ -1702,6 +1707,7 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly subagentWorktreeLifecycle: DurableChatOptions['subagentWorktreeLifecycle'];
   private readonly browserAgent: BrowserAgentService | undefined;
   private readonly mcp: DurableChatOptions['mcp'];
+  private readonly computerUse: DurableChatOptions['computerUse'];
   private readonly subagentBridgeSessions = new Map<
     string,
     {
@@ -1764,6 +1770,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.blobStore = options.blobStore;
     this.browserAgent = options.browserAgent;
     this.mcp = options.mcp;
+    this.computerUse = options.computerUse;
     this.principalId = options.principalId;
     this.profileId = options.profileId;
     this.registry = options.registry ?? new HarnessRegistry();
@@ -5785,6 +5792,7 @@ export class DurableChatService implements ContextChatDelegate {
           this.artifactRegistry.clearThread(threadId);
           this.readHashTracker.invalidateThread(threadId, 'closed');
           void this.browserAgent?.closeSession(threadId);
+          this.computerUse?.forget(threadId);
         } finally {
           this.deletingThreads.delete(threadId);
         }
@@ -9148,6 +9156,9 @@ export class DurableChatService implements ContextChatDelegate {
             mcp: distro
               ? []
               : ((await this.mcp?.serversFor(projectRoot ?? null).catch(() => [])) ?? []),
+            computer:
+              !distro &&
+              ((await this.computerUse?.isOn(projectRoot ?? null).catch(() => false)) ?? false),
           }
         : undefined;
 
@@ -9400,6 +9411,7 @@ export class DurableChatService implements ContextChatDelegate {
           toolKind: 'other',
           permissionCall: { toolName: call.toolKey, argument: null },
           ...(call.force ? { forceAsk: true } : {}),
+          ...(call.reads ? { reads: true } : {}),
         },
         {
           onRequested: (record) => {
@@ -9480,7 +9492,7 @@ export class DurableChatService implements ContextChatDelegate {
     let turnOrdinal: number | null = null;
     let subagentBridgeToken: string | null = null;
     let effectiveMcpServers: readonly AcpMcpServerEntry[] | undefined = input.mcpServers;
-    let mcpTurn: McpTurn | undefined;
+    const toolTurns: McpTurn[] = [];
     const { agent } = input;
     // A read-only agent holds whatever the chat's own permissions are.
     const controls: TurnControls | undefined = agent.readOnly
@@ -9602,24 +9614,33 @@ export class DurableChatService implements ContextChatDelegate {
         effectiveMcpServers = [...withBridge.servers];
       }
       const turnServers = input.project?.mcp ?? [];
+      const policy = approvals;
+      const toolTurn: McpTurnInput = {
+        root,
+        readOnly: policy.isReadOnly,
+        ask: (call, signal) => this.askForMcpCall(input, policy, call, signal),
+        refuses: async (toolKey, args) =>
+          policy.evaluateRules({ toolName: toolKey, argument: null, worktreeRoot: root })
+            .decision === 'deny' ||
+          (
+            await this.applyToolCallHooks({
+              callId: `mcp-${randomUUID()}`,
+              name: toolKey,
+              arguments: args,
+            })
+          ).blocked,
+      };
       if (this.mcp && turnServers.length > 0) {
-        const policy = approvals;
-        mcpTurn = this.mcp.openTurn(turnServers, {
-          root,
-          readOnly: policy.isReadOnly,
-          ask: (call, signal) => this.askForMcpCall(input, policy, call, signal),
-          refuses: async (toolKey, args) =>
-            policy.evaluateRules({ toolName: toolKey, argument: null, worktreeRoot: root })
-              .decision === 'deny' ||
-            (
-              await this.applyToolCallHooks({
-                callId: `mcp-${randomUUID()}`,
-                name: toolKey,
-                arguments: args,
-              })
-            ).blocked,
-        });
-        effectiveMcpServers = [...(effectiveMcpServers ?? []), ...mcpTurn.entries];
+        toolTurns.push(this.mcp.openTurn(turnServers, toolTurn));
+      }
+      if (this.computerUse && input.project?.computer) {
+        toolTurns.push(this.computerUse.openTurn({ ...toolTurn, threadId: input.threadId }));
+      }
+      if (toolTurns.length > 0) {
+        effectiveMcpServers = [
+          ...(effectiveMcpServers ?? []),
+          ...toolTurns.flatMap((turn) => turn.entries),
+        ];
       }
       const onElicitation: NonNullable<AcpAdapterOptions['onElicitation']> = (request, signal) =>
         this.handleTurnElicitation(
@@ -9784,7 +9805,10 @@ export class DurableChatService implements ContextChatDelegate {
         settings: DEFAULT_CONTEXT_SETTINGS,
         env: {},
       };
-      const asksItself = mcpTurn?.asksItself;
+      const asksItself =
+        toolTurns.length > 0
+          ? (title: string) => toolTurns.some((turn) => turn.asksItself(title))
+          : undefined;
       const sessionMeta = claudeToolRules(input.launch.manifest.harnessId, agent.toolPolicies);
       adapter = this.acpAdapterFactory
         ? this.acpAdapterFactory({
@@ -10760,7 +10784,7 @@ export class DurableChatService implements ContextChatDelegate {
         // Session end: no more cards; pending GenUI MCP calls / elicitations resolve cancelled.
         genUiSink.emit = undefined;
         turnAbort.abort();
-        mcpTurn?.close();
+        for (const turn of toolTurns) turn.close();
         if (subagentBridgeToken) {
           this.subagentBridgeSessions.delete(subagentBridgeToken);
           await this.subagentOrchestrator

@@ -123,6 +123,12 @@ async fn run(_app: &tauri::AppHandle, kind: &str, args: Value) -> Result<Value, 
         "fonts.list" => Ok(json!(crate::fonts::installed_families())),
         "folder.open" => open_folder(&args),
         "windows.list" => Ok(json!(list_open_windows())),
+        kind if kind.starts_with("computer.") => {
+            let kind = kind.to_string();
+            tauri::async_runtime::spawn_blocking(move || crate::computer::run(&kind, &args))
+                .await
+                .map_err(|_| "failed".to_string())?
+        }
         "url.open" => open_url(&args),
         "app.restart" => _app.restart(),
         "attention.state" => Ok(crate::attention::state(_app)),
@@ -162,72 +168,11 @@ fn open_folder(args: &Value) -> Result<Value, String> {
 /// Visible programs with an open window, one entry per executable, for computer use app rules.
 #[cfg(windows)]
 fn list_open_windows() -> Vec<Value> {
-    use std::collections::{BTreeMap, HashSet};
-    use std::ffi::OsString;
-    use std::os::windows::ffi::OsStringExt;
-    use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowTextLengthW, IsWindowVisible,
-    };
-
-    struct Collector {
-        seen_pids: HashSet<u32>,
-        apps: BTreeMap<String, String>,
+    let mut apps = std::collections::BTreeMap::new();
+    for window in crate::computer::open_windows() {
+        apps.entry(window.app).or_insert(window.name);
     }
-
-    unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> i32 {
-        let ctx = &mut *(lparam as *mut Collector);
-        if IsWindowVisible(hwnd) == 0 || GetWindowTextLengthW(hwnd) <= 0 {
-            return 1;
-        }
-        let mut pid: u32 = 0;
-        windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(hwnd, &mut pid);
-        if pid == 0 || !ctx.seen_pids.insert(pid) {
-            return 1;
-        }
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if process.is_null() {
-            return 1;
-        }
-        let mut buffer = [0u16; 1024];
-        let mut size = buffer.len() as u32;
-        let ok = QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut size);
-        let _ = CloseHandle(process);
-        if ok == 0 {
-            return 1;
-        }
-        let path = OsString::from_wide(&buffer[..size as usize]);
-        let stem = std::path::Path::new(&path)
-            .file_stem()
-            .and_then(|value| value.to_str())
-            .unwrap_or("")
-            .trim();
-        if stem.is_empty() {
-
-            return 1;
-        }
-        let id = stem.to_ascii_lowercase();
-        if id == "usagii" {
-            return 1;
-        }
-        ctx.apps.entry(id).or_insert_with(|| stem.to_string());
-        1
-    }
-
-    let mut collector = Collector {
-        seen_pids: HashSet::new(),
-        apps: BTreeMap::new(),
-    };
-    unsafe {
-        EnumWindows(Some(collect), (&mut collector as *mut Collector) as LPARAM);
-    }
-    collector
-        .apps
-        .into_iter()
-        .take(128)
+    apps.into_iter()
         .map(|(id, name)| json!({ "id": id, "name": name }))
         .collect()
 }

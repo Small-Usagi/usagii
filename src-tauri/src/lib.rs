@@ -7,6 +7,7 @@ pub mod engine_link;
 pub mod env_compat;
 pub mod fonts;
 pub mod attention;
+pub mod computer;
 pub mod host_bridge;
 pub mod hotkey;
 pub mod desktop_settings;
@@ -440,18 +441,6 @@ async fn engine_detach(
 }
 
 /// Opens the persistent AHP relay; frames arrive as `ahp://frames` events on `main` only.
-#[tauri::command]
-fn uia_snapshot(window_id: Option<String>) -> Result<platform::UiaSnapshot, String> {
-    platform::default_platform().snapshot(window_id.as_deref())
-}
-
-#[tauri::command]
-fn uia_invoke_element(
-    request: platform::UiaActionRequest,
-) -> Result<platform::UiaActionResult, String> {
-    platform::default_platform().invoke(&request)
-}
-
 #[tauri::command]
 async fn ahp_connect(
     webview: tauri::Webview,
@@ -2439,6 +2428,8 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |_app, _shortcut, event| {
                     if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        // First, and without waiting for the engine: an agent may be typing in another app.
+                        computer::stop_everything();
                         let sup = abort_supervisor.clone();
                         let relay = abort_relay.clone();
                         tauri::async_runtime::spawn(async move {
@@ -2656,9 +2647,7 @@ pub fn run() {
             detached_pane::pane_detach_get_payload,
             detached_pane::pane_reattach_request,
             detached_pane::pane_reattach_ack,
-            detached_pane::pane_detach_close,
-            uia_snapshot,
-            uia_invoke_element
+            detached_pane::pane_detach_close
         ])
         // Dropped files reach the page as `tauri://drag-drop` paths; their images become readable here.
         .on_webview_event(|webview, event| {

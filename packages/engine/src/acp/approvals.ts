@@ -87,6 +87,8 @@ export type ApprovalRequestInput = Omit<PendingApprovalRecord, 'requestId'> & {
    * policies). Never overrides `deny` rules or a `read_only` (`defaultMode: 'deny'`) ceiling.
    */
   readonly forceAsk?: boolean;
+  /** The call is known to change nothing, whatever its name: a forced ask may open a card in a read-only turn. */
+  readonly reads?: boolean;
 };
 
 export interface ApprovalResolution {
@@ -218,7 +220,7 @@ export class ApprovalPolicyEngine {
     };
     const call = input.permissionCall;
     const verdict = call ? this.evaluateRules(call) : null;
-    const mutating = call ? isMutatingPermissionTool(call.toolName) : true;
+    const mutating = !input.reads && (call ? isMutatingPermissionTool(call.toolName) : true);
 
     if (verdict?.decision === 'deny') {
       return autoResolve({ decision: 'reject_once', optionId: null, reason: 'rule_deny' });
