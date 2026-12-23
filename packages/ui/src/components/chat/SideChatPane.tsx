@@ -602,6 +602,8 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
         return t('chat.error.notFound');
       case 'harness_unavailable':
         return t('chat.error.harnessUnavailable');
+      case 'plan_disabled':
+        return t('chat.error.planDisabled');
       case 'prompt_blocked':
         return t('chat.error.promptBlocked');
       case 'thread_busy':

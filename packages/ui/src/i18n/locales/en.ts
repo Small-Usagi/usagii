@@ -559,16 +559,12 @@ export const EN_CATALOG = {
   'chat.timeline.jumpPrompt': 'Jump to prompt {index}',
   'chat.timeline.copyRaw': 'Copy raw Markdown',
   'chat.timeline.toolCallHeading': 'Tool activity',
-  'chat.timeline.walkthroughAction': 'Walkthrough →',
   'chat.timeline.planHeading': 'Plan',
   'chat.timeline.unknownUpdate': 'Unsupported update: {variant}',
   'chat.timeline.approvalHeading': 'Pending tool approvals',
   'chat.timeline.approvalAllowOnce': 'Allow once',
   'chat.timeline.approvalAllowThread': 'Allow in thread',
   'chat.timeline.approvalReject': 'Reject',
-  'chat.timeline.approvalAllowedOnce': 'Allowed once',
-  'chat.timeline.approvalAllowedThread': 'Allowed in this chat',
-  'chat.timeline.approvalRejected': 'Rejected',
   'chat.passage.toolbarLabel': 'Passage actions',
   'chat.passage.comment': 'Comment',
   'chat.passage.byTheWay': 'By the way…',
@@ -1321,6 +1317,8 @@ export const EN_CATALOG = {
   'chat.error.keyRequired': 'Set an API key in Settings → Providers, then try again.',
   'chat.error.notFound':
     'The selected endpoint or model is no longer available. Check Settings → Providers or choose another model.',
+  'chat.error.planDisabled':
+    'This harness runs on a plan that is switched off. Turn it on in Settings → Model providers.',
   'chat.error.harnessUnavailable':
     'The selected harness is unavailable. Choose another model or check the harness in Settings → Providers.',
   'providers.harnesses.heading': 'Official Harness Roster',

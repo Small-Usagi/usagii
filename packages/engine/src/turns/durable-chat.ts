@@ -8648,7 +8648,7 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   /**
-   * Refuses (`harness_unavailable`) a launch of `harnessId` on its own CLI login (no API endpoint)
+   * Refuses (`plan_disabled`) a launch of `harnessId` on its own CLI login (no API endpoint)
    * when its vendor subscription is disabled. Turn admission, the launch hold, `harness.switch` and
    * subagent child launches all call this; the provider list is read only for subscription harnesses.
    */
@@ -8656,7 +8656,7 @@ export class DurableChatService implements ContextChatDelegate {
     if (subscriptionProviderForHarness(harnessId) === null) return;
     const disabled = await this.readDisabledSubscriptions();
     if (DurableChatService.isSubscriptionHarnessDisabled(harnessId, disabled)) {
-      throw new DurableChatError('harness_unavailable');
+      throw new DurableChatError('plan_disabled');
     }
   }
 

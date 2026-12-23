@@ -87,7 +87,6 @@ export interface TimelineProps {
   readonly session: ChatSession;
   readonly workspaceSession?: WorkspaceSession;
   readonly onOpenGit?: () => void;
-  readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
   /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
   readonly onOpenCompactionSummary?: (target: CompactionSummaryTarget) => void;
@@ -583,7 +582,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
               kind="approval-gate"
               registry={activeRegistry()}
               payload={{
-                mode: 'pending',
                 items: unattachedApprovals(),
                 onRespond: (requestId, decision) => {
                   void props.session.respondToApproval(requestId, decision);
@@ -775,7 +773,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                               decision,
                                             );
                                           },
-                                          onOpenParallel: props.onOpenParallel,
                                           onOpenFile: props.onOpenFile,
                                           onFetchToolOutput: props.session.fetchToolOutput,
                                         }}
@@ -783,14 +780,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                     </Show>
                                   );
                                 })()}
-                                <Show when={live() && throughput()}>
-                                  {(tps) => (
-                                    <span class="ura-chat-tps">
-                                      {t('chat.timeline.tps', { tps: tps() })}
-                                    </span>
-                                  )}
-                                </Show>
-
                                 <Show
                                   when={
                                     isGitWorkflowTurn(currentTurn) &&
@@ -828,29 +817,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                             title: tool.title || undefined,
                                             summary: tool.summary,
                                             exitCode: tool.exitCode,
-                                            onOpenParallel: props.onOpenParallel,
-                                          }}
-                                        />
-                                      )}
-                                    </For>
-                                  </div>
-                                </Show>
-
-                                {/* An open request has its buttons in the tool card; only the answer is recorded here. */}
-                                <Show when={currentTurn.approvals.some((ap) => ap.decision)}>
-                                  <div class="flex flex-col gap-1">
-                                    <For each={currentTurn.approvals.filter((ap) => ap.decision)}>
-                                      {(ap) => (
-                                        <InlineBlockHost<ApprovalGatePayload>
-                                          id={`approval-${currentTurn.turnId}-${ap.requestId}`}
-                                          kind="approval-gate"
-                                          registry={activeRegistry()}
-                                          payload={{
-                                            mode: 'recorded',
-                                            requestId: ap.requestId,
-                                            title: ap.title,
-                                            toolKey: ap.toolKey,
-                                            decision: ap.decision,
                                           }}
                                         />
                                       )}
@@ -883,6 +849,13 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   isStreaming={currentTurn.status === 'open' || replyWaiting()}
                                   codeBlockAddon={codeRunAddonFor(currentTurn.turnId)}
                                 />
+                                <Show when={live() && throughput()}>
+                                  {(tps) => (
+                                    <span class="ura-chat-tps">
+                                      {t('chat.timeline.tps', { tps: tps() })}
+                                    </span>
+                                  )}
+                                </Show>
 
                                 {(() => {
                                   const genUiBlocks = () =>

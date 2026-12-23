@@ -58,6 +58,9 @@ export function openRouterModelSlug(modelId: string): string | undefined {
 export const modelModalitySchema = z.enum(['text', 'image', 'audio', 'video', 'pdf']);
 export type ModelModality = z.infer<typeof modelModalitySchema>;
 
+/** What one harness may list; Cline alone offers about 300. */
+export const MAX_HARNESS_MODELS = 512;
+
 /** One entry of a built-in harness model catalog (Q1). */
 export const harnessModelSchema = z.strictObject({
   modelId: modelIdSchema,

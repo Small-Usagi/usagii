@@ -255,7 +255,7 @@ describe('partner plan launch gate', () => {
     await t.give(['opencode']);
     expect(
       code(await t.send({ harnessId: 'codex', providerId: undefined, modelId: undefined })),
-    ).toBe('harness_unavailable');
+    ).toBe('plan_disabled');
     expect(code(await t.send())).toBe('thread.accepted');
     await waitIdle(t.chat);
     expect(t.launches.map((l) => l.harnessId)).toEqual(['opencode']);

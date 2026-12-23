@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 import { type ApprovalPolicyEngine, approvalToolKey } from '../../acp/approvals';
 import type { AcpDialect } from '../../acp/dialects';
@@ -19,6 +20,7 @@ import {
   type ProcessTreeGuard,
 } from '../../acp/transport/process-tree';
 import {
+  type MutationKind,
   resolveContainedPath,
   WorktreeBroker,
   WorktreeBrokerError,
@@ -136,14 +138,15 @@ const elicitationRequestSchema = z.looseObject({
   _meta: z.record(z.string(), z.unknown()).optional(),
 });
 
-const fsReadSchema = z.strictObject({
+// Extra fields are dropped, not refused: ACP lets an agent add `_meta` to any request, and CodeBuddy does.
+const fsReadSchema = z.object({
   sessionId: z.string().optional(),
   path: z.string().min(1),
   line: z.number().int().positive().optional(),
   limit: z.number().int().positive().optional(),
 });
 
-const fsWriteSchema = z.strictObject({
+const fsWriteSchema = z.object({
   sessionId: z.string().optional(),
   path: z.string().min(1),
   content: z.string(),
@@ -157,7 +160,7 @@ const termCreateSchema = z.looseObject({
   outputByteLimit: z.number().int().positive().optional(),
 });
 
-const termIdSchema = z.strictObject({
+const termIdSchema = z.object({
   sessionId: z.string().optional(),
   terminalId: z.string().min(1),
 });
@@ -467,6 +470,20 @@ export function supportedEffort(
   );
 }
 
+/** Names one command or one file, however its path is written. */
+function callKey(kind: MutationKind, worktreeRoot: string, subject: string): string {
+  return `${kind}:${kind === 'fs.write' ? resolve(worktreeRoot, subject).toLowerCase() : subject}`;
+}
+
+/** CodeBuddy reports a failed request (such as an unavailable model) as a refusal with the error in `_meta`. */
+function refusalError(result: unknown): AcpAgentError | null {
+  const reply = result as { stopReason?: unknown; _meta?: Record<string, unknown> } | null;
+  const message = reply?._meta?.['codebuddy.ai/errorMessage'];
+  return reply?.stopReason === 'refusal' && typeof message === 'string'
+    ? new AcpAgentError(-32603, message)
+    : null;
+}
+
 export class AcpAdapter implements AdapterContract {
   private readonly spawnImpl: typeof spawn;
   private readonly broker: WorktreeBroker;
@@ -493,6 +510,10 @@ export class AcpAdapter implements AdapterContract {
   private resumeFallbackPrefix: string | null = null;
   /** Session this process already completed a prompt on (it stays live between `start()` calls). */
   private promptedSessionId: string | null = null;
+  /** Commands and writes allowed through `session/request_permission` that haven't run here yet. */
+  private readonly approvedCalls = new Set<string>();
+  /** What each tool call of this turn said it is: CodeBuddy's approval request carries only its id. */
+  private readonly announcedTools = new Map<string, { title: string; kind: string }>();
   private turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
   /** The teardown currently running (see `teardownProcess`), or `null`. */
   private teardownInFlight: Promise<void> | null = null;
@@ -531,6 +552,10 @@ export class AcpAdapter implements AdapterContract {
           if (gate.blocked) return false;
         }
         if (signal?.aborted) return false;
+        // The harness already asked about this very command or file (CodeBuddy does); one yes covers it once.
+        if (subject && this.approvedCalls.delete(callKey(kind, options.worktreeRoot, subject))) {
+          return true;
+        }
         // A harness cancel (the RPC signal) dismisses this request's own card at once, so it never
         // waits for the user or the timeout while holding a terminal slot.
         let pendingRequestId: string | null = null;
@@ -685,6 +710,8 @@ export class AcpAdapter implements AdapterContract {
     this.stopRequested = false;
     this.settled = false;
     this.turnActivity = { visibleText: '', thoughtText: '', toolCallCount: 0 };
+    this.announcedTools.clear();
+    this.approvedCalls.clear();
     const queue = new AsyncEventQueue<AdapterEvent>();
     this.eventQueue = queue;
 
@@ -799,6 +826,8 @@ export class AcpAdapter implements AdapterContract {
           promptTimeoutOptions,
         );
 
+        const refusal = refusalError(promptResult);
+        if (refusal) throw refusal;
         this.usageReport = extractUsageReport(promptResult);
         let stopReason =
           typeof promptResult === 'object' && promptResult !== null && 'stopReason' in promptResult
@@ -1136,6 +1165,7 @@ export class AcpAdapter implements AdapterContract {
           const ev = normalizeSessionUpdate(mappedParams, counters, this.activeSessionId);
           if (!ev) return;
           if (ev.kind === 'tool_call') {
+            this.announcedTools.set(ev.toolCallId, { title: ev.title, kind: ev.toolKind });
             this.turnActivity.toolCallCount += 1;
             this.observedEffects.push(`${ev.toolCallId}:${ev.title}`);
           } else if (ev.kind === 'thought') {
@@ -1431,10 +1461,11 @@ export class AcpAdapter implements AdapterContract {
         throw new AcpRpcError(-32602, 'Invalid permission request parameters');
       }
       const toolCallId = parsed.data.toolCall?.toolCallId ?? 'unknown-tool';
-      const text = toolTitle(parsed.data.toolCall?.title ?? toolCallId);
+      const announced = this.announcedTools.get(toolCallId);
+      const text = toolTitle(parsed.data.toolCall?.title ?? announced?.title ?? toolCallId);
       // Say so when the command was cut: the user decides on what they can see.
       const title = Buffer.byteLength(text) >= MAX_TOOL_SUMMARY_BYTES ? `${text}…` : text;
-      const toolKind = parsed.data.toolCall?.kind ?? 'other';
+      const toolKind = parsed.data.toolCall?.kind ?? announced?.kind ?? 'other';
       const toolKey = approvalToolKey(parsed.data.toolCall, toolKind, title);
 
       // Harness-gated question paths over `session/request_permission`. Each parser accepts only
@@ -1577,6 +1608,17 @@ export class AcpAdapter implements AdapterContract {
         return { outcome: { outcome: 'cancelled' } };
       }
       this.commitApprovedPermission(approvedCall);
+      const command = (parsed.data.toolCall?.rawInput as { command?: unknown } | undefined)
+        ?.command;
+      if (typeof command === 'string') {
+        this.approvedCalls.add(callKey('terminal.exec', this.options.worktreeRoot, command));
+      } else if (
+        (toolKind === 'edit' || toolKind === 'other') &&
+        affectedPaths.length === 1 &&
+        affectedPaths[0]
+      ) {
+        this.approvedCalls.add(callKey('fs.write', this.options.worktreeRoot, affectedPaths[0]));
+      }
       return { outcome: { outcome: 'selected', optionId: matched.optionId } };
     }
 

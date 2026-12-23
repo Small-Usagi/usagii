@@ -103,6 +103,9 @@ export class HarnessInstaller {
   /** Called with every change; set by the app channel. */
   onChange: (install: HarnessInstall) => void = () => undefined;
 
+  /** Runs before a harness that wasn't installed here yet becomes usable; not for updates. */
+  onFirstInstall: (harnessId: string) => Promise<void> = async () => undefined;
+
   private readonly root: string;
   private readonly registry: HarnessRegistry;
   private readonly fetchFn: Fetch;
@@ -304,6 +307,7 @@ export class HarnessInstaller {
         const file = `${program.name}.cmd`;
         copyFileSync(join(trial, file), join(this.binDir, file));
       }
+      const first = !this.installed.has(harnessId);
       this.installed.set(harnessId, {
         version,
         folder: name,
@@ -313,6 +317,7 @@ export class HarnessInstaller {
         bytes,
       });
       this.save();
+      if (first) await this.onFirstInstall(harnessId);
       this.announce(harnessId);
     } catch (error) {
       await remove(folder);

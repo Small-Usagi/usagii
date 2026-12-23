@@ -1532,7 +1532,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     });
     await flush();
     expect(view.queryByRole('region', { name: 'Pending tool approvals' })).toBeNull();
-    expect(view.getByText('Allowed once')).toBeTruthy();
+    expect(view.queryByText('Allowed once')).toBeNull();
 
     // Manual worktree settings popover is removed; instead the Threads sidebar creates worktree threads directly.
     expect(view.queryByRole('button', { name: 'Project settings' })).toBeNull();
@@ -1702,7 +1702,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     session.setModelId('openai/gpt-5');
     session.setEffort('high');
     session.setPermission('read_only');
-    session.setLocalFavorite('fake-v1', true, { route: 'fake' });
+    session.setLocalFavorite('fav-1', true, { route: 'acp', harnessId: 'codex' });
     session.updateCurrentDraft((draft) => ({
       ...draft,
       parts: [{ id: 'text', kind: 'text', text: 'Review the patch' }],
@@ -1734,7 +1734,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     expect(restored.route()).toBe('acp');
     expect(restored.selectedHarnessId()).toBe('opencode');
     expect(restored.modelId()).toBe('openai/gpt-5');
-    expect(restored.isLocalFavorite('fake-v1', { route: 'fake' })).toBe(true);
+    expect(restored.isLocalFavorite('fav-1', { route: 'acp', harnessId: 'codex' })).toBe(true);
     restored.setRoute('fake');
     expect(restored.modelId()).toBeNull();
     restored.setRoute('acp');
@@ -2222,6 +2222,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
     const fake = createStatefulChatIpc();
     const ahp = fakeAhp(true);
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.load();
       await session.selectThread(T1);
@@ -2243,6 +2244,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
     const fake = createStatefulChatIpc();
     const ahp = fakeAhp(true);
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.load();
       await session.selectThread(T1);
@@ -2266,6 +2268,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
     let next: AhpDispatchResult = { status: 'rejected', errorCode: 'MUTEX_LOCKED' };
     const ahp = fakeAhp(true, () => next);
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.load();
       await session.selectThread(T1);
@@ -2290,6 +2293,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
       action.type === 'send_turn' ? { status: 'not_connected' } : next,
     );
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.refreshHarnesses();
       session.setRoute('acp');
@@ -2321,6 +2325,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
     const fake = createStatefulChatIpc();
     const ahp = fakeAhp(true);
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.load();
       await session.selectThread(T1);
@@ -2350,6 +2355,7 @@ describe('chat session with an AHP client (hybrid: AHP actions, v1 authority)', 
       return openThread(...args);
     };
     const session = createChatSession(fake.ipc, { ahp: ahp.client });
+    session.setRoute('fake');
     try {
       await session.load();
       await session.selectThread(T1);

@@ -573,16 +573,12 @@ export const JA_CATALOG = {
   'chat.timeline.jumpPrompt': 'プロンプト {index} へ移動',
   'chat.timeline.copyRaw': 'Markdown ソースをコピー',
   'chat.timeline.toolCallHeading': 'ツール実行',
-  'chat.timeline.walkthroughAction': 'ウォークスルー →',
   'chat.timeline.planHeading': '計画',
   'chat.timeline.unknownUpdate': '未対応の更新: {variant}',
   'chat.timeline.approvalHeading': '保留中のツール承認',
   'chat.timeline.approvalAllowOnce': '1回のみ許可',
   'chat.timeline.approvalAllowThread': 'スレッド内で許可',
   'chat.timeline.approvalReject': '拒否',
-  'chat.timeline.approvalAllowedOnce': '今回のみ許可',
-  'chat.timeline.approvalAllowedThread': 'このチャットで許可',
-  'chat.timeline.approvalRejected': '拒否',
   'chat.passage.toolbarLabel': '選択箇所の操作',
   'chat.passage.comment': 'コメント',
   'chat.passage.byTheWay': 'ちなみに…',
@@ -1350,6 +1346,8 @@ export const JA_CATALOG = {
   'chat.error.keyRequired': '設定 → プロバイダーで API キーを設定してから再試行してください。',
   'chat.error.notFound':
     '選択したエンドポイントまたはモデルは利用できません。設定 → プロバイダーで確認するか、別のモデルを選んでください。',
+  'chat.error.planDisabled':
+    'このハーネスが使うプランはオフになっています。設定 → モデルプロバイダーでオンにしてください。',
   'chat.error.harnessUnavailable':
     '選択したハーネスは利用できません。別のモデルを選ぶか、設定 → プロバイダーでハーネスを確認してください。',
   'providers.harnesses.heading': '公式ハーネス一覧',

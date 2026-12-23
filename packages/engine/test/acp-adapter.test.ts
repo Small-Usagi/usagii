@@ -625,6 +625,75 @@ describe('AcpAdapter permission paths, hook lifecycles, and terminal/create appr
 
   const settle = () => settleMs(15);
 
+  test('a command allowed once in the harness runs here without a second question, exactly once', async () => {
+    const root = tempDir('usagii-one-question-');
+    const asked: string[] = [];
+    const adapter = new AcpAdapter({
+      launch: makeMockLaunch('codebuddy-code'),
+      dialect: OPENCODE_ACP_DIALECT,
+      worktreeRoot: root,
+      threadId: 'thread-one-question',
+      approvals: {
+        requestApproval: async (request: { title: string }) => {
+          asked.push(request.title);
+          return { decision: 'allow_once', reason: 'user_decision' };
+        },
+        cancelAllPending: () => undefined,
+      } as unknown as ApprovalPolicyEngine,
+    });
+    // What the call said it was, before CodeBuddy asks with only its id.
+    (
+      adapter as unknown as { announcedTools: Map<string, { title: string; kind: string }> }
+    ).announcedTools.set('call-1', { title: 'echo hi', kind: 'execute' });
+    const callback = callbackOf(adapter);
+    const signal = new AbortController().signal;
+    await callback(
+      'session/request_permission',
+      {
+        sessionId: 's',
+        toolCall: { toolCallId: 'call-1', rawInput: { command: 'echo hi' } },
+        options: [{ optionId: 'allow', kind: 'allow_once' }],
+      },
+      signal,
+    );
+    expect(asked).toEqual(['echo hi']);
+    const run = { sessionId: 's', command: 'echo hi' };
+    await callback('terminal/create', run, signal).catch(() => undefined);
+    expect(asked).toHaveLength(1);
+    await callback('terminal/create', run, signal).catch(() => undefined);
+    await callback('terminal/create', { ...run, command: 'echo other' }, signal).catch(
+      () => undefined,
+    );
+    expect(asked.slice(1)).toEqual([
+      'Execute worktree command: echo hi',
+      'Execute worktree command: echo other',
+    ]);
+    // The same for a file; the write itself may carry `_meta`, which ACP allows anywhere.
+    const path = join(root, 'a.txt');
+    await callback(
+      'session/request_permission',
+      {
+        sessionId: 's',
+        toolCall: {
+          toolCallId: 'call-2',
+          title: 'Write',
+          kind: 'other',
+          rawInput: { file_path: path },
+        },
+        options: [{ optionId: 'allow', kind: 'allow_once' }],
+      },
+      signal,
+    );
+    const before = asked.length;
+    const write = { sessionId: 's', path, content: 'hi', _meta: { 'codebuddy.ai/x': 1 } };
+    await callback('fs/write_text_file', write, signal);
+    expect(readFileSync(path, 'utf8')).toBe('hi');
+    expect(asked).toHaveLength(before);
+    await callback('fs/write_text_file', write, signal);
+    expect(asked).toHaveLength(before + 1);
+    await adapter.dispose();
+  });
+
   test('AcpAdapter commits the release synchronously (a pending release promise never delays the reply)', async () => {
     const root = tempDir('usagii-r4-adapter-');
     const order: string[] = [];

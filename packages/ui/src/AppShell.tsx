@@ -1166,10 +1166,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
   });
   // Installs run in the engine and may finish after Settings closed, so this lives as long as the shell.
   const harnessInstalls = createHarnessInstalls(appRpc, () => {
-    void recheckHarnesses().then(() => providerSession.refreshPlanAccess());
+    void recheckHarnesses()
+      // A first install switches the harness's plan on.
+      .then(() => providerSession.load())
+      .then(() => providerSession.refreshPlanAccess());
   });
   onCleanup(() => harnessInstalls.dispose());
-  // The engine asks each harness for its models in the background.
   // Turned on once each, so a refused change can't repeat forever.
   const plansTurnedOn = new Set<string>();
   createEffect(
@@ -1182,6 +1184,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       }
     },
   );
+  // The engine asks each harness for its models in the background.
   const stopModelEvents = appRpc.on('harnesses.modelsChanged', () => {
     void providerSession.load();
     void chatSession.refreshHarnesses();
@@ -1839,7 +1842,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
             setPrimaryActiveTabId(primaryRootTabId());
           });
         }}
-        onOpenParallel={() => openDrawer('threads')}
         inlineShell={inlineShell}
         onOpenTerminal={() => {
           if (!bottomDrawer.open()) handleToggleTerminalButton();

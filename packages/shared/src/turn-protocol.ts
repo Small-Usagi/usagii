@@ -21,6 +21,7 @@ import { hotkeySettingsSchema } from './hotkeys';
 import {
   approvalModeSchema,
   harnessModelSchema,
+  MAX_HARNESS_MODELS,
   modelIdSchema,
   permissionLevelSchema,
   reasoningEffortSchema,
@@ -573,7 +574,7 @@ export const harnessSummarySchema = z.strictObject({
   supportsEffort: z.boolean(),
   /** API styles this harness can be pointed at via a custom endpoint (D2); empty = none. */
   customEndpointStyles: z.array(providerApiStyleSchema).max(2).default([]),
-  models: z.array(harnessModelSchema).max(64).optional(),
+  models: z.array(harnessModelSchema).max(MAX_HARNESS_MODELS).optional(),
 });
 export type HarnessSummary = z.infer<typeof harnessSummarySchema>;
 
@@ -1387,6 +1388,8 @@ export const ERROR_CODES = [
   'worker_failed',
   'draining',
   'harness_unavailable',
+  /** The harness runs on a plan that is switched off in Settings → Model providers. */
+  'plan_disabled',
   'read_only_unenforceable',
   'invalid_worktree',
   /** An extension `input.receive` hook blocked the prompt; no turn was started. */

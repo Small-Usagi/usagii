@@ -150,7 +150,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
     }
     for (const entry of entries) {
       const id = entry.manifest.harnessId;
-      if (id !== 'fake' && !ordered.includes(id)) ordered.push(id);
+      if (!ordered.includes(id)) ordered.push(id);
     }
     const list: HarnessRow[] = [];
     for (const id of ordered) {
@@ -158,8 +158,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
       if (entry) list.push(toRow(entry, Boolean(props.installs.of(id)?.installed)));
     }
     for (const harness of props.chat.harnesses()) {
-      if (harness.harnessId === 'fake' || list.some((row) => row.id === harness.harnessId))
-        continue;
+      if (list.some((row) => row.id === harness.harnessId)) continue;
       list.push({
         id: harness.harnessId,
         name: harness.displayName,

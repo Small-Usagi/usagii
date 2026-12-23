@@ -123,7 +123,7 @@ describe('vendor subscription launch gate', () => {
           }),
         ),
       ),
-    ).toBe('harness_unavailable');
+    ).toBe('plan_disabled');
     expect(launches()).toBe(0);
   });
 
@@ -172,7 +172,7 @@ describe('vendor subscription launch gate', () => {
           cmd('harness.switch', { threadId, targetRoute: 'acp', targetHarnessId: 'codex' }),
         ),
       ),
-    ).toBe('harness_unavailable');
+    ).toBe('plan_disabled');
   });
 
   test('an enabled subscription harness still launches', async () => {

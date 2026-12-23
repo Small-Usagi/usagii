@@ -43,18 +43,6 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
   const { route, harnessId, harnesses, models, providers, isLocalFavorite } = options;
   const target = { route, harnessId };
   const favorite = (id: string) => isLocalFavorite?.(id, target) ?? false;
-  if (route === 'fake') {
-    return [
-      {
-        modelId: 'fake-v1',
-        displayName: 'Fake v1',
-        provider: 'Local',
-        favorite: favorite('fake-v1'),
-        default: true,
-        reasoningEffort: 'unsupported',
-      },
-    ];
-  }
   if (route === 'acp') {
     const harness = harnesses?.find((entry) => entry.harnessId === harnessId);
     if (harness?.endpointOnly) {
@@ -301,7 +289,6 @@ export function harnessTabs(
   harnesses: readonly Pick<HarnessSummary, 'harnessId' | 'displayName' | 'availability'>[],
 ): HarnessTab[] {
   return [
-    { id: 'fake', name: 'Fake', route: 'fake', available: true },
     ...harnesses.map(
       (harness): HarnessTab => ({
         id: harness.harnessId,

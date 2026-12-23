@@ -139,7 +139,9 @@ test('separates thinking disclosure from harmonized tool calls card', () => {
   const toolsHdr = view.getByRole('button', { name: /^Used 2 tools/ });
   expect(thoughtHdr.getAttribute('aria-expanded')).toBe('false');
   expect(toolsHdr.getAttribute('aria-expanded')).toBe('false');
-  expect(toolsHdr.querySelectorAll('.ura-tool-icon-badge').length).toBe(2);
+  // One leading icon keeps labels in one column; the kinds follow the label.
+  expect(toolsHdr.querySelectorAll('.ura-tool-icon-badge').length).toBe(1);
+  expect(toolsHdr.querySelectorAll('.ura-tool-kinds svg').length).toBe(2);
 
   fireEvent.click(toolsHdr);
   expect(toolsHdr.getAttribute('aria-expanded')).toBe('true');

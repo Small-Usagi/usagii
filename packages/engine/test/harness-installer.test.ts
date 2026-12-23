@@ -74,6 +74,8 @@ function setup(
 
 test('installs a checked download, uses that copy, and removes it again', async () => {
   const { root, registry, installer, changes, goose } = setup();
+  const firstInstalls: string[] = [];
+  installer.onFirstInstall = async (id) => void firstInstalls.push(id);
   installer.install('goose');
   await installer.settled();
   expect(goose()).toMatchObject({ installed: { version: '1.2.0' }, job: null, error: null });
@@ -87,6 +89,11 @@ test('installs a checked download, uses that copy, and removes it again', async 
   expect(registry.installedCopy('goose')).toEqual({ binaryPath: command });
   // Relative, so the user's folder name never ends up in a file that cmd reads.
   expect(readFileSync(command, 'utf8')).toMatch(/"%~dp0\.\.\\agents\\goose\\\w+\\goose\.exe" %\*/);
+
+  // Installing over it is an update, not a first install.
+  installer.install('goose');
+  await installer.settled();
+  expect(firstInstalls).toEqual(['goose']);
 
   // The next start still knows it.
   const again = setup({ root });

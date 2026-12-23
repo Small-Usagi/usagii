@@ -184,11 +184,8 @@ describe('UI Primitive & Registry Alignment', () => {
       '[data-inline-block-host="tool-turn-1-tc-diff-1"][data-inline-block-kind="inline-diff"]',
     );
     expect(diffHost?.textContent).toContain('+12 -3 packages/ui/Timeline.tsx');
-    expect(
-      view.container.querySelector(
-        '[data-inline-block-host="approval-turn-1-req-recorded-1"][data-inline-block-kind="approval-gate"]',
-      ),
-    ).toBeTruthy();
+    // An answered request leaves no block of its own: its call is an ordinary tool row.
+    expect(view.container.querySelector('[data-inline-block-host^="approval-turn-1"]')).toBeNull();
   });
 
   test('Timeline keeps an offscreen tool turn approval in the mounted gate until scrolled into view', () => {

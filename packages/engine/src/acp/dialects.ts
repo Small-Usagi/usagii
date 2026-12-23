@@ -212,8 +212,21 @@ export const GENERIC_CUSTOM_ACP_DIALECT: AcpDialect = {
     readBoolean(initResult, ['agentCapabilities', 'loadSession']),
 };
 
+/** Cline wraps every failure as "Internal error" and puts the reason in `data.details`. */
+export const CLINE_ACP_DIALECT: AcpDialect = {
+  ...GENERIC_CUSTOM_ACP_DIALECT,
+  id: 'cline',
+  ...signalMethods({
+    ...GENERIC_ERROR_SIGNALS,
+    auth: extendSignals(BASE_AUTH_SIGNALS, {
+      dataFields: { details: [/\brequires (?:re-)?authentication\b/i] },
+    }),
+  }),
+};
+
 export function dialectForHarness(harnessId: string): AcpDialect {
   if (harnessId === 'gemini-cli') return GEMINI_ACP_DIALECT;
   if (harnessId === 'opencode') return OPENCODE_ACP_DIALECT;
+  if (harnessId === 'cline') return CLINE_ACP_DIALECT;
   return GENERIC_CUSTOM_ACP_DIALECT;
 }

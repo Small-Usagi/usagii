@@ -2578,25 +2578,12 @@ body,
   font-weight: 600;
 }
 
+/* How fast the reply is being written: a quiet note under it. */
 .ura-chat-tps {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--ura-chat-compact-height);
-  gap: var(--ura-space-2);
-  padding-inline: calc(var(--ura-space-2) * 1.25);
-  border-radius: var(--ura-radius-pill);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  background: color-mix(in srgb, var(--ura-element-fill-rest) 55%, transparent);
+  align-self: flex-start;
   color: var(--ura-fg-muted);
   font-size: var(--ura-chat-meta-size);
-}
-
-.ura-chat-tps {
-  font-family: var(--ura-font-code);
   font-variant-numeric: tabular-nums;
-  color: var(--ura-status-success-fg);
-  background: var(--ura-status-success-bg);
-  border-color: color-mix(in srgb, var(--ura-status-success-border) 50%, transparent);
 }
 
 .ura-chat-footer,
@@ -7063,7 +7050,22 @@ aside[data-dragging] * {
   border-block-start: var(--ura-hairline) solid var(--ura-border-subtle);
   max-block-size: 240px;
   overflow-y: auto;
-  padding: 10px 14px 12px;
+  padding: 10px 16px 12px;
+}
+
+/* Thought, the tool card and its rows share columns: 16px, a 22px icon, 8px, text. */
+.ura-thinking-header .ura-orbital-spinner {
+  margin-inline: -3px;
+}
+
+.ura-thinking-trail-wrap .ura-thinking-step {
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+
+/* The cards reach 17px past the reply (border, margin, padding), so their icons start where its text does. */
+.ura-chat-assistant .ura-thinking-stack {
+  width: calc(100% + 34px);
+  margin-inline: -17px;
 }
 
 .ura-thinking-trail-wrap[data-capped="true"] {
@@ -7181,20 +7183,22 @@ aside[data-dragging] * {
   flex-direction: column;
 }
 
-.ura-tool-overflow-badge {
+.ura-tool-icon-stack {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  height: 19px;
-  padding-inline: 5px;
-  border-radius: 5px;
-  background: var(--ura-bg-elevated);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
+}
+
+.ura-tool-icon-stack > .ura-tool-icon-badge + .ura-tool-icon-badge {
+  margin-inline-start: -4px;
+}
+
+/* The kinds of tools behind a mixed card, after its label. */
+.ura-tool-kinds {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--ura-fg-muted);
-  font-family: var(--font-code);
-  font-size: 10px;
-  font-weight: 600;
-  margin-inline-start: 3px;
+  font-size: var(--ura-chat-detail-size);
 }
 
 .ura-tool-dur-track {
@@ -7251,8 +7255,12 @@ aside[data-dragging] * {
   align-items: center;
   justify-content: space-between;
   gap: var(--ura-space-3);
-  padding: var(--ura-space-2) var(--ura-space-3);
+  padding: var(--ura-space-2) 16px;
   background: var(--ura-bg-elevated);
+}
+
+.ura-tool-approval-info > svg {
+  margin-inline: 3px;
 }
 
 .ura-tool-approval-info {
@@ -7372,11 +7380,6 @@ aside[data-dragging] * {
   outline-offset: var(--ura-focus-ring-offset);
 }
 
-.ura-tool-icon-stack {
-  display: inline-flex;
-  align-items: center;
-}
-
 .ura-tool-icon-badge {
   display: inline-flex;
   align-items: center;
@@ -7388,11 +7391,6 @@ aside[data-dragging] * {
   border: var(--ura-hairline) solid var(--ura-border-subtle);
   box-shadow: none;
   color: var(--ura-fg-secondary);
-  margin-inline-start: -4px;
-}
-
-.ura-tool-icon-badge:first-child {
-  margin-inline-start: 0;
 }
 
 .ura-tool-group-label {
@@ -7750,12 +7748,6 @@ aside[data-dragging] * {
 
 .ura-tool-row-detail {
   padding: 4px 16px 12px 44px;
-}
-
-.ura-tool-row-action {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 var(--ura-space-2) var(--ura-space-1);
 }
 
 .ura-tool-spinner,
@@ -17066,51 +17058,6 @@ span.ura-thinking-detail {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-/* A quiet line on the tool card's columns: 22px icon, 8px gap, text; then the answer over the 12px status column. */
-.ura-approval-recorded {
-  display: flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  min-block-size: 28px;
-  padding-inline: 17px;
-  font-family: var(--ura-font-ui);
-  font-size: var(--ura-type-caption);
-  color: var(--ura-fg-muted);
-}
-
-.ura-approval-recorded-icon {
-  display: inline-flex;
-  justify-content: center;
-  flex-shrink: 0;
-  inline-size: 22px;
-}
-
-.ura-approval-recorded-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ura-fg-secondary);
-}
-
-.ura-approval-recorded-answer {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ura-space-2);
-  flex-shrink: 0;
-  /* The card's rows end in a 16px chevron after an 8px gap. */
-  padding-inline-end: 24px;
-}
-
-.ura-approval-recorded .ura-tool-status-slot {
-  color: var(--ura-status-success-fg);
-}
-
-.ura-approval-recorded[data-decision="reject_once"] .ura-tool-status-slot {
-  color: var(--ura-safety-warning-fg);
 }
 
 /* InlineDiffBlock — Recessed IDE Code-Diff Surface */

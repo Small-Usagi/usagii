@@ -1386,7 +1386,7 @@ export function createChatSession(
   // readComposerPreferences turns a saved legacy `openrouter` target into `acp` with no harness,
   // and applyHarnesses() then auto-selects the first available harness.
   const [route, setRouteSignal] = createSyncedSignal<ComposerRoute>(
-    initialComposer.lastTarget?.route ?? 'fake',
+    initialComposer.lastTarget?.route ?? 'acp',
   );
   const [harnesses, setHarnesses] = createSyncedSignal<readonly HarnessSummary[]>([]);
   const [selectedHarnessId, setSelectedHarnessIdSignal] = createSyncedSignal<string | null>(

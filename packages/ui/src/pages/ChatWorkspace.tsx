@@ -34,7 +34,6 @@ export interface ChatWorkspaceProps {
   readonly headerTrailing?: JSX.Element;
   readonly inspectorOpen: boolean;
   readonly onOpenGit?: () => void;
-  readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
   /** Opens a compaction's summary (a finished one, or the one being written) in the side panel. */
   readonly onOpenCompactionSummary?: (target: CompactionSummaryTarget) => void;
@@ -248,6 +247,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         return t('chat.error.notFound');
       case 'harness_unavailable':
         return t('chat.error.harnessUnavailable');
+      case 'plan_disabled':
+        return t('chat.error.planDisabled');
       case 'prompt_blocked':
         return t('chat.error.promptBlocked');
       case 'thread_busy':
@@ -357,7 +358,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             session={props.session}
             workspaceSession={props.workspaceSession}
             onOpenGit={props.onOpenGit}
-            onOpenParallel={props.onOpenParallel}
             onOpenFile={props.onOpenFile}
             onOpenCompactionSummary={props.onOpenCompactionSummary}
             activeCompactionSummary={props.activeCompactionSummary}

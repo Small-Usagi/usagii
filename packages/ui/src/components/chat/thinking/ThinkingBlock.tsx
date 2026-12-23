@@ -52,7 +52,6 @@ interface ThinkingBlockProps {
   readonly duration?: number;
   readonly pendingApprovals?: readonly PendingApprovalItem[];
   readonly onRespondApproval?: (requestId: string, decision: ThinkingApprovalDecision) => void;
-  readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }
@@ -285,17 +284,14 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
             onClick={() => setToolsOverride(!toolsExpanded())}
           >
             <span class="ura-tools-hdr-left">
-              <span class="ura-tool-icon-stack" aria-hidden="true">
-                <For each={visibleToolKinds()}>
-                  {(kind) => (
-                    <span class="ura-tool-icon-badge">
-                      <ToolKindIcon kind={kind} class="size-3 shrink-0" />
-                    </span>
-                  )}
-                </For>
-                <Show when={overflowToolKinds() > 0}>
-                  <span class="ura-tool-overflow-badge">+{overflowToolKinds()}</span>
-                </Show>
+              {/* One icon, so every label starts in the same column. */}
+              <span class="ura-tool-icon-badge" aria-hidden="true">
+                <ToolKindIcon
+                  kind={
+                    visibleToolKinds().length === 1 ? (visibleToolKinds()[0] ?? 'other') : 'other'
+                  }
+                  class="size-3 shrink-0"
+                />
               </span>
               <span
                 class="ura-tool-group-label ura-shimmer-text"
@@ -303,6 +299,16 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
               >
                 {toolsSummaryLabel()}
               </span>
+              <Show when={visibleToolKinds().length > 1}>
+                <span class="ura-tool-kinds" aria-hidden="true">
+                  <For each={visibleToolKinds()}>
+                    {(kind) => <ToolKindIcon kind={kind} class="size-3 shrink-0" />}
+                  </For>
+                  <Show when={overflowToolKinds() > 0}>
+                    <span>+{overflowToolKinds()}</span>
+                  </Show>
+                </span>
+              </Show>
             </span>
 
             <span class="ura-tools-hdr-right">
@@ -337,7 +343,6 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                             step={step()}
                             live={props.live}
                             now={now()}
-                            onOpenParallel={props.onOpenParallel}
                             onOpenFile={props.onOpenFile}
                             onFetchToolOutput={props.onFetchToolOutput}
                           />
@@ -640,7 +645,6 @@ function BorderlessToolRow(props: {
   readonly live: boolean;
   /** Ticks once a second while the turn is live. */
   readonly now: number;
-  readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }): JSX.Element {
@@ -877,15 +881,6 @@ function BorderlessToolRow(props: {
           </span>
         </span>
       </button>
-      <Show when={props.step.kind === 'edit' && props.onOpenParallel}>
-        {(onOpenParallel) => (
-          <div class="ura-tool-row-action">
-            <Button variant="ghost" size="xs" onClick={() => onOpenParallel()()}>
-              {t('chat.timeline.walkthroughAction')}
-            </Button>
-          </div>
-        )}
-      </Show>
       <Show when={hasDetail()}>
         <Collapse open={open()} spring="expand">
           <div class="ura-tool-row-detail">

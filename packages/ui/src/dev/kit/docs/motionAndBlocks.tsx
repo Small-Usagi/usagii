@@ -174,7 +174,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     section: 'timeline',
     status: 'canonical',
     summary:
-      'Inline permission gate for sensitive tool executions with Allow Once, Allow in Thread, and Reject actions plus recorded decision state.',
+      "Inline permission gate for sensitive tool executions with Allow Once, Allow in Thread, and Reject actions; the answer then shows on the tool's own row.",
     guidelines: {
       doUse: [
         'Let the engine raise it before a sensitive tool runs.',
@@ -190,14 +190,9 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
     keywords: ['approval', 'gate', 'permission', 'security', 'confirm'],
     props: [
       {
-        name: 'mode',
-        type: '"pending" | "recorded"',
-        description: 'Pending interactive prompt vs immutable recorded decision.',
-      },
-      {
         name: 'items',
         type: 'readonly PendingApprovalItem[]',
-        description: 'Pending approval requests (when mode === "pending").',
+        description: 'Pending approval requests.',
       },
       {
         name: 'onRespond',
@@ -212,30 +207,21 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
           <ApprovalGateBlock
             id="kit-approval-demo"
             kind="approval-gate"
-            payload={
-              decision()
-                ? {
-                    mode: 'recorded',
-                    requestId: 'req-kit',
-                    title: 'Run bun run verify',
-                    toolKey: 'shell.exec',
-                    decision: decision() ?? undefined,
-                  }
-                : {
-                    mode: 'pending',
-                    items: [
-                      {
-                        requestId: 'req-kit',
-                        turnId: 'turn-kit',
-                        toolCallId: 'call-kit',
-                        title: 'Run bun run verify',
-                        toolKey: 'shell.exec',
-                        toolKind: 'execute',
-                      },
-                    ],
-                    onRespond: (_id, d) => setDecision(d),
-                  }
-            }
+            payload={{
+              items: decision()
+                ? []
+                : [
+                    {
+                      requestId: 'req-kit',
+                      turnId: 'turn-kit',
+                      toolCallId: 'call-kit',
+                      title: 'Run bun run verify',
+                      toolKey: 'shell.exec',
+                      toolKind: 'execute',
+                    },
+                  ],
+              onRespond: (_id, d) => setDecision(d),
+            }}
           />
           {decision() && (
             <div>

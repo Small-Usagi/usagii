@@ -101,6 +101,33 @@ describe('Slice 2 & 3: Worktree Path Guard & Broker (R9)', () => {
     }
   });
 
+  test('terminal/create runs a bare command line in a shell, quotes and globs intact, and never as a plain rule match', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'usagii-wt-line-'));
+    tempDirs.push(dir);
+    const opaque: boolean[] = [];
+    const broker = new WorktreeBroker({
+      worktreeRoot: dir,
+      authorizeMutation: async (_kind, _title, _detail, _subject, options) => {
+        opaque.push(options?.opaqueSubject === true);
+        return true;
+      },
+      baseEnv: process.env,
+    });
+    const run = async (command: string) => {
+      const { terminalId } = await broker.terminalCreate({ command });
+      await broker.terminalWaitForExit(terminalId);
+      return broker.terminalOutput(terminalId).output.replace(/\r\n/g, '\n').trim();
+    };
+    expect(await run('echo hello')).toBe('hello');
+    expect(await run("printf '%s|' 'a  b' 'c*' > l.txt && cat l.txt && echo && ls *.txt")).toBe(
+      'a  b|c*|\nl.txt',
+    );
+    // No spaces, yet still two commands: a rule for the first word must not cover it.
+    expect(await run('pwd;ls')).toContain('l.txt');
+    expect(opaque).toEqual([true, true, true]);
+    await broker.disposeAll();
+  });
+
   test('enforces mutation approvals for fs/write and terminal/create and bounds terminal output', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'usagii-wt-term-'));
     tempDirs.push(dir);

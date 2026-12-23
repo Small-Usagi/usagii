@@ -3,6 +3,7 @@ import {
   type HarnessManifest,
   type HarnessModel,
   harnessModelSchema,
+  MAX_HARNESS_MODELS,
   modelIdSchema,
 } from '@usagii/shared';
 import type { ModelFacts, ModelVendor } from '../providers/model-facts';
@@ -13,8 +14,6 @@ import { buildSafeChildEnv } from './transport/process-tree';
 /** Vendors add models without a new version of the harness, so an answer doesn't last forever. */
 const MAX_AGE_MS = 10 * 60_000;
 const TIMEOUT_MS = 30_000;
-/** What one harness may list (`harnessManifestSchema.models`). */
-const MAX_MODELS = 64;
 const VENDORS: Readonly<Record<string, ModelVendor>> = {
   'claude-code': 'anthropic',
   codex: 'openai',
@@ -70,7 +69,7 @@ export class HarnessModels {
     try {
       const saved: unknown = JSON.parse(readFileSync(options.file, 'utf8'));
       for (const [harnessId, raw] of Object.entries(saved ?? {})) {
-        const models = harnessModelSchema.array().min(1).max(MAX_MODELS).safeParse(raw);
+        const models = harnessModelSchema.array().min(1).max(MAX_HARNESS_MODELS).safeParse(raw);
         if (!models.success) continue;
         this.saved[harnessId] = models.data;
         options.registry.setModels(harnessId, models.data);
@@ -123,7 +122,7 @@ export class HarnessModels {
     );
     const wanted = known.find((model) => model.default)?.modelId;
     const standard = choices.some(({ value }) => value === wanted) ? wanted : option.current;
-    const models = choices.slice(0, MAX_MODELS).map(({ value, name }): HarnessModel => {
+    const models = choices.slice(0, MAX_HARNESS_MODELS).map(({ value, name }): HarnessModel => {
       const extra = known.find((model) => model.modelId === value);
       return {
         modelId: value,
