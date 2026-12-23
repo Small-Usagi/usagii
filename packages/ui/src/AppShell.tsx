@@ -154,7 +154,6 @@ import { createWorkspaceSession } from './lib/workspace-session';
 import { AppearancePanel } from './pages/AppearancePanel';
 import { AutomationPanel } from './pages/AutomationPanel';
 import { ChatWorkspace } from './pages/ChatWorkspace';
-import { ContextCachePanel } from './pages/ContextCachePanel';
 import { Diagnostics } from './pages/Diagnostics';
 import { ExtensionsPanel } from './pages/ExtensionsPanel';
 import { GeneralPanel } from './pages/GeneralPanel';
@@ -165,6 +164,7 @@ import { AgentsPage } from './pages/settings/AgentsPage';
 import { BrowserPage } from './pages/settings/BrowserPage';
 import { CommandsPage } from './pages/settings/CommandsPage';
 import { ComputerPage } from './pages/settings/ComputerPage';
+import { ContextPage } from './pages/settings/ContextPage';
 import { HarnessesPage } from './pages/settings/HarnessesPage';
 import { IntegrationsPage } from './pages/settings/IntegrationsPage';
 import { McpPage } from './pages/settings/McpPage';
@@ -2673,8 +2673,19 @@ export function AppShell(props: AppShellProps): JSX.Element {
       icon: () => <Layers class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
-        <ContextCachePanel session={contextSession} providers={() => providerSession.providers()} />
+        <ContextPage session={contextSession} providers={() => providerSession.providers()} />
       ),
+      get entries() {
+        return [
+          { id: 'context.compactBy', label: i18n.t('contextPage.compactBy.label') },
+          { id: 'context.compactAt', label: i18n.t('contextPage.compactAt.percent.label') },
+          { id: 'context.summaryModel', label: i18n.t('contextPage.summaryModel.label') },
+          { id: 'context.switchMode', label: i18n.t('contextPage.switchMode.label') },
+          { id: 'context.switchLimit', label: i18n.t('contextPage.switchLimit.label') },
+          { id: 'context.savings', label: i18n.t('contextPage.savings.label') },
+          { id: 'context.clear', label: i18n.t('contextPage.clear.label') },
+        ];
+      },
     },
     {
       id: 'agents',
