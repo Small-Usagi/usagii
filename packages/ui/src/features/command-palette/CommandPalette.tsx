@@ -125,190 +125,201 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
   };
 
   return (
-    <CommandRoot label={t('palette.label')} onEscape={props.onClose} class="ura-palette">
-      <CommandInput autoFocus class="ura-palette-search" placeholder={t('palette.placeholder')} />
-      <CommandList ariaLabel={t('palette.label')} class="ura-palette-list">
-        <CommandEmpty>{t('palette.empty')}</CommandEmpty>
+    <div class="ura-palette">
+      <CommandRoot label={t('palette.label')} onEscape={props.onClose}>
+        <CommandInput autoFocus placeholder={t('palette.placeholder')} />
+        <CommandList ariaLabel={t('palette.label')}>
+          <CommandEmpty>{t('palette.empty')}</CommandEmpty>
 
-        <CommandGroup heading={t('palette.group.actions')}>
-          <CommandItem
-            id="thread:new"
-            value={t('palette.newThread')}
-            keywords={['new', 'chat', 'session', 'thread']}
-            shortcut={shortcutFor('thread.new')}
-            onSelect={() => runAndClose(props.payload.onNewThread)}
-          >
-            <PaletteRow icon={<SquarePen class={ICON} />} label={t('palette.newThread')} />
-          </CommandItem>
-          <Show when={props.payload.onNewWorktreeThread}>
+          <CommandGroup heading={t('palette.group.actions')}>
             <CommandItem
-              id="thread:new-worktree"
-              value={t('palette.newWorktreeThread')}
-              keywords={['worktree', 'git', 'branch', 'isolated']}
-              onSelect={() => runAndClose(props.payload.onNewWorktreeThread)}
+              id="thread:new"
+              value={t('palette.newThread')}
+              keywords={['new', 'chat', 'session', 'thread']}
+              shortcut={shortcutFor('thread.new')}
+              onSelect={() => runAndClose(props.payload.onNewThread)}
+            >
+              <PaletteRow icon={<SquarePen class={ICON} />} label={t('palette.newThread')} />
+            </CommandItem>
+            <Show when={props.payload.onNewWorktreeThread}>
+              <CommandItem
+                id="thread:new-worktree"
+                value={t('palette.newWorktreeThread')}
+                keywords={['worktree', 'git', 'branch', 'isolated']}
+                onSelect={() => runAndClose(props.payload.onNewWorktreeThread)}
+              >
+                <PaletteRow
+                  icon={<GitWorktree class={ICON} />}
+                  label={t('palette.newWorktreeThread')}
+                  detail={t('palette.newWorktreeThreadDetail')}
+                />
+              </CommandItem>
+            </Show>
+            <Show when={props.payload.onSwitchHarnessModel}>
+              <CommandItem
+                id="harness:switch"
+                value={t('palette.switchModel')}
+                keywords={['harness', 'model', 'provider', 'claude', 'codex']}
+                onSelect={() => runAndClose(props.payload.onSwitchHarnessModel)}
+              >
+                <PaletteRow icon={<Sparkles class={ICON} />} label={t('palette.switchModel')} />
+              </CommandItem>
+            </Show>
+            <Show when={props.payload.onCompactContext}>
+              <CommandItem
+                id="thread:compact"
+                value={t('palette.compact')}
+                keywords={['/compact', 'compact', 'summarize', 'context']}
+                shortcut="/compact"
+                onSelect={() => runAndClose(props.payload.onCompactContext)}
+              >
+                <PaletteRow
+                  icon={<ListCollapse class={ICON} />}
+                  label={t('palette.compact')}
+                  detail={t('palette.compactDetail')}
+                />
+              </CommandItem>
+            </Show>
+            <Show when={props.payload.onVerify}>
+              <CommandItem
+                id="thread:verify"
+                value={t('palette.verify')}
+                keywords={['/verify', 'verify', 'test', 'check']}
+                shortcut="/verify"
+                onSelect={() => runAndClose(props.payload.onVerify)}
+              >
+                <PaletteRow icon={<ListChecks class={ICON} />} label={t('palette.verify')} />
+              </CommandItem>
+            </Show>
+          </CommandGroup>
+
+          <CommandGroup heading={t('palette.group.view')}>
+            <CommandItem
+              id="nav:toggle-terminal"
+              value={t('palette.toggleTerminal')}
+              keywords={['terminal', 'drawer', 'shell', 'console', 'bottom']}
+              shortcut={shortcutFor('layout.toggleTerminal')}
+              onSelect={() => runAndClose(props.payload.onToggleBottomTerminal)}
             >
               <PaletteRow
-                icon={<GitWorktree class={ICON} />}
-                label={t('palette.newWorktreeThread')}
-                detail={t('palette.newWorktreeThreadDetail')}
+                icon={<SquareTerminal class={ICON} />}
+                label={t('palette.toggleTerminal')}
               />
             </CommandItem>
-          </Show>
-          <Show when={props.payload.onSwitchHarnessModel}>
             <CommandItem
-              id="harness:switch"
-              value={t('palette.switchModel')}
-              keywords={['harness', 'model', 'provider', 'claude', 'codex']}
-              onSelect={() => runAndClose(props.payload.onSwitchHarnessModel)}
+              id="nav:toggle-theme"
+              value={t('palette.toggleTheme')}
+              keywords={['theme', 'dark', 'light', 'appearance']}
+              onSelect={() => runAndClose(props.payload.onToggleTheme)}
             >
-              <PaletteRow icon={<Sparkles class={ICON} />} label={t('palette.switchModel')} />
+              <PaletteRow icon={<Sun class={ICON} />} label={t('palette.toggleTheme')} />
             </CommandItem>
-          </Show>
-          <Show when={props.payload.onCompactContext}>
             <CommandItem
-              id="thread:compact"
-              value={t('palette.compact')}
-              keywords={['/compact', 'compact', 'summarize', 'context']}
-              shortcut="/compact"
-              onSelect={() => runAndClose(props.payload.onCompactContext)}
+              id="nav:open-settings"
+              value={t('palette.openSettings')}
+              keywords={['settings', 'preferences', 'providers', 'appearance', 'hub']}
+              shortcut={shortcutFor('settings.open')}
+              onSelect={() => runAndClose(props.payload.onOpenSettings)}
             >
-              <PaletteRow
-                icon={<ListCollapse class={ICON} />}
-                label={t('palette.compact')}
-                detail={t('palette.compactDetail')}
-              />
+              <PaletteRow icon={<Settings class={ICON} />} label={t('palette.openSettings')} />
             </CommandItem>
-          </Show>
-          <Show when={props.payload.onVerify}>
-            <CommandItem
-              id="thread:verify"
-              value={t('palette.verify')}
-              keywords={['/verify', 'verify', 'test', 'check']}
-              shortcut="/verify"
-              onSelect={() => runAndClose(props.payload.onVerify)}
-            >
-              <PaletteRow icon={<ListChecks class={ICON} />} label={t('palette.verify')} />
-            </CommandItem>
-          </Show>
-        </CommandGroup>
+          </CommandGroup>
 
-        <CommandGroup heading={t('palette.group.view')}>
-          <CommandItem
-            id="nav:toggle-terminal"
-            value={t('palette.toggleTerminal')}
-            keywords={['terminal', 'drawer', 'shell', 'console', 'bottom']}
-            shortcut={shortcutFor('layout.toggleTerminal')}
-            onSelect={() => runAndClose(props.payload.onToggleBottomTerminal)}
-          >
-            <PaletteRow
-              icon={<SquareTerminal class={ICON} />}
-              label={t('palette.toggleTerminal')}
-            />
-          </CommandItem>
-          <CommandItem
-            id="nav:toggle-theme"
-            value={t('palette.toggleTheme')}
-            keywords={['theme', 'dark', 'light', 'appearance']}
-            onSelect={() => runAndClose(props.payload.onToggleTheme)}
-          >
-            <PaletteRow icon={<Sun class={ICON} />} label={t('palette.toggleTheme')} />
-          </CommandItem>
-          <CommandItem
-            id="nav:open-settings"
-            value={t('palette.openSettings')}
-            keywords={['settings', 'preferences', 'providers', 'appearance', 'hub']}
-            shortcut={shortcutFor('settings.open')}
-            onSelect={() => runAndClose(props.payload.onOpenSettings)}
-          >
-            <PaletteRow icon={<Settings class={ICON} />} label={t('palette.openSettings')} />
-          </CommandItem>
-        </CommandGroup>
+          <Show when={props.payload.splitPanes.length > 0}>
+            <CommandGroup heading={t('palette.group.panes')}>
+              <For each={props.payload.splitPanes}>
+                {(pane) => (
+                  <CommandItem
+                    id={`split:${pane.id}`}
+                    value={pane.label}
+                    keywords={[
+                      'split',
+                      'pane',
+                      'right',
+                      'beside',
+                      pane.id,
+                      ...(pane.keywords ?? []),
+                    ]}
+                    disabled={splitDisabled()}
+                    onSelect={() => runAndClose(() => props.payload.onSplitRight(pane.id))}
+                  >
+                    <PaletteRow
+                      icon={<Columns2 class={ICON} />}
+                      label={pane.label}
+                      meta={
+                        splitDisabled()
+                          ? t('palette.paneLimit', { count: maxRight() })
+                          : t('palette.splitRight')
+                      }
+                    />
+                  </CommandItem>
+                )}
+              </For>
+            </CommandGroup>
+          </Show>
 
-        <Show when={props.payload.splitPanes.length > 0}>
-          <CommandGroup heading={t('palette.group.panes')}>
-            <For each={props.payload.splitPanes}>
-              {(pane) => (
-                <CommandItem
-                  id={`split:${pane.id}`}
-                  value={pane.label}
-                  keywords={['split', 'pane', 'right', 'beside', pane.id, ...(pane.keywords ?? [])]}
-                  disabled={splitDisabled()}
-                  onSelect={() => runAndClose(() => props.payload.onSplitRight(pane.id))}
-                >
-                  <PaletteRow
-                    icon={<Columns2 class={ICON} />}
-                    label={pane.label}
-                    meta={
-                      splitDisabled()
-                        ? t('palette.paneLimit', { count: maxRight() })
-                        : t('palette.splitRight')
+          <Show when={props.payload.threads.length > 0}>
+            <CommandGroup heading={t('palette.group.threads')}>
+              <For each={props.payload.threads}>
+                {(thread) => (
+                  <CommandItem
+                    id={`thread:${thread.threadId}`}
+                    value={thread.title}
+                    keywords={['thread', 'session', thread.threadId]}
+                    onSelect={() =>
+                      runAndClose(() => props.payload.onSelectThread(thread.threadId))
                     }
-                  />
-                </CommandItem>
-              )}
-            </For>
-          </CommandGroup>
-        </Show>
+                  >
+                    <PaletteRow
+                      icon={<MessageSquare class={ICON} />}
+                      label={thread.title}
+                      meta={thread.updatedLabel}
+                    />
+                  </CommandItem>
+                )}
+              </For>
+            </CommandGroup>
+          </Show>
 
-        <Show when={props.payload.threads.length > 0}>
-          <CommandGroup heading={t('palette.group.threads')}>
-            <For each={props.payload.threads}>
-              {(thread) => (
-                <CommandItem
-                  id={`thread:${thread.threadId}`}
-                  value={thread.title}
-                  keywords={['thread', 'session', thread.threadId]}
-                  onSelect={() => runAndClose(() => props.payload.onSelectThread(thread.threadId))}
-                >
-                  <PaletteRow
-                    icon={<MessageSquare class={ICON} />}
-                    label={thread.title}
-                    meta={thread.updatedLabel}
-                  />
-                </CommandItem>
-              )}
-            </For>
-          </CommandGroup>
-        </Show>
-
-        <Show when={props.payload.projects.length > 0}>
-          <CommandGroup heading={t('palette.group.projects')}>
-            <For each={props.payload.projects}>
-              {(project) => (
-                <CommandItem
-                  id={`project:${project.projectId}`}
-                  value={project.name}
-                  keywords={['project', 'workspace', project.rootPath]}
-                  onSelect={() =>
-                    runAndClose(() => props.payload.onSelectProject(project.projectId))
-                  }
-                >
-                  <PaletteRow
-                    icon={<ProjectFolder class={ICON} />}
-                    label={project.name}
-                    detail={project.rootPath}
-                  />
-                </CommandItem>
-              )}
-            </For>
-          </CommandGroup>
-        </Show>
-      </CommandList>
-      <div class="ura-palette-footer" aria-hidden="true">
-        <span class="ura-palette-hint">
-          <kbd class="ura-command-kbd">↑</kbd>
-          <kbd class="ura-command-kbd">↓</kbd>
-          {t('palette.hint.navigate')}
-        </span>
-        <span class="ura-palette-hint">
-          <kbd class="ura-command-kbd">↵</kbd>
-          {t('palette.hint.run')}
-        </span>
-        <span class="ura-palette-hint">
-          <kbd class="ura-command-kbd">Esc</kbd>
-          {t('palette.hint.close')}
-        </span>
-      </div>
-    </CommandRoot>
+          <Show when={props.payload.projects.length > 0}>
+            <CommandGroup heading={t('palette.group.projects')}>
+              <For each={props.payload.projects}>
+                {(project) => (
+                  <CommandItem
+                    id={`project:${project.projectId}`}
+                    value={project.name}
+                    keywords={['project', 'workspace', project.rootPath]}
+                    onSelect={() =>
+                      runAndClose(() => props.payload.onSelectProject(project.projectId))
+                    }
+                  >
+                    <PaletteRow
+                      icon={<ProjectFolder class={ICON} />}
+                      label={project.name}
+                      detail={project.rootPath}
+                    />
+                  </CommandItem>
+                )}
+              </For>
+            </CommandGroup>
+          </Show>
+        </CommandList>
+        <div class="ura-palette-footer" aria-hidden="true">
+          <span class="ura-palette-hint">
+            <kbd class="ura-command-kbd">↑</kbd>
+            <kbd class="ura-command-kbd">↓</kbd>
+            {t('palette.hint.navigate')}
+          </span>
+          <span class="ura-palette-hint">
+            <kbd class="ura-command-kbd">↵</kbd>
+            {t('palette.hint.run')}
+          </span>
+          <span class="ura-palette-hint">
+            <kbd class="ura-command-kbd">Esc</kbd>
+            {t('palette.hint.close')}
+          </span>
+        </div>
+      </CommandRoot>
+    </div>
   );
 }

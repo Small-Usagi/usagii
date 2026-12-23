@@ -22566,44 +22566,44 @@ line.ura-genui-radar-ring[data-active="true"] {
 /* <CommandPalette />: a soft search field, rows of icon well + label + muted detail + end note,
    and a foot of key hints. Built on the Command primitives above; only the palette's own look
    lives here. */
-.ura-palette {
+.ura-palette .ura-command-root {
   gap: var(--ura-space-1_5);
 }
 
-.ura-palette-search {
+.ura-palette .ura-command-input-wrap {
   height: 40px;
   border-color: transparent;
   background: var(--ura-element-fill-rest);
 }
 
-.ura-palette-search:focus-within {
+.ura-palette .ura-command-input-wrap:focus-within {
   border-color: color-mix(in srgb, var(--ura-accent-solid) 55%, transparent);
   background: var(--ura-bg-elevated);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ura-accent-solid) 14%, transparent);
 }
 
-.ura-palette-list {
+.ura-palette .ura-command-list {
   max-height: min(420px, 60vh);
 }
 
-.ura-palette-list .ura-command-group + .ura-command-group {
+.ura-palette .ura-command-list .ura-command-group + .ura-command-group {
   border-top: 0;
   margin-top: var(--ura-space-1);
   padding-top: 0;
 }
 
-.ura-palette-list .ura-command-group-heading {
+.ura-palette .ura-command-list .ura-command-group-heading {
   padding: var(--ura-space-1_5) var(--ura-space-2_5) var(--ura-space-1);
   font-size: 11px;
   letter-spacing: 0.02em;
 }
 
-.ura-palette-list .ura-command-item {
+.ura-palette .ura-command-list .ura-command-item {
   min-height: 36px;
   padding: var(--ura-space-1) var(--ura-space-2);
 }
 
-.ura-palette-list .ura-command-item-body {
+.ura-palette .ura-command-list .ura-command-item-body {
   gap: 10px;
 }
 
