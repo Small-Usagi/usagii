@@ -72,6 +72,8 @@ export function harnessIconTint(spec: HarnessIconSpec): string {
 
 /**
  * Official install & sign-in CLI commands launched in Usagii's terminal when the user clicks Install / Connect.
+ * npm installs are written plainly here; `AppShell` asks the engine (`providers.installCommand`) for the same
+ * install with Bun, pnpm or npm, whichever this computer has.
  * An ACP adapter's install also installs the vendor CLI its Connect command runs: a global npm
  * install links only a package's own bins, so the adapter alone leaves `claude` / `codex` / `pi`
  * off PATH.
@@ -194,6 +196,12 @@ const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
     install: 'npm install -g @deepseek-ai/dsh',
   },
 };
+
+const NPM_INSTALL = 'npm install -g ';
+
+/** The packages an install command from this catalog names; `undefined` for commands that don't use npm. */
+export const npmPackagesOf = (command: string): string[] | undefined =>
+  command.startsWith(NPM_INSTALL) ? command.slice(NPM_INSTALL.length).split(' ') : undefined;
 
 export function getHarnessCliCommands(harnessId: string): HarnessCliCommands {
   const key = canonicalHarnessIconId(harnessId);

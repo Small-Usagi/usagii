@@ -66,6 +66,7 @@ export const harnessesPageText = {
     'harnessesPage.removeAria': 'Hold to remove {name}',
     'harnessesPage.removeFailed': "Couldn't remove it. Try again.",
     'harnessesPage.install.done': 'Installed',
+    'harnessesPage.install.noManager': 'Install Bun or Node.js first, then try again.',
   },
   ja: {
     'harnessesPage.active.title': '有効',
@@ -133,6 +134,8 @@ export const harnessesPageText = {
     'harnessesPage.removeAria': '長押しで {name} を削除',
     'harnessesPage.removeFailed': '削除できませんでした。もう一度お試しください。',
     'harnessesPage.install.done': 'インストール済み',
+    'harnessesPage.install.noManager':
+      '先に Bun か Node.js をインストールしてから、もう一度お試しください。',
   },
   'zh-Hans': {
     'harnessesPage.active.title': '已启用',
@@ -197,6 +200,7 @@ export const harnessesPageText = {
     'harnessesPage.removeAria': '按住以移除 {name}',
     'harnessesPage.removeFailed': '无法移除。请重试。',
     'harnessesPage.install.done': '已安装',
+    'harnessesPage.install.noManager': '请先安装 Bun 或 Node.js，然后重试。',
   },
   'zh-Hant': {
     'harnessesPage.active.title': '已啟用',
@@ -261,5 +265,6 @@ export const harnessesPageText = {
     'harnessesPage.removeAria': '按住以移除 {name}',
     'harnessesPage.removeFailed': '無法移除。請再試一次。',
     'harnessesPage.install.done': '已安裝',
+    'harnessesPage.install.noManager': '請先安裝 Bun 或 Node.js，然後再試一次。',
   },
 } as const;

@@ -86,6 +86,7 @@ import {
 } from './lib/engine-ipc';
 import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
+import { npmPackagesOf } from './lib/harness-icon-catalog';
 import { createHotkeySettings, type HotkeySettingsIpcPort } from './lib/hotkey-settings';
 import { createInlineShellSession } from './lib/inline-shell-session';
 import { createMockPreviewController } from './lib/mock-preview-controller';
@@ -1147,18 +1148,33 @@ export function AppShell(props: AppShellProps): JSX.Element {
   createEffect(settingsOpen, (open) => {
     if (open && harnessCommandRan) void recheckHarnesses();
   });
+  /** The same install with the package manager this computer has; `null` when it has none. */
+  const localInstallCommand = async (command: string): Promise<string | null> => {
+    const packages = npmPackagesOf(command);
+    if (!packages) return command;
+    try {
+      return (await appRpc.call('providers.installCommand', { packages })).command;
+    } catch {
+      return command;
+    }
+  };
   const runHarnessCommandInTerminal = (command: string): void => {
     harnessCommandRan = true;
     leaveSettings(() => {
       setSettingsOpen(false);
       if (!bottomDrawer.open()) handleToggleTerminalButton();
       void (async () => {
+        const line = await localInstallCommand(command);
+        if (line === null) {
+          spawnToast('error', i18n.t('harnessesPage.install.noManager'));
+          return;
+        }
         if (!terminalSessions.active()) {
           await terminalSessions.create();
           // Allow newly spawned ConPTY shell prompt to initialize before sending the login command.
           await new Promise((resolve) => setTimeout(resolve, 350));
         }
-        terminalSessions.sendInput(`${command}\r`);
+        terminalSessions.sendInput(`${line}\r`);
       })();
     });
   };
