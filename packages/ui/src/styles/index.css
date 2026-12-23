@@ -14340,6 +14340,11 @@ span.ura-thinking-detail {
   background: var(--ura-border-subtle);
 }
 
+/* xterm paints this layer black; it shows as a strip below the last whole row. */
+.ura-terminal-screen .xterm .xterm-viewport {
+  background-color: transparent;
+}
+
 .ura-terminal-screen .xterm {
   height: 100%;
 }
