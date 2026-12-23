@@ -2437,8 +2437,9 @@ pub fn run() {
                             if relay.is_connected().await {
                                 relay.abort_running().await;
                             }
-                            // Backstop: v1 abort.all covers turns AHP has not observed.
-                            let _ = sup.request_frame(hotkey::ABORT_ALL_FRAME).await;
+                            // Backstop: v1 abort.all covers turns AHP has not observed. On a connection of
+                            // its own, so stopping neither waits for nor holds up the window's requests.
+                            let _ = sup.request_side_frame(hotkey::ABORT_ALL_FRAME).await;
                         });
                     }
                 })

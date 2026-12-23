@@ -200,6 +200,15 @@ describe('EnginePipeServer (R3 + R4)', () => {
       expect(tokens.length).toBe(5);
       expect(settledReason).toBe('completed');
 
+      // The desktop app holds its connection until this is answered.
+      client.send(encodeMessage({ v: PROTOCOL_VERSION, id: 'a1', type: 'abort.all', payload: {} }));
+      const stopped = await client.nextMessage();
+      expect(stopped).toMatchObject({
+        id: 'a1',
+        type: 'engine.status',
+        payload: { activeStreams: 0 },
+      });
+
       client.send(
         encodeMessage({
           v: PROTOCOL_VERSION,

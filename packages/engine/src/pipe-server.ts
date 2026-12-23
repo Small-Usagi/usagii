@@ -490,6 +490,13 @@ export class EnginePipeServer {
 
       case 'abort.all':
         await this.abortAll();
+        // The sender waits for an answer; without one its connection stays blocked for good.
+        this.send(socket, {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'engine.status',
+          payload: { state: this.state, activeStreams: this.streams.size },
+        });
         return;
 
       case 'engine.quit':
