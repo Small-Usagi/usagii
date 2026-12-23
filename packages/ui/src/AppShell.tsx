@@ -58,6 +58,7 @@ import {
   type NewSessionCheckout,
 } from './lib/chat-session';
 import { createContextSession } from './lib/context-session';
+import type { DesktopSettingsPort } from './lib/desktop-settings';
 import {
   type DetachedPaneIpcPort,
   type DetachedTabPayload,
@@ -301,6 +302,8 @@ export interface AppShellProps {
   readonly detachedPaneIpc?: DetachedPaneIpcPort;
   /** The app-close handshake: work registered here finishes before the window closes. */
   readonly appClose?: AppCloseHooks;
+  /** Startup entry and close to tray, owned by the desktop host. Absent in a browser build. */
+  readonly desktopSettings?: DesktopSettingsPort;
   /** Keeps unconfirmed session deletes across launches (localStorage in the app; none in tests). */
   readonly pendingDeleteStore?: PendingThreadDeleteStore;
 }
@@ -2274,9 +2277,23 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <Settings05 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.app,
-      component: () => <GeneralPanel session={appearanceSession} />,
+      component: () => <GeneralPanel session={appearanceSession} desktop={props.desktopSettings} />,
       get entries() {
         return [
+          ...(props.desktopSettings
+            ? [
+                {
+                  id: 'general.openAtStartup',
+                  label: i18n.t('general.openAtStartup.label'),
+                  keywords: [i18n.t('general.desktop.heading')],
+                },
+                {
+                  id: 'general.closeToTray',
+                  label: i18n.t('general.closeToTray.label'),
+                  keywords: [i18n.t('general.desktop.heading')],
+                },
+              ]
+            : []),
           {
             id: 'general.language',
             label: i18n.t('appearance.language.label'),

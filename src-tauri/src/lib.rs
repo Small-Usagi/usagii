@@ -6,6 +6,7 @@ pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
 pub mod hotkey;
+pub mod desktop_settings;
 pub mod legacy_migration;
 pub mod memory_governance;
 pub mod native_key_prompt;
@@ -203,6 +204,8 @@ struct ShellGate {
     ui_ready: std::sync::atomic::AtomicBool,
     revealed: std::sync::atomic::AtomicBool,
     prewarm_scheduled: std::sync::atomic::AtomicBool,
+    /// Started by the startup entry: get ready, but stay in the tray until the user opens the window.
+    start_in_background: bool,
 }
 
 impl ShellGate {
@@ -212,7 +215,9 @@ impl ShellGate {
             && self.ui_ready.load(Ordering::SeqCst)
             && !self.revealed.swap(true, Ordering::SeqCst)
         {
-            show_main_window(app);
+            if !self.start_in_background {
+                show_main_window(app);
+            }
             if !self.prewarm_scheduled.swap(true, Ordering::SeqCst) {
                 let prewarm_handle = app.clone();
                 tauri::async_runtime::spawn(async move {
@@ -316,11 +321,16 @@ fn spawn_engine_lifecycle(app: tauri::AppHandle, sup: Supervisor) {
                     gate.reveal_if_ready(&app);
                 }
                 // Backstop: reveal even if the UI never signals readiness (e.g. a JS boot error).
+                // A background start or a window closed to the tray meanwhile stays hidden.
                 let fallback = app.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    let stay_hidden = fallback.try_state::<ShellGate>().is_some_and(|gate| {
+                        gate.start_in_background
+                            || gate.revealed.load(std::sync::atomic::Ordering::SeqCst)
+                    });
                     if let Some(window) = fallback.get_window("main") {
-                        if window.is_visible().ok() == Some(false) {
+                        if !stay_hidden && window.is_visible().ok() == Some(false) {
                             show_main_window(&fallback);
                         }
                     }
@@ -748,6 +758,38 @@ fn app_close_flush_ack(
     require_main_window(&webview)?;
     window_state.notify_close_flush_ack();
     Ok(())
+}
+
+/// Reads the settings the host itself obeys (startup entry, close to tray).
+#[tauri::command]
+fn desktop_settings_get(
+    app: tauri::AppHandle,
+    webview: tauri::Webview,
+    settings: State<'_, desktop_settings::DesktopSettings>,
+) -> Result<desktop_settings::DesktopSettingsSnapshot, String> {
+    require_main_caller(&webview)?;
+    Ok(desktop_settings::DesktopSettingsSnapshot {
+        open_at_startup: desktop_settings::open_at_startup(&app.package_info().name)?,
+        close_to_tray: settings.close_to_tray(),
+    })
+}
+
+/// Changes one or both host settings and returns what is really in effect afterwards.
+#[tauri::command]
+fn desktop_settings_set(
+    app: tauri::AppHandle,
+    webview: tauri::Webview,
+    settings: State<'_, desktop_settings::DesktopSettings>,
+    patch: desktop_settings::DesktopSettingsPatch,
+) -> Result<desktop_settings::DesktopSettingsSnapshot, String> {
+    require_main_caller(&webview)?;
+    if let Some(on) = patch.open_at_startup {
+        desktop_settings::set_open_at_startup(&app.package_info().name, on)?;
+    }
+    if let Some(on) = patch.close_to_tray {
+        settings.set_close_to_tray(on)?;
+    }
+    desktop_settings_get(app, webview, settings)
 }
 
 /// Preview IPC DTOs and pure command helpers, public so the contract tests
@@ -2240,12 +2282,83 @@ fn show_main_window(app: &tauri::AppHandle) {
         {
             win_state.apply_pending_maximize(&window);
         }
+        // Closing to the tray counted as minimizing; undo that before the window is used again.
+        note_main_minimized(app, false);
         let _ = window.set_focus();
+    }
+}
+
+const MAIN_TRAY_ID: &str = "main-tray";
+
+/// Closes the main window to the tray when the user asked for that. Returns `false` when the window
+/// should close for real, also when there is no tray icon to bring it back.
+fn close_to_tray(window: &tauri::WebviewWindow) -> bool {
+    let app = window.app_handle();
+    let wanted = app
+        .try_state::<desktop_settings::DesktopSettings>()
+        .is_some_and(|settings| settings.close_to_tray());
+    if !wanted || app.tray_by_id(MAIN_TRAY_ID).is_none() {
+        return false;
+    }
+    if let Some(win_state) = app.try_state::<std::sync::Arc<window_state::WindowStateManager>>() {
+        if win_state.is_closing() {
+            return false;
+        }
+        let _ = win_state.capture_from_window(window);
+        let _ = win_state.flush_sync();
+    }
+    if window.hide().is_err() {
+        return false;
+    }
+    note_main_minimized(app, true);
+    true
+}
+
+/// Quits for real (tray menu). Takes the same way out as closing the window, so pending UI work is
+/// flushed first; asking again while that is running, or with no window, stops the app directly.
+fn quit_app(app: &tauri::AppHandle, supervisor: &Supervisor) {
+    if let (Some(win_state), Some(window)) = (
+        app.try_state::<std::sync::Arc<window_state::WindowStateManager>>(),
+        app.get_webview_window("main"),
+    ) {
+        if win_state.handle_close_requested(&window) {
+            return;
+        }
+    }
+    let sup = supervisor.clone();
+    tauri::async_runtime::block_on(async move {
+        let _ = sup.quit_engine(2_000).await;
+    });
+    app.exit(0);
+}
+
+/// Tells memory governance, the UI and the preview panes that the main window went out of sight or came
+/// back. Minimizing and closing to the tray both count.
+fn note_main_minimized(app: &tauri::AppHandle, minimized: bool) {
+    if let Some(gov) = app.try_state::<memory_governance::MemoryGovernanceState>() {
+        let action = gov.on_minimized_change(minimized);
+        memory_governance::handle_governance_action(app, gov.inner(), action);
+    }
+    if let Some(min_state) = app.try_state::<MainWindowMinimizedState>() {
+        if let Some(next_minimized) = min_state.update(minimized) {
+            let _ = tauri::Emitter::emit_to(
+                app,
+                "main",
+                WINDOW_MINIMIZED_EVENT,
+                serde_json::json!({ "minimized": next_minimized }),
+            );
+        }
+    }
+    if let Some(lifecycle) = app.try_state::<preview_com::PreviewWindowLifecycleState>() {
+        if lifecycle.record_minimized(minimized) {
+            preview_com::nudge_rasterization_scale_and_resync(app);
+        }
     }
 }
 
 /// Tray icon: left click shows the window; the menu offers Show and Quit. Quit stops the
 /// engine (drain briefly, then force-kill) before the app exits, so nothing is left running.
+/// With close to tray on, this Quit is how the app is closed for real.
 fn build_tray(app: &tauri::App, supervisor: Supervisor) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -2253,19 +2366,13 @@ fn build_tray(app: &tauri::App, supervisor: Supervisor) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "tray-show", "Show Usagii", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "tray-quit", "Quit Usagii", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("main-tray")
+    let mut tray = TrayIconBuilder::with_id(MAIN_TRAY_ID)
         .tooltip("Usagii")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "tray-show" => show_main_window(app),
-            "tray-quit" => {
-                let sup = supervisor.clone();
-                tauri::async_runtime::block_on(async move {
-                    let _ = sup.quit_engine(2_000).await;
-                });
-                app.exit(0);
-            }
+            "tray-quit" => quit_app(app, &supervisor),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -2323,11 +2430,7 @@ pub fn run() {
     // Tauri requires the single-instance plugin to be registered first.
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_window("main") {
-                let _ = window.set_always_on_top(false);
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            show_main_window(app);
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -2360,6 +2463,7 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("usagii"));
+            app.manage(desktop_settings::DesktopSettings::new(&state_dir));
             let win_state = std::sync::Arc::new(window_state::WindowStateManager::new(state_dir));
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_always_on_top(false);
@@ -2435,7 +2539,12 @@ pub fn run() {
             Ok(())
         })
         .manage(supervisor)
-        .manage(ShellGate::default())
+        .manage(ShellGate {
+            start_in_background: desktop_settings::started_in_background(
+                std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()),
+            ),
+            ..ShellGate::default()
+        })
         .manage(EngineStatusState::default())
         .manage(relay)
         .manage(provider_keys::SystemKeyVault::default())
@@ -2487,6 +2596,8 @@ pub fn run() {
             secret_set,
             secret_delete,
             app_close_flush_ack,
+            desktop_settings_get,
+            desktop_settings_set,
             preview_open,
             preview_navigate,
             preview_set_bounds,
@@ -2611,37 +2722,7 @@ pub fn run() {
                     let minimized = size.width == 0
                         || size.height == 0
                         || window.is_minimized().unwrap_or(false);
-                    if let Some(gov) = window
-                        .app_handle()
-                        .try_state::<memory_governance::MemoryGovernanceState>()
-                    {
-                        let action = gov.on_minimized_change(minimized);
-                        memory_governance::handle_governance_action(
-                            window.app_handle(),
-                            gov.inner(),
-                            action,
-                        );
-                    }
-                    if let Some(min_state) =
-                        window.app_handle().try_state::<MainWindowMinimizedState>()
-                    {
-                        if let Some(next_minimized) = min_state.update(minimized) {
-                            let _ = tauri::Emitter::emit_to(
-                                window.app_handle(),
-                                "main",
-                                WINDOW_MINIMIZED_EVENT,
-                                serde_json::json!({ "minimized": next_minimized }),
-                            );
-                        }
-                    }
-                    if let Some(lifecycle) = window
-                        .app_handle()
-                        .try_state::<preview_com::PreviewWindowLifecycleState>(
-                    ) {
-                        if lifecycle.record_minimized(minimized) {
-                            preview_com::nudge_rasterization_scale_and_resync(window.app_handle());
-                        }
-                    }
+                    note_main_minimized(window.app_handle(), minimized);
                     if !minimized {
                         if let (Some(win_state), Some(main_win)) = (
                             window
@@ -2656,6 +2737,14 @@ pub fn run() {
                     }
                 }
                 WindowEvent::CloseRequested { api, .. } => {
+                    if window
+                        .app_handle()
+                        .get_webview_window("main")
+                        .is_some_and(|main_win| close_to_tray(&main_win))
+                    {
+                        api.prevent_close();
+                        return;
+                    }
                     if let (Some(win_state), Some(main_win)) = (
                         window
                             .app_handle()

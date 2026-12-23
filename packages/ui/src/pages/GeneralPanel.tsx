@@ -1,6 +1,8 @@
 import type { JSX } from '@solidjs/web';
+import { Show } from 'solid-js';
 import { SegmentedControl, Select, usePrimitiveTranslate } from '../components/primitives';
 import type { AppearanceSession } from '../lib/appearance-session';
+import type { DesktopSettingsPort } from '../lib/desktop-settings';
 import {
   PropertyGroup,
   PropertyIcon,
@@ -21,9 +23,16 @@ import {
 } from '../primitives/icon';
 import { AppearanceLoadError, AppearanceToggle } from './AppearanceControls';
 import { createAppearanceFields } from './appearance-fields';
+import { DesktopSettingsSection } from './DesktopSettingsSection';
 
-/** Settings › General: language and time, and how the chat reads and responds. Stored with the appearance settings. */
-export function GeneralPanel(props: { readonly session: AppearanceSession }): JSX.Element {
+/**
+ * Settings → General: startup and tray, language and time, and how the chat reads and responds. Startup and tray
+ * belong to the desktop host and are left out without one; the rest is stored with the appearance settings.
+ */
+export function GeneralPanel(props: {
+  readonly session: AppearanceSession;
+  readonly desktop?: DesktopSettingsPort;
+}): JSX.Element {
   const t = usePrimitiveTranslate();
   const fields = createAppearanceFields(props.session);
   const { settings, ready, errorFor, save } = fields;
@@ -33,10 +42,15 @@ export function GeneralPanel(props: { readonly session: AppearanceSession }): JS
       <PropertyPage
         tabsLabel={t('settings.sectionTabs', { page: t('shell.settings.general') })}
         tabs={[
+          ...(props.desktop ? [{ id: 'app', label: t('general.desktop.heading') }] : []),
           { id: 'language', label: t('appearance.localization.heading') },
           { id: 'chat', label: t('appearance.reading.heading') },
         ]}
       >
+        <Show when={props.desktop} keyed>
+          {(port) => <DesktopSettingsSection id="app" port={port} />}
+        </Show>
+
         <PropertySection id="language" title={t('appearance.localization.heading')}>
           <PropertyGroup label={t('appearance.localization.heading')}>
             <PropertyRow

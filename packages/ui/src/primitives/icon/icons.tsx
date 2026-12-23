@@ -368,13 +368,13 @@ export const TextBold = makeIcon(TextBoldIcon);
 export const ChatDownload = makeIcon(ChatDownload01Icon);
 /** @primitive ChatQuestion @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (reply buttons). */
 export const ChatQuestion = makeIcon(ChatQuestion01Icon);
-/** @primitive DownloadTray @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (close to tray). */
+/** @primitive DownloadTray @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings General (close to tray). */
 export const DownloadTray = makeIcon(Download02Icon);
 /** @primitive Languages @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (language). */
 export const Languages = makeIcon(LanguagesIcon);
 /** @primitive ListTriangle @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (jump to messages). */
 export const ListTriangle = makeIcon(LeftToRightListTriangleIcon);
-/** @primitive Power @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (open at startup). */
+/** @primitive Power @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings General (open at startup). */
 export const Power = makeIcon(PowerIcon);
 /** @primitive Bell @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers Settings mock (notifications). */
 export const Bell = makeIcon(Notification03Icon);
