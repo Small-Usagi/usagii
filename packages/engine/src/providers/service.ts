@@ -41,6 +41,7 @@ import {
   validateEndpointUrl,
 } from './endpoint';
 import { OPENROUTER_PROVIDER_ID, type ProviderKeyStore } from './key-store';
+import { PlanAccessService } from './plan-access';
 
 export type ProviderInboundMessage = Extract<
   Message,
@@ -50,6 +51,8 @@ export type ProviderInboundMessage = Extract<
       | 'provider.upsert'
       | 'provider.enable'
       | 'provider.bindings.set'
+      | 'provider.plan.access.get'
+      | 'provider.plan.signin.start'
       | 'provider.delete'
       | 'provider.models.fetch'
       | 'provider.models.probe'
@@ -66,6 +69,8 @@ export const PROVIDER_INBOUND_TYPES = new Set<string>([
   'provider.upsert',
   'provider.enable',
   'provider.bindings.set',
+  'provider.plan.access.get',
+  'provider.plan.signin.start',
   'provider.delete',
   'provider.models.fetch',
   'provider.models.probe',
@@ -231,6 +236,7 @@ export class ProviderRegistryService {
   private readonly binaryPaths = new Map<string, string | null>();
   private readonly now: () => number;
   private readonly localCache?: LocalCache;
+  private readonly planAccess: PlanAccessService;
 
   constructor(options: {
     readonly worker: SqliteWorkerClient;
@@ -244,6 +250,8 @@ export class ProviderRegistryService {
     readonly probeOptions?: ProbeHarnessesOptions;
     readonly now?: () => number;
     readonly localCache?: LocalCache;
+    /** Shared with `DurableChatService` so Settings and the launch gate read the same state. */
+    readonly planAccess?: PlanAccessService;
   }) {
     this.worker = options.worker;
     this.registry = options.registry;
@@ -256,6 +264,7 @@ export class ProviderRegistryService {
     this.probeOptions = options.probeOptions;
     this.now = options.now ?? Date.now;
     this.localCache = options.localCache;
+    this.planAccess = options.planAccess ?? new PlanAccessService({ registry: options.registry });
   }
 
   async probeAndPersist(): Promise<HarnessRosterEntry[]> {
@@ -536,6 +545,11 @@ export class ProviderRegistryService {
     }
   }
 
+  private async planAccessReply(id: string, refresh: boolean): Promise<Message> {
+    const access = await this.planAccess.list(await this.listProviders(), { refresh });
+    return { v: PROTOCOL_VERSION, id, type: 'provider.plan.access', payload: { access } };
+  }
+
   private async dispatch(msg: ProviderInboundMessage): Promise<Message> {
     switch (msg.type) {
       case 'provider.roster.get': {
@@ -591,7 +605,7 @@ export class ProviderRegistryService {
         for (const binding of deduped) {
           if (target.accessMode === 'subscription') {
             const allowed = allowedHarnessesForSubscription(target.providerId);
-            if (!manifestIds.has(binding) || (allowed.length > 0 && !allowed.includes(binding))) {
+            if (!manifestIds.has(binding) || !allowed.includes(binding)) {
               throw new ProviderServiceError('unsupported_binding');
             }
             continue;
@@ -611,6 +625,17 @@ export class ProviderRegistryService {
           type: 'provider.bindings.set.result',
           payload: { provider: this.withHasKey(saved) },
         };
+      }
+
+      case 'provider.plan.access.get':
+        return this.planAccessReply(msg.id, msg.payload.refresh === true);
+
+      case 'provider.plan.signin.start': {
+        const { providerId, harnessId } = msg.payload;
+        if (!this.planAccess.startSignIn(providerId, harnessId)) {
+          throw new ProviderServiceError('unsupported_binding');
+        }
+        return this.planAccessReply(msg.id, false);
       }
 
       case 'provider.models.probe': {

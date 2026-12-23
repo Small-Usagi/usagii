@@ -4,6 +4,8 @@ import {
   type ModelCapabilityState,
   type ModelRouteRecord,
   openRouterModelSlug,
+  ownHarnessForSubscription,
+  type PlanAccess,
   type ProviderRecord,
   providerBindingsOf,
   subscriptionProviderForHarness,
@@ -32,6 +34,8 @@ export interface ModelCatalogOptions extends ComposerTarget {
   readonly models?: readonly ModelRouteRecord[];
   /** Provider records; custom endpoints bound to this target add a group of models. */
   readonly providers?: readonly ProviderRecord[];
+  /** Plan access per harness; a chosen, signed-in partner adds the plan's models. */
+  readonly planAccess?: readonly PlanAccess[];
   readonly isLocalFavorite?: (modelId: string, target: ComposerTarget) => boolean;
 }
 
@@ -64,7 +68,13 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
       subProviderId && providers
         ? providers.find((entry) => entry.providerId === subProviderId)
         : undefined;
-    const subscriptionDisabled = subProvider !== undefined && !subProvider.enabled;
+    // Off, or taken away from its own harness: the engine refuses that harness's plan turns too.
+    const subscriptionDisabled =
+      subProvider !== undefined &&
+      (!subProvider.enabled ||
+        !providerBindingsOf(subProvider).includes(
+          ownHarnessForSubscription(subProvider.providerId) ?? '',
+        ));
     const builtIn = subscriptionDisabled
       ? []
       : (harness?.models ?? []).map(
@@ -74,10 +84,44 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
             reasoningEffort: harness?.supportsEffort ? 'supported' : 'unsupported',
           }),
         );
-    return [...builtIn, ...endpointModels(providers, models, harnessId ?? '', favorite)];
+    return [
+      ...builtIn,
+      ...planModels(options.planAccess, providers, harnessId ?? '', favorite),
+      ...endpointModels(providers, models, harnessId ?? '', favorite),
+    ];
   }
   // No direct/no-harness route: models require a real harness.
   return [];
+}
+
+/** Models of plans given to this partner harness, only while the harness is signed in with them. */
+function planModels(
+  planAccess: readonly PlanAccess[] | undefined,
+  providers: readonly ProviderRecord[] | undefined,
+  harnessId: string,
+  favorite: (modelId: string) => boolean,
+): CatalogModel[] {
+  return (planAccess ?? []).flatMap((plan) => {
+    const provider = providers?.find((entry) => entry.providerId === plan.providerId);
+    if (!provider?.enabled) return [];
+    return plan.harnesses.flatMap((harness) =>
+      harness.harnessId === harnessId &&
+      harness.relation === 'partner' &&
+      harness.chosen &&
+      harness.signIn === 'signed_in' &&
+      harness.locked === null
+        ? harness.models.map(
+            (model): CatalogModel => ({
+              ...model,
+              provider: provider.displayName,
+              providerId: plan.providerId,
+              favorite: favorite(model.modelId),
+              reasoningEffort: 'unsupported',
+            }),
+          )
+        : [],
+    );
+  });
 }
 
 /** Rows for endpoints and enabled built-in API/local providers bound to a real harness id. */
@@ -190,7 +234,9 @@ export function missingKey(input: {
   if (input.route !== 'acp' || !input.providerId) return null;
   const provider = (input.providers ?? []).find((p) => p.providerId === input.providerId);
   if (!provider) return null;
-  if (provider.hasKey || provider.accessMode === 'local') return null;
+  // A plan runs on the harness's own sign-in and never has a key.
+  if (provider.hasKey || provider.accessMode === 'local' || provider.accessMode === 'subscription')
+    return null;
   return { providerId: provider.providerId, label: provider.displayName };
 }
 
@@ -207,6 +253,7 @@ export function catalogWithHarnessDefault(input: {
   >[];
   readonly models: readonly ModelRouteRecord[];
   readonly providers: readonly ProviderRecord[];
+  readonly planAccess?: readonly PlanAccess[];
   readonly defaultModelId: string;
   readonly defaultLabel: string;
   readonly isLocalFavorite?: (modelId: string, target: ComposerTarget) => boolean;
@@ -218,6 +265,7 @@ export function catalogWithHarnessDefault(input: {
     harnesses: input.harnesses as readonly HarnessSummary[],
     models: input.models,
     providers: input.providers,
+    ...(input.planAccess ? { planAccess: input.planAccess } : {}),
     ...(input.isLocalFavorite ? { isLocalFavorite: input.isLocalFavorite } : {}),
   });
   if (input.harnesses.some((h) => h.harnessId === tab.harnessId && h.endpointOnly)) return catalog;

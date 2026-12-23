@@ -3,6 +3,7 @@ import type {
   FetchModelsDiff,
   HarnessRosterEntry,
   ModelRouteRecord,
+  PlanAccess,
   ProviderApiStyle,
   ProviderRecord,
   ProviderTestResult,
@@ -10,6 +11,9 @@ import type {
 import type { Accessor } from 'solid-js';
 import type { ProviderSessionIpc } from './engine-ipc';
 import { createSyncedSignal } from './sync-signal';
+
+/** How often a pending plan sign-in is checked again. */
+const PLAN_SIGN_IN_POLL_MS = 3_000;
 
 export type ProviderFilterTab = 'all' | 'favorites' | 'recent';
 
@@ -28,6 +32,11 @@ export interface ProviderSession {
   readonly providers: Accessor<readonly ProviderRecord[]>;
   readonly models: Accessor<readonly ModelRouteRecord[]>;
   readonly harnesses: Accessor<readonly HarnessRosterEntry[]>;
+  /**
+   * Per plan: the harnesses its vendor allows, whether each is installed, chosen and signed in, its
+   * plan models, and why a plan or harness is locked. Empty until the first answer.
+   */
+  readonly planAccess: Accessor<readonly PlanAccess[]>;
   readonly axisTab: Accessor<string>;
   readonly filterTab: Accessor<ProviderFilterTab>;
   readonly searchQuery: Accessor<string>;
@@ -68,6 +77,13 @@ export interface ProviderSession {
     providerId: string,
     useWiths: readonly string[],
   ): Promise<ProviderRecord | null>;
+  /** Asks every partner harness again whether it is signed in. */
+  refreshPlanAccess(): Promise<void>;
+  /**
+   * Call after sending the user to a harness's own sign-in command. The pair shows as signing in and
+   * is checked every few seconds until the harness confirms it or the engine gives up.
+   */
+  startPlanSignIn(providerId: string, harnessId: string): Promise<void>;
   /** Adds or updates a model and its capabilities on any built-in or custom provider. */
   addProviderModel(input: {
     readonly providerId: string;
@@ -135,7 +151,33 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     Readonly<Record<string, ProviderTestResult>>
   >({});
   const [testingProviderId, setTestingProviderId] = createSyncedSignal<string | null>(null);
+  const [planAccess, setPlanAccess] = createSyncedSignal<readonly PlanAccess[]>([]);
   let disposed = false;
+  let planRequest = 0;
+  let planTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Applies only the newest answer; a failed read keeps the last one (the engine still gates turns). */
+  async function readPlanAccess(
+    read: (() => Promise<{ readonly access: readonly PlanAccess[] }>) | undefined,
+  ): Promise<void> {
+    if (!read) return;
+    clearTimeout(planTimer);
+    const request = ++planRequest;
+    let pending: boolean;
+    try {
+      const { access } = await read();
+      if (disposed || request !== planRequest) return;
+      setPlanAccess(access);
+      pending = access.some((plan) => plan.harnesses.some((h) => h.signIn === 'signing_in'));
+    } catch {
+      if (disposed || request !== planRequest) return;
+      pending = planAccess().some((plan) => plan.harnesses.some((h) => h.signIn === 'signing_in'));
+    }
+    if (pending) planTimer = setTimeout(() => void loadPlanAccess(false), PLAN_SIGN_IN_POLL_MS);
+  }
+
+  const loadPlanAccess = (refresh: boolean): Promise<void> =>
+    readPlanAccess(ipc.getPlanAccess && (() => ipc.getPlanAccess?.(refresh) ?? Promise.reject()));
 
   const endpoints = (): readonly ProviderRecord[] => providers().filter((p) => p.kind === 'custom');
 
@@ -163,6 +205,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
       const saved = await ipc.setProviderEnabled(providerId, enabled);
       if (disposed) return null;
       upsertLocal(saved);
+      if (saved.accessMode === 'subscription') void loadPlanAccess(false);
       return saved;
     } catch (error) {
       if (!disposed) setErrorCode(errorCodeOf(error));
@@ -183,6 +226,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
       const saved = await ipc.setProviderBindings(providerId, useWiths);
       if (disposed) return null;
       upsertLocal(saved);
+      if (saved.accessMode === 'subscription') void loadPlanAccess(false);
       return saved;
     } catch (error) {
       if (!disposed) setErrorCode(errorCodeOf(error));
@@ -369,6 +413,8 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     } finally {
       if (!disposed) setLoading(false);
     }
+    // After the roster, and not awaited: it runs harness commands and must not hold up the page.
+    if (!disposed) void loadPlanAccess(false);
   }
 
   async function probeHarnesses(): Promise<void> {
@@ -377,6 +423,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     try {
       const res = await ipc.probeHarnesses();
       if (!disposed) setHarnesses(res.harnesses);
+      if (!disposed) void loadPlanAccess(true);
     } catch (error) {
       if (!disposed) setErrorCode(errorCodeOf(error));
     } finally {
@@ -433,6 +480,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     providers,
     models,
     harnesses,
+    planAccess,
     axisTab,
     filterTab,
     searchQuery,
@@ -478,6 +526,12 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     saveEndpoint: upsertEndpoint,
     setProviderEnabled: setEnabled,
     setProviderBindings: setBindings,
+    refreshPlanAccess: () => loadPlanAccess(true),
+    startPlanSignIn: (providerId, harnessId) =>
+      readPlanAccess(
+        ipc.startPlanSignIn &&
+          (() => ipc.startPlanSignIn?.(providerId, harnessId) ?? Promise.reject()),
+      ),
     addProviderModel: addModel,
     removeProviderModel: removeModel,
     probeModels,
@@ -549,6 +603,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     },
     dispose() {
       disposed = true;
+      clearTimeout(planTimer);
     },
   };
 }

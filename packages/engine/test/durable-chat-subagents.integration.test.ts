@@ -104,6 +104,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
 
   async function setup(options?: {
     readonly childHold?: Deferred<void>;
+    readonly planSignedIn?: () => Promise<boolean>;
     /** Holds the fake `prepareWorktree` after it records the path, until resolved. */
     readonly worktreeHold?: Deferred<void>;
     readonly withPipeServer?: boolean;
@@ -175,6 +176,7 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
 
     const chat = new DurableChatService({
       worker,
+      ...(options?.planSignedIn ? { planAccess: { isSignedIn: options.planSignedIn } } : {}),
       blobStore: new DiskBlobStore(join(dir, 'blobs')),
       principalId: 'principal-subagent-test',
       profileId: 'profile-subagent-test',
@@ -688,6 +690,62 @@ describe('ACP subagent wiring end to end (R5, R7, R8, R9, R10)', () => {
       const run = await settledRun(updates, res.runId);
       expect(run?.status).toBe('completed');
       expect(launches.slice(before).map((l) => l.harnessId)).toEqual(['codex']);
+    });
+
+    test('a plan model on a partner harness needs the plan given and signed in there', async () => {
+      let signedIn = false;
+      const { chat, worker, threadId, updates, launches, launchParent } = await setup({
+        planSignedIn: async () => signedIn,
+        childScript: async function* ({ harnessId }) {
+          yield { kind: 'text', text: `ran on ${harnessId}`, tokenIndex: 0 };
+        },
+      });
+      const explore = DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === 'explore');
+      if (!explore) throw new Error('missing explore profile');
+      await chat.handleCommand(
+        cmd('subagents.settings.set', {
+          settings: {
+            ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+            enableSubagents: true,
+            profiles: [
+              ...DEFAULT_SUBAGENT_PROFILES,
+              {
+                ...explore,
+                id: 'scout',
+                name: 'Scout',
+                harnessId: 'opencode',
+                providerId: 'chatgpt-subscription',
+                modelId: 'openai/gpt-6-sol',
+                fallbackModels: [{ harnessId: 'codex', providerId: 'openai', modelId: 'gpt-5' }],
+              },
+            ],
+          },
+        }),
+      );
+      const parent = await launchParent('full');
+      await parent.finishParent();
+      const spawn = async () => {
+        const before = launches.length;
+        const res = payloadOf(
+          await chat.handleCommand(
+            cmd('subagent.dispatch', { threadId, profileId: 'scout', task: 'Look' }),
+          ),
+          'subagent.dispatch.result',
+        );
+        await settledRun(updates, res.runId);
+        return launches.slice(before);
+      };
+      expect((await spawn()).map((l) => l.harnessId)).toEqual(['codex']);
+      signedIn = true;
+      // Signed in, but the plan was never given to OpenCode.
+      expect((await spawn()).map((l) => l.harnessId)).toEqual(['codex']);
+      await worker.providerOp('setProviderBindings', {
+        providerId: 'chatgpt-subscription',
+        useWiths: ['codex', 'opencode'],
+      });
+      const [launch] = await spawn();
+      expect(launch?.harnessId).toBe('opencode');
+      expect(launch?.sessionConfig).toEqual([{ configId: 'model', value: 'openai/gpt-6-sol' }]);
     });
 
     test('fallback models: fails when all candidates fail and does not fall back after producing output', async () => {

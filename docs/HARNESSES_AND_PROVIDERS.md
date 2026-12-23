@@ -15,6 +15,25 @@ Usagii enforces a strict, type-checked separation (`packages/shared/src/auth.ts`
 
 Local providers (such as **Ollama** and **LM Studio**) run over local HTTP endpoints with no external credentials required.
 
+### Using a plan in more than one harness
+
+A subscription runs in its vendor's own harness, plus the harnesses the vendor officially allows. Anything not on the list (`packages/shared/src/subscription-access.ts`) is refused.
+
+| Plan | Own harness | Also allowed | Source |
+| :--- | :--- | :--- | :--- |
+| **ChatGPT** | Codex | OpenCode, Pi | [Sign in with ChatGPT](https://learn.chatgpt.com/docs/sign-in-with-chatgpt) |
+| **GitHub Copilot** | Copilot CLI | OpenCode | [GitHub changelog](https://github.blog/changelog/2026-01-16-github-copilot-now-supports-opencode/) |
+| **Claude** | Claude Code | None | [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) |
+| **Gemini**, **Grok**, **OpenCode Go** | Antigravity, Grok Build, OpenCode | None in Usagii | |
+
+OpenAI also allows Hermes, Amp, Devin and Kilo, but Usagii can't check those sign-ins yet, so they stay locked.
+
+- **Each harness signs in separately**, with its own official command. Being signed in to Codex doesn't sign you in to OpenCode. Usagii only asks the harness whether it is signed in.
+- **A plan turn starts only when** the harness is on the list, you gave the plan to it, and it is signed in. Its plan models appear under that harness only then.
+- **After upgrading**, every plan stays with its own harness until you choose another. A plan always keeps at least one harness, and taking it away from its own harness stops plan turns there.
+- **WSL:** partner harnesses can use a plan only on Windows for now.
+- **Signed in but no models?** The harness itself may hide them, for example when `openai` is in OpenCode's `disabled_providers`.
+
 ---
 
 ## Built-In & Custom Harnesses

@@ -50,6 +50,7 @@ export function SideChatModelCapsule(props: SideChatModelCapsuleProps): JSX.Elem
           harnesses: props.session.harnesses(),
           models: props.models?.registry?.() ?? [],
           providers: providers(),
+          planAccess: props.models?.planAccess?.() ?? [],
           defaultModelId: HARNESS_DEFAULT_MODEL,
           defaultLabel: t('chat.composer.model.default'),
           isLocalFavorite: (id, target) => props.session.isLocalFavorite(id, target),

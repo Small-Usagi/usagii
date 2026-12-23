@@ -456,6 +456,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const composerModels = {
     registry: providerSession.models,
     providers: providerSession.providers,
+    planAccess: providerSession.planAccess,
     toggleRegistryFavorite: (routeId: string) => {
       void providerSession.toggleFavorite(routeId);
     },
@@ -2536,6 +2537,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           }))}
           registry={providerSession.models()}
           providers={providerSession.providers()}
+          planAccess={providerSession.planAccess()}
           onToggleFavorite={(routeId) => {
             void providerSession.toggleFavorite(routeId);
           }}

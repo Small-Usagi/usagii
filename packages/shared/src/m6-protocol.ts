@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
 import { UiCapabilityTierSchema } from './generative-ui';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
+import { planAccessSchema } from './subscription-access';
 
 const PROTOCOL_VERSION = 1 as const;
 
@@ -323,24 +324,6 @@ export function makeModelRouteId(harnessId: string, providerId: string, modelId:
 }
 
 /**
- * @primitive SUBSCRIPTION_ALLOWED_HARNESSES & allowedHarnessesForSubscription
- * @invariants
- * - Disjoint vendor-official allowlist mapping each consumer subscription provider to the official
- *   CLI harness(es) permitted under `OfficialBinaryRoute`.
- * - Never permits cross-vendor or third-party harnesses to consume a vendor subscription.
- * @consumers ProviderRegistryService, DurableChatService, model-catalog, ProvidersPanel, CustomEndpoints
- */
-export const SUBSCRIPTION_ALLOWED_HARNESSES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    'claude-subscription': ['claude-code'],
-    'chatgpt-subscription': ['codex'],
-    'gemini-subscription': ['antigravity'],
-    'grok-subscription': ['grok-build'],
-    'github-copilot': ['copilot-cli'],
-    'opencode-go': ['opencode'],
-  });
-
-/**
  * Providers that support both CLI OAuth and direct API key authentication
  * (e.g. OpenCode Go supports OpenCode CLI OAuth and `https://opencode.ai/zen/go/v1` API keys).
  */
@@ -426,19 +409,6 @@ export function matchesProviderSearch(
   }
   const aliases = PROVIDER_SEARCH_ALIASES[provider.providerId];
   return aliases ? aliases.some((alias) => alias.includes(q)) : false;
-}
-
-/** Returns the official CLI harness IDs permitted to carry a consumer subscription provider. */
-export function allowedHarnessesForSubscription(providerId: string): readonly string[] {
-  return SUBSCRIPTION_ALLOWED_HARNESSES[providerId] ?? [];
-}
-
-/** Returns the consumer subscription provider ID associated with an official CLI harness, or null. */
-export function subscriptionProviderForHarness(harnessId: string): string | null {
-  for (const [providerId, harnesses] of Object.entries(SUBSCRIPTION_ALLOWED_HARNESSES)) {
-    if (harnesses.includes(harnessId)) return providerId;
-  }
-  return null;
 }
 
 const RAW_BUILTIN_PROVIDERS: readonly ProviderRecord[] = [
@@ -823,6 +793,9 @@ export const M6_MESSAGE_TYPES = [
   'provider.enable.result',
   'provider.bindings.set',
   'provider.bindings.set.result',
+  'provider.plan.access.get',
+  'provider.plan.signin.start',
+  'provider.plan.access',
   'provider.delete',
   'provider.delete.result',
   'provider.models.fetch',
@@ -857,6 +830,14 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
   envelope('provider.enable.result', z.strictObject({ provider: providerRecordSchema })),
   envelope('provider.bindings.set', providerBindingsSetSchema),
   envelope('provider.bindings.set.result', z.strictObject({ provider: providerRecordSchema })),
+  // `refresh` re-runs the harness sign-in checks; without it the last known states are returned.
+  envelope('provider.plan.access.get', z.strictObject({ refresh: z.boolean().optional() })),
+  // The user was sent to a harness's own sign-in; the engine re-checks that pair until it succeeds.
+  envelope(
+    'provider.plan.signin.start',
+    z.strictObject({ providerId: safeStr(64), harnessId: safeStr(64) }),
+  ),
+  envelope('provider.plan.access', z.strictObject({ access: z.array(planAccessSchema).max(16) })),
   envelope(
     'provider.delete',
     z.strictObject({ providerId: z.string().regex(CUSTOM_PROVIDER_ID_RE) }),

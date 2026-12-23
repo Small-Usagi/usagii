@@ -293,6 +293,13 @@ export interface ProviderSessionIpc {
     providerId: string,
     useWiths: readonly string[],
   ): Promise<PayloadOf<'provider.bindings.set.result'>['provider']>;
+  /** Where each plan may run and its sign-in state per harness; `refresh` re-asks every harness. */
+  getPlanAccess?(refresh: boolean): Promise<PayloadOf<'provider.plan.access'>>;
+  /** Marks a pair as signing in, so its state is re-checked until the harness confirms it. */
+  startPlanSignIn?(
+    providerId: string,
+    harnessId: string,
+  ): Promise<PayloadOf<'provider.plan.access'>>;
   deleteProvider(providerId: string): Promise<PayloadOf<'provider.delete.result'>>;
   fetchProviderModels(providerId: string): Promise<PayloadOf<'provider.models.fetch.result'>>;
   /** Probes an endpoint URL for models before saving a custom provider. */
@@ -1403,6 +1410,21 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
         'provider.bindings.set.result',
       );
       return reply.provider;
+    },
+
+    getPlanAccess(refresh: boolean): Promise<PayloadOf<'provider.plan.access'>> {
+      return request('provider.plan.access.get', { refresh }, 'provider.plan.access');
+    },
+
+    startPlanSignIn(
+      providerId: string,
+      harnessId: string,
+    ): Promise<PayloadOf<'provider.plan.access'>> {
+      return request(
+        'provider.plan.signin.start',
+        { providerId, harnessId },
+        'provider.plan.access',
+      );
     },
 
     deleteProvider(providerId: string): Promise<PayloadOf<'provider.delete.result'>> {

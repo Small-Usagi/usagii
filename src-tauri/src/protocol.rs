@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 327] = [
+pub const MESSAGE_TYPES: [&str; 330] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -131,6 +131,9 @@ pub const MESSAGE_TYPES: [&str; 327] = [
     "provider.enable.result",
     "provider.bindings.set",
     "provider.bindings.set.result",
+    "provider.plan.access.get",
+    "provider.plan.signin.start",
+    "provider.plan.access",
     "provider.delete",
     "provider.delete.result",
     "provider.models.fetch",
@@ -1947,6 +1950,22 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             }
             Ok(())
         }
+        "provider.plan.access.get" => {
+            require_only(obj, &["refresh"])?;
+            if !matches!(obj.get("refresh"), None | Some(Value::Bool(_))) {
+                return Err(durable_rejected());
+            }
+            Ok(())
+        }
+        "provider.plan.signin.start" => {
+            require_only(obj, &["providerId", "harnessId"])?;
+            if !bounded_text(obj.get("providerId"), 1, 64)
+                || !bounded_text(obj.get("harnessId"), 1, 64)
+            {
+                return Err(durable_rejected());
+            }
+            Ok(())
+        }
         "provider.models.probe" => {
             require_only(obj, &["baseUrl", "apiStyle", "providerId"])?;
             if !bounded_text(obj.get("baseUrl"), 8, 256) {
@@ -2112,6 +2131,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "provider.upsert.result"
         | "provider.enable.result"
         | "provider.bindings.set.result"
+        | "provider.plan.access"
         | "provider.delete.result"
         | "provider.models.fetch.result"
         | "provider.models.probe.result"
@@ -4241,7 +4261,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 327);
+        assert_eq!(MESSAGE_TYPES.len(), 330);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

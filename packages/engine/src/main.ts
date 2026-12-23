@@ -30,6 +30,7 @@ import { BrowserAgentService } from './preview/browser-agent-service';
 import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
+import { PlanAccessService } from './providers/plan-access';
 import { ProviderRegistryService } from './providers/service';
 import { PtyTerminalManager } from './pty/manager';
 import { InlineShellRunner } from './shell/inline-shell-runner';
@@ -155,6 +156,8 @@ async function main(): Promise<void> {
 
     const keyStore = new ProviderKeyStore();
     const localCache = new LocalCache({ backend: createWorkerCacheBackend(worker) });
+    // One instance: Settings and the launch gate must agree on who is signed in.
+    const planAccess = new PlanAccessService({ registry });
     subagentOrchestrator = new SubagentOrchestrator({
       store: createWorkerSubagentStore(worker),
       releaseOrphanedClaims: false,
@@ -194,6 +197,7 @@ async function main(): Promise<void> {
       profileId,
       registry,
       keyStore,
+      planAccess,
       localCache,
       subagentOrchestrator,
       subagentBridgePipeName: pipeName,
@@ -209,7 +213,13 @@ async function main(): Promise<void> {
       pty,
       onHunkReverted: (input) => chatService.recordHunkReverted(input),
     });
-    const providers = new ProviderRegistryService({ worker, registry, keyStore, localCache });
+    const providers = new ProviderRegistryService({
+      worker,
+      registry,
+      keyStore,
+      localCache,
+      planAccess,
+    });
     const context = new ContextService({ worker, localCache, chatDelegate: chat });
     const parallel = new ParallelFusionService({ worker });
     extensibility = new ExtensibilityService({ worker });

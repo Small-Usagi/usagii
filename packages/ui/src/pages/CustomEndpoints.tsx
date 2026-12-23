@@ -1,11 +1,11 @@
 import type { JSX } from '@solidjs/web';
 import {
-  allowedHarnessesForSubscription,
   type CustomProviderUpsert,
   type EndpointModel,
   endpointModelSchema,
   type ModelModality,
   type ModelRouteRecord,
+  ownHarnessForSubscription,
   type ProviderApiStyle,
   type ProviderRecord,
   providerBindingsOf,
@@ -175,7 +175,7 @@ export interface SelectableHarnessOption {
 /**
  * Installed harnesses that can be assigned to a provider for the given API style.
  * Filters out harnesses that are not installed so users only pick working targets.
- * For consumer subscriptions, strictly restricts to the vendor's official CLI allowlist.
+ * For consumer subscriptions, only the plan's own CLI: partner harnesses need their own sign-in.
  */
 export function installedHarnessOptions(
   props: ProvidersPanelProps,
@@ -187,10 +187,10 @@ export function installedHarnessOptions(
   const out: SelectableHarnessOption[] = [];
   const seen = new Set<string>();
   if (forSubscription) {
-    const allowed = providerId ? allowedHarnessesForSubscription(providerId) : [];
+    const own = providerId ? ownHarnessForSubscription(providerId) : null;
     for (const h of props.session.harnesses()) {
       const id = h.manifest.harnessId;
-      if (allowed.length > 0 && !allowed.includes(id)) continue;
+      if (own && id !== own) continue;
       const installed =
         h.manifest.certification.state === 'available' ||
         Boolean(h.binaryPath) ||

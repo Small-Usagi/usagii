@@ -9,6 +9,7 @@ import {
   type ModelRouteRecord,
   matchesProviderSearch,
   OPENROUTER_BASE_URLS,
+  ownHarnessForSubscription,
   POPULAR_PROVIDER_IDS,
   type ProviderApiStyle,
   type ProviderRecord,
@@ -246,8 +247,8 @@ function uniqueModelCount(
 ): number {
   const ids = new Set<string>();
   if (provider.accessMode === 'subscription') {
-    const allowed = allowedHarnessesForSubscription(provider.providerId);
-    const bindings = new Set(allowed.length > 0 ? allowed : providerBindingsOf(provider));
+    const own = ownHarnessForSubscription(provider.providerId);
+    const bindings = new Set(own ? [own] : providerBindingsOf(provider));
     for (const h of session.harnesses()) {
       if (!bindings.has(h.manifest.harnessId)) continue;
       for (const m of h.manifest.models ?? []) ids.add(m.modelId);
