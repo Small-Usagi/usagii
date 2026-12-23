@@ -223,7 +223,8 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const harnessName = (turn: HydratedTurn) =>
     props.session.harnesses().find((entry) => entry.harnessId === turn.harnessId)?.displayName ??
     turn.harnessId;
-  const modelName = (turn: HydratedTurn): string => turnModelName(props.session.harnesses(), turn);
+  const modelName = (turn: HydratedTurn): string =>
+    turnModelName(props.session.harnesses(), turn, t('chat.composer.model.default'));
   const harnessLabel = (id: string): string =>
     props.session.harnesses().find((entry) => entry.harnessId === id)?.displayName ?? id;
   const duration = (elapsed: number) =>
@@ -662,8 +663,6 @@ export function Timeline(props: TimelineProps): JSX.Element {
                               return currentTurn.needsReview
                                 ? t('chat.timeline.status.needsReview')
                                 : t('chat.timeline.status.stopped');
-                            case 'open':
-                              return t('chat.timeline.status.live');
                             default:
                               return '';
                           }
@@ -1125,21 +1124,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         <Show when={statusText()}>
                                           {(text) => (
                                             <span class="ura-chat-status" data-status={status()}>
-                                              <Show when={status() === 'open'}>
-                                                <span
-                                                  aria-hidden="true"
-                                                  class="ura-chat-status-dot"
-                                                  data-status="open"
-                                                />
-                                              </Show>
-                                              <span
-                                                class="ura-chat-meta-field ura-shimmer-text"
-                                                data-shimmer={
-                                                  status() === 'open' ? 'true' : undefined
-                                                }
-                                              >
-                                                {text()}
-                                              </span>
+                                              <span class="ura-chat-meta-field">{text()}</span>
                                             </span>
                                           )}
                                         </Show>

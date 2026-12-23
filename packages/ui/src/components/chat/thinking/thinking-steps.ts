@@ -227,9 +227,10 @@ export function mapThinkingSteps(
   plan: readonly HydratedPlanEntry[],
   live: boolean,
 ): ThinkingStep[] {
-  const latestTool = activity.findLast(
-    (item) => item.kind === 'tool' && item.status === 'in_progress',
-  );
+  const latestTool =
+    activity.findLast((item) => item.kind === 'tool' && item.status === 'in_progress') ??
+    // Announced but not started, e.g. waiting for a permission.
+    activity.findLast((item) => item.kind === 'tool' && item.status === 'pending');
   const lastMeaningful = activity.findLast(
     (item) => item.kind === 'tool' || (item.kind === 'thought' && item.text.trim().length > 0),
   );

@@ -748,7 +748,13 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
                     store={props.store}
                     copy={copy}
                     harnessName={harnessName}
-                    modelName={(sent) => turnModelName(props.session?.harnesses() ?? [], sent)}
+                    modelName={(sent) =>
+                      turnModelName(
+                        props.session?.harnesses() ?? [],
+                        sent,
+                        t('chat.composer.model.default'),
+                      )
+                    }
                     readImage={props.session?.readImage}
                   />
                 )}
@@ -1024,8 +1030,6 @@ function SideChatTurnView(props: {
 
   const statusLabel = (): string => {
     switch (status()) {
-      case 'open':
-        return t('chat.timeline.status.live');
       case 'stopped':
         return t('chat.timeline.status.stopped');
       case 'failed':
@@ -1100,15 +1104,7 @@ function SideChatTurnView(props: {
                 </Show>
                 <Show when={statusLabel().length > 0}>
                   <span class="ura-chat-status" data-status={status()}>
-                    <Show when={status() === 'open'}>
-                      <span aria-hidden="true" class="ura-chat-status-dot" data-status="open" />
-                    </Show>
-                    <span
-                      class="ura-chat-meta-field ura-shimmer-text"
-                      data-shimmer={status() === 'open' ? 'true' : undefined}
-                    >
-                      {statusLabel()}
-                    </span>
+                    <span class="ura-chat-meta-field">{statusLabel()}</span>
                   </span>
                 </Show>
               </span>

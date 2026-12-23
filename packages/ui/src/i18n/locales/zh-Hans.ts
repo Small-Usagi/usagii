@@ -537,7 +537,6 @@ export const ZH_HANS_CATALOG = {
   'chat.compacting.reason.auto': '对话较长，正在摘要之前的消息',
   'chat.timeline.duration': '{seconds}秒',
   'chat.timeline.tps': '约{tps}令牌/秒',
-  'chat.timeline.status.live': '生成中',
   'chat.timeline.status.failed': '失败',
   'chat.timeline.status.approval': '等待批准',
   'chat.timeline.more': '更多操作',

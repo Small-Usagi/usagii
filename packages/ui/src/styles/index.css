@@ -2353,7 +2353,8 @@ body,
   --ura-prompt-nav-top-inset: calc(var(--ura-control-height) + var(--ura-space-3));
   position: absolute;
   inset-block-start: calc(50% + (var(--ura-prompt-nav-top-inset) - var(--ura-space-3)) / 2);
-  inset-inline-start: var(--ura-space-2);
+  /* At the edge, so the dots stay clear of the tool cards, which reach past the reply. */
+  inset-inline-start: 0;
   transform: translateY(
     max(-50%, calc((var(--ura-prompt-nav-top-inset) + var(--ura-space-3)) / 2 - 50cqh))
   );
@@ -2874,25 +2875,6 @@ body,
 
 .ura-chat-status[data-status="failed"] {
   color: color-mix(in srgb, var(--ura-safety-error-fg) 45%, var(--ura-chat-footer-fg));
-}
-
-.ura-chat-status-dot {
-  width: var(--ura-cmp-dot-size);
-  height: var(--ura-cmp-dot-size);
-  flex: none;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-fg-muted);
-}
-
-.ura-chat-status-dot[data-status="open"] {
-  background: var(--ura-accent-fg);
-  animation: uraChatPulse var(--ura-chat-pulse-duration) ease-in-out infinite;
-}
-
-@keyframes uraChatPulse {
-  50% {
-    opacity: 0.35;
-  }
 }
 
 .ura-chat-harness {
@@ -3905,16 +3887,6 @@ body,
 .ura-chat-send:disabled {
   background: color-mix(in srgb, var(--ura-accent-solid) 72%, var(--ura-bg-elevated));
   color: var(--ura-accent-on-solid);
-}
-
-[data-reduced-motion="true"] .ura-chat-status-dot[data-status="open"] {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ura-chat-status-dot[data-status="open"] {
-    animation: none;
-  }
 }
 
 /* ===================================================================== */

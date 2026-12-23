@@ -549,7 +549,6 @@ export const EN_CATALOG = {
   'chat.compacting.reason.auto': 'This chat got long, so earlier messages are being summarised',
   'chat.timeline.duration': '{seconds}s',
   'chat.timeline.tps': '≈{tps} t/s',
-  'chat.timeline.status.live': 'live',
   'chat.timeline.status.failed': 'Failed',
   'chat.timeline.status.approval': 'Awaiting approval',
   'chat.timeline.more': 'More actions',

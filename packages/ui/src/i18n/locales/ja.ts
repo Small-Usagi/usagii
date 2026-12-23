@@ -563,7 +563,6 @@ export const JA_CATALOG = {
   'chat.compacting.reason.auto': 'チャットが長くなったため、以前のメッセージを要約しています',
   'chat.timeline.duration': '{seconds}秒',
   'chat.timeline.tps': '約{tps}トークン/秒',
-  'chat.timeline.status.live': '生成中',
   'chat.timeline.status.failed': '失敗',
   'chat.timeline.status.approval': '承認待ち',
   'chat.timeline.more': 'その他の操作',

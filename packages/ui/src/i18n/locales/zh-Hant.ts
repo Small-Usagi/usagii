@@ -537,7 +537,6 @@ export const ZH_HANT_CATALOG = {
   'chat.compacting.reason.auto': '對話較長，正在摘要先前的訊息',
   'chat.timeline.duration': '{seconds}秒',
   'chat.timeline.tps': '約{tps}權杖/秒',
-  'chat.timeline.status.live': '串流中',
   'chat.timeline.status.failed': '失敗',
   'chat.timeline.status.approval': '等待核准',
   'chat.timeline.more': '更多操作',

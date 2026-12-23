@@ -241,8 +241,9 @@ export function Composer(props: ComposerProps): JSX.Element {
               row.modelId === props.session.modelId(),
           )),
     ) ?? null;
+  // The engine always lists every harness it knows, so an empty list only means it hasn't answered yet.
   const noHarnessEnabled = () =>
-    props.session.route() !== 'fake' && availableHarnesses().length === 0;
+    props.session.harnesses().length > 0 && availableHarnesses().length === 0;
   const isAcpUnavailable = () =>
     props.session.route() === 'acp' && selectedAvailableHarness() === null;
   const canSendCurrent = () => canSendDraft(draft()) && !isAcpUnavailable();

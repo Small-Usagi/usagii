@@ -185,3 +185,12 @@ test('clears thought current state once a tool has run after it', () => {
   );
   expect(steps.find((s) => s.kind === 'thought')?.state).toBe('past');
 });
+
+test('a tool waiting to start, e.g. for a permission, is still running while the turn is', () => {
+  const activity = [tool('done', 'read'), tool('run', 'execute', { status: 'pending' })];
+  expect(mapThinkingSteps(activity, [], true).map((step) => step.state)).toEqual([
+    'past',
+    'current',
+  ]);
+  expect(mapThinkingSteps(activity, [], false).at(-1)?.state).toBe('past');
+});
