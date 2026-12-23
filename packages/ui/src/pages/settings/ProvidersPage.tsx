@@ -57,7 +57,7 @@ const REMOVED_KEY = 'usagii.providers.removed.v1';
 
 function readSet(key: string): ReadonlySet<string> {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]');
     return new Set(
       Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [],
     );
@@ -67,7 +67,7 @@ function readSet(key: string): ReadonlySet<string> {
 }
 function writeSet(key: string, ids: ReadonlySet<string>): void {
   try {
-    localStorage.setItem(key, JSON.stringify([...ids]));
+    window.localStorage.setItem(key, JSON.stringify([...ids]));
   } catch {
     // Storage unavailable: the list still works for this session.
   }

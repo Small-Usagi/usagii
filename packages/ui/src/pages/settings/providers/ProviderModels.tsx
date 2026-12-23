@@ -38,6 +38,7 @@ import {
   type AccountModel,
   accountModels,
   modelsEditable,
+  modelsKnown,
   parseTokens,
   toEndpointModel,
   tokenText,
@@ -86,6 +87,15 @@ export function ModelSection(props: {
   const [editing, setEditing] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string>();
   const editable = () => modelsEditable(props.account);
+  const known = () => props.added && modelsKnown(props.session, props.account);
+  const count = () => {
+    const total = models().length;
+    const on = models().filter((entry) => entry.on).length;
+    if (on < total) return t('providersPage.models.count', { on, total });
+    return total === 1
+      ? t('providersPage.count.one')
+      : t('providersPage.count.many', { count: total });
+  };
   const models = createMemo(() => accountModels(props.session, props.account));
   const byId = createMemo(() => new Map(models().map((entry) => [entry.modelId, entry])));
   const hits = createMemo(() => {
@@ -133,15 +143,10 @@ export function ModelSection(props: {
       <div class="ura-set-models-head">
         <h3 class="ura-set-section-title">{t('providersPage.tabs.models')}</h3>
         <Show
-          when={props.added}
+          when={known()}
           fallback={<p class="ura-set-section-note">{t('providersPage.models.connect')}</p>}
         >
-          <span class="ura-set-models-count">
-            {t('providersPage.models.count', {
-              on: models().filter((entry) => entry.on).length,
-              total: models().length,
-            })}
-          </span>
+          <span class="ura-set-models-count">{count()}</span>
           <div class="ura-set-models-tools">
             <Show when={editable()}>
               <FindModels
@@ -163,7 +168,7 @@ export function ModelSection(props: {
           </div>
         </Show>
       </div>
-      <Show when={props.added}>
+      <Show when={known()}>
         <Show when={error()}>
           {(message) => (
             <p class="ura-set-error-text" role="alert">

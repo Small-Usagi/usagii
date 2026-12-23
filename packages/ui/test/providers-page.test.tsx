@@ -39,7 +39,7 @@ const OPENAI = record({
   hasKey: false,
 });
 
-function mount(initial: readonly ProviderRecord[] = [RECORD]) {
+function mount(initial: readonly ProviderRecord[] = [RECORD], harnesses: readonly unknown[] = []) {
   const [providers, setProviders] = createSignal<ProviderRecord[]>([...initial]);
   const calls: [string, ...unknown[]][] = [];
   const patch = (id: string, change: Partial<ProviderRecord>): ProviderRecord => {
@@ -49,7 +49,7 @@ function mount(initial: readonly ProviderRecord[] = [RECORD]) {
   const session = {
     providers,
     models: () => [],
-    harnesses: () => [],
+    harnesses: () => harnesses,
     planAccess: () => [],
     busy: () => false,
     errorCode: () => null,
@@ -236,12 +236,48 @@ describe('ProvidersPage', () => {
       modelId: 'acme/coder',
       contextWindow: 200_000,
     });
-    expect(page.text()).toContain('1 of 1 on');
+    expect(page.text()).toContain('1 model');
     expect(page.text()).toContain('200K context');
     await page.click('button', 'Edit acme/coder');
     await page.click('button', 'Remove');
     expect(page.calls.at(-1)).toEqual(['removeProviderModel', 'openrouter', 'acme/coder']);
     expect(page.text()).toContain('No models yet.');
+  });
+
+  test('a plan lists no models until its harness is installed and signed in', async () => {
+    const claude = (blocker: string | null) => ({
+      manifest: {
+        harnessId: 'claude-code',
+        displayName: 'Claude Code',
+        models: [{ modelId: 'opus', displayName: 'Claude Opus' }],
+        certification: { state: blocker ? 'blocked' : 'available', blocker },
+      },
+      binaryPath: blocker === 'binary_not_found' ? null : 'claude.exe',
+    });
+    const vendor = [
+      record({ providerId: 'anthropic', displayName: 'Anthropic', hasKey: false }),
+      record({
+        providerId: 'claude-subscription',
+        displayName: 'Claude',
+        accessMode: 'subscription',
+        useWith: 'claude-code',
+        useWiths: ['claude-code'],
+        hasKey: false,
+      }),
+    ];
+    for (const [blocker, listed] of [
+      ['binary_not_found', false],
+      ['auth_required', false],
+      [null, true],
+    ] as const) {
+      window.localStorage.setItem('usagii.providers.added.v1', '["anthropic"]');
+      const page = mount(vendor, [claude(blocker)]);
+      await settle();
+      await page.click('button', /^Anthropic/);
+      expect(page.text().includes('Claude Opus')).toBe(listed);
+      expect(page.text().includes('Connect first to see its models.')).toBe(!listed);
+      page.view.unmount();
+    }
   });
 
   test('a custom endpoint is checked and can be added without naming its models', async () => {

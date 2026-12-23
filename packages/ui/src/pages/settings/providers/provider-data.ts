@@ -305,6 +305,16 @@ function fromRecord(
 export const modelsEditable = (account: Account): boolean =>
   account.kind !== 'builtin' || account.record.hasKey;
 
+/** The vendor's own harness is installed and not known to be signed out; without that its models are only defaults. */
+const planUsable = (session: ProviderSession, plan: ProviderRecord): boolean =>
+  ['signed_in', 'unknown'].includes(planState(session, plan));
+
+/** There is a way in, so its models are really the user's. */
+export const modelsKnown = (session: ProviderSession, account: Account): boolean =>
+  modelsEditable(account) ||
+  (account.plan !== undefined &&
+    (planUsable(session, account.plan) || partnerReady(session, account.plan)));
+
 /** Every model the account gives, the API's first; one the plan offers too is listed once. */
 export function accountModels(session: ProviderSession, account: Account): readonly AccountModel[] {
   const list = new Map<string, AccountModel>();
@@ -326,7 +336,7 @@ export function accountModels(session: ProviderSession, account: Account): reado
   const plan = account.plan;
   if (plan) {
     const own = planOwner(plan);
-    if (planState(session, plan) !== 'signed_out' && planPicked(session, plan).includes(own)) {
+    if (planUsable(session, plan) && planPicked(session, plan).includes(own)) {
       for (const model of harnessEntry(session, own)?.manifest.models ?? []) {
         if (!list.has(model.modelId))
           list.set(model.modelId, fromPlan(model.modelId, model.displayName));
@@ -335,6 +345,7 @@ export function accountModels(session: ProviderSession, account: Account): reado
     // Partners list the same model as "openai/name"; its display name is the plain id.
     for (const harness of session.planAccess().find((entry) => entry.providerId === plan.providerId)
       ?.harnesses ?? []) {
+      if (harness.signIn !== 'signed_in') continue;
       for (const model of harness.models) {
         if (!list.has(model.modelId) && !list.has(model.displayName))
           list.set(model.modelId, fromPlan(model.modelId, model.displayName));
