@@ -1,4 +1,4 @@
-/** Text of the Settings features, one file per feature with all four languages side by side. */
+﻿/** Text of the Settings features, one file per feature with all four languages side by side. */
 import { agentsText } from './agents';
 import { appearanceText } from './appearance';
 import { backupText } from './backup';
@@ -14,6 +14,7 @@ import { projectText } from './project';
 import { providersText } from './providers';
 import { settingsSharedText } from './settingsShared';
 import { skillsText } from './skills';
+import { subagentsPageText } from './subagents';
 import { updatesText } from './updates';
 import { usageText } from './usage';
 
@@ -33,6 +34,7 @@ export const SETTINGS_TEXT_EN = {
   ...providersText.en,
   ...settingsSharedText.en,
   ...skillsText.en,
+  ...subagentsPageText.en,
   ...updatesText.en,
   ...usageText.en,
 } as const;
@@ -53,6 +55,7 @@ export const SETTINGS_TEXT_JA = {
   ...providersText.ja,
   ...settingsSharedText.ja,
   ...skillsText.ja,
+  ...subagentsPageText.ja,
   ...updatesText.ja,
   ...usageText.ja,
 } as const;
@@ -73,6 +76,7 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...providersText['zh-Hans'],
   ...settingsSharedText['zh-Hans'],
   ...skillsText['zh-Hans'],
+  ...subagentsPageText['zh-Hans'],
   ...updatesText['zh-Hans'],
   ...usageText['zh-Hans'],
 } as const;
@@ -93,6 +97,7 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...providersText['zh-Hant'],
   ...settingsSharedText['zh-Hant'],
   ...skillsText['zh-Hant'],
+  ...subagentsPageText['zh-Hant'],
   ...updatesText['zh-Hant'],
   ...usageText['zh-Hant'],
 } as const;

@@ -162,7 +162,6 @@ import { HarnessesPanel } from './pages/HarnessesPanel';
 import { ProvidersPanel } from './pages/ProvidersPanel';
 import { QualificationPanel } from './pages/QualificationPanel';
 import { RepoAgentImportPreview } from './pages/RepoAgentImportPreview';
-import { SubagentsSettingsPanel } from './pages/SubagentsSettingsPanel';
 import { AgentsPage } from './pages/settings/AgentsPage';
 import { BrowserPage } from './pages/settings/BrowserPage';
 import { CommandsPage } from './pages/settings/CommandsPage';
@@ -172,6 +171,8 @@ import { McpPage } from './pages/settings/McpPage';
 import { NotificationsPage } from './pages/settings/NotificationsPage';
 import { PluginsPage } from './pages/settings/PluginsPage';
 import { SkillsPage } from './pages/settings/SkillsPage';
+import { SubagentsPage } from './pages/settings/SubagentsPage';
+import { HarnessModelsContext } from './pages/settings/shared/HarnessModelField';
 import { UpdatesPage } from './pages/settings/UpdatesPage';
 import { UsagePage } from './pages/settings/UsagePage';
 
@@ -2699,28 +2700,10 @@ export function AppShell(props: AppShellProps): JSX.Element {
       icon: () => <Bot class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
-        <SubagentsSettingsPanel
+        <SubagentsPage
           store={subagentSettings}
-          locale={i18n.locale()}
-          harnesses={chatSession.harnesses()}
-          harnessPicker={chatSession.harnessPicker()}
-          availableHarnesses={providerSession.harnesses().map((entry) => ({
-            id: entry.manifest.harnessId,
-            label: entry.manifest.displayName,
-          }))}
-          registry={providerSession.models()}
-          providers={providerSession.providers()}
-          planAccess={providerSession.planAccess()}
-          onToggleFavorite={(routeId) => {
-            void providerSession.toggleFavorite(routeId);
-          }}
-          onAddProvider={() => openSettingsOn('providers')}
-          onOpenProviders={() => openSettingsOn('providers')}
-          onOpenHarnesses={() => openSettingsOn('harnesses')}
-          onSyncRepoAgents={
-            subagentDispatchIpc ? (origin) => void scanRepoAgents(true, origin) : undefined
-          }
-          syncBusy={repoScanBusy()}
+          onImport={subagentDispatchIpc ? (origin) => void scanRepoAgents(true, origin) : undefined}
+          importing={repoScanBusy()}
         />
       ),
       get entries() {
@@ -3026,41 +3009,43 @@ export function AppShell(props: AppShellProps): JSX.Element {
       dismissible: true,
       modal: false,
       component: () => (
-        <IndexTabsHost<SettingsTab>
-          ariaLabel={i18n.t('shell.view.settings')}
-          title={i18n.t('shell.view.settings')}
-          navToggleLabel={i18n.t('settings.navToggle')}
-          tabs={settingsRegistry.list().map((section) => ({
-            id: section.id,
-            label: section.label,
-            description: section.description,
-            icon: section.icon,
-            group: section.group,
-          }))}
-          value={settingsTab()}
-          onChange={(id) => setSettingsTab(resolveSettingsTab(id))}
-          confirmLeave={(proceed, saveAndProceed) => setPendingLeave({ proceed, saveAndProceed })}
-          leaveGuardRef={(api) => {
-            settingsGuard = api;
-          }}
-          search={{
-            get label() {
-              return i18n.t('settings.search.label');
-            },
-            get clearLabel() {
-              return i18n.t('settings.search.clear');
-            },
-            get resultsLabel() {
-              return i18n.t('settings.search.results');
-            },
-            get emptyLabel() {
-              return i18n.t('settings.search.empty');
-            },
-            query: (text) => settingsRegistry.search(text),
-          }}
-        >
-          <Dynamic component={settingsRegistry.get(settingsTab())?.component} />
-        </IndexTabsHost>
+        <HarnessModelsContext value={{ session: chatSession, models: composerModels }}>
+          <IndexTabsHost<SettingsTab>
+            ariaLabel={i18n.t('shell.view.settings')}
+            title={i18n.t('shell.view.settings')}
+            navToggleLabel={i18n.t('settings.navToggle')}
+            tabs={settingsRegistry.list().map((section) => ({
+              id: section.id,
+              label: section.label,
+              description: section.description,
+              icon: section.icon,
+              group: section.group,
+            }))}
+            value={settingsTab()}
+            onChange={(id) => setSettingsTab(resolveSettingsTab(id))}
+            confirmLeave={(proceed, saveAndProceed) => setPendingLeave({ proceed, saveAndProceed })}
+            leaveGuardRef={(api) => {
+              settingsGuard = api;
+            }}
+            search={{
+              get label() {
+                return i18n.t('settings.search.label');
+              },
+              get clearLabel() {
+                return i18n.t('settings.search.clear');
+              },
+              get resultsLabel() {
+                return i18n.t('settings.search.results');
+              },
+              get emptyLabel() {
+                return i18n.t('settings.search.empty');
+              },
+              query: (text) => settingsRegistry.search(text),
+            }}
+          >
+            <Dynamic component={settingsRegistry.get(settingsTab())?.component} />
+          </IndexTabsHost>
+        </HarnessModelsContext>
       ),
     },
     {
