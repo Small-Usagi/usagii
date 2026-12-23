@@ -94,6 +94,15 @@ export {
   COMMAND_PROMPT_MAX,
   RESERVED_COMMAND_NAMES,
 } from './app/commands';
+export {
+  COMPUTER_APP_POLICIES,
+  COMPUTER_SETTINGS_DEFAULTS,
+  type ComputerAppPolicy,
+  type ComputerAppRule,
+  type ComputerSettings,
+  computerAppRuleSchema,
+  computerSettingsSchema,
+} from './app/computer';
 export { type HarnessModelChoice, harnessModelChoiceSchema } from './app/model-choice';
 export {
   NOTIFICATION_CONTENT,

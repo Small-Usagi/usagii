@@ -2550,6 +2550,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
       icon: () => <Monitor class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.workspace,
       component: () => <ComputerPage />,
+      get entries() {
+        return [
+          { id: 'computer.enabled', label: i18n.t('computer.on.label') },
+          { id: 'computer.control', label: i18n.t('computer.control.label') },
+          { id: 'computer.rest', label: i18n.t('computer.rest.label') },
+          { id: 'computer.stop', label: i18n.t('computer.stop.keys.label') },
+          { id: 'computer.pause', label: i18n.t('computer.pause.label') },
+        ];
+      },
     },
     {
       id: 'project',
