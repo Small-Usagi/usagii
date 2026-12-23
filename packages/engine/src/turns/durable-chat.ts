@@ -29,6 +29,7 @@ import {
   type InlineShellRun,
   inferSubagentRoleKind,
   isDualAuthProvider,
+  isPlanPartnerModel,
   isRelativeWorktreePath,
   isSubagentInheritHarnessId,
   isSubagentProfileEnabled,
@@ -36,10 +37,12 @@ import {
   type McpServerRecord,
   type Message,
   type MessagePartDescriptor,
+  ownHarnessForSubscription,
   type PendingApprovalItem,
   type PermissionLevel,
   PROTOCOL_VERSION,
   type ProviderRecord,
+  planPartner,
   providerBindingsOf,
   type QueuedFollowUpItem,
   REWIND_FILE_LIST_CAP,
@@ -235,6 +238,7 @@ import type { BrowserAgentService, BrowserToolReply } from '../preview/browser-a
 import type { ProcessRunner } from '../process/process-runner';
 import { buildEndpointLaunch, isLocalEndpoint } from '../providers/endpoint';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from '../providers/key-store';
+import type { PlanAccessService } from '../providers/plan-access';
 import {
   canonicalPermissionToolName,
   isMutatingPermissionTool,
@@ -504,6 +508,11 @@ export interface DurableChatOptions {
       readonly distro?: string;
     }) => Promise<void>;
   };
+  /**
+   * Answers whether a partner harness is signed in with a plan. Without it every partner plan turn
+   * is refused (fail closed).
+   */
+  readonly planAccess?: Pick<PlanAccessService, 'isSignedIn'>;
   /** Test seam: replaces the real ACP subprocess adapter. */
   readonly acpAdapterFactory?: (input: {
     readonly launch: LaunchResolution;
@@ -573,6 +582,22 @@ export function withTurnArgs(
     ...launch,
     ...(extra.length > 0 ? { args: [...launch.args, ...extra] } : {}),
     ...(sessionConfig.length > 0 ? { sessionConfig } : {}),
+  };
+}
+
+/**
+ * OpenCode and Pi have no model setting in their manifests, so an ordinary turn runs on the
+ * harness's own default. A plan turn must name its model: this adds the ACP `model` option for that
+ * launch only. The adapter fails the turn when the harness refuses it, so a plan turn never falls
+ * back to a model that is billed elsewhere.
+ */
+function withPlanModelOption(launch: LaunchResolution): LaunchResolution {
+  return {
+    ...launch,
+    manifest: {
+      ...launch.manifest,
+      sessionConfig: { ...launch.manifest.sessionConfig, model: 'model' },
+    },
   };
 }
 
@@ -1627,6 +1652,7 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly acpBaseEnv: Readonly<Record<string, string | undefined>> | undefined;
   private readonly processRunner: ProcessRunner | undefined;
   private readonly acpAdapterFactory: DurableChatOptions['acpAdapterFactory'];
+  private readonly planAccess: DurableChatOptions['planAccess'];
   private readonly lifecycle: DurableChatLifecycle | undefined;
   private readonly genUiCoordinator = new GenUiInteractionCoordinator();
   private readonly genUiListeners = new Set<(msg: Message) => void>();
@@ -1655,6 +1681,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.resolveContextRules = options.resolveContextRules;
     this.acpBaseEnv = options.acpBaseEnv;
     this.processRunner = options.processRunner;
+    this.planAccess = options.planAccess;
     this.keyStore = options.keyStore ?? new ProviderKeyStore();
     this.localCache =
       options.localCache ?? new LocalCache({ backend: createWorkerCacheBackend(this.worker) });
@@ -5137,7 +5164,7 @@ export class DurableChatService implements ContextChatDelegate {
             // Re-checked under the admission hold: a subscription disabled after the early check
             // stops this launch (the turn is closed below) instead of starting the adapter.
             if (route === 'acp' && harnessId && !prepared.endpoint) {
-              await this.assertSubscriptionHarnessEnabled(harnessId);
+              await this.assertOfficialLaunchAllowed(harnessId, controls);
             }
             this.launchTurnExecution({
               threadId,
@@ -5308,7 +5335,7 @@ export class DurableChatService implements ContextChatDelegate {
           try {
             // Re-checked under the admission hold, as for a send.
             if (meta.route === 'acp' && retryHarnessId && !prepared.endpoint) {
-              await this.assertSubscriptionHarnessEnabled(retryHarnessId);
+              await this.assertOfficialLaunchAllowed(retryHarnessId, retryControls);
             }
             this.launchTurnExecution({
               threadId,
@@ -5896,11 +5923,25 @@ export class DurableChatService implements ContextChatDelegate {
               throw new DurableChatError('harness_unavailable');
             }
             try {
-              const endpoint = await this.resolveEndpoint(
-                targetRoute,
+              const planLaunch = await this.resolvePlanPartner(
                 targetHarnessId,
-                targetProviderId ?? null,
+                targetProviderId,
+                // A switch may leave the model open; the next turn has to name one.
+                targetModelId ?? undefined,
               );
+              if (planLaunch) {
+                const bound = await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', {
+                  threadId,
+                });
+                if (bound?.distro) throw new DurableChatError('harness_unavailable');
+              }
+              const endpoint = planLaunch
+                ? undefined
+                : await this.resolveEndpoint(
+                    targetRoute,
+                    targetHarnessId,
+                    targetProviderId ?? null,
+                  );
               this.registry.resolveLaunchable(targetHarnessId, undefined, endpoint?.apiStyle);
             } catch (err) {
               if (err instanceof AcpUnavailableError) {
@@ -7556,9 +7597,20 @@ export class DurableChatService implements ContextChatDelegate {
     }
     // Primary model, then `fallbackModels` in order; only launchable harnesses are kept.
     // `'inherit'` (or a legacy `'direct-api'` profile) runs on the parent chat's harness.
-    const candidates = subagentModelCandidates(profile).flatMap((ref) => {
+    const resolveCandidate = async (ref: ReturnType<typeof subagentModelCandidates>[number]) => {
       const inherits = isSubagentInheritHarnessId(ref.harnessId);
       const harnessId = inherits ? bridge.parentHarnessId : ref.harnessId;
+      // A plan model on a partner harness passes the same gate as a chat turn (WSL included).
+      if (!inherits && planPartner(ref.providerId, harnessId)) {
+        try {
+          if (bridge.distro) return [];
+          await this.resolvePlanPartner(harnessId, ref.providerId, ref.modelId);
+          const launch = withPlanModelOption(this.registry.resolveLaunchable(harnessId));
+          return [{ ...ref, inherits, harnessId, launch }];
+        } catch {
+          return [];
+        }
+      }
       const subProviderId = subscriptionProviderForHarness(harnessId);
       const blocked =
         disabledSubscriptions === 'unreadable'
@@ -7572,7 +7624,10 @@ export class DurableChatService implements ContextChatDelegate {
       } catch {
         return [];
       }
-    });
+    };
+    const candidates = (
+      await Promise.all(subagentModelCandidates(profile).map(resolveCandidate))
+    ).flat();
     if (candidates.length === 0) {
       const tried = [
         ...new Set(
@@ -8428,7 +8483,8 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   /**
-   * Reads the vendor subscriptions (`SUBSCRIPTION_ALLOWED_HARNESSES`) that are saved as disabled.
+   * Reads the vendor subscriptions that may not run on their own harness: switched off, or taken
+   * away from that harness by the user.
    * Fails closed: an unreadable provider list throws `harness_unavailable`, because a failed read
    * is not evidence that the subscription is enabled.
    */
@@ -8439,7 +8495,61 @@ export class DurableChatService implements ContextChatDelegate {
     } catch {
       throw new DurableChatError('harness_unavailable');
     }
-    return new Set(providers.filter((p) => !p.enabled).map((p) => p.providerId));
+    return new Set(
+      providers
+        .filter((p) => {
+          if (!p.enabled) return true;
+          const own = ownHarnessForSubscription(p.providerId);
+          return own !== null && !providerBindingsOf(p).includes(own);
+        })
+        .map((p) => p.providerId),
+    );
+  }
+
+  /**
+   * Gate for a plan running in a partner harness. False when the pair is not an allowlisted partner
+   * (the caller then takes the endpoint path, which refuses subscriptions). Throws
+   * `harness_unavailable` unless the plan is enabled, given to this harness and signed in there, and
+   * `not_found` for a model outside the plan. An undefined `modelId` skips only the model check.
+   */
+  private async resolvePlanPartner(
+    harnessId: string | null | undefined,
+    providerId: string | null | undefined,
+    modelId: string | null | undefined,
+  ): Promise<boolean> {
+    const partner = planPartner(providerId, harnessId);
+    if (!partner || !providerId) return false;
+    let providers: ProviderRecord[];
+    try {
+      providers = await this.worker.providerOp<ProviderRecord[]>('listProviders');
+    } catch {
+      throw new DurableChatError('harness_unavailable');
+    }
+    const plan = providers.find((p) => p.providerId === providerId);
+    if (
+      !plan?.enabled ||
+      plan.accessMode !== 'subscription' ||
+      !providerBindingsOf(plan).includes(partner.harnessId)
+    ) {
+      throw new DurableChatError('harness_unavailable');
+    }
+    if (modelId !== undefined && !(modelId && isPlanPartnerModel(partner.signIn, modelId))) {
+      throw new DurableChatError('not_found');
+    }
+    const signedIn = await this.planAccess
+      ?.isSignedIn(providerId, partner.harnessId)
+      .catch(() => false);
+    if (signedIn !== true) throw new DurableChatError('harness_unavailable');
+    return true;
+  }
+
+  /** Re-check under the admission hold for a launch on a CLI login (own harness or partner plan). */
+  private async assertOfficialLaunchAllowed(
+    harnessId: string,
+    controls: Pick<TurnControls, 'providerId' | 'modelId'>,
+  ): Promise<void> {
+    if (await this.resolvePlanPartner(harnessId, controls.providerId, controls.modelId)) return;
+    await this.assertSubscriptionHarnessEnabled(harnessId);
   }
 
   /**
@@ -8501,8 +8611,12 @@ export class DurableChatService implements ContextChatDelegate {
     if (route === 'openrouter') {
       throw new DurableChatError('harness_unavailable');
     }
+    const planLaunch =
+      route === 'acp'
+        ? await this.resolvePlanPartner(harnessId, providerId, input.modelId ?? null)
+        : false;
     const [endpoint, contextCheckpoint, binding] = await Promise.all([
-      this.resolveEndpoint(route, harnessId, providerId),
+      planLaunch ? undefined : this.resolveEndpoint(route, harnessId, providerId),
       this.worker.contextOp<CompactionCheckpointRecord | null>('getLatestCompactionCheckpoint', {
         threadId,
       }),
@@ -8540,13 +8654,18 @@ export class DurableChatService implements ContextChatDelegate {
         }
         throw err;
       }
+      if (planLaunch) {
+        // A harness inside WSL keeps its own sign-in, which the Windows status check can't see.
+        if (distro) throw new DurableChatError('harness_unavailable');
+        launch = withPlanModelOption(launch);
+      }
       if (presetId === 'reviewer' && !launch.manifest.capabilities.enforceableReadOnly) {
         throw new DurableChatError('read_only_unenforceable');
       }
       if (endpoint && !launch.manifest.customEndpoint?.styles.includes(endpoint.apiStyle)) {
         throw new DurableChatError('harness_unavailable');
       }
-      if (!endpoint) {
+      if (!endpoint && !planLaunch) {
         await this.assertSubscriptionHarnessEnabled(harnessId);
       }
       grants = await this.worker.acpOp<string[]>('listThreadToolGrants', {

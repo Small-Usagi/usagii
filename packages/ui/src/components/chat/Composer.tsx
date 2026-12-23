@@ -3,6 +3,7 @@ import {
   composerMentionKindSchema,
   type ModelRouteRecord,
   type PermissionLevel,
+  type PlanAccess,
   type ProviderRecord,
   type SendQueueMode,
 } from '@usagii/shared';
@@ -104,6 +105,7 @@ import { SLASH_MENU_ID, SlashCommandMenu, slashOptionId } from './composer/Slash
 export interface ComposerModelSource {
   readonly registry?: () => readonly ModelRouteRecord[];
   readonly providers?: () => readonly ProviderRecord[];
+  readonly planAccess?: () => readonly PlanAccess[];
   readonly toggleRegistryFavorite?: (routeId: string) => void;
   readonly onAddProvider?: () => void;
   readonly onOpenProviders?: () => void;
@@ -302,6 +304,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           harnesses: props.session.harnesses(),
           models: props.models?.registry?.() ?? [],
           providers: providers(),
+          planAccess: props.models?.planAccess?.() ?? [],
           defaultModelId: HARNESS_DEFAULT_MODEL,
           defaultLabel: t('chat.composer.model.default'),
           isLocalFavorite: (id, target) => props.session.isLocalFavorite(id, target),

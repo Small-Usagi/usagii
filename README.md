@@ -96,8 +96,8 @@ bun run tauri dev
 | `bun run tauri dev` | Launch the Tauri desktop app in dev mode (Vite UI on `:1420` + Rust host + Bun engine, using your default profile) |
 | `bun run tauri:dev:isolated` | Launch an isolated dev instance for a worktree or side-by-side testing (auto free Vite port, separate Tauri ID/WebView2 profile, separate engine pipe/mutex, and separate SQLite DB) |
 | `bun run dev` | Run the local UI Token & Primitive Governance dashboard (`http://localhost:3000`) |
-| `bun run verify` | Run all checks: UI token/motion guards, `oxlint --type-aware`, `biome check .`, `tsc -b`, `bun test` |
-| `bun test` | Run unit, protocol, contrast, and architecture tests |
+| `bun run verify` | Run all checks: UI token/motion guards, `oxlint --type-aware` (`tsrs` backend), `biome check .`, `tsc -b`, `bun run test:all` |
+| `bun run test` | Run unit, protocol, contrast, and architecture tests |
 | `bun run build` | Check UI tokens, typecheck, and build `@usagii/ui` |
 | `bun run build:engine` | Compile `@usagii/engine` into the Tauri sidecar binary |
 | `bun run tauri build` | Build the Windows NSIS installer |

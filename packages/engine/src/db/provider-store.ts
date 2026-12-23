@@ -13,6 +13,7 @@ import {
   modelCapabilitiesSchema,
   OPENROUTER_BASE_URLS,
   OPENROUTER_MODELS_ENDPOINT,
+  ownHarnessForSubscription,
   PROVIDER_USE_WITH_DIRECT,
   type ProviderRecord,
   providerBindingsOf,
@@ -91,10 +92,10 @@ function parseUseWiths(raw: string, fallback: string): string[] {
 }
 
 /**
- * A vendor subscription is read as bound to its official harness only
- * (`SUBSCRIPTION_ALLOWED_HARNESSES`). Rows saved before that rule may still name another
- * harness; dropping it here keeps the UI's selection, its model lists and the engine on the
- * same binding, matching what `provider.bindings.set` accepts for a subscription.
+ * A vendor subscription is read as bound only to harnesses its vendor allows
+ * (`SUBSCRIPTION_ALLOWED_HARNESSES`). Any other stored id is dropped, so the UI's selection, its
+ * model lists and the engine agree on what `provider.bindings.set` accepts. With nothing left it
+ * falls back to the plan's own harness, never to a partner the user did not choose.
  */
 function subscriptionUseWiths(
   providerId: string,
@@ -104,7 +105,9 @@ function subscriptionUseWiths(
   const allowed = allowedHarnessesForSubscription(providerId);
   if (accessMode !== 'subscription' || allowed.length === 0) return [...useWiths];
   const kept = useWiths.filter((id) => allowed.includes(id));
-  return kept.length > 0 ? kept : [...allowed];
+  if (kept.length > 0) return kept;
+  const own = ownHarnessForSubscription(providerId);
+  return own ? [own] : [];
 }
 
 function toProviderRecord(row: ProviderRow): ProviderRecord {

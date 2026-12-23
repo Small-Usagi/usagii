@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import {
-  allowedHarnessesForSubscription,
   type CustomProviderUpsert,
   type EndpointModel,
   endpointModelSchema,
@@ -175,33 +174,15 @@ export interface SelectableHarnessOption {
 /**
  * Installed harnesses that can be assigned to a provider for the given API style.
  * Filters out harnesses that are not installed so users only pick working targets.
- * For consumer subscriptions, strictly restricts to the vendor's official CLI allowlist.
+ * Subscriptions use `PlanHarnessPicker` instead.
  */
 export function installedHarnessOptions(
   props: ProvidersPanelProps,
   _t: Translate,
   style: ProviderApiStyle,
-  forSubscription = false,
-  providerId?: string,
 ): SelectableHarnessOption[] {
   const out: SelectableHarnessOption[] = [];
   const seen = new Set<string>();
-  if (forSubscription) {
-    const allowed = providerId ? allowedHarnessesForSubscription(providerId) : [];
-    for (const h of props.session.harnesses()) {
-      const id = h.manifest.harnessId;
-      if (allowed.length > 0 && !allowed.includes(id)) continue;
-      const installed =
-        h.manifest.certification.state === 'available' ||
-        Boolean(h.binaryPath) ||
-        Boolean(h.manifest.certification.verifiedVersion);
-      if (!installed) continue;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      out.push({ id, label: h.manifest.displayName });
-    }
-    return out;
-  }
   const targets = props.session.bindingTargets(style);
   for (const target of targets) {
     if (seen.has(target.id)) continue;
@@ -232,33 +213,23 @@ function NoHarnessesAlert(props: ProvidersPanelProps): JSX.Element {
 
 /**
  * 3-column multi-select grid of installed harnesses with logos. Shared by built-in providers,
- * subscription providers, custom endpoints, and the Create/Duplicate Custom Endpoint page.
+ * custom endpoints, and the Create/Duplicate Custom Endpoint page.
  */
 export function AssignedHarnessesGrid(
   props: ProvidersPanelProps & {
     readonly style: ProviderApiStyle;
     readonly selected: readonly string[];
-    readonly providerId?: string;
-    readonly forSubscription?: boolean;
     readonly disabled?: boolean;
     readonly onChange: (next: readonly string[]) => void;
   },
 ): JSX.Element {
   const t = usePrimitiveTranslate(() => props.locale);
-  const options = createMemo(() =>
-    installedHarnessOptions(
-      props,
-      t,
-      props.style,
-      props.forSubscription,
-      props.forSubscription ? props.providerId : undefined,
-    ),
-  );
+  const options = createMemo(() => installedHarnessOptions(props, t, props.style));
   const optionIds = createMemo(() => options().map((o) => o.id));
   const optionMap = createMemo(() => new Map(options().map((o) => [o.id, o])));
 
   function toggle(id: string): void {
-    if (props.disabled || props.forSubscription) return;
+    if (props.disabled) return;
     const current = props.selected;
     if (current.includes(id)) {
       if (current.length <= 1) return;
@@ -268,18 +239,10 @@ export function AssignedHarnessesGrid(
     }
   }
 
-  const hintText = (): string => {
-    const first = options()[0];
-    if (props.forSubscription && first) {
-      return t('providers.subscription.exclusiveHint', { harness: first.label });
-    }
-    return t('providers.binding.multiHint');
-  };
-
   return (
     <Show when={optionIds().length > 0} fallback={<NoHarnessesAlert {...props} />}>
       <div class="flex flex-col gap-3">
-        <p class={CAPTION}>{hintText()}</p>
+        <p class={CAPTION}>{t('providers.binding.multiHint')}</p>
         <fieldset
           aria-label={t('providers.endpoint.assignedHarnesses')}
           class="ura-harness-select-grid border-0 m-0 p-0"
@@ -287,13 +250,12 @@ export function AssignedHarnessesGrid(
           <For each={optionIds()}>
             {(optionId) => {
               const label = () => optionMap().get(optionId)?.label ?? optionId;
-              const isSelected = () =>
-                props.forSubscription ? true : props.selected.includes(optionId);
+              const isSelected = () => props.selected.includes(optionId);
               return (
                 <button
                   type="button"
                   aria-pressed={isSelected() ? 'true' : 'false'}
-                  disabled={props.disabled || props.forSubscription}
+                  disabled={props.disabled}
                   class="ura-harness-select-card"
                   data-selected={isSelected() ? 'true' : undefined}
                   onClick={() => toggle(optionId)}
@@ -301,11 +263,6 @@ export function AssignedHarnessesGrid(
                   <HarnessLogo harnessId={optionId} compact />
                   <span class="ura-harness-select-copy">
                     <span class="ura-harness-select-label">{label()}</span>
-                    <Show when={props.forSubscription}>
-                      <span class="ura-harness-select-sub">
-                        {t('providers.subscription.exclusiveTag')}
-                      </span>
-                    </Show>
                   </span>
                   <span class="ura-harness-select-mark" aria-hidden="true">
                     <Show

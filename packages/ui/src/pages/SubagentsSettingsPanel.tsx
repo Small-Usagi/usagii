@@ -10,6 +10,7 @@ import {
   isSubagentProfileEnabled,
   type ModelRouteRecord,
   normalizeSubagentHarnessId,
+  type PlanAccess,
   type ProviderRecord,
   SUBAGENT_COLOR_IDS,
   SUBAGENT_HARNESS_DEFAULT_MODEL_ID,
@@ -110,6 +111,8 @@ export interface SubagentsSettingsPanelProps {
   readonly registry?: readonly ModelRouteRecord[];
   /** Configured providers (`ProviderSession.providers()`), shared with the composer model picker. */
   readonly providers?: readonly ProviderRecord[];
+  /** Plan access (`ProviderSession.planAccess()`), so plan models are listed as in the composer. */
+  readonly planAccess?: readonly PlanAccess[];
   readonly onToggleFavorite?: (routeId: string) => void;
   readonly onAddProvider?: () => void;
   readonly onOpenProviders?: () => void;
@@ -562,6 +565,7 @@ export function SubagentsSettingsPanel(props: SubagentsSettingsPanelProps): JSX.
                   harnessPicker={props.harnessPicker ?? DEFAULT_HARNESS_PICKER}
                   registry={props.registry ?? []}
                   providers={props.providers ?? []}
+                  planAccess={props.planAccess ?? []}
                   onToggleFavorite={props.onToggleFavorite}
                   onAddProvider={props.onAddProvider}
                   onOpenProviders={props.onOpenProviders}
@@ -593,6 +597,7 @@ interface SubagentModelFieldProps {
   readonly harnessPicker: HarnessPickerPreferences;
   readonly registry: readonly ModelRouteRecord[];
   readonly providers: readonly ProviderRecord[];
+  readonly planAccess: readonly PlanAccess[];
   readonly disabled?: boolean;
   readonly t: TranslateFn;
   readonly onToggleFavorite?: (routeId: string) => void;
@@ -645,6 +650,7 @@ function SubagentModelField(props: SubagentModelFieldProps): JSX.Element {
       harnesses: props.harnesses,
       models: props.registry,
       providers: props.providers,
+      planAccess: props.planAccess,
       defaultModelId: SUBAGENT_HARNESS_DEFAULT_MODEL_ID,
       defaultLabel: t('subagents.settings.model.placeholder'),
     });
@@ -771,6 +777,7 @@ interface SubagentRoleEditorProps {
   readonly harnessPicker: HarnessPickerPreferences;
   readonly registry: readonly ModelRouteRecord[];
   readonly providers: readonly ProviderRecord[];
+  readonly planAccess: readonly PlanAccess[];
   readonly onToggleFavorite?: (routeId: string) => void;
   readonly onAddProvider?: () => void;
   readonly onOpenProviders?: () => void;
@@ -1458,6 +1465,7 @@ function SubagentRoleEditor(props: SubagentRoleEditorProps): JSX.Element {
               harnessPicker={props.harnessPicker}
               registry={props.registry}
               providers={props.providers}
+              planAccess={props.planAccess}
               disabled={props.disabled || isInheriting()}
               t={t}
               onToggleFavorite={props.onToggleFavorite}
@@ -1536,6 +1544,7 @@ function SubagentRoleEditor(props: SubagentRoleEditorProps): JSX.Element {
                           harnessPicker={props.harnessPicker}
                           registry={props.registry}
                           providers={props.providers}
+                          planAccess={props.planAccess}
                           disabled={props.disabled}
                           t={t}
                           onToggleFavorite={props.onToggleFavorite}

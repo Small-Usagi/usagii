@@ -48,11 +48,19 @@ function defaultResolveBinary(
   );
 }
 
-async function runCliCommand(
+export interface CliCommandResult {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/** Runs one non-interactive CLI command with stdin closed; null when it fails to start or times out. */
+export async function runCliCommand(
   binaryPath: string,
   cliArgs: readonly string[],
   safeEnv: Readonly<Record<string, string>>,
-): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string } | null> {
+  timeoutMs: number = VERSION_TIMEOUT_MS,
+): Promise<CliCommandResult | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const isCmdShim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath);
@@ -76,7 +84,7 @@ async function runCliCommand(
           // Process already exited.
         }
       });
-    }, VERSION_TIMEOUT_MS);
+    }, timeoutMs);
     const [stdout, stderr, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),

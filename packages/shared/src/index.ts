@@ -246,7 +246,6 @@ export {
   terminalProfileIdSchema,
 } from './m4-protocol';
 export {
-  allowedHarnessesForSubscription,
   BUILTIN_PROVIDER_MODELS,
   BUILTIN_PROVIDERS,
   type CustomProviderUpsert,
@@ -305,8 +304,6 @@ export {
   providerRecordSchema,
   providerTestResultSchema,
   providerUseWithSchema,
-  SUBSCRIPTION_ALLOWED_HARNESSES,
-  subscriptionProviderForHarness,
   UNIFIED_PROVIDER_PAIRS,
   unifiedApiPeerId,
   unifiedOAuthPeerId,
@@ -622,6 +619,27 @@ export {
   USAGII_CANONICAL_TOOL_IDS,
   type UsagiiCanonicalToolId,
 } from './subagents';
+export {
+  allowedHarnessesForSubscription,
+  isPlanPartnerModel,
+  ownHarnessForSubscription,
+  type PlanAccess,
+  type PlanHarnessAccess,
+  type PlanHarnessEntry,
+  type PlanModel,
+  type PlanPartnerSignIn,
+  type PlanSignInState,
+  planAccessSchema,
+  planHarnessAccessSchema,
+  planHarnessEntries,
+  planLockReason,
+  planModelSchema,
+  planPartner,
+  planSignInStateSchema,
+  SUBSCRIPTION_ALLOWED_HARNESSES,
+  SUBSCRIPTION_HARNESS_ENTRIES,
+  subscriptionProviderForHarness,
+} from './subscription-access';
 export {
   BUILTIN_THEME_IDS,
   BUILTIN_THEMES,
