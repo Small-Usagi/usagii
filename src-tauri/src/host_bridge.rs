@@ -116,11 +116,37 @@ fn next_id() -> u64 {
 }
 
 /// Runs one request. A feature adds its kinds here and keeps the work in its own module.
-async fn run(_app: &tauri::AppHandle, kind: &str, _args: Value) -> Result<Value, String> {
+async fn run(_app: &tauri::AppHandle, kind: &str, args: Value) -> Result<Value, String> {
     match kind {
         "host.ping" => Ok(json!({ "pong": true })),
         "fonts.list" => Ok(json!(crate::fonts::installed_families())),
+        "folder.open" => open_folder(&args),
         _ => Err("unknown_request".to_string()),
+    }
+}
+
+/// Shows an existing folder in Explorer. The engine picks the folder; this never creates one.
+fn open_folder(args: &Value) -> Result<Value, String> {
+    let path = args
+        .get("path")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "invalid_args".to_string())?;
+    let dir = std::path::Path::new(path);
+    if !dir.is_dir() {
+        return Err("not_found".to_string());
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(dir)
+            .spawn()
+            .map_err(|_| "open_failed".to_string())?;
+        Ok(json!({}))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+        Err("unsupported".to_string())
     }
 }
 

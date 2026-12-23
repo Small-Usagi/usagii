@@ -94,14 +94,43 @@ function parseFrontmatter(
   }
   let name = fallbackName;
   let description = '';
+  let block: string[] | null = null;
+  let blockFolded = false;
+  const flushBlock = (): void => {
+    if (!block) return;
+    const text = (blockFolded ? block.join(' ') : block.join('\n')).replace(/^\n+|\s+$/g, '');
+    if (text) description = text;
+    block = null;
+    blockFolded = false;
+  };
   for (const line of match[1].split('\n')) {
+    if (block) {
+      if (line.trim() === '') {
+        block.push('');
+        continue;
+      }
+      const indented = /^[ \t]+(.*)$/.exec(line);
+      if (indented) {
+        block.push(indented[1] ?? '');
+        continue;
+      }
+      flushBlock();
+    }
     const kv = /^([a-zA-Z0-9_-]+)\s*:\s*(.*)$/.exec(line.trim());
     if (!kv) continue;
     const key = kv[1]?.toLowerCase();
-    const val = kv[2]?.trim().replace(/^['"]|['"]$/g, '') ?? '';
+    const rawValue = kv[2] ?? '';
+    const marker = rawValue.trim();
+    if (key === 'description' && (marker === '|' || marker === '>')) {
+      block = [];
+      blockFolded = marker === '>';
+      continue;
+    }
+    const val = marker.replace(/^['"]|['"]$/g, '');
     if (key === 'name' && val) name = val;
     if (key === 'description' && val) description = val;
   }
+  flushBlock();
   return { name, description };
 }
 
