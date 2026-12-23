@@ -109,7 +109,6 @@ import {
   resolvePreviewIpc,
   resolvePreviewTabPort,
   resolveProviderIpc,
-  resolveQualificationIpc,
   resolveWorkspaceIpc,
   type ShellIpcInput,
 } from './lib/noop-ipc';
@@ -122,7 +121,6 @@ import { createPreviewSession } from './lib/preview-session';
 import { createPreviewTabOwnership, createPreviewTabSession } from './lib/preview-tab-session';
 import { createProjectSettings } from './lib/project-settings';
 import { createProviderSession } from './lib/provider-session';
-import { createQualificationSession } from './lib/qualification-session';
 import { bindShSlashCommand } from './lib/sh-slash-command';
 import { createModelQuoteAnchor, createSideChatLifecycle } from './lib/side-chat-lifecycle';
 import { bindSpawnSlashCommands } from './lib/spawn-slash-commands';
@@ -164,7 +162,6 @@ import { AutomationPanel } from './pages/AutomationPanel';
 import { ChatWorkspace } from './pages/ChatWorkspace';
 import { Diagnostics } from './pages/Diagnostics';
 import { ExtensionsPanel } from './pages/ExtensionsPanel';
-import { QualificationPanel } from './pages/QualificationPanel';
 import {
   AgentsPage,
   AppearancePanel,
@@ -376,9 +373,7 @@ type SettingsTab =
   | 'context'
   | 'subagents'
   | 'usage'
-  | 'extensions'
-  | 'recovery'
-  | 'qualification';
+  | 'recovery';
 
 export {
   createNoopAutomationIpc,
@@ -552,7 +547,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
   };
   const extensibilitySession = createExtensibilitySession(resolveExtensibilityIpc(props));
   const automationSession = createAutomationSession(resolveAutomationIpc(props));
-  const qualificationSession = createQualificationSession(resolveQualificationIpc(props));
   const contextSession = createContextSession(resolveContextIpc(props));
   const optionalToolsIpc = resolveOptionalToolsIpc(props);
   createEffect(
@@ -2985,18 +2979,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       component: () => <PluginsPage pickDirectory={props.pickDirectory} />,
     },
     {
-      id: 'extensions',
-      get label() {
-        return i18n.t('shell.view.extensions');
-      },
-      get description() {
-        return i18n.t('settings.description.extensions');
-      },
-      icon: () => <Puzzle class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      group: settingsGroups.extensions,
-      component: () => <ExtensionsPanel session={extensibilitySession} locale={i18n.locale()} />,
-    },
-    {
       id: 'recovery',
       get label() {
         return i18n.t('updates.page.title');
@@ -3029,18 +3011,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
           { id: 'recovery.reset', label: i18n.t('recovery.reset.label') },
         ];
       },
-    },
-    {
-      id: 'qualification',
-      get label() {
-        return i18n.t('shell.settings.qualification');
-      },
-      get description() {
-        return i18n.t('settings.description.qualification');
-      },
-      icon: () => <ShieldCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      group: settingsGroups.system,
-      component: () => <QualificationPanel session={qualificationSession} locale={i18n.locale()} />,
     },
     ...(showDiagnostics()
       ? [
@@ -3886,7 +3856,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
         void providerSession.load();
         void extensibilitySession.load();
         void automationSession.load();
-        void qualificationSession.load();
         void contextSession.load();
         void hotkeySettings.syncFromEngine();
       });
@@ -3919,7 +3888,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
     providerSession.dispose();
     extensibilitySession.dispose();
     automationSession.dispose();
-    qualificationSession.dispose();
     subagentSession.dispose();
     browserShortcuts.dispose();
     previewTabSession.dispose();
