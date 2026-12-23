@@ -582,6 +582,12 @@ describe('ACP dialects, normalization, errors, and JSON-RPC peer edge paths', ()
     expect(acpAuthRes.errorCode).toBe('auth_expired');
     expect(acpAuthRes.errorMessage).not.toContain(secret);
 
+    const limit = classifyTurnError(
+      new Error("You've hit your 5-hour limit · resets 6am (Australia/Brisbane)"),
+    );
+    expect(limit.errorCode).toBe('rate_limited');
+    expect(limit.errorMessage).toContain('It resets 6am (Australia/Brisbane).');
+
     // Bare "expired" unrelated to auth must not misclassify as auth_expired.
     const nonAuthRes = classifyTurnError(new Error(`local cache entry expired ${secret}`));
     expect(nonAuthRes.errorCode).toBe('adapter_failed');

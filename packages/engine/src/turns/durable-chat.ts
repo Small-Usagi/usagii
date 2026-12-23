@@ -1427,6 +1427,14 @@ export function classifyTurnError(err: unknown): { errorCode: string; errorMessa
         'API key expired or invalid. Update your credentials in Settings → Providers or re-authenticate this harness.',
     };
   }
+  // A plan's own limit, such as "You've hit your 5-hour limit · resets 6am".
+  if (/\b(?:hit|reached|exceeded) your\b.{0,40}\blimit\b|\busage limit\b/i.test(msg)) {
+    const resets = /\bresets\s+([\w:,()/ ]{1,60})/i.exec(msg)?.[1]?.trim();
+    return {
+      errorCode: 'rate_limited',
+      errorMessage: `You reached your plan's usage limit.${resets ? ` It resets ${resets}.` : ''} You can go on with another harness or model.`,
+    };
+  }
   if (/\b(rate[_ -]?limit|429)\b/i.test(msg)) {
     return {
       errorCode: 'rate_limited',
