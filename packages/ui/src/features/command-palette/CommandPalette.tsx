@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
+import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import {
   CommandEmpty,
   CommandGroup,
@@ -9,6 +10,19 @@ import {
   CommandRoot,
 } from '../../primitives/command';
 import { createFormatForDisplay, useOptionalAppHotkeys } from '../../primitives/hotkeys';
+import {
+  Columns2,
+  GitWorktree,
+  ListChecks,
+  ListCollapse,
+  MessageSquare,
+  ProjectFolder,
+  Settings,
+  Sparkles,
+  SquarePen,
+  SquareTerminal,
+  Sun,
+} from '../../primitives/icon';
 import { appHotkeys, type UsagiiHotkeyId } from '../../registries/appHotkeys';
 import type { ModalComponentProps } from '../../registries/modalRegistry';
 
@@ -26,7 +40,7 @@ export interface CommandPaletteProjectItem {
   readonly rootPath: string;
 }
 
-/** Right-split pane entry surfaced in Navigation & Panes. */
+/** Right-split pane entry surfaced under Open beside the chat. */
 export interface CommandPaletteSplitPaneOption {
   readonly id: string;
   readonly label: string;
@@ -35,7 +49,7 @@ export interface CommandPaletteSplitPaneOption {
 
 /** Payload passed to the `command-palette` modal via `<ModalHost />`. */
 export interface CommandPalettePayload {
-  /** Current number of open right split panes; Split Right actions disable at `maxRightPanes` (2). */
+  /** Current number of open right split panes; split entries disable at `maxRightPanes` (2). */
   readonly rightPaneCount: number;
   readonly maxRightPanes?: number;
   readonly splitPanes: readonly CommandPaletteSplitPaneOption[];
@@ -54,6 +68,31 @@ export interface CommandPalettePayload {
   readonly onSelectProject: (projectId: string) => void;
 }
 
+/** One palette row: an icon well, a label with an optional muted detail, and an optional end note. */
+function PaletteRow(props: {
+  readonly icon: JSX.Element;
+  readonly label: string;
+  readonly detail?: string;
+  readonly meta?: string;
+}): JSX.Element {
+  return (
+    <>
+      <span class="ura-palette-icon" aria-hidden="true">
+        {props.icon}
+      </span>
+      <span class="ura-palette-text">
+        <span class="ura-palette-label">{props.label}</span>
+        <Show when={props.detail}>
+          {(detail) => <span class="ura-palette-detail">{detail()}</span>}
+        </Show>
+      </span>
+      <Show when={props.meta}>{(meta) => <span class="ura-palette-meta">{meta()}</span>}</Show>
+    </>
+  );
+}
+
+const ICON = 'stroke-icon w-3.5 h-3.5 shrink-0';
+
 /**
  * @primitive CommandPalette (feature view registered as `command-palette` in `ModalRegistry`)
  * @invariants
@@ -61,10 +100,14 @@ export interface CommandPalettePayload {
  *   signals `setModalOverlayActive(true)` for WebView2 snapshot/hide coordination.
  * - Reuses `<CommandRoot />`, `<CommandInput />`, `<CommandList />`, `<CommandGroup />`,
  *   `<CommandItem />`, and `<CommandEmpty />` with zero custom modal chrome, backdrops, or scrollbars.
- * - Auto-disables all `Split Right` entries when `rightPaneCount >= maxRightPanes` (2).
+ * - Every row is an icon well, a label, an optional muted detail and an optional end note
+ *   (`.ura-palette-*`); groups run Actions, View, Open beside the chat, Recent threads, Projects.
+ * - All text comes from the i18n catalog (`palette.*`).
+ * - Auto-disables every pane under Open beside the chat when `rightPaneCount >= maxRightPanes` (2).
  * @consumers `ModalRegistry` (`'command-palette'`), `AppShell.tsx` (`Ctrl+K` / `Cmd+K`), `command-palette.test.tsx`
  */
 export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>): JSX.Element {
+  const t = usePrimitiveTranslate();
   const maxRight = (): number => props.payload.maxRightPanes ?? 2;
   const splitDisabled = (): boolean => props.payload.rightPaneCount >= maxRight();
   const effectiveHotkeys = useOptionalAppHotkeys();
@@ -82,112 +125,133 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
   };
 
   return (
-    <CommandRoot label="Command Palette" onEscape={props.onClose}>
-      <CommandInput autoFocus placeholder="Search commands, panes, threads, projects..." />
-      <CommandList ariaLabel="Command Palette">
-        <CommandEmpty>No matching commands.</CommandEmpty>
+    <CommandRoot label={t('palette.label')} onEscape={props.onClose} class="ura-palette">
+      <CommandInput autoFocus class="ura-palette-search" placeholder={t('palette.placeholder')} />
+      <CommandList ariaLabel={t('palette.label')} class="ura-palette-list">
+        <CommandEmpty>{t('palette.empty')}</CommandEmpty>
 
-        <CommandGroup heading="Navigation & Panes">
-          <For each={props.payload.splitPanes}>
-            {(pane) => (
-              <CommandItem
-                id={`split:${pane.id}`}
-                value={`Split Right: ${pane.label}`}
-                keywords={['split', 'pane', 'right', pane.id, ...(pane.keywords ?? [])]}
-                disabled={splitDisabled()}
-                onSelect={() => runAndClose(() => props.payload.onSplitRight(pane.id))}
-              >
-                <span class="truncate">{`Split Right: ${pane.label}`}</span>
-                <Show when={splitDisabled()}>
-                  <span class="text-caption text-fg-muted">Max 2 panes</span>
-                </Show>
-              </CommandItem>
-            )}
-          </For>
-          <CommandItem
-            id="nav:toggle-terminal"
-            value="Toggle Bottom Terminal"
-            keywords={['terminal', 'drawer', 'shell', 'console']}
-            shortcut={shortcutFor('layout.toggleTerminal')}
-            onSelect={() => runAndClose(props.payload.onToggleBottomTerminal)}
-          >
-            <span class="truncate">Toggle Bottom Terminal</span>
-          </CommandItem>
-          <CommandItem
-            id="nav:open-settings"
-            value="Open Settings Hub"
-            keywords={['settings', 'preferences', 'providers', 'appearance']}
-            shortcut={shortcutFor('settings.open')}
-            onSelect={() => runAndClose(props.payload.onOpenSettings)}
-          >
-            <span class="truncate">Open Settings Hub</span>
-          </CommandItem>
-          <CommandItem
-            id="nav:toggle-theme"
-            value="Toggle Theme"
-            keywords={['theme', 'dark', 'light', 'appearance']}
-            onSelect={() => runAndClose(props.payload.onToggleTheme)}
-          >
-            <span class="truncate">Toggle Theme</span>
-          </CommandItem>
-        </CommandGroup>
-
-        <CommandGroup heading="Thread & Harness Actions">
+        <CommandGroup heading={t('palette.group.actions')}>
           <CommandItem
             id="thread:new"
-            value="New Thread"
+            value={t('palette.newThread')}
             keywords={['new', 'chat', 'session', 'thread']}
             shortcut={shortcutFor('thread.new')}
             onSelect={() => runAndClose(props.payload.onNewThread)}
           >
-            <span class="truncate">New Thread</span>
+            <PaletteRow icon={<SquarePen class={ICON} />} label={t('palette.newThread')} />
           </CommandItem>
           <Show when={props.payload.onNewWorktreeThread}>
             <CommandItem
               id="thread:new-worktree"
-              value="New Worktree Thread"
+              value={t('palette.newWorktreeThread')}
               keywords={['worktree', 'git', 'branch', 'isolated']}
               onSelect={() => runAndClose(props.payload.onNewWorktreeThread)}
             >
-              <span class="truncate">New Worktree Thread</span>
+              <PaletteRow
+                icon={<GitWorktree class={ICON} />}
+                label={t('palette.newWorktreeThread')}
+                detail={t('palette.newWorktreeThreadDetail')}
+              />
             </CommandItem>
           </Show>
           <Show when={props.payload.onSwitchHarnessModel}>
             <CommandItem
               id="harness:switch"
-              value="Switch Harness / Model"
+              value={t('palette.switchModel')}
               keywords={['harness', 'model', 'provider', 'claude', 'codex']}
               onSelect={() => runAndClose(props.payload.onSwitchHarnessModel)}
             >
-              <span class="truncate">Switch Harness / Model</span>
+              <PaletteRow icon={<Sparkles class={ICON} />} label={t('palette.switchModel')} />
             </CommandItem>
           </Show>
           <Show when={props.payload.onCompactContext}>
             <CommandItem
               id="thread:compact"
-              value="Compact Context (/compact)"
+              value={t('palette.compact')}
               keywords={['/compact', 'compact', 'summarize', 'context']}
               shortcut="/compact"
               onSelect={() => runAndClose(props.payload.onCompactContext)}
             >
-              <span class="truncate">Compact Context</span>
+              <PaletteRow
+                icon={<ListCollapse class={ICON} />}
+                label={t('palette.compact')}
+                detail={t('palette.compactDetail')}
+              />
             </CommandItem>
           </Show>
           <Show when={props.payload.onVerify}>
             <CommandItem
               id="thread:verify"
-              value="Verify (/verify)"
+              value={t('palette.verify')}
               keywords={['/verify', 'verify', 'test', 'check']}
               shortcut="/verify"
               onSelect={() => runAndClose(props.payload.onVerify)}
             >
-              <span class="truncate">Verify</span>
+              <PaletteRow icon={<ListChecks class={ICON} />} label={t('palette.verify')} />
             </CommandItem>
           </Show>
         </CommandGroup>
 
+        <CommandGroup heading={t('palette.group.view')}>
+          <CommandItem
+            id="nav:toggle-terminal"
+            value={t('palette.toggleTerminal')}
+            keywords={['terminal', 'drawer', 'shell', 'console', 'bottom']}
+            shortcut={shortcutFor('layout.toggleTerminal')}
+            onSelect={() => runAndClose(props.payload.onToggleBottomTerminal)}
+          >
+            <PaletteRow
+              icon={<SquareTerminal class={ICON} />}
+              label={t('palette.toggleTerminal')}
+            />
+          </CommandItem>
+          <CommandItem
+            id="nav:toggle-theme"
+            value={t('palette.toggleTheme')}
+            keywords={['theme', 'dark', 'light', 'appearance']}
+            onSelect={() => runAndClose(props.payload.onToggleTheme)}
+          >
+            <PaletteRow icon={<Sun class={ICON} />} label={t('palette.toggleTheme')} />
+          </CommandItem>
+          <CommandItem
+            id="nav:open-settings"
+            value={t('palette.openSettings')}
+            keywords={['settings', 'preferences', 'providers', 'appearance', 'hub']}
+            shortcut={shortcutFor('settings.open')}
+            onSelect={() => runAndClose(props.payload.onOpenSettings)}
+          >
+            <PaletteRow icon={<Settings class={ICON} />} label={t('palette.openSettings')} />
+          </CommandItem>
+        </CommandGroup>
+
+        <Show when={props.payload.splitPanes.length > 0}>
+          <CommandGroup heading={t('palette.group.panes')}>
+            <For each={props.payload.splitPanes}>
+              {(pane) => (
+                <CommandItem
+                  id={`split:${pane.id}`}
+                  value={pane.label}
+                  keywords={['split', 'pane', 'right', 'beside', pane.id, ...(pane.keywords ?? [])]}
+                  disabled={splitDisabled()}
+                  onSelect={() => runAndClose(() => props.payload.onSplitRight(pane.id))}
+                >
+                  <PaletteRow
+                    icon={<Columns2 class={ICON} />}
+                    label={pane.label}
+                    meta={
+                      splitDisabled()
+                        ? t('palette.paneLimit', { count: maxRight() })
+                        : t('palette.splitRight')
+                    }
+                  />
+                </CommandItem>
+              )}
+            </For>
+          </CommandGroup>
+        </Show>
+
         <Show when={props.payload.threads.length > 0}>
-          <CommandGroup heading="Recent Threads">
+          <CommandGroup heading={t('palette.group.threads')}>
             <For each={props.payload.threads}>
               {(thread) => (
                 <CommandItem
@@ -196,10 +260,11 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
                   keywords={['thread', 'session', thread.threadId]}
                   onSelect={() => runAndClose(() => props.payload.onSelectThread(thread.threadId))}
                 >
-                  <span class="truncate">{thread.title}</span>
-                  <Show when={thread.updatedLabel}>
-                    {(label) => <span class="text-caption text-fg-muted shrink-0">{label()}</span>}
-                  </Show>
+                  <PaletteRow
+                    icon={<MessageSquare class={ICON} />}
+                    label={thread.title}
+                    meta={thread.updatedLabel}
+                  />
                 </CommandItem>
               )}
             </For>
@@ -207,7 +272,7 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
         </Show>
 
         <Show when={props.payload.projects.length > 0}>
-          <CommandGroup heading="Projects">
+          <CommandGroup heading={t('palette.group.projects')}>
             <For each={props.payload.projects}>
               {(project) => (
                 <CommandItem
@@ -218,18 +283,31 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
                     runAndClose(() => props.payload.onSelectProject(project.projectId))
                   }
                 >
-                  <span class="truncate">{project.name}</span>
-                  <span class="text-caption text-fg-muted truncate">{project.rootPath}</span>
+                  <PaletteRow
+                    icon={<ProjectFolder class={ICON} />}
+                    label={project.name}
+                    detail={project.rootPath}
+                  />
                 </CommandItem>
               )}
             </For>
           </CommandGroup>
         </Show>
       </CommandList>
-      <div class="ura-command-palette-footer" aria-hidden="true">
-        <span>↑↓ Navigate</span>
-        <span>↵ Run</span>
-        <span>Esc Close</span>
+      <div class="ura-palette-footer" aria-hidden="true">
+        <span class="ura-palette-hint">
+          <kbd class="ura-command-kbd">↑</kbd>
+          <kbd class="ura-command-kbd">↓</kbd>
+          {t('palette.hint.navigate')}
+        </span>
+        <span class="ura-palette-hint">
+          <kbd class="ura-command-kbd">↵</kbd>
+          {t('palette.hint.run')}
+        </span>
+        <span class="ura-palette-hint">
+          <kbd class="ura-command-kbd">Esc</kbd>
+          {t('palette.hint.close')}
+        </span>
       </div>
     </CommandRoot>
   );

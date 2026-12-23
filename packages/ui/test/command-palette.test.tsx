@@ -108,7 +108,7 @@ describe('Command primitives (<CommandRoot />, <CommandList />, fuzzyScore)', ()
 });
 
 describe('Global Ctrl+K Command Palette via <ModalHost />', () => {
-  test('Ctrl+K opens command-palette through ModalHost, triggers setModalOverlayActive(true), and disables Split Right at 2 panes', () => {
+  test('Ctrl+K opens command-palette through ModalHost, triggers setModalOverlayActive(true), and disables panes beside the chat at 2', () => {
     const actions: string[] = [];
     const overlayStates: boolean[] = [];
     const [open, setOpen] = createSignal(false);
@@ -183,9 +183,17 @@ describe('Global Ctrl+K Command Palette via <ModalHost />', () => {
       expect(dialog).toBeTruthy();
       expect(dialog.getAttribute('data-size')).toBe('palette');
 
-      // Split Right options are auto-disabled at MAX_RIGHT_PANES = 2.
-      const splitBrowser = within(dialog).getByRole('option', { name: /Split Right: Browser/ });
+      // Groups run Actions, View, Open beside the chat; every row has an icon well.
+      expect(within(dialog).getByText('Actions')).toBeTruthy();
+      expect(within(dialog).getByText('Open beside the chat')).toBeTruthy();
+      const rows = Array.from(dialog.querySelectorAll('[role="option"]'));
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((row) => row.querySelector('.ura-palette-icon svg'))).toBe(true);
+
+      // Panes beside the chat are auto-disabled at MAX_RIGHT_PANES = 2, and say why.
+      const splitBrowser = within(dialog).getByRole('option', { name: /^Browser/ });
       expect(splitBrowser.getAttribute('aria-disabled')).toBe('true');
+      expect(splitBrowser.textContent).toContain('2 panes open');
 
       // Filter to recent thread and press Enter to jump & close.
       const searchInput = within(dialog).getByRole('combobox');
@@ -202,8 +210,9 @@ describe('Global Ctrl+K Command Palette via <ModalHost />', () => {
       fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
       flush();
       const reopened = document.body.querySelector('[role="dialog"]') as HTMLElement;
-      const enabledSplit = within(reopened).getByRole('option', { name: /Split Right: Browser/ });
+      const enabledSplit = within(reopened).getByRole('option', { name: /^Browser/ });
       expect(enabledSplit.getAttribute('aria-disabled')).toBeNull();
+      expect(enabledSplit.textContent).toContain('Split right');
       fireEvent.pointerDown(enabledSplit);
       flush();
       expect(actions).toEqual(['thread:t-1', 'split:preview']);
