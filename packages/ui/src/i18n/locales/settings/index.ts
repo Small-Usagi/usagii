@@ -9,7 +9,6 @@ import { computerText } from './computer';
 import { integrationsText } from './integrations';
 import { mcpText } from './mcp';
 import { notificationsText } from './notifications';
-import { passwordsText } from './passwords';
 import { pluginsText } from './plugins';
 import { projectText } from './project';
 import { providersText } from './providers';
@@ -29,7 +28,6 @@ export const SETTINGS_TEXT_EN = {
   ...integrationsText.en,
   ...mcpText.en,
   ...notificationsText.en,
-  ...passwordsText.en,
   ...pluginsText.en,
   ...projectText.en,
   ...providersText.en,
@@ -50,7 +48,6 @@ export const SETTINGS_TEXT_JA = {
   ...integrationsText.ja,
   ...mcpText.ja,
   ...notificationsText.ja,
-  ...passwordsText.ja,
   ...pluginsText.ja,
   ...projectText.ja,
   ...providersText.ja,
@@ -71,7 +68,6 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...integrationsText['zh-Hans'],
   ...mcpText['zh-Hans'],
   ...notificationsText['zh-Hans'],
-  ...passwordsText['zh-Hans'],
   ...pluginsText['zh-Hans'],
   ...projectText['zh-Hans'],
   ...providersText['zh-Hans'],
@@ -92,7 +88,6 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...integrationsText['zh-Hant'],
   ...mcpText['zh-Hant'],
   ...notificationsText['zh-Hant'],
-  ...passwordsText['zh-Hant'],
   ...pluginsText['zh-Hant'],
   ...projectText['zh-Hant'],
   ...providersText['zh-Hant'],

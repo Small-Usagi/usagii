@@ -170,7 +170,6 @@ import { ComputerPage } from './pages/settings/ComputerPage';
 import { IntegrationsPage } from './pages/settings/IntegrationsPage';
 import { McpPage } from './pages/settings/McpPage';
 import { NotificationsPage } from './pages/settings/NotificationsPage';
-import { PasswordsPage } from './pages/settings/PasswordsPage';
 import { PluginsPage } from './pages/settings/PluginsPage';
 import { SkillsPage } from './pages/settings/SkillsPage';
 import { UsageSettingsPanel } from './pages/UsageSettingsPanel';
@@ -2519,18 +2518,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       icon: () => <Monitor class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.workspace,
       component: () => <ComputerPage />,
-    },
-    {
-      id: 'passwords',
-      get label() {
-        return i18n.t('passwords.title');
-      },
-      get description() {
-        return i18n.t('passwords.description');
-      },
-      icon: () => <Lock class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
-      group: settingsGroups.workspace,
-      component: () => <PasswordsPage />,
     },
     {
       id: 'project',
