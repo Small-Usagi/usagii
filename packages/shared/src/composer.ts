@@ -140,7 +140,8 @@ export const slashCommandDefSchema = z.strictObject({
   /** Token without `/`, namespaced like `spawn:explore`. */
   name: z.string().regex(/^[A-Za-z][\w.-]*(?::[\w.-]+)?$/),
   source: slashCommandSourceSchema,
-  description: z.string().max(400).optional(),
+  /** May have several lines; menus show it on one. */
+  description: z.string().max(2_000).optional(),
   /** Prompt template; `$ARGUMENTS` = all args, `$name` / `{{name}}` = one declared argument. */
   template: z.string().max(65_536).optional(),
   argumentsSchema: z.array(slashCommandArgumentSchema).max(16).optional(),

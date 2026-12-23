@@ -1781,6 +1781,8 @@ export const ZH_HANS_CATALOG = {
   'subagents.import.done': '已导入 {count} 个角色',
   'slash.menu.label': '命令',
   'slash.group.commands': '命令',
+  'slash.group.custom': '你的命令',
+  'slash.group.workflow': '工作流',
   'slash.group.spawn': '启动子代理',
   'slash.rewind.description': '返回之前的轮次',
   'slash.sh.description': '在底部终端中运行 Shell 命令',

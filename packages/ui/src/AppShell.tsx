@@ -60,6 +60,7 @@ import {
   type NewSessionCheckout,
 } from './lib/chat-session';
 import { createContextSession } from './lib/context-session';
+import { bindAppCustomSlashCommands } from './lib/custom-slash-commands';
 import type { DesktopSettingsPort } from './lib/desktop-settings';
 import {
   type DetachedPaneIpcPort,
@@ -103,7 +104,7 @@ import {
   resolveWorkspaceIpc,
   type ShellIpcInput,
 } from './lib/noop-ipc';
-import { insertTextAt, updateDiffComment } from './lib/ordered-draft';
+import { createOrderedDraft, insertTextAt, updateDiffComment } from './lib/ordered-draft';
 import { createParallelSession } from './lib/parallel-session';
 import { createPreviewHistory } from './lib/preview-history';
 import { connectKeyRelay, type PreviewIpcPort } from './lib/preview-ipc';
@@ -1130,6 +1131,24 @@ export function AppShell(props: AppShellProps): JSX.Element {
     t: (key, params) => i18n.t(key, params),
   });
   onCleanup(unbindShSlashCommand);
+  onCleanup(
+    bindAppCustomSlashCommands({
+      registry: slashCommandRegistry,
+      rpc: appRpc,
+      project: () => workspaceSession.activeWorktreePath(),
+      sendPrompt: (prompt) => {
+        const replace = () => createOrderedDraft(prompt);
+        const key = chatSession.currentDraftKey?.();
+        if (key !== undefined && chatSession.updateDraftForKey) {
+          chatSession.updateDraftForKey(key, replace);
+        } else {
+          chatSession.updateDraftForThread?.(chatSession.activeThreadId(), replace);
+        }
+        return chatSession.sendCurrentDraft();
+      },
+      t: (key) => i18n.t(key),
+    }),
+  );
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [pendingProviderId, setPendingProviderId] = createSignal<string | null>(null);
   // Unsaved-changes guard for the Settings hub: the host hands us its check, and a pending leave shows the confirm.

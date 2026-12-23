@@ -1869,6 +1869,8 @@ export const JA_CATALOG = {
   'subagents.import.done': '{count} 件のロールをインポートしました',
   'slash.menu.label': 'コマンド',
   'slash.group.commands': 'コマンド',
+  'slash.group.custom': 'あなたのコマンド',
+  'slash.group.workflow': 'ワークフロー',
   'slash.group.spawn': 'サブエージェントを起動',
   'slash.rewind.description': '以前のターンに戻る',
   'slash.sh.description': '下部ターミナルでシェルコマンドを実行',

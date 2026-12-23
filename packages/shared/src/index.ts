@@ -87,6 +87,26 @@ export {
   type StoredAppSetting,
 } from './app';
 export {
+  type AppCommand,
+  appCommandSchema,
+  COMMAND_DESCRIPTION_MAX,
+  COMMAND_NAME_PATTERN,
+  COMMAND_PROMPT_MAX,
+  RESERVED_COMMAND_NAMES,
+} from './app/commands';
+export { type HarnessModelChoice, harnessModelChoiceSchema } from './app/model-choice';
+export { type PluginItem, pluginIdSchema, pluginItemSchema } from './app/plugins';
+export {
+  SKILL_NAME_MAX,
+  SKILL_NAME_PATTERN,
+  type SkillItem,
+  type SkillText,
+  skillItemSchema,
+  skillKey,
+  skillTextSchema,
+} from './app/skills';
+export { isSwitchedOn, type SwitchList, switchListSchema } from './app/switches';
+export {
   type AlloStylisticSet,
   type AppearanceSettings,
   type AppearanceSettingsInput,

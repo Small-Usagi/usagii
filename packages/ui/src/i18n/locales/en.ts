@@ -1835,6 +1835,8 @@ export const EN_CATALOG = {
   'subagents.import.done': 'Imported {count} roles',
   'slash.menu.label': 'Commands',
   'slash.group.commands': 'Commands',
+  'slash.group.custom': 'Your commands',
+  'slash.group.workflow': 'Workflows',
   'slash.group.spawn': 'Spawn a subagent',
   'slash.rewind.description': 'Go back to an earlier turn',
   'slash.sh.description': 'Run a shell command in the bottom terminal',

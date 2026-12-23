@@ -1780,6 +1780,8 @@ export const ZH_HANT_CATALOG = {
   'subagents.import.done': '已匯入 {count} 個角色',
   'slash.menu.label': '命令',
   'slash.group.commands': '命令',
+  'slash.group.custom': '你的指令',
+  'slash.group.workflow': '工作流程',
   'slash.group.spawn': '啟動子代理',
   'slash.rewind.description': '返回之前的輪次',
   'slash.sh.description': '在底部終端機中執行 Shell 命令',

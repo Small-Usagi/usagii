@@ -1,6 +1,200 @@
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import {
+  type AppCommand,
+  COMMAND_DESCRIPTION_MAX,
+  COMMAND_NAME_PATTERN,
+  COMMAND_PROMPT_MAX,
+  RESERVED_COMMAND_NAMES,
+} from '@usagii/shared';
+import { loadSlashCommands, parseCommandFrontmatter } from '../composer/command-loader';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
+import { AppError, type AppRouter } from './router';
 
-/** The user's own slash commands. */
-export function registerCommandsFeature(_ctx: AppFeatureContext): AppFeatureHandle | undefined {
+/** SHA-256 of the file text, which is what a save is checked against. */
+function digest(raw: string): string {
+  return new Bun.CryptoHasher('sha256').update(raw).digest('hex');
+}
+
+/** A description that is safe on one `description:` line; everything else becomes a `|` block. */
+const PLAIN_DESCRIPTION = /^[A-Za-z0-9][^\r\n]*$/;
+
+/**
+ * The markdown file of one command: frontmatter with the description, then the prompt as the body. It is the same
+ * shape `loadSlashCommands` reads, so a command saved here shows up in the `/` menu as it is.
+ */
+export function serializeCommand(description: string, prompt: string): string {
+  const lines: string[] = [];
+  const clean = description.replace(/\r\n/g, '\n').trim();
+  if (clean !== '') {
+    if (PLAIN_DESCRIPTION.test(clean) && !clean.endsWith(' ')) {
+      lines.push(`description: ${clean}`);
+    } else {
+      lines.push('description: |');
+      for (const line of clean.split('\n')) lines.push(line === '' ? '' : `  ${line}`);
+    }
+  }
+  const front = lines.length > 0 ? `${lines.join('\n')}\n` : '';
+  return `---\n${front}---\n${prompt.replace(/\r\n/g, '\n').trim()}\n`;
+}
+
+/** Checks the fields of a command the user writes; refusals carry a stable code, never the value. */
+function validateCommand(name: string, description: string, prompt: string): void {
+  if (!COMMAND_NAME_PATTERN.test(name)) throw new AppError('invalid_name');
+  if (RESERVED_COMMAND_NAMES.has(name)) throw new AppError('reserved_name');
+  if (description.length > COMMAND_DESCRIPTION_MAX) throw new AppError('description_too_long');
+  if (prompt.trim() === '') throw new AppError('empty_prompt');
+  if (prompt.length > COMMAND_PROMPT_MAX) throw new AppError('prompt_too_long');
+}
+
+/**
+ * @primitive CommandFileStore
+ * @invariants
+ * - One command is one `<name>.md` in `<home>/.usagii/commands`; names come only from `COMMAND_NAME_PATTERN`, so a
+ *   name can never reach outside that folder.
+ * - A save is checked against the SHA-256 of the file text that was read (`conflict` when it changed), and a rename
+ *   never overwrites an existing command.
+ * - Files that can't be parsed are skipped in listings, never thrown.
+ * @consumers `registerCommandsFeature`, `packages/engine/test/app-commands.test.ts`
+ */
+export class CommandFileStore {
+  constructor(private readonly homeDir: string) {}
+
+  private dir(): string {
+    return join(this.homeDir, '.usagii', 'commands');
+  }
+
+  private pathOf(name: string): string {
+    if (!COMMAND_NAME_PATTERN.test(name)) throw new AppError('invalid_name');
+    return join(this.dir(), `${name}.md`);
+  }
+
+  private read(name: string): string | undefined {
+    try {
+      const path = this.pathOf(name);
+      if (!statSync(path).isFile()) return undefined;
+      return readFileSync(path, 'utf8');
+    } catch {
+      return undefined;
+    }
+  }
+
+  private toCommand(name: string, raw: string): AppCommand {
+    const parsed = parseCommandFrontmatter(raw);
+    return {
+      name,
+      source: 'custom',
+      description: parsed.description ?? '',
+      template: parsed.body.trim(),
+      origin: 'own',
+      revision: digest(raw),
+    };
+  }
+
+  /** The user's own commands, sorted by name. */
+  list(): AppCommand[] {
+    let entries: string[];
+    try {
+      entries = readdirSync(this.dir());
+    } catch {
+      return [];
+    }
+    const commands: AppCommand[] = [];
+    for (const entry of entries.sort()) {
+      if (!entry.toLowerCase().endsWith('.md')) continue;
+      const name = entry.slice(0, -3);
+      if (!COMMAND_NAME_PATTERN.test(name)) continue;
+      const raw = this.read(name);
+      if (raw === undefined) continue;
+      commands.push(this.toCommand(name, raw));
+    }
+    return commands;
+  }
+
+  create(fields: { name: string; description: string; prompt: string }): string {
+    validateCommand(fields.name, fields.description, fields.prompt);
+    if (this.read(fields.name) !== undefined) throw new AppError('already_exists');
+    mkdirSync(this.dir(), { recursive: true });
+    const raw = serializeCommand(fields.description, fields.prompt);
+    writeFileSync(this.pathOf(fields.name), raw, 'utf8');
+    return digest(raw);
+  }
+
+  save(fields: {
+    from: string;
+    name: string;
+    description: string;
+    prompt: string;
+    revision: string;
+  }): string {
+    validateCommand(fields.name, fields.description, fields.prompt);
+    const current = this.read(fields.from);
+    if (current === undefined) throw new AppError('not_found');
+    if (digest(current) !== fields.revision) throw new AppError('conflict');
+    const renaming = fields.from !== fields.name;
+    if (renaming && this.read(fields.name) !== undefined) throw new AppError('already_exists');
+    const raw = serializeCommand(fields.description, fields.prompt);
+    writeFileSync(this.pathOf(fields.name), raw, 'utf8');
+    if (renaming) rmSync(this.pathOf(fields.from), { force: true });
+    return digest(raw);
+  }
+
+  delete(name: string): void {
+    const current = this.read(name);
+    if (current === undefined) throw new AppError('not_found');
+    rmSync(this.pathOf(name), { force: true });
+  }
+}
+
+/**
+ * @primitive registerCommandsFeature
+ * @invariants
+ * - Own commands live in the user's home; `commands.list` with a `project` also returns the repo's commands (which
+ *   win a name clash, like the `/` menu).
+ * - Every change is announced as `commands.changed`.
+ * @consumers `features.ts`, `packages/ui/src/pages/settings/CommandsPage.tsx`, `custom-slash-commands.ts`
+ */
+export function attachCommands(router: AppRouter, store: CommandFileStore): void {
+  const changed = (): void => router.emit('commands.changed', {});
+
+  router.handle('commands.list', ({ project }) => {
+    const own = store.list();
+    if (!project) return { commands: own };
+    const projectCommands: AppCommand[] = loadSlashCommands({
+      worktreeRoot: project,
+      includeUserRoots: false,
+    }).map((def) => ({ ...def, origin: 'project' as const }));
+    const taken = new Set(projectCommands.map((command) => command.name.toLowerCase()));
+    return {
+      commands: [
+        ...projectCommands,
+        ...own.filter((command) => !taken.has(command.name.toLowerCase())),
+      ],
+    };
+  });
+
+  router.handle('commands.create', (fields) => {
+    const revision = store.create(fields);
+    changed();
+    return { revision };
+  });
+
+  router.handle('commands.save', (fields) => {
+    const revision = store.save(fields);
+    changed();
+    return { revision };
+  });
+
+  router.handle('commands.delete', ({ name }) => {
+    store.delete(name);
+    changed();
+    return {};
+  });
+}
+
+/** Registers the user's own slash commands, stored in `~/.usagii/commands`. */
+export function registerCommandsFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
+  attachCommands(ctx.router, new CommandFileStore(homedir()));
   return undefined;
 }
