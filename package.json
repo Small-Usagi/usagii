@@ -19,6 +19,7 @@
     "lint": "biome ci .",
     "lint:oxlint": "oxlint --type-aware",
     "typecheck": "tsc -b",
+    "typecheck:low-mem": "tsc -b --checkers 2",
     "test": "bun run scripts/run-all.ts test:core test:ui",
     "test:core": "bun test --parallel=6 --no-isolate --timeout=15000 ./packages/engine ./packages/shared ./tests ./scripts",
     "test:ui": "bun run scripts/run-all.ts test:ui:logic test:ui:dom",
@@ -46,8 +47,8 @@
     "@tauri-apps/cli": "^2",
     "@types/bun": "^1.5.0",
     "eslint-plugin-solid": "^0.20.1",
-    "oxlint": "^1.98.0",
-    "oxlint-tsgolint": "^7.1.2000",
+    "oxlint": "^1.99.0",
+    "tsrs": "^7.1.0",
     "typescript": "7.1.2"
   }
 }
