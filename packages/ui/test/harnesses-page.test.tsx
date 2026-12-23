@@ -41,11 +41,15 @@ function rosterEntry(
   } as unknown as HarnessRosterEntry;
 }
 
-function mount(initialHidden: readonly string[] = []) {
+function mount(initialHidden: readonly string[] = [], answers = true) {
   let changes = 0;
-  const engine = fakeInstalls(['claude-code', 'codex', 'goose'], () => {
-    changes += 1;
-  });
+  const engine = fakeInstalls(
+    ['claude-code', 'codex', 'goose'],
+    () => {
+      changes += 1;
+    },
+    answers,
+  );
   const entries = [
     rosterEntry('claude-code', 'Claude Code', 'available'),
     rosterEntry('codex', 'Codex', 'not_installed'),
@@ -152,6 +156,15 @@ describe('HarnessesPage', () => {
     expect(page.changes()).toBe(1);
     expect(page.view.queryByRole('button', { name: 'Install Codex' })).toBeNull();
     expect(page.commands).toEqual([]);
+  });
+
+  test('says so when the engine cannot list installs, instead of counting zero', async () => {
+    const page = mount([], false);
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse harnesses to install' }));
+    await settle();
+    expect(page.view.container.textContent).toContain("Can't install right now.");
+    expect(page.view.container.textContent).not.toContain('0 more harnesses');
   });
 
   test('offers only what works in Usagii, and replaces a broken copy', async () => {

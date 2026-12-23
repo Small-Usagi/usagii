@@ -317,7 +317,7 @@ export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
           <PropertyGroup label={t('harnessesPage.addMore')}>
             <PropertyRow
               label={t('harnessesPage.install.label')}
-              description={t('harnessesPage.install.count', { count: missing() })}
+              description={countText(t, props.installs, missing())}
               settingId="harnesses.install"
               leading={rowIcon(Download)}
             >
@@ -656,6 +656,16 @@ function HarnessItem(props: {
   );
 }
 
+/** Never "0 more" when the engine simply didn't answer. */
+function countText(
+  t: ReturnType<typeof usePrimitiveTranslate>,
+  installs: HarnessInstalls,
+  count: number,
+): string {
+  if (installs.loaded()) return t('harnessesPage.install.count', { count });
+  return installs.failed() ? t('harnessesPage.install.unavailable') : '';
+}
+
 function InstallPage(props: {
   readonly rows: readonly HarnessRow[];
   readonly installs: HarnessInstalls;
@@ -680,9 +690,7 @@ function InstallPage(props: {
   return (
     <div class="ura-set-gallery ura-set-sections-single">
       <div class="ura-set-toolbar">
-        <p class="ura-set-gallery-note">
-          {t('harnessesPage.install.count', { count: available() })}
-        </p>
+        <p class="ura-set-gallery-note">{countText(t, props.installs, available())}</p>
         <SearchField label={t('harnessesPage.install.search')} value={query()} onInput={setQuery} />
       </div>
       <Show

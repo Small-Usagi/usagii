@@ -14,6 +14,8 @@ export interface HarnessInstalls {
   /** `undefined` for a harness Usagii can't install, or before the first `load`. */
   of(harnessId: string): HarnessInstall | undefined;
   loaded(): boolean;
+  /** The engine couldn't be asked, e.g. because it is older than this page. */
+  failed(): boolean;
   load(): Promise<void>;
   install(harnessId: string): void;
   cancel(harnessId: string): void;
@@ -28,12 +30,16 @@ export function createHarnessInstalls(
 ): HarnessInstalls {
   const [byId, setById] = createSyncedSignal<ReadonlyMap<string, HarnessInstall>>(new Map());
 
+  const [failed, setFailed] = createSyncedSignal(false);
+
   const load = async (): Promise<void> => {
     try {
       const { installs } = await rpc.call('harnesses.installs');
       setById(new Map(installs.map((install) => [install.harnessId, install])));
+      setFailed(false);
     } catch {
-      // The engine is away; `onReconnect` asks again.
+      // `onReconnect` asks again.
+      setFailed(true);
     }
   };
   const stopEvents = rpc.on('harnesses.installChanged', (install) => {
@@ -47,6 +53,7 @@ export function createHarnessInstalls(
   return {
     of: (harnessId) => byId().get(harnessId),
     loaded: () => byId().size > 0,
+    failed,
     load,
     install: (harnessId) => {
       rpc.call('harnesses.install', { harnessId }).catch(() => {

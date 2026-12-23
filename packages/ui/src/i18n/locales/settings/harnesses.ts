@@ -68,6 +68,7 @@ export const harnessesPageText = {
     'harnessesPage.install.description':
       "Kept in Usagii's own folder, so nothing else on your computer changes.",
     'harnessesPage.install.size': 'About {size}',
+    'harnessesPage.install.unavailable': "Can't install right now. Restart Usagii, then try again.",
     'harnessesPage.install.notYet': "Usagii can't use this one yet.",
     'harnessesPage.install.byHand': "Usagii can't install this one. Get it from its website.",
     'harnessesPage.install.preparing': 'Getting ready',
@@ -159,6 +160,8 @@ export const harnessesPageText = {
     'harnessesPage.install.description':
       'Usagii 専用のフォルダーに入るので、パソコンのほかの部分は変わりません。',
     'harnessesPage.install.size': '約 {size}',
+    'harnessesPage.install.unavailable':
+      '今はインストールできません。Usagii を再起動して、もう一度お試しください。',
     'harnessesPage.install.notYet': 'Usagii ではまだ使えません。',
     'harnessesPage.install.byHand':
       'Usagii からはインストールできません。ウェブサイトから入手してください。',
@@ -248,6 +251,7 @@ export const harnessesPageText = {
     'harnessesPage.install.done': '已安装',
     'harnessesPage.install.description': '保存在 Usagii 自己的文件夹中，不会改动电脑上的其他内容。',
     'harnessesPage.install.size': '约 {size}',
+    'harnessesPage.install.unavailable': '现在无法安装。请重启 Usagii 后重试。',
     'harnessesPage.install.notYet': 'Usagii 暂不支持它。',
     'harnessesPage.install.byHand': 'Usagii 无法安装它，请从其网站获取。',
     'harnessesPage.install.preparing': '正在准备',
@@ -333,6 +337,7 @@ export const harnessesPageText = {
     'harnessesPage.install.done': '已安裝',
     'harnessesPage.install.description': '保存在 Usagii 自己的資料夾中，不會更動電腦上的其他內容。',
     'harnessesPage.install.size': '約 {size}',
+    'harnessesPage.install.unavailable': '目前無法安裝。請重新啟動 Usagii 後再試一次。',
     'harnessesPage.install.notYet': 'Usagii 尚未支援它。',
     'harnessesPage.install.byHand': 'Usagii 無法安裝它，請從其網站取得。',
     'harnessesPage.install.preparing': '正在準備',
