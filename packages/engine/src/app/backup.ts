@@ -17,7 +17,14 @@ import {
   type BackupEntry,
   type BackupReason,
   type BackupSchedule,
+  DEFAULT_APPEARANCE_SETTINGS,
+  DEFAULT_CONTEXT_SETTINGS,
+  DEFAULT_HOTKEY_SETTINGS,
+  DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+  DEFAULT_USAGE_RAIL_SETTINGS,
 } from '@usagii/shared';
+import { createWorkerHotkeySettingsStore } from '../db/hotkey-settings-store';
+import { createWorkerUsageRailStore } from '../db/usage-rail-store';
 import { readEngineLog } from './engine-log';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { AppError, type AppRouter } from './router';
@@ -340,6 +347,8 @@ export function attachBackup(deps: {
   readonly router: AppRouter;
   readonly store: BackupFileStore;
   readonly settings: AppSettingsService;
+  /** Puts the settings kept outside `AppSettingsService` back to their defaults. */
+  readonly resetOlderSettings: () => Promise<void>;
   readonly openFolder: (folder: string) => Promise<void>;
   readonly restartApp: () => Promise<void>;
   readonly speedTest: () => Promise<void>;
@@ -420,6 +429,7 @@ export function attachBackup(deps: {
     const { folder, keep } = await config();
     const backup = store.create(folder, 'before_reset', keep);
     await settings.resetAll();
+    await deps.resetOlderSettings();
     changed();
     return { backupId: backup.id };
   });
@@ -444,6 +454,21 @@ export function attachBackup(deps: {
   };
 }
 
+/**
+ * General, Appearance, Context, Subagents, Usage and Keybindings keep their settings in tables of their own.
+ * The language stays, so nobody ends up in one they can't read.
+ */
+export async function resetOlderSettings(
+  ctx: Pick<AppFeatureContext, 'worker' | 'subagents'>,
+): Promise<void> {
+  const { settings } = await ctx.worker.getState();
+  await ctx.worker.updateSettings({ ...DEFAULT_APPEARANCE_SETTINGS, locale: settings.locale });
+  await ctx.worker.contextOp('updateContextSettings', DEFAULT_CONTEXT_SETTINGS);
+  await ctx.subagents.saveSettings(DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS);
+  await createWorkerUsageRailStore(ctx.worker).saveSettings(DEFAULT_USAGE_RAIL_SETTINGS);
+  await createWorkerHotkeySettingsStore(ctx.worker).saveSettings(DEFAULT_HOTKEY_SETTINGS);
+}
+
 /** Backups, problem reports and Reset all settings. */
 export function registerBackupFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
   const store = new BackupFileStore(homedir(), ctx.dbPath, ctx.schemaVersion);
@@ -451,6 +476,7 @@ export function registerBackupFeature(ctx: AppFeatureContext): AppFeatureHandle 
     router: ctx.router,
     store,
     settings: ctx.settings,
+    resetOlderSettings: () => resetOlderSettings(ctx),
     openFolder: async (folder) => {
       await ctx.host.request('folder.open', { path: folder });
     },

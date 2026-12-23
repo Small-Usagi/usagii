@@ -76,6 +76,8 @@ export interface UpdatesPageProps {
   readonly pickDirectory?: DirectoryPickerFn;
   readonly pickFile?: FilePickerFn;
   readonly locale?: SupportedLocale;
+  /** Runs after "Reset all settings": reload the settings the window holds. */
+  readonly onSettingsReset?: () => void;
 }
 
 function formatSize(bytes: number): string {
@@ -364,6 +366,7 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
   const resetAll = async (): Promise<void> => {
     try {
       await rpc.call('backups.resetSettings', {});
+      props.onSettingsReset?.();
       if (alive) loadBackups();
     } catch {
       if (alive) setBackupsError('backups.error.create');

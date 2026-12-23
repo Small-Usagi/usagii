@@ -627,6 +627,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
       : undefined;
   });
   const hotkeySettings = createHotkeySettings(hotkeySettingsIpc);
+  /** "Reset all settings" changed them in the engine; the window still shows the old ones. */
+  const reloadSettings = (): void => {
+    browserSettings.reset();
+    void appearanceSession.load();
+    void contextSession.load();
+    void subagentSettings.syncFromEngine();
+    void usageRailSettings.syncFromEngine();
+    void hotkeySettings.syncFromEngine();
+  };
   // The IPC port is fixed for the shell's lifetime: feature-detect it once.
   const projectSettingsIpc: ProjectSettingsIpc | undefined = untrack(() => {
     const ipc = props.ipc;
@@ -2997,6 +3006,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           pickDirectory={props.pickDirectory}
           pickFile={props.pickFile}
           locale={i18n.locale()}
+          onSettingsReset={reloadSettings}
         />
       ),
       get entries() {

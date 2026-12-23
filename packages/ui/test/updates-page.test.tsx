@@ -119,6 +119,7 @@ function mount() {
             pickDirectory={async () => null}
             pickFile={async () => 'D:\\old.sqlite'}
             locale="en"
+            onSettingsReset={() => calls.push({ method: 'window reload', params: {} })}
           />
         </PrimitiveI18nProvider>
       </AppSettingsContext>
@@ -186,6 +187,18 @@ describe('UpdatesPage', () => {
     fireEvent.click(page.view.getByRole('button', { name: 'Open folder' }));
     await settle();
     expect(page.calls.at(-1)?.method).toBe('backups.openLogs');
+  });
+
+  test('holding Reset all settings also reloads the settings the window holds', async () => {
+    const page = mount();
+    await settle();
+    const hold = page.view.getByRole('button', { name: 'Hold to reset all settings' });
+    fireEvent.pointerDown(hold, { button: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const methods = page.calls.map((call) => call.method);
+    const reset = methods.indexOf('backups.resetSettings');
+    expect(reset).toBeGreaterThan(-1);
+    expect(methods.indexOf('window reload')).toBeGreaterThan(reset);
   });
 
   test('restores from a file, says what stops, and why a file is refused', async () => {

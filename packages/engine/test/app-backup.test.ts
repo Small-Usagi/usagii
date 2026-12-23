@@ -3,12 +3,25 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Message } from '@usagii/shared';
-import { applyPendingRestore, attachBackup, BackupFileStore } from '../src/app/backup';
+import {
+  DEFAULT_APPEARANCE_SETTINGS,
+  DEFAULT_CONTEXT_SETTINGS,
+  DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS,
+  type Message,
+} from '@usagii/shared';
+import {
+  applyPendingRestore,
+  attachBackup,
+  BackupFileStore,
+  resetOlderSettings,
+} from '../src/app/backup';
 import { AppRouter } from '../src/app/router';
 import { AppSettingsService, type AppStoreWorker } from '../src/app/settings';
 import { type AppStore, createAppStore } from '../src/db/app-store';
+import { createWorkerHotkeySettingsStore } from '../src/db/hotkey-settings-store';
 import { m0040AppSettings } from '../src/db/migrations/0040-app-settings';
+import { createWorkerUsageRailStore } from '../src/db/usage-rail-store';
+import { SqliteWorkerClient } from '../src/db/worker-client';
 
 const dirs: string[] = [];
 function tempDir(prefix: string): string {
@@ -163,12 +176,16 @@ describe('backups on the app channel', () => {
     const settings = new AppSettingsService(memoryWorker(), router);
     await settings.patch('notifications', { when: 'always' });
     const store = new BackupFileStore(dir, dbPath, 40);
+    let olderReset = 0;
     let opened = 0;
     let restarted = 0;
     attachBackup({
       router,
       store,
       settings,
+      resetOlderSettings: async () => {
+        olderReset += 1;
+      },
       openFolder: async () => {
         opened += 1;
       },
@@ -193,6 +210,7 @@ describe('backups on the app channel', () => {
     const reset = await router.call('backups.resetSettings', {});
     expect(reset.backupId).toBeTruthy();
     expect((await settings.get('notifications')).when).toBe('away');
+    expect(olderReset).toBe(1);
 
     const report = await router.call('backups.saveReport', {});
     expect(report.saved).toBe(true);
@@ -203,5 +221,51 @@ describe('backups on the app channel', () => {
     expect(restarted).toBe(1);
     await router.call('backups.delete', { id: backup.id });
     expect(events.filter((topic) => topic === 'backups.changed')).toHaveLength(4);
+  });
+
+  test('reset covers the settings kept in tables of their own, but not the language', async () => {
+    const worker = new SqliteWorkerClient();
+    try {
+      await worker.open(join(tempDir('usagii-reset-'), 'profile.db'));
+      const hotkeys = createWorkerHotkeySettingsStore(worker);
+      const usage = createWorkerUsageRailStore(worker);
+      await worker.updateSettings({
+        ...DEFAULT_APPEARANCE_SETTINGS,
+        increasedContrast: true,
+        showReplyTime: false,
+        locale: 'ja',
+      });
+      await worker.contextOp('updateContextSettings', {
+        ...DEFAULT_CONTEXT_SETTINGS,
+        switchReplayMode: 'full',
+        autoCompactThreshold: 0.5,
+      });
+      await usage.saveSettings({ version: 1, order: ['a'], hidden: ['a'] });
+      await hotkeys.saveSettings({ version: 1, overrides: { 'sidebar.toggle': 'Mod+Y' } });
+      const subagents: unknown[] = [];
+
+      await resetOlderSettings({
+        worker,
+        subagents: {
+          saveSettings: async (settings: unknown) => {
+            subagents.push(settings);
+            return settings;
+          },
+        } as unknown as Parameters<typeof resetOlderSettings>[0]['subagents'],
+      });
+
+      expect((await worker.getState()).settings).toEqual({
+        ...DEFAULT_APPEARANCE_SETTINGS,
+        locale: 'ja',
+      });
+      expect(await worker.contextOp<unknown>('getContextSettings')).toEqual(
+        DEFAULT_CONTEXT_SETTINGS,
+      );
+      expect((await usage.getSettings()).settings).toMatchObject({ order: [], hidden: [] });
+      expect((await hotkeys.getSettings()).settings.overrides).toEqual({});
+      expect(subagents).toEqual([DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS]);
+    } finally {
+      await worker.close();
+    }
   });
 });
