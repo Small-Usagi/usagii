@@ -2502,6 +2502,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get entries() {
         return [
           { id: 'browser.homepage', label: i18n.t('browser.settings.homepage') },
+          { id: 'browser.screenSize', label: i18n.t('browserPage.screenSize.label') },
+          { id: 'browser.agentControl', label: i18n.t('browserPage.agentControl.label') },
+          { id: 'browser.agentPasswords', label: i18n.t('browserPage.agentPasswords.label') },
+          { id: 'browser.agentResize', label: i18n.t('browserPage.agentResize.label') },
+          { id: 'browser.background', label: i18n.t('browserPage.background.name') },
           { id: 'browser.playwright', label: i18n.t('browser.settings.playwrightTitle') },
           { id: 'browser.playwrightEnabled', label: i18n.t('browser.settings.playwrightEnable') },
         ];
