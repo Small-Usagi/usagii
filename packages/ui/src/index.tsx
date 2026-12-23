@@ -97,11 +97,23 @@ const pendingDeleteStore = (() => {
   }
 })();
 
-const LazyComponentKitShowcase = isComponentKitFixture
+/** `?dev=settings`: the Settings redesign mock (real primitives and tokens over mock state). */
+const isSettingsMockFixture =
+  import.meta.env.DEV &&
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('dev') === 'settings';
+
+const LazyComponentKitShowcase = isSettingsMockFixture
   ? lazy(() =>
-      import('./dev/ComponentKitShowcase').then((mod) => ({ default: mod.ComponentKitShowcase })),
+      import('./dev/settings-mock/SettingsMock').then((mod) => ({ default: mod.SettingsMock })),
     )
-  : undefined;
+  : isComponentKitFixture
+    ? lazy(() =>
+        import('./dev/ComponentKitShowcase').then((mod) => ({
+          default: mod.ComponentKitShowcase,
+        })),
+      )
+    : undefined;
 
 /**
  * Solid's `render()` appends after existing children, so the static boot shell inlined in

@@ -1,0 +1,1902 @@
+/* Dev-only styles for the Settings redesign mock (`?dev=settings`). Tokens only; promoted into index.css on approval. */
+
+.sm-stage {
+  height: 100vh;
+  width: 100%;
+  background: var(--ura-bg-shell, var(--ura-bg-subtle));
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+}
+
+.sm-reopen {
+  position: fixed;
+  inset-block-start: var(--ura-space-4);
+  inset-inline-start: var(--ura-space-4);
+}
+
+/* Increased contrast (mock-only setting): firmer edges and one step stronger secondary text, same theme hues. */
+:root[data-increased-contrast="true"] {
+  --ura-border-subtle: color-mix(in oklab, var(--ura-fg-primary) 26%, var(--ura-bg-canvas));
+  --ura-fg-muted: color-mix(in oklab, var(--ura-fg-primary) 78%, var(--ura-bg-canvas));
+  --ura-fg-secondary: color-mix(in oklab, var(--ura-fg-primary) 88%, var(--ura-bg-canvas));
+}
+
+/* ---------- Page frame: anchor tabs + two columns ---------- */
+
+.sm-appearance {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+}
+
+.sm-anchor-tabs {
+  position: sticky;
+  inset-block-start: calc(-1 * var(--ura-space-5));
+  /* Above button labels, which sit at 1. */
+  z-index: 2;
+  margin-block: calc(-1 * var(--ura-space-5)) var(--ura-space-5);
+  padding-block-start: var(--ura-space-3);
+  background: var(--ura-bg-canvas);
+}
+
+.sm-anchor-tabs .ura-tabs-list {
+  padding-bottom: var(--ura-space-1_5);
+}
+
+.sm-anchor-tabs .ura-tabs-tab[aria-current="true"] {
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.sm-anchor-line {
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline-start: 0;
+  height: 2px;
+  width: 1px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+  transition:
+    transform 420ms var(--ura-ease-expo-out),
+    width 420ms var(--ura-ease-expo-out);
+  pointer-events: none;
+}
+
+[data-reduced-motion="true"] .sm-anchor-line {
+  transition: none;
+}
+
+.sm-columns {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(248px, 30cqi, 300px);
+  gap: var(--ura-space-6);
+  align-items: start;
+}
+
+.sm-sections {
+  /* Controls layer their own labels; keep those under the sticky tabs. */
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-8);
+  min-width: 0;
+}
+
+.sm-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+  scroll-margin-block-start: var(--ura-space-10);
+}
+
+.sm-section-title {
+  margin: 0;
+  font-size: var(--ura-type-body);
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+}
+
+/* The section heading names the first group; its own small label would repeat it. */
+.sm-section > :is(.sm-section-title, .sm-section-head) + .ura-prop-group .ura-prop-group-head {
+  display: none;
+}
+
+.sm-aside {
+  position: sticky;
+  inset-block-start: var(--ura-space-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+}
+
+@container (max-width: 760px) {
+  .sm-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sm-aside {
+    position: static;
+    order: -1;
+  }
+}
+
+/* Leading icon tile on property rows. */
+.sm-row-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ura-radius-row);
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-2);
+}
+
+.sm-active-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  font-size: var(--ura-type-caption);
+  line-height: 16px;
+  padding-inline-end: var(--ura-space-2);
+  white-space: nowrap;
+}
+
+.sm-active-theme-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, var(--sm-a) 0 50%, var(--sm-b) 50% 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ura-fg-primary) 18%, transparent);
+}
+
+.sm-active-theme-name {
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.sm-active-theme-kind {
+  color: var(--ura-fg-muted);
+}
+
+.sm-active-theme-kind::before {
+  content: "\00B7\00A0";
+}
+
+/* ---------- Live preview ---------- */
+
+.sm-aside-label {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-preview {
+  --pv-scale: 1;
+  border-radius: var(--ura-radius-control);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-canvas);
+  overflow: hidden;
+  font-family: var(--sm-ui-font, var(--ura-font-ui));
+  font-size: calc(12px * var(--pv-scale));
+  transition:
+    background-color var(--ura-motion-base) var(--ura-motion-ease),
+    border-color var(--ura-motion-base) var(--ura-motion-ease);
+}
+
+.sm-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  height: 26px;
+  padding-inline: var(--ura-space-2_5);
+  background: var(--ura-bg-subtle);
+  border-bottom: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+  font-size: 11px;
+}
+
+.sm-preview-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-border-subtle);
+}
+
+.sm-preview-title {
+  margin-inline-start: var(--ura-space-1_5);
+}
+
+.sm-preview-body {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  min-height: 228px;
+}
+
+.sm-preview-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ura-space-1_5);
+  background: var(--ura-bg-surface);
+  border-inline-end: 1px solid var(--ura-border-subtle);
+  font-size: 11px;
+  color: var(--ura-fg-secondary);
+}
+
+.sm-preview-nav span {
+  padding: 3px var(--ura-space-1_5);
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sm-preview-nav span[data-active="true"] {
+  background: var(--ura-accent-subtle);
+  color: var(--ura-fg-primary);
+  font-weight: 600;
+}
+
+.sm-preview-chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-2_5);
+  max-width: var(--sm-chat-width, 100%);
+  margin-inline: auto;
+  width: 100%;
+  color: var(--ura-fg-primary);
+  line-height: 1.45;
+  font-size: calc(1em * var(--pv-chat-scale, 1));
+}
+
+.sm-preview-user {
+  align-self: flex-end;
+  max-width: 82%;
+  padding: var(--ura-space-1_5) var(--ura-space-2_5);
+  border-radius: 10px;
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+}
+
+.sm-preview-inline-code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--ura-bg-surface);
+  border: 1px solid var(--ura-border-subtle);
+  font-family: var(--sm-code-font, var(--ura-font-code));
+  font-size: 0.92em;
+}
+
+.sm-preview-code {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  border-radius: var(--ura-radius-row);
+  background: var(--pv-code-bg);
+  color: var(--pv-code-fg);
+  border: 1px solid var(--pv-code-border);
+  font-family: var(--sm-code-font, var(--ura-font-code));
+  font-size: calc(11px * var(--pv-scale));
+  line-height: 1.55;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.sm-preview-code .k {
+  color: var(--pv-code-accent);
+}
+
+.sm-preview-code .c {
+  color: var(--pv-code-muted);
+}
+
+.sm-preview-chips {
+  display: flex;
+  gap: var(--ura-space-1_5);
+}
+
+.sm-preview-chip {
+  padding: 2px var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  border: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-secondary);
+  font-size: 11px;
+}
+
+.sm-preview-chip[data-active="true"] {
+  background: var(--ura-accent-solid);
+  border-color: var(--ura-accent-solid);
+  color: var(--ura-accent-on-solid);
+  font-weight: 600;
+}
+
+.sm-preview-term {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-2_5);
+  border-radius: var(--ura-radius-row);
+  background: var(--pv-code-bg);
+  color: var(--pv-code-fg);
+  border: 1px solid var(--pv-code-border);
+  font-family: var(--sm-code-font, var(--ura-font-code));
+  font-size: var(--pv-term-size, 11px);
+  line-height: 1.5;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.sm-preview-term .ok {
+  color: var(--pv-code-accent);
+}
+
+/* Summary of the current choices. */
+.sm-summary {
+  margin: 0;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-radius: var(--ura-radius-control);
+  border: 1px solid var(--ura-border-subtle);
+  background: var(--ura-bg-surface);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--ura-space-3);
+  font-size: var(--ura-type-caption);
+}
+
+.sm-summary dt,
+.sm-summary dd {
+  margin: 0;
+  padding-block: var(--ura-space-1);
+}
+
+.sm-summary dt {
+  color: var(--ura-fg-secondary);
+}
+
+.sm-summary dd {
+  text-align: end;
+  font-weight: 600;
+  color: var(--ura-fg-primary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Theme gallery sub-page ---------- */
+
+.sm-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-4);
+  animation: ura-appearance-subpage-in 260ms var(--ura-ease-expo-out);
+}
+
+[data-reduced-motion="true"] .sm-gallery {
+  animation-duration: 0ms;
+}
+
+.sm-gallery-note {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+/* General: one column, no preview. */
+.sm-sections-single {
+  max-width: 760px;
+}
+
+/* Allo's options under Interface font: inside the same group, set in a step so they read as that font's options.
+   Rows only draw a divider against a row sibling, so the edges of the collapsing block draw their own. */
+.sm-allo-options {
+  /* Row padding + icon tile + row gap: the sub-options line up under the font's label. */
+  --sm-allo-indent: calc(var(--ura-space-3) + 32px + var(--ura-space-4));
+}
+
+.sm-allo-options .ura-prop-row {
+  padding-inline-start: var(--sm-allo-indent);
+}
+
+.sm-allo-options .ura-prop-row + .ura-prop-row::before {
+  left: var(--sm-allo-indent);
+}
+
+.sm-allo-options .ura-prop-row-label {
+  font-weight: 500;
+  color: var(--ura-fg-secondary);
+}
+
+.sm-allo-options .ura-prop-row:first-child::before,
+.sm-allo-options + .ura-prop-row::before,
+.sm-picker + .ura-prop-row::before,
+.sm-saved-block + .ura-prop-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: var(--ura-space-3);
+  left: var(--ura-space-3);
+  height: 1px;
+  background: var(--ura-border-subtle);
+  pointer-events: none;
+}
+
+.sm-allo-options .ura-prop-row:first-child::before {
+  left: var(--sm-allo-indent);
+}
+
+/* ---------- Keybindings ---------- */
+
+.sm-section-note {
+  margin: 2px 0 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+/* Search rides the tab strip, so it stays reachable down the long list. */
+.sm-kb-tools {
+  position: absolute;
+  inset-block-end: var(--ura-space-1_5);
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+.sm-kb-tools > :first-child {
+  width: 200px;
+}
+
+@container (max-width: 860px) {
+  .sm-kb-tools {
+    position: static;
+    padding-block: var(--ura-space-2);
+  }
+  .sm-kb-tools > :first-child {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}
+
+/* Closes the page like a dialog footer: status and action together at the cards' right edge, on the bare page. */
+.sm-kb-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-2) var(--ura-space-4);
+  margin-block-start: calc(-1 * var(--ura-space-3));
+}
+
+.sm-kb-footer-status {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-kb-empty {
+  margin: var(--ura-space-8) 0;
+  text-align: center;
+  font-size: var(--ura-type-body);
+  color: var(--ura-fg-secondary);
+}
+
+/* The keys are the button: quiet at rest, a pill on hover, accent while listening. */
+.sm-kb-keys {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-1);
+  min-height: 32px;
+  min-width: 56px;
+  margin-inline-end: calc(-1 * var(--ura-space-1_5));
+  padding: 0 var(--ura-space-1_5);
+  border: 1px solid transparent;
+  border-radius: var(--ura-radius-row);
+  background: transparent;
+  color: var(--ura-fg-secondary);
+  font-family: inherit;
+  font-size: var(--ura-type-caption);
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    border-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.sm-kb-keys:hover {
+  background: var(--ura-element-fill-hover);
+}
+
+.sm-kb-keys:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+.sm-kb-keys[data-unset="true"] {
+  border: 1px dashed var(--ura-border-subtle);
+  margin-inline-end: 0;
+  padding-inline: var(--ura-space-3);
+}
+
+.sm-kb-keys[data-recording="true"] {
+  margin-inline-end: 0;
+  padding-inline: var(--ura-space-3);
+  border: 1px solid var(--ura-accent-solid);
+  background: var(--ura-accent-subtle);
+  color: var(--ura-fg-primary);
+  outline: none;
+}
+
+.sm-kb-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 var(--ura-space-1_5);
+  border: 1px solid var(--ura-border-subtle);
+  border-block-end-width: 2px;
+  border-radius: 6px;
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.sm-kb-or {
+  padding-inline: 2px;
+  color: var(--ura-fg-muted);
+}
+
+.sm-error-text,
+.sm-kb-clash {
+  color: var(--ura-safety-error-fg);
+}
+
+/* ---------- Browser ---------- */
+
+.sm-env-name[data-invalid="true"] .ura-input-field,
+.sm-homepage-field[data-invalid="true"] .ura-input-field {
+  border-color: var(--ura-safety-error-border);
+}
+
+.sm-homepage {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+}
+
+.sm-homepage-field {
+  width: 280px;
+  min-width: 0;
+}
+
+@container (max-width: 600px) {
+  .sm-homepage-field {
+    width: 200px;
+  }
+}
+
+/* ---------- Project ---------- */
+
+.sm-follow-app {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  min-width: 0;
+}
+
+.sm-follow-app-value {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+/* Under a row, lined up with its label. */
+.sm-repo-body {
+  margin: 0;
+  padding: var(--ura-space-1) var(--ura-space-3) var(--ura-space-3)
+    calc(var(--ura-space-3) + 32px + var(--ura-space-4));
+}
+
+.sm-repo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-2);
+  padding-block-start: var(--ura-space-2);
+}
+
+.sm-repo-actions > :first-child {
+  margin: 0 auto 0 0;
+}
+
+.sm-env-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  list-style: none;
+}
+
+.sm-env-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: var(--ura-space-1) var(--ura-space-2);
+}
+
+.sm-env-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--ura-type-caption);
+}
+
+/* ---------- Model providers ---------- */
+
+.sm-row-icon :is(.ura-provider-logo, .ura-provider-plug) {
+  width: 16px;
+  height: 16px;
+}
+
+/* Search and filters above a list, the same field as on Keybindings. */
+.sm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2) var(--ura-space-4);
+}
+
+.sm-search {
+  width: 200px;
+}
+
+/* Provider cards. Mark and switch on top, name and status at the bottom, and in the last corner the harnesses it works in.
+   Nothing else: no divider, no tags. */
+.sm-cards .ura-action-card-split {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  row-gap: 0;
+  border: 1px solid var(--ura-border-subtle);
+  transition:
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.sm-cards .ura-action-card-split:has(.ura-action-card-open:active) {
+  transform: scale(0.985);
+}
+
+.sm-cards .ura-action-card-split[data-error="true"] {
+  border-color: var(--ura-safety-error-border);
+  box-shadow: none;
+}
+
+.sm-cards .ura-action-card-open {
+  grid-row: 1 / -1;
+}
+
+.sm-cards .ura-action-card-head {
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.sm-cards .ura-choice-card-text {
+  flex: none;
+  max-width: 100%;
+}
+
+.sm-cards .ura-action-card-leading .ura-provider-logo::before {
+  width: 26px;
+  height: 26px;
+}
+
+/* The plug is drawn at 16px with an inline size, so it is scaled to the logos’ optical size. */
+.sm-cards .ura-action-card-leading .ura-provider-plug svg {
+  transform: scale(1.5);
+}
+
+.sm-cards .ura-action-card-split > .ura-action-card-trailing {
+  align-self: start;
+  justify-self: end;
+}
+
+.sm-cards .ura-action-card-split > .ura-action-card-footer {
+  grid-column: 2;
+  align-self: end;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+}
+
+.sm-cards .ura-choice-card-description {
+  font-family: var(--ura-font-ui);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-cards [data-error="true"] .ura-choice-card-description {
+  color: var(--ura-safety-error-fg);
+}
+
+.sm-card-harnesses {
+  display: inline-flex;
+  gap: var(--ura-space-1);
+}
+
+/* Off: the marks lose their colour until it is switched back on. */
+.sm-cards :is(.ura-provider-logo, .sm-card-harnesses) {
+  transition: filter var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.sm-cards-off :is(.ura-provider-logo, .sm-card-harnesses) {
+  filter: grayscale(1) opacity(0.6);
+}
+
+.sm-cards .ura-action-card-add {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  border-width: 1px;
+}
+
+.sm-cards .ura-action-card-add-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.sm-cards .ura-action-card-add-body {
+  flex: none;
+  max-width: 100%;
+}
+
+.sm-cards .ura-action-card-add-desc {
+  color: var(--ura-fg-secondary);
+}
+
+[data-reduced-motion="true"] .sm-cards .ura-action-card-split {
+  transition: none;
+}
+
+/* Every page slides in the way the theme gallery does. */
+.sm-page-in {
+  animation: ura-appearance-subpage-in 260ms var(--ura-ease-expo-out);
+}
+
+[data-reduced-motion="true"] .sm-page-in {
+  animation-duration: 0ms;
+}
+
+/* Harness choice under the API key, set in to the row's label so it reads as part of it. */
+.sm-key-harnesses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-1) var(--ura-space-3) var(--ura-space-3);
+  padding-inline-start: calc(var(--ura-space-3) + 32px + var(--ura-space-4));
+}
+
+.sm-key-harnesses p {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-key-harnesses .sm-key-harnesses-label {
+  color: var(--ura-fg-primary);
+  font-weight: var(--ura-label-weight);
+}
+
+.sm-key-harnesses-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Picking one: the button gives under the pointer and springs back, its fill fades over, and the plus turns into a check. */
+.sm-key-harnesses .ura-harness-select-card {
+  min-width: 136px;
+  height: 32px;
+  padding-block: 0;
+  user-select: none;
+  transition:
+    background-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    border-color var(--ura-motion-base) var(--ura-ease-expo-out),
+    color var(--ura-motion-base) var(--ura-ease-expo-out),
+    transform 320ms var(--ura-ease-spring-tactile);
+}
+
+.sm-key-harnesses button.ura-harness-select-card:active {
+  transform: scale(0.95);
+  transition-duration: 90ms;
+}
+
+.sm-key-harnesses .ura-harness-select-card[data-locked="true"] {
+  cursor: default;
+}
+
+.sm-pick-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.sm-pick-mark > [data-for] {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.3) rotate(-90deg);
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform 320ms var(--ura-ease-spring-tactile);
+}
+
+.sm-pick-mark > [data-for="off"] {
+  transform: scale(0.3) rotate(90deg);
+}
+
+.sm-pick-mark[data-mark="off"] > [data-for="off"],
+.sm-pick-mark[data-mark="on"] > [data-for="on"],
+.sm-pick-mark[data-mark="busy"] > [data-for="busy"] {
+  opacity: 1;
+  transform: none;
+}
+
+[data-reduced-motion="true"] .sm-key-harnesses .ura-harness-select-card,
+[data-reduced-motion="true"] .sm-pick-mark > [data-for] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sm-key-harnesses .ura-harness-select-card,
+  .sm-pick-mark > [data-for] {
+    transition: none;
+  }
+}
+
+.sm-key-harnesses .ura-harness-select-card[data-selected="true"] {
+  color: var(--ura-fg-primary);
+}
+
+.sm-key-harnesses [data-selected="true"] .sm-pick-mark {
+  color: var(--ura-accent-fg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.sm-key-test:not(:disabled), .sm-website):active {
+    transform: scale(0.95);
+  }
+}
+
+/* A status that leads its line, e.g. "Signed in  Uses what your plan includes." */
+.sm-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ura-space-2);
+}
+
+.sm-signed-in {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  color: var(--ura-status-success-fg);
+}
+
+/* Test sits in the status line it changes. */
+.sm-key-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ura-space-1);
+}
+
+.sm-key-test {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  height: 24px;
+  margin-block: -4px;
+  padding-inline: var(--ura-space-1_5);
+  border: 0;
+  border-radius: var(--ura-radius-pill);
+  background: none;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-weight: var(--ura-label-weight);
+  cursor: pointer;
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    opacity var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.sm-key-test:hover:not(:disabled) {
+  background: var(--ura-element-fill-hover);
+}
+
+.sm-key-test:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.sm-key-test:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* Models: heading with count, tools at the right, then one card per model. */
+.sm-models-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-height: 32px;
+}
+
+.sm-models-head .sm-section-note {
+  margin: 0;
+}
+
+.sm-models-count,
+.sm-model-context,
+.sm-models-result {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sm-models-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  margin-inline-start: auto;
+}
+
+.sm-models-result {
+  opacity: 0;
+  transform: translateX(var(--ura-space-1));
+  transition:
+    opacity var(--ura-motion-base) var(--ura-ease-expo-out),
+    transform var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.sm-models-result[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+.sm-model-list {
+  position: relative;
+}
+
+.sm-model-card {
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-surface);
+  transition: border-color var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.sm-model-card:is(:hover, [data-open="true"]) {
+  border-color: var(--ura-border-strong);
+}
+
+.sm-model-card .ura-model-card-row {
+  min-height: calc(56px * var(--ura-density-scale, 1));
+  padding-inline: var(--ura-space-4) var(--ura-space-3);
+}
+
+.sm-model-static {
+  cursor: default;
+}
+
+.sm-model-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  min-width: 0;
+}
+
+.sm-model-card :is(.ura-model-card-id, .ura-model-cap-chip) {
+  font-family: var(--ura-font-ui);
+  color: var(--ura-fg-secondary);
+}
+
+/* Editor: one surface, no boxes in boxes. Labels are quiet, values carry the weight. */
+.sm-model-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-5);
+  padding: var(--ura-space-3) var(--ura-space-4) var(--ura-space-4);
+}
+
+.sm-model-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ura-space-4);
+}
+
+@container (max-width: 560px) {
+  .sm-model-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sm-model-form :is(label, .ura-model-cap-heading) {
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-model-form :is(.ura-chip-input-box, .ura-mod-card) {
+  background: var(--ura-bg-canvas);
+}
+
+.sm-switch-cell {
+  padding: var(--ura-space-2_5) var(--ura-space-3_5);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+}
+
+.sm-switch-cell > span:first-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sm-switch-title {
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+}
+
+.sm-model-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ura-space-2);
+  padding-block-start: var(--ura-space-3);
+  border-block-start: 1px solid var(--ura-border-subtle);
+}
+
+.sm-model-footer > :has(.sm-model-remove) {
+  margin-inline-end: auto;
+}
+
+[data-reduced-motion="true"] :is(.sm-models-result, .sm-model-card) {
+  transition: none;
+}
+
+/* ---------- Harnesses ---------- */
+
+.sm-harness-list .ura-harness-row-head {
+  min-height: calc(56px * var(--ura-density-scale, 1));
+  padding-block: calc(var(--ura-space-2) * var(--ura-density-scale, 1));
+}
+
+.sm-harness-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The name is the button; its hit area is the whole row, under the row's other controls. */
+.sm-harness-list .ura-harness-row-head {
+  position: relative;
+  justify-content: flex-start;
+}
+
+.sm-harness-name {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  cursor: pointer;
+}
+
+.sm-harness-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ura-radius-control);
+}
+
+.sm-harness-name:focus-visible {
+  outline: none;
+}
+
+.sm-harness-name:focus-visible::after {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: calc(-1 * var(--ura-focus-ring-width));
+}
+
+.sm-harness-list :is(.ura-harness-drag-handle, .ura-harness-row-controls) {
+  position: relative;
+  z-index: 1;
+}
+
+.sm-harness-list .ura-harness-row-controls {
+  gap: var(--ura-space-4);
+  margin-inline-start: auto;
+}
+
+.sm-harness-note {
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-harness-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--ura-space-3);
+  padding: var(--ura-space-4);
+}
+
+.sm-harness-detail > .sm-row-actions {
+  margin-inline-start: auto;
+}
+
+.sm-harness-facts {
+  flex: 1 1 320px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ura-space-3) var(--ura-space-6);
+  margin: 0;
+  font-size: var(--ura-type-caption);
+}
+
+.sm-harness-facts dt {
+  color: var(--ura-fg-secondary);
+}
+
+.sm-harness-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sm-harness-facts code {
+  font-family: var(--ura-font-code);
+}
+
+/* Details line up with the harness name above them. */
+.sm-harness-detail {
+  padding-inline-start: calc(var(--ura-space-4) + 32px + var(--ura-space-3));
+}
+
+.sm-harness-detail[data-indent="wide"] {
+  padding-inline-start: calc(
+    var(--ura-space-3) +
+    24px +
+    var(--ura-space-3) +
+    32px +
+    var(--ura-space-3)
+  );
+}
+
+/* Alone on its line: the text, not the hover surface, lines up with the values above. */
+.sm-key-test[data-flush] {
+  margin-inline-start: calc(-1 * var(--ura-space-1_5));
+}
+
+.sm-key-test[data-icon-only] {
+  justify-content: center;
+  width: 24px;
+  padding: 0;
+  color: var(--ura-fg-secondary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sm-key-test[data-busy="true"] svg {
+    animation: uraCtxSpin 900ms linear infinite;
+  }
+}
+
+/* A link that reads as text: small logo and name, or a web address. */
+.sm-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  text-decoration: none;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.sm-text-link:hover {
+  text-decoration: underline;
+}
+
+.sm-text-link:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+  border-radius: var(--ura-space-1);
+}
+
+.sm-text-link .sm-row-icon {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  background: none;
+}
+
+.sm-text-link .sm-row-icon :is(svg, img) {
+  width: 14px;
+  height: 14px;
+}
+
+.sm-harness-facts .sm-key-test {
+  font-size: var(--ura-type-caption);
+}
+
+.sm-harness-providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ura-space-1) var(--ura-space-4);
+}
+
+.sm-website {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  height: 32px;
+  padding-inline: var(--ura-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--ura-radius-pill);
+  background: none;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.sm-website {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+  color: var(--ura-fg-secondary);
+}
+
+/* Room for the spinner, so nothing moves when an install starts. */
+.sm-install-list .ura-btn {
+  min-width: 96px;
+}
+
+.sm-install-list .ura-prop-row {
+  min-height: 48px;
+  padding-block: var(--ura-space-2);
+}
+
+.sm-website:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.sm-website:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+}
+
+/* The page title already names the form's only group. */
+.sm-form .ura-prop-group-head {
+  display: none;
+}
+
+.sm-gallery > .sm-kb-footer {
+  margin-block-start: 0;
+}
+
+/* ---------- Context & Cache ---------- */
+
+.sm-saved-total {
+  font-size: var(--ura-type-title);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Where the total comes from; lines up under the total's label. */
+.sm-saved {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--ura-space-2) var(--ura-space-4);
+  margin: 0;
+  padding: 0 var(--ura-space-3) var(--ura-space-4)
+    calc(var(--ura-space-3) + 32px + var(--ura-space-4));
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-saved dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-primary);
+}
+
+.sm-saved .sm-saved-entries {
+  color: var(--ura-fg-secondary);
+}
+
+.sm-saved dd > span {
+  display: block;
+  width: var(--sm-share);
+  height: 4px;
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-accent-solid);
+}
+
+/* ---------- Subagents ---------- */
+
+.sm-role-tile {
+  background: var(--ura-role-bg);
+  color: var(--ura-role-fg);
+}
+
+/* The picker's button draws its own tile around the icon. */
+.ura-subagent-appearance-preview-tile .sm-role-tile {
+  width: auto;
+  height: auto;
+  border: 0;
+  background: none;
+}
+
+.ura-subagent-appearance-field-btn {
+  height: 32px;
+}
+
+.sm-role-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--ura-space-4);
+}
+
+.sm-role-model {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+  white-space: nowrap;
+}
+
+.sm-role-model :is(svg, img) {
+  width: 14px;
+  height: 14px;
+}
+
+/* Same build as a searchable Select: the search and the hint sit still, only the list scrolls. */
+[data-popover-surface="true"].rounded-floating.sm-tool-menu:not([role="menu"]):not(
+  [role="listbox"]
+) {
+  display: flex;
+  flex-direction: column;
+  width: 288px;
+  padding: 0;
+  overflow: hidden;
+  white-space: normal;
+}
+
+.sm-tool-menu .ura-select-search-list {
+  gap: 0;
+  max-height: 300px;
+}
+
+.sm-tool-menu-label {
+  padding: var(--ura-space-2) var(--ura-space-2) var(--ura-space-1);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.sm-tool-option {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--ura-space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--ura-space-2);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ura-fg-secondary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  text-align: start;
+  cursor: pointer;
+}
+
+.sm-tool-option[aria-selected="true"] {
+  background: var(--ura-element-fill-hover);
+}
+
+.sm-tool-option-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ura-fg-primary);
+}
+
+.sm-tool-option:disabled,
+.sm-tool-option:disabled .sm-tool-option-name {
+  color: var(--ura-fg-muted);
+  cursor: default;
+}
+
+.sm-tool-option-note {
+  flex-shrink: 0;
+}
+
+.sm-tool-menu-empty,
+.sm-tool-menu-hint {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-tool-menu-empty {
+  padding: var(--ura-space-3) var(--ura-space-2);
+}
+
+.sm-tool-menu-hint {
+  flex-shrink: 0;
+  padding: var(--ura-space-2) var(--ura-space-3);
+  border-top: 1px solid var(--ura-border-subtle);
+}
+
+.sm-hook-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+}
+
+.sm-hook-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ura-space-2);
+}
+
+.sm-warn-text {
+  color: var(--ura-safety-warning-fg);
+}
+
+.sm-import-notes {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Lines up with the rows above it, whose own divider is enough. */
+.sm-section .ura-dashed-add-wrap[data-empty="false"] {
+  margin-inline: var(--ura-space-3);
+  padding-inline: 0;
+}
+
+/* One column for every rule's dropdown; the first row has no remove button, so it leaves that gap. */
+.sm-tool-policy {
+  width: 132px;
+}
+
+.sm-tool-policy[data-lone="true"] {
+  margin-inline-end: calc(32px + var(--ura-space-2));
+}
+
+/* ---------- Agents ---------- */
+
+.ura-cmp-tone-coral {
+  color: var(--ura-role-coral-fg);
+}
+
+.ura-cmp-tone-orange {
+  color: var(--ura-role-amber-fg);
+}
+
+.ura-cmp-tone-rose {
+  color: var(--ura-role-rose-fg);
+}
+
+/* Usage: every account's limits stand in the same two columns, so they compare down the list. */
+.sm-usage-name {
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+}
+
+.sm-usage-ring {
+  display: inline-flex;
+  flex: none;
+}
+
+.sm-usage-limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 168px));
+  gap: var(--ura-space-3) var(--ura-space-6);
+  margin-inline-start: auto;
+  padding-block: var(--ura-space-1);
+}
+
+.sm-usage-limits + .ura-harness-row-controls {
+  margin-inline-start: var(--ura-space-3);
+}
+
+.sm-harness-list:has(.sm-usage-limits) .sm-harness-copy {
+  flex: 1 1 0;
+}
+
+.sm-harness-list:has(.sm-usage-limits) .sm-usage-limits {
+  flex: 0 1 360px;
+}
+
+.sm-usage-limit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: var(--ura-space-1) var(--ura-space-2);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-usage-limit > :not(span:first-child, strong) {
+  grid-column: 1 / -1;
+}
+
+.sm-usage-limit strong {
+  color: var(--ura-fg-primary);
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums;
+}
+
+.sm-usage-limit strong[data-tone="error"] {
+  color: var(--ura-safety-error-fg);
+}
+
+.sm-usage-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ura-space-3);
+  padding: var(--ura-space-6);
+  border: 1px dashed var(--ura-border-subtle);
+  border-radius: var(--ura-radius-card);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-usage-empty > p {
+  margin: 0;
+  text-align: center;
+}
+
+@container (max-width: 760px) {
+  .sm-harness-list:has(.sm-usage-limits) .ura-harness-row-head {
+    flex-wrap: wrap;
+  }
+
+  .sm-harness-list:has(.sm-usage-limits) .sm-usage-limits {
+    order: 1;
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Under the name, past the handle and the ring. */
+    padding-inline-start: 80px;
+  }
+
+  .sm-usage-limits + .ura-harness-row-controls {
+    margin-inline-start: auto;
+  }
+}
+
+.sm-usage-saved {
+  margin-inline-end: var(--ura-space-2);
+}
+
+/* Nine tabs leave less room beside them than Keybindings has. */
+.sm-project-tools > :first-child {
+  width: 152px;
+}
+
+@container (max-width: 940px) {
+  .sm-project-tools {
+    position: static;
+    padding-block: var(--ura-space-2);
+  }
+
+  .sm-project-tools > :first-child {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}
+
+.sm-mcp-paste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+}
+
+/* The section title already names this list. */
+.sm-mcp-tools .ura-prop-group > :not(.ura-prop-rows) {
+  display: none;
+}
+
+.sm-mcp-paste + .sm-section {
+  margin-block-start: var(--ura-space-3);
+}
+
+/* Integration cards are the provider cards, with a button where those have a badge or the harness marks. */
+.sm-int {
+  --ura-choice-card-min: 244px;
+}
+
+.sm-int-logo {
+  display: inline-flex;
+  color: var(--ura-fg-primary);
+  transition: filter var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.sm-int-logo svg {
+  width: 26px;
+  height: 26px;
+}
+
+.sm-int-logo[data-off="true"] {
+  filter: grayscale(1) opacity(0.6);
+}
+
+/* The button's text, not its padding, lines up with the switches. */
+.sm-int :is(.sm-int-connect, .sm-int-fix) {
+  display: inline-flex;
+  margin-inline-end: calc(var(--ura-space-4) * -1);
+}
+
+/* Its height adds nothing to the row. */
+.sm-int .sm-int-fix {
+  margin-block: calc(var(--ura-space-2) * -1);
+}
+
+/* The button only needs the top corner, so the text below it gets the full width. */
+.sm-int .ura-action-card-split:has(.sm-int-connect) > .ura-action-card-open {
+  grid-column: 1 / -1;
+}
+
+.sm-int .ura-action-card-split > .ura-action-card-trailing {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.sm-avatar {
+  border-radius: var(--ura-radius-pill);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+}
+
+.sm-own-server {
+  width: 240px;
+}
+
+/* Room for "Ask before changes". */
+#sm-integration-tools .sm-tool-policy {
+  width: 184px;
+}
+
+.sm-volume,
+.sm-download {
+  width: 200px;
+}
+
+/* Equal menus keep the play buttons in one line. */
+#sm-notifications-sounds .ura-select-trigger {
+  width: 104px;
+}
+
+.sm-path {
+  overflow-wrap: anywhere;
+}
+
+/* Stands in for the Windows notification, which the app does not draw itself. */
+.sm-toast {
+  position: fixed;
+  inset-block-end: var(--ura-space-4);
+  inset-inline-end: var(--ura-space-4);
+  z-index: 9999;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ura-space-3);
+  width: 344px;
+  padding: var(--ura-space-3);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-elevated);
+  box-shadow: var(--ura-elevation-floating);
+  animation: sm-toast-in 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sm-toast-copy {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-toast-copy strong {
+  color: var(--ura-fg-primary);
+  font-weight: var(--ura-label-weight);
+}
+
+@keyframes sm-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sm-toast {
+    animation: none;
+  }
+}
+
+.sm-log {
+  margin-inline: var(--ura-space-3);
+}
+
+.sm-log + .sm-log {
+  border-block-start: 1px solid var(--ura-border-subtle);
+}
+
+.sm-log-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ura-space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ura-fg-secondary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+  text-align: start;
+  cursor: pointer;
+}
+
+.sm-log-head:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
+  border-radius: var(--ura-space-1);
+}
+
+.sm-log-version {
+  min-width: 48px;
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  font-variant-numeric: tabular-nums;
+  color: var(--ura-fg-primary);
+}
+
+.sm-log-date {
+  flex: 1;
+}
+
+.sm-log-chevron {
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sm-log-head:hover .sm-log-chevron {
+  color: var(--ura-fg-primary);
+}
+
+.sm-log-head[aria-expanded="true"] .sm-log-chevron {
+  transform: rotate(180deg);
+}
+
+.sm-log-notes {
+  display: grid;
+  gap: var(--ura-space-3);
+  padding-block-end: var(--ura-space-4);
+  font-size: var(--ura-type-caption);
+}
+
+.sm-log-kind {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: var(--ura-space-3);
+}
+
+.sm-log-kind h4 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-secondary);
+}
+
+.sm-log-kind ul {
+  display: grid;
+  gap: var(--ura-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sm-log-more {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--ura-space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sm-log-chevron {
+    transition: none;
+  }
+}
+
+.sm-command-prompt {
+  display: grid;
+  gap: var(--ura-space-2);
+  padding: var(--ura-space-3);
+}
+
+.sm-plugin-found {
+  display: grid;
+  gap: var(--ura-space-5);
+}
+
+.sm-role-head > :last-child:not(:first-child) {
+  flex-shrink: 0;
+}
+
+.sm-role-head .ura-btn * {
+  white-space: nowrap;
+}
+
+.sm-short-text textarea {
+  min-height: 64px;
+}
