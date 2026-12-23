@@ -2,6 +2,7 @@
 import { agentsText } from './agents';
 import { appearanceText } from './appearance';
 import { backupText } from './backup';
+import { browserText } from './browser';
 import { commandsText } from './commands';
 import { compactionText } from './compaction';
 import { computerText } from './computer';
@@ -21,6 +22,7 @@ export const SETTINGS_TEXT_EN = {
   ...agentsText.en,
   ...appearanceText.en,
   ...backupText.en,
+  ...browserText.en,
   ...commandsText.en,
   ...compactionText.en,
   ...computerText.en,
@@ -41,6 +43,7 @@ export const SETTINGS_TEXT_JA = {
   ...agentsText.ja,
   ...appearanceText.ja,
   ...backupText.ja,
+  ...browserText.ja,
   ...commandsText.ja,
   ...compactionText.ja,
   ...computerText.ja,
@@ -61,6 +64,7 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...agentsText['zh-Hans'],
   ...appearanceText['zh-Hans'],
   ...backupText['zh-Hans'],
+  ...browserText['zh-Hans'],
   ...commandsText['zh-Hans'],
   ...compactionText['zh-Hans'],
   ...computerText['zh-Hans'],
@@ -81,6 +85,7 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...agentsText['zh-Hant'],
   ...appearanceText['zh-Hant'],
   ...backupText['zh-Hant'],
+  ...browserText['zh-Hant'],
   ...commandsText['zh-Hant'],
   ...compactionText['zh-Hant'],
   ...computerText['zh-Hant'],

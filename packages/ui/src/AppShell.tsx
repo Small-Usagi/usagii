@@ -50,6 +50,7 @@ import { AppSettingsContext, createAppSettings } from './lib/app-settings';
 import { createAppearanceSession } from './lib/appearance-session';
 import { createAutomationSession } from './lib/automation-session';
 import { createBrowserControl } from './lib/browser-control';
+import { defaultBrowserDevice } from './lib/browser-default-device';
 import { createBrowserSettings } from './lib/browser-settings';
 import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
@@ -152,7 +153,6 @@ import {
 import { createWorkspaceSession } from './lib/workspace-session';
 import { AppearancePanel } from './pages/AppearancePanel';
 import { AutomationPanel } from './pages/AutomationPanel';
-import { BrowserSettingsPanel } from './pages/BrowserSettingsPanel';
 import { ChatWorkspace } from './pages/ChatWorkspace';
 import { ContextCachePanel } from './pages/ContextCachePanel';
 import { Diagnostics } from './pages/Diagnostics';
@@ -164,6 +164,7 @@ import { QualificationPanel } from './pages/QualificationPanel';
 import { RepoAgentImportPreview } from './pages/RepoAgentImportPreview';
 import { SubagentsSettingsPanel } from './pages/SubagentsSettingsPanel';
 import { AgentsPage } from './pages/settings/AgentsPage';
+import { BrowserPage } from './pages/settings/BrowserPage';
 import { CommandsPage } from './pages/settings/CommandsPage';
 import { ComputerPage } from './pages/settings/ComputerPage';
 import { IntegrationsPage } from './pages/settings/IntegrationsPage';
@@ -728,9 +729,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
   // Both browser panes share one native tab host and one event stream; the ownership registry
   // keeps each session from adopting, resizing or re-showing the other's tabs.
   const previewTabOwnership = createPreviewTabOwnership();
+  const browserDefaultDevice = () =>
+    defaultBrowserDevice(appSettings.setting('browser').value().screenSize);
   const previewTabSession = createPreviewTabSession({
     ipc: previewTabPort,
     homepage: browserSettings.homepage,
+    defaultDevice: browserDefaultDevice,
     ownership: previewTabOwnership,
     onAfterSwitch: () => {
       if (isPanePreviewActive('secondary')) {
@@ -741,6 +745,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const secondaryPreviewTabSession = createPreviewTabSession({
     ipc: previewTabPort,
     homepage: browserSettings.homepage,
+    defaultDevice: browserDefaultDevice,
     isolated: true,
     ownership: previewTabOwnership,
     onAfterSwitch: () => {
@@ -2494,13 +2499,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <Globe class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.workspace,
-      component: () => (
-        <BrowserSettingsPanel
-          settings={browserSettings}
-          locale={i18n.locale()}
-          optionalTools={optionalToolsIpc}
-        />
-      ),
+      component: () => <BrowserPage settings={browserSettings} optionalTools={optionalToolsIpc} />,
       get entries() {
         return [
           { id: 'browser.homepage', label: i18n.t('browser.settings.homepage') },

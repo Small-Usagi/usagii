@@ -95,6 +95,13 @@ interface BrowserImage {
 
 type ToolOutput = string | { readonly text: string; readonly image: BrowserImage };
 
+/** What Settings allows agents to do in the browser pane. */
+export interface BrowserAgentRules {
+  readonly control: boolean;
+  readonly passwords: boolean;
+  readonly resize: boolean;
+}
+
 export interface BrowserAgentServiceOptions {
   /** Ports of dev servers running for a worktree; read on every call, so a new server counts. */
   readonly devServerPorts?: (worktreePath: string) => readonly number[];
@@ -102,6 +109,38 @@ export interface BrowserAgentServiceOptions {
   readonly credentials?: EphemeralCredentialStore;
   /** Separate headless browser behind `browser_fallback_agent`; it never reaches a preview tab. */
   readonly fallback?: AgentBrowserFallback;
+  /** Current Settings choices, read on every call. Absent means everything is allowed. */
+  readonly agentRules?: () => BrowserAgentRules | Promise<BrowserAgentRules>;
+}
+
+/**
+ * @primitive browserRuleRefusal
+ * @invariants Returns the refusal for a tool the Settings disallow, or `undefined` when the tool may run.
+ * @consumers `BrowserAgentService.callTool`, `packages/engine/test/browser-agent-rules.test.ts`
+ */
+export function browserRuleRefusal(
+  tool: BrowserBridgeToolName,
+  rules: BrowserAgentRules,
+): BrowserControlError | undefined {
+  if (!rules.control) {
+    return new BrowserControlError(
+      'CONTROL_OFF',
+      'Browser control is turned off in Settings. Ask the user to turn it on.',
+    );
+  }
+  if (tool === 'browser_request_credential_fill' && !rules.passwords) {
+    return new BrowserControlError(
+      'PASSWORD_REQUESTS_OFF',
+      'Password requests are turned off in Settings. Ask the user to fill it in.',
+    );
+  }
+  if (tool === 'browser_set_viewport' && !rules.resize) {
+    return new BrowserControlError(
+      'RESIZE_OFF',
+      'Screen size changes are turned off in Settings. Ask the user to resize the tab.',
+    );
+  }
+  return undefined;
 }
 
 interface TabState {
@@ -387,6 +426,9 @@ export class BrowserAgentService {
   ): Promise<BrowserToolReply> {
     let tabId: string | undefined;
     try {
+      const rules = await this.options.agentRules?.();
+      const refusal = rules ? browserRuleRefusal(tool, rules) : undefined;
+      if (refusal) throw refusal;
       this.authorize(caller, tool);
       if (tool === 'browser_fallback_agent') {
         tabId = stringArg(args, 'tabId');

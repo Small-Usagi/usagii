@@ -178,7 +178,21 @@ async function main(): Promise<void> {
     devServer = new DevServerManager({ pty });
     const devServers = devServer;
     const optionalTools = new OptionalToolsService({ worker });
+    const appRouter = new AppRouter();
+    const appSettings = new AppSettingsService(worker, appRouter);
     browserAgent = new BrowserAgentService({
+      agentRules: async () => {
+        try {
+          const browser = await appSettings.get('browser');
+          return {
+            control: browser.agentControl,
+            passwords: browser.agentPasswords,
+            resize: browser.agentResize,
+          };
+        } catch {
+          return { control: true, passwords: true, resize: true };
+        }
+      },
       devServerPorts: (worktreePath) =>
         devServers
           .list(worktreePath)
@@ -306,10 +320,9 @@ async function main(): Promise<void> {
     ahp = await startAhpService({ dbPath: path, sessionId: profileId, pipeName, chat });
     arbitrator = ahp.arbitrator;
 
-    const appRouter = new AppRouter();
     appFeatures = registerAppFeatures({
       router: appRouter,
-      settings: new AppSettingsService(worker, appRouter),
+      settings: appSettings,
       secrets: new EngineSecretStore(worker),
       host: new HostBridge(appRouter),
       worker,
