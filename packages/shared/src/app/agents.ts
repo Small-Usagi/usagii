@@ -11,6 +11,8 @@ import { harnessModelChoiceSchema } from './model-choice';
 
 export const AGENTS_MAX = 32;
 export const AGENT_NOTE_MAX = 16;
+/** The tool rule for every MCP server and integration without one of its own. */
+export const ANY_SERVER_TOOL = 'mcp__*';
 
 /** Who you talk to, picked under the message box. */
 export const agentSchema = z.strictObject({

@@ -23,19 +23,7 @@ import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import { CircleCheck, Globe, Power, X } from '../../primitives/icon';
 import { createFlipList } from '../../primitives/motion';
 import { SectionTabs } from '../../primitives/tabs';
-import {
-  AtlassianMark,
-  CloudflareMark,
-  GithubMark,
-  GitlabMark,
-  LinearMark,
-  NotionMark,
-  PosthogMark,
-  SentryMark,
-  StripeMark,
-  SupabaseMark,
-  VercelMark,
-} from './mcp/brand-marks';
+import { INTEGRATION_MARKS } from './mcp/brand-marks';
 import {
   CallError,
   FixButton,
@@ -46,21 +34,8 @@ import {
   useMcpServers,
 } from './mcp/McpParts';
 import { useSubpage } from './shared/ItemList';
-import { ResetSection, type RowGlyph, rowIcon, SearchField } from './shared/SettingsRows';
+import { ResetSection, rowIcon, SearchField } from './shared/SettingsRows';
 
-const MARKS: Readonly<Record<McpVendor, RowGlyph>> = {
-  atlassian: AtlassianMark,
-  cloudflare: CloudflareMark,
-  github: GithubMark,
-  gitlab: GitlabMark,
-  linear: LinearMark,
-  notion: NotionMark,
-  posthog: PosthogMark,
-  sentry: SentryMark,
-  stripe: StripeMark,
-  supabase: SupabaseMark,
-  vercel: VercelMark,
-};
 const VENDORS = Object.keys(MCP_INTEGRATIONS) as McpVendor[];
 /** Services that know no sign-in for other apps: the login of their own command line tool is used. */
 const usesCli = (vendor: McpVendor | null) => vendor === 'github';
@@ -133,7 +108,7 @@ function IntegrationList(props: {
   /** One lasting card per service, so it can glide from Available to Connected. */
   const cards = VENDORS.map((vendor) => {
     const { name } = MCP_INTEGRATIONS[vendor];
-    const Mark = MARKS[vendor];
+    const Mark = INTEGRATION_MARKS[vendor];
     const server = () => connectedAs(vendor);
     const waiting = () => serverOf(vendor) !== undefined && !server();
     const item: ActionCardItem = {

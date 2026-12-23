@@ -251,6 +251,8 @@ export interface AcpAdapterOptions {
     readonly args: readonly string[];
     readonly env?: Readonly<Record<string, string>>;
   }>;
+  /** Vendor extras for the session (`_meta` of `session/new`, `load` and `resume`). */
+  readonly sessionMeta?: Readonly<Record<string, unknown>>;
   readonly onResumeFallback?: () => Promise<string | null>;
   /**
    * Last rewrite of the turn's prompt, once the session that receives it is known. `resumed` is
@@ -1253,6 +1255,10 @@ export class AcpAdapter implements AdapterContract {
       sendSystemPrompt && systemPrompt
         ? { systemPrompt: formatSystemPromptParam(systemPrompt) }
         : {};
+    const sessionExtras = {
+      ...promptPatch,
+      ...(this.options.sessionMeta ? { _meta: this.options.sessionMeta } : {}),
+    };
 
     if (this.options.resumeSessionId && supportsSessionResume(initRes)) {
       this.loadingSession = true;
@@ -1261,7 +1267,7 @@ export class AcpAdapter implements AdapterContract {
           sessionId: this.options.resumeSessionId,
           cwd: sessionCwd,
           mcpServers,
-          ...promptPatch,
+          ...sessionExtras,
         });
         this.activeSessionId = this.options.resumeSessionId;
         this.sessionLoaded = true;
@@ -1281,7 +1287,7 @@ export class AcpAdapter implements AdapterContract {
           sessionId: this.options.resumeSessionId,
           cwd: sessionCwd,
           mcpServers,
-          ...promptPatch,
+          ...sessionExtras,
         });
         this.activeSessionId = this.options.resumeSessionId;
         this.sessionLoaded = true;
@@ -1297,7 +1303,7 @@ export class AcpAdapter implements AdapterContract {
     const created = await this.peer.request<{ sessionId?: string }>('session/new', {
       cwd: sessionCwd,
       mcpServers,
-      ...promptPatch,
+      ...sessionExtras,
     });
     if (!created || typeof created.sessionId !== 'string' || created.sessionId.length === 0) {
       throw new AcpRpcError(-32603, 'ACP session/new returned invalid sessionId');

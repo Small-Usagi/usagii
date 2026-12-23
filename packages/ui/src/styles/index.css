@@ -4016,6 +4016,18 @@ body,
   color: var(--ura-cmp-violet);
 }
 
+.ura-cmp-tone-coral {
+  color: var(--ura-role-coral-fg);
+}
+
+.ura-cmp-tone-orange {
+  color: var(--ura-role-amber-fg);
+}
+
+.ura-cmp-tone-rose {
+  color: var(--ura-role-rose-fg);
+}
+
 .ura-cmp-tone-accent {
   color: var(--ura-accent-fg);
 }

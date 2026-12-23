@@ -1,6 +1,12 @@
 import type { JSX } from '@solidjs/web';
 import { Dynamic } from '@solidjs/web';
-import { type ChatPlace, type SubagentRunState, TERMINAL_PROFILE_IDS } from '@usagii/shared';
+import {
+  agentMenu,
+  type ChatPlace,
+  type SubagentRunState,
+  startAgent,
+  TERMINAL_PROFILE_IDS,
+} from '@usagii/shared';
 import {
   createEffect,
   createMemo,
@@ -397,6 +403,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   const appRpc =
     untrack(() => props.appRpc) ?? createAppRpc(() => Promise.reject(new Error('no_engine')));
   const appSettings = createAppSettings(appRpc);
+  const agentSettings = appSettings.setting('agents');
   const showDiagnostics = (): boolean => props.showDiagnostics === true;
   const appearanceSession = createAppearanceSession(props.ipc);
   const ahpClient = props.ahpPort ? createAhpClient(props.ahpPort) : undefined;
@@ -427,6 +434,15 @@ export function AppShell(props: AppShellProps): JSX.Element {
         ? 'auto'
         : 'text-only',
     projectPermission: () => chatProject.own()?.permission ?? null,
+    agents: {
+      all: () => agentSettings.value().agents,
+      menu: () => agentMenu(agentSettings.value(), chatProject.own()),
+      start: (projectId) => {
+        const root = projectId === undefined ? chatProject.root() : projectRootOf(projectId);
+        const own = root ? appSettings.setting('project').value(root) : null;
+        return startAgent(agentSettings.value(), own);
+      },
+    },
     projectModel: (projectId) => {
       const root = projectRootOf(projectId);
       return root ? appSettings.setting('project').value(root).model : null;
@@ -2813,7 +2829,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <Bot class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
-      component: () => <AgentsPage />,
+      component: () => <AgentsPage subagents={subagentSettings} />,
+      get entries() {
+        return [
+          { id: 'agents.default', label: i18n.t('agents.default.label') },
+          { id: 'agents.list', label: i18n.t('agents.new') },
+        ];
+      },
     },
     {
       id: 'subagents' as const,

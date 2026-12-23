@@ -83,6 +83,7 @@ import {
   type PendingApprovalRecord,
   toPendingApprovalItem,
 } from '../acp/approvals';
+import { claudeToolRules } from '../acp/claude-rules';
 import { dialectForHarness } from '../acp/dialects';
 import { type HandoffSourceRow, hydrateStoredHandoffPacket } from '../acp/handoff';
 import { toolTitle } from '../acp/normalize';
@@ -8149,6 +8150,10 @@ export class DurableChatService implements ContextChatDelegate {
               permission: readOnlyChild ? 'read_only' : bridge.permission,
             };
             const launch = withTurnArgs(candidate.launch, childControls);
+            const childMeta = claudeToolRules(
+              candidate.launch.manifest.harnessId,
+              profile.toolPolicies,
+            );
             // Child workers NEVER receive the spawn MCP bridge (`mcpServers: []`, depth <= 1).
             return this.acpAdapterFactory
               ? this.acpAdapterFactory({
@@ -8170,6 +8175,7 @@ export class DurableChatService implements ContextChatDelegate {
                   distro: bridge.distro,
                   mcpServers: [],
                   denyNativeQuestions: true,
+                  ...(childMeta ? { sessionMeta: childMeta } : {}),
                 });
           };
           const disposeChildAdapter = async (
@@ -9684,6 +9690,7 @@ export class DurableChatService implements ContextChatDelegate {
         env: {},
       };
       const asksItself = mcpTurn?.asksItself;
+      const sessionMeta = claudeToolRules(input.launch.manifest.harnessId, agent.toolPolicies);
       adapter = this.acpAdapterFactory
         ? this.acpAdapterFactory({
             launch,
@@ -9737,6 +9744,7 @@ export class DurableChatService implements ContextChatDelegate {
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
             ...(asksItself ? { asksItself } : {}),
+            ...(sessionMeta ? { sessionMeta } : {}),
           });
     } else {
       adapter = createFakeAdapter({

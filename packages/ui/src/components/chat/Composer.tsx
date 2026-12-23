@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import {
+  BUILTIN_AGENTS,
   composerMentionKindSchema,
   type ModelRouteRecord,
   type PermissionLevel,
@@ -82,6 +83,7 @@ import {
 } from '../../registries/slashCommandRegistry';
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
+import { AGENT_TONES } from './composer/agent-tones';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerInlineEditor } from './composer/ComposerInlineEditor';
@@ -154,12 +156,6 @@ const PERMISSION_TONES: Readonly<Record<PermissionLevel, ComposerTone>> = {
   full: 'amber',
   ask: 'sky',
   read_only: 'emerald',
-};
-
-const PRESET_TONES: Readonly<Record<string, ComposerTone>> = {
-  builder: 'amber',
-  planner: 'sky',
-  reviewer: 'emerald',
 };
 
 /** Ctrl+T belongs to the browser while focus is inside the preview pane (spec Q4). */
@@ -938,7 +934,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     props.session.route() === 'acp' &&
     selectedAvailableHarness() !== null &&
     selectedAvailableHarness()?.enforceableReadOnly === false;
-  type AgentPreset = ReturnType<ChatSession['preset']>;
   const permissionMenu: IconPillMenuGroup<PermissionLevel> = {
     get sectionLabel() {
       return t('chat.composer.permission.label');
@@ -974,7 +969,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     },
     onChange: (value) => props.session.setPermission(value),
   };
-  const presetMenu: IconPillMenuGroup<AgentPreset> = {
+  const presetMenu: IconPillMenuGroup<string> = {
     get sectionLabel() {
       return t('chat.composer.presetLabel');
     },
@@ -982,22 +977,16 @@ export function Composer(props: ComposerProps): JSX.Element {
       return props.session.preset();
     },
     get options() {
-      return [
-        { value: 'builder', label: t('chat.composer.preset.builder'), tone: 'amber' },
-        {
-          value: 'reviewer',
-          label: t('chat.composer.preset.reviewer'),
-          hint: t('chat.composer.mode.hintReview'),
-          tone: 'emerald',
-        },
-      ] as const;
+      return (props.session.agents?.() ?? BUILTIN_AGENTS).map((agent) => ({
+        value: agent.id,
+        label: agent.name,
+        tone: AGENT_TONES[agent.color],
+        ...(agent.note ? { hint: agent.note } : {}),
+      }));
     },
     onChange: (value) => props.session.setPreset(value),
   };
-  const overflowGroups: readonly IconPillMenuGroup<PermissionLevel | AgentPreset>[] = [
-    permissionMenu,
-    presetMenu,
-  ];
+  const overflowGroups: readonly IconPillMenuGroup<string>[] = [permissionMenu, presetMenu];
 
   // Mod+T opens the effort popover, and steps to the next level while it is open (spec Q4).
   createHotkey(
@@ -1574,10 +1563,9 @@ export function Composer(props: ComposerProps): JSX.Element {
               dashOffset={contextStats().dashOffset}
             />
             <div class="ura-chat-composer-mode">
-              <IconPillMenu<AgentPreset>
+              <IconPillMenu<string>
                 {...presetMenu}
                 icon={<span aria-hidden="true" />}
-                iconTone={(value) => PRESET_TONES[value]}
                 triggerMode="text"
                 tintedTrigger
                 label={presetMenu.sectionLabel}

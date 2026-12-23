@@ -1,6 +1,7 @@
 import {
   type AgentHookEvent,
   type AgentHookRule,
+  ANY_SERVER_TOOL,
   inferSubagentRoleKind,
   type SandboxPolicy,
   type SubagentProfile,
@@ -315,7 +316,8 @@ export const defaultHookCommandExecutor: HookCommandExecutor = async (input) => 
 /**
  * @primitive toolPolicyLookup
  * @invariants Answers for a call's candidate names (raw, lowercased and canonical id): `deny` > `ask` > `allow` >
- * `inherit` (also for unlisted). An entry with `*` covers every tool that matches it (`mcp__notes__*`). Pure.
+ * `inherit` (also for unlisted). An entry with `*` covers every tool that matches it (`mcp__notes__*`).
+ * `ANY_SERVER_TOOL` (`mcp__*`) only counts for tools no other entry names, and never for Usagii's own. Pure.
  * @consumers `AgentHookRunner` (subagent roles), `DurableChatService` (the agent of a turn)
  */
 export function toolPolicyLookup(
@@ -324,6 +326,7 @@ export function toolPolicyLookup(
   const exact = new Map<SubagentToolPolicy, Set<string>>();
   const globs: { readonly glob: string; readonly policy: SubagentToolPolicy }[] = [];
   for (const [rawName, policy] of Object.entries(policies ?? {})) {
+    if (rawName === ANY_SERVER_TOOL) continue;
     if (rawName.includes('*')) globs.push({ glob: rawName, policy });
     const set = exact.get(policy) ?? new Set<string>();
     exact.set(policy, set);
@@ -342,7 +345,10 @@ export function toolPolicyLookup(
           globs.some((entry) => entry.policy === policy && globMatch(entry.glob, name))
         );
       });
-    return (['deny', 'ask', 'allow'] as const).find(has) ?? 'inherit';
+    const named = (['deny', 'ask', 'allow'] as const).find(has);
+    if (named) return named;
+    const fromServer = names.some((name) => /^mcp__(?!usagii)/i.test(name));
+    return (fromServer && policies?.[ANY_SERVER_TOOL]) || 'inherit';
   };
 }
 

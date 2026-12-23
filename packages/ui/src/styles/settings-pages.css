@@ -1500,20 +1500,6 @@
   margin-inline-end: calc(32px + var(--ura-space-2));
 }
 
-/* ---------- Agents ---------- */
-
-.ura-cmp-tone-coral {
-  color: var(--ura-role-coral-fg);
-}
-
-.ura-cmp-tone-orange {
-  color: var(--ura-role-amber-fg);
-}
-
-.ura-cmp-tone-rose {
-  color: var(--ura-role-rose-fg);
-}
-
 /* Usage: every account's limits stand in the same two columns, so they compare down the list. */
 .ura-set-usage-name {
   color: var(--ura-fg-primary);
@@ -1876,4 +1862,12 @@
 
 .ura-set-short-text textarea {
   min-height: 64px;
+}
+
+/* Project: a skill's own text can be a whole paragraph; two lines say enough in a list of switches. */
+[data-setting-id^="project."] .ura-prop-row-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }

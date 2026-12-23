@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import {
   type AutoVerifyConfig,
+  BUILTIN_AGENTS,
   DEFAULT_AUTO_VERIFY_CONFIG,
   DEFAULT_CONTEXT_SETTINGS,
   projectOverridesSchema,
@@ -45,6 +46,8 @@ const APP: Record<string, Record<string, unknown>> = {
   skills: { enabled: {}, projectEnabled: {} },
   plugins: { enabled: {}, projectEnabled: {} },
   notifications: { when: 'away' },
+  mcp: { enabled: {}, projectEnabled: {} },
+  agents: { defaultId: 'builder', agents: [...BUILTIN_AGENTS] },
 };
 
 function mount(options: { readonly projects?: boolean; readonly rulesFail?: boolean } = {}) {
@@ -97,6 +100,13 @@ function mount(options: { readonly projects?: boolean; readonly rulesFail?: bool
         case 'project.removeEnv':
           names = names.filter((name) => name !== params.name);
           return { names };
+        case 'mcp.list':
+          return {
+            servers: [
+              { id: 'notes', name: 'Notes', vendor: null, address: 'notes.exe', mainId: null },
+              { id: 'linear', name: 'Linear', vendor: 'linear', address: '', mainId: null },
+            ],
+          };
         case 'skills.list':
           return { skills: [] };
         default:
@@ -191,6 +201,20 @@ describe('ProjectPage', () => {
       [`project@${TWO}`]: { notifications: false, backgroundCompactionEnabled: false },
       [`computer@${TWO}`]: { enabled: false },
     });
+  });
+
+  test('agents and MCP servers can be switched for this project', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('switch', { name: 'Use Reviewer in Two' }));
+    fireEvent.click(page.view.getByRole('switch', { name: 'Use Notes in Two' }));
+    await settle();
+    expect(page.own()[`project@${TWO}`]).toEqual({ agents: { reviewer: false } });
+    expect(page.row('reset').textContent).toContain('(2)');
+    // The last agent in the menu stays; a service nobody signed in to isn't listed.
+    const last = page.view.getByRole('switch', { name: 'Use Builder in Two' });
+    expect(last.hasAttribute('disabled')).toBe(true);
+    expect(page.view.queryByRole('switch', { name: 'Use Linear in Two' })).toBeNull();
   });
 
   test('AGENTS.md is created on Save, with the revision that was read', async () => {

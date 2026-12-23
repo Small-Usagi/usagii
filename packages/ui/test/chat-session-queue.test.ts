@@ -1,6 +1,11 @@
 import './setup-dom';
 import { describe, expect, test } from 'bun:test';
-import { parseUserTurnEnvelope, type QueuedFollowUpItem } from '@usagii/shared';
+import {
+  BUILTIN_AGENTS,
+  newAgent,
+  parseUserTurnEnvelope,
+  type QueuedFollowUpItem,
+} from '@usagii/shared';
 import { createNoopChatIpc } from '../src/AppShell';
 import {
   createChatSession,
@@ -111,6 +116,48 @@ describe('chat-session queue state', () => {
     try {
       expect(await session.promoteQueued('q-1', THREAD)).toBe(true);
       expect(seen).toEqual([THREAD]);
+    } finally {
+      session.dispose();
+    }
+  });
+});
+
+describe('chat-session agents', () => {
+  test('a new chat starts with the default, keeps its own pick, and the next one starts fresh', async () => {
+    const sent: string[] = [];
+    const noop = createNoopChatIpc();
+    const momo = newAgent('momo', 'Momo');
+    let menu = [...BUILTIN_AGENTS, momo];
+    const session = createChatSession(
+      {
+        ...noop,
+        sendTurn: async (input) => {
+          sent.push(input.presetId);
+          return noop.sendTurn(input);
+        },
+      },
+      {
+        agents: {
+          all: () => [...BUILTIN_AGENTS, momo],
+          menu: () => menu,
+          start: () => 'reviewer',
+        },
+      },
+    );
+    try {
+      expect(session.preset()).toBe('reviewer');
+      session.setPreset('momo');
+      session.updateCurrentDraft(() => createOrderedDraft('hi'));
+      await session.sendCurrentDraft();
+      expect(sent).toEqual(['momo']);
+      expect(session.preset()).toBe('momo');
+      // Hidden later: this chat keeps it, also in its menu.
+      menu = [...BUILTIN_AGENTS];
+      expect(session.preset()).toBe('momo');
+      expect(session.agents?.().map((agent) => agent.id)).toContain('momo');
+      session.startNewSession();
+      expect(session.preset()).toBe('reviewer');
+      expect(session.agents?.().map((agent) => agent.id)).not.toContain('momo');
     } finally {
       session.dispose();
     }

@@ -91,6 +91,7 @@ export {
   AGENTS_MAX,
   type Agent,
   type AgentsSettings,
+  ANY_SERVER_TOOL,
   agentMenu,
   agentSchema,
   agentsSettingsSchema,

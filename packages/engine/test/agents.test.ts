@@ -8,6 +8,7 @@ import {
   startAgent,
 } from '@usagii/shared';
 import { ApprovalPolicyEngine } from '../src/acp/approvals';
+import { claudeToolRules } from '../src/acp/claude-rules';
 import { toolPolicyLookup } from '../src/orchestrator/agent-hook-runner';
 
 const settings: AgentsSettings = {
@@ -71,9 +72,35 @@ describe("an agent's tool rules", () => {
     expect(verdict({ 'mcp__notes__*': 'ask' }, 'mcp__other__add_note')).toBeNull();
   });
 
+  test("the rule for all servers yields to a server's own one, and leaves Usagii's tools alone", () => {
+    const rules = { 'mcp__*': 'deny', 'mcp__notes__*': 'allow' } as const;
+    expect(verdict(rules, 'mcp__notes__add_note')).toBe('allow');
+    expect(verdict(rules, 'mcp__github__create_issue')).toBe('deny');
+    expect(verdict(rules, 'mcp__usagii-subagents__spawn_subagent')).toBeNull();
+    expect(verdict(rules, 'Read')).toBeNull();
+  });
+
   test('the stricter of them and the permission rules counts', () => {
     expect(verdict({ run_command: 'allow' }, 'Bash', 'ask')).toBe('ask');
     expect(verdict({ run_command: 'deny' }, 'Bash', 'allow')).toBe('deny');
     expect(verdict({ run_command: 'inherit' }, 'Bash', 'allow')).toBe('allow');
+  });
+
+  test('Claude Code gets them under its own names, other harnesses get nothing', () => {
+    const rules = { run_command: 'deny', edit_file: 'ask', read_file: 'allow' } as const;
+    expect(claudeToolRules('claude-code', rules)).toEqual({
+      claudeCode: {
+        options: {
+          settings: {
+            permissions: {
+              deny: ['Bash', 'PowerShell'],
+              ask: ['Edit', 'MultiEdit', 'NotebookEdit'],
+            },
+          },
+        },
+      },
+    });
+    expect(claudeToolRules('claude-code', { read_file: 'allow' })).toBeUndefined();
+    expect(claudeToolRules('codex', rules)).toBeUndefined();
   });
 });

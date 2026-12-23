@@ -7,10 +7,12 @@ import type { JSX } from '@solidjs/web';
 import {
   type AppearanceSettings,
   type AutoVerifyConfig,
+  agentMenu,
   DEFAULT_AUTO_VERIFY_CONFIG,
   type HarnessModelChoice,
   isSubagentProfileEnabled,
   isSwitchedOn,
+  type McpServer,
   type PermissionLevel,
   type PluginItem,
   type ProjectOverrides,
@@ -19,6 +21,7 @@ import {
   type SkillItem,
   SUBAGENT_MAX_SWARM_CONCURRENCY,
   SUBAGENT_MIN_SWARM_CONCURRENCY,
+  startAgent,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import { IconPillMenu } from '../../components/chat/composer/IconPillMenu';
@@ -39,6 +42,7 @@ import { NumberStepper } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bell,
+  Bot,
   Clock,
   Cpu,
   CursorPointer,
@@ -47,6 +51,7 @@ import {
   ListChecks,
   Lock,
   Monitor,
+  Plug,
   Puzzle,
   QueueList,
   RefreshCw,
@@ -58,7 +63,10 @@ import {
   Workflow,
 } from '../../primitives/icon';
 import { SectionTabs } from '../../primitives/tabs';
+import { agentAbout } from './AgentsPage';
+import { INTEGRATION_MARKS } from './mcp/brand-marks';
 import { RulesRows, VariableRows } from './project/ProjectRepo';
+import { AgentMenuField } from './shared/AgentMenuField';
 import { HomepageRow, screenSizeOptions } from './shared/BrowserRows';
 import { type ContextField, ContextRows, contextValueLabel } from './shared/ContextRows';
 import { HarnessModelField, harnessModelLabel, useHarnessModels } from './shared/HarnessModelField';
@@ -168,6 +176,8 @@ function ProjectSettings(
   const computer = useAppSetting('computer');
   const skillSwitches = useAppSetting('skills');
   const pluginSwitches = useAppSetting('plugins');
+  const mcpSwitches = useAppSetting('mcp');
+  const agentSettings = useAppSetting('agents');
   const checks = untrack(() => props.checks)(() => root);
 
   const own = createMemo((): ProjectOverrides => setting.value(root));
@@ -183,6 +193,7 @@ function ProjectSettings(
 
   const [skills, setSkills] = createSignal<readonly SkillItem[]>([]);
   const [plugins, setPlugins] = createSignal<readonly PluginItem[]>([]);
+  const [servers, setServers] = createSignal<readonly McpServer[]>([]);
   let alive = true;
   const loadLists = (): void => {
     void rpc.call('skills.list', { project: root }).then(
@@ -200,7 +211,21 @@ function ProjectSettings(
     );
   };
   loadLists();
-  const stops = [rpc.on('skills.changed', loadLists), rpc.on('plugins.changed', loadLists)];
+  const loadServers = (): void => {
+    void rpc.call('mcp.list', {}).then(
+      (result) => {
+        // An integration that was never signed in to has nothing to offer yet.
+        if (alive) setServers(result.servers.filter((s) => !s.vendor || s.mainId !== null));
+      },
+      () => undefined,
+    );
+  };
+  loadServers();
+  const stops = [
+    rpc.on('skills.changed', loadLists),
+    rpc.on('plugins.changed', loadLists),
+    rpc.on('mcp.changed', loadServers),
+  ];
   onCleanup(() => {
     alive = false;
     for (const stop of stops) stop();
@@ -300,6 +325,8 @@ function ProjectSettings(
     readonly appOn: () => boolean;
     readonly changed: () => boolean;
     readonly locked?: () => boolean;
+    /** On, and it can't be switched off here. */
+    readonly fixed?: () => boolean;
     readonly onChange: (on: boolean) => void;
     readonly onFollow: () => void;
   }): JSX.Element => (
@@ -316,12 +343,12 @@ function ProjectSettings(
       <Switch
         ariaLabel={t('projectPage.member.use', { name: row.name, project: props.name })}
         checked={row.on() && !row.locked?.()}
-        disabled={!setting.ready() || row.locked?.()}
+        disabled={!setting.ready() || row.locked?.() || row.fixed?.()}
         onChange={row.onChange}
       />
     </PropertyRow>
   );
-  const listSwitch = (list: typeof skillSwitches | typeof pluginSwitches) => {
+  const listSwitch = (list: typeof skillSwitches | typeof pluginSwitches | typeof mcpSwitches) => {
     const mine = () => list.own(root).projectEnabled ?? {};
     return {
       on: (key: string) => isSwitchedOn(list.value(root), key),
@@ -340,22 +367,27 @@ function ProjectSettings(
   };
   const skillList = listSwitch(skillSwitches);
   const pluginList = listSwitch(pluginSwitches);
+  const serverList = listSwitch(mcpSwitches);
 
   const roles = createMemo(() => props.subagents.settings().profiles);
   const subagentsOn = () => own().subagents ?? props.subagents.settings().enableSubagents;
-  const setRole = (id: string, on: boolean | undefined): void => {
-    const { [id]: _dropped, ...rest } = own().roles;
+  const setMember = (field: 'agents' | 'roles', id: string, on: boolean | undefined): void => {
+    const { [id]: _dropped, ...rest } = own()[field];
     const next = on === undefined ? rest : { ...rest, [id]: on };
-    if (Object.keys(next).length === 0) follow('roles');
-    else save({ roles: next });
+    if (Object.keys(next).length === 0) follow(field);
+    else save({ [field]: next });
   };
+  /** This project's agent menu; the app's, when hiding agents would leave it empty. */
+  const menu = createMemo(() => agentMenu(agentSettings.value(), own()));
 
   /** Everything here that differs from the app. A role, skill or plugin deleted in the app no longer counts. */
   const changed = createMemo(() => {
-    const { roles: ownRoles, ...fields } = own();
+    const { roles: ownRoles, agents: ownAgents, ...fields } = own();
     return (
       Object.values(fields).filter((value) => value !== null).length +
       roles().filter((role) => ownRoles[role.id] !== undefined).length +
+      agentSettings.value().agents.filter((agent) => ownAgents[agent.id] !== undefined).length +
+      serverList.count(servers().map((server) => server.id)) +
       Object.keys(browser.own(root)).length +
       Object.keys(computer.own(root)).length +
       skillList.count([...new Set(skills().map((skill) => skill.key))]) +
@@ -363,11 +395,22 @@ function ProjectSettings(
     );
   });
   const followAll = (): void => {
-    for (const list of [setting, browser, computer, skillSwitches, pluginSwitches]) {
+    for (const list of [setting, browser, computer, skillSwitches, pluginSwitches, mcpSwitches]) {
       void list.reset({ project: root });
     }
   };
 
+  /** Integrations first, then the user's own servers; the first list shown is where the Tools tab leads. */
+  const serverSections = createMemo(() => {
+    const own = servers().filter((server) => !server.vendor);
+    const signedIn = servers().filter((server) => server.vendor);
+    return [
+      { key: 'integrations', title: t('integrations.title'), items: signedIn },
+      { key: 'servers', title: t('mcp.title'), items: own },
+    ]
+      .filter((section) => section.items.length > 0)
+      .map((section, index) => ({ ...section, id: index === 0 ? 'tools' : section.key }));
+  });
   const contextSettings = createMemo(() => projectContextSettings(props.context.settings(), own()));
   const saveContext: Parameters<typeof ContextRows>[0]['save'] = (patch) => {
     const { autoCompactThreshold, compactionThresholdTokens, ...rest } = patch;
@@ -418,6 +461,22 @@ function ProjectSettings(
       </Show>
 
       <Section id="sessions" title={t('projectPage.tab.sessions')}>
+        <PropertyRow
+          label={t('chat.composer.mode.label')}
+          description={t('agents.project.default.info')}
+          settingId="project.agent"
+          leading={rowIcon(Bot)}
+        >
+          {backTo('agent', t('chat.composer.mode.label'), () => {
+            const id = startAgent(agentSettings.value());
+            return agentSettings.value().agents.find((agent) => agent.id === id)?.name ?? '';
+          })}
+          <AgentMenuField
+            agents={menu()}
+            value={startAgent(agentSettings.value(), own())}
+            onChange={(agent) => save({ agent })}
+          />
+        </PropertyRow>
         <PropertyRow
           label={t('projectPage.model.label')}
           description={t('projectPage.model.info')}
@@ -503,7 +562,37 @@ function ProjectSettings(
         </For>
       </Section>
 
-      <Section id="agents" title={t('projectPage.subagents.title')}>
+      <Section id="agents" title={t('agents.title')}>
+        <For each={agentSettings.value().agents} keyed={(agent) => agent.id}>
+          {(agent) => {
+            const on = () => menu().some((entry) => entry.id === agent().id);
+            return (
+              <>
+                {member({
+                  id: `agent.${agent().id}`,
+                  get name() {
+                    return agent().name;
+                  },
+                  get description() {
+                    return on() && menu().length === 1 ? t('agents.last') : agentAbout(t, agent());
+                  },
+                  get leading() {
+                    return <RoleTile icon={agent().icon} color={agent().color} />;
+                  },
+                  on,
+                  appOn: () => agent().on,
+                  changed: () => own().agents[agent().id] !== undefined,
+                  fixed: () => on() && menu().length === 1,
+                  onChange: (next) => setMember('agents', agent().id, next),
+                  onFollow: () => setMember('agents', agent().id, undefined),
+                })}
+              </>
+            );
+          }}
+        </For>
+      </Section>
+
+      <Section id="subagents" title={t('projectPage.subagents.title')}>
         {ownToggle('subagents', Workflow, () => props.subagents.settings().enableSubagents)}
         <PropertyRow
           label={t('projectPage.subagentLimit.label')}
@@ -536,17 +625,41 @@ function ProjectSettings(
                 appOn: () => isSubagentProfileEnabled(role),
                 changed: () => own().roles[role.id] !== undefined,
                 locked: () => !subagentsOn(),
-                onChange: (on) => setRole(role.id, on),
-                onFollow: () => setRole(role.id, undefined),
+                onChange: (on) => setMember('roles', role.id, on),
+                onFollow: () => setMember('roles', role.id, undefined),
               })}
             </>
           )}
         </For>
       </Section>
 
+      <For each={serverSections()}>
+        {(section) => (
+          <LongSection
+            id={section.id}
+            title={section.title}
+            items={section.items}
+            row={(server) =>
+              member({
+                id: `server.${server.id}`,
+                name: server.name,
+                description: server.vendor
+                  ? t(`integrations.vendor.${server.vendor}`)
+                  : server.address,
+                leading: rowIcon(server.vendor ? INTEGRATION_MARKS[server.vendor] : Plug),
+                on: () => serverList.on(server.id),
+                appOn: () => serverList.appOn(server.id),
+                changed: () => serverList.changed(server.id),
+                onChange: (on) => serverList.set(server.id, on),
+                onFollow: () => serverList.follow(server.id),
+              })
+            }
+          />
+        )}
+      </For>
       <Show when={skills().length > 0}>
         <LongSection
-          id="tools"
+          id={servers().length > 0 ? 'skills' : 'tools'}
           title={t('projectPage.skills.title')}
           items={skills()}
           row={(skill) =>
@@ -569,7 +682,7 @@ function ProjectSettings(
       </Show>
       <Show when={plugins().length > 0}>
         <LongSection
-          id={skills().length > 0 ? 'plugins' : 'tools'}
+          id={servers().length + skills().length > 0 ? 'plugins' : 'tools'}
           title={t('projectPage.plugins.title')}
           items={plugins()}
           row={(plugin) =>

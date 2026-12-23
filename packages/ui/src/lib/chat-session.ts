@@ -1,4 +1,5 @@
 import {
+  type Agent,
   type AhpEnvelope,
   type AhpErrorCode,
   type ApprovalDecision,
@@ -6,6 +7,7 @@ import {
   type AutoVerifyStatus,
   autoVerifyResultPayloadSchema,
   type BlobMediaType,
+  BUILTIN_AGENTS,
   type ChecklistItem,
   COMPACTION_SUMMARY_MAX_CHARS,
   type CommittedRow,
@@ -317,6 +319,8 @@ export interface ChatSessionOptions {
   readonly projectPermission?: () => PermissionLevel | null;
   /** The model new chats of a project start with, when it sets its own. */
   readonly projectModel?: (projectId: string) => HarnessModelChoice | null;
+  /** The agents a chat can use. Omitted: Builder and Reviewer. */
+  readonly agents?: SessionAgents;
   /** Optional dynamic render mode resolver (`auto` vs `text-only` when visual responses are disabled). */
   readonly renderMode?: () => 'auto' | 'cards' | 'text-only';
   /**
@@ -1028,6 +1032,16 @@ export interface CompactionInProgress {
 /** How long a `running` compaction stays shown without its settle push. */
 export const COMPACTION_STALE_MS = 5 * 60_000;
 
+/** Where a chat session gets its agents from. */
+export interface SessionAgents {
+  /** Every agent, also those not in the menu. */
+  readonly all: () => readonly Agent[];
+  /** The menu of the open chat's project. */
+  readonly menu: () => readonly Agent[];
+  /** The agent new sessions of a project start with; without `projectId`, the open chat's project. */
+  readonly start: (projectId?: string | null) => string;
+}
+
 export interface ChatSession {
   readonly threads: Accessor<readonly ThreadListItem[]>;
   readonly filter: Accessor<ThreadFilter>;
@@ -1039,6 +1053,8 @@ export interface ChatSession {
   readonly searchHits: Accessor<readonly SearchHitItem[]>;
   readonly preset: Accessor<string>;
   readonly setPreset: (preset: string) => void;
+  /** The agents in this chat's menu, with the one it uses. */
+  readonly agents?: Accessor<readonly Agent[]>;
   readonly route: Accessor<ComposerRoute>;
   readonly setRoute: (route: ComposerRoute) => void;
   readonly harnesses: Accessor<readonly HarnessSummary[]>;
@@ -1388,7 +1404,34 @@ export function createChatSession(
   let genUiActionSeq = 0;
   const [searchQuery, setSearchQuery] = createSyncedSignal('');
   const [searchHits, setSearchHits] = createSyncedSignal<readonly SearchHitItem[]>([]);
-  const [preset, setPreset] = createSyncedSignal<string>('builder');
+  /** Agents picked per chat. A chat without a pick goes on with its last turn's, a new one starts with the default. */
+  const [agentPicks, setAgentPicks] = createSyncedSignal<Readonly<Record<string, string>>>({});
+  const agentSource: SessionAgents = options.agents ?? {
+    all: () => BUILTIN_AGENTS,
+    menu: () => BUILTIN_AGENTS,
+    start: () => 'builder',
+  };
+  const preset = (): string => {
+    const picked = agentPicks()[draftKey()];
+    const thread = activeThreadId();
+    const wanted =
+      picked ??
+      (activeThread()?.threadId === thread ? activeThread()?.turns.at(-1)?.presetId : undefined);
+    // An agent that left the menu stays with the chats that use it.
+    const offered = thread ? agentSource.all() : agentSource.menu();
+    return wanted !== undefined && offered.some((agent) => agent.id === wanted)
+      ? wanted
+      : agentSource.start(thread ? undefined : newSessionProjectId());
+  };
+  const chatAgents = (): readonly Agent[] => {
+    const menu = agentSource.menu();
+    const used = agentSource.all().find((agent) => agent.id === preset());
+    return !used || menu.some((agent) => agent.id === used.id) ? menu : [...menu, used];
+  };
+  const setPreset = (id: string): void => {
+    setAgentPicks((prev) => ({ ...prev, [draftKey()]: id }));
+    applyModelChoice(agentSource.all().find((agent) => agent.id === id)?.model ?? null);
+  };
   const composerStorage = options.composerStorage ?? createLocalStorageComposerPort();
   const initialComposer = readComposerPreferences(composerStorage);
   const [composer, setComposer] = createSyncedSignal(initialComposer);
@@ -2198,9 +2241,15 @@ export function createChatSession(
     readonly providerId: string | null;
     readonly effort: ReasoningEffort | null;
   } | null = null;
-  /** Starts a new chat on the project's own model, or gives back what was picked before one did. */
-  const applyProjectModel = (projectId: string | null): boolean => {
-    const choice = projectId ? options.projectModel?.(projectId) : null;
+  /** The model a new chat has to start with: its project's, else its agent's. */
+  const newSessionChoice = (projectId: string | null): HarnessModelChoice | null => {
+    const own = projectId ? options.projectModel?.(projectId) : null;
+    if (own) return own;
+    const agent = agentSource.start(projectId);
+    return agentSource.all().find((entry) => entry.id === agent)?.model ?? null;
+  };
+  /** Puts the chat on a project's or an agent's model; false when there is none or it can't run now. */
+  const applyModelChoice = (choice: HarnessModelChoice | null): boolean => {
     const usable =
       choice &&
       harnesses().some(
@@ -2222,6 +2271,11 @@ export function createChatSession(
       saveComposer({ ...composer(), effort: choice.effort });
       return true;
     }
+    return false;
+  };
+  /** Starts a new chat on the model it has to use, or gives back what was picked before one did. */
+  const applyProjectModel = (projectId: string | null): boolean => {
+    if (applyModelChoice(newSessionChoice(projectId))) return true;
     const before = beforeProject;
     beforeProject = null;
     if (before) {
@@ -2294,7 +2348,7 @@ export function createChatSession(
       }
     }
     setNewSessionProjectId(projectId);
-    if (beforeProject || (projectId && options.projectModel?.(projectId))) {
+    if (beforeProject || newSessionChoice(projectId)) {
       applyDefaultNewSession(projectId);
     }
   };
@@ -2563,6 +2617,11 @@ export function createChatSession(
           void refreshThreads();
           return 'rejected';
         }
+        const createdFor = targetThreadId;
+        setAgentPicks(({ [blankDraftKey(draftProjectId)]: _moved, ...rest }) => ({
+          ...rest,
+          [createdFor]: selection.presetId,
+        }));
         const draftPermission = chatPermissions()[blankDraftKey(draftProjectId)];
         if (draftPermission !== undefined) {
           const createdId = targetThreadId;
@@ -4038,6 +4097,7 @@ export function createChatSession(
     searchHits,
     preset,
     setPreset,
+    agents: chatAgents,
     route,
     setRoute,
     harnesses,

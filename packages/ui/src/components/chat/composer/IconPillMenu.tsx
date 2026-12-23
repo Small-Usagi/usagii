@@ -5,7 +5,17 @@ import { Check, ChevronDown } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 
-export type ComposerTone = 'amber' | 'sky' | 'emerald' | 'cyan' | 'violet' | 'accent' | 'muted';
+export type ComposerTone =
+  | 'amber'
+  | 'sky'
+  | 'emerald'
+  | 'cyan'
+  | 'violet'
+  | 'coral'
+  | 'orange'
+  | 'rose'
+  | 'accent'
+  | 'muted';
 
 export interface IconPillOption<T extends string> {
   value: T;
