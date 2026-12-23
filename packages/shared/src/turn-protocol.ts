@@ -582,6 +582,12 @@ const harnessListResult = durableEnvelope(
 
 const harnessCustomUpsert = durableEnvelope('harness.custom.upsert', customAcpHarnessSchema);
 
+/** Forgets a harness the user added; replies with the harnesses that are left. */
+const harnessCustomRemove = durableEnvelope(
+  'harness.custom.remove',
+  customAcpHarnessSchema.pick({ harnessId: true }),
+);
+
 const harnessSwitch = durableEnvelope(
   'harness.switch',
   z.strictObject({
@@ -1290,6 +1296,7 @@ export const DURABLE_MESSAGE_TYPES = [
   'harness.list',
   'harness.list.result',
   'harness.custom.upsert',
+  'harness.custom.remove',
   'harness.switch',
   'harness.switched',
   'thread.worktree.set',
@@ -1419,6 +1426,7 @@ export const durableMessageSchema = z.discriminatedUnion('type', [
   harnessList,
   harnessListResult,
   harnessCustomUpsert,
+  harnessCustomRemove,
   harnessSwitch,
   harnessSwitched,
   threadWorktreeSet,

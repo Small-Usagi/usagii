@@ -86,6 +86,14 @@ export class HarnessRegistry {
     return this.customToManifest(custom);
   }
 
+  /** Forgets a user-added harness; chats that used it then fail as "not installed". Built-ins stay. */
+  removeCustomHarness(harnessId: string): void {
+    if (!this.customs.delete(harnessId)) return;
+    this.certifications.delete(harnessId);
+    this.resolvedBinaries.delete(harnessId);
+    this.endpointOnly.delete(harnessId);
+  }
+
   list(): HarnessManifest[] {
     const out: HarnessManifest[] = [];
     for (const base of this.builtins.values()) {

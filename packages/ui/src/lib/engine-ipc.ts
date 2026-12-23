@@ -152,6 +152,7 @@ export interface ChatSessionIpc {
   upsertCustomHarness(
     input: PayloadOf<'harness.custom.upsert'>,
   ): Promise<PayloadOf<'harness.list.result'>['harnesses']>;
+  removeCustomHarness(harnessId: string): Promise<PayloadOf<'harness.list.result'>['harnesses']>;
   setThreadWorktree(
     threadId: string,
     rootPath: string,
@@ -780,6 +781,11 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       input: PayloadOf<'harness.custom.upsert'>,
     ): Promise<PayloadOf<'harness.list.result'>['harnesses']> {
       return (await request('harness.custom.upsert', input, 'harness.list.result')).harnesses;
+    },
+
+    async removeCustomHarness(harnessId: string) {
+      return (await request('harness.custom.remove', { harnessId }, 'harness.list.result'))
+        .harnesses;
     },
 
     setThreadWorktree(

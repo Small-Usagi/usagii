@@ -10,6 +10,7 @@ import {
   type AgentHookAction,
   type AgentHookEvent,
   type AgentHookRule,
+  type HarnessModelChoice,
   isSubagentInheritHarnessId,
   isSubagentProfileEnabled,
   SUBAGENT_COLOR_IDS,
@@ -24,9 +25,7 @@ import {
   type SubagentIconId,
   type SubagentModelRef,
   type SubagentProfile,
-  type SubagentToolPolicy,
   type SubagentWorkspaceMode,
-  USAGII_CANONICAL_TOOL_IDS,
 } from '@usagii/shared';
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js';
 import {
@@ -38,6 +37,7 @@ import {
   usePrimitiveTranslate,
 } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
+import { HarnessLogo } from '../../lib/HarnessLogo';
 import type { SubagentSettingsStore } from '../../lib/subagent-settings';
 import { isBuiltInSubagentProfileId } from '../../lib/subagent-settings';
 import { IconButton, NumberStepper } from '../../primitives/controls';
@@ -46,26 +46,22 @@ import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Bot,
   ChevronDown,
+  ChevronRight,
   Clock,
-  Code,
   Cpu,
   FileText,
   Filter,
-  FlaskConical,
-  Folder,
+  FolderOpen,
   FolderTree,
-  GitPullRequest,
-  Globe,
   Layers,
   ListChecks,
+  Lock,
   Palette,
   Pencil,
-  PenLine,
   Plus,
   Power,
   QuoteChat,
   RefreshCw,
-  Search,
   Terminal,
   Wrench,
   X,
@@ -73,6 +69,7 @@ import {
 } from '../../primitives/icon';
 import { Collapse } from '../../primitives/motion';
 import { GlassPopover } from '../../primitives/overlay/GlassPopover';
+import { ReorderList } from '../../primitives/reorder';
 import { SectionTabs } from '../../primitives/tabs';
 import {
   firstHarnessModel,
@@ -81,13 +78,13 @@ import {
   useHarnessModels,
 } from './shared/HarnessModelField';
 import { useSubpage } from './shared/ItemList';
-import { ROLE_GLYPHS, RoleTile } from './shared/RoleTile';
-import { FieldRow, ResetSection, type RowGlyph, rowIcon } from './shared/SettingsRows';
+import { ROLE_GLYPHS, RoleTile, roleColor, roleIcon } from './shared/RoleTile';
+import { FieldRow, ResetSection, rowIcon } from './shared/SettingsRows';
+import { ImportRolesPage, MAX_ROLES, type RepoRoles } from './subagents/ImportRolesPage';
+import { RoleTools } from './subagents/RoleTools';
 
 type Translate = ReturnType<typeof usePrimitiveTranslate>;
 type Patch = Parameters<SubagentSettingsStore['updateProfile']>[1];
-
-const MAX_ROLES = 16;
 
 const TABS = [
   { id: 'about', label: 'subagentsPage.tabs.about' },
@@ -127,79 +124,12 @@ const WORKSPACES: readonly {
   },
 ];
 
-const POLICIES: readonly { value: SubagentToolPolicy; labelKey: CatalogKey }[] = [
-  { value: 'inherit', labelKey: 'subagentsPage.policy.inherit' },
-  { value: 'allow', labelKey: 'subagentsPage.policy.allow' },
-  { value: 'ask', labelKey: 'subagentsPage.policy.ask' },
-  { value: 'deny', labelKey: 'subagentsPage.policy.deny' },
-];
-
 const HOOK_EVENTS: readonly AgentHookEvent[] = [
   'onBeforeToolCall',
   'onFileMutated',
   'onTurnCompleted',
 ];
 const HOOK_ACTIONS: readonly AgentHookAction[] = ['command', 'auto-fix', 'block'];
-
-interface ToolInfo {
-  readonly id: string;
-  readonly glyph: RowGlyph;
-  readonly group: 'reading' | 'changing' | 'running';
-}
-
-const TOOL_INFO: readonly ToolInfo[] = [
-  { id: 'read_file', glyph: FileText, group: 'reading' },
-  { id: 'list_files', glyph: Folder, group: 'reading' },
-  { id: 'grep_search', glyph: Search, group: 'reading' },
-  { id: 'ast_outline', glyph: Code, group: 'reading' },
-  { id: 'git_diff', glyph: GitPullRequest, group: 'reading' },
-  { id: 'git_log', glyph: FolderTree, group: 'reading' },
-  { id: 'web_fetch', glyph: Globe, group: 'reading' },
-  { id: 'edit_file', glyph: Pencil, group: 'changing' },
-  { id: 'write_file', glyph: PenLine, group: 'changing' },
-  { id: 'run_tests', glyph: FlaskConical, group: 'running' },
-  { id: 'typecheck', glyph: ListChecks, group: 'running' },
-  { id: 'run_command', glyph: Terminal, group: 'running' },
-];
-const TOOL_BY_ID = new Map(TOOL_INFO.map((tool) => [tool.id, tool]));
-const CANONICAL = new Set<string>(USAGII_CANONICAL_TOOL_IDS);
-const CHANGING = new Set<string>(['write_file', 'edit_file', 'run_command']);
-
-function defaultIcon(profile: Pick<SubagentProfile, 'icon' | 'roleKind' | 'id'>): SubagentIconId {
-  if (profile.icon) return profile.icon;
-  const key = profile.roleKind ?? profile.id;
-  if (key === 'explore') return 'compass';
-  if (key === 'implement') return 'code';
-  if (key === 'review') return 'pr';
-  if (key === 'verify') return 'checks';
-  return 'bot';
-}
-
-function defaultColor(
-  profile: Pick<SubagentProfile, 'color' | 'roleKind' | 'id'>,
-): SubagentColorId {
-  if (profile.color) return profile.color;
-  const key = profile.roleKind ?? profile.id;
-  if (key === 'explore') return 'honey';
-  if (key === 'implement') return 'sky';
-  if (key === 'review') return 'violet';
-  if (key === 'verify') return 'emerald';
-  return 'slate';
-}
-
-function restPolicyOf(
-  policies: Record<string, SubagentToolPolicy> | undefined,
-): SubagentToolPolicy {
-  const map = policies ?? {};
-  if (!USAGII_CANONICAL_TOOL_IDS.every((id) => map[id] !== undefined)) return 'inherit';
-  const counts: Record<SubagentToolPolicy, number> = { inherit: 0, allow: 0, ask: 0, deny: 0 };
-  for (const id of USAGII_CANONICAL_TOOL_IDS) {
-    const policy = map[id] ?? 'inherit';
-    counts[policy] += 1;
-  }
-  const order: SubagentToolPolicy[] = ['deny', 'allow', 'ask', 'inherit'];
-  return order.reduce((best, policy) => (counts[policy] > counts[best] ? policy : best), 'deny');
-}
 
 function nextCustomProfile(existing: readonly SubagentProfile[], t: Translate): SubagentProfile {
   const used = new Set(existing.map((profile) => profile.id));
@@ -245,19 +175,33 @@ function patchOfModel(choice: {
   };
 }
 
-function refChoice(ref: SubagentModelRef) {
-  return {
-    harnessId: ref.harnessId,
-    providerId: ref.providerId === 'default' ? null : ref.providerId,
-    modelId: ref.modelId === 'default' ? null : ref.modelId,
-    effort: ref.reasoningEffort ?? 'default',
-  };
+interface BackupRow {
+  readonly key: string;
+  readonly text: string;
+  readonly model: SubagentModelRef;
 }
+
+const refOfModel = (choice: HarnessModelChoice): SubagentModelRef => ({
+  harnessId: choice.harnessId,
+  providerId: choice.providerId ?? 'default',
+  modelId: choice.modelId ?? 'default',
+  reasoningEffort: choice.effort,
+});
+
+const backupChoice = (row: BackupRow | undefined): HarnessModelChoice | null =>
+  row
+    ? {
+        harnessId: row.model.harnessId,
+        providerId: row.model.providerId === 'default' ? null : row.model.providerId,
+        modelId: row.model.modelId === 'default' ? null : row.model.modelId,
+        effort: row.model.reasoningEffort ?? 'default',
+      }
+    : null;
 
 export interface SubagentsPageProps {
   readonly store: SubagentSettingsStore;
-  readonly onImport?: (origin?: Element) => void;
-  readonly importing?: boolean;
+  /** Missing when the engine can't look for roles in the repo. */
+  readonly repo?: RepoRoles;
 }
 
 /** Settings → Subagents. */
@@ -266,6 +210,7 @@ export function SubagentsPage(props: SubagentsPageProps): JSX.Element {
   const store = props.store;
   const settings = () => store.settings();
   const [openId, setOpenId] = createSignal<string>();
+  const [importing, setImporting] = createSignal(false);
   const [actionError, setActionError] = createSignal<CatalogKey | null>(null);
 
   createEffect(
@@ -282,13 +227,20 @@ export function SubagentsPage(props: SubagentsPageProps): JSX.Element {
 
   const back = (): void => {
     setOpenId(undefined);
+    setImporting(false);
     setActionError(null);
   };
 
   useSubpage(
     () => {
       const profile = open();
-      if (!profile) return null;
+      if (!profile)
+        return importing()
+          ? {
+              title: t('subagentsPage.import.label'),
+              description: t('subagentsPage.import.subtitle'),
+            }
+          : null;
       return {
         title: profile.name,
         description: profile.sourcePath
@@ -341,16 +293,22 @@ export function SubagentsPage(props: SubagentsPageProps): JSX.Element {
     <Show
       when={open()}
       fallback={
-        <RoleList
-          store={store}
-          settings={settings}
-          errorKey={errorKey}
-          onOpen={setOpenId}
-          onAdd={addRole}
-          onToggle={(id, on) => patch(id, { enabled: on })}
-          onImport={props.onImport}
-          importing={props.importing}
-        />
+        <Show
+          when={importing() && props.repo}
+          fallback={
+            <RoleList
+              store={store}
+              settings={settings}
+              errorKey={errorKey}
+              onOpen={setOpenId}
+              onAdd={addRole}
+              onToggle={(id, on) => patch(id, { enabled: on })}
+              onImport={props.repo && (() => setImporting(true))}
+            />
+          }
+        >
+          {(repo) => <ImportRolesPage repo={repo()} saved={settings().profiles} onDone={back} />}
+        </Show>
       }
     >
       {(profile) => (
@@ -376,8 +334,7 @@ function RoleList(props: {
   readonly onOpen: (id: string) => void;
   readonly onAdd: () => void;
   readonly onToggle: (id: string, on: boolean) => void;
-  readonly onImport?: (origin?: Element) => void;
-  readonly importing?: boolean;
+  readonly onImport?: () => void;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const s = () => props.settings();
@@ -485,15 +442,14 @@ function RoleList(props: {
             label={t('subagentsPage.import.label')}
             description={t('subagentsPage.import.info')}
             settingId="subagents.import"
-            leading={rowIcon(FolderTree)}
+            leading={rowIcon(FolderOpen)}
           >
             <Button
               variant="secondary"
               ariaLabel={t('subagentsPage.import.aria')}
-              loading={props.importing === true}
-              trailingIcon={<ChevronDown class="stroke-icon w-4 h-4" aria-hidden="true" />}
+              trailingIcon={<ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
               disabled={!props.onImport}
-              onClick={(event) => props.onImport?.(event.currentTarget)}
+              onClick={() => props.onImport?.()}
             >
               {t('subagentsPage.import.button')}
             </Button>
@@ -514,11 +470,11 @@ function RoleItem(props: {
     <li class="ura-harness-item" data-setting-id={`subagents.profile.${props.profile.id}`}>
       <div class="ura-harness-card">
         <div class="ura-harness-row-head">
-          <RoleTile icon={defaultIcon(props.profile)} color={defaultColor(props.profile)} />
+          <RoleTile icon={roleIcon(props.profile)} color={roleColor(props.profile)} />
           <div class="ura-set-harness-copy">
             <button type="button" class="ura-set-harness-name" onClick={() => props.onOpen()}>
               {props.profile.name}
-              <ChevronDown class="stroke-icon w-3 h-3 ura-harness-chevron" aria-hidden="true" />
+              <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
             </button>
             <span class="ura-set-harness-note">
               {props.profile.role || t('subagentsPage.role.noDescription')}
@@ -553,7 +509,14 @@ function RoleModelNote(props: {
         when={label()}
         fallback={<span class="ura-set-error-text">{t('subagentsPage.role.modelGone')}</span>}
       >
-        {(text) => text().replace('Default model, ', '')}
+        {(text) => (
+          <>
+            <Show when={!inherits()}>
+              <HarnessLogo harnessId={props.profile.harnessId} compact />
+            </Show>
+            {text()}
+          </>
+        )}
       </Show>
     </span>
   );
@@ -590,26 +553,32 @@ function RoleEditor(props: {
   const workspace = (): (typeof WORKSPACES)[number] =>
     WORKSPACES.find((entry) => entry.value === role().workspaceMode) ?? DEFAULT_WORKSPACE;
 
+  const backups = (): readonly SubagentModelRef[] => role().fallbackModels ?? [];
+  const setBackups = (models: readonly SubagentModelRef[]): void =>
+    props.patch({ fallbackModels: [...models] });
   const addBackup = (): void => {
-    const models = role().fallbackModels ?? [];
-    if (models.length >= SUBAGENT_MAX_FALLBACK_MODELS) return;
     const first = firstHarnessModel(source);
-    const next: SubagentModelRef = first
-      ? {
-          harnessId: first.harnessId,
-          providerId: first.providerId ?? 'default',
-          modelId: first.modelId ?? 'default',
-          reasoningEffort: first.effort,
-        }
-      : { harnessId: 'inherit', providerId: 'default', modelId: 'default' };
-    props.patch({ fallbackModels: [...models, next] });
+    if (first) setBackups([...backups(), refOfModel(first)]);
   };
-
-  const setBackup = (index: number, change: SubagentModelRef): void => {
-    const models = [...(role().fallbackModels ?? [])];
-    models[index] = change;
-    props.patch({ fallbackModels: models });
-  };
+  let nextKey = 0;
+  /** Backups have no id of their own, so each keeps a key while it moves or changes. */
+  const backupRows = createMemo<readonly BackupRow[]>((before = []) => {
+    const left = [...before];
+    const take = (match: (row: BackupRow) => boolean) => {
+      const at = left.findIndex(match);
+      return at < 0 ? undefined : left.splice(at, 1)[0]?.key;
+    };
+    const rows = backups().map((model) => {
+      const text = JSON.stringify(model);
+      return { text, model, key: take((row) => row.text === text) };
+    });
+    return rows.map((row, index) => ({
+      text: row.text,
+      model: row.model,
+      key: row.key ?? take((old) => old === before[index]) ?? `backup-${nextKey++}`,
+    }));
+  });
+  const backupAt = (key: string) => backupRows().findIndex((row) => row.key === key);
 
   return (
     <div class="ura-set-appearance ura-set-page-in">
@@ -644,8 +613,8 @@ function RoleEditor(props: {
             onSave={(name) => props.patch({ name })}
           />
           <LooksRow
-            icon={defaultIcon(role())}
-            color={defaultColor(role())}
+            icon={roleIcon(role())}
+            color={roleColor(role())}
             onChange={(change) => props.patch(change)}
           />
           <PropertyRow
@@ -673,7 +642,11 @@ function RoleEditor(props: {
           <PropertyRow
             label={t('subagentsPage.model.label')}
             description={t(
-              sameModel() ? 'subagentsPage.model.sameInfo' : 'subagentsPage.model.ownInfo',
+              !sameModel()
+                ? 'subagentsPage.model.ownInfo'
+                : firstHarnessModel(source)
+                  ? 'subagentsPage.model.sameInfo'
+                  : 'subagentsPage.model.noneInfo',
             )}
             settingId="subagents.role.model"
             leading={rowIcon(Cpu)}
@@ -681,6 +654,7 @@ function RoleEditor(props: {
             <SegmentedControl<'chat' | 'own'>
               ariaLabel={t('subagentsPage.model.label')}
               value={sameModel() ? 'chat' : 'own'}
+              disabled={sameModel() && !firstHarnessModel(source)}
               options={[
                 { value: 'chat', label: t('subagentsPage.model.same') },
                 { value: 'own', label: t('subagentsPage.model.choose') },
@@ -694,18 +668,7 @@ function RoleEditor(props: {
                   });
                 } else {
                   const first = firstHarnessModel(source);
-                  if (!first) return;
-                  props.patch(
-                    patchOfModel({
-                      harnessId: role().harnessId,
-                      providerId: role().providerId === 'default' ? null : role().providerId,
-                      modelId: role().modelId === 'default' ? null : role().modelId,
-                      effort: role().reasoningEffort,
-                    }),
-                  );
-                  if (isSubagentInheritHarnessId(role().harnessId)) {
-                    props.patch(patchOfModel(first));
-                  }
+                  if (first && sameModel()) props.patch(patchOfModel(first));
                 }
               }}
             />
@@ -725,7 +688,7 @@ function RoleEditor(props: {
           <PropertyRow
             label={t('subagentsPage.backups.label')}
             description={t(
-              (role().fallbackModels?.length ?? 0) >= SUBAGENT_MAX_FALLBACK_MODELS
+              backups().length >= SUBAGENT_MAX_FALLBACK_MODELS
                 ? 'subagentsPage.backups.maxInfo'
                 : 'subagentsPage.backups.info',
               { max: SUBAGENT_MAX_FALLBACK_MODELS },
@@ -735,48 +698,62 @@ function RoleEditor(props: {
           >
             <Button
               variant="secondary"
-              disabled={(role().fallbackModels?.length ?? 0) >= SUBAGENT_MAX_FALLBACK_MODELS}
+              disabled={
+                backups().length >= SUBAGENT_MAX_FALLBACK_MODELS || !firstHarnessModel(source)
+              }
               leadingIcon={<Plus class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
               onClick={() => addBackup()}
             >
               {t('subagentsPage.backups.add')}
             </Button>
           </PropertyRow>
-          <Show when={(role().fallbackModels?.length ?? 0) > 0}>
+          <Collapse open={backups().length > 0} fade>
             <div class="ura-set-repo-body">
-              <For each={role().fallbackModels ?? []}>
-                {(backup, index) => (
-                  <div class="ura-subagent-fallback-row">
-                    <div class="flex-1 min-w-0">
-                      <HarnessModelField
-                        surface="row"
-                        value={refChoice(backup)}
-                        onChange={(choice) =>
-                          setBackup(index(), {
-                            harnessId: choice.harnessId,
-                            providerId: choice.providerId ?? 'default',
-                            modelId: choice.modelId ?? 'default',
-                            reasoningEffort: choice.effort,
-                          })
-                        }
-                      />
-                    </div>
-                    <IconButton
-                      size="sm"
-                      ariaLabel={t('subagentsPage.backups.remove', { index: index() + 1 })}
-                      dataTooltip={t('subagentsPage.hooks.removeTip')}
-                      icon={<X class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
-                      onClick={() => {
-                        const models = [...(role().fallbackModels ?? [])];
-                        models.splice(index(), 1);
-                        props.patch({ fallbackModels: models });
+              <ReorderList<string>
+                items={backupRows().map((row) => row.key)}
+                getId={(key) => key}
+                showMoveButtons={false}
+                itemClass="ura-subagent-fallback-row"
+                ariaLabel={t('subagentsPage.backups.label')}
+                dragHandleLabel={(_key, index) =>
+                  t('subagentsPage.backups.move', { index: index + 1 })
+                }
+                onReorder={(keys) =>
+                  setBackups(
+                    keys.flatMap((key) => backupRows().find((row) => row.key === key)?.model ?? []),
+                  )
+                }
+                renderItem={(key) => (
+                  <div class="flex-1 min-w-0">
+                    <HarnessModelField
+                      surface="row"
+                      value={backupChoice(backupRows()[backupAt(key)])}
+                      onChange={(choice) => {
+                        const at = backupAt(key);
+                        setBackups(
+                          backups().map((model, index) =>
+                            index === at ? refOfModel(choice) : model,
+                          ),
+                        );
                       }}
                     />
                   </div>
                 )}
-              </For>
+                trailing={(key, context) => (
+                  <IconButton
+                    size="sm"
+                    ariaLabel={t('subagentsPage.backups.remove', { index: context.index() + 1 })}
+                    dataTooltip={t('subagentsPage.hooks.removeTip')}
+                    icon={<X class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />}
+                    onClick={() => {
+                      const at = backupAt(key);
+                      setBackups(backups().filter((_model, index) => index !== at));
+                    }}
+                  />
+                )}
+              />
             </div>
-          </Show>
+          </Collapse>
         </Section>
 
         <Section id="work" title={t('subagentsPage.work.title')}>
@@ -898,7 +875,13 @@ function LooksRow(props: {
         aria-expanded={open() ? 'true' : 'false'}
         onClick={() => setOpen(!open())}
       >
-        <RoleTile icon={props.icon} color={props.color} />
+        <span
+          class="ura-role-tint ura-subagent-appearance-preview-tile"
+          data-role-color={props.color}
+          aria-hidden="true"
+        >
+          <RoleTile icon={props.icon} color={props.color} />
+        </span>
         <span class="ura-subagent-appearance-color-name">{props.color}</span>
         <ChevronDown
           class="ura-cmp-field-chevron stroke-icon"
@@ -959,267 +942,6 @@ function LooksRow(props: {
         </div>
       </GlassPopover>
     </PropertyRow>
-  );
-}
-
-function RoleTools(props: {
-  readonly profile: SubagentProfile;
-  readonly patch: (change: Patch) => void;
-}): JSX.Element {
-  const t = usePrimitiveTranslate();
-  const readOnly = (): boolean => props.profile.workspaceMode === 'read_only';
-  const policies = (): Record<string, SubagentToolPolicy> => ({ ...props.profile.toolPolicies });
-  const rest = createMemo(() => restPolicyOf(policies()));
-  const rules = createMemo(() => {
-    const map = policies();
-    const base = rest();
-    return Object.keys(map).filter((id) => {
-      const policy = map[id] ?? 'inherit';
-      if (CANONICAL.has(id)) return policy !== base;
-      return policy !== base || !CANONICAL.has(id);
-    });
-  });
-  const [open, setOpen] = createSignal(false);
-  const [query, setQuery] = createSignal('');
-  const [anchor, setAnchor] = createSignal<HTMLButtonElement>();
-  const [field, setField] = createSignal<HTMLInputElement>();
-  createEffect(
-    () => open(),
-    (isOpen) => {
-      if (!isOpen) return;
-      requestAnimationFrame(() => field()?.focus({ preventScroll: true }));
-    },
-  );
-  const blocked = (id: string): boolean => readOnly() && CHANGING.has(id);
-  const known = (id: string): ToolInfo | undefined => TOOL_BY_ID.get(id);
-  const labelOf = (id: string): string => {
-    if (known(id)) return t(`subagentsPage.tool.${id}` as CatalogKey);
-    return id;
-  };
-  const setRule = (id: string, policy: SubagentToolPolicy): void => {
-    const next = policies();
-    next[id] = policy;
-    props.patch({ toolPolicies: next });
-  };
-  const removeRule = (id: string): void => {
-    const next = policies();
-    if (CANONICAL.has(id)) {
-      if (rest() === 'inherit') delete next[id];
-      else next[id] = rest();
-    } else {
-      delete next[id];
-    }
-    props.patch({ toolPolicies: next });
-  };
-  const setRest = (policy: SubagentToolPolicy): void => {
-    const next = policies();
-    for (const id of USAGII_CANONICAL_TOOL_IDS) {
-      if (policy === 'inherit') delete next[id];
-      else next[id] = policy;
-    }
-    props.patch({ toolPolicies: next });
-  };
-  const add = (id: string): void => {
-    let policy: SubagentToolPolicy;
-    if (rest() === 'allow') policy = 'deny';
-    else if (rest() === 'inherit')
-      policy = TOOL_BY_ID.get(id)?.group === 'reading' ? 'allow' : 'ask';
-    else policy = 'allow';
-    setRule(id, policy);
-    setOpen(false);
-    setQuery('');
-  };
-  const choices = createMemo(() => {
-    const needle = query().trim().toLowerCase();
-    const existing = new Set(rules());
-    return TOOL_INFO.filter(
-      (entry) =>
-        !existing.has(entry.id) &&
-        !blocked(entry.id) &&
-        (needle === '' ||
-          entry.id.includes(needle) ||
-          t(`subagentsPage.tool.${entry.id}` as CatalogKey)
-            .toLowerCase()
-            .includes(needle)),
-    );
-  });
-  const custom = createMemo(() => {
-    const name = query().trim();
-    return /^[\w.:*/~-]+$/.test(name) && !TOOL_BY_ID.has(name) && !rules().includes(name)
-      ? name
-      : '';
-  });
-  const restInfo = (): string => t(`subagentsPage.tools.rest.${rest()}.info` as CatalogKey);
-  return (
-    <section id={sectionId('tools')} class="ura-set-section" aria-labelledby="ura-set-h-role-tools">
-      <div class="ura-set-section-head">
-        <h3 id="ura-set-h-role-tools" class="ura-set-section-title">
-          {t('subagentsPage.tools.title')}
-        </h3>
-        <p class="ura-set-section-note">{t('subagentsPage.tools.note')}</p>
-      </div>
-      <PropertyGroup label={t('subagentsPage.tools.title')}>
-        <PropertyRow
-          label={t('subagentsPage.tools.rest.label')}
-          description={`${restInfo()}${
-            readOnly() && rest() !== 'deny' ? t('subagentsPage.tools.readOnlyNote') : ''
-          }`}
-          settingId="subagents.role.tools.rest"
-          leading={rowIcon(Wrench)}
-        >
-          <span class="ura-set-tool-policy" data-lone={rules().length > 0 ? 'true' : undefined}>
-            <Select<SubagentToolPolicy>
-              label={t('subagentsPage.tools.restAria')}
-              hideLabel
-              value={rest()}
-              options={POLICIES.map((entry) => ({ value: entry.value, label: t(entry.labelKey) }))}
-              onChange={(policy) => setRest(policy)}
-            />
-          </span>
-        </PropertyRow>
-        <For each={rules()}>
-          {(id) => {
-            const label = (): string => labelOf(id);
-            const isBlocked = (): boolean => blocked(id);
-            return (
-              <PropertyRow
-                label={label()}
-                description={
-                  isBlocked() ? (
-                    t('subagentsPage.tools.blockedNote')
-                  ) : known(id) ? (
-                    <code>{id}</code>
-                  ) : (
-                    t('subagentsPage.tools.customNote')
-                  )
-                }
-                leading={rowIcon(known(id)?.glyph ?? Wrench)}
-              >
-                <span class="ura-set-tool-policy">
-                  <Select<SubagentToolPolicy>
-                    label={label()}
-                    hideLabel
-                    value={isBlocked() ? 'deny' : (policies()[id] ?? 'inherit')}
-                    disabled={isBlocked()}
-                    options={POLICIES.map((entry) => ({
-                      value: entry.value,
-                      label: t(entry.labelKey),
-                    }))}
-                    onChange={(policy) => setRule(id, policy)}
-                  />
-                </span>
-                <IconButton
-                  ariaLabel={t('subagentsPage.tools.remove', { name: label() })}
-                  dataTooltip={t('subagentsPage.tools.removeTip')}
-                  icon={<X class="stroke-icon w-4 h-4" aria-hidden="true" />}
-                  onClick={() => removeRule(id)}
-                />
-              </PropertyRow>
-            );
-          }}
-        </For>
-        <DashedAddButton
-          ref={setAnchor}
-          label={t('subagentsPage.tools.add')}
-          empty={rules().length === 0}
-          emptyTitle={t('subagentsPage.tools.empty')}
-          emptyDescription={t('subagentsPage.tools.emptyInfo')}
-          onClick={() => {
-            setQuery('');
-            setOpen(!open());
-          }}
-        />
-      </PropertyGroup>
-      <GlassPopover
-        open={open()}
-        onClose={() => setOpen(false)}
-        anchorEl={anchor}
-        placement="up"
-        align="start"
-        role="dialog"
-        ariaLabel={t('subagentsPage.tools.menuTitle')}
-        class="ura-set-tool-menu"
-      >
-        <div class="ura-select-search">
-          <Search class="ura-select-search-icon stroke-icon" aria-hidden="true" />
-          <input
-            ref={setField}
-            type="search"
-            class="ura-select-search-input"
-            placeholder={t('subagentsPage.tools.search')}
-            aria-label={t('subagentsPage.tools.search')}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="ura-set-tool-menu-list"
-            autocomplete="off"
-            spellcheck={false}
-            value={query()}
-            onInput={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              const first = choices()[0];
-              if (event.key === 'Enter' && first) {
-                event.preventDefault();
-                add(first.id);
-              }
-            }}
-          />
-        </div>
-        <div
-          id="ura-set-tool-menu-list"
-          role="listbox"
-          aria-label={t('subagentsPage.tools.listLabel')}
-          class="ura-select-search-list scrollbar-ura smart-scroll"
-        >
-          <For each={choices()}>
-            {(entry) => (
-              <button
-                type="button"
-                role="option"
-                class="ura-set-tool-option"
-                aria-selected="false"
-                onClick={() => add(entry.id)}
-              >
-                <entry.glyph class="stroke-icon w-4 h-4" aria-hidden="true" />
-                <span class="ura-set-tool-option-name">
-                  {t(`subagentsPage.tool.${entry.id}` as CatalogKey)}
-                </span>
-              </button>
-            )}
-          </For>
-          <Show when={custom()}>
-            {(name) => (
-              <>
-                <span class="ura-set-tool-menu-label" aria-hidden="true">
-                  {t('subagentsPage.tools.unknownGroup')}
-                </span>
-                <button
-                  type="button"
-                  role="option"
-                  class="ura-set-tool-option"
-                  aria-selected="false"
-                  onClick={() => add(name())}
-                >
-                  <Wrench class="stroke-icon w-4 h-4" aria-hidden="true" />
-                  <span class="ura-set-tool-option-name">
-                    <code>{name()}</code>
-                  </span>
-                </button>
-              </>
-            )}
-          </Show>
-          <Show when={choices().length === 0 && !custom()}>
-            <p class="ura-set-tool-menu-empty">
-              {rules().includes(query().trim())
-                ? t('subagentsPage.tools.already')
-                : t('subagentsPage.tools.noMatch')}
-            </p>
-          </Show>
-        </div>
-        <Show when={query().trim() === ''}>
-          <p class="ura-set-tool-menu-hint">{t('subagentsPage.tools.hint')}</p>
-        </Show>
-      </GlassPopover>
-    </section>
   );
 }
 
@@ -1291,7 +1013,7 @@ function HooksSection(props: {
                   </span>
                 }
                 leading={rowIcon(
-                  hook.action === 'block' ? X : hook.action === 'auto-fix' ? Wrench : ListChecks,
+                  hook.action === 'block' ? Lock : hook.action === 'auto-fix' ? Wrench : ListChecks,
                 )}
               >
                 <IconButton

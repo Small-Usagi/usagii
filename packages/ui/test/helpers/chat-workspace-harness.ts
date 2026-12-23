@@ -596,6 +596,9 @@ export function createStatefulChatIpc(options?: {
       return harnesses;
     },
 
+    async removeCustomHarness() {
+      return [];
+    },
     async upsertCustomHarness(input) {
       harnesses = [
         ...harnesses.filter((h) => h.harnessId !== input.harnessId),

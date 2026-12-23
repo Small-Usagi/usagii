@@ -10,6 +10,7 @@ import { createI18n } from '../src/i18n/catalog';
 import type { SubagentSettingsStore } from '../src/lib/subagent-settings';
 import { SubagentsPage } from '../src/pages/settings/SubagentsPage';
 import { HarnessModelsContext } from '../src/pages/settings/shared/HarnessModelField';
+import type { RepoRoles } from '../src/pages/settings/subagents/ImportRolesPage';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);
@@ -36,7 +37,7 @@ const fakeHarnessModels = {
   },
 } as never;
 
-function mount() {
+function mount(repo?: RepoRoles) {
   const [settings, setSettings] = createSignal<SubagentOrchestrationSettings>(
     structuredClone(DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS),
   );
@@ -89,7 +90,7 @@ function mount() {
   const view = render(() => (
     <HarnessModelsContext value={fakeHarnessModels}>
       <PrimitiveI18nProvider i18n={i18n}>
-        <SubagentsPage store={store} />
+        <SubagentsPage store={store} repo={repo} />
       </PrimitiveI18nProvider>
     </HarnessModelsContext>
   ));
@@ -165,5 +166,109 @@ describe('SubagentsPage', () => {
           (call.args[1] as { instructions?: string }).instructions === 'Look around first.',
       ),
     ).toBe(true);
+  });
+
+  test('imports the ticked repo roles, leaving risky ones for the user to pick', async () => {
+    const role = (id: string, extra: object = {}) => ({
+      profile: { ...DEFAULT_SUBAGENT_ORCHESTRATION_SETTINGS.profiles[0], id, name: id, ...extra },
+      sourcePath: `.claude/agents/${id}.md`,
+      sourceKind: 'claude',
+      warnings: [],
+      unmappedFields: [],
+    });
+    const scans: boolean[] = [];
+    const saved: string[][] = [];
+    const page = mount({
+      scan: async (others) => {
+        scans.push(others);
+        return {
+          candidates: [
+            role('docs'),
+            { ...role('explore'), replacesProfileId: 'explore' },
+            role('lint', {
+              hooks: [
+                { event: 'onFileMutated', action: 'command', command: 'bun lint', timeoutMs: 1 },
+              ],
+            }),
+          ] as never,
+          errors: [{ sourcePath: '.cursor/agents/bad.md', reason: 'Broken header.' }] as never,
+        };
+      },
+      save: async (profiles) => {
+        saved.push(profiles.map((profile) => profile.id));
+      },
+    });
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Browse roles in this repo' }));
+    await settle();
+    const text = page.view.container.textContent;
+    expect(text).toContain('Replaces your Explore role.');
+    expect(text).toContain('bun lint');
+    expect(text).toContain("Can't be read. Broken header.");
+    fireEvent.click(page.view.getByRole('checkbox', { name: 'Import lint' }));
+    await settle();
+    fireEvent.click(page.view.getByRole('switch', { name: "Other tools' folders" }));
+    await settle();
+    expect(scans).toEqual([true, false]);
+    fireEvent.click(page.view.getByRole('button', { name: 'Import 2' }));
+    await settle();
+    expect(saved).toEqual([['docs', 'lint']]);
+    expect(page.view.container.textContent).toContain('At the same time');
+  });
+
+  test('says so when the repo has no roles or cannot be read', async () => {
+    for (const [scan, text] of [
+      [async () => ({ candidates: [], errors: [] }), 'This repo has no roles to import.'],
+      [() => Promise.reject(new Error('gone')), "Couldn't look in this repo."],
+    ] as const) {
+      const page = mount({ scan, save: async () => undefined });
+      await settle();
+      fireEvent.click(page.view.getByRole('button', { name: 'Browse roles in this repo' }));
+      await settle();
+      expect(page.view.container.textContent).toContain(text);
+      page.view.unmount();
+    }
+  });
+
+  test('reorders and removes backup models', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: /Explore/ }));
+    await settle();
+    const backups = () =>
+      page.settings().profiles.find((profile) => profile.id === 'explore')?.fallbackModels ?? [];
+    const start = backups().length;
+    fireEvent.click(page.view.getByRole('button', { name: 'Add' }));
+    await settle();
+    expect(backups()).toHaveLength(start + 1);
+    const added = backups()[start];
+    if (start > 0) {
+      const handle = page.view.getByRole('button', {
+        name: new RegExp(`^Move backup ${start + 1}`),
+      });
+      fireEvent.keyDown(handle, { key: 'ArrowUp' });
+      await settle();
+      expect(backups()[start - 1]).toEqual(added);
+    }
+    fireEvent.click(page.view.getByRole('button', { name: 'Remove backup 1' }));
+    await settle();
+    expect(backups()).toHaveLength(start);
+  });
+
+  test('the tool menu groups tools, marks read-only ones off and steps with the arrow keys', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'New role' }));
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Add tool rule' }));
+    await settle();
+    expect(page.view.getByRole('option', { name: /Edit files/ })).toHaveProperty('disabled', true);
+    const marked = () => document.querySelector('.ura-set-tool-option[aria-selected="true"]')?.id;
+    const first = marked();
+    fireEvent.keyDown(page.view.getByRole('combobox', { name: 'Search tools or type a name' }), {
+      key: 'ArrowDown',
+    });
+    await settle();
+    expect(marked()).not.toBe(first);
   });
 });

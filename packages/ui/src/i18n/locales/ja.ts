@@ -1849,24 +1849,6 @@ export const JA_CATALOG = {
     '# ロールの指針\nこのサブエージェントはどう動くべきですか？',
   'subagents.settings.tools.groupHeading': 'ツール',
   'subagents.settings.tools.placeholder': 'ツールを追加…',
-  'subagents.import.title': 'リポジトリのエージェントをインポート',
-  'subagents.import.summary':
-    '{count} 件のエージェントが見つかりました。インポートするまで何も保存されません。',
-  'subagents.import.summaryErrors':
-    '{count} 件のエージェントと {errors} 件の読み取り不能なファイルが見つかりました。インポートするまで何も保存されません。',
-  'subagents.import.empty':
-    '.usagii/agents やほかのエージェントフォルダーにエージェントファイルが見つかりません。',
-  'subagents.import.includeForeign': '.claude, .opencode, .gemini, .cursor を含める',
-  'subagents.import.replaces': '保存済みを置き換え',
-  'subagents.import.runsCommands': 'コマンドを実行',
-  'subagents.import.notes': 'メモ ({count})',
-  'subagents.import.selected': '{count} 件を選択中',
-  'subagents.import.cancel': 'キャンセル',
-  'subagents.import.confirm': '{count} 件をインポート',
-  'subagents.import.tooMany':
-    'ロールが 16 件を超えてしまいます。先にいくつか選択を解除してください。',
-  'subagents.import.failed': 'インポートできませんでした。何も保存されていません。',
-  'subagents.import.done': '{count} 件のロールをインポートしました',
   'slash.menu.label': 'コマンド',
   'slash.group.commands': 'コマンド',
   'slash.group.custom': 'あなたのコマンド',

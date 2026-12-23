@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 335] = [
+pub const MESSAGE_TYPES: [&str; 336] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -72,6 +72,7 @@ pub const MESSAGE_TYPES: [&str; 335] = [
     "harness.list",
     "harness.list.result",
     "harness.custom.upsert",
+    "harness.custom.remove",
     "harness.switch",
     "harness.switched",
     "thread.worktree.set",
@@ -1593,6 +1594,14 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             if obj.get("args").and_then(Value::as_array).is_none()
                 || obj.get("envAllowlist").and_then(Value::as_array).is_none()
             {
+                return Err(durable_rejected());
+            }
+            Ok(())
+        }
+        "harness.custom.remove" => {
+            require_only(obj, &["harnessId"])?;
+            let hid = require_str(obj, "harnessId")?;
+            if !hid.starts_with("custom:") || !is_identifier(hid) {
                 return Err(durable_rejected());
             }
             Ok(())
@@ -3587,6 +3596,8 @@ mod tests {
             "harness.custom.upsert",
             r#"{"harnessId":"bad-prefix","displayName":"X","command":"x","args":["--acp"],"envAllowlist":[]}"#,
         );
+        accepts("harness.custom.remove", r#"{"harnessId":"custom:mine"}"#);
+        rejects("harness.custom.remove", r#"{"harnessId":"claude-code"}"#);
         rejects(
             "blob.put",
             r#"{"mediaType":"image/svg+xml","width":4,"height":4,"contentBase64":"AQIDBA=="}"#,
@@ -4285,7 +4296,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 335);
+        assert_eq!(MESSAGE_TYPES.len(), 336);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

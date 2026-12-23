@@ -244,7 +244,7 @@ export function PluginsPage(props: PluginsPageProps): JSX.Element {
       back();
     } catch (error) {
       if (!alive) return;
-      setActionError(errorKey(codeOf(error)));
+      setActionError(codeOf(error));
     }
   };
 

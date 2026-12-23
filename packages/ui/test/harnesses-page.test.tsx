@@ -39,6 +39,7 @@ function mount(initialHidden: readonly string[] = []) {
   const entries = [
     rosterEntry('claude-code', 'Claude Code', 'available'),
     rosterEntry('codex', 'Codex', 'not_installed'),
+    rosterEntry('custom:mine', 'My agent', 'available'),
   ];
   const [picker, setPicker] = createSignal<{ order: string[]; hidden: string[] }>({
     order: [],
@@ -47,6 +48,7 @@ function mount(initialHidden: readonly string[] = []) {
   const pickerSaves: unknown[] = [];
   const commands: string[] = [];
   const added: CustomAcpHarness[] = [];
+  const removed: string[] = [];
   const session = {
     harnesses: () => entries,
     providers: () => [],
@@ -75,10 +77,13 @@ function mount(initialHidden: readonly string[] = []) {
         onAddCustomHarness={async (harness) => {
           added.push(harness);
         }}
+        onRemoveCustomHarness={async (id) => {
+          removed.push(id);
+        }}
       />
     </PrimitiveI18nProvider>
   ));
-  return { view, pickerSaves, commands, added };
+  return { view, pickerSaves, commands, added, removed };
 }
 
 describe('HarnessesPage', () => {
@@ -105,6 +110,21 @@ describe('HarnessesPage', () => {
     await settle();
     expect(page.commands[0]).toContain('npm install -g @agentclientprotocol/codex-acp');
     expect(page.view.container.textContent).toContain('Search harnesses');
+  });
+
+  test('signs out in the terminal, and removes only a harness the user added', async () => {
+    const page = mount();
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Claude Code' }));
+    fireEvent.click(page.view.getByRole('button', { name: 'My agent' }));
+    await settle();
+    fireEvent.click(page.view.getByRole('button', { name: 'Sign out of Claude Code' }));
+    expect(page.commands).toEqual(['claude auth logout']);
+    expect(page.view.queryByRole('button', { name: 'Hold to remove Claude Code' })).toBeNull();
+    const hold = page.view.getByRole('button', { name: 'Hold to remove My agent' });
+    fireEvent.pointerDown(hold, { button: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(page.removed).toEqual(['custom:mine']);
   });
 
   test('adds a custom harness from its sub-page', async () => {

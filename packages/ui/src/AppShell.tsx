@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { Dynamic } from '@solidjs/web';
-import { type SubagentProfile, type SubagentRunState, TERMINAL_PROFILE_IDS } from '@usagii/shared';
+import { type SubagentRunState, TERMINAL_PROFILE_IDS } from '@usagii/shared';
 import {
   createEffect,
   createMemo,
@@ -79,7 +79,6 @@ import {
   type ExtensibilitySessionIpc,
   type OptionalToolsSessionIpc,
   type ParallelSessionIpc,
-  type PayloadOf,
   type ProviderSessionIpc,
   type QualificationSessionIpc,
   type SubagentDispatchIpc,
@@ -158,7 +157,6 @@ import { Diagnostics } from './pages/Diagnostics';
 import { ExtensionsPanel } from './pages/ExtensionsPanel';
 import { GeneralPanel } from './pages/GeneralPanel';
 import { QualificationPanel } from './pages/QualificationPanel';
-import { RepoAgentImportPreview } from './pages/RepoAgentImportPreview';
 import { AgentsPage } from './pages/settings/AgentsPage';
 import { BrowserPage } from './pages/settings/BrowserPage';
 import { CommandsPage } from './pages/settings/CommandsPage';
@@ -173,6 +171,7 @@ import { ProvidersPage } from './pages/settings/ProvidersPage';
 import { SkillsPage } from './pages/settings/SkillsPage';
 import { SubagentsPage } from './pages/settings/SubagentsPage';
 import { HarnessModelsContext } from './pages/settings/shared/HarnessModelField';
+import type { RepoRoles } from './pages/settings/subagents/ImportRolesPage';
 import { UpdatesPage } from './pages/settings/UpdatesPage';
 import { UsagePage } from './pages/settings/UsagePage';
 
@@ -681,50 +680,25 @@ export function AppShell(props: AppShellProps): JSX.Element {
       if (!live || expired) clearInterval(timer);
     }, DISPATCH_APPROVAL_POLL_MS);
   }
-  /** Sync Repo Agents preview state (scan result shown in `<ModalHost />`); `null` = closed. */
-  const [repoImport, setRepoImport] = createSignal<{
-    readonly rev: number;
-    readonly result: PayloadOf<'subagents.repoAgents.scan.result'>;
-    readonly includeForeign: boolean;
-    readonly origin?: Element;
-  } | null>(null);
-  const [repoScanBusy, setRepoScanBusy] = createSignal(false);
-  let repoImportRev = 0;
-  const scanRepoAgents = async (includeForeign: boolean, origin?: Element): Promise<void> => {
-    if (!subagentDispatchIpc || repoScanBusy()) return;
-    setRepoScanBusy(true);
-    try {
+  /** The roles this repo already has, for Settings > Subagents. */
+  const repoRoles: RepoRoles | undefined = subagentDispatchIpc && {
+    scan: (includeForeign) => {
       const threadId = chatSession.activeThreadId();
-      const result = await subagentDispatchIpc.scanRepoAgents({
+      return subagentDispatchIpc.scanRepoAgents({
         ...(threadId ? { threadId } : {}),
         includeForeign,
       });
-      repoImportRev += 1;
-      setRepoImport({
-        rev: repoImportRev,
-        result,
-        includeForeign,
-        origin: origin ?? repoImport()?.origin,
-      });
-    } catch {
-      spawnToast('error', i18n.t('subagents.settings.sync.failed'));
-    } finally {
-      setRepoScanBusy(false);
-    }
-  };
-  const importRepoAgentProfiles = async (
-    profiles: readonly SubagentProfile[],
-  ): Promise<boolean> => {
-    if (!subagentDispatchIpc) return false;
-    try {
+    },
+    save: async (profiles) => {
       await subagentDispatchIpc.importRepoAgents([...profiles]);
       await subagentSettings.syncFromEngine();
-      setRepoImport(null);
-      spawnToast('success', i18n.t('subagents.import.done', { count: String(profiles.length) }));
-      return true;
-    } catch {
-      return false;
-    }
+      spawnToast(
+        'success',
+        profiles.length === 1
+          ? i18n.t('subagentsPage.import.doneOne')
+          : i18n.t('subagentsPage.import.done', { count: profiles.length }),
+      );
+    },
   };
   const previewTabPort = resolvePreviewTabPort(previewIpc);
   // Both browser panes share one native tab host and one event stream; the ownership registry
@@ -1164,7 +1138,17 @@ export function AppShell(props: AppShellProps): JSX.Element {
     readonly saveAndProceed?: () => Promise<boolean>;
   } | null>(null);
   const [leaveSaving, setLeaveSaving] = createSignal(false);
+  const recheckHarnesses = async (): Promise<void> => {
+    await providerSession.probeHarnesses();
+    await chatSession.refreshHarnesses();
+  };
+  // An installer or sign-in ran in the terminal, so what Settings knew may be out of date when it opens again.
+  let harnessCommandRan = false;
+  createEffect(settingsOpen, (open) => {
+    if (open && harnessCommandRan) void recheckHarnesses();
+  });
   const runHarnessCommandInTerminal = (command: string): void => {
+    harnessCommandRan = true;
     leaveSettings(() => {
       setSettingsOpen(false);
       if (!bottomDrawer.open()) handleToggleTerminalButton();
@@ -1194,17 +1178,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
   // Rewind overwrites files, so every entry point (Timeline pill, Composer `/rewind`) confirms
   // through ModalHost first; ModalHost also parks native WebView2 panes under the backdrop.
   const CONFIRM_REWIND_ENTRY = { instanceId: 'confirm-rewind', modalId: 'confirm-rewind' } as const;
-  // Sync Repo Agents review-before-import preview; blooms from (and returns to) the Sync button.
-  const repoImportEntry = () => {
-    const state = repoImport();
-    return state
-      ? {
-          instanceId: 'subagents-import',
-          modalId: 'subagents-import',
-          ...(state.origin ? { origin: state.origin } : {}),
-        }
-      : null;
-  };
   // Shell watchdog restarting a crashed engine: block the UI (non-dismissible) until it is back.
   const ENGINE_RECONNECTING_ENTRY = {
     instanceId: 'engine-reconnecting',
@@ -2642,7 +2615,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
           onRunCommand={runHarnessCommandInTerminal}
           onAddCustomHarness={async (custom) => {
             await chatIpc.upsertCustomHarness(custom);
-            await Promise.all([providerSession.probeHarnesses(), chatSession.refreshHarnesses()]);
+            await recheckHarnesses();
+          }}
+          onRemoveCustomHarness={async (harnessId) => {
+            await chatIpc.removeCustomHarness(harnessId);
+            await recheckHarnesses();
           }}
         />
       ),
@@ -2707,13 +2684,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <Bot class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
-      component: () => (
-        <SubagentsPage
-          store={subagentSettings}
-          onImport={subagentDispatchIpc ? (origin) => void scanRepoAgents(true, origin) : undefined}
-          importing={repoScanBusy()}
-        />
-      ),
+      component: () => <SubagentsPage store={subagentSettings} repo={repoRoles} />,
       get entries() {
         return [
           {
@@ -3115,32 +3086,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
             )}
           </Show>
         </div>
-      ),
-    },
-    {
-      id: 'subagents-import',
-      get title() {
-        return i18n.t('subagents.import.title');
-      },
-      size: 'md',
-      dismissible: true,
-      component: (modalProps) => (
-        // Not keyed: a rescan updates the props in place, so the user's ticks survive it.
-        <Show when={repoImport()}>
-          {(state) => (
-            <RepoAgentImportPreview
-              locale={i18n.locale()}
-              candidates={state().result.candidates}
-              errors={state().result.errors}
-              savedProfileIds={subagentSettings.settings().profiles.map((p) => p.id)}
-              includeForeign={state().includeForeign}
-              scanning={repoScanBusy()}
-              onIncludeForeignChange={(next) => void scanRepoAgents(next)}
-              onImport={importRepoAgentProfiles}
-              onCancel={() => modalProps.onClose()}
-            />
-          )}
-        </Show>
       ),
     },
     {
@@ -4726,10 +4671,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                       ...(settingsOpen() ? [SETTINGS_MODAL_ENTRY] : []),
                       ...(settingsOpen() && pendingLeave() !== null ? [CONFIRM_LEAVE_ENTRY] : []),
                       ...(pendingRewind() !== null ? [CONFIRM_REWIND_ENTRY] : []),
-                      ...((): { instanceId: string; modalId: string; origin?: Element }[] => {
-                        const entry = repoImportEntry();
-                        return settingsOpen() && entry ? [entry] : [];
-                      })(),
                       ...(engineReconnecting() ? [ENGINE_RECONNECTING_ENTRY] : []),
                     ]}
                     registry={shellModalRegistry}
@@ -4737,7 +4678,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
                     onClose={(instanceId) => {
                       if (instanceId === 'command-palette') setCommandPaletteOpen(false);
                       else if (instanceId === 'confirm-rewind') settleRewindConfirm(false);
-                      else if (instanceId === 'subagents-import') setRepoImport(null);
                       else if (instanceId === 'confirm-leave') setPendingLeave(null);
                       else leaveSettings(() => setSettingsOpen(false));
                     }}

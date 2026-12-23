@@ -191,6 +191,9 @@ export function createNoopChatIpc(): ChatSessionIpc {
     async upsertCustomHarness() {
       return [];
     },
+    async removeCustomHarness() {
+      return [];
+    },
     async setThreadWorktree(threadId, rootPath) {
       return { threadId, rootPath, envKind: 'windows', distro: null };
     },

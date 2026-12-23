@@ -60,6 +60,7 @@
     "harness.list",
     "harness.list.result",
     "harness.custom.upsert",
+    "harness.custom.remove",
     "harness.switch",
     "harness.switched",
     "thread.worktree.set",

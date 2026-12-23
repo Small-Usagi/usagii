@@ -1237,6 +1237,7 @@ export type DurableInboundMessage = Extract<
       | 'direct.route.status.get'
       | 'harness.list'
       | 'harness.custom.upsert'
+      | 'harness.custom.remove'
       | 'thread.worktree.set'
       | 'harness.switch'
       | 'approval.list'
@@ -1295,6 +1296,7 @@ export const DURABLE_INBOUND_TYPES = new Set<string>([
   'direct.route.status.get',
   'harness.list',
   'harness.custom.upsert',
+  'harness.custom.remove',
   'thread.worktree.set',
   'harness.switch',
   'approval.list',
@@ -5847,6 +5849,18 @@ export class DurableChatService implements ContextChatDelegate {
           payload: {
             harnesses: this.toHarnessSummaries(),
           },
+        };
+      }
+
+      case 'harness.custom.remove': {
+        await this.ensureRegistryHydrated();
+        await this.worker.acpOp('removeCustomHarness', msg.payload.harnessId);
+        this.registry.removeCustomHarness(msg.payload.harnessId);
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'harness.list.result',
+          payload: { harnesses: this.toHarnessSummaries() },
         };
       }
 

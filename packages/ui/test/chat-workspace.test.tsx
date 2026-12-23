@@ -655,6 +655,10 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
         endpoint = { ...endpoint, useWith: input.useWith, useWiths: input.useWiths };
         return { provider: endpoint };
       },
+      async setProviderBindings(_providerId: string, useWiths: readonly string[]) {
+        endpoint = { ...endpoint, useWith: useWiths[0] ?? 'opencode', useWiths: [...useWiths] };
+        return endpoint;
+      },
       async setProviderEnabled(_providerId: string, enabled: boolean) {
         endpoint = { ...endpoint, enabled };
         return endpoint;
@@ -739,15 +743,12 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     fireEvent.click(view.getByRole('button', { name: 'Set up in Settings' }));
     const settingsEl = await view.findByRole('dialog', { name: 'Settings' });
     const settings = within(settingsEl);
-    // Providers opens on its grid; the provider's own page holds its key field.
+    // Providers opens on its list; the provider's own page holds its key field.
     fireEvent.click(settings.getByRole('button', { name: /^Acme API(\s|$)/ }));
-    const card = within(settings.getByRole('article', { name: 'Acme API' }));
-    fireEvent.input(card.getByLabelText('API key'), { target: { value: 'fake-acme-key' } });
-    fireEvent.click(card.getByRole('button', { name: 'Save Changes' }));
-    await settings.findByRole('button', { name: 'Replace' });
-    await waitFor(() =>
-      expect(Boolean(settingsEl.querySelector('.ura-sticky-save-bar'))).toBe(false),
-    );
+    const keyField = await settings.findByLabelText('API key');
+    fireEvent.input(keyField, { target: { value: 'fake-acme-key' } });
+    fireEvent.keyDown(keyField, { key: 'Enter' });
+    await settings.findByRole('button', { name: 'Replace API key' });
     expect(keyRequests).toEqual(['custom:acme']);
     fireEvent.click(settings.getByRole('button', { name: 'Close' }));
     // Saving the key refreshes the provider list asynchronously; the note clears once it lands.
@@ -772,15 +773,12 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     const reopened = within(reopenedEl);
     fireEvent.click(reopened.getByRole('tab', { name: 'Providers' }));
     fireEvent.click(reopened.getByRole('button', { name: /^Acme API(\s|$)/ }));
-    const target = within(reopened.getByRole('article', { name: 'Acme API' }));
-    // Rebind Acme from OpenCode to Codex (add Codex, then drop OpenCode).
-    fireEvent.click(target.getByRole('button', { name: /^OpenAI Codex/ }));
-    fireEvent.click(target.getByRole('button', { name: /^OpenCode/ }));
-    fireEvent.click(target.getByRole('button', { name: 'Save Changes' }));
+    // Rebind Acme from OpenCode to Codex (add Codex, then drop OpenCode); each click saves.
+    fireEvent.click(await reopened.findByRole('button', { name: /Codex/, pressed: false }));
+    await waitFor(() => expect(endpoint.useWiths).toContain('codex'));
+    await flush();
+    fireEvent.click(reopened.getByRole('button', { name: /OpenCode/, pressed: true }));
     await waitFor(() => expect(endpoint.useWith).toBe('codex'));
-    await waitFor(() =>
-      expect(Boolean(reopenedEl.querySelector('.ura-sticky-save-bar'))).toBe(false),
-    );
     fireEvent.click(reopened.getByRole('button', { name: 'Close' }));
 
     fireEvent.click(view.getByRole('button', { name: /^Model/ }));
@@ -1414,7 +1412,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       await flush();
       fireEvent.click(view.getByRole('tab', { name: 'Usage' }));
       await flush();
-      fireEvent.click(view.getByRole('switch', { name: 'Show Test A in the activity rail' }));
+      fireEvent.click(view.getByRole('switch', { name: /^Show Test A,/ }));
       await flush();
       fireEvent.click(view.getByRole('button', { name: 'Settings' }));
       await flush();
