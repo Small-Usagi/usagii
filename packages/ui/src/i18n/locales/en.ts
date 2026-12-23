@@ -1874,26 +1874,7 @@ export const EN_CATALOG = {
     "Subagents work from their brief and report back here, so you can't message them.",
   'subagents.sideChat.abortFailed': "Couldn't stop the subagent. Try again.",
   'shell.settings.project': 'Project',
-  'settings.description.project': 'Per-project checks that run after the agent edits files',
   'settings.project.noProject': 'Open a project to configure its settings.',
-  'settings.project.autoVerify.heading': 'Auto-Verify',
-  'settings.project.autoVerify.enabled': 'Verify after edits',
-  'settings.project.autoVerify.enabledDesc':
-    'When a turn changes files, run a check command. Failures go back to the agent to fix before the turn settles.',
-  'settings.project.autoVerify.command': 'Check command',
-  'settings.project.autoVerify.commandDesc':
-    'Runs in the project’s own environment (WSL or Windows), e.g. bunx tsc --noEmit or bun test.',
-  'settings.project.autoVerify.commandRequired': 'Enter a command to enable Auto-Verify.',
-  'settings.project.autoVerify.commandInvalid':
-    'Use a single-line command of at most 1024 characters.',
-  'settings.project.autoVerify.maxRetries': 'Self-heal attempts',
-  'settings.project.autoVerify.maxRetriesDesc':
-    'How many times the agent may try to fix a failing check before the turn needs your review.',
-  'settings.project.autoVerify.timeout': 'Timeout',
-  'settings.project.autoVerify.timeoutUnit': 'min',
-  'settings.project.autoVerify.save': 'Save',
-  'settings.project.autoVerify.saveFailed': 'Couldn’t save project settings. Try again.',
-  'settings.project.autoVerify.loadFailed': 'Couldn’t load project settings.',
   'chat.autoVerify.running': 'Verifying',
   'chat.autoVerify.passed': 'Checks passed',
   'chat.autoVerify.failed': 'Checks failed',

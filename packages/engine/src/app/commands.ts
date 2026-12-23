@@ -212,7 +212,10 @@ export function attachCommands(
 export function registerCommandsFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
   const home = homedir();
   attachCommands(ctx.router, new CommandFileStore(home), async (project) => {
-    const plugins = await ctx.settings.get('plugins', project ?? null);
+    const plugins = await ctx.settings.get(
+      'plugins',
+      project ? await ctx.projectOverrides.owner(project) : null,
+    );
     return readPluginContributions(home, (id) => isSwitchedOn(plugins, id)).commands;
   });
   return undefined;

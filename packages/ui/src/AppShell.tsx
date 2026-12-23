@@ -34,7 +34,6 @@ import {
   type InspectorSubagentItem,
   InspectorTitlebarButton,
 } from './features/inspector';
-import { AutoVerifySettings } from './features/project-settings/AutoVerifySettings';
 import { SubagentSideChatPane } from './features/subagents/SubagentSideChatPane';
 import { createDemoTerminalIpc } from './features/terminal/demoTerminalIpc';
 import { TerminalHeaderActions, TerminalKeyRow } from './features/terminal/TerminalChrome';
@@ -56,6 +55,7 @@ import { defaultBrowserDevice } from './lib/browser-default-device';
 import { createBrowserSettings } from './lib/browser-settings';
 import { createBrowserShortcuts } from './lib/browser-shortcuts';
 import { browserTabTitle } from './lib/browser-tab-title';
+import { createChatProject } from './lib/chat-project';
 import {
   type CompactionInProgress,
   createChatSession,
@@ -173,6 +173,7 @@ import {
   McpPage,
   NotificationsPage,
   PluginsPage,
+  ProjectPage,
   ProvidersPage,
   preloadSettingsPages,
   SkillsPage,
@@ -415,11 +416,21 @@ export function AppShell(props: AppShellProps): JSX.Element {
       return result;
     },
   };
+  const projectRootOf = (projectId: string | null): string | null =>
+    workspaceSession.projects().find((item) => item.projectId === projectId)?.rootPath ?? null;
   // The open draft's branch and Local / New worktree choice (its project lives in chatSession).
   const draftTarget = createDraftTarget();
   const chatSession = createChatSession(chatIpc, {
     ...(ahpClient ? { ahp: ahpClient } : {}),
-    renderMode: () => (appearanceSession.state().settings.visualResponses ? 'auto' : 'text-only'),
+    renderMode: () =>
+      (chatProject.own()?.visualResponses ?? appearanceSession.state().settings.visualResponses)
+        ? 'auto'
+        : 'text-only',
+    projectPermission: () => chatProject.own()?.permission ?? null,
+    projectModel: (projectId) => {
+      const root = projectRootOf(projectId);
+      return root ? appSettings.setting('project').value(root).model : null;
+    },
     // A project's new-session draft runs its first turn in that project's folder, on the branch and
     // checkout picked under the composer: a new worktree (from the picked branch), or the project
     // folder checked out on the picked branch. Throwing stops the send: the first turn never runs
@@ -459,6 +470,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         }
       }
       await chatIpc.setThreadWorktree(threadId, rootPath);
+      chatProject.remember(threadId, project.rootPath);
       // Git, explorer and terminal follow the new session's checkout, unless another session
       // took over the selection meanwhile.
       const owner = chatSession.activeThreadId();
@@ -475,6 +487,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
       }
       return checkout;
     },
+  });
+  /** The open chat's project and what it changes for itself. */
+  const chatProject = createChatProject({
+    rpc: appRpc,
+    settings: appSettings,
+    threadId: chatSession.activeThreadId,
+    draftRoot: () => projectRootOf(chatSession.newSessionProjectId?.() ?? null),
   });
   // A branch belongs to its project and a pick to its draft: any other draft, project or open
   // session starts back on the project's current branch, in the project folder.
@@ -608,11 +627,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ? (ipc as unknown as ProjectSettingsIpc)
       : undefined;
   });
-  // Keyed by the active workspace root: the same root the engine verifies a thread's turns in.
-  const projectSettings = createProjectSettings(
-    workspaceSession.activeWorktreePath,
-    projectSettingsIpc,
-  );
   const accountUsage = connectAccountUsage(appRpc, usageMeterRegistry, {
     i18n,
     timeFormat: () => appearanceSession.state().settings.timeFormat,
@@ -735,10 +749,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
   // keeps each session from adopting, resizing or re-showing the other's tabs.
   const previewTabOwnership = createPreviewTabOwnership();
   const browserDefaultDevice = () =>
-    defaultBrowserDevice(appSettings.setting('browser').value().screenSize);
+    defaultBrowserDevice(
+      chatProject.own()?.screenSize ?? appSettings.setting('browser').value().screenSize,
+    );
+  const browserHomepage = () => chatProject.own()?.homepage ?? browserSettings.homepage();
   const previewTabSession = createPreviewTabSession({
     ipc: previewTabPort,
-    homepage: browserSettings.homepage,
+    homepage: browserHomepage,
     defaultDevice: browserDefaultDevice,
     ownership: previewTabOwnership,
     onAfterSwitch: () => {
@@ -749,7 +766,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   });
   const secondaryPreviewTabSession = createPreviewTabSession({
     ipc: previewTabPort,
-    homepage: browserSettings.homepage,
+    homepage: browserHomepage,
     defaultDevice: browserDefaultDevice,
     isolated: true,
     ownership: previewTabOwnership,
@@ -1831,7 +1848,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
         sessionTitle={activeSessionTitle()}
         hideHeader
         inspectorOpen={visibleRightPanes().length === 0 || rightPaneRevealing()}
-        activeTurnSendMode={appearanceSession.state().settings.activeTurnSendMode}
+        activeTurnSendMode={
+          chatProject.own()?.sendMode ?? appearanceSession.state().settings.activeTurnSendMode
+        }
         queuedFollowUps={chatSession.queuedItems()}
         onSendMidStream={chatSession.sendMidStream}
         onPromoteQueuedToSteer={chatSession.promoteQueued}
@@ -2624,32 +2643,64 @@ export function AppShell(props: AppShellProps): JSX.Element {
         return i18n.t('shell.settings.project');
       },
       get description() {
-        return i18n.t('settings.description.project');
+        return i18n.t('projectPage.description');
       },
       icon: () => <ShieldCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.workspace,
-      component: () => <AutoVerifySettings store={projectSettings} locale={i18n.locale()} />,
+      component: () => (
+        <ProjectPage
+          projects={workspaceSession.projects}
+          activeProjectId={workspaceSession.activeProjectId}
+          appearance={() => appearanceSession.state().settings}
+          newSession={() => ({
+            model: chatSession.appModel?.() ?? null,
+            permission: chatSession.appPermission?.() ?? 'ask',
+          })}
+          homepage={browserSettings.homepage}
+          context={contextSession}
+          providers={providerSession.providers}
+          subagents={subagentSettings}
+          checks={(root) => createProjectSettings(root, projectSettingsIpc)}
+        />
+      ),
       get entries() {
         return [
+          { id: 'project.model', label: i18n.t('projectPage.model.label') },
+          { id: 'project.permission', label: i18n.t('projectPage.permission.label') },
           {
-            id: 'project.autoVerify',
-            label: i18n.t('settings.project.autoVerify.enabled'),
-            keywords: [i18n.t('settings.project.autoVerify.heading'), 'verify', 'check', 'test'],
+            id: 'project.rules',
+            label: i18n.t('projectPage.rules.label'),
+            keywords: [i18n.t('projectPage.tab.rules'), 'rules'],
           },
           {
+            id: 'project.env',
+            label: i18n.t('projectPage.env.label'),
+            keywords: ['env', 'dotenv', 'secret'],
+          },
+          { id: 'project.sendMode', label: i18n.t('projectPage.sendMode.label') },
+          { id: 'project.visualResponses', label: i18n.t('projectPage.visualResponses.label') },
+          { id: 'project.notifications', label: i18n.t('projectPage.notifications.label') },
+          { id: 'project.subagents', label: i18n.t('projectPage.subagents.label') },
+          { id: 'project.homepage', label: i18n.t('browserPage.homepage.label') },
+          { id: 'project.screenSize', label: i18n.t('browserPage.screenSize.label') },
+          { id: 'project.computer', label: i18n.t('projectPage.computer.title') },
+          {
             id: 'project.autoVerify.command',
-            label: i18n.t('settings.project.autoVerify.command'),
-            keywords: ['tsc', 'bun test', 'lint'],
+            label: i18n.t('projectPage.command.label'),
+            keywords: ['tsc', 'bun test', 'lint', 'verify'],
+          },
+          {
+            id: 'project.autoVerify',
+            label: i18n.t('projectPage.checks.label'),
+            keywords: ['verify', 'check', 'test'],
           },
           {
             id: 'project.autoVerify.maxRetries',
-            label: i18n.t('settings.project.autoVerify.maxRetries'),
+            label: i18n.t('projectPage.attempts.label'),
             keywords: ['retry', 'self-heal'],
           },
-          {
-            id: 'project.autoVerify.timeout',
-            label: i18n.t('settings.project.autoVerify.timeout'),
-          },
+          { id: 'project.autoVerify.timeout', label: i18n.t('projectPage.timeout.label') },
+          { id: 'project.reset', label: i18n.t('projectPage.reset.label') },
         ];
       },
     },

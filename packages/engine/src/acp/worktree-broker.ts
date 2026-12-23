@@ -20,6 +20,7 @@ import type {
 } from '../db/ephemeral-artifact-store';
 import { applyLineEnding, preferredLineEnding } from '../git/line-endings';
 import { buildWslAutoVerifyKillScript } from '../orchestrator/auto-verify';
+import { addProjectEnv } from '../process/project-env';
 import { defaultShellProbe, findGitBash } from '../pty/profiles';
 import { maybeSpillToolOutput } from '../tools/artifact-spiller';
 import { collapsePassingCheckOutput } from '../tools/output-collapser';
@@ -452,6 +453,8 @@ export interface WorktreeBrokerOptions {
   readonly spawnImpl?: typeof spawn;
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
   readonly envAllowlist?: readonly string[];
+  /** The project's own environment variables, for every command. */
+  readonly projectEnv?: Readonly<Record<string, string>>;
   readonly maxFileBytes?: number;
   readonly maxTerminalOutputBytes?: number;
   readonly maxActiveTerminals?: number;
@@ -559,6 +562,7 @@ export class WorktreeBroker {
   private readonly spawnImpl: typeof spawn;
   private readonly baseEnv: Readonly<Record<string, string | undefined>>;
   private readonly envAllowlist: readonly string[];
+  private readonly projectEnv: Readonly<Record<string, string>> | undefined;
   private readonly maxFileBytes: number;
   private readonly maxTerminalOutputBytes: number;
   private readonly maxActiveTerminals: number;
@@ -604,6 +608,7 @@ export class WorktreeBroker {
     this.spawnImpl = options.spawnImpl ?? spawn;
     this.baseEnv = options.baseEnv ?? {};
     this.envAllowlist = options.envAllowlist ?? [];
+    this.projectEnv = options.projectEnv;
     this.maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
     this.maxTerminalOutputBytes =
       options.maxTerminalOutputBytes ?? DEFAULT_MAX_TERMINAL_OUTPUT_BYTES;
@@ -890,6 +895,7 @@ export class WorktreeBroker {
       try {
         assertNotStopped();
         childEnv = buildSafeChildEnv(this.baseEnv, this.envAllowlist);
+        addProjectEnv(childEnv, this.projectEnv, targetCwd);
         const program = isLine
           ? shellLine(input.command, nativeWindows, childEnv)
           : { command: input.command, args: input.args ?? [] };

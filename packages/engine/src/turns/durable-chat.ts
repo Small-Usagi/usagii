@@ -43,6 +43,7 @@ import {
   type PendingApprovalItem,
   type PermissionLevel,
   PROTOCOL_VERSION,
+  type ProjectOverrides,
   type ProviderRecord,
   planPartner,
   providerBindingsOf,
@@ -95,6 +96,7 @@ import type { WritePreparation } from '../acp/worktree-broker';
 import type { AdapterContract, TurnImage } from '../adapters/contract';
 import { createFakeAdapter } from '../adapters/fake/adapter';
 import { OPENROUTER_MODEL, type OpenRouterFetchResponse } from '../adapters/openrouter/adapter';
+import type { ProjectOverridesService } from '../app/project-overrides';
 import type { DiskBlobStore } from '../blobs/disk-store';
 import { createWorkerCacheBackend, LocalCache } from '../cache/local-cache';
 import {
@@ -313,6 +315,20 @@ async function readBoundedText(
   }
 }
 
+interface ProjectLaunch {
+  readonly settings: ContextSettings;
+  readonly env: Readonly<Record<string, string>>;
+}
+
+/** A role as a project uses it: its own switch, or the app's. */
+const inProject = (
+  profile: SubagentProfile,
+  own: ProjectOverrides | null | undefined,
+): SubagentProfile => {
+  const enabled = own?.roles[profile.id];
+  return enabled === undefined ? profile : { ...profile, enabled };
+};
+
 async function boundedWorkspaceText(
   root: string,
   entry: string,
@@ -490,6 +506,11 @@ export interface DurableChatOptions {
    * to the worker's `projectSettingsOp` when exposed, else an in-memory copy (test doubles).
    */
   readonly projectSettingsStore?: AsyncProjectSettingsStore;
+  /** What each project changes for itself, and its environment variables. Omitted: every project follows the app. */
+  readonly projectOverrides?: Pick<
+    ProjectOverridesService,
+    'get' | 'env' | 'contextSettings' | 'owner'
+  >;
   /** Test seam: the `Stop` Auto-Verify runner (defaults to a `ProcessRunner`-backed runner). */
   readonly autoVerifyRunner?: AutoVerifyRunner;
   /** Test seam: loads declarative tool permission rules for a turn (defaults to `loadPermissionRules`). */
@@ -1488,6 +1509,7 @@ export class DurableChatService implements ContextChatDelegate {
     tokenCount: number;
     tokensPerSec: number;
   }>;
+  private readonly projectOverrides: DurableChatOptions['projectOverrides'];
   private readonly fetchImpl: (
     url: string,
     init?: Record<string, unknown>,
@@ -1630,7 +1652,6 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly handoffGitExec: GitExecFn | undefined;
   private readonly recallHistoryRegistry: RecallHistoryRegistry;
   private readonly artifactRegistry: EphemeralArtifactRegistry;
-  private lastContextSettings: ContextSettings = DEFAULT_CONTEXT_SETTINGS;
   private readonly readHashTracker: SessionReadHashTracker;
   private readonly handoffCompiler: HandoffCompiler;
   private readonly compactor: BackgroundCompactor;
@@ -1800,8 +1821,12 @@ export class DurableChatService implements ContextChatDelegate {
         this.readHashTracker.invalidateThread(tid, 'harness_switch');
       },
     });
+    this.projectOverrides = options.projectOverrides;
     this.fetchImpl = options.fetchImpl ?? defaultFetchImpl;
     this.compactor = new BackgroundCompactor({
+      projectSettings: async (app, threadId) =>
+        (await this.projectOverrides?.contextSettings(app, await this.chatRoot({ threadId }))) ??
+        app,
       worker: this.worker,
       keyStore: this.keyStore,
       localCache: this.localCache,
@@ -1989,6 +2014,7 @@ export class DurableChatService implements ContextChatDelegate {
     readonly worktreePath: string | null;
     readonly wslDistro: string | undefined;
     readonly permissionRules: readonly ToolPermissionRule[];
+    readonly projectEnv: Readonly<Record<string, string>>;
   }> {
     const binding = await this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', {
       threadId,
@@ -1998,6 +2024,7 @@ export class DurableChatService implements ContextChatDelegate {
       worktreePath,
       wslDistro: binding?.distro ?? undefined,
       permissionRules: this.loadTurnPermissionRules(worktreePath),
+      projectEnv: await this.projectEnv(worktreePath),
     };
   }
 
@@ -2147,7 +2174,9 @@ export class DurableChatService implements ContextChatDelegate {
     // re-run the check even if the self-heal turn made no new file mutations.
     const shouldVerify = input.didMutateFiles || input.attempt > 1;
     if (!input.worktreeRoot || !shouldVerify) return none;
-    const { autoVerify } = await this.projectSettingsStore.getSettings(input.worktreeRoot);
+    const { autoVerify } = await this.projectSettingsStore.getSettings(
+      (await this.projectOverrides?.owner(input.worktreeRoot)) ?? input.worktreeRoot,
+    );
     if (!AutoVerifyRunner.shouldRun(autoVerify, shouldVerify)) return none;
     if (input.waitForWriters && !(await input.waitForWriters())) {
       // A stop during the wait settles as a stop (the caller checks); nothing was verified.
@@ -2172,6 +2201,7 @@ export class DurableChatService implements ContextChatDelegate {
       attempt: input.attempt,
       worktreeRoot: input.worktreeRoot,
       ...(input.distro ? { distro: input.distro } : {}),
+      projectEnv: await this.projectEnv(input.worktreeRoot),
       signal: input.signal,
     });
     const exitHold = outcome.unconfirmedExit ? { unconfirmedExit: outcome.unconfirmedExit } : {};
@@ -4646,19 +4676,27 @@ export class DurableChatService implements ContextChatDelegate {
    * handling) checks only the master setting, so a request for a switched-off profile reaches the
    * per-profile check and is refused with `profile_disabled` and the enabled-profile summary.
    */
-  private async resolveSubagentGate(scope: 'exposure' | 'request' = 'exposure'): Promise<{
+  private async resolveSubagentGate(
+    scope: 'exposure' | 'request',
+    root: string | null | undefined,
+  ): Promise<{
     readonly enabled: boolean;
     readonly maxParallel: number;
   }> {
-    const maxParallel = this.subagentOrchestrator.getEffectiveMaxParallel();
+    const own = await this.projectOverrides?.get(root);
+    const maxParallel = own?.subagentLimit ?? this.subagentOrchestrator.getEffectiveMaxParallel();
     if (this.subagentBridgeEnvOverride) return { enabled: true, maxParallel };
     try {
       const state = await this.subagentOrchestrator.getSettings();
       return {
         enabled: resolveSubagentsEnabled(
           scope === 'request'
-            ? { enableSubagents: state.settings.enableSubagents }
-            : state.settings,
+            ? { enableSubagents: own?.subagents ?? state.settings.enableSubagents }
+            : {
+                ...state.settings,
+                enableSubagents: own?.subagents ?? state.settings.enableSubagents,
+                profiles: state.settings.profiles.map((profile) => inProject(profile, own)),
+              },
           this.subagentBridgeEnvOverride,
         ),
         maxParallel,
@@ -4672,6 +4710,19 @@ export class DurableChatService implements ContextChatDelegate {
       }
       return { enabled: false, maxParallel };
     }
+  }
+
+  /** The project's own environment variables for a program that starts in `root`. */
+  private async projectEnv(
+    root: string | null | undefined,
+  ): Promise<Readonly<Record<string, string>>> {
+    return (await this.projectOverrides?.env(root)) ?? {};
+  }
+
+  /** The context settings in effect in `root`: the app's, with the project's own on top. */
+  private async contextSettingsIn(root: string | null | undefined): Promise<ContextSettings> {
+    const app = await this.worker.contextOp<ContextSettings>('getContextSettings');
+    return (await this.projectOverrides?.contextSettings(app, root)) ?? app;
   }
 
   /** Returns the orchestrator owned or attached to this chat service. */
@@ -6119,9 +6170,9 @@ export class DurableChatService implements ContextChatDelegate {
             providerId: sourceProviderId,
           });
 
-          const settings = await this.worker
-            .contextOp<ContextSettings>('getContextSettings')
-            .catch(() => DEFAULT_CONTEXT_SETTINGS);
+          const settings = await this.contextSettingsIn(await this.chatRoot({ threadId })).catch(
+            () => DEFAULT_CONTEXT_SETTINGS,
+          );
           const effectiveMode: SwitchReplayMode = replayMode ?? settings.switchReplayMode;
           const effectiveBudget =
             budgetTokens ??
@@ -6930,7 +6981,7 @@ export class DurableChatService implements ContextChatDelegate {
     }
 
     // Defence in depth: a bridge minted before the user turned subagents off must not spawn.
-    const gate = await this.resolveSubagentGate('request');
+    const gate = await this.resolveSubagentGate('request', session.worktreeRoot);
     if (!gate.enabled) {
       return {
         ok: false,
@@ -7391,12 +7442,15 @@ export class DurableChatService implements ContextChatDelegate {
     readonly errorCode?: string;
     readonly summary?: string;
   }> {
-    const gate = await this.resolveSubagentGate('request');
+    const dispatchRoot = this.projectOverrides
+      ? await this.chatRoot({ threadId: input.threadId })
+      : null;
+    const gate = await this.resolveSubagentGate('request', dispatchRoot);
     if (!gate.enabled) return refused('subagents_disabled', 'Subagents are disabled in Settings.');
-    const profile = await this.resolveSubagentProfile(input.profileId);
+    const profile = await this.resolveSubagentProfile(input.profileId, dispatchRoot);
     if (!profile) return refused('unknown_profile', `Unknown subagent profile: ${input.profileId}`);
     if (!isSubagentProfileEnabled(profile)) {
-      return refused('profile_disabled', await this.disabledProfileSummary(profile));
+      return refused('profile_disabled', await this.disabledProfileSummary(profile, dispatchRoot));
     }
     try {
       await this.worker.threadOp('openThreadFull', {
@@ -7596,9 +7650,14 @@ export class DurableChatService implements ContextChatDelegate {
    * Refusal text for a profile switched off in Settings (`enabled: false`). Lists the profiles that
    * are still enabled so a parent model can pick another role instead of retrying the same one.
    */
-  private async disabledProfileSummary(profile: SubagentProfile): Promise<string> {
+  private async disabledProfileSummary(
+    profile: SubagentProfile,
+    root: string | null | undefined,
+  ): Promise<string> {
     const state = await this.subagentOrchestrator.getSettings().catch(() => null);
+    const own = await this.projectOverrides?.get(root);
     const enabledIds = (state?.settings.profiles ?? [])
+      .map((saved) => inProject(saved, own))
       .filter(isSubagentProfileEnabled)
       .map((p) => p.id);
     const alternatives =
@@ -7613,29 +7672,39 @@ export class DurableChatService implements ContextChatDelegate {
    * both read from ONE settings snapshot so no save can land between the two reads. A failed read
    * counts as not authorized.
    */
-  private async isSubagentLaunchAuthorized(profileId: string): Promise<boolean> {
+  private async isSubagentLaunchAuthorized(
+    profileId: string,
+    root: string | null | undefined,
+  ): Promise<boolean> {
     try {
+      const own = await this.projectOverrides?.get(root);
       const state = await this.subagentOrchestrator.getSettings();
-      if (!this.subagentBridgeEnvOverride && state.settings.enableSubagents !== true) return false;
+      const enabled = own?.subagents ?? state.settings.enableSubagents;
+      if (!this.subagentBridgeEnvOverride && enabled !== true) return false;
       const profile =
         state.settings.profiles.find((p) => p.id === profileId) ??
         (state.isDefault ? DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === profileId) : undefined);
-      return profile !== undefined && isSubagentProfileEnabled(profile);
+      return profile !== undefined && isSubagentProfileEnabled(inProject(profile, own));
     } catch {
       return false;
     }
   }
 
   /** Resolves a profile id: saved profile, else a built-in default only while nothing was ever saved. */
-  private async resolveSubagentProfile(profileId: string): Promise<SubagentProfile | undefined> {
+  private async resolveSubagentProfile(
+    profileId: string,
+    root: string | null | undefined,
+  ): Promise<SubagentProfile | undefined> {
+    const own = await this.projectOverrides?.get(root);
     const storedProfile = await this.subagentOrchestrator
       .getStoredProfile(profileId)
       .catch(() => null);
-    if (storedProfile) return storedProfile;
+    if (storedProfile) return inProject(storedProfile, own);
     const settingsState = await this.subagentOrchestrator.getSettings().catch(() => null);
-    return settingsState?.isDefault
+    const builtIn = settingsState?.isDefault
       ? DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === profileId)
       : undefined;
+    return builtIn && inProject(builtIn, own);
   }
 
   /**
@@ -7661,7 +7730,7 @@ export class DurableChatService implements ContextChatDelegate {
 
     // Built-in defaults apply only while no settings were ever saved; once saved, a profile that is
     // absent from the saved list (unknown or removed) is refused instead of resurrected.
-    const profile = await this.resolveSubagentProfile(input.profileId);
+    const profile = await this.resolveSubagentProfile(input.profileId, bridge.worktreeRoot);
     if (!profile) {
       return {
         ok: false,
@@ -7676,7 +7745,7 @@ export class DurableChatService implements ContextChatDelegate {
         ok: false,
         status: 'refused',
         errorCode: 'profile_disabled',
-        summary: await this.disabledProfileSummary(profile),
+        summary: await this.disabledProfileSummary(profile, bridge.worktreeRoot),
       };
     }
 
@@ -7883,7 +7952,7 @@ export class DurableChatService implements ContextChatDelegate {
     // saved profile after the approval/hydration awaits so subagents or a role switched off (or a
     // role removed) while a write approval was pending never start. Nothing above created a run
     // record or worktree yet, so these refusals need no cleanup.
-    const launchGate = await this.resolveSubagentGate('request');
+    const launchGate = await this.resolveSubagentGate('request', bridge.worktreeRoot);
     if (!launchGate.enabled) {
       return {
         ok: false,
@@ -7892,7 +7961,7 @@ export class DurableChatService implements ContextChatDelegate {
         summary: 'Subagents are disabled in Settings.',
       };
     }
-    const launchProfile = await this.resolveSubagentProfile(input.profileId);
+    const launchProfile = await this.resolveSubagentProfile(input.profileId, bridge.worktreeRoot);
     if (!launchProfile) {
       return {
         ok: false,
@@ -7906,7 +7975,7 @@ export class DurableChatService implements ContextChatDelegate {
         ok: false,
         status: 'refused',
         errorCode: 'profile_disabled',
-        summary: await this.disabledProfileSummary(launchProfile),
+        summary: await this.disabledProfileSummary(launchProfile, bridge.worktreeRoot),
       };
     }
 
@@ -7951,6 +8020,12 @@ export class DurableChatService implements ContextChatDelegate {
     }
 
     try {
+      const ownLimit = (await this.projectOverrides?.get(bridge.worktreeRoot))?.subagentLimit;
+      const projectLimit =
+        ownLimit && bridge.worktreeRoot
+          ? { project: bridge.worktreeRoot, max: ownLimit }
+          : undefined;
+      const childEnv = await this.projectEnv(bridge.worktreeRoot);
       // The awaits since the check above (settings reads, rewind lookups) can outlive the parent
       // turn. Check again with no await before `executeRun`, which registers the run for parent
       // teardown synchronously: a turn that ended meanwhile never gets a slot, claims or worktree.
@@ -7963,6 +8038,7 @@ export class DurableChatService implements ContextChatDelegate {
         };
       }
       const execResult = await this.subagentOrchestrator.executeRun({
+        ...(projectLimit ? { projectLimit } : {}),
         ...(input.runId ? { runId: input.runId } : {}),
         profile,
         task: input.task,
@@ -7983,7 +8059,7 @@ export class DurableChatService implements ContextChatDelegate {
           // Last settings check before the child starts: executeRun awaited file claims and
           // worktree setup after the launch recheck above, so a switch-off during setup fails the
           // run here and the orchestrator's normal teardown releases its claims and worktree.
-          if (!(await this.isSubagentLaunchAuthorized(input.profileId))) {
+          if (!(await this.isSubagentLaunchAuthorized(input.profileId, bridge.worktreeRoot))) {
             throw new Error(
               'Subagent or its profile was disabled before the child worker launched.',
             );
@@ -8064,6 +8140,7 @@ export class DurableChatService implements ContextChatDelegate {
                   threadId: bridge.threadId,
                   approvals: childApprovals,
                   baseEnv: this.acpBaseEnv,
+                  projectEnv: childEnv,
                   distro: bridge.distro,
                   mcpServers: [],
                   denyNativeQuestions: true,
@@ -8178,7 +8255,9 @@ export class DurableChatService implements ContextChatDelegate {
                 // while the failed attempt was starting. The abort check stays after the await.
                 const mayRelaunch = async (): Promise<boolean> => {
                   if (sawEvent || ctx.signal.aborted) return false;
-                  if (!(await this.isSubagentLaunchAuthorized(input.profileId))) {
+                  if (
+                    !(await this.isSubagentLaunchAuthorized(input.profileId, bridge.worktreeRoot))
+                  ) {
                     throw new Error(
                       'Subagent or its profile was disabled before a fallback launched.',
                       { cause: attemptErr },
@@ -8381,8 +8460,8 @@ export class DurableChatService implements ContextChatDelegate {
   }): Promise<SwitchPreflight> {
     const [allRows, settings, binding, latestCheckpoint, pins] = await Promise.all([
       this.readAllThreadRows(input.threadId),
-      this.worker
-        .contextOp<ContextSettings>('getContextSettings')
+      this.chatRoot({ threadId: input.threadId })
+        .then((root) => this.contextSettingsIn(root))
         .catch(() => DEFAULT_CONTEXT_SETTINGS),
       this.worker
         .acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId: input.threadId })
@@ -8731,6 +8810,8 @@ export class DurableChatService implements ContextChatDelegate {
     readonly mcpServers?: readonly AcpMcpServerEntry[];
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
     readonly browserTools?: readonly BrowserBridgeToolName[];
+    /** The settings in effect for the chat's project, and its environment variables. */
+    readonly project?: ProjectLaunch;
   }> {
     const { threadId, presetId, route, harnessId, providerId } = input;
     if (
@@ -8845,7 +8926,7 @@ export class DurableChatService implements ContextChatDelegate {
             const [rows, pins, settings] = await Promise.all([
               this.readAllThreadRows(threadId),
               this.worker.contextOp<ContextPin[]>('listContextPins', { threadId }),
-              this.worker.contextOp<ContextSettings>('getContextSettings'),
+              this.contextSettingsIn(worktreeRoot),
             ]);
             const sourceSessionId = this.getLastAcpSession(threadId, source);
             const warmTargetSession = this.resolveWarmTargetSession(threadId, target);
@@ -8921,9 +9002,19 @@ export class DurableChatService implements ContextChatDelegate {
     // be offered at all (ACP, pipe present, non-WSL).
     const subagentGate =
       route === 'acp' && this.subagentBridgePipeName && !distro
-        ? await this.resolveSubagentGate()
+        ? await this.resolveSubagentGate('exposure', worktreeRoot)
         : undefined;
     const browserTools = subagentGate ? await this.availableBrowserTools() : [];
+    const projectRoot = worktreeRoot ?? this.defaultWorktreeRoot;
+    const project: ProjectLaunch | undefined =
+      route === 'acp'
+        ? {
+            settings: await this.contextSettingsIn(projectRoot).catch(
+              () => DEFAULT_CONTEXT_SETTINGS,
+            ),
+            env: await this.projectEnv(projectRoot),
+          }
+        : undefined;
 
     return {
       launch,
@@ -8934,6 +9025,7 @@ export class DurableChatService implements ContextChatDelegate {
       pendingHandoff,
       mcpServers,
       contextCheckpoint,
+      ...(project ? { project } : {}),
       ...(subagentGate ? { subagentGate, browserTools } : {}),
     };
   }
@@ -9119,6 +9211,8 @@ export class DurableChatService implements ContextChatDelegate {
     /** Resolved per turn by `prepareTurnLaunch`; absent/`enabled: false` => no spawn bridge. */
     readonly subagentGate?: { readonly enabled: boolean; readonly maxParallel: number };
     readonly browserTools?: readonly BrowserBridgeToolName[];
+    /** The settings in effect for the chat's project, and its environment variables. */
+    readonly project?: ProjectLaunch;
     /**
      * `Stop` Auto-Verify context: the 1-based verification attempt this turn will run (1 = user
      * turn, `n + 1` = self-heal turn `n`) and the original `thread.send` payload a self-heal turn
@@ -9403,7 +9497,7 @@ export class DurableChatService implements ContextChatDelegate {
                 this.worker.contextOp<ContextPin[]>('listContextPins', {
                   threadId: input.threadId,
                 }),
-                this.worker.contextOp<ContextSettings>('getContextSettings'),
+                this.contextSettingsIn(root),
               ]);
               const fallback = await this.handoffCompiler.compile({
                 packetId: `pkt-fallback-${randomUUID()}`,
@@ -9432,15 +9526,10 @@ export class DurableChatService implements ContextChatDelegate {
               return fallback.packet?.renderedReplay ?? null;
             }
           : undefined;
-      // Refresh the cached settings for this launch; the adapter reads `collapsePassingChecks`
-      // through a getter on every terminal output, so the refreshed value (which settles long
-      // before a command finishes) applies to this turn rather than the next one.
-      void this.worker
-        .contextOp<ContextSettings>('getContextSettings')
-        .then((s) => {
-          this.lastContextSettings = s;
-        })
-        .catch(() => undefined);
+      const { settings: contextSettings, env: projectEnv } = input.project ?? {
+        settings: DEFAULT_CONTEXT_SETTINGS,
+        env: {},
+      };
       adapter = this.acpAdapterFactory
         ? this.acpAdapterFactory({
             launch,
@@ -9470,6 +9559,7 @@ export class DurableChatService implements ContextChatDelegate {
             ...(this.processRunner ? { processRunner: this.processRunner } : {}),
             distro: input.distro,
             ...(endpointEnv ? { endpointEnv } : {}),
+            projectEnv,
             ...(resumeSessionId ? { resumeSessionId } : {}),
             ...(onResumeFallback ? { onResumeFallback } : {}),
             onFileTouch,
@@ -9478,11 +9568,11 @@ export class DurableChatService implements ContextChatDelegate {
             ...permissionHooks,
             interceptToolCall,
             preparePrompt,
-            collapsePassingChecks: () => this.lastContextSettings.collapsePassingChecks,
+            collapsePassingChecks: () => contextSettings.collapsePassingChecks,
             spillToolOutput: async (spillInput) => {
               const res = await this.worker.contextOp<MaybeSpillToolOutputResult>(
                 'spillToolOutput',
-                spillInput,
+                { ...spillInput, enabled: contextSettings.autoSpillToolOutputs },
               );
               if (res.spilled) {
                 this.artifactRegistry.markArtifactSpilled(spillInput.threadId);

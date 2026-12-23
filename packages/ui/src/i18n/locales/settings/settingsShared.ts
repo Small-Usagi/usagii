@@ -1,6 +1,8 @@
 /** Words several Settings pages share, in every language. */
 export const settingsSharedText = {
   en: {
+    'settingsShared.on': 'On',
+    'settingsShared.off': 'Off',
     'settingsShared.signedIn': 'Signed in',
     'settingsShared.use': 'Use {name}',
     'settingsShared.holding': 'Keep holding',
@@ -21,6 +23,8 @@ export const settingsSharedText = {
     'settingsShared.followApp': 'Use the app setting',
   },
   ja: {
+    'settingsShared.on': 'オン',
+    'settingsShared.off': 'オフ',
     'settingsShared.signedIn': 'サインイン済み',
     'settingsShared.use': '{name}を使う',
     'settingsShared.holding': '押し続けてください',
@@ -41,6 +45,8 @@ export const settingsSharedText = {
     'settingsShared.followApp': 'アプリの設定を使う',
   },
   'zh-Hans': {
+    'settingsShared.on': '开',
+    'settingsShared.off': '关',
     'settingsShared.signedIn': '已登录',
     'settingsShared.use': '使用{name}',
     'settingsShared.holding': '继续按住',
@@ -61,6 +67,8 @@ export const settingsSharedText = {
     'settingsShared.followApp': '使用应用设置',
   },
   'zh-Hant': {
+    'settingsShared.on': '開',
+    'settingsShared.off': '關',
     'settingsShared.signedIn': '已登入',
     'settingsShared.use': '使用{name}',
     'settingsShared.holding': '繼續按住',

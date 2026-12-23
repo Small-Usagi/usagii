@@ -105,7 +105,7 @@ export function resolveWslCliHomeDir(profileId: string, wslHomeDir: string | und
 }
 
 /** Appends `keys` to `WSLENV` (as `/u`: Windows -> WSL only) so `wsl.exe` forwards them to Linux. */
-function forwardToWsl(env: Record<string, string>, keys: readonly string[]): void {
+export function forwardToWsl(env: Record<string, string>, keys: readonly string[]): void {
   const wslEnvKey = Object.keys(env).find((k) => k.toLowerCase() === 'wslenv') ?? 'WSLENV';
   const entries = (env[wslEnvKey] ?? '').split(':').filter(Boolean);
   for (const key of keys) {

@@ -110,7 +110,7 @@ export interface BrowserAgentServiceOptions {
   /** Separate headless browser behind `browser_fallback_agent`; it never reaches a preview tab. */
   readonly fallback?: AgentBrowserFallback;
   /** Current Settings choices, read on every call. Absent means everything is allowed. */
-  readonly agentRules?: () => BrowserAgentRules | Promise<BrowserAgentRules>;
+  readonly agentRules?: (worktreePath: string) => BrowserAgentRules | Promise<BrowserAgentRules>;
 }
 
 /**
@@ -426,7 +426,7 @@ export class BrowserAgentService {
   ): Promise<BrowserToolReply> {
     let tabId: string | undefined;
     try {
-      const rules = await this.options.agentRules?.();
+      const rules = await this.options.agentRules?.(caller.worktreePath);
       const refusal = rules ? browserRuleRefusal(tool, rules) : undefined;
       if (refusal) throw refusal;
       this.authorize(caller, tool);

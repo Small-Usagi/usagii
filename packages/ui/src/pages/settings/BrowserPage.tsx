@@ -5,23 +5,13 @@
  */
 import type { JSX } from '@solidjs/web';
 import {
-  BROWSER_DEVICE_PRESET_GROUPS,
   BUILTIN_OPTIONAL_TOOLS,
   type BuiltinOptionalToolId,
-  browserSettingsSchema,
   type OptionalToolSpec,
   type OptionalToolStatus,
-  RESPONSIVE_DEVICE_ID,
 } from '@usagii/shared';
-import { createEffect, createSignal, onCleanup, Show, untrack } from 'solid-js';
-import {
-  Badge,
-  Button,
-  Input,
-  Select,
-  Switch,
-  usePrimitiveTranslate,
-} from '../../components/primitives';
+import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
+import { Badge, Button, Select, Switch, usePrimitiveTranslate } from '../../components/primitives';
 import type { CatalogKey } from '../../i18n/types';
 import { useAppSetting } from '../../lib/app-settings';
 import type { createBrowserSettings } from '../../lib/browser-settings';
@@ -32,7 +22,6 @@ import {
   CursorPointer,
   EyeOff,
   FlaskConical,
-  Home,
   Lock,
   Monitor,
   RefreshCw,
@@ -40,9 +29,8 @@ import {
   Smartphone,
 } from '../../primitives/icon';
 import { SectionTabs } from '../../primitives/tabs';
+import { DEFAULT_HOMEPAGE, HomepageRow, screenSizeOptions } from './shared/BrowserRows';
 import { type RowGlyph, rowIcon } from './shared/SettingsRows';
-
-const DEFAULT_HOMEPAGE = browserSettingsSchema.parse({}).homepage;
 
 const TABS = [
   { id: 'tabs', label: 'browserPage.tabs' as CatalogKey },
@@ -51,13 +39,6 @@ const TABS = [
 ];
 
 const sectionId = (id: string): string => `ura-set-browser-${id}`;
-
-/** `github.com` and `localhost:3000` are what people type; add the scheme they left out. */
-function withScheme(raw: string): string {
-  const text = raw.trim();
-  if (text === '' || /^[a-z][a-z\d+.-]*:\/\//i.test(text)) return text;
-  return `${/^(localhost|127\.|\[::1\])/i.test(text) ? 'http' : 'https'}://${text}`;
-}
 
 export interface BrowserPageProps {
   readonly settings: ReturnType<typeof createBrowserSettings>;
@@ -72,8 +53,6 @@ export function BrowserPage(props: BrowserPageProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const setting = useAppSetting('browser');
   const value = (): ReturnType<typeof setting.value> => setting.value();
-  const [draft, setDraft] = createSignal(untrack(() => props.settings.homepage()));
-  const [homeError, setHomeError] = createSignal<string>();
   const [specs, setSpecs] = createSignal<Partial<Record<BuiltinOptionalToolId, OptionalToolSpec>>>(
     {},
   );
@@ -130,37 +109,6 @@ export function BrowserPage(props: BrowserPageProps): JSX.Element {
     return specs()[id]?.status ?? 'not_installed';
   };
 
-  const screenSizes = () => [
-    { value: RESPONSIVE_DEVICE_ID, label: t('browserPage.screenSize.fit') },
-    ...BROWSER_DEVICE_PRESET_GROUPS.flatMap((group) =>
-      group.presets.map((preset) => ({
-        value: preset.presetId,
-        label: t(preset.labelKey as CatalogKey),
-        group: t(group.labelKey as CatalogKey),
-        detail: `${preset.viewportWidth} \u00d7 ${preset.viewportHeight}`,
-      })),
-    ),
-  ];
-
-  const saveHomepage = (raw: string): void => {
-    const result = props.settings.saveHomepage(raw === '' ? DEFAULT_HOMEPAGE : raw);
-    if (result === 'saved') {
-      setHomeError(undefined);
-      setDraft(props.settings.homepage());
-    } else {
-      setHomeError(
-        result === 'invalid'
-          ? t('browserPage.homepage.invalid')
-          : t('browserPage.homepage.saveFailed'),
-      );
-    }
-  };
-  const resetHomepage = (): void => {
-    setHomeError(undefined);
-    setDraft(DEFAULT_HOMEPAGE);
-    props.settings.saveHomepage(DEFAULT_HOMEPAGE);
-  };
-
   const playwright = (): OptionalToolStatus => statusOf('playwright-core');
   const ready = (): boolean => playwright() === 'ready';
   const playwrightSwitchNote = (): string => {
@@ -189,58 +137,28 @@ export function BrowserPage(props: BrowserPageProps): JSX.Element {
             {t('browserPage.tabs')}
           </h3>
           <PropertyGroup label={t('browserPage.tabs')}>
-            <PropertyRow
-              label={t('browserPage.homepage.label')}
-              description={
-                <span role="status">
-                  <Show when={homeError()} fallback={t('browserPage.homepage.info')}>
-                    {(message) => <span class="ura-set-error-text">{message()}</span>}
-                  </Show>
-                </span>
-              }
+            <HomepageRow
               settingId="browser.homepage"
-              leading={rowIcon(Home)}
-            >
-              <div class="ura-set-homepage">
-                <Show when={props.settings.homepage() !== DEFAULT_HOMEPAGE || homeError()}>
+              description={t('browserPage.homepage.info')}
+              value={props.settings.homepage()}
+              onSave={(homepage) => props.settings.saveHomepage(homepage)}
+              back={(clear) => (
+                <Show when={props.settings.homepage() !== DEFAULT_HOMEPAGE}>
                   <button
                     type="button"
                     class="ura-prop-reset-btn"
                     aria-label={t('browserPage.homepage.reset')}
                     data-tooltip={t('browserPage.homepage.resetTip')}
-                    onClick={resetHomepage}
+                    onClick={() => {
+                      clear();
+                      props.settings.saveHomepage(DEFAULT_HOMEPAGE);
+                    }}
                   >
                     <RotateCcw class="ura-prop-reset-icon stroke-icon" aria-hidden="true" />
                   </button>
                 </Show>
-                <div
-                  class="ura-set-homepage-field"
-                  data-invalid={homeError() ? 'true' : undefined}
-                  onFocusOut={(event) => {
-                    const typed = (event.target as HTMLInputElement).value ?? draft();
-                    if (typed !== props.settings.homepage()) saveHomepage(withScheme(typed));
-                  }}
-                >
-                  <Input
-                    label={t('browserPage.homepage.label')}
-                    hideLabel
-                    type="url"
-                    spellcheck={false}
-                    autocomplete="off"
-                    value={draft()}
-                    onInput={(next) => {
-                      setHomeError(undefined);
-                      setDraft(next);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        saveHomepage(withScheme((event.target as HTMLInputElement).value));
-                      }
-                    }}
-                  />
-                </div>
-              </div>
-            </PropertyRow>
+              )}
+            />
             <PropertyRow
               label={t('browserPage.screenSize.label')}
               description={t('browserPage.screenSize.info')}
@@ -251,7 +169,7 @@ export function BrowserPage(props: BrowserPageProps): JSX.Element {
                 label={t('browserPage.screenSize.label')}
                 hideLabel
                 value={value().screenSize}
-                options={screenSizes()}
+                options={screenSizeOptions(t)}
                 menuMinWidth={248}
                 disabled={!setting.ready()}
                 onChange={(screenSize) => void setting.save({ screenSize })}

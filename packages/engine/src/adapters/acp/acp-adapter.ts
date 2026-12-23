@@ -28,6 +28,7 @@ import {
 } from '../../acp/worktree-broker';
 import { type ProfileCliHomeOptions, sanitizeChildEnv } from '../../process/env-sanitizer';
 import type { ManagedChildHandle, ProcessRunner } from '../../process/process-runner';
+import { addProjectEnv } from '../../process/project-env';
 import {
   extractAcpToolCallPaths,
   permissionCallFromAcpToolCall,
@@ -198,6 +199,8 @@ export interface AcpAdapterOptions {
    * inherited environment, and the worktree broker's tool processes never receive it.
    */
   readonly endpointEnv?: Readonly<Record<string, string>>;
+  /** The project's own environment variables, for the harness and every command it runs. */
+  readonly projectEnv?: Readonly<Record<string, string>>;
   readonly profileIsolation?: ProfileCliHomeOptions;
   readonly systemPrompt?: string;
   readonly distro?: string;
@@ -524,6 +527,7 @@ export class AcpAdapter implements AdapterContract {
       worktreeRoot: options.worktreeRoot,
       baseEnv: options.baseEnv,
       envAllowlist: options.launch.envAllowlist,
+      ...(options.projectEnv ? { projectEnv: options.projectEnv } : {}),
       maxFileBytes: options.maxFileBytes,
       sessionKey: options.threadId,
       collapsePassingChecks: options.collapsePassingChecks,
@@ -1109,6 +1113,20 @@ export class AcpAdapter implements AdapterContract {
       allowEndpointOverlay: Boolean(this.options.endpointEnv),
       profileIsolation: this.options.profileIsolation,
     });
+    // An endpoint picked for this chat wins over a variable of the same name.
+    const endpointNames = new Set(
+      Object.keys(this.options.endpointEnv ?? {}).map((name) => name.toUpperCase()),
+    );
+    addProjectEnv(
+      env,
+      Object.fromEntries(
+        Object.entries(this.options.projectEnv ?? {}).filter(
+          ([name]) => !endpointNames.has(name.toUpperCase()),
+        ),
+      ),
+      this.options.worktreeRoot,
+      this.options.distro,
+    );
 
     let proc: ChildProcess;
     const spec = buildWorktreeSpawnSpec({

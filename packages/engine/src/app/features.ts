@@ -22,6 +22,7 @@ import { registerNotificationsFeature } from './notifications';
 import { registerPasswordsFeature } from './passwords';
 import { registerPluginsFeature } from './plugins';
 import { registerProjectFeature } from './project';
+import type { ProjectOverridesService } from './project-overrides';
 import { registerProvidersFeature } from './providers';
 import type { AppRouter } from './router';
 import type { EngineSecretStore } from './secrets';
@@ -35,6 +36,7 @@ export interface AppFeatureContext {
   readonly router: AppRouter;
   readonly settings: AppSettingsService;
   readonly secrets: EngineSecretStore;
+  readonly projectOverrides: ProjectOverridesService;
   readonly host: HostBridge;
   readonly worker: SqliteWorkerClient;
   /** Path of the engine's database; feature files belong in folders next to it. */

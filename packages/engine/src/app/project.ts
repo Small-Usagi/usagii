@@ -1,14 +1,62 @@
+﻿import { createHash } from 'node:crypto';
+import { existsSync, realpathSync } from 'node:fs';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, sep } from 'node:path';
+import type { ProjectRecord } from '@usagii/shared';
 import { createFileSource, createFolderSource } from '../composer/mention-resolver';
+import type { DurableChatService } from '../turns/durable-chat';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
+import { isFolder, type ProjectOverridesService, projectFolder } from './project-overrides';
+import { AppError, type AppRouter } from './router';
 
 type ProjectSources = Record<'file' | 'folder', ReturnType<typeof createFileSource>>;
 
-/** One project: finding its files for the composer. */
-export function registerProjectFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
+const RULES_FILE = 'AGENTS.md';
+const RULES_MAX_BYTES = 65_536;
+const revisionOf = (text: string | null): string =>
+  text === null ? 'none' : createHash('sha256').update(text).digest('hex');
+
+interface RulesFile {
+  readonly text: string | null;
+  readonly revision: string;
+}
+
+async function readRules(folder: string): Promise<RulesFile & { readonly crlf: boolean }> {
+  let raw: string;
+  try {
+    const bytes = await readFile(join(folder, RULES_FILE));
+    if (bytes.byteLength > RULES_MAX_BYTES) throw new AppError('rules_too_long');
+    raw = bytes.toString('utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return { text: null, revision: revisionOf(null), crlf: false };
+  }
+  const text = raw.replaceAll('\r\n', '\n');
+  return { text, revision: revisionOf(raw), crlf: raw.includes('\r\n') };
+}
+
+export interface AttachProjectDeps {
+  readonly router: AppRouter;
+  readonly chat: Pick<DurableChatService, 'chatRoot'>;
+  readonly projects: () => Promise<readonly ProjectRecord[]>;
+  readonly overrides: Pick<ProjectOverridesService, 'envNames' | 'setEnv' | 'removeEnv' | 'owner'>;
+}
+
+/**
+ * @primitive attachProject
+ * @invariants
+ * - Rules and variables can be read and changed only for a project in the sidebar (`unknown_project` otherwise).
+ * - `AGENTS.md` is written through a temporary file, keeps its line endings, and only when the file still says what
+ *   the editor read (`changed_on_disk`). A link that leads out of the project is refused.
+ * - Values of environment variables are accepted and never sent back.
+ * @consumers `registerProjectFeature`, `packages/engine/test/app-project.test.ts`
+ */
+export function attachProject(deps: AttachProjectDeps): void {
+  const { router, overrides } = deps;
   // Only the last project is kept: its sources hold the file list for a few seconds of typing.
   let current: { readonly root: string; readonly sources: ProjectSources } | null = null;
-  ctx.router.handle('project.search', async ({ chat, kind, query }) => {
-    const root = await ctx.chat.chatRoot(chat);
+  router.handle('project.search', async ({ chat, kind, query }) => {
+    const root = await deps.chat.chatRoot(chat);
     if (!root) return { paths: [] };
     if (current?.root !== root) {
       current = {
@@ -18,6 +66,75 @@ export function registerProjectFeature(ctx: AppFeatureContext): AppFeatureHandle
     }
     const found = await current.sources[kind].search(query);
     return { paths: found.map((item) => item.label.replace(/\/$/, '')) };
+  });
+
+  const known = async (project: string): Promise<ProjectRecord> => {
+    const record = (await deps.projects()).find((item) => item.rootPath === project);
+    if (!record) throw new AppError('unknown_project');
+    return record;
+  };
+  const folderOf = async (project: string): Promise<string> => {
+    const record = await known(project);
+    const folder = projectFolder(record.rootPath, record.distro);
+    if (!isFolder(folder)) throw new AppError('folder_missing');
+    return folder;
+  };
+
+  router.handle('project.ofChat', async ({ chat }) => {
+    const root = await deps.chat.chatRoot(chat);
+    if (!root) return { project: null };
+    const owner = await overrides.owner(root);
+    const isProject = (await deps.projects()).some((item) => item.rootPath === owner);
+    return { project: isProject ? owner : null };
+  });
+  router.handle('project.rules', async ({ project }) => {
+    const { text, revision } = await readRules(await folderOf(project));
+    return { text, revision };
+  });
+  router.handle('project.saveRules', async ({ project, text, revision }) => {
+    const folder = await folderOf(project);
+    const before = await readRules(folder);
+    if (before.revision !== revision) throw new AppError('changed_on_disk');
+    const body = before.crlf ? text.replaceAll('\n', '\r\n') : text;
+    if (Buffer.byteLength(body) > RULES_MAX_BYTES) throw new AppError('rules_too_long');
+    const link = join(folder, RULES_FILE);
+    // Write through a link to the file it names, but only inside the project.
+    const target = existsSync(link) ? realpathSync(link) : link;
+    if (target !== link && !target.startsWith(`${realpathSync(folder)}${sep}`)) {
+      throw new AppError('outside_project');
+    }
+    const draft = join(dirname(target), `.${basename(target)}.${crypto.randomUUID()}.tmp`);
+    try {
+      await writeFile(draft, body, { flag: 'wx' });
+      await rename(draft, target);
+    } catch (error) {
+      await rm(draft, { force: true }).catch(() => undefined);
+      throw error;
+    }
+    return { text, revision: revisionOf(body) };
+  });
+
+  router.handle('project.env', async ({ project }) => {
+    await known(project);
+    return { names: await overrides.envNames(project) };
+  });
+  router.handle('project.setEnv', async ({ project, ...change }) => {
+    await known(project);
+    return { names: await overrides.setEnv(project, change) };
+  });
+  router.handle('project.removeEnv', async ({ project, name }) => {
+    await known(project);
+    return { names: await overrides.removeEnv(project, name) };
+  });
+}
+
+/** One project: finding its files for the composer, its rules file and its environment variables. */
+export function registerProjectFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
+  attachProject({
+    router: ctx.router,
+    chat: ctx.chat,
+    projects: () => ctx.worker.projectOp<ProjectRecord[]>('listProjects', undefined),
+    overrides: ctx.projectOverrides,
   });
   return undefined;
 }

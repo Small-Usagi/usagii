@@ -95,6 +95,8 @@ export interface BackgroundCompactorOptions {
   readonly handoffCompiler: HandoffCompiler;
   readonly readThreadRows: (threadId: string) => Promise<readonly HandoffSourceRow[]>;
   readonly getWorktreeRoot: (threadId: string) => Promise<string | undefined>;
+  /** The settings of the chat's project on top of the app's. */
+  readonly projectSettings?: (app: ContextSettings, threadId: string) => Promise<ContextSettings>;
   readonly readChecklist?: (
     threadId: string,
     rows: readonly HandoffSourceRow[],
@@ -305,6 +307,11 @@ export class BackgroundCompactor {
 
   constructor(private readonly options: BackgroundCompactorOptions) {}
 
+  private async settingsFor(threadId: string): Promise<ContextSettings> {
+    const app = await this.options.worker.contextOp<ContextSettings>('getContextSettings');
+    return (await this.options.projectSettings?.(app, threadId)) ?? app;
+  }
+
   async maybeCompact(
     threadId: string,
     measurement?: CompactionMeasurement,
@@ -320,7 +327,7 @@ export class BackgroundCompactor {
       };
     }
 
-    const settings = await this.options.worker.contextOp<ContextSettings>('getContextSettings');
+    const settings = await this.settingsFor(threadId);
     if (settings.backgroundCompactionEnabled === false) {
       return {
         compacted: false,
@@ -412,7 +419,7 @@ export class BackgroundCompactor {
         reason: 'already_compacting',
       };
     }
-    const settings = await this.options.worker.contextOp<ContextSettings>('getContextSettings');
+    const settings = await this.settingsFor(threadId);
     const rows = await this.options.readThreadRows(threadId);
     const latest = await this.options.worker.contextOp<CompactionCheckpointRecord | null>(
       'getLatestCompactionCheckpoint',

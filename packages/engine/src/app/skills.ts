@@ -299,16 +299,19 @@ export function attachSkills(deps: {
 export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
   const home = homedir();
   const store = new SkillFileStore(home);
+  /** A chat in a worktree uses the choices of the project it belongs to. */
+  const ownerOf = async (root: string | null) =>
+    root ? await ctx.projectOverrides.owner(root) : null;
   const pluginSkills = async (project?: string): Promise<PluginSkillContribution[]> => {
-    const plugins = await ctx.settings.get('plugins', project ?? null);
+    const plugins = await ctx.settings.get('plugins', await ownerOf(project ?? null));
     return readPluginContributions(home, (id) => isSwitchedOn(plugins, id)).skills;
   };
   // `$name` in a message: the skills shown as on in Settings, plugin ones included.
   const chatSkills = async (root: string | null): Promise<ComposerSkill[]> => {
-    const { enabled } = await ctx.settings.get('skills', root);
+    const switches = await ctx.settings.get('skills', await ownerOf(root));
     const own = aggregateSkills({ ...(root ? { worktreeRoot: root } : {}), userHomeDir: home });
     return [
-      ...own.filter((skill) => enabled[skillKey(skill.name)] ?? true),
+      ...own.filter((skill) => isSwitchedOn(switches, skillKey(skill.name))),
       ...(await pluginSkills(root ?? undefined)).map((skill) => ({
         name: skill.name,
         description: skill.description,

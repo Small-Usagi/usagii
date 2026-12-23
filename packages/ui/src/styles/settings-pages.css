@@ -1625,6 +1625,12 @@
   }
 }
 
+.ura-set-project-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--ura-space-1);
+}
+
 .ura-set-mcp-paste {
   display: flex;
   flex-direction: column;

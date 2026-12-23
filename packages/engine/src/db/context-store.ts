@@ -131,6 +131,8 @@ export interface ContextStore {
     readonly rawText: string;
     readonly exitCode?: number | null;
     readonly thresholdTokens?: number;
+    /** The project's own choice; the app's setting decides when it is left out. */
+    readonly enabled?: boolean;
   }): MaybeSpillToolOutputResult;
   searchArtifact(input: {
     readonly artifactId: string;
@@ -631,7 +633,7 @@ export function createContextStore(db: Database, nowFn: () => number = Date.now)
         rawText: input.rawText,
         exitCode: input.exitCode,
         thresholdTokens:
-          settings.autoSpillToolOutputs === false
+          (input.enabled ?? settings.autoSpillToolOutputs) === false
             ? Number.POSITIVE_INFINITY
             : input.thresholdTokens,
       });

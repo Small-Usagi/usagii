@@ -9,6 +9,7 @@ import {
   type ChecklistItem,
   COMPACTION_SUMMARY_MAX_CHARS,
   type CommittedRow,
+  type HarnessModelChoice,
   type HarnessSummary,
   type HydratedMessagePart,
   type InlineShellRun,
@@ -312,6 +313,10 @@ export interface ChatSessionOptions {
    * and every other case falls back to v1.
    */
   readonly ahp?: AhpClient;
+  /** The permission level of the open chat's project, when it sets its own. */
+  readonly projectPermission?: () => PermissionLevel | null;
+  /** The model new chats of a project start with, when it sets its own. */
+  readonly projectModel?: (projectId: string) => HarnessModelChoice | null;
   /** Optional dynamic render mode resolver (`auto` vs `text-only` when visual responses are disabled). */
   readonly renderMode?: () => 'auto' | 'cards' | 'text-only';
   /**
@@ -1057,6 +1062,10 @@ export interface ChatSession {
   readonly setEffort: (effort: ReasoningEffort) => void;
   readonly permission: Accessor<PermissionLevel | null>;
   readonly setPermission: (permission: PermissionLevel | null) => void;
+  /** The app-wide permission level, whatever the open chat's project says. */
+  readonly appPermission?: Accessor<PermissionLevel | null>;
+  /** What new sessions start with when their project does not set a model. */
+  readonly appModel?: Accessor<HarnessModelChoice | null>;
   readonly isLocalFavorite: (modelId: string, target?: ComposerTarget) => boolean;
   readonly setLocalFavorite: (modelId: string, favorite: boolean, target?: ComposerTarget) => void;
   readonly pendingApprovals: Accessor<readonly PendingApprovalItem[]>;
@@ -1420,7 +1429,19 @@ export function createChatSession(
   const modelId = () => composer().models[composerTargetKey(currentTarget())] ?? null;
   const providerId = () => composer().providers?.[composerTargetKey(currentTarget())] ?? null;
   const effort = () => composer().effort ?? 'default';
-  const permission = () => composer().permission;
+  /** Permissions changed inside a chat of a project that sets its own; they never leave that chat. */
+  const [chatPermissions, setChatPermissions] = createSyncedSignal<
+    Readonly<Record<string, PermissionLevel | null>>
+  >({});
+  const permission = () =>
+    Object.hasOwn(chatPermissions(), draftKey())
+      ? (chatPermissions()[draftKey()] ?? null)
+      : (options.projectPermission?.() ?? composer().permission);
+  const setPermission = (value: PermissionLevel | null): void => {
+    if (options.projectPermission?.()) {
+      setChatPermissions((prev) => ({ ...prev, [draftKey()]: value }));
+    } else saveComposer({ ...composer(), permission: value });
+  };
   const saveComposer = (next: ComposerPreferences): void => {
     setComposer(next);
     composerStorage.save(next);
@@ -2170,8 +2191,51 @@ export function createChatSession(
     }
   };
 
+  /** What the composer had picked before a project's own model replaced it. */
+  let beforeProject: {
+    readonly target: ComposerTarget;
+    readonly modelId: string | null;
+    readonly providerId: string | null;
+    readonly effort: ReasoningEffort | null;
+  } | null = null;
+  /** Starts a new chat on the project's own model, or gives back what was picked before one did. */
+  const applyProjectModel = (projectId: string | null): boolean => {
+    const choice = projectId ? options.projectModel?.(projectId) : null;
+    const usable =
+      choice &&
+      harnesses().some(
+        (h) =>
+          h.harnessId === choice.harnessId &&
+          (h.availability === 'available' || (h.endpointOnly && !!choice.providerId)),
+      );
+    if (choice && usable) {
+      beforeProject ??= {
+        target: currentTarget(),
+        modelId: modelId(),
+        providerId: providerId(),
+        effort: composer().effort,
+      };
+      const target: ComposerTarget = { route: 'acp', harnessId: choice.harnessId };
+      setRouteSignal('acp');
+      setSelectedHarnessIdSignal(choice.harnessId);
+      setModelSelection({ modelId: choice.modelId, providerId: choice.providerId }, target);
+      saveComposer({ ...composer(), effort: choice.effort });
+      return true;
+    }
+    const before = beforeProject;
+    beforeProject = null;
+    if (before) {
+      setRouteSignal(before.target.route);
+      setSelectedHarnessIdSignal(before.target.harnessId ?? null);
+      setModelSelection({ modelId: before.modelId, providerId: before.providerId }, before.target);
+      saveComposer({ ...composer(), effort: before.effort });
+    }
+    return false;
+  };
+
   /** Applies the pinned default route, harness and model for a fresh session, when one is set and usable. */
-  const applyDefaultNewSession = (): void => {
+  const applyDefaultNewSession = (projectId: string | null = null): void => {
+    if (applyProjectModel(projectId)) return;
     const pinnedDefault = defaultNewSession();
     if (
       pinnedDefault &&
@@ -2206,7 +2270,7 @@ export function createChatSession(
     hydrationSelection += 1;
     requestedThreadId = null;
     setErrorCode(null);
-    applyDefaultNewSession();
+    applyDefaultNewSession(projectId);
     setActiveThreadId(null);
     setActiveThread(null);
     setChecklistTurnId(null);
@@ -2230,6 +2294,9 @@ export function createChatSession(
       }
     }
     setNewSessionProjectId(projectId);
+    if (beforeProject || (projectId && options.projectModel?.(projectId))) {
+      applyDefaultNewSession(projectId);
+    }
   };
 
   const releaseProjectDraft = (projectId: string): 'kept' | 'empty' => {
@@ -2495,6 +2562,14 @@ export function createChatSession(
           }
           void refreshThreads();
           return 'rejected';
+        }
+        const draftPermission = chatPermissions()[blankDraftKey(draftProjectId)];
+        if (draftPermission !== undefined) {
+          const createdId = targetThreadId;
+          setChatPermissions(({ [blankDraftKey(draftProjectId)]: _moved, ...rest }) => ({
+            ...rest,
+            [createdId]: draftPermission,
+          }));
         }
         setLastNewSessionThread({
           threadId: targetThreadId,
@@ -3969,17 +4044,40 @@ export function createChatSession(
     harnessPicker: () => composer().harnessPicker,
     setHarnessPicker: (harnessPicker) => saveComposer({ ...composer(), harnessPicker }),
     selectedHarnessId,
-    setSelectedHarnessId,
+    setSelectedHarnessId: (id) => {
+      beforeProject = null;
+      setSelectedHarnessId(id);
+    },
     modelId,
-    setModelId,
+    setModelId: (id, target) => {
+      beforeProject = null;
+      setModelId(id, target);
+    },
     providerId,
-    setModelSelection,
+    setModelSelection: (selection, target) => {
+      beforeProject = null;
+      setModelSelection(selection, target);
+    },
     defaultNewSession,
     setDefaultNewSession,
     effort,
     setEffort: (value) => saveComposer({ ...composer(), effort: value }),
     permission,
-    setPermission: (value) => saveComposer({ ...composer(), permission: value }),
+    setPermission,
+    appPermission: () => composer().permission,
+    appModel: () => {
+      const pinned = defaultNewSession();
+      const before = beforeProject;
+      const target = pinned ?? before?.target ?? currentTarget();
+      if (target.route !== 'acp' || !target.harnessId) return null;
+      const key = composerTargetKey(target);
+      return {
+        harnessId: target.harnessId,
+        modelId: pinned?.modelId ?? before?.modelId ?? composer().models[key] ?? null,
+        providerId: pinned?.providerId ?? before?.providerId ?? composer().providers?.[key] ?? null,
+        effort: before?.effort ?? composer().effort ?? 'default',
+      };
+    },
     isLocalFavorite,
     setLocalFavorite,
     pendingApprovals,

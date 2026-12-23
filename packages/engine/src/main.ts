@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { delimiter, dirname, join } from 'node:path';
+import type { ProjectRecord } from '@usagii/shared';
 import { HarnessModels } from './acp/harness-models';
 import { probeInstalledHarnesses, rememberAcpAnswers } from './acp/probe';
 import { HarnessRegistry } from './acp/registry';
@@ -11,6 +12,7 @@ import { applyPendingRestore } from './app/backup';
 import { installEngineLog } from './app/engine-log';
 import { registerAppFeatures } from './app/features';
 import { HostBridge } from './app/host';
+import { ProjectOverridesService } from './app/project-overrides';
 import { AppRouter } from './app/router';
 import { EngineSecretStore } from './app/secrets';
 import { AppSettingsService } from './app/settings';
@@ -195,16 +197,23 @@ async function main(): Promise<void> {
         `usagii-engine: subagent startup maintenance failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     });
-    const pty = new PtyTerminalManager();
-    devServer = new DevServerManager({ pty });
-    const devServers = devServer;
-    const optionalTools = new OptionalToolsService({ worker });
     const appRouter = new AppRouter();
     const appSettings = new AppSettingsService(worker, appRouter);
+    const secrets = new EngineSecretStore(worker);
+    const catalog = worker;
+    const projectOverrides = new ProjectOverridesService({
+      settings: appSettings,
+      secrets,
+      projects: () => catalog.projectOp<ProjectRecord[]>('listProjects', undefined),
+    });
+    const pty = new PtyTerminalManager();
+    devServer = new DevServerManager({ pty, projectEnv: (root) => projectOverrides.env(root) });
+    const devServers = devServer;
+    const optionalTools = new OptionalToolsService({ worker });
     browserAgent = new BrowserAgentService({
-      agentRules: async () => {
+      agentRules: async (root) => {
         try {
-          const browser = await appSettings.get('browser');
+          const browser = await appSettings.get('browser', await projectOverrides.owner(root));
           return {
             control: browser.agentControl,
             passwords: browser.agentPasswords,
@@ -241,6 +250,7 @@ async function main(): Promise<void> {
       keyStore,
       planAccess,
       localCache,
+      projectOverrides,
       subagentOrchestrator,
       subagentBridgePipeName: pipeName,
       // The persisted `enableSubagents` setting gates subagents per turn; USAGII_SUBAGENTS=1 is a dev-only
@@ -253,6 +263,7 @@ async function main(): Promise<void> {
     workspace = new WorkspaceService({
       worker,
       pty,
+      projectEnv: (root) => projectOverrides.env(root),
       onHunkReverted: (input) => chatService.recordHunkReverted(input),
     });
     const providers = new ProviderRegistryService({
@@ -302,6 +313,7 @@ async function main(): Promise<void> {
         return worktreePath;
       },
       getWslDistro: (threadId) => shellContexts.get(threadId)?.wslDistro,
+      getProfileEnv: (threadId) => shellContexts.get(threadId)?.projectEnv ?? {},
       getPermissionRules: (threadId) => shellContexts.get(threadId)?.permissionRules ?? [],
       onEvent: (event) => shellService?.publish(event),
       persistRun: (run) => chatService.persistInlineShellRun(run),
@@ -345,7 +357,8 @@ async function main(): Promise<void> {
     appFeatures = registerAppFeatures({
       router: appRouter,
       settings: appSettings,
-      secrets: new EngineSecretStore(worker),
+      secrets,
+      projectOverrides,
       host: new HostBridge(appRouter),
       worker,
       dbPath: path,

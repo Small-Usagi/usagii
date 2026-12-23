@@ -27,6 +27,7 @@ import {
 } from '@usagii/shared';
 import { flush as solidFlush } from 'solid-js';
 import { translate } from '../src/i18n/catalog';
+import type { AppRpc } from '../src/lib/app-rpc';
 import type { AppearanceSessionIpc } from '../src/lib/appearance-session';
 import { createNoopWorkspaceIpc } from '../src/lib/noop-ipc';
 import type { PreviewIpcPort } from '../src/lib/preview-ipc';
@@ -84,6 +85,7 @@ interface ShellProps {
   themeRoot: HTMLElement;
   locale: 'en' | 'zh-Hans' | 'zh-Hant' | 'ja';
   workspaceIpc?: ReturnType<typeof createNoopWorkspaceIpc>;
+  appRpc?: AppRpc;
 }
 
 interface AppShellModule {
@@ -311,6 +313,7 @@ async function mountShell(
     previewIpc?: PreviewIpcPort;
     workspaceIpc?: ReturnType<typeof createNoopWorkspaceIpc>;
     locale?: ShellProps['locale'];
+    appRpc?: ShellProps['appRpc'];
   } = {},
 ): Promise<Mounted> {
   const { AppShell } = await loadShell();
@@ -329,11 +332,26 @@ async function mountShell(
       mediaPort={port}
       themeRoot={themeRoot}
       locale={options.locale ?? 'en'}
+      appRpc={options.appRpc}
     />
   ));
   await flush();
   return { view, server, port, themeRoot };
 }
+
+const rulesEditor = (view: Mounted['view']) =>
+  view.getByLabelText('AGENTS.md', { selector: 'textarea' }) as HTMLTextAreaElement;
+
+/** An engine that only knows a project without an AGENTS.md. */
+const rulesRpc = () =>
+  ({
+    call: async (method: string) => {
+      if (method === 'project.rules') return { text: null, revision: 'none' };
+      throw new Error('not faked');
+    },
+    on: () => () => undefined,
+    onReconnect: () => () => undefined,
+  }) as unknown as NonNullable<ShellProps['appRpc']>;
 
 async function mountAppearance(
   options: { server?: FakeServer; showDiagnostics?: boolean } = {},
@@ -1043,14 +1061,19 @@ describe('AppShell settings hub integration', () => {
     ).toBeNull();
   }, 20_000);
 
-  test('an unsaved check command asks before Settings closes: Keep editing stays, Discard closes', async () => {
-    const { view } = await mountShell({ workspaceIpc: projectWorkspace() });
+  test('an unsaved AGENTS.md asks before Settings closes: Keep editing stays, Discard closes', async () => {
+    const { view } = await mountShell({
+      workspaceIpc: projectWorkspace(),
+      appRpc: rulesRpc(),
+    });
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
     fireEvent.click(view.getByRole('tab', { name: 'Project' }));
     await flush();
-    const draft = 'bun test unsaved';
-    fireEvent.input(view.getByLabelText('Check command'), { target: { value: draft } });
+    const draft = '# Unsaved rules';
+    fireEvent.click(view.getByRole('button', { name: 'Create' }));
+    await flush();
+    fireEvent.input(rulesEditor(view), { target: { value: draft } });
 
     fireEvent.click(within(settingsDialog()).getByRole('button', { name: 'Close' }));
     await flush();
@@ -1059,7 +1082,7 @@ describe('AppShell settings hub integration', () => {
     await flush();
     expect(view.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
     expect(view.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
-    expect((view.getByLabelText('Check command') as HTMLInputElement).value).toBe(draft);
+    expect(rulesEditor(view).value).toBe(draft);
 
     // Switching section is guarded the same way.
     fireEvent.click(view.getByRole('tab', { name: 'Appearance' }));
@@ -1076,16 +1099,21 @@ describe('AppShell settings hub integration', () => {
     expect(view.queryByRole('dialog', { name: 'Settings' })).toBeNull();
   }, 20_000);
   test("the palette's Switch Harness / Model asks before leaving an unsaved Settings section", async () => {
-    const { view } = await mountShell({ workspaceIpc: projectWorkspace() });
+    const { view } = await mountShell({
+      workspaceIpc: projectWorkspace(),
+      appRpc: rulesRpc(),
+    });
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
     fireEvent.click(view.getByRole('tab', { name: 'Project' }));
     await flush();
-    const draft = 'bun test unsaved';
-    fireEvent.input(view.getByLabelText('Check command'), { target: { value: draft } });
+    const draft = '# Unsaved rules';
+    fireEvent.click(view.getByRole('button', { name: 'Create' }));
+    await flush();
+    fireEvent.input(rulesEditor(view), { target: { value: draft } });
 
     // Ctrl+K opens the palette over the open Settings dialog.
-    fireEvent.keyDown(view.getByLabelText('Check command'), { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(rulesEditor(view), { key: 'k', ctrlKey: true });
     await flush();
     const option = await waitFor(() =>
       view.getByRole('option', { name: /Switch Harness \/ Model/ }),
@@ -1095,7 +1123,7 @@ describe('AppShell settings hub integration', () => {
     const confirm = view.getByRole('dialog', { name: 'Discard unsaved changes?' });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Keep editing' }));
     await flush();
-    expect((view.getByLabelText('Check command') as HTMLInputElement).value).toBe(draft);
+    expect(rulesEditor(view).value).toBe(draft);
     expect(textOf(settingsHub(), '.ura-index-sheet-title')).toBe('Project');
   }, 20_000);
   test('normal Settings names the dialog once, with no sidebar title, localized nav toggle and active page subtitle', async () => {

@@ -129,6 +129,8 @@ export interface AttachNotificationsDeps {
       turnId?: string,
     ): Promise<{ readonly title: string; readonly project: string | null; readonly reply: string }>;
   };
+  /** Whether the chat's project switched its notifications on or off; `null` follows the app. */
+  readonly projectChoice?: (threadId: string) => Promise<boolean | null>;
   readonly now?: () => number;
   /** How long a finished chat must stay idle before it counts as done. */
   readonly settleMs?: number;
@@ -196,7 +198,11 @@ export function attachNotifications(deps: AttachNotificationsDeps): {
 
   const notify = async (input: NotifyInput): Promise<void> => {
     const { kind, threadId } = input;
-    const current = await settings.get('notifications');
+    const saved = await settings.get('notifications');
+    const choice = threadId ? await deps.projectChoice?.(threadId).catch(() => null) : null;
+    if (choice === false) return;
+    const current =
+      choice === true && saved.when === 'never' ? { ...saved, when: 'away' as const } : saved;
     // The host knows best; without one the last thing it said counts.
     const state = (await ask('attention.state').catch(() => null)) as { focused?: unknown } | null;
     if (typeof state?.focused === 'boolean') focused = state.focused;
@@ -358,7 +364,12 @@ export function attachNotifications(deps: AttachNotificationsDeps): {
 
 /** Notifications, sounds and taskbar alerts. */
 export function registerNotificationsFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
-  const { notify, watchLimits, dispose } = attachNotifications(ctx);
+  const { notify, watchLimits, dispose } = attachNotifications({
+    ...ctx,
+    projectChoice: async (threadId) =>
+      (await ctx.projectOverrides.get(await ctx.chat.chatRoot({ threadId })))?.notifications ??
+      null,
+  });
   // One notice per version, however often the check runs.
   let announced: string | undefined;
   const stop = ctx.router.subscribe((msg) => {

@@ -38,6 +38,9 @@ export const NotificationsPage = lazy(() =>
 export const PluginsPage = lazy(() =>
   import('./PluginsPage').then((m) => ({ default: m.PluginsPage })),
 );
+export const ProjectPage = lazy(() =>
+  import('./ProjectPage').then((m) => ({ default: m.ProjectPage })),
+);
 export const ProvidersPage = lazy(() =>
   import('./ProvidersPage').then((m) => ({ default: m.ProvidersPage })),
 );
@@ -63,6 +66,7 @@ const PAGES = [
   AppearancePanel,
   BrowserPage,
   ComputerPage,
+  ProjectPage,
   ProvidersPage,
   HarnessesPage,
   ContextPage,
