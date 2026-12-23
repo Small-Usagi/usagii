@@ -154,7 +154,7 @@ export function statusOf(server: MockServer): { text: string; bad?: boolean } {
 export function Status(props: { readonly server: MockServer }) {
   const status = () => statusOf(props.server);
   return (
-    <span role="status" class={status().bad ? 'sm-error-text' : undefined}>
+    <span role="status" class={status().bad ? 'ura-set-error-text' : undefined}>
       {status().text}
     </span>
   );
@@ -211,23 +211,23 @@ export function ServerCards(props: {
   readonly onOpen: (id: string) => void;
 }) {
   return (
-    <ul class="ura-harness-list sm-harness-list" aria-label={props.label}>
+    <ul class="ura-harness-list ura-set-harness-list" aria-label={props.label}>
       <For each={props.servers} keyed={(server) => server.id}>
         {(server) => (
           <li class="ura-harness-item">
             <div class="ura-harness-card">
               <div class="ura-harness-row-head">
                 {rowIcon(serverGlyph(server()))}
-                <div class="sm-harness-copy">
+                <div class="ura-set-harness-copy">
                   <button
                     type="button"
-                    class="sm-harness-name"
+                    class="ura-set-harness-name"
                     onClick={() => props.onOpen(server().id)}
                   >
                     {server().name}
                     <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
                   </button>
-                  <span class="sm-harness-note">
+                  <span class="ura-set-harness-note">
                     <Status server={server()} />
                   </span>
                 </div>
@@ -246,14 +246,14 @@ export function ServerCards(props: {
 
 function ServerList(props: { readonly api: McpMockApi; readonly onView: (view: View) => void }) {
   return (
-    <div class="sm-sections sm-sections-single">
-      <section class="sm-section" aria-labelledby="sm-h-mcp">
-        <div class="sm-section-head sm-role-head">
+    <div class="ura-set-sections ura-set-sections-single">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-mcp">
+        <div class="ura-set-section-head ura-set-role-head">
           <div>
-            <h3 id="sm-h-mcp" class="sm-section-title">
+            <h3 id="ura-set-h-mcp" class="ura-set-section-title">
               Your servers
             </h3>
-            <p class="sm-section-note">
+            <p class="ura-set-section-note">
               Shared by all your harnesses, except Pi and Auggie, which can't use them.
             </p>
           </div>
@@ -290,7 +290,7 @@ const TABS = [
   { id: 'connection', label: 'Connection' },
   { id: 'tools', label: 'Tools' },
 ] as const;
-const sectionId = (id: string) => `sm-mcp-${id}`;
+const sectionId = (id: string) => `ura-set-mcp-${id}`;
 
 const TRANSPORTS: { value: McpTransport; label: string }[] = [
   { value: 'auto', label: 'Automatic' },
@@ -386,15 +386,15 @@ function ServerPage(props: {
     if (on && state !== 'signed_out' && state !== 'signing_in') props.api.connect(id);
   };
   return (
-    <div class="sm-appearance sm-page-in">
+    <div class="ura-set-appearance ura-set-page-in">
       <AnchorTabs ariaLabel="Server sections" tabs={TABS} sectionId={sectionId} />
-      <div class="sm-sections sm-sections-single">
+      <div class="ura-set-sections ura-set-sections-single">
         <section
           id={sectionId('connection')}
-          class="sm-section"
-          aria-labelledby="sm-h-mcp-connection"
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-mcp-connection"
         >
-          <h3 id="sm-h-mcp-connection" class="sm-section-title">
+          <h3 id="ura-set-h-mcp-connection" class="ura-set-section-title">
             Connection
           </h3>
           <PropertyGroup label="Connection">
@@ -576,13 +576,13 @@ export function ToolsSection(props: {
   /** Read only wins over the tool's own switch, which comes back afterwards. */
   const blocked = (tool: McpTool) => tool.changes && server().approval === 'read';
   return (
-    <section id={props.id} class="sm-section" aria-labelledby="sm-h-mcp-tools">
-      <div class="sm-section-head sm-role-head">
+    <section id={props.id} class="ura-set-section" aria-labelledby="ura-set-h-mcp-tools">
+      <div class="ura-set-section-head ura-set-role-head">
         <div>
-          <h3 id="sm-h-mcp-tools" class="sm-section-title">
+          <h3 id="ura-set-h-mcp-tools" class="ura-set-section-title">
             Tools
           </h3>
-          <p class="sm-section-note">
+          <p class="ura-set-section-note">
             {server().tools.length > 0
               ? 'Switch off what you never need. Fewer tools also leave more room in the chat.'
               : props.empty}
@@ -609,7 +609,7 @@ export function ToolsSection(props: {
           settingId="mcp.server.approval"
           leading={rowIcon(ShieldCheck)}
         >
-          <span class="sm-tool-policy">
+          <span class="ura-set-tool-policy">
             <Select
               label={props.label}
               hideLabel
@@ -628,14 +628,14 @@ export function ToolsSection(props: {
         <Show when={server().tools.length > 8}>
           <SearchField label="Search tools" value={query()} onInput={setQuery} />
         </Show>
-        <Show when={hits().length > 0} fallback={<p class="sm-kb-empty">No tool found.</p>}>
-          <div class="sm-mcp-tools">
+        <Show when={hits().length > 0} fallback={<p class="ura-set-kb-empty">No tool found.</p>}>
+          <div class="ura-set-mcp-tools">
             <PropertyGroup label="Available tools">
               <For each={hits()} keyed={(tool) => tool.name}>
                 {(tool) => (
                   <PropertyRow label={tool().description} description={<code>{tool().name}</code>}>
                     <Show when={tool().changes}>
-                      <span class="sm-harness-note">Makes changes</span>
+                      <span class="ura-set-harness-note">Makes changes</span>
                     </Show>
                     <Switch
                       ariaLabel={tool().description}
@@ -670,7 +670,7 @@ function CustomPage(props: { readonly api: McpMockApi; readonly onOpen: (id: str
   const nameProblem = () =>
     nameError(name()) ?? (props.api.isTaken(name()) ? 'Another server has this name.' : undefined);
   return (
-    <div class="sm-gallery sm-sections-single sm-form">
+    <div class="ura-set-gallery ura-set-sections-single ura-set-form">
       <PropertyGroup label="Add a server">
         <FieldRow
           label="Name"
@@ -706,8 +706,8 @@ function CustomPage(props: { readonly api: McpMockApi; readonly onOpen: (id: str
         </Show>
         <SecretRows web={web()} variables={variables()} onChange={setVariables} />
       </PropertyGroup>
-      <footer class="sm-kb-footer">
-        <p class="sm-kb-footer-status">
+      <footer class="ura-set-kb-footer">
+        <p class="ura-set-kb-footer-status">
           {web()
             ? 'It sees whatever agents send it.'
             : 'It runs with your permissions, so only add servers you trust.'}
@@ -759,8 +759,8 @@ function ImportPage(props: { readonly api: McpMockApi; readonly onDone: () => vo
       });
   });
   return (
-    <div class="sm-gallery sm-sections-single">
-      <div class="sm-mcp-paste">
+    <div class="ura-set-gallery ura-set-sections-single">
+      <div class="ura-set-mcp-paste">
         <Textarea
           label="Paste a config"
           mono
@@ -769,19 +769,21 @@ function ImportPage(props: { readonly api: McpMockApi; readonly onDone: () => vo
           value={pasted()}
           onInput={setPasted}
         />
-        <p class="sm-section-note" role="status">
+        <p class="ura-set-section-note" role="status">
           <Show
             when={pasted().trim() !== '' && fromPaste().length === 0}
             fallback="The JSON a server's docs give you for Claude, Cursor or VS Code."
           >
-            <span class="sm-error-text">No servers found in this. Paste the whole JSON block.</span>
+            <span class="ura-set-error-text">
+              No servers found in this. Paste the whole JSON block.
+            </span>
           </Show>
         </p>
       </div>
       <For each={groups()} keyed={(group) => group.from}>
         {(group) => (
-          <section class="sm-section" aria-label={group().from}>
-            <h3 class="sm-section-title">
+          <section class="ura-set-section" aria-label={group().from}>
+            <h3 class="ura-set-section-title">
               {group().from === 'Pasted' ? 'Pasted' : `From ${group().from}`}
             </h3>
             <PropertyGroup label={group().from}>
@@ -790,7 +792,7 @@ function ImportPage(props: { readonly api: McpMockApi; readonly onDone: () => vo
                   <PropertyRow
                     label={server().name}
                     description={
-                      <span class="sm-import-notes">
+                      <span class="ura-set-import-notes">
                         <code>{server().address}</code>
                         <Show when={server().variables.length > 0}>
                           <span>
@@ -821,7 +823,7 @@ function ImportPage(props: { readonly api: McpMockApi; readonly onDone: () => vo
           </section>
         )}
       </For>
-      <footer class="sm-kb-footer">
+      <footer class="ura-set-kb-footer">
         <Button
           variant="primary"
           disabled={chosen().length === 0}

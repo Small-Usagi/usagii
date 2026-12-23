@@ -30,7 +30,7 @@ const TABS = [
   { id: 'accounts', label: 'Accounts' },
   { id: 'tools', label: 'Tools' },
 ] as const;
-const sectionId = (id: string) => `sm-integration-${id}`;
+const sectionId = (id: string) => `ura-set-integration-${id}`;
 
 const ACCESS: { value: McpApproval; label: string }[] = [
   { value: 'read', label: 'Read only' },
@@ -123,7 +123,7 @@ function IntegrationList(props: {
         return current?.on === true && statusOf(current).bad === true;
       },
       leading: () => (
-        <span class="sm-int-logo" data-off={server()?.on === false ? 'true' : undefined}>
+        <span class="ura-set-int-logo" data-off={server()?.on === false ? 'true' : undefined}>
           <entry.glyph aria-hidden="true" />
         </span>
       ),
@@ -131,7 +131,7 @@ function IntegrationList(props: {
         <Show
           when={server()}
           fallback={
-            <span class="sm-int-connect">
+            <span class="ura-set-int-connect">
               <Button
                 variant="ghost"
                 ariaLabel={
@@ -154,7 +154,7 @@ function IntegrationList(props: {
       footer: () => (
         <Show when={server()}>
           {(current) => (
-            <span class="sm-int-fix">
+            <span class="ura-set-int-fix">
               <FixButton api={props.api} server={current()} />
             </span>
           )}
@@ -178,14 +178,14 @@ function IntegrationList(props: {
   });
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
   return (
-    <div ref={flip} class="sm-sections sm-cards sm-int sm-page-in">
+    <div ref={flip} class="ura-set-sections ura-set-cards ura-set-int ura-set-page-in">
       <Show when={connected().length > 0}>
-        <section class="sm-section" aria-labelledby="sm-h-connected">
-          <div class="sm-section-head">
-            <h3 id="sm-h-connected" class="sm-section-title">
+        <section class="ura-set-section" aria-labelledby="ura-set-h-connected">
+          <div class="ura-set-section-head">
+            <h3 id="ura-set-h-connected" class="ura-set-section-title">
               Connected
             </h3>
-            <p class="sm-section-note">
+            <p class="ura-set-section-note">
               Shared by all your harnesses, except Pi and Auggie, which can't use them.
             </p>
           </div>
@@ -202,13 +202,13 @@ function IntegrationList(props: {
         </section>
       </Show>
       <Show when={connected().length < INTEGRATIONS.length}>
-        <section class="sm-section" aria-labelledby="sm-h-available" data-flip-item="">
-          <div class="sm-section-head sm-role-head">
+        <section class="ura-set-section" aria-labelledby="ura-set-h-available" data-flip-item="">
+          <div class="ura-set-section-head ura-set-role-head">
             <div>
-              <h3 id="sm-h-available" class="sm-section-title">
+              <h3 id="ura-set-h-available" class="ura-set-section-title">
                 Available
               </h3>
-              <p class="sm-section-note">You sign in on their website, in your own browser.</p>
+              <p class="ura-set-section-note">You sign in on their website, in your own browser.</p>
             </div>
             <SearchField label="Search integrations" value={query()} onInput={setQuery} />
           </div>
@@ -218,7 +218,9 @@ function IntegrationList(props: {
             density="tall"
             items={available()}
             empty={
-              <p class="sm-kb-empty">Not in this list. You can still add it under MCP servers.</p>
+              <p class="ura-set-kb-empty">
+                Not in this list. You can still add it under MCP servers.
+              </p>
             }
             onOpen={(vendor) => {
               const entry = INTEGRATIONS.find((known) => known.id === vendor);
@@ -252,15 +254,15 @@ function IntegrationPage(props: {
   const cliOffered = () =>
     server().vendor === 'github' && !server().accounts.some((account) => account.source === 'cli');
   return (
-    <div class="sm-appearance sm-page-in">
+    <div class="ura-set-appearance ura-set-page-in">
       <AnchorTabs ariaLabel="Integration sections" tabs={TABS} sectionId={sectionId} />
-      <div class="sm-sections sm-sections-single">
+      <div class="ura-set-sections ura-set-sections-single">
         <section
           id={sectionId('accounts')}
-          class="sm-section"
-          aria-labelledby="sm-h-integration-accounts"
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-integration-accounts"
         >
-          <h3 id="sm-h-integration-accounts" class="sm-section-title">
+          <h3 id="ura-set-h-integration-accounts" class="ura-set-section-title">
             Accounts
           </h3>
           <PropertyGroup label="Accounts">
@@ -292,7 +294,7 @@ function IntegrationPage(props: {
               </PropertyRow>
             </Show>
           </PropertyGroup>
-          <div class="sm-mcp-tools">
+          <div class="ura-set-mcp-tools">
             <PropertyGroup label="Your accounts">
               <For each={server().accounts} keyed={(account) => account.id}>
                 {(account) => <AccountRow api={props.api} server={server()} account={account()} />}
@@ -321,7 +323,7 @@ function IntegrationPage(props: {
           </div>
           <Show when={OWN_SERVER[server().vendor ?? '']}>
             {(own) => (
-              <div class="sm-mcp-tools">
+              <div class="ura-set-mcp-tools">
                 <PropertyGroup label="Your own server">
                   <OwnServerRow
                     name={server().name}
@@ -361,7 +363,7 @@ function IntegrationPage(props: {
 }
 
 const avatar = (login: string) => (
-  <span class="sm-row-icon sm-avatar" aria-hidden="true">
+  <span class="ura-set-row-icon ura-set-avatar" aria-hidden="true">
     {login.slice(0, 1).toUpperCase() || '?'}
   </span>
 );
@@ -379,7 +381,10 @@ function AccountRow(props: {
     <PropertyRow
       label={name()}
       description={
-        <span role="status" class={account().state === 'signed_out' ? 'sm-error-text' : undefined}>
+        <span
+          role="status"
+          class={account().state === 'signed_out' ? 'ura-set-error-text' : undefined}
+        >
           {account().state === 'ready'
             ? where()
             : account().state === 'signing_in'
@@ -444,11 +449,11 @@ function OwnServerRow(props: {
   return (
     <PropertyRow
       label="Your own server"
-      description={error() ? <span class="sm-error-text">{error()}</span> : props.description}
+      description={error() ? <span class="ura-set-error-text">{error()}</span> : props.description}
       settingId="integrations.server"
       leading={rowIcon(Globe)}
     >
-      <span class="sm-own-server">
+      <span class="ura-set-own-server">
         <Input
           label={`${props.name} server address`}
           hideLabel

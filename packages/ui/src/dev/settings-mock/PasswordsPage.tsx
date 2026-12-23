@@ -101,10 +101,10 @@ export function PasswordsPage(props: { readonly api: PasswordMockApi }) {
   return (
     <Switcher
       fallback={
-        <div class="sm-sections sm-sections-single">
-          <section class="sm-section" aria-labelledby="sm-h-passwords">
+        <div class="ura-set-sections ura-set-sections-single">
+          <section class="ura-set-section" aria-labelledby="ura-set-h-passwords">
             <ListHead
-              id="sm-h-passwords"
+              id="ura-set-h-passwords"
               title="Saved passwords"
               note="Filled in for agents that need to sign in. They never see the password itself."
             />
@@ -162,9 +162,9 @@ function LoginPage(props: {
       draft[key] = value;
     });
   return (
-    <div class="sm-sections sm-sections-single sm-page-in">
-      <section class="sm-section" aria-labelledby="sm-h-login">
-        <h3 id="sm-h-login" class="sm-section-title">
+    <div class="ura-set-sections ura-set-sections-single ura-set-page-in">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-login">
+        <h3 id="ura-set-h-login" class="ura-set-section-title">
           Password
         </h3>
         <PropertyGroup label="Password">
@@ -254,7 +254,7 @@ function AddPage(props: { readonly api: PasswordMockApi; readonly onDone: () => 
   });
   const shown = (error: string | undefined) => (tried() ? error : undefined);
   return (
-    <div class="sm-gallery sm-sections-single sm-form">
+    <div class="ura-set-gallery ura-set-sections-single ura-set-form">
       <PropertyGroup label="Add a password">
         <FieldRow
           label="Website"
@@ -289,8 +289,8 @@ function AddPage(props: { readonly api: PasswordMockApi; readonly onDone: () => 
           onDraft={put('password')}
         />
       </PropertyGroup>
-      <footer class="sm-kb-footer">
-        <p class="sm-kb-footer-status">A test account is safer than your own.</p>
+      <footer class="ura-set-kb-footer">
+        <p class="ura-set-kb-footer-status">A test account is safer than your own.</p>
         <Button
           variant="primary"
           onClick={() => {

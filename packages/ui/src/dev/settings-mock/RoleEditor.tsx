@@ -58,7 +58,7 @@ const TABS = [
   { id: 'tools', label: 'Tools' },
   { id: 'hooks', label: 'Hooks' },
 ] as const;
-export const sectionId = (id: string) => `sm-role-${id}`;
+export const sectionId = (id: string) => `ura-set-role-${id}`;
 
 const WORKSPACES: {
   value: SubagentWorkspaceMode;
@@ -126,9 +126,9 @@ export function RoleEditor(props: {
   const backupModel = (id: string) => role().backups.find((entry) => entry.id === id)?.model ?? '';
 
   return (
-    <div class="sm-appearance sm-page-in">
+    <div class="ura-set-appearance ura-set-page-in">
       <AnchorTabs ariaLabel="Role sections" tabs={TABS} sectionId={sectionId} />
-      <div class="sm-sections sm-sections-single">
+      <div class="ura-set-sections ura-set-sections-single">
         <Section id="about" title="About">
           <PropertyRow
             label="Use this role"
@@ -171,7 +171,7 @@ export function RoleEditor(props: {
           >
             {null}
           </PropertyRow>
-          <div class="sm-repo-body ura-subagent-desc-textarea">
+          <div class="ura-set-repo-body ura-subagent-desc-textarea">
             <Textarea
               label="Description"
               hideLabel
@@ -217,7 +217,7 @@ export function RoleEditor(props: {
             </Button>
           </PropertyRow>
           <Collapse open={role().backups.length > 0} fade>
-            <div class="sm-repo-body">
+            <div class="ura-set-repo-body">
               <ReorderList<string>
                 items={role().backups.map((entry) => entry.id)}
                 getId={(id) => id}
@@ -312,7 +312,7 @@ export function RoleEditor(props: {
           >
             {null}
           </PropertyRow>
-          <div class="sm-repo-body">
+          <div class="ura-set-repo-body">
             <Textarea
               label="Instructions"
               hideLabel
@@ -371,10 +371,10 @@ export function Section(props: {
   readonly title: string;
   readonly children: JSX.Element;
 }) {
-  const heading = () => `sm-h-role-${props.id}`;
+  const heading = () => `ura-set-h-role-${props.id}`;
   return (
-    <section id={sectionId(props.id)} class="sm-section" aria-labelledby={heading()}>
-      <h3 id={heading()} class="sm-section-title">
+    <section id={sectionId(props.id)} class="ura-set-section" aria-labelledby={heading()}>
+      <h3 id={heading()} class="ura-set-section-title">
         {props.title}
       </h3>
       <PropertyGroup label={props.title}>{props.children}</PropertyGroup>
@@ -419,7 +419,7 @@ export function ModelChoice(props: {
           }
         />
       </PropertyRow>
-      <Collapse open={!props.role.sameModel} fade class="sm-allo-options">
+      <Collapse open={!props.role.sameModel} fade class="ura-set-allo-options">
         <PropertyRow
           label="Runs on"
           description="Harness, model and reasoning level."
@@ -449,9 +449,9 @@ export function RoleModelNote(props: {
 }) {
   const label = () => harnessModelLabel(props.harnesses, props.role.model);
   return (
-    <span class="sm-role-model">
+    <span class="ura-set-role-model">
       <Show when={!props.role.sameModel} fallback={props.same}>
-        <Show when={label()} fallback={<span class="sm-error-text">Model not available</span>}>
+        <Show when={label()} fallback={<span class="ura-set-error-text">Model not available</span>}>
           {(text) => (
             <>
               <HarnessLogo harnessId={props.role.model.split('|')[0] ?? ''} compact />
@@ -578,18 +578,18 @@ function HooksSection(props: { readonly role: MockRole; readonly edit: Edit }) {
     setForm(hook);
     // Hooks is the last section, so the form would open below the visible part.
     requestAnimationFrame(() =>
-      document.querySelector('.sm-hook-form')?.scrollIntoView({ block: 'nearest' }),
+      document.querySelector('.ura-set-hook-form')?.scrollIntoView({ block: 'nearest' }),
     );
   };
   const saved = (id: string) => props.role.hooks.some((hook) => hook.id === id);
   const full = () => props.role.hooks.length >= AGENT_HOOK_MAX_RULES;
   return (
-    <section id={sectionId('hooks')} class="sm-section" aria-labelledby="sm-h-role-hooks">
-      <div class="sm-section-head">
-        <h3 id="sm-h-role-hooks" class="sm-section-title">
+    <section id={sectionId('hooks')} class="ura-set-section" aria-labelledby="ura-set-h-role-hooks">
+      <div class="ura-set-section-head">
+        <h3 id="ura-set-h-role-hooks" class="ura-set-section-title">
           Hooks
         </h3>
-        <p class="sm-section-note">
+        <p class="ura-set-section-note">
           Things Usagii does by itself while the role works, in this order.
         </p>
       </div>
@@ -600,7 +600,7 @@ function HooksSection(props: { readonly role: MockRole; readonly edit: Edit }) {
               <PropertyRow
                 label={EVENTS.find((entry) => entry.value === hook().event)?.label}
                 description={
-                  <span class="sm-status-line">
+                  <span class="ura-set-status-line">
                     <span>{actionOf(hook())?.label}</span>
                     <Show when={hook().action !== 'block'}>
                       <code>{hook().command}</code>
@@ -681,7 +681,7 @@ function HookForm(props: {
       next[key] = value;
     });
   return (
-    <div class="sm-hook-form sm-page-in">
+    <div class="ura-set-hook-form ura-set-page-in">
       <PropertyGroup label={props.isNew ? 'New hook' : 'Edit hook'}>
         <PropertyRow label="When" description="The moment this happens." leading={rowIcon(Zap)}>
           <Select
@@ -751,7 +751,7 @@ function HookForm(props: {
           </PropertyRow>
         </Show>
       </PropertyGroup>
-      <div class="sm-hook-actions">
+      <div class="ura-set-hook-actions">
         <Button variant="ghost" onClick={() => props.onCancel()}>
           Cancel
         </Button>

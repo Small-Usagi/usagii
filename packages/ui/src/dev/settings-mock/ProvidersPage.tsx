@@ -86,7 +86,7 @@ function seedView(api: ProviderMockApi, initialId?: string): View {
 export function ProviderTile(props: { readonly provider: MockProvider }) {
   return (
     <Show when={getProviderIcon(props.provider.vendorId)} fallback={rowIcon(Plug)}>
-      <span class="sm-row-icon">
+      <span class="ura-set-row-icon">
         <ProviderLogo record={{ providerId: props.provider.vendorId } as never} compact />
       </span>
     </Show>
@@ -255,7 +255,7 @@ function UsedIn(props: { readonly provider: MockProvider }) {
   return (
     <Show when={ids().length > 0}>
       <span
-        class="sm-card-harnesses"
+        class="ura-set-card-harnesses"
         role="img"
         aria-label={`Works in ${ids().map(harnessName).join(', ')}`}
       >
@@ -321,10 +321,10 @@ function ProviderList(props: {
   );
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
   return (
-    <div ref={flip} class="sm-sections sm-cards sm-page-in">
-      <section class="sm-section" aria-labelledby="sm-h-providers">
-        <div class="sm-toolbar">
-          <h3 id="sm-h-providers" class="sm-section-title">
+    <div ref={flip} class="ura-set-sections ura-set-cards ura-set-page-in">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-providers">
+        <div class="ura-set-toolbar">
+          <h3 id="ura-set-h-providers" class="ura-set-section-title">
             Active
           </h3>
           <SearchField label="Search providers" value={query()} onInput={setQuery} />
@@ -343,17 +343,21 @@ function ProviderList(props: {
           onOpen={(id) => props.onOpen(id)}
         />
         <Show when={query().trim() !== '' && hits().length === 0}>
-          <p class="sm-kb-empty">None of your providers match.</p>
+          <p class="ura-set-kb-empty">None of your providers match.</p>
         </Show>
       </section>
       <Show when={inactive().length > 0}>
-        <section class="sm-section" aria-labelledby="sm-h-providers-off" data-flip-item="">
-          <h3 id="sm-h-providers-off" class="sm-section-title">
+        <section
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-providers-off"
+          data-flip-item=""
+        >
+          <h3 id="ura-set-h-providers-off" class="ura-set-section-title">
             Inactive
           </h3>
           <ActionCardGrid
             ariaLabel="Inactive providers"
-            class="sm-cards-off"
+            class="ura-set-cards-off"
             density="tall"
             animated
             items={inactive()}
@@ -423,23 +427,23 @@ function BrowseProviders(props: {
   const groups = () => GROUPS.filter((group) => inGroup(group).length > 0);
   const flip = createFlipList({ spring: 'soft', enterFrom: 'none' });
   return (
-    <div class="sm-appearance sm-page-in">
+    <div class="ura-set-appearance ura-set-page-in">
       <AnchorTabs
         ariaLabel="Show providers by how you connect"
         tabs={FILTERS}
         value={filter()}
         onChange={setFilter}
         trailing={
-          <div class="sm-kb-tools">
+          <div class="ura-set-kb-tools">
             <SearchField label="Search providers" value={query()} onInput={setQuery} />
           </div>
         }
       />
-      <div ref={flip} class="sm-sections sm-cards">
+      <div ref={flip} class="ura-set-sections ura-set-cards">
         <For
           each={groups()}
           fallback={
-            <div class="sm-kb-empty">
+            <div class="ura-set-kb-empty">
               <p>No providers match.</p>
               <Button variant="secondary" onClick={() => props.onCustom()}>
                 Set up a custom endpoint
@@ -448,8 +452,8 @@ function BrowseProviders(props: {
           }
         >
           {(group) => (
-            <section class="sm-section" aria-label={group} data-flip-item="">
-              <h3 class="sm-section-title">{group}</h3>
+            <section class="ura-set-section" aria-label={group} data-flip-item="">
+              <h3 class="ura-set-section-title">{group}</h3>
               <ActionCardGrid
                 ariaLabel={group}
                 animated
@@ -482,7 +486,7 @@ const DETAIL_TABS = [
   { id: 'models', label: 'Models' },
 ] as const;
 
-const sectionId = (id: string) => `sm-provider-${id}`;
+const sectionId = (id: string) => `ura-set-provider-${id}`;
 
 function ProviderDetail(props: {
   readonly api: ProviderMockApi;
@@ -494,15 +498,15 @@ function ProviderDetail(props: {
   const edit = (change: (provider: MockProvider) => void) => props.api.edit(p().id, change);
   const custom = () => p().kind === 'custom';
   return (
-    <div class="sm-appearance sm-page-in">
+    <div class="ura-set-appearance ura-set-page-in">
       <AnchorTabs ariaLabel={`${p().name} sections`} tabs={DETAIL_TABS} sectionId={sectionId} />
-      <div class="sm-sections sm-sections-single">
+      <div class="ura-set-sections ura-set-sections-single">
         <section
           id={sectionId('connection')}
-          class="sm-section"
-          aria-labelledby="sm-h-provider-connection"
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-provider-connection"
         >
-          <h3 id="sm-h-provider-connection" class="sm-section-title">
+          <h3 id="ura-set-h-provider-connection" class="ura-set-section-title">
             Connection
           </h3>
           <PropertyGroup label="Connection">
@@ -652,7 +656,7 @@ function SubscriptionRow(props: {
       description={
         <span role="status">
           {state() === 'signed_in' ? (
-            <span class="sm-status-line">
+            <span class="ura-set-status-line">
               <SignedIn />
               {planLine(props.provider, props.provider.subscription as MockSubscription)}
             </span>
@@ -669,7 +673,7 @@ function SubscriptionRow(props: {
       }
       settingId="providers.subscription"
       leading={
-        <span class="sm-row-icon">
+        <span class="ura-set-row-icon">
           <HarnessLogo harnessId={harnessId()} compact />
         </span>
       }
@@ -737,7 +741,7 @@ function KeyRow(props: { readonly api: ProviderMockApi; readonly provider: MockP
       <PropertyRow
         label="API key"
         description={
-          <span class="sm-key-line">
+          <span class="ura-set-key-line">
             <span role="status">
               <Switcher fallback="Saved. You pay for what you use.">
                 <Match when={checking()}>Testing the key.</Match>
@@ -746,7 +750,7 @@ function KeyRow(props: { readonly api: ProviderMockApi; readonly provider: MockP
                 </Match>
                 <Match when={p().check === 'ok'}>Saved, and it works.</Match>
                 <Match when={p().check === 'rejected'}>
-                  <span class="sm-error-text">
+                  <span class="ura-set-error-text">
                     The server rejected this key. Replace it to continue.
                   </span>
                 </Match>
@@ -754,7 +758,7 @@ function KeyRow(props: { readonly api: ProviderMockApi; readonly provider: MockP
             </span>
             <button
               type="button"
-              class="sm-key-test"
+              class="ura-set-key-test"
               aria-label="Test API key"
               disabled={checking()}
               onClick={() => props.api.test(p().id)}
@@ -843,7 +847,7 @@ function HarnessPicker(props: {
     <>
       <HarnessLogo harnessId={harness.id} compact />
       <span class="ura-harness-select-label">{harness.name}</span>
-      <span class="sm-pick-mark" data-mark={mark(harness.id)} aria-hidden="true">
+      <span class="ura-set-pick-mark" data-mark={mark(harness.id)} aria-hidden="true">
         <Show when={!props.locked} fallback={<Lock class="stroke-icon w-3.5 h-3.5" />}>
           <span data-for="off">
             <Plus class="stroke-icon w-3.5 h-3.5" />
@@ -861,12 +865,12 @@ function HarnessPicker(props: {
     </>
   );
   return (
-    <Collapse open={props.open} lazy class="sm-picker">
-      <div class="sm-key-harnesses">
-        <p id={labelId} class="sm-key-harnesses-label">
+    <Collapse open={props.open} lazy class="ura-set-picker">
+      <div class="ura-set-key-harnesses">
+        <p id={labelId} class="ura-set-key-harnesses-label">
           {props.label}
         </p>
-        <fieldset class="sm-key-harnesses-options" aria-labelledby={labelId}>
+        <fieldset class="ura-set-key-harnesses-options" aria-labelledby={labelId}>
           <For each={props.options}>
             {(harness) => (
               <Show

@@ -64,49 +64,49 @@ export function LivePreview(props: { readonly state: MockSettings; readonly mode
       : props.state.mode[0]?.toUpperCase() + props.state.mode.slice(1);
 
   return (
-    <aside class="sm-aside" aria-label="Live preview">
-      <p class="sm-aside-label">Live preview</p>
-      <div class="sm-preview" style={style()} aria-hidden="true">
-        <div class="sm-preview-bar">
-          <span class="sm-preview-dot" />
-          <span class="sm-preview-dot" />
-          <span class="sm-preview-dot" />
-          <span class="sm-preview-title">Usagii</span>
+    <aside class="ura-set-aside" aria-label="Live preview">
+      <p class="ura-set-aside-label">Live preview</p>
+      <div class="ura-set-preview" style={style()} aria-hidden="true">
+        <div class="ura-set-preview-bar">
+          <span class="ura-set-preview-dot" />
+          <span class="ura-set-preview-dot" />
+          <span class="ura-set-preview-dot" />
+          <span class="ura-set-preview-title">Usagii</span>
         </div>
-        <div class="sm-preview-body">
-          <div class="sm-preview-nav">
+        <div class="ura-set-preview-body">
+          <div class="ura-set-preview-nav">
             <span data-active="true">Chat</span>
             <span>Git</span>
             <span>Parallel</span>
             <span>Providers</span>
           </div>
-          <div class="sm-preview-chat">
-            <div class="sm-preview-user">Can you add a test for the parser?</div>
+          <div class="ura-set-preview-chat">
+            <div class="ura-set-preview-user">Can you add a test for the parser?</div>
             <div>
               Sure. I'll cover empty input, then run{' '}
-              <span class="sm-preview-inline-code">bun test</span>.
+              <span class="ura-set-preview-inline-code">bun test</span>.
             </div>
-            <pre class="sm-preview-code">
+            <pre class="ura-set-preview-code">
               <span class="k">it</span>("empty", () =&gt; {'{'}
               {'\n  '}parse("")
               {'\n'}
               {'}'}) <span class="c">{'// ok'}</span>
             </pre>
-            <div class="sm-preview-chips">
+            <div class="ura-set-preview-chips">
               <span
-                class="sm-preview-chip"
+                class="ura-set-preview-chip"
                 data-active={props.state.activeTurnSendMode === 'steer' ? 'true' : undefined}
               >
                 Steer
               </span>
               <span
-                class="sm-preview-chip"
+                class="ura-set-preview-chip"
                 data-active={props.state.activeTurnSendMode === 'queue' ? 'true' : undefined}
               >
                 Queue
               </span>
             </div>
-            <pre class="sm-preview-term">
+            <pre class="ura-set-preview-term">
               $ bun test
               {'\n'}
               <span class="ok">✓</span> parser › empty 2 ms
@@ -117,7 +117,7 @@ export function LivePreview(props: { readonly state: MockSettings; readonly mode
         </div>
       </div>
 
-      <dl class="sm-summary">
+      <dl class="ura-set-summary">
         <dt>Theme</dt>
         <dd>{appTheme()}</dd>
         <dt>Color mode</dt>

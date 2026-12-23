@@ -62,7 +62,6 @@ import { createSkillMock, SkillsPage } from './SkillsPage';
 import { SubagentsPage } from './SubagentsPage';
 import { createSubagentMock } from './subagent-mock';
 import { createUsageMock, UsagePage } from './UsagePage';
-import './settings-mock.css';
 
 const ic = (Glyph: typeof Settings) => () => (
   <Glyph class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
@@ -301,9 +300,9 @@ export function SettingsMock() {
 
   return (
     <PrimitiveI18nProvider i18n={i18n}>
-      <div class="sm-stage">
+      <div class="ura-set-stage">
         <Show when={!open()}>
-          <div class="sm-reopen">
+          <div class="ura-set-reopen">
             <Button variant="primary" onClick={() => setOpen(true)}>
               Open Settings
             </Button>
@@ -338,7 +337,9 @@ export function SettingsMock() {
             }}
           >
             <Switch
-              fallback={<p class="sm-gallery-note">This section has not been redesigned yet.</p>}
+              fallback={
+                <p class="ura-set-gallery-note">This section has not been redesigned yet.</p>
+              }
             >
               <Match when={tab() === 'appearance'}>
                 <AppearancePage api={api} mode={resolved()} systemDark={systemDark()} />

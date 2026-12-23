@@ -85,17 +85,17 @@ export function ModelSection(props: {
   const flip = createFlipList({ spring: 'soft' });
 
   return (
-    <section id={props.id} class="sm-section sm-models" aria-label="Models">
-      <div class="sm-models-head">
-        <h3 class="sm-section-title">Models</h3>
+    <section id={props.id} class="ura-set-section ura-set-models" aria-label="Models">
+      <div class="ura-set-models-head">
+        <h3 class="ura-set-section-title">Models</h3>
         <Show
           when={p().added}
-          fallback={<p class="sm-section-note">Connect it to see its models.</p>}
+          fallback={<p class="ura-set-section-note">Connect it to see its models.</p>}
         >
-          <span class="sm-models-count">
+          <span class="ura-set-models-count">
             {p().models.filter((entry) => entry.on).length} of {p().models.length} on
           </span>
-          <div class="sm-models-tools">
+          <div class="ura-set-models-tools">
             <Show when={!readOnly()}>
               <FindModels api={props.api} provider={p()} />
             </Show>
@@ -120,7 +120,7 @@ export function ModelSection(props: {
               </button>
               <Collapse open={adding()}>
                 <Show when={adding()}>
-                  <div class="sm-model-card" data-open="true">
+                  <div class="ura-set-model-card" data-open="true">
                     <ModelForm
                       taken={p().models.map((entry) => entry.modelId)}
                       onCancel={() => setAdding(false)}
@@ -137,11 +137,11 @@ export function ModelSection(props: {
             </div>
           </Show>
           <Show when={hits().length === 0}>
-            <p class="sm-kb-empty">
+            <p class="ura-set-kb-empty">
               {query().trim() ? 'No model is called that.' : 'No models yet.'}
             </p>
           </Show>
-          <ul ref={flip} class="ura-model-list sm-model-list" aria-label="Models">
+          <ul ref={flip} class="ura-model-list ura-set-model-list" aria-label="Models">
             <For each={hits()}>
               {(entry) => (
                 <ModelRow
@@ -195,7 +195,7 @@ function FindModels(props: { readonly api: ProviderMockApi; readonly provider: M
   });
   return (
     <>
-      <span class="sm-models-result" role="status" data-shown={result() ? 'true' : undefined}>
+      <span class="ura-set-models-result" role="status" data-shown={result() ? 'true' : undefined}>
         {result()}
       </span>
       <Button
@@ -233,10 +233,10 @@ function ModelRow(props: {
   ]);
   const copy = () => (
     <>
-      <span class="sm-model-title">
+      <span class="ura-set-model-title">
         <span class="ura-model-card-name">{props.entry.name}</span>
         <Show when={props.entry.contextWindow}>
-          {(count) => <span class="sm-model-context">{tokenText(count())} context</span>}
+          {(count) => <span class="ura-set-model-context">{tokenText(count())} context</span>}
         </Show>
       </span>
       <Show when={props.entry.name !== props.entry.modelId}>
@@ -245,11 +245,11 @@ function ModelRow(props: {
     </>
   );
   return (
-    <li class="sm-model-card" data-flip-item="" data-open={props.open ? 'true' : undefined}>
+    <li class="ura-set-model-card" data-flip-item="" data-open={props.open ? 'true' : undefined}>
       <div class="ura-model-card-row">
         <Show
           when={!props.readOnly}
-          fallback={<div class="ura-model-card-info sm-model-static">{copy()}</div>}
+          fallback={<div class="ura-model-card-info ura-set-model-static">{copy()}</div>}
         >
           <button
             type="button"
@@ -411,13 +411,13 @@ function ModelForm(props: {
 
   return (
     <form
-      class="sm-model-form"
+      class="ura-set-model-form"
       onSubmit={(event) => {
         event.preventDefault();
         save();
       }}
     >
-      <div class="sm-model-fields">
+      <div class="ura-set-model-fields">
         <Input
           label="Model ID"
           placeholder="gpt-large"
@@ -504,7 +504,7 @@ function ModelForm(props: {
         </div>
       </div>
 
-      <div class="sm-model-fields">
+      <div class="ura-set-model-fields">
         <SwitchCell
           title="Tool calls"
           note="Function & agent tools"
@@ -527,11 +527,11 @@ function ModelForm(props: {
         />
       </div>
 
-      <footer class="sm-model-footer">
+      <footer class="ura-set-model-footer">
         <Show when={props.onRemove}>
           <Button
             variant="destructive"
-            class="sm-model-remove"
+            class="ura-set-model-remove"
             leadingIcon={<Trash2 class="stroke-icon w-4 h-4" aria-hidden="true" />}
             onClick={() => props.onRemove?.()}
           >
@@ -556,10 +556,10 @@ function SwitchCell(props: {
   readonly onChange: (on: boolean) => void;
 }) {
   return (
-    <div class="sm-switch-cell">
+    <div class="ura-set-switch-cell">
       <span>
-        <span class="sm-switch-title">{props.title}</span>
-        <span class="sm-section-note">{props.note}</span>
+        <span class="ura-set-switch-title">{props.title}</span>
+        <span class="ura-set-section-note">{props.note}</span>
       </span>
       <Switch
         ariaLabel={props.title}

@@ -47,7 +47,7 @@ export function RulesRows(props: {
         </Show>
       </PropertyRow>
       <Collapse open={props.file.draft !== null} fade>
-        <div class="sm-repo-body">
+        <div class="ura-set-repo-body">
           <Textarea
             label="AGENTS.md"
             hideLabel
@@ -63,8 +63,8 @@ export function RulesRows(props: {
             }}
           />
           <Collapse open={dirty()} fade>
-            <div class="sm-repo-actions">
-              <span class="sm-section-note" role="status">
+            <div class="ura-set-repo-actions">
+              <span class="ura-set-section-note" role="status">
                 {dirty() ? 'Not saved yet' : ''}
               </span>
               <Button variant="ghost" onClick={() => props.onDraft(props.file.saved)}>
@@ -187,7 +187,7 @@ export function VariableRows(props: {
         </Button>
       </PropertyRow>
       <Collapse open={props.variables.length > 0} fade>
-        <ul class="sm-repo-body sm-env-list" aria-label={label()}>
+        <ul class="ura-set-repo-body ura-set-env-list" aria-label={label()}>
           <For each={props.variables} keyed={(variable) => variable.id}>
             {(variable) => (
               <VariableRow
@@ -226,7 +226,7 @@ function VariableRow(props: {
   });
   return (
     <li
-      class="sm-env-row"
+      class="ura-set-env-row"
       onFocusOut={(event) => {
         const next = event.relatedTarget;
         if (next instanceof Node && event.currentTarget.contains(next)) return;
@@ -237,7 +237,7 @@ function VariableRow(props: {
       }}
     >
       <div
-        class="sm-env-name"
+        class="ura-set-env-name"
         data-invalid={shown() ? 'true' : undefined}
         onPaste={(event) => {
           const lines = parseLines(event.clipboardData?.getData('text') ?? '');
@@ -279,7 +279,7 @@ function VariableRow(props: {
       />
       <Show when={shown()}>
         {(message) => (
-          <p class="sm-env-error sm-error-text" role="alert">
+          <p class="ura-set-env-error ura-set-error-text" role="alert">
             {message()}
           </p>
         )}

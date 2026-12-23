@@ -28,18 +28,18 @@ const TABS = [
   { id: 'reading', label: 'Chat' },
 ] as const;
 
-const sectionId = (id: string) => `sm-general-${id}`;
+const sectionId = (id: string) => `ura-set-general-${id}`;
 
 export function GeneralPage(props: { readonly api: MockSettingsApi }) {
   const s = props.api.state;
   const set = props.api.set;
 
   return (
-    <div class="sm-appearance">
+    <div class="ura-set-appearance">
       <AnchorTabs ariaLabel="General sections" tabs={TABS} sectionId={sectionId} />
-      <div class="sm-sections sm-sections-single">
-        <section id={sectionId('app')} class="sm-section" aria-labelledby="sm-h-app">
-          <h3 id="sm-h-app" class="sm-section-title">
+      <div class="ura-set-sections ura-set-sections-single">
+        <section id={sectionId('app')} class="ura-set-section" aria-labelledby="ura-set-h-app">
+          <h3 id="ura-set-h-app" class="ura-set-section-title">
             Startup & tray
           </h3>
           <PropertyGroup label="Startup & tray">
@@ -66,8 +66,12 @@ export function GeneralPage(props: { readonly api: MockSettingsApi }) {
           </PropertyGroup>
         </section>
 
-        <section id={sectionId('language')} class="sm-section" aria-labelledby="sm-h-language">
-          <h3 id="sm-h-language" class="sm-section-title">
+        <section
+          id={sectionId('language')}
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-language"
+        >
+          <h3 id="ura-set-h-language" class="ura-set-section-title">
             Language & time
           </h3>
           <PropertyGroup label="Language & time">
@@ -109,8 +113,12 @@ export function GeneralPage(props: { readonly api: MockSettingsApi }) {
           </PropertyGroup>
         </section>
 
-        <section id={sectionId('reading')} class="sm-section" aria-labelledby="sm-h-reading">
-          <h3 id="sm-h-reading" class="sm-section-title">
+        <section
+          id={sectionId('reading')}
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-reading"
+        >
+          <h3 id="ura-set-h-reading" class="ura-set-section-title">
             Chat
           </h3>
           <PropertyGroup label="Chat">

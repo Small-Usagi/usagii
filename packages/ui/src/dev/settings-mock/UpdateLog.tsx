@@ -87,7 +87,7 @@ export function UpdateLog(props: {
         )}
       </For>
       <Show when={!older()}>
-        <div class="sm-log sm-log-more">
+        <div class="ura-set-log ura-set-log-more">
           <Button variant="ghost" onClick={() => setOlder(true)}>
             Show older versions
           </Button>
@@ -102,29 +102,29 @@ function ReleaseRow(props: { readonly release: Release; readonly status: string 
   const [open, setOpen] = createSignal(props.status === 'Not installed yet');
   const id = createUniqueId();
   return (
-    <div class="sm-log">
+    <div class="ura-set-log">
       <button
         type="button"
-        class="sm-log-head"
+        class="ura-set-log-head"
         aria-expanded={open() ? 'true' : 'false'}
         aria-controls={id}
         onClick={() => setOpen(!open())}
       >
-        <span class="sm-log-version">{props.release.version}</span>
-        <span class="sm-log-date">{props.release.date}</span>
+        <span class="ura-set-log-version">{props.release.version}</span>
+        <span class="ura-set-log-date">{props.release.date}</span>
         <Show when={props.status}>
-          <span class="sm-log-status">{props.status}</span>
+          <span class="ura-set-log-status">{props.status}</span>
         </Show>
-        <ChevronDown class="stroke-icon w-4 h-4 sm-log-chevron" aria-hidden="true" />
+        <ChevronDown class="stroke-icon w-4 h-4 ura-set-log-chevron" aria-hidden="true" />
       </button>
       <div id={id}>
         <Collapse open={open()} fade>
-          <div class="sm-log-notes">
+          <div class="ura-set-log-notes">
             <For each={KINDS}>
               {([kind, label]) => (
                 <Show when={props.release[kind]}>
                   {(notes) => (
-                    <div class="sm-log-kind">
+                    <div class="ura-set-log-kind">
                       <h4>{label}</h4>
                       <ul>
                         <For each={notes()}>{(note) => <li>{note}</li>}</For>

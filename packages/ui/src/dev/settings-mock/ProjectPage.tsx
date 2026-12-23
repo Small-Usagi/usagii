@@ -258,16 +258,18 @@ export function ProjectPage(props: PageProps) {
   return (
     <Show
       when={MOCK_PARAMS.get('projects') !== 'none'}
-      fallback={<p class="sm-gallery-note">Add a project from the sidebar to give it settings.</p>}
+      fallback={
+        <p class="ura-set-gallery-note">Add a project from the sidebar to give it settings.</p>
+      }
     >
-      <div class="sm-appearance">
+      <div class="ura-set-appearance">
         {/* The picker shares the sticky strip, so whose settings these are stays in view. */}
         <AnchorTabs
           ariaLabel="Project sections"
           tabs={tabs()}
           sectionId={sectionId}
           trailing={
-            <div class="sm-kb-tools sm-project-tools">
+            <div class="ura-set-kb-tools ura-set-project-tools">
               <Select
                 label="Project"
                 hideLabel
@@ -313,7 +315,7 @@ const TABS = [
   { id: 'checks', label: 'Checks' },
 ] as const;
 
-const sectionId = (id: string) => `sm-project-${id}`;
+const sectionId = (id: string) => `ura-set-project-${id}`;
 
 function ProjectSettings(props: PageProps & { readonly id: string; readonly name: string }) {
   const t = usePrimitiveTranslate();
@@ -467,7 +469,7 @@ function ProjectSettings(props: PageProps & { readonly id: string; readonly name
   const checksOff = () => !hasCommand() || !checks().enabled;
 
   return (
-    <div class="sm-sections sm-sections-single">
+    <div class="ura-set-sections ura-set-sections-single">
       <Section id="sessions" title="New sessions">
         <PropertyRow
           label="Agent"
@@ -915,10 +917,10 @@ function Section(props: {
   readonly title: string;
   readonly children: JSX.Element;
 }) {
-  const heading = () => `sm-h-project-${props.id}`;
+  const heading = () => `ura-set-h-project-${props.id}`;
   return (
-    <section id={sectionId(props.id)} class="sm-section" aria-labelledby={heading()}>
-      <h3 id={heading()} class="sm-section-title">
+    <section id={sectionId(props.id)} class="ura-set-section" aria-labelledby={heading()}>
+      <h3 id={heading()} class="ura-set-section-title">
         {props.title}
       </h3>
       <PropertyGroup label={props.title}>{props.children}</PropertyGroup>
@@ -933,9 +935,9 @@ function FollowApp(props: {
   readonly onClick: () => void;
 }) {
   return (
-    <span class="sm-follow-app">
+    <span class="ura-set-follow-app">
       <Show when={props.appValue}>
-        <span class="sm-follow-app-value">App: {props.appValue}</span>
+        <span class="ura-set-follow-app-value">App: {props.appValue}</span>
       </Show>
       <button
         type="button"
@@ -957,7 +959,7 @@ function CommandField(props: {
 }) {
   const save = (event: Event) => props.onSave((event.target as HTMLInputElement).value.trim());
   return (
-    <div class="sm-homepage-field" onFocusOut={save}>
+    <div class="ura-set-homepage-field" onFocusOut={save}>
       <Input
         label="Check command"
         hideLabel

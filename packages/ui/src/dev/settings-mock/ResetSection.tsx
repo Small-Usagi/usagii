@@ -25,13 +25,13 @@ export function ResetSection(props: {
   readonly children?: JSX.Element;
   readonly onConfirm: () => void;
 }) {
-  const heading = () => `sm-h-reset-${props.id}`;
+  const heading = () => `ura-set-h-reset-${props.id}`;
   const action = () => ACTIONS[props.action ?? 'reset'];
   const resets = () => (props.action ?? 'reset') === 'reset';
   const title = () => props.title ?? action().title;
   return (
-    <section class="sm-section" aria-labelledby={heading()}>
-      <h3 id={heading()} class="sm-section-title">
+    <section class="ura-set-section" aria-labelledby={heading()}>
+      <h3 id={heading()} class="ura-set-section-title">
         {title()}
       </h3>
       <PropertyGroup label={title()}>

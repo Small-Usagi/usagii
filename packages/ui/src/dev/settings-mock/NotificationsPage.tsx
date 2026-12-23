@@ -26,7 +26,7 @@ const TABS = [
   { id: 'events', label: 'Notify me when' },
   { id: 'sounds', label: 'Sounds' },
 ] as const;
-const sectionId = (id: string) => `sm-notifications-${id}`;
+const sectionId = (id: string) => `ura-set-notifications-${id}`;
 
 const EVENTS = [
   ['permission', 'Agent needs permission', 'It waits until you allow or deny.', Hand],
@@ -212,11 +212,11 @@ export function NotificationsPage(props: { readonly api: NotificationMockApi }) 
   );
 
   return (
-    <div class="sm-appearance">
+    <div class="ura-set-appearance">
       <AnchorTabs ariaLabel="Notification sections" tabs={TABS} sectionId={sectionId} />
-      <div class="sm-sections sm-sections-single">
-        <section id={sectionId('show')} class="sm-section" aria-labelledby="sm-h-notify">
-          <h3 id="sm-h-notify" class="sm-section-title">
+      <div class="ura-set-sections ura-set-sections-single">
+        <section id={sectionId('show')} class="ura-set-section" aria-labelledby="ura-set-h-notify">
+          <h3 id="ura-set-h-notify" class="ura-set-section-title">
             Notifications
           </h3>
           <PropertyGroup label="Notifications">
@@ -297,8 +297,12 @@ export function NotificationsPage(props: { readonly api: NotificationMockApi }) 
           </PropertyGroup>
         </section>
 
-        <section id={sectionId('events')} class="sm-section" aria-labelledby="sm-h-events">
-          <h3 id="sm-h-events" class="sm-section-title">
+        <section
+          id={sectionId('events')}
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-events"
+        >
+          <h3 id="ura-set-h-events" class="ura-set-section-title">
             Notify me when
           </h3>
           <PropertyGroup label="Notify me when">
@@ -364,8 +368,12 @@ export function NotificationsPage(props: { readonly api: NotificationMockApi }) 
           </PropertyGroup>
         </section>
 
-        <section id={sectionId('sounds')} class="sm-section" aria-labelledby="sm-h-sounds">
-          <h3 id="sm-h-sounds" class="sm-section-title">
+        <section
+          id={sectionId('sounds')}
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-sounds"
+        >
+          <h3 id="ura-set-h-sounds" class="ura-set-section-title">
             Sounds
           </h3>
           <PropertyGroup label="Sounds">
@@ -387,7 +395,7 @@ export function NotificationsPage(props: { readonly api: NotificationMockApi }) 
               settingId="notifications.volume"
               leading={rowIcon(Volume2)}
             >
-              <span class="sm-volume">
+              <span class="ura-set-volume">
                 <RangeSlider
                   ariaLabel="Volume"
                   value={s.volume}
@@ -401,11 +409,11 @@ export function NotificationsPage(props: { readonly api: NotificationMockApi }) 
         </section>
       </div>
       <Show when={toast()}>
-        <div class="sm-toast" role="status">
-          <span class="sm-row-icon">
+        <div class="ura-set-toast" role="status">
+          <span class="ura-set-row-icon">
             <CircleCheck class="stroke-icon w-4 h-4" aria-hidden="true" />
           </span>
-          <div class="sm-toast-copy">
+          <div class="ura-set-toast-copy">
             <strong>{TOAST[s.content][0]}</strong>
             <span>{TOAST[s.content][1]}</span>
             <small>Usagii</small>

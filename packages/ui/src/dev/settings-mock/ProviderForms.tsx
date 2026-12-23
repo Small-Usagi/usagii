@@ -62,7 +62,7 @@ export function FieldRow(props: {
       description={
         <span role="status">
           <Show when={error()} fallback={props.description}>
-            {(message) => <span class="sm-error-text">{message()}</span>}
+            {(message) => <span class="ura-set-error-text">{message()}</span>}
           </Show>
         </span>
       }
@@ -71,7 +71,7 @@ export function FieldRow(props: {
     >
       {props.children}
       <div
-        class="sm-homepage-field"
+        class="ura-set-homepage-field"
         data-invalid={error() ? 'true' : undefined}
         onFocusOut={(event) => {
           if (event.target instanceof HTMLInputElement) save(event);
@@ -143,7 +143,7 @@ export function EndpointForm(props: {
     });
   const shown = (error: string | undefined) => (tried() ? error : undefined);
   return (
-    <div class="sm-gallery sm-sections-single sm-form">
+    <div class="ura-set-gallery ura-set-sections-single ura-set-form">
       <PropertyGroup label="Endpoint">
         <FieldRow
           label="Nickname"
@@ -199,7 +199,7 @@ export function EndpointForm(props: {
           onDraft={put('modelsPath')}
         />
       </PropertyGroup>
-      <footer class="sm-kb-footer">
+      <footer class="ura-set-kb-footer">
         <Button
           variant="primary"
           onClick={() => {
@@ -228,7 +228,7 @@ export function SearchField(props: {
   readonly onInput: (value: string) => void;
 }) {
   return (
-    <div class="sm-search">
+    <div class="ura-set-search">
       <Input
         label={props.label}
         hideLabel

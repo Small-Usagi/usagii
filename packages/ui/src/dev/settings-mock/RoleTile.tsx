@@ -42,7 +42,7 @@ export function RoleTile(props: {
   readonly color: SubagentColorId;
 }) {
   return (
-    <span class="sm-row-icon sm-role-tile ura-role-tint" data-role-color={props.color}>
+    <span class="ura-set-row-icon ura-set-role-tile ura-role-tint" data-role-color={props.color}>
       <RoleGlyph icon={props.icon} />
     </span>
   );

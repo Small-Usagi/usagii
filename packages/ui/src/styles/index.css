@@ -3,6 +3,7 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "./tokens.css";
 @import "./motion.css";
+@import "./settings-pages.css";
 
 .ura-emulation-bar {
   container-type: inline-size;

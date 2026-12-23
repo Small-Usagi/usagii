@@ -114,16 +114,16 @@ export function UsagePage(props: {
   const ids = createMemo(() => props.api.accounts().map((entry) => entry.item.id));
   const drag = createListDrag(ids, props.api.move);
   return (
-    <div class="sm-appearance">
-      <div class="sm-sections sm-sections-single">
-        <section class="sm-section" aria-labelledby="sm-h-usage">
-          <div class="sm-section-head sm-role-head">
+    <div class="ura-set-appearance">
+      <div class="ura-set-sections ura-set-sections-single">
+        <section class="ura-set-section" aria-labelledby="ura-set-h-usage">
+          <div class="ura-set-section-head ura-set-role-head">
             <div>
-              <h3 id="sm-h-usage" class="sm-section-title">
+              <h3 id="ura-set-h-usage" class="ura-set-section-title">
                 Accounts
               </h3>
               <Show when={ids().length > 0}>
-                <p class="sm-section-note">
+                <p class="ura-set-section-note">
                   Switch one on to keep its ring in the sidebar. Drag to change the order.
                 </p>
               </Show>
@@ -142,7 +142,7 @@ export function UsagePage(props: {
           <Show
             when={ids().length > 0}
             fallback={
-              <div class="sm-usage-empty">
+              <div class="ura-set-usage-empty">
                 <p>None of your accounts report their usage. Subscriptions usually do.</p>
                 <Button variant="secondary" onClick={() => props.onOpen('providers')}>
                   Open Model providers
@@ -150,7 +150,7 @@ export function UsagePage(props: {
               </div>
             }
           >
-            <ol ref={drag.ref} class="ura-harness-list sm-harness-list" aria-label="Accounts">
+            <ol ref={drag.ref} class="ura-harness-list ura-set-harness-list" aria-label="Accounts">
               <For each={props.api.accounts()} keyed={(entry) => entry.item.id}>
                 {(entry) => {
                   const account = () => entry().item;
@@ -181,11 +181,11 @@ export function UsagePage(props: {
                             <GripVertical class="stroke-icon w-4 h-4" aria-hidden="true" />
                           </button>
                           <Ring usage={account().usage} />
-                          <div class="sm-harness-copy">
-                            <span class="sm-usage-name">{account().name}</span>
-                            <span class="sm-harness-note">{account().kind}</span>
+                          <div class="ura-set-harness-copy">
+                            <span class="ura-set-usage-name">{account().name}</span>
+                            <span class="ura-set-harness-note">{account().kind}</span>
                           </div>
-                          <div class="sm-usage-limits">
+                          <div class="ura-set-usage-limits">
                             <Limits usage={account().usage} />
                           </div>
                           <div class="ura-harness-row-controls">
@@ -205,8 +205,8 @@ export function UsagePage(props: {
           </Show>
         </section>
 
-        <section class="sm-section" aria-labelledby="sm-h-usage-saved">
-          <h3 id="sm-h-usage-saved" class="sm-section-title">
+        <section class="ura-set-section" aria-labelledby="ura-set-h-usage-saved">
+          <h3 id="ura-set-h-usage-saved" class="ura-set-section-title">
             Savings
           </h3>
           <PropertyGroup label="Savings">
@@ -216,7 +216,9 @@ export function UsagePage(props: {
               settingId="usage.cacheSavings"
               leading={rowIcon(Zap)}
             >
-              <span class="sm-saved-total sm-usage-saved">{formatTokens(props.tokensSaved)}</span>
+              <span class="ura-set-saved-total ura-set-usage-saved">
+                {formatTokens(props.tokensSaved)}
+              </span>
               <Button
                 variant="secondary"
                 ariaLabel="See what was saved in Context & Cache"
@@ -236,7 +238,7 @@ export function UsagePage(props: {
 /** The sidebar's own ring. */
 function Ring(props: { readonly usage: Sample }) {
   return (
-    <span class="sm-usage-ring">
+    <span class="ura-set-usage-ring">
       <UsageMeter
         billing={props.usage.billing}
         shortPctLeft={props.usage.shortLimit?.pctLeft ?? null}
@@ -256,11 +258,11 @@ function Limits(props: { readonly usage: Sample }) {
   return (
     <For each={windows()}>
       {(window) => (
-        <div class="sm-usage-limit">
+        <div class="ura-set-usage-limit">
           <span>{window.label}</span>
           <strong data-tone={usageMeterTone(window.pctLeft)}>{window.pctLeft}% left</strong>
           <UsageMeterBar pctLeft={window.pctLeft} tone={usageMeterTone(window.pctLeft)} />
-          <span class="sm-usage-reset">{window.resetLabel}</span>
+          <span class="ura-set-usage-reset">{window.resetLabel}</span>
         </div>
       )}
     </For>

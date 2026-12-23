@@ -120,44 +120,50 @@ function HarnessList(props: {
   );
 
   return (
-    <div class="sm-sections sm-sections-single">
-      <section class="sm-section" aria-labelledby="sm-h-harness-active">
-        <div class="sm-section-head">
-          <h3 id="sm-h-harness-active" class="sm-section-title">
+    <div class="ura-set-sections ura-set-sections-single">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-harness-active">
+        <div class="ura-set-section-head">
+          <h3 id="ura-set-h-harness-active" class="ura-set-section-title">
             Active
           </h3>
-          <p class="sm-section-note">Shown in the model picker in this order. Drag to change it.</p>
+          <p class="ura-set-section-note">
+            Shown in the model picker in this order. Drag to change it.
+          </p>
         </div>
         <Show
           when={active().length > 0}
           fallback={
-            <p class="sm-gallery-note">
+            <p class="ura-set-gallery-note">
               None. Switch one on below, or install one, to start working with agents.
             </p>
           }
         >
-          <ol ref={drag.ref} class="ura-harness-list sm-harness-list" aria-label="Active harnesses">
+          <ol
+            ref={drag.ref}
+            class="ura-harness-list ura-set-harness-list"
+            aria-label="Active harnesses"
+          >
             <For each={active()}>{(id) => item(id, true)}</For>
           </ol>
         </Show>
       </section>
 
       <Show when={inactive().length > 0}>
-        <section class="sm-section" aria-labelledby="sm-h-harness-inactive">
-          <div class="sm-section-head">
-            <h3 id="sm-h-harness-inactive" class="sm-section-title">
+        <section class="ura-set-section" aria-labelledby="ura-set-h-harness-inactive">
+          <div class="ura-set-section-head">
+            <h3 id="ura-set-h-harness-inactive" class="ura-set-section-title">
               Inactive
             </h3>
-            <p class="sm-section-note">Installed, but hidden from the model picker.</p>
+            <p class="ura-set-section-note">Installed, but hidden from the model picker.</p>
           </div>
-          <ul class="ura-harness-list sm-harness-list" aria-label="Inactive harnesses">
+          <ul class="ura-harness-list ura-set-harness-list" aria-label="Inactive harnesses">
             <For each={inactive()}>{(id) => item(id, false)}</For>
           </ul>
         </section>
       </Show>
 
-      <section class="sm-section" aria-labelledby="sm-h-harness-more">
-        <h3 id="sm-h-harness-more" class="sm-section-title">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-harness-more">
+        <h3 id="ura-set-h-harness-more" class="ura-set-section-title">
           Add more
         </h3>
         <PropertyGroup label="Add more">
@@ -241,13 +247,13 @@ function HarnessItem(props: {
               <GripVertical class="stroke-icon w-4 h-4" aria-hidden="true" />
             </button>
           </Show>
-          <span class="sm-row-icon">
+          <span class="ura-set-row-icon">
             <HarnessLogo harnessId={row().id} compact />
           </span>
-          <div class="sm-harness-copy">
+          <div class="ura-set-harness-copy">
             <button
               type="button"
-              class="sm-harness-name"
+              class="ura-set-harness-name"
               aria-expanded={open() ? 'true' : 'false'}
               aria-controls={panelId}
               onClick={() => setOpen(!open())}
@@ -259,14 +265,14 @@ function HarnessItem(props: {
                 aria-hidden="true"
               />
             </button>
-            <span class="sm-harness-note">
+            <span class="ura-set-harness-note">
               <span role="status">
                 <Switcher fallback={<SignedIn />}>
                   <Match when={row().custom}>Custom</Match>
                   <Match when={row().usesKeys}>No sign-in needed</Match>
                   <Match when={row().state === 'signing_in'}>Finish in the terminal.</Match>
                   <Match when={signedOut()}>
-                    <span class="sm-error-text">Signed out</span>
+                    <span class="ura-set-error-text">Signed out</span>
                   </Match>
                 </Switcher>
               </span>
@@ -296,11 +302,11 @@ function HarnessItem(props: {
           </div>
         </div>
         <Collapse id={panelId} open={open()} lazy class="ura-divider-t">
-          <div class="sm-harness-detail" data-indent={props.draggable ? 'wide' : undefined}>
-            <dl class="sm-harness-facts">
+          <div class="ura-set-harness-detail" data-indent={props.draggable ? 'wide' : undefined}>
+            <dl class="ura-set-harness-facts">
               <Show when={!row().custom}>
                 <dt>Providers</dt>
-                <dd class="sm-harness-providers">
+                <dd class="ura-set-harness-providers">
                   <For
                     each={providers()}
                     keyed={(provider) => provider.id}
@@ -309,7 +315,7 @@ function HarnessItem(props: {
                     {(provider) => (
                       <button
                         type="button"
-                        class="sm-text-link"
+                        class="ura-set-text-link"
                         onClick={() => props.onOpenProvider(provider().id)}
                       >
                         <ProviderTile provider={provider()} />
@@ -325,11 +331,11 @@ function HarnessItem(props: {
               </dd>
               <Show when={row().version}>
                 <dt>Version</dt>
-                <dd class="sm-key-line" role="status">
+                <dd class="ura-set-key-line" role="status">
                   {row().version}
                   <button
                     type="button"
-                    class="sm-key-test"
+                    class="ura-set-key-test"
                     aria-label={`Check ${row().name} again`}
                     data-tooltip="Check again"
                     data-icon-only=""
@@ -347,7 +353,7 @@ function HarnessItem(props: {
                     <dt>Website</dt>
                     <dd>
                       <a
-                        class="sm-text-link"
+                        class="ura-set-text-link"
                         href={url()}
                         target="_blank"
                         rel="noreferrer"
@@ -362,10 +368,10 @@ function HarnessItem(props: {
               </Show>
               <Show when={!row().custom && !row().usesKeys && row().state === 'signed_in'}>
                 <dt>Account</dt>
-                <dd class="sm-key-line">
+                <dd class="ura-set-key-line">
                   <button
                     type="button"
-                    class="sm-key-test"
+                    class="ura-set-key-test"
                     data-flush=""
                     aria-label={`Sign out of ${row().name}`}
                     onClick={() => props.api.signOut(row().id)}
@@ -376,7 +382,7 @@ function HarnessItem(props: {
               </Show>
             </dl>
             <Show when={row().custom}>
-              <div class="sm-row-actions">
+              <div class="ura-set-row-actions">
                 <HoldToConfirmButton
                   variant="destructive"
                   label="Hold to remove"
@@ -397,7 +403,7 @@ function HarnessItem(props: {
 function Website(props: { readonly name: string; readonly url: string }) {
   return (
     <a
-      class="sm-website"
+      class="ura-set-website"
       data-tooltip="Website"
       href={props.url}
       target="_blank"
@@ -423,18 +429,18 @@ function InstallPage(props: { readonly api: HarnessMockApi }) {
       .sort((a, b) => a.name.localeCompare(b.name));
   });
   return (
-    <div class="sm-gallery sm-sections-single">
-      <div class="sm-toolbar">
-        <p class="sm-gallery-note">
+    <div class="ura-set-gallery ura-set-sections-single">
+      <div class="ura-set-toolbar">
+        <p class="ura-set-gallery-note">
           {listed.size} available. Once installed, they show up under Active.
         </p>
         <SearchField label="Search harnesses" value={query()} onInput={setQuery} />
       </div>
       <Show
         when={hits().length > 0}
-        fallback={<p class="sm-kb-empty">No harness is called that.</p>}
+        fallback={<p class="ura-set-kb-empty">No harness is called that.</p>}
       >
-        <div class="sm-form sm-install-list">
+        <div class="ura-set-form ura-set-install-list">
           <PropertyGroup label="Not installed">
             <For each={hits()} keyed={(row) => row.id}>
               {(row) => (
@@ -442,7 +448,7 @@ function InstallPage(props: { readonly api: HarnessMockApi }) {
                   label={row().name}
                   settingId={`harnesses.install.${row().id}`}
                   leading={
-                    <span class="sm-row-icon">
+                    <span class="ura-set-row-icon">
                       <HarnessLogo harnessId={row().id} compact />
                     </span>
                   }
@@ -478,7 +484,7 @@ function CustomForm(props: {
   const [args, setArgs] = createSignal('');
   const [tried, setTried] = createSignal(false);
   return (
-    <div class="sm-gallery sm-sections-single sm-form">
+    <div class="ura-set-gallery ura-set-sections-single ura-set-form">
       <PropertyGroup label="Custom harness">
         <FieldRow
           label="Name"
@@ -515,7 +521,7 @@ function CustomForm(props: {
           onDraft={setArgs}
         />
       </PropertyGroup>
-      <footer class="sm-kb-footer">
+      <footer class="ura-set-kb-footer">
         <Button
           variant="primary"
           onClick={() => {

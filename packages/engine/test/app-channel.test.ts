@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import type { Message } from '@usagii/shared';
-import { APP_SETTINGS } from '@usagii/shared';
+import type { AppSettingKey, Message } from '@usagii/shared';
+import { APP_SETTINGS, appSettingDef } from '@usagii/shared';
 import { HostBridge } from '../src/app/host';
 import { AppError, AppRouter } from '../src/app/router';
 import { EngineSecretStore, memoryKeychain } from '../src/app/secrets';
@@ -88,10 +88,11 @@ describe('app settings', () => {
   });
 
   test('every document parses its own defaults and names real project fields', () => {
-    for (const [name, def] of Object.entries(APP_SETTINGS)) {
+    for (const name of Object.keys(APP_SETTINGS)) {
+      const def = appSettingDef(name as AppSettingKey);
       const parsed = def.schema.safeParse(def.defaults);
       expect({ name, ok: parsed.success }).toEqual({ name, ok: true });
-      for (const field of def.projectFields) expect(Object.keys(def.defaults)).toContain(field);
+      for (const field of def.projectFields) expect(Object.keys(def.defaults as object)).toContain(field);
     }
   });
 

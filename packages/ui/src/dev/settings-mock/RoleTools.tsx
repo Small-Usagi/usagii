@@ -164,13 +164,13 @@ export function RoleTools(props: {
   };
 
   return (
-    <section id="sm-role-tools" class="sm-section" aria-labelledby="sm-h-role-tools">
-      <div class="sm-section-head">
-        <h3 id="sm-h-role-tools" class="sm-section-title">
+    <section id="ura-set-role-tools" class="ura-set-section" aria-labelledby="ura-set-h-role-tools">
+      <div class="ura-set-section-head">
+        <h3 id="ura-set-h-role-tools" class="ura-set-section-title">
           Tools
         </h3>
         <Show when={props.note}>
-          <p class="sm-section-note">{props.note}</p>
+          <p class="ura-set-section-note">{props.note}</p>
         </Show>
       </div>
       <PropertyGroup label="Tools">
@@ -184,7 +184,7 @@ export function RoleTools(props: {
           settingId="subagents.role.tools.rest"
           leading={rowIcon(Wrench)}
         >
-          <span class="sm-tool-policy" data-lone={rules().length > 0 ? 'true' : undefined}>
+          <span class="ura-set-tool-policy" data-lone={rules().length > 0 ? 'true' : undefined}>
             <Select
               label="Tools without a rule"
               hideLabel
@@ -215,7 +215,7 @@ export function RoleTools(props: {
                 }
                 leading={rowIcon(known(id)?.glyph ?? Wrench)}
               >
-                <span class="sm-tool-policy">
+                <span class="ura-set-tool-policy">
                   <Select
                     label={label()}
                     hideLabel
@@ -264,7 +264,7 @@ export function RoleTools(props: {
         align="start"
         role="dialog"
         ariaLabel="Add tool rule"
-        class="sm-tool-menu"
+        class="ura-set-tool-menu"
       >
         <div class="ura-select-search">
           <Search class="ura-select-search-icon stroke-icon" aria-hidden="true" />
@@ -276,7 +276,7 @@ export function RoleTools(props: {
             aria-label="Search tools or type a name"
             role="combobox"
             aria-expanded="true"
-            aria-controls="sm-tool-menu-list"
+            aria-controls="ura-set-tool-menu-list"
             aria-activedescendant={active() ? optionId(active() ?? '') : undefined}
             autocomplete="off"
             spellcheck={false}
@@ -295,7 +295,7 @@ export function RoleTools(props: {
           />
         </div>
         <div
-          id="sm-tool-menu-list"
+          id="ura-set-tool-menu-list"
           role="listbox"
           aria-label="Tools"
           class="ura-select-search-list scrollbar-ura smart-scroll"
@@ -303,7 +303,7 @@ export function RoleTools(props: {
           <For each={matches()}>
             {(group) => (
               <>
-                <span class="sm-tool-menu-label" aria-hidden="true">
+                <span class="ura-set-tool-menu-label" aria-hidden="true">
                   {group.label}
                 </span>
                 <For each={group.tools}>
@@ -326,7 +326,7 @@ export function RoleTools(props: {
           <Show when={custom()}>
             {(name) => (
               <>
-                <span class="sm-tool-menu-label" aria-hidden="true">
+                <span class="ura-set-tool-menu-label" aria-hidden="true">
                   Harness or MCP tool
                 </span>
                 <ToolOption
@@ -342,7 +342,7 @@ export function RoleTools(props: {
             )}
           </Show>
           <Show when={matches().length === 0 && !custom()}>
-            <p class="sm-tool-menu-empty">
+            <p class="ura-set-tool-menu-empty">
               {rules().includes(query().trim())
                 ? 'This tool already has a rule.'
                 : 'No tool found.'}
@@ -350,14 +350,14 @@ export function RoleTools(props: {
           </Show>
         </div>
         <Show when={query().trim() === ''}>
-          <p class="sm-tool-menu-hint">Not listed? Type the tool's exact name.</p>
+          <p class="ura-set-tool-menu-hint">Not listed? Type the tool's exact name.</p>
         </Show>
       </GlassPopover>
     </section>
   );
 }
 
-const optionId = (id: string) => `sm-tool-option-${id}`;
+const optionId = (id: string) => `ura-set-tool-option-${id}`;
 
 function ToolOption(props: {
   readonly id: string;
@@ -374,16 +374,16 @@ function ToolOption(props: {
       type="button"
       role="option"
       tabindex={-1}
-      class="sm-tool-option"
+      class="ura-set-tool-option"
       aria-selected={props.active ? 'true' : 'false'}
       disabled={props.disabled}
       onPointerMove={() => props.onMark()}
       onClick={() => props.onPick()}
     >
       <Dynamic component={props.glyph} class="stroke-icon w-4 h-4" aria-hidden="true" />
-      <span class="sm-tool-option-name">{props.children}</span>
+      <span class="ura-set-tool-option-name">{props.children}</span>
       <Show when={props.disabled}>
-        <span class="sm-tool-option-note">Off in read-only</span>
+        <span class="ura-set-tool-option-note">Off in read-only</span>
       </Show>
     </button>
   );

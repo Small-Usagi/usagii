@@ -267,7 +267,7 @@ export function ContextRows(props: ContextRowsProps) {
         <PropertyRow
           label="Summary model"
           description={
-            <span role="status" class={modelGone() ? 'sm-error-text' : undefined}>
+            <span role="status" class={modelGone() ? 'ura-set-error-text' : undefined}>
               {modelNote()}
             </span>
           }
@@ -284,7 +284,7 @@ export function ContextRows(props: ContextRowsProps) {
             }
           />
         </PropertyRow>
-        <Collapse open={modelMode() === 'model'} fade class="sm-allo-options">
+        <Collapse open={modelMode() === 'model'} fade class="ura-set-allo-options">
           <PropertyRow
             label="Model"
             description="Any harness works, even one this chat doesn't use."
@@ -367,7 +367,7 @@ const TABS = [
   { id: 'cache', label: 'Local cache' },
 ];
 
-const sectionId = (id: string) => `sm-context-${id}`;
+const sectionId = (id: string) => `ura-set-context-${id}`;
 
 export function ContextPage(props: {
   readonly api: ContextMockApi;
@@ -376,17 +376,17 @@ export function ContextPage(props: {
 }) {
   const total = () => contextTokensSaved(props.api);
   return (
-    <div class="sm-appearance">
+    <div class="ura-set-appearance">
       <AnchorTabs ariaLabel="Context sections" tabs={TABS} sectionId={sectionId} />
-      <div class="sm-sections sm-sections-single">
+      <div class="ura-set-sections ura-set-sections-single">
         <For each={SECTIONS}>
           {(section) => (
             <section
               id={sectionId(section.part)}
-              class="sm-section"
-              aria-labelledby={`sm-h-context-${section.part}`}
+              class="ura-set-section"
+              aria-labelledby={`ura-set-h-context-${section.part}`}
             >
-              <h3 id={`sm-h-context-${section.part}`} class="sm-section-title">
+              <h3 id={`ura-set-h-context-${section.part}`} class="ura-set-section-title">
                 {section.title}
               </h3>
               <PropertyGroup label={section.title}>
@@ -403,8 +403,12 @@ export function ContextPage(props: {
           )}
         </For>
 
-        <section id={sectionId('cache')} class="sm-section" aria-labelledby="sm-h-context-cache">
-          <h3 id="sm-h-context-cache" class="sm-section-title">
+        <section
+          id={sectionId('cache')}
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-context-cache"
+        >
+          <h3 id="ura-set-h-context-cache" class="ura-set-section-title">
             Local cache
           </h3>
           <PropertyGroup label="Local cache">
@@ -418,10 +422,10 @@ export function ContextPage(props: {
               settingId="context.savings"
               leading={rowIcon(Zap)}
             >
-              <span class="sm-saved-total">{formatTokens(total())}</span>
+              <span class="ura-set-saved-total">{formatTokens(total())}</span>
             </PropertyRow>
-            <Collapse open={total() > 0} fade class="sm-saved-block">
-              <dl class="sm-saved">
+            <Collapse open={total() > 0} fade class="ura-set-saved-block">
+              <dl class="ura-set-saved">
                 <For each={SAVINGS}>
                   {(entry) => (
                     <>
@@ -429,7 +433,7 @@ export function ContextPage(props: {
                       <dd aria-hidden="true">
                         <span style={{ '--sm-share': `${(entry.tokens / ALL_SAVED) * 100}%` }} />
                       </dd>
-                      <dd class="sm-saved-entries">{entry.entries} entries</dd>
+                      <dd class="ura-set-saved-entries">{entry.entries} entries</dd>
                       <dd>{formatTokens(entry.tokens)}</dd>
                     </>
                   )}

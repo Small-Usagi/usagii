@@ -89,9 +89,9 @@ function AgentList(props: PageProps & { readonly onOpen: (id: string) => void })
   const ids = createMemo(() => props.api.state.agents.map((agent) => agent.id));
   const drag = createListDrag(ids, props.api.move);
   return (
-    <div class="sm-sections sm-sections-single">
-      <section class="sm-section" aria-labelledby="sm-h-agents-general">
-        <h3 id="sm-h-agents-general" class="sm-section-title">
+    <div class="ura-set-sections ura-set-sections-single">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-agents-general">
+        <h3 id="ura-set-h-agents-general" class="ura-set-section-title">
           General
         </h3>
         <PropertyGroup label="General">
@@ -110,13 +110,13 @@ function AgentList(props: PageProps & { readonly onOpen: (id: string) => void })
         </PropertyGroup>
       </section>
 
-      <section class="sm-section" aria-labelledby="sm-h-agents">
-        <div class="sm-section-head sm-role-head">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-agents">
+        <div class="ura-set-section-head ura-set-role-head">
           <div>
-            <h3 id="sm-h-agents" class="sm-section-title">
+            <h3 id="ura-set-h-agents" class="ura-set-section-title">
               Agents
             </h3>
-            <p class="sm-section-note">Shown in the menu in this order. Drag to change it.</p>
+            <p class="ura-set-section-note">Shown in the menu in this order. Drag to change it.</p>
           </div>
           <Button
             variant="secondary"
@@ -126,7 +126,7 @@ function AgentList(props: PageProps & { readonly onOpen: (id: string) => void })
             New agent
           </Button>
         </div>
-        <ol ref={drag.ref} class="ura-harness-list sm-harness-list" aria-label="Agents">
+        <ol ref={drag.ref} class="ura-harness-list ura-set-harness-list" aria-label="Agents">
           <For each={props.api.state.agents} keyed={(agent) => agent.id}>
             {(agent) => (
               <li
@@ -155,16 +155,18 @@ function AgentList(props: PageProps & { readonly onOpen: (id: string) => void })
                       <GripVertical class="stroke-icon w-4 h-4" aria-hidden="true" />
                     </button>
                     <RoleTile icon={agent().icon} color={agent().color} />
-                    <div class="sm-harness-copy">
+                    <div class="ura-set-harness-copy">
                       <button
                         type="button"
-                        class="sm-harness-name"
+                        class="ura-set-harness-name"
                         onClick={() => props.onOpen(agent().id)}
                       >
                         {agent().name}
                         <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
                       </button>
-                      <span class="sm-harness-note">{agent().description || 'No description'}</span>
+                      <span class="ura-set-harness-note">
+                        {agent().description || 'No description'}
+                      </span>
                     </div>
                     <div class="ura-harness-row-controls">
                       <RoleModelNote
@@ -224,9 +226,9 @@ function AgentEditor(
   const helpers = () => props.subagents.state;
   const delegates = () => helpers().on && agent().subagents;
   return (
-    <div class="sm-appearance sm-page-in">
+    <div class="ura-set-appearance ura-set-page-in">
       <AnchorTabs ariaLabel="Agent sections" tabs={TABS} sectionId={sectionId} />
-      <div class="sm-sections sm-sections-single">
+      <div class="ura-set-sections ura-set-sections-single">
         <Section id="about" title="About">
           <PropertyRow
             label="Show in the menu"
@@ -327,7 +329,7 @@ function AgentEditor(
           >
             {null}
           </PropertyRow>
-          <div class="sm-repo-body">
+          <div class="ura-set-repo-body">
             <Textarea
               label="Instructions"
               hideLabel

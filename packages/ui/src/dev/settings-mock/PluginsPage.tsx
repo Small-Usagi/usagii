@@ -115,10 +115,10 @@ export function PluginsPage(props: { readonly api: PluginMockApi }) {
   return (
     <Switcher
       fallback={
-        <div class="sm-sections sm-sections-single">
-          <section class="sm-section" aria-labelledby="sm-h-plugins">
+        <div class="ura-set-sections ura-set-sections-single">
+          <section class="ura-set-section" aria-labelledby="ura-set-h-plugins">
             <ListHead
-              id="sm-h-plugins"
+              id="ura-set-h-plugins"
               title="Your plugins"
               note="Small add-ons for Usagii itself, made by you or someone you trust."
             >
@@ -157,9 +157,9 @@ export function PluginsPage(props: { readonly api: PluginMockApi }) {
     >
       <Match when={open()}>
         {(plugin) => (
-          <div class="sm-sections sm-sections-single sm-page-in">
-            <section class="sm-section" aria-labelledby="sm-h-plugin">
-              <h3 id="sm-h-plugin" class="sm-section-title">
+          <div class="ura-set-sections ura-set-sections-single ura-set-page-in">
+            <section class="ura-set-section" aria-labelledby="ura-set-h-plugin">
+              <h3 id="ura-set-h-plugin" class="ura-set-section-title">
                 Plugin
               </h3>
               <PropertyGroup label="Plugin">
@@ -202,8 +202,8 @@ export function PluginsPage(props: { readonly api: PluginMockApi }) {
 
 function PermissionList(props: { readonly permissions: readonly Permission[] }) {
   return (
-    <section class="sm-section" aria-labelledby="sm-h-permissions">
-      <h3 id="sm-h-permissions" class="sm-section-title">
+    <section class="ura-set-section" aria-labelledby="ura-set-h-permissions">
+      <h3 id="ura-set-h-permissions" class="ura-set-section-title">
         What it can do
       </h3>
       <PropertyGroup label="What it can do">
@@ -239,7 +239,7 @@ function AddPage(props: { readonly api: PluginMockApi; readonly onDone: () => vo
     else setError('Use a full address, like https://github.com/name/plugin.');
   };
   return (
-    <div class="sm-sections sm-sections-single sm-form">
+    <div class="ura-set-sections ura-set-sections-single ura-set-form">
       <PropertyGroup label="Add a plugin">
         <PropertyRow
           label="From a file"
@@ -254,14 +254,14 @@ function AddPage(props: { readonly api: PluginMockApi; readonly onDone: () => vo
         <PropertyRow
           label="From the web"
           description={
-            <span role="status" class={error() ? 'sm-error-text' : undefined}>
+            <span role="status" class={error() ? 'ura-set-error-text' : undefined}>
               {error() ?? 'A GitHub page or a direct link.'}
             </span>
           }
           settingId="plugins.address"
           leading={rowIcon(Globe)}
         >
-          <span class="sm-own-server">
+          <span class="ura-set-own-server">
             <Input
               label="Plugin address"
               hideLabel
@@ -284,7 +284,7 @@ function AddPage(props: { readonly api: PluginMockApi; readonly onDone: () => vo
       </PropertyGroup>
       <Show when={found()}>
         {(plugin) => (
-          <div class="sm-plugin-found">
+          <div class="ura-set-plugin-found">
             <PropertyGroup label="Found">
               <PropertyRow
                 label={`${plugin().name} ${plugin().version}`}

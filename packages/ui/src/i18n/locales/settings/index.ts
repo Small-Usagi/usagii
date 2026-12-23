@@ -12,6 +12,7 @@ import { passwordsText } from './passwords';
 import { pluginsText } from './plugins';
 import { projectText } from './project';
 import { providersText } from './providers';
+import { settingsSharedText } from './settingsShared';
 import { skillsText } from './skills';
 import { updatesText } from './updates';
 import { usageText } from './usage';
@@ -30,6 +31,7 @@ export const SETTINGS_TEXT_EN = {
   ...pluginsText.en,
   ...projectText.en,
   ...providersText.en,
+  ...settingsSharedText.en,
   ...skillsText.en,
   ...updatesText.en,
   ...usageText.en,
@@ -49,6 +51,7 @@ export const SETTINGS_TEXT_JA = {
   ...pluginsText.ja,
   ...projectText.ja,
   ...providersText.ja,
+  ...settingsSharedText.ja,
   ...skillsText.ja,
   ...updatesText.ja,
   ...usageText.ja,
@@ -68,6 +71,7 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...pluginsText['zh-Hans'],
   ...projectText['zh-Hans'],
   ...providersText['zh-Hans'],
+  ...settingsSharedText['zh-Hans'],
   ...skillsText['zh-Hans'],
   ...updatesText['zh-Hans'],
   ...usageText['zh-Hans'],
@@ -87,6 +91,7 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...pluginsText['zh-Hant'],
   ...projectText['zh-Hant'],
   ...providersText['zh-Hant'],
+  ...settingsSharedText['zh-Hant'],
   ...skillsText['zh-Hant'],
   ...updatesText['zh-Hant'],
   ...usageText['zh-Hant'],

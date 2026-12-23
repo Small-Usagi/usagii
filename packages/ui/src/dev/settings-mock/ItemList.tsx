@@ -41,28 +41,28 @@ export function ItemList(props: {
   readonly onSwitch?: (id: string, on: boolean) => void;
 }) {
   return (
-    <ul class="ura-harness-list sm-harness-list" aria-label={props.label}>
+    <ul class="ura-harness-list ura-set-harness-list" aria-label={props.label}>
       <For each={props.items} keyed={(item) => item.id}>
         {(item) => (
           <li class="ura-harness-item">
             <div class="ura-harness-card">
               <div class="ura-harness-row-head">
                 {rowIcon(item().glyph)}
-                <div class="sm-harness-copy">
+                <div class="ura-set-harness-copy">
                   <Show
                     when={props.onOpen}
-                    fallback={<span class="sm-harness-name">{item().name}</span>}
+                    fallback={<span class="ura-set-harness-name">{item().name}</span>}
                   >
                     <button
                       type="button"
-                      class="sm-harness-name"
+                      class="ura-set-harness-name"
                       onClick={() => props.onOpen?.(item().id)}
                     >
                       {item().name}
                       <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
                     </button>
                   </Show>
-                  <span class="sm-harness-note">{item().note}</span>
+                  <span class="ura-set-harness-note">{item().note}</span>
                 </div>
                 <Show when={item().on !== undefined}>
                   <div class="ura-harness-row-controls">
@@ -90,12 +90,12 @@ export function ListHead(props: {
   readonly children?: JSX.Element;
 }) {
   return (
-    <div class="sm-section-head sm-role-head">
+    <div class="ura-set-section-head ura-set-role-head">
       <div>
-        <h3 id={props.id} class="sm-section-title">
+        <h3 id={props.id} class="ura-set-section-title">
           {props.title}
         </h3>
-        <p class="sm-section-note">{props.note}</p>
+        <p class="ura-set-section-note">{props.note}</p>
       </div>
       {props.children}
     </div>

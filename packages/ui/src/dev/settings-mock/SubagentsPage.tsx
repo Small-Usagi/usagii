@@ -107,9 +107,9 @@ function RoleList(props: PageProps & { readonly onView: (view: View) => void }) 
   const state = () => props.api.state;
   const full = () => state().roles.length >= MAX_ROLES;
   return (
-    <div class="sm-sections sm-sections-single">
-      <section class="sm-section" aria-labelledby="sm-h-subagents-general">
-        <h3 id="sm-h-subagents-general" class="sm-section-title">
+    <div class="ura-set-sections ura-set-sections-single">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-subagents-general">
+        <h3 id="ura-set-h-subagents-general" class="ura-set-section-title">
           General
         </h3>
         <PropertyGroup label="General">
@@ -145,13 +145,13 @@ function RoleList(props: PageProps & { readonly onView: (view: View) => void }) 
         </PropertyGroup>
       </section>
 
-      <section class="sm-section" aria-labelledby="sm-h-roles">
-        <div class="sm-section-head sm-role-head">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-roles">
+        <div class="ura-set-section-head ura-set-role-head">
           <div>
-            <h3 id="sm-h-roles" class="sm-section-title">
+            <h3 id="ura-set-h-roles" class="ura-set-section-title">
               Roles
             </h3>
-            <p class="sm-section-note">
+            <p class="ura-set-section-note">
               {state().on
                 ? 'The main agent picks one by its description.'
                 : 'Subagents are off, so none of these run.'}
@@ -168,7 +168,7 @@ function RoleList(props: PageProps & { readonly onView: (view: View) => void }) 
             </Button>
           </span>
         </div>
-        <ul class="ura-harness-list sm-harness-list" aria-label="Roles">
+        <ul class="ura-harness-list ura-set-harness-list" aria-label="Roles">
           <For each={state().roles} keyed={(role) => role.id}>
             {(role) => (
               <RoleItem
@@ -186,8 +186,8 @@ function RoleList(props: PageProps & { readonly onView: (view: View) => void }) 
         </ul>
       </section>
 
-      <section class="sm-section" aria-labelledby="sm-h-roles-more">
-        <h3 id="sm-h-roles-more" class="sm-section-title">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-roles-more">
+        <h3 id="ura-set-h-roles-more" class="ura-set-section-title">
           Add more
         </h3>
         <PropertyGroup label="Add more">
@@ -223,12 +223,12 @@ function RoleItem(props: {
       <div class="ura-harness-card">
         <div class="ura-harness-row-head">
           <RoleTile icon={props.role.icon} color={props.role.color} />
-          <div class="sm-harness-copy">
-            <button type="button" class="sm-harness-name" onClick={() => props.onOpen()}>
+          <div class="ura-set-harness-copy">
+            <button type="button" class="ura-set-harness-name" onClick={() => props.onOpen()}>
               {props.role.name}
               <ChevronRight class="stroke-icon w-3 h-3" aria-hidden="true" />
             </button>
-            <span class="sm-harness-note">
+            <span class="ura-set-harness-note">
               {props.role.description || 'No description, so the main agent never picks it.'}
             </span>
           </div>
@@ -268,7 +268,7 @@ function ImportPage(props: { readonly api: SubagentMockApi; readonly onDone: () 
   const tooMany = () =>
     props.api.state.roles.length + chosen().filter((agent) => !replaces(agent)).length > MAX_ROLES;
   return (
-    <div class="sm-gallery sm-sections-single">
+    <div class="ura-set-gallery ura-set-sections-single">
       <PropertyGroup label="Where to look">
         <PropertyRow
           label="Other tools' folders"
@@ -285,15 +285,17 @@ function ImportPage(props: { readonly api: SubagentMockApi; readonly onDone: () 
             <PropertyRow
               label={agent.role.name}
               description={
-                <span class="sm-import-notes">
+                <span class="ura-set-import-notes">
                   <span>{agent.role.description}</span>
                   <span>{agent.path}</span>
                   <Show when={replaces(agent)}>
-                    {(role) => <span class="sm-warn-text">Replaces your {role().name} role.</span>}
+                    {(role) => (
+                      <span class="ura-set-warn-text">Replaces your {role().name} role.</span>
+                    )}
                   </Show>
                   <For each={commandsOf(agent)}>
                     {(command) => (
-                      <span class="sm-warn-text">
+                      <span class="ura-set-warn-text">
                         Runs <code>{command}</code> on this computer.
                       </span>
                     )}
@@ -316,7 +318,7 @@ function ImportPage(props: { readonly api: SubagentMockApi; readonly onDone: () 
             {(file) => (
               <PropertyRow
                 label={file.path}
-                description={<span class="sm-error-text">Can't be read. {file.reason}</span>}
+                description={<span class="ura-set-error-text">Can't be read. {file.reason}</span>}
                 leading={rowIcon(Folder)}
               >
                 {null}
@@ -325,8 +327,8 @@ function ImportPage(props: { readonly api: SubagentMockApi; readonly onDone: () 
           </For>
         </Show>
       </PropertyGroup>
-      <footer class="sm-kb-footer">
-        <p class="sm-kb-footer-status" role="status">
+      <footer class="ura-set-kb-footer">
+        <p class="ura-set-kb-footer-status" role="status">
           {tooMany() ? `That would be more than ${MAX_ROLES} roles. Untick some first.` : ''}
         </p>
         <Button

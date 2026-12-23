@@ -120,10 +120,10 @@ export function SkillsPage(props: { readonly api: SkillMockApi }) {
         <Show when={open()}>{(skill) => <SkillPage api={props.api} skill={skill()} />}</Show>
       }
     >
-      <div class="sm-sections sm-sections-single">
-        <section class="sm-section" aria-labelledby="sm-h-skills">
+      <div class="ura-set-sections ura-set-sections-single">
+        <section class="ura-set-section" aria-labelledby="ura-set-h-skills">
           <ListHead
-            id="sm-h-skills"
+            id="ura-set-h-skills"
             title="Your skills"
             note="Type $ in a chat to use one. Skills that come with a repo are on its Project page."
           >
@@ -137,7 +137,7 @@ export function SkillsPage(props: { readonly api: SkillMockApi }) {
           <Show
             when={own().length > 0}
             fallback={
-              <p class="sm-usage-empty">
+              <p class="ura-set-usage-empty">
                 No skills found. Put a skill's folder in your skills folder and it shows up here.
               </p>
             }
@@ -189,9 +189,9 @@ function SkillPage(props: { readonly api: SkillMockApi; readonly skill: Skill })
   const edit = (key: keyof SkillText) => (value: string) =>
     props.api.edit(props.skill.id, { [key]: value });
   return (
-    <div class="sm-sections sm-sections-single sm-page-in">
-      <section class="sm-section" aria-labelledby="sm-h-skill">
-        <h3 id="sm-h-skill" class="sm-section-title">
+    <div class="ura-set-sections ura-set-sections-single ura-set-page-in">
+      <section class="ura-set-section" aria-labelledby="ura-set-h-skill">
+        <h3 id="ura-set-h-skill" class="ura-set-section-title">
           Skill
         </h3>
         <PropertyGroup label="Skill">
@@ -207,7 +207,7 @@ function SkillPage(props: { readonly api: SkillMockApi; readonly skill: Skill })
               onChange={(on) => props.api.setOn(props.skill.id, on)}
             />
           </PropertyRow>
-          <div class="sm-command-prompt">
+          <div class="ura-set-command-prompt">
             <Input
               label="Name"
               value={text().name}
@@ -218,7 +218,7 @@ function SkillPage(props: { readonly api: SkillMockApi; readonly skill: Skill })
               onKeyDown={saveKey}
             />
           </div>
-          <div class="sm-command-prompt sm-short-text">
+          <div class="ura-set-command-prompt ura-set-short-text">
             <Textarea
               label="Description"
               value={text().description}
@@ -228,7 +228,7 @@ function SkillPage(props: { readonly api: SkillMockApi; readonly skill: Skill })
               onKeyDown={saveKey}
             />
           </div>
-          <div class="sm-command-prompt">
+          <div class="ura-set-command-prompt">
             <Textarea
               label="Instructions"
               mono
@@ -244,8 +244,8 @@ function SkillPage(props: { readonly api: SkillMockApi; readonly skill: Skill })
               onKeyDown={saveKey}
             />
             <Collapse open={dirty()} fade>
-              <div class="sm-repo-actions">
-                <span class="sm-section-note" role="status">
+              <div class="ura-set-repo-actions">
+                <span class="ura-set-section-note" role="status">
                   {dirty() ? 'Not saved yet' : ''}
                 </span>
                 <Button variant="ghost" onClick={() => props.api.discard(props.skill.id)}>

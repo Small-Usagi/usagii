@@ -82,10 +82,10 @@ export function CommandsPage(props: { readonly api: CommandMockApi }) {
   return (
     <Switcher
       fallback={
-        <div class="sm-sections sm-sections-single">
-          <section class="sm-section" aria-labelledby="sm-h-commands">
+        <div class="ura-set-sections ura-set-sections-single">
+          <section class="ura-set-section" aria-labelledby="ura-set-h-commands">
             <ListHead
-              id="sm-h-commands"
+              id="ura-set-h-commands"
               title="Your commands"
               note="Type / in a chat to send one. They work in every project."
             />
@@ -115,7 +115,7 @@ export function CommandsPage(props: { readonly api: CommandMockApi }) {
     >
       <Match when={open()}>
         {(command) => (
-          <div class="sm-sections sm-sections-single sm-page-in">
+          <div class="ura-set-sections ura-set-sections-single ura-set-page-in">
             <CommandFields
               api={props.api}
               command={command()}
@@ -156,8 +156,8 @@ function CommandFields(props: {
       command[key] = key === 'name' && !props.draft ? cleanName(value) : value;
     });
   return (
-    <section class="sm-section" aria-labelledby="sm-h-command">
-      <h3 id="sm-h-command" class="sm-section-title">
+    <section class="ura-set-section" aria-labelledby="ura-set-h-command">
+      <h3 id="ura-set-h-command" class="ura-set-section-title">
         Command
       </h3>
       <PropertyGroup label="Command">
@@ -177,7 +177,7 @@ function CommandFields(props: {
           onSave={props.draft ? () => {} : put('name')}
           onDraft={props.draft ? put('name') : undefined}
         />
-        <div class="sm-command-prompt sm-short-text">
+        <div class="ura-set-command-prompt ura-set-short-text">
           <Textarea
             label="Description"
             value={props.command.description}
@@ -186,7 +186,7 @@ function CommandFields(props: {
             onInput={put('description')}
           />
         </div>
-        <div class="sm-command-prompt">
+        <div class="ura-set-command-prompt">
           <Textarea
             label="Prompt"
             value={props.command.prompt}
@@ -198,7 +198,7 @@ function CommandFields(props: {
               })
             }
           />
-          <p class="sm-section-note">
+          <p class="ura-set-section-note">
             <code>$ARGUMENTS</code> becomes whatever you type after the name.
           </p>
         </div>
@@ -215,7 +215,7 @@ function AddPage(props: { readonly api: CommandMockApi; readonly onDone: () => v
     prompt: draft.prompt.trim() === '' ? 'Write what the agent should do.' : undefined,
   });
   return (
-    <div class="sm-sections sm-sections-single sm-form">
+    <div class="ura-set-sections ura-set-sections-single ura-set-form">
       <CommandFields
         api={props.api}
         command={draft}
@@ -227,8 +227,8 @@ function AddPage(props: { readonly api: CommandMockApi; readonly onDone: () => v
           })
         }
       />
-      <footer class="sm-kb-footer">
-        <p class="sm-kb-footer-status">Works in every project and with every harness.</p>
+      <footer class="ura-set-kb-footer">
+        <p class="ura-set-kb-footer-status">Works in every project and with every harness.</p>
         <Button
           variant="primary"
           onClick={() => {

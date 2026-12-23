@@ -33,7 +33,7 @@ const TABS = [
   { id: 'backups', label: 'Backups' },
   { id: 'help', label: 'Troubleshooting' },
 ] as const;
-const sectionId = (id: string) => `sm-recovery-${id}`;
+const sectionId = (id: string) => `ura-set-recovery-${id}`;
 
 const NEXT_VERSION = '0.2.0';
 
@@ -238,18 +238,25 @@ export function RecoveryPage(props: {
   };
 
   return (
-    <div class="sm-appearance">
+    <div class="ura-set-appearance">
       <AnchorTabs ariaLabel="Update and backup sections" tabs={TABS} sectionId={sectionId} />
-      <div class="sm-sections sm-sections-single">
-        <section id={sectionId('updates')} class="sm-section" aria-labelledby="sm-h-updates">
-          <h3 id="sm-h-updates" class="sm-section-title">
+      <div class="ura-set-sections ura-set-sections-single">
+        <section
+          id={sectionId('updates')}
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-updates"
+        >
+          <h3 id="ura-set-h-updates" class="ura-set-section-title">
             Updates
           </h3>
           <PropertyGroup label="Updates">
             <PropertyRow
               label={`Usagii ${s.version}`}
               description={
-                <span role="status" class={s.phase === 'offline' ? 'sm-error-text' : undefined}>
+                <span
+                  role="status"
+                  class={s.phase === 'offline' ? 'ura-set-error-text' : undefined}
+                >
                   {updateStatus()}
                 </span>
               }
@@ -271,7 +278,7 @@ export function RecoveryPage(props: {
                 </Button>
               </Show>
               <Show when={phaseIs('downloading')}>
-                <span class="sm-download">
+                <span class="ura-set-download">
                   <ProgressBar value={s.progress} tone="accent" ariaLabel="Download" />
                 </span>
               </Show>
@@ -349,8 +356,8 @@ export function RecoveryPage(props: {
           </PropertyGroup>
         </section>
 
-        <section id={sectionId('log')} class="sm-section" aria-labelledby="sm-h-log">
-          <h3 id="sm-h-log" class="sm-section-title">
+        <section id={sectionId('log')} class="ura-set-section" aria-labelledby="ura-set-h-log">
+          <h3 id="ura-set-h-log" class="ura-set-section-title">
             Update log
           </h3>
           <UpdateLog
@@ -359,8 +366,12 @@ export function RecoveryPage(props: {
           />
         </section>
 
-        <section id={sectionId('backups')} class="sm-section" aria-labelledby="sm-h-backups">
-          <h3 id="sm-h-backups" class="sm-section-title">
+        <section
+          id={sectionId('backups')}
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-backups"
+        >
+          <h3 id="ura-set-h-backups" class="ura-set-section-title">
             Backups
           </h3>
           <PropertyGroup label="Backups">
@@ -421,7 +432,7 @@ export function RecoveryPage(props: {
             </PropertyRow>
             <PropertyRow
               label="Backup folder"
-              description={<span class="sm-path">{s.folder}</span>}
+              description={<span class="ura-set-path">{s.folder}</span>}
               settingId="backups.folder"
               leading={rowIcon(Folder)}
             >
@@ -476,8 +487,8 @@ export function RecoveryPage(props: {
           </PropertyGroup>
         </section>
 
-        <section id={sectionId('help')} class="sm-section" aria-labelledby="sm-h-help">
-          <h3 id="sm-h-help" class="sm-section-title">
+        <section id={sectionId('help')} class="ura-set-section" aria-labelledby="ura-set-h-help">
+          <h3 id="ura-set-h-help" class="ura-set-section-title">
             Troubleshooting
           </h3>
           <PropertyGroup label="Troubleshooting">

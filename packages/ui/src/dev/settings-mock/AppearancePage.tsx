@@ -54,7 +54,7 @@ const TABS = [
   { id: 'a11y', label: 'Accessibility' },
 ] as const;
 
-const sectionId = (id: string) => `sm-section-${id}`;
+const sectionId = (id: string) => `ura-set-section-${id}`;
 
 /**
  * Allo roundness as three named steps instead of a 0-100 slider. Round is the app default (85), so a fresh profile
@@ -132,13 +132,17 @@ export function AppearancePage(props: {
 
   function MainPage() {
     return (
-      <div class="sm-appearance">
+      <div class="ura-set-appearance">
         <AnchorTabs ariaLabel="Appearance sections" tabs={TABS} sectionId={sectionId} />
-        <div class="sm-columns">
-          <div class="sm-sections">
+        <div class="ura-set-columns">
+          <div class="ura-set-sections">
             {/* ---------------- Theme ---------------- */}
-            <section id={sectionId('theme')} class="sm-section" aria-labelledby="sm-h-theme">
-              <h3 id="sm-h-theme" class="sm-section-title">
+            <section
+              id={sectionId('theme')}
+              class="ura-set-section"
+              aria-labelledby="ura-set-h-theme"
+            >
+              <h3 id="ura-set-h-theme" class="ura-set-section-title">
                 Theme
               </h3>
               <PropertyGroup label="Theme">
@@ -176,7 +180,7 @@ export function AppearancePage(props: {
                   leading={rowIcon(Palette)}
                   disabled={hcLocked()}
                 >
-                  <div class="sm-row-actions">
+                  <div class="ura-set-row-actions">
                     <ActiveTheme
                       themeId={polarity() === 'dark' ? s.darkSlot : s.lightSlot}
                       kind={polarity()}
@@ -223,8 +227,12 @@ export function AppearancePage(props: {
             </section>
 
             {/* ---------------- Text ---------------- */}
-            <section id={sectionId('text')} class="sm-section" aria-labelledby="sm-h-text">
-              <h3 id="sm-h-text" class="sm-section-title">
+            <section
+              id={sectionId('text')}
+              class="ura-set-section"
+              aria-labelledby="ura-set-h-text"
+            >
+              <h3 id="ura-set-h-text" class="ura-set-section-title">
                 Text
               </h3>
               <PropertyGroup label="Text">
@@ -249,7 +257,7 @@ export function AppearancePage(props: {
                   />
                 </PropertyRow>
                 {/* Allo's own options open right under the font that owns them, and close when another is picked. */}
-                <Collapse open={s.interfaceFont === 'allo'} fade class="sm-allo-options">
+                <Collapse open={s.interfaceFont === 'allo'} fade class="ura-set-allo-options">
                   <PropertyRow
                     label="Roundness"
                     description="How round the corners of letters are."
@@ -348,8 +356,12 @@ export function AppearancePage(props: {
             </section>
 
             {/* ---------------- Code ---------------- */}
-            <section id={sectionId('code')} class="sm-section" aria-labelledby="sm-h-code">
-              <h3 id="sm-h-code" class="sm-section-title">
+            <section
+              id={sectionId('code')}
+              class="ura-set-section"
+              aria-labelledby="ura-set-h-code"
+            >
+              <h3 id="ura-set-h-code" class="ura-set-section-title">
                 Code
               </h3>
               <PropertyGroup label="Code">
@@ -360,7 +372,7 @@ export function AppearancePage(props: {
                   leading={rowIcon(LaptopProgramming)}
                   disabled={hcLocked()}
                 >
-                  <div class="sm-row-actions">
+                  <div class="ura-set-row-actions">
                     <ActiveTheme
                       themeId={polarity() === 'dark' ? s.codeDarkSlot : s.codeLightSlot}
                       kind={polarity()}
@@ -415,8 +427,12 @@ export function AppearancePage(props: {
             </section>
 
             {/* ---------------- Layout ---------------- */}
-            <section id={sectionId('layout')} class="sm-section" aria-labelledby="sm-h-layout">
-              <h3 id="sm-h-layout" class="sm-section-title">
+            <section
+              id={sectionId('layout')}
+              class="ura-set-section"
+              aria-labelledby="ura-set-h-layout"
+            >
+              <h3 id="ura-set-h-layout" class="ura-set-section-title">
                 Layout
               </h3>
               <PropertyGroup label="Layout">
@@ -458,8 +474,12 @@ export function AppearancePage(props: {
             </section>
 
             {/* ---------------- Accessibility ---------------- */}
-            <section id={sectionId('a11y')} class="sm-section" aria-labelledby="sm-h-a11y">
-              <h3 id="sm-h-a11y" class="sm-section-title">
+            <section
+              id={sectionId('a11y')}
+              class="ura-set-section"
+              aria-labelledby="ura-set-h-a11y"
+            >
+              <h3 id="ura-set-h-a11y" class="ura-set-section-title">
                 Accessibility
               </h3>
               <PropertyGroup label="Accessibility">
@@ -530,15 +550,15 @@ function ActiveTheme(props: {
   const theme = createMemo(() => themeById(props.themeId));
   const palette = () => (props.hc ? HIGH_CONTRAST_PALETTE : theme().palette);
   return (
-    <span class="sm-active-theme">
+    <span class="ura-set-active-theme">
       <span
-        class="sm-active-theme-swatch"
+        class="ura-set-active-theme-swatch"
         aria-hidden="true"
         style={{ '--sm-a': palette().canvas, '--sm-b': palette().accent }}
       />
-      <span class="sm-active-theme-name">{props.hc ? 'High Contrast' : theme().label}</span>
+      <span class="ura-set-active-theme-name">{props.hc ? 'High Contrast' : theme().label}</span>
       <Show when={props.hc}>
-        <span class="sm-active-theme-kind">Locked</span>
+        <span class="ura-set-active-theme-kind">Locked</span>
       </Show>
     </span>
   );
@@ -576,7 +596,7 @@ function ThemeGallery(props: {
   );
 
   return (
-    <div class="sm-gallery">
+    <div class="ura-set-gallery">
       <div class="ura-appearance-toolbar">
         <SegmentedControl
           variant="accent"
@@ -595,12 +615,12 @@ function ThemeGallery(props: {
         </div>
       </div>
       <Show when={props.target === 'code'}>
-        <p class="sm-gallery-note">
+        <p class="ura-set-gallery-note">
           Same catalogue as the app themes. Changing a code theme leaves the app theme as it is.
         </p>
       </Show>
       <Show when={props.target === 'app' && kind() !== props.polarity}>
-        <p class="sm-gallery-note">
+        <p class="ura-set-gallery-note">
           You're choosing the {kind()} theme. It shows when color mode is {kind()}.
         </p>
       </Show>

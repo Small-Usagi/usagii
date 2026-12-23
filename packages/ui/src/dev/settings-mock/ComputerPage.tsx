@@ -25,7 +25,7 @@ const TABS = [
   { id: 'apps', label: 'Apps' },
   { id: 'stop', label: 'Stopping' },
 ] as const;
-const sectionId = (id: string) => `sm-computer-${id}`;
+const sectionId = (id: string) => `ura-set-computer-${id}`;
 
 type AppPolicy = 'allow' | 'ask' | 'deny';
 interface AppRule {
@@ -93,10 +93,10 @@ export function ComputerPage(props: { readonly api: ComputerMockApi }) {
     <Show
       when={!adding()}
       fallback={
-        <div class="sm-gallery sm-sections-single sm-install-list sm-page-in">
+        <div class="ura-set-gallery ura-set-sections-single ura-set-install-list ura-set-page-in">
           <Show
             when={left().length > 0}
-            fallback={<p class="sm-kb-empty">Every open app is already in your list.</p>}
+            fallback={<p class="ura-set-kb-empty">Every open app is already in your list.</p>}
           >
             <PropertyGroup label="Open apps">
               <For each={left()}>
@@ -122,11 +122,15 @@ export function ComputerPage(props: { readonly api: ComputerMockApi }) {
         </div>
       }
     >
-      <div class="sm-appearance">
+      <div class="ura-set-appearance">
         <AnchorTabs ariaLabel="Computer use sections" tabs={TABS} sectionId={sectionId} />
-        <div class="sm-sections sm-sections-single">
-          <section id={sectionId('access')} class="sm-section" aria-labelledby="sm-h-computer">
-            <h3 id="sm-h-computer" class="sm-section-title">
+        <div class="ura-set-sections ura-set-sections-single">
+          <section
+            id={sectionId('access')}
+            class="ura-set-section"
+            aria-labelledby="ura-set-h-computer"
+          >
+            <h3 id="ura-set-h-computer" class="ura-set-section-title">
               Access
             </h3>
             <PropertyGroup label="Access">
@@ -175,8 +179,8 @@ export function ComputerPage(props: { readonly api: ComputerMockApi }) {
             </PropertyGroup>
           </section>
 
-          <section id={sectionId('apps')} class="sm-section" aria-labelledby="sm-h-apps">
-            <h3 id="sm-h-apps" class="sm-section-title">
+          <section id={sectionId('apps')} class="ura-set-section" aria-labelledby="ura-set-h-apps">
+            <h3 id="ura-set-h-apps" class="ura-set-section-title">
               Apps
             </h3>
             <PropertyGroup label="Apps">
@@ -191,7 +195,10 @@ export function ComputerPage(props: { readonly api: ComputerMockApi }) {
                 leading={rowIcon(LayoutGrid)}
                 disabled={!s.on}
               >
-                <span class="sm-tool-policy" data-lone={s.apps.length > 0 ? 'true' : undefined}>
+                <span
+                  class="ura-set-tool-policy"
+                  data-lone={s.apps.length > 0 ? 'true' : undefined}
+                >
                   <Select
                     label="Apps without a rule"
                     hideLabel
@@ -209,7 +216,7 @@ export function ComputerPage(props: { readonly api: ComputerMockApi }) {
               <For each={s.apps} keyed={(app) => app.id}>
                 {(app) => (
                   <PropertyRow label={app().name} leading={rowIcon(app().glyph)} disabled={!s.on}>
-                    <span class="sm-tool-policy">
+                    <span class="ura-set-tool-policy">
                       <Select
                         label={app().name}
                         hideLabel
@@ -251,8 +258,8 @@ export function ComputerPage(props: { readonly api: ComputerMockApi }) {
             </PropertyGroup>
           </section>
 
-          <section id={sectionId('stop')} class="sm-section" aria-labelledby="sm-h-stop">
-            <h3 id="sm-h-stop" class="sm-section-title">
+          <section id={sectionId('stop')} class="ura-set-section" aria-labelledby="ura-set-h-stop">
+            <h3 id="ura-set-h-stop" class="ura-set-section-title">
               Stopping
             </h3>
             <PropertyGroup label="Stopping">
@@ -262,9 +269,9 @@ export function ComputerPage(props: { readonly api: ComputerMockApi }) {
                 settingId="computer.stop"
                 leading={rowIcon(Hand)}
               >
-                <span class="sm-kb-keys">
+                <span class="ura-set-kb-keys">
                   <For each={['Ctrl', 'Alt', 'Esc']}>
-                    {(key) => <kbd class="sm-kb-key">{key}</kbd>}
+                    {(key) => <kbd class="ura-set-kb-key">{key}</kbd>}
                   </For>
                 </span>
               </PropertyRow>

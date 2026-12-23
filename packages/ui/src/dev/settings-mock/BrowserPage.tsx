@@ -131,7 +131,7 @@ function ToolRow(props: {
           <Show
             when={state() !== 'error'}
             fallback={
-              <span class="sm-error-text">
+              <span class="ura-set-error-text">
                 The install didn't finish. Repair downloads it again.
               </span>
             }
@@ -217,17 +217,17 @@ export function HomepageRow(props: {
       description={
         <span role="status">
           <Show when={error()} fallback={props.description}>
-            {(message) => <span class="sm-error-text">{message()}</span>}
+            {(message) => <span class="ura-set-error-text">{message()}</span>}
           </Show>
         </span>
       }
       settingId={props.settingId}
       leading={rowIcon(Home)}
     >
-      <div class="sm-homepage">
+      <div class="ura-set-homepage">
         <Show when={props.resettable || error() !== undefined}>{props.reset(show)}</Show>
         <div
-          class="sm-homepage-field"
+          class="ura-set-homepage-field"
           data-invalid={error() ? 'true' : undefined}
           onFocusOut={(event) => {
             // Read the field itself: the last keystroke may not have reached the signal yet.
@@ -259,7 +259,7 @@ const TABS = [
   { id: 'tools', label: 'Tools' },
 ];
 
-const sectionId = (id: string) => `sm-browser-${id}`;
+const sectionId = (id: string) => `ura-set-browser-${id}`;
 
 export function BrowserPage(props: { readonly api: BrowserMockApi }) {
   const settings = props.api.settings;
@@ -267,11 +267,15 @@ export function BrowserPage(props: { readonly api: BrowserMockApi }) {
   const ready = () => playwright() === 'ready';
 
   return (
-    <div class="sm-appearance">
+    <div class="ura-set-appearance">
       <AnchorTabs ariaLabel="Browser sections" tabs={TABS} sectionId={sectionId} />
-      <div class="sm-sections sm-sections-single">
-        <section id={sectionId('tabs')} class="sm-section" aria-labelledby="sm-h-browser-tabs">
-          <h3 id="sm-h-browser-tabs" class="sm-section-title">
+      <div class="ura-set-sections ura-set-sections-single">
+        <section
+          id={sectionId('tabs')}
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-browser-tabs"
+        >
+          <h3 id="ura-set-h-browser-tabs" class="ura-set-section-title">
             New tabs
           </h3>
           <PropertyGroup label="New tabs">
@@ -318,8 +322,12 @@ export function BrowserPage(props: { readonly api: BrowserMockApi }) {
           </PropertyGroup>
         </section>
 
-        <section id={sectionId('agents')} class="sm-section" aria-labelledby="sm-h-browser-agents">
-          <h3 id="sm-h-browser-agents" class="sm-section-title">
+        <section
+          id={sectionId('agents')}
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-browser-agents"
+        >
+          <h3 id="ura-set-h-browser-agents" class="ura-set-section-title">
             Agents
           </h3>
           <PropertyGroup label="Agents">
@@ -368,10 +376,10 @@ export function BrowserPage(props: { readonly api: BrowserMockApi }) {
 
         <section
           id={sectionId('tools')}
-          class="sm-section"
-          aria-labelledby="sm-h-browser-automation"
+          class="ura-set-section"
+          aria-labelledby="ura-set-h-browser-automation"
         >
-          <h3 id="sm-h-browser-automation" class="sm-section-title">
+          <h3 id="ura-set-h-browser-automation" class="ura-set-section-title">
             Tools
           </h3>
           <PropertyGroup label="Tools">
