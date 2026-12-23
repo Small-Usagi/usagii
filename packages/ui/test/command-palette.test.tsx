@@ -210,6 +210,10 @@ describe('Global Ctrl+K Command Palette via <ModalHost />', () => {
       fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
       flush();
       const reopened = document.body.querySelector('[role="dialog"]') as HTMLElement;
+      // Searching the action phrase still finds every pane row.
+      fireEvent.input(within(reopened).getByRole('combobox'), { target: { value: 'split right' } });
+      flush();
+      expect(within(reopened).getByRole('option', { name: /^Terminal/ })).toBeTruthy();
       const enabledSplit = within(reopened).getByRole('option', { name: /^Browser/ });
       expect(enabledSplit.getAttribute('aria-disabled')).toBeNull();
       expect(enabledSplit.textContent).toContain('Split right');

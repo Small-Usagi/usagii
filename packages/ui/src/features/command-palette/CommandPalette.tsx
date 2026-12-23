@@ -233,9 +233,9 @@ export function CommandPalette(props: ModalComponentProps<CommandPalettePayload>
                     id={`split:${pane.id}`}
                     value={pane.label}
                     keywords={[
-                      'split',
+                      `${t('palette.splitRight')} ${pane.label}`,
+                      `split right ${pane.label}`,
                       'pane',
-                      'right',
                       'beside',
                       pane.id,
                       ...(pane.keywords ?? []),
