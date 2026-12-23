@@ -1154,7 +1154,11 @@ export class AcpAdapter implements AdapterContract {
     }
 
     const sessionCwd = specCwd ?? this.options.worktreeRoot;
-    const mcpServers = this.options.mcpServers ?? [];
+    // ACP wants env as a list of names and values, always present; strict harnesses refuse the session otherwise.
+    const mcpServers = (this.options.mcpServers ?? []).map((server) => ({
+      ...server,
+      env: Object.entries(server.env ?? {}).map(([name, value]) => ({ name, value })),
+    }));
     const sendSystemPrompt = Boolean(systemPrompt && supportsSystemPrompt(initRes));
     const promptPatch =
       sendSystemPrompt && systemPrompt

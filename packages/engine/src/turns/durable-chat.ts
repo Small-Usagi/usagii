@@ -83,6 +83,7 @@ import { HarnessRegistry, type LaunchResolution } from '../acp/registry';
 import {
   AcpAuthRequiredError,
   AcpConnectionClosedError,
+  AcpRpcError,
   AcpUnavailableError,
 } from '../acp/transport/errors';
 import { buildWorktreeSpawnSpec } from '../acp/transport/process-tree';
@@ -1398,6 +1399,14 @@ export function classifyTurnError(err: unknown): { errorCode: string; errorMessa
     errorMessage:
       'The model request failed before completing. Check your provider credentials or try again.',
   };
+}
+
+/** The error in one short line for the engine log, which redacts keys and tokens. */
+function describeTurnError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err).slice(0, 2_000);
+  const data =
+    err instanceof AcpRpcError && err.data !== undefined ? ` ${JSON.stringify(err.data)}` : '';
+  return `${err.name}: ${err.message}${data}`.slice(0, 2_000);
 }
 
 /** @primitive DurableChatService
@@ -10233,6 +10242,10 @@ export class DurableChatService implements ContextChatDelegate {
           endReason = active.stopRequested ? 'requested' : 'adapter_failed';
           needsReview = !active.stopRequested;
           if (!active.stopRequested) {
+            // The chat shows a fixed message; the log keeps the harness's own words.
+            console.error(
+              `usagii-engine: ${input.harnessId ?? input.route} turn failed: ${describeTurnError(err)}`,
+            );
             const classified = classifyTurnError(err);
             endErrorCode = classified.errorCode;
             endErrorMessage = classified.errorMessage;
