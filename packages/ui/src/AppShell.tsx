@@ -245,7 +245,6 @@ import {
   Layers,
   LayoutGrid,
   ListCollapse,
-  Lock,
   MessageSquare,
   MinimizeScreen,
   Monitor,
@@ -2393,6 +2392,34 @@ export function AppShell(props: AppShellProps): JSX.Element {
       icon: () => <Bell class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.app,
       component: () => <NotificationsPage />,
+      get entries() {
+        return [
+          { id: 'notifications.when', label: i18n.t('notifications.when.label') },
+          { id: 'notifications.content', label: i18n.t('notifications.content.label') },
+          { id: 'notifications.test', label: i18n.t('notifications.test.label') },
+          { id: 'notifications.badge', label: i18n.t('notifications.badge.label') },
+          { id: 'notifications.flash', label: i18n.t('notifications.flash.label') },
+          { id: 'notifications.done', label: i18n.t('notifications.done.label') },
+          {
+            id: 'notifications.permission',
+            label: i18n.t('notifications.events.permission.label'),
+          },
+          {
+            id: 'notifications.question',
+            label: i18n.t('notifications.events.question.label'),
+          },
+          { id: 'notifications.problem', label: i18n.t('notifications.events.problem.label') },
+          { id: 'notifications.checks', label: i18n.t('notifications.events.checks.label') },
+          { id: 'notifications.limits', label: i18n.t('notifications.events.limits.label') },
+          { id: 'notifications.update', label: i18n.t('notifications.events.update.label') },
+          { id: 'notifications.doneSound', label: i18n.t('notifications.doneSound.label') },
+          {
+            id: 'notifications.waitingSound',
+            label: i18n.t('notifications.waitingSound.label'),
+          },
+          { id: 'notifications.volume', label: i18n.t('notifications.volume.label') },
+        ];
+      },
     },
     {
       id: 'keybindings',

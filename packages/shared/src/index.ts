@@ -95,6 +95,19 @@ export {
   RESERVED_COMMAND_NAMES,
 } from './app/commands';
 export { type HarnessModelChoice, harnessModelChoiceSchema } from './app/model-choice';
+export {
+  NOTIFICATION_CONTENT,
+  NOTIFICATION_EVENT_IDS,
+  NOTIFICATION_SETTINGS_DEFAULTS,
+  NOTIFICATION_SOUNDS,
+  NOTIFICATION_WHEN,
+  type NotificationContent,
+  type NotificationEventId,
+  type NotificationSettings,
+  type NotificationSound,
+  type NotificationWhen,
+  notificationSettingsSchema,
+} from './app/notifications';
 export { type PluginItem, pluginIdSchema, pluginItemSchema } from './app/plugins';
 export {
   SKILL_NAME_MAX,
