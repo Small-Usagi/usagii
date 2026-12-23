@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { type AcpSessionOption, acpSessionOption } from '../src/acp/handshake';
 import { HarnessModels } from '../src/acp/harness-models';
 import { HarnessRegistry } from '../src/acp/registry';
+import { ModelFacts } from '../src/providers/model-facts';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -26,7 +27,12 @@ const ANSWER: AcpSessionOption = {
   ],
 };
 
-function setup(root: string, answer: () => AcpSessionOption | null, ready = true) {
+function setup(
+  root: string,
+  answer: () => AcpSessionOption | null,
+  ready = true,
+  facts?: ModelFacts,
+) {
   const registry = new HarnessRegistry();
   const certify = (version: string) =>
     registry.setCertification(
@@ -48,6 +54,7 @@ function setup(root: string, answer: () => AcpSessionOption | null, ready = true
     file: join(root, 'harness-models.json'),
     cwd: root,
     now: () => clock.now,
+    facts,
     ask: async (_path, _args, optionId) => {
       asked.push(optionId);
       return answer();
@@ -132,4 +139,67 @@ if(m.method==='session/new'){say({jsonrpc:'2.0',method:'session/update',params:{
     ],
   });
   expect(await acpSessionOption(target, 'other')).toBeNull();
+});
+
+test('adds what each model can do, matched by id or by name', async () => {
+  const root = newRoot();
+  const fact = (id: string, name: string, context: number, options: unknown[]) => ({
+    id,
+    name,
+    limit: { context, output: 128_000 },
+    tool_call: true,
+    modalities: { input: ['text', 'image', 'pdf', 'smell'], output: ['text'] },
+    reasoning_options: options,
+  });
+  const requests: string[] = [];
+  const online = { now: true };
+  const clock = { now: 1 };
+  const newFacts = () =>
+    new ModelFacts({
+      file: join(root, 'model-facts.json'),
+      now: () => clock.now,
+      fetchFn: async (url) => {
+        requests.push(url);
+        if (!online.now) throw new Error('offline');
+        return Response.json({
+          anthropic: {
+            models: {
+              a: fact('claude-opus-5-6', 'Claude Opus 5.6', 1_000_000, [
+                { type: 'toggle' },
+                { type: 'effort', values: ['low', 'max', 'none'] },
+              ]),
+              b: fact('claude-opus-5-5', 'Something else', 200_000, [{ type: 'toggle' }]),
+              broken: { id: 'x' },
+            },
+          },
+        });
+      },
+    });
+  const { models, registry } = setup(root, () => ANSWER, true, newFacts());
+  models.refresh();
+  await models.settled();
+  const list = registry.getManifest('claude-code')?.models;
+  expect(list?.[0]).toEqual({
+    modelId: 'opus',
+    displayName: 'Opus 5.6',
+    provider: 'Anthropic',
+    contextWindow: '1M',
+    maxOutputTokens: 128_000,
+    reasoningLevels: ['low', 'max'],
+    inputModalities: ['text', 'image', 'pdf'],
+    outputModalities: ['text'],
+    toolCalls: true,
+  });
+  expect(list?.[2]).toMatchObject({ contextWindow: '200K', reasoningLevels: [] });
+  // Not in the public list: only what the manifest says.
+  expect(list?.[1]?.reasoningLevels).toBeUndefined();
+
+  // Saved for a day, and kept when there is no connection afterwards.
+  online.now = false;
+  const again = newFacts();
+  expect((await again.lookUp('anthropic'))('opus', 'Opus 5.6')?.contextWindow).toBe('1M');
+  expect(requests).toHaveLength(1);
+  clock.now += 25 * 60 * 60_000;
+  expect((await again.lookUp('anthropic'))('opus', 'Opus 5.6')?.contextWindow).toBe('1M');
+  expect(requests).toHaveLength(2);
 });

@@ -1,6 +1,7 @@
 /** What the Model providers page derives from the provider session: names, connections, harnesses and models. */
 import {
   type EndpointModel,
+  type HarnessModel,
   type HarnessRosterEntry,
   isDualAuthProvider,
   type ModelModality,
@@ -146,6 +147,21 @@ export function planConnected(session: ProviderSession, account: Account): boole
   return planState(session, plan) === 'signed_in' || partnerReady(session, plan);
 }
 
+/**
+ * Plans that are off although their vendor is on and they are signed in. The page has one switch for both ways in,
+ * so nobody chose that: the plan was signed in after the switch went on, or outside the page.
+ */
+export function plansLeftOff(session: ProviderSession): readonly string[] {
+  const all = session.providers();
+  return all.flatMap((record) => {
+    if (record.accessMode === 'subscription' || !record.enabled) return [];
+    const account = toAccount(record, all);
+    return account.plan && !account.plan.enabled && planConnected(session, account)
+      ? [account.plan.providerId]
+      : [];
+  });
+}
+
 /* ---------- Connection ---------- */
 
 export const accountOn = (account: Account): boolean =>
@@ -262,16 +278,18 @@ export interface AccountModel {
   readonly fromPlan: boolean;
 }
 
-const fromPlan = (modelId: string, name: string): AccountModel => ({
-  modelId,
-  name,
+const fromPlan = (
+  model: Pick<HarnessModel, 'modelId' | 'displayName'> & Partial<HarnessModel>,
+): AccountModel => ({
+  modelId: model.modelId,
+  name: model.displayName,
   on: true,
-  contextWindow: null,
-  maxOutput: null,
-  reasoning: [],
-  reads: ['text'],
-  creates: ['text'],
-  tools: false,
+  contextWindow: parseTokens(model.contextWindow ?? '') ?? null,
+  maxOutput: model.maxOutputTokens ?? null,
+  reasoning: model.reasoningLevels ?? [],
+  reads: model.inputModalities ?? ['text'],
+  creates: model.outputModalities ?? ['text'],
+  tools: model.toolCalls ?? false,
   imageModel: false,
   fromPlan: true,
 });
@@ -340,8 +358,7 @@ export function accountModels(session: ProviderSession, account: Account): reado
     const own = planOwner(plan);
     if (planUsable(session, plan) && planPicked(session, plan).includes(own)) {
       for (const model of harnessEntry(session, own)?.manifest.models ?? []) {
-        if (!list.has(model.modelId))
-          list.set(model.modelId, fromPlan(model.modelId, model.displayName));
+        if (!list.has(model.modelId)) list.set(model.modelId, fromPlan(model));
       }
     }
     // Partners list the same model as "openai/name"; its display name is the plain id.
@@ -350,7 +367,7 @@ export function accountModels(session: ProviderSession, account: Account): reado
       if (harness.signIn !== 'signed_in') continue;
       for (const model of harness.models) {
         if (!list.has(model.modelId) && !list.has(model.displayName))
-          list.set(model.modelId, fromPlan(model.modelId, model.displayName));
+          list.set(model.modelId, fromPlan(model));
       }
     }
   }

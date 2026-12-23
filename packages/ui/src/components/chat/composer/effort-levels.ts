@@ -8,6 +8,18 @@ export const EFFORT_LEVEL_IDS = ['default', 'low', 'medium', 'high', 'xhigh', 'm
 
 export type EffortLevelId = (typeof EFFORT_LEVEL_IDS)[number];
 
+/** The model with the effort levels the picker offers beside it: its own when known, else all of them. */
+export function withEfforts<
+  T extends { readonly reasoningEffort: string; readonly reasoningLevels?: readonly string[] },
+>(model: T): T & { readonly efforts?: readonly EffortLevelId[] } {
+  if (model.reasoningEffort !== 'supported') return model;
+  const { reasoningLevels: levels } = model;
+  return {
+    ...model,
+    efforts: EFFORT_LEVEL_IDS.filter((id) => id === 'default' || !levels || levels.includes(id)),
+  };
+}
+
 /** Highest slider index (the slider has `EFFORT_MAX_INDEX + 1` detents). */
 export const EFFORT_MAX_INDEX = EFFORT_LEVEL_IDS.length - 1;
 

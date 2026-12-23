@@ -5,6 +5,7 @@ import {
   harnessModelSchema,
   modelIdSchema,
 } from '@usagii/shared';
+import type { ModelFacts, ModelVendor } from '../providers/model-facts';
 import { type AcpSessionOption, acpSessionOption } from './handshake';
 import type { HarnessRegistry } from './registry';
 import { buildSafeChildEnv } from './transport/process-tree';
@@ -14,6 +15,10 @@ const MAX_AGE_MS = 10 * 60_000;
 const TIMEOUT_MS = 30_000;
 /** What one harness may list (`harnessManifestSchema.models`). */
 const MAX_MODELS = 64;
+const VENDORS: Readonly<Record<string, ModelVendor>> = {
+  'claude-code': 'anthropic',
+  codex: 'openai',
+};
 
 export interface HarnessModelsOptions {
   readonly registry: HarnessRegistry;
@@ -21,6 +26,8 @@ export interface HarnessModelsOptions {
   readonly file: string;
   /** An empty folder the harness is started in. */
   readonly cwd: string;
+  /** What each model can do, which the harness doesn't say. */
+  readonly facts?: Pick<ModelFacts, 'lookUp'>;
   readonly now?: () => number;
   /** Test seam: asks a harness for the choices of one session option. */
   readonly ask?: (
@@ -35,6 +42,7 @@ export interface HarnessModelsOptions {
  * @invariants
  * - The models of a harness that picks them through an ACP session option come from the harness itself: which ones
  *   exist depends on its version and on the account. The manifest's list is only the fallback before it answered.
+ * - What a model can do comes from `ModelFacts`; a model it doesn't know keeps what the manifest says.
  * - Asks only harnesses that are ready to use, never sends a prompt, and never blocks a check or the engine start.
  * - A harness that doesn't answer keeps the list it had. `onChange` fires only when a list really changed.
  * @consumers `main.ts`, `ProviderRegistryService` (after every check)
@@ -86,9 +94,10 @@ export class HarnessModels {
         this.running,
         this.ask(launch.binaryPath, launch.args, optionId)
           .catch(() => null)
-          .then((option) => {
+          .then(async (option) => {
             // No answer isn't remembered: the next check tries again.
-            if (!option || !this.apply(manifest, option)) this.asked.delete(manifest.harnessId);
+            if (!option || !(await this.apply(manifest, option)))
+              this.asked.delete(manifest.harnessId);
           }),
       ]);
     }
@@ -100,8 +109,10 @@ export class HarnessModels {
   }
 
   /** False when the harness listed nothing usable. */
-  private apply(manifest: HarnessManifest, option: AcpSessionOption): boolean {
+  private async apply(manifest: HarnessManifest, option: AcpSessionOption): Promise<boolean> {
     const { harnessId } = manifest;
+    const vendor = VENDORS[harnessId];
+    const factOf = vendor ? await this.options.facts?.lookUp(vendor) : undefined;
     const known = this.options.registry.builtInModels(harnessId);
     // "Default" is Usagii's own choice of not choosing.
     const choices = option.choices.filter(
@@ -120,6 +131,7 @@ export class HarnessModels {
         provider: extra?.provider ?? known[0]?.provider ?? manifest.displayName,
         ...(extra?.contextWindow ? { contextWindow: extra.contextWindow } : {}),
         ...(extra?.tag ? { tag: extra.tag } : {}),
+        ...factOf?.(value, name),
         ...(extra?.uiTier ? { uiTier: extra.uiTier } : {}),
         ...(value === standard ? { default: true } : {}),
       };

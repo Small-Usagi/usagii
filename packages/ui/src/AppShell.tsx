@@ -169,6 +169,7 @@ import { McpPage } from './pages/settings/McpPage';
 import { NotificationsPage } from './pages/settings/NotificationsPage';
 import { PluginsPage } from './pages/settings/PluginsPage';
 import { ProvidersPage } from './pages/settings/ProvidersPage';
+import { plansLeftOff } from './pages/settings/providers/provider-data';
 import { SkillsPage } from './pages/settings/SkillsPage';
 import { SubagentsPage } from './pages/settings/SubagentsPage';
 import { HarnessModelsContext } from './pages/settings/shared/HarnessModelField';
@@ -1154,6 +1155,18 @@ export function AppShell(props: AppShellProps): JSX.Element {
   });
   onCleanup(() => harnessInstalls.dispose());
   // The engine asks each harness for its models in the background.
+  // Turned on once each, so a refused change can't repeat forever.
+  const plansTurnedOn = new Set<string>();
+  createEffect(
+    () => plansLeftOff(providerSession),
+    (plans) => {
+      for (const providerId of plans) {
+        if (plansTurnedOn.has(providerId)) continue;
+        plansTurnedOn.add(providerId);
+        void providerSession.setProviderEnabled(providerId, true);
+      }
+    },
+  );
   const stopModelEvents = appRpc.on('harnesses.modelsChanged', () => {
     void providerSession.load();
     void chatSession.refreshHarnesses();

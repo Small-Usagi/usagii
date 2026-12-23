@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { harnessManifestSchema, providerApiStyleSchema } from './acp-manifest';
 import { UiCapabilityTierSchema } from './generative-ui';
+import { modelModalitySchema } from './model-controls';
 import { CachePolicySchema, resolveProviderCachePolicy } from './providers';
 import { planAccessSchema } from './subscription-access';
 
@@ -78,9 +79,6 @@ export const OPENROUTER_BASE_URLS = {
   anthropic: 'https://openrouter.ai/api',
 } as const;
 export const OPENROUTER_MODELS_ENDPOINT = '/api/v1/models';
-
-export const modelModalitySchema = z.enum(['text', 'image', 'audio', 'video', 'pdf']);
-export type ModelModality = z.infer<typeof modelModalitySchema>;
 
 /** One manually-entered (or fetched) model id of an endpoint, with optional metadata and capabilities. */
 export const endpointModelSchema = z.strictObject({

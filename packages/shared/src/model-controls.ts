@@ -55,6 +55,9 @@ export function openRouterModelSlug(modelId: string): string | undefined {
   return OPENROUTER_SLUG_RE.test(modelId) ? modelId : undefined;
 }
 
+export const modelModalitySchema = z.enum(['text', 'image', 'audio', 'video', 'pdf']);
+export type ModelModality = z.infer<typeof modelModalitySchema>;
+
 /** One entry of a built-in harness model catalog (Q1). */
 export const harnessModelSchema = z.strictObject({
   modelId: modelIdSchema,
@@ -65,6 +68,15 @@ export const harnessModelSchema = z.strictObject({
   tag: z.string().min(1).max(32).optional(),
   default: z.boolean().optional(),
   uiTier: UiCapabilityTierSchema.optional(),
+  maxOutputTokens: z.int().positive().optional(),
+  /** Effort levels the model takes, lowest first; empty = no effort setting, missing = not known. */
+  reasoningLevels: z
+    .array(reasoningEffortSchema.exclude(['default']))
+    .max(8)
+    .optional(),
+  inputModalities: z.array(modelModalitySchema).max(8).optional(),
+  outputModalities: z.array(modelModalitySchema).max(8).optional(),
+  toolCalls: z.boolean().optional(),
 });
 export type HarnessModel = z.infer<typeof harnessModelSchema>;
 

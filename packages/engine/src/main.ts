@@ -39,6 +39,7 @@ import { BrowserAgentService } from './preview/browser-agent-service';
 import { BrowserTabsService } from './preview/browser-tabs-service';
 import { ProcessLedgerStore, ProcessRunner } from './process/process-runner';
 import { OPENROUTER_PROVIDER_ID, ProviderKeyStore } from './providers/key-store';
+import { ModelFacts } from './providers/model-facts';
 import { PlanAccessService } from './providers/plan-access';
 import { ProviderRegistryService } from './providers/service';
 import { PtyTerminalManager } from './pty/manager';
@@ -168,6 +169,7 @@ async function main(): Promise<void> {
       registry,
       file: join(dirname(path), 'harness-models.json'),
       cwd: join(dirname(path), 'harness-models'),
+      facts: new ModelFacts({ file: join(dirname(path), 'model-facts.json') }),
     });
     harnessModels.refresh();
 

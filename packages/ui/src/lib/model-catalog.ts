@@ -81,7 +81,11 @@ export function modelCatalog(options: ModelCatalogOptions): CatalogModel[] {
           (model): CatalogModel => ({
             ...model,
             favorite: favorite(model.modelId),
-            reasoningEffort: harness?.supportsEffort ? 'supported' : 'unsupported',
+            // The model's own levels decide when they are known: some have no effort setting.
+            reasoningEffort:
+              harness?.supportsEffort && model.reasoningLevels?.length !== 0
+                ? 'supported'
+                : 'unsupported',
           }),
         );
     return [

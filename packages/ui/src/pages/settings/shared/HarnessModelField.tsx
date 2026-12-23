@@ -13,9 +13,9 @@ import type { HarnessModelChoice } from '@usagii/shared';
 import { createContext, createMemo, createSignal, useContext } from 'solid-js';
 import type { ComposerModelSource } from '../../../components/chat/Composer';
 import {
-  EFFORT_LEVEL_IDS,
   effortIdAt,
   effortIndexOf,
+  withEfforts,
 } from '../../../components/chat/composer/effort-levels';
 import { HarnessIcon } from '../../../components/chat/composer/harness-icons';
 import { ModelEffortCapsule } from '../../../components/chat/composer/ModelEffortCapsule';
@@ -131,11 +131,7 @@ export function HarnessModelField(props: {
     const value = props.value;
     return value ? findModel(catalogFor(value.harnessId), value) : undefined;
   });
-  const rows = createMemo(() =>
-    catalogFor(activeId()).map((model) =>
-      model.reasoningEffort === 'supported' ? { ...model, efforts: EFFORT_LEVEL_IDS } : model,
-    ),
-  );
+  const rows = createMemo(() => catalogFor(activeId()).map(withEfforts));
   // A memo owns the icons: the picker reads this list inside its effects, where nothing may be created.
   const pickerTabs = createMemo(() =>
     tabs().map((tab) => ({
