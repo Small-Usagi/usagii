@@ -2799,7 +2799,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
       icon: () => <Layers class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
-        <ContextPage session={contextSession} providers={() => providerSession.providers()} />
+        <ContextPage
+          session={contextSession}
+          locale={i18n.locale()}
+          providers={() => providerSession.providers()}
+        />
       ),
       get entries() {
         return [

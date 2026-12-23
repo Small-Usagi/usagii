@@ -74,7 +74,7 @@ function mount() {
   const view = render(() => (
     <HarnessModelsContext value={harnessModels}>
       <PrimitiveI18nProvider i18n={i18n}>
-        <ContextPage session={session} providers={() => []} />
+        <ContextPage session={session} locale="en" providers={() => []} />
       </PrimitiveI18nProvider>
     </HarnessModelsContext>
   ));
@@ -116,7 +116,7 @@ describe('ContextPage', () => {
   test('shows live cache savings and namespaces and clears the cache', async () => {
     const page = mount();
     await settle();
-    expect(page.view.container.textContent).toContain('2m');
+    expect(page.view.container.textContent).toContain('2M');
     expect(page.view.container.textContent).toContain(
       '32 cache entries and 9 saved chat summaries on this device.',
     );

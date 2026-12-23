@@ -468,7 +468,11 @@ describe('extractOutlineFallback span safety and language heuristics', () => {
 });
 
 describe('AstWorkingSetLedger bare names with glob characters', () => {
-  test('locates [id].tsx literally instead of as a character class', async () => {
+  const rg = Bun.which('rg');
+
+  test.skipIf(!rg)('locates [id].tsx literally instead of as a character class', async () => {
+    // The first start of a program can take longer than the lookup waits.
+    if (rg) Bun.spawnSync([rg, '--version']);
     const dir = mkdtempSync(join(tmpdir(), 'usagii-ast-glob-'));
     try {
       mkdirSync(join(dir, 'routes', 'users'), { recursive: true });

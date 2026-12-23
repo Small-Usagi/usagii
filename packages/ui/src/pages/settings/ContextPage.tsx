@@ -7,7 +7,7 @@ import type { JSX } from '@solidjs/web';
 import type { ProviderRecord } from '@usagii/shared';
 import { createEffect, createMemo, For, Show } from 'solid-js';
 import { usePrimitiveTranslate } from '../../components/primitives';
-import type { CatalogKey } from '../../i18n/types';
+import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import type { ContextSession } from '../../lib/context-session';
 import { HoldToConfirmButton } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
@@ -33,9 +33,9 @@ const KNOWN_NAMESPACES: Readonly<Record<string, CatalogKey>> = {
   models_catalog: 'contextPage.namespace.models_catalog',
 };
 
-function formatTokens(count: number): string {
+function formatTokens(count: number, locale: SupportedLocale): string {
   try {
-    return new Intl.NumberFormat(undefined, {
+    return new Intl.NumberFormat(locale, {
       notation: 'compact',
       maximumFractionDigits: 1,
     }).format(Math.max(0, count));
@@ -46,6 +46,7 @@ function formatTokens(count: number): string {
 
 export interface ContextPageProps {
   readonly session: ContextSession;
+  readonly locale: SupportedLocale;
   readonly providers?: () => readonly ProviderRecord[];
 }
 
@@ -171,7 +172,9 @@ export function ContextPage(props: ContextPageProps): JSX.Element {
               settingId="context.savings"
               leading={rowIcon(Zap)}
             >
-              <span class="ura-set-saved-total">{formatTokens(stats().totalTokensSaved)}</span>
+              <span class="ura-set-saved-total">
+                {formatTokens(stats().totalTokensSaved, props.locale)}
+              </span>
             </PropertyRow>
             <Collapse open={stats().totalTokensSaved > 0} fade class="ura-set-saved-block">
               <dl class="ura-set-saved">
@@ -189,7 +192,7 @@ export function ContextPage(props: ContextPageProps): JSX.Element {
                       <dd class="ura-set-saved-entries">
                         {t('contextPage.savings.entries', { entries: entry.entries })}
                       </dd>
-                      <dd>{formatTokens(entry.tokensSaved)}</dd>
+                      <dd>{formatTokens(entry.tokensSaved, props.locale)}</dd>
                     </>
                   )}
                 </For>
