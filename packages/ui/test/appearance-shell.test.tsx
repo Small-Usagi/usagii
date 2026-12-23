@@ -320,7 +320,7 @@ function canvasOf(root: HTMLElement): string {
   return root.style.getPropertyValue('--ura-bg-canvas').toLowerCase();
 }
 
-/** Opens Appearance's Color Themes sub-page (mode switcher, slot pickers) if the main page is showing. */
+/** Opens Appearance's Browse themes sub-page (slot pickers, import) if the main page is showing. */
 function openThemes(view: View): void {
   const browse = view.queryByRole('button', { name: translate('en', 'appearance.browseThemes') });
   if (browse !== null) {
@@ -337,11 +337,7 @@ function openMain(): void {
 }
 
 function segment(view: View, group: string, option: string): HTMLElement {
-  if (group === 'Color mode') {
-    openThemes(view);
-  } else {
-    openMain();
-  }
+  openMain();
   return within(view.getByLabelText(group)).getByRole('button', { name: option });
 }
 
@@ -349,7 +345,7 @@ function isPressed(element: HTMLElement): boolean {
   return element.getAttribute('aria-pressed') === 'true';
 }
 
-/** A slot's theme grid on the Color Themes sub-page, switching the Light / Dark list tab to it. */
+/** A slot's theme grid on the Browse themes sub-page, switching the Light / Dark list tab to it. */
 function slotGrid(view: View, label: string): HTMLElement {
   openThemes(view);
   const shown = view.queryByRole('radiogroup', { name: label });
@@ -363,7 +359,7 @@ function slotGrid(view: View, label: string): HTMLElement {
   return view.getByRole('radiogroup', { name: label });
 }
 
-/** The checked theme card in a slot picker on the Color Themes sub-page. */
+/** The checked theme card in a slot picker on the Browse themes sub-page. */
 function checkedSlot(view: View, label: string): HTMLElement {
   const card = slotGrid(view, label).querySelector<HTMLElement>(
     '[role="radio"][aria-checked="true"]',
@@ -676,7 +672,7 @@ describe('AppShell live theme', () => {
 
   test('focused node and neighboring draft survive live changes', async () => {
     const { view, port, themeRoot, server } = await mountAppearance();
-    // A control on Appearance's main page (Color mode now lives on the Color Themes sub-page).
+    // A control on Appearance's main page.
     const group = view.getByLabelText('Reduce motion');
     const anchor = within(group).getByRole('button', { name: 'System' });
     const draft = document.createElement('input');
@@ -787,13 +783,16 @@ describe('AppShell persistence', () => {
     expect(checkedSlot(second.view, 'Light theme').textContent).toContain('Alt Light');
     expect(checkedSlot(second.view, 'Dark theme').textContent).toContain('Alt Dark');
 
-    fireEvent.click(segment(second.view, 'High contrast', 'Always on'));
+    openMain();
+    fireEvent.click(second.view.getByRole('switch', { name: 'High contrast' }));
     await waitFor(() => expect(server.state.settings.highContrast).toBe('on'));
     await flush();
     second.view.unmount();
 
     const third = await mountAppearance({ server });
-    expect(isPressed(segment(third.view, 'High contrast', 'Always on'))).toBe(true);
+    expect(
+      third.view.getByRole('switch', { name: 'High contrast' }).getAttribute('aria-checked'),
+    ).toBe('true');
     expect(server.state.settings).toEqual({
       ...DEFAULT_APPEARANCE_SETTINGS,
       mode: 'dark',
@@ -921,14 +920,16 @@ function textOf(host: HTMLElement, selector: string): string {
 }
 
 describe('AppShell settings hub integration', () => {
-  test('Appearance retains Time format without exposing a Week starts on row or control', async () => {
-    await mountAppearance();
+  test('General has Time format without exposing a Week starts on row or control', async () => {
+    const { view } = await mountAppearance();
+    fireEvent.click(view.getByRole('tab', { name: 'General' }));
+    await flush();
     const host = settingsHub();
-    const appearance = within(host);
-    expect(appearance.getByLabelText('Time format')).toBeTruthy();
+    const general = within(host);
+    expect(general.getByLabelText('Time format')).toBeTruthy();
     expect({
       weekStartRow: host.querySelector('[data-setting-id="appearance.weekStartsOn"]') !== null,
-      weekStartControl: appearance.queryByLabelText('Week starts on') !== null,
+      weekStartControl: general.queryByLabelText('Week starts on') !== null,
     }).toEqual({ weekStartRow: false, weekStartControl: false });
   });
 
@@ -985,7 +986,9 @@ describe('AppShell settings hub integration', () => {
       translate('en', 'appearance.themes.title'),
     );
 
-    fireEvent.keyDown(view.getByLabelText('Color mode'), { key: 'Escape' });
+    fireEvent.keyDown(view.getByLabelText(translate('en', 'appearance.themes.listTabs')), {
+      key: 'Escape',
+    });
     await flush();
     expect(view.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
     expect(host.querySelector('.ura-index-sheet')?.getAttribute('data-subpage')).toBeNull();

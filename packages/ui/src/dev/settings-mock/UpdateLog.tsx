@@ -120,20 +120,20 @@ function ReleaseRow(props: { readonly release: Release; readonly status: string 
       <div id={id}>
         <Collapse open={open()} fade>
           <div class="sm-log-notes">
-            {KINDS.map(([kind, label]) => (
-              <Show when={props.release[kind]}>
-                {(notes) => (
-                  <div class="sm-log-kind">
-                    <h4>{label}</h4>
-                    <ul>
-                      {notes().map((note) => (
-                        <li>{note}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </Show>
-            ))}
+            <For each={KINDS}>
+              {([kind, label]) => (
+                <Show when={props.release[kind]}>
+                  {(notes) => (
+                    <div class="sm-log-kind">
+                      <h4>{label}</h4>
+                      <ul>
+                        <For each={notes()}>{(note) => <li>{note}</li>}</For>
+                      </ul>
+                    </div>
+                  )}
+                </Show>
+              )}
+            </For>
           </div>
         </Collapse>
       </div>

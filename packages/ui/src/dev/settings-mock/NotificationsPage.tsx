@@ -1,5 +1,5 @@
 /** Notifications redesign mock: when to notify, about what, and with which sound. "Send test" shows a stand-in toast. */
-import { createSignal, createStore, onCleanup, Show } from 'solid-js';
+import { createSignal, createStore, For, onCleanup, Show } from 'solid-js';
 import { Button, SegmentedControl, Select, Switch } from '../../components/primitives';
 import { IconButton, RangeSlider } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
@@ -329,36 +329,38 @@ export function NotificationsPage(props: { readonly api: NotificationMockApi }) 
                 onChange={(on) => props.api.setEvent('done', on)}
               />
             </PropertyRow>
-            {EVENTS.map(([id, label, description, glyph]) => (
-              <PropertyRow
-                label={label}
-                description={description}
-                settingId={`notifications.${id}`}
-                leading={rowIcon(glyph)}
-                disabled={off()}
-              >
-                <Show when={id === 'limits'}>
-                  <Select
-                    label="Notify when this much is left"
-                    hideLabel
-                    disabled={off() || !s.events.limits}
-                    value={s.lowAt}
-                    options={[
-                      { value: '25', label: '25% left' },
-                      { value: '10', label: '10% left' },
-                      { value: '5', label: '5% left' },
-                    ]}
-                    onChange={(next) => set('lowAt', next)}
-                  />
-                </Show>
-                <Switch
-                  ariaLabel={label}
-                  checked={s.events[id]}
+            <For each={EVENTS}>
+              {([id, label, description, glyph]) => (
+                <PropertyRow
+                  label={label}
+                  description={description}
+                  settingId={`notifications.${id}`}
+                  leading={rowIcon(glyph)}
                   disabled={off()}
-                  onChange={(on) => props.api.setEvent(id, on)}
-                />
-              </PropertyRow>
-            ))}
+                >
+                  <Show when={id === 'limits'}>
+                    <Select
+                      label="Notify when this much is left"
+                      hideLabel
+                      disabled={off() || !s.events.limits}
+                      value={s.lowAt}
+                      options={[
+                        { value: '25', label: '25% left' },
+                        { value: '10', label: '10% left' },
+                        { value: '5', label: '5% left' },
+                      ]}
+                      onChange={(next) => set('lowAt', next)}
+                    />
+                  </Show>
+                  <Switch
+                    ariaLabel={label}
+                    checked={s.events[id]}
+                    disabled={off()}
+                    onChange={(on) => props.api.setEvent(id, on)}
+                  />
+                </PropertyRow>
+              )}
+            </For>
           </PropertyGroup>
         </section>
 

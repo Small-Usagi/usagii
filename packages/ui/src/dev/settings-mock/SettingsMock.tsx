@@ -8,6 +8,7 @@ import { Button } from '../../components/primitives';
 import { PrimitiveI18nProvider } from '../../components/primitives/shared';
 import { createI18n } from '../../i18n/catalog';
 import { createHotkeySettings } from '../../lib/hotkey-settings';
+import { KeybindingsSettingsPanel } from '../../pages/KeybindingsSettingsPanel';
 import { HotkeysProvider } from '../../primitives/hotkeys';
 import {
   Bell,
@@ -46,7 +47,6 @@ import { GeneralPage } from './GeneralPage';
 import { HarnessesPage } from './HarnessesPage';
 import { createHarnessMock } from './harness-mock';
 import { IntegrationsPage } from './IntegrationsPage';
-import { KeybindingsPage } from './KeybindingsPage';
 import type { ResolvedMode } from './LivePreview';
 import { McpPage } from './McpPage';
 import { createIntegrationsMock, createMcpMock } from './mcp-mock';
@@ -349,7 +349,7 @@ export function SettingsMock() {
                   customHotkeys={hotkeySettings.customHotkeys()}
                   onCustomHotkeysChange={(next) => hotkeySettings.saveOverrides(next)}
                 >
-                  <KeybindingsPage />
+                  <KeybindingsSettingsPanel store={hotkeySettings} locale="en" />
                 </HotkeysProvider>
               </Match>
               <Match when={tab() === 'browser'}>

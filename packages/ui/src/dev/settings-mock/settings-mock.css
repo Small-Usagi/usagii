@@ -29,43 +29,6 @@
   flex-direction: column;
 }
 
-.sm-anchor-tabs {
-  position: sticky;
-  inset-block-start: calc(-1 * var(--ura-space-5));
-  /* Above button labels, which sit at 1. */
-  z-index: 2;
-  margin-block: calc(-1 * var(--ura-space-5)) var(--ura-space-5);
-  padding-block-start: var(--ura-space-3);
-  background: var(--ura-bg-canvas);
-}
-
-.sm-anchor-tabs .ura-tabs-list {
-  padding-bottom: var(--ura-space-1_5);
-}
-
-.sm-anchor-tabs .ura-tabs-tab[aria-current="true"] {
-  color: var(--ura-fg-primary);
-  font-weight: 600;
-}
-
-.sm-anchor-line {
-  position: absolute;
-  inset-block-end: -1px;
-  inset-inline-start: 0;
-  height: 2px;
-  width: 1px;
-  border-radius: var(--ura-radius-pill);
-  background: var(--ura-accent-solid);
-  transition:
-    transform 420ms var(--ura-ease-expo-out),
-    width 420ms var(--ura-ease-expo-out);
-  pointer-events: none;
-}
-
-[data-reduced-motion="true"] .sm-anchor-line {
-  transition: none;
-}
-
 .sm-columns {
   position: relative;
   z-index: 0;

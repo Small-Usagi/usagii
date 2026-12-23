@@ -1,0 +1,159 @@
+import type { JSX } from '@solidjs/web';
+import { SegmentedControl, Select, usePrimitiveTranslate } from '../components/primitives';
+import type { AppearanceSession } from '../lib/appearance-session';
+import {
+  PropertyGroup,
+  PropertyIcon,
+  PropertyPage,
+  PropertyRow,
+  PropertySection,
+} from '../primitives/form';
+import {
+  ChatDownload,
+  ChatQuestion,
+  Clock,
+  Languages,
+  LayoutGrid,
+  ListCollapse,
+  ListTriangle,
+  Pin,
+  QueueList,
+} from '../primitives/icon';
+import { AppearanceLoadError, AppearanceToggle } from './AppearanceControls';
+import { createAppearanceFields } from './appearance-fields';
+
+/** Settings › General: language and time, and how the chat reads and responds. Stored with the appearance settings. */
+export function GeneralPanel(props: { readonly session: AppearanceSession }): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const fields = createAppearanceFields(props.session);
+  const { settings, ready, errorFor, save } = fields;
+  return (
+    <>
+      <AppearanceLoadError session={props.session} />
+      <PropertyPage
+        tabsLabel={t('settings.sectionTabs', { page: t('shell.settings.general') })}
+        tabs={[
+          { id: 'language', label: t('appearance.localization.heading') },
+          { id: 'chat', label: t('appearance.reading.heading') },
+        ]}
+      >
+        <PropertySection id="language" title={t('appearance.localization.heading')}>
+          <PropertyGroup label={t('appearance.localization.heading')}>
+            <PropertyRow
+              label={t('appearance.language.label')}
+              description={t('appearance.language.info')}
+              settingId="general.language"
+              leading={<PropertyIcon glyph={Languages} />}
+            >
+              <Select
+                label={t('appearance.language.label')}
+                hideLabel
+                value={settings().locale}
+                options={[
+                  { value: 'en', label: t('appearance.language.en') },
+                  { value: 'zh-Hans', label: t('appearance.language.zhHans') },
+                  { value: 'zh-Hant', label: t('appearance.language.zhHant') },
+                  { value: 'ja', label: t('appearance.language.ja') },
+                ]}
+                disabled={!ready()}
+                error={errorFor('locale')}
+                onChange={(locale) => save('locale', locale)}
+              />
+            </PropertyRow>
+            <PropertyRow
+              label={t('appearance.timeFormat.label')}
+              description={t('appearance.timeFormat.info')}
+              settingId="general.timeFormat"
+              leading={<PropertyIcon glyph={Clock} />}
+            >
+              <SegmentedControl
+                ariaLabel={t('appearance.timeFormat.label')}
+                value={settings().timeFormat}
+                options={[
+                  { value: '24h', label: t('appearance.timeFormat.24h') },
+                  { value: '12h', label: t('appearance.timeFormat.12h') },
+                ]}
+                disabled={!ready()}
+                error={errorFor('timeFormat')}
+                onChange={(timeFormat) => save('timeFormat', timeFormat)}
+              />
+            </PropertyRow>
+          </PropertyGroup>
+        </PropertySection>
+
+        <PropertySection id="chat" title={t('appearance.reading.heading')}>
+          <PropertyGroup label={t('appearance.reading.heading')}>
+            <PropertyRow
+              label={t('appearance.activeTurnSendMode.label')}
+              description={t('appearance.activeTurnSendMode.info')}
+              settingId="general.activeTurnSendMode"
+              leading={<PropertyIcon glyph={QueueList} />}
+            >
+              <SegmentedControl
+                ariaLabel={t('appearance.activeTurnSendMode.label')}
+                value={settings().activeTurnSendMode}
+                options={[
+                  { value: 'steer', label: t('chat.composer.queueMode.steer') },
+                  { value: 'queue', label: t('chat.composer.queueMode.queue') },
+                ]}
+                disabled={!ready()}
+                error={errorFor('activeTurnSendMode')}
+                onChange={(mode) => save('activeTurnSendMode', mode)}
+              />
+            </PropertyRow>
+            <AppearanceToggle
+              fields={fields}
+              name="followStreaming"
+              glyph={ChatDownload}
+              settingId="general.followStreaming"
+              label={t('appearance.followStreaming.label')}
+              description={t('appearance.followStreaming.info')}
+            />
+            <AppearanceToggle
+              fields={fields}
+              name="collapseLongUserMessages"
+              glyph={ListCollapse}
+              settingId="general.collapseLongUserMessages"
+              label={t('appearance.collapseLongUserMessages.label')}
+              description={t('appearance.collapseLongUserMessages.info')}
+            />
+            <AppearanceToggle
+              fields={fields}
+              name="stickyUserHeader"
+              glyph={Pin}
+              settingId="general.stickyUserHeader"
+              label={t('appearance.stickyUserHeader.label')}
+              description={t('appearance.stickyUserHeader.info')}
+            />
+          </PropertyGroup>
+          <PropertyGroup label={t('appearance.reading.extras')}>
+            <AppearanceToggle
+              fields={fields}
+              name="promptNavigator"
+              glyph={ListTriangle}
+              settingId="general.promptNavigator"
+              label={t('appearance.promptNavigator.label')}
+              description={t('appearance.promptNavigator.info')}
+            />
+            <AppearanceToggle
+              fields={fields}
+              name="inlineAssistantActions"
+              glyph={ChatQuestion}
+              settingId="general.inlineAssistantActions"
+              label={t('appearance.inlineAssistantActions.label')}
+              description={t('appearance.inlineAssistantActions.info')}
+            />
+            <AppearanceToggle
+              fields={fields}
+              name="visualResponses"
+              glyph={LayoutGrid}
+              settingId="general.visualResponses"
+              label={t('appearance.visualResponses.label')}
+              description={t('appearance.visualResponses.info')}
+            />
+          </PropertyGroup>
+        </PropertySection>
+      </PropertyPage>
+    </>
+  );
+}

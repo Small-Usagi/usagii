@@ -227,6 +227,17 @@ export default defineConfig({
         'shadcn/no-unknown-classes': 'off',
       },
     },
+    {
+      // The dev-only Settings mock styles itself with `.sm-*` classes from `settings-mock.css` and mirrors
+      // `packages/ui/src/pages`, which these rules do not cover. Delete with the mock.
+      files: ['packages/ui/src/dev/settings-mock/**/*.tsx'],
+      jsPlugins: ['eslint-plugin-solid', '@shadcn/lint'],
+      rules: {
+        'shadcn/no-unknown-classes': 'off',
+        'shadcn/no-restyle': 'off',
+        'shadcn/no-inline-styles': 'off',
+      },
+    },
   ],
   ignorePatterns: [
     'conductor/**',

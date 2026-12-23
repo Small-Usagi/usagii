@@ -153,6 +153,7 @@ import { ChatWorkspace } from './pages/ChatWorkspace';
 import { ContextCachePanel } from './pages/ContextCachePanel';
 import { Diagnostics } from './pages/Diagnostics';
 import { ExtensionsPanel } from './pages/ExtensionsPanel';
+import { GeneralPanel } from './pages/GeneralPanel';
 import { HarnessesPanel } from './pages/HarnessesPanel';
 import { ProvidersPanel } from './pages/ProvidersPanel';
 import { QualificationPanel } from './pages/QualificationPanel';
@@ -226,6 +227,7 @@ import {
   GitCompare,
   Globe,
   History,
+  Keyboard,
   Layers,
   ListCollapse,
   MessageSquare,
@@ -236,6 +238,7 @@ import {
   Plug,
   Puzzle,
   Settings,
+  Settings05,
   ShieldCheck,
   SquareTerminal,
   Terminal,
@@ -313,6 +316,7 @@ import {
 
 type DrawerPanel = LeftPanelId;
 type SettingsTab =
+  | 'general'
   | 'appearance'
   | 'keybindings'
   | 'browser'
@@ -2261,6 +2265,52 @@ export function AppShell(props: AppShellProps): JSX.Element {
   } as const;
   const settingsRegistry = createSettingsRegistry<SettingsTab>([
     {
+      id: 'general',
+      get label() {
+        return i18n.t('shell.settings.general');
+      },
+      get description() {
+        return i18n.t('settings.description.general');
+      },
+      icon: () => <Settings05 class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      group: settingsGroups.app,
+      component: () => <GeneralPanel session={appearanceSession} />,
+      get entries() {
+        return [
+          {
+            id: 'general.language',
+            label: i18n.t('appearance.language.label'),
+            keywords: [i18n.t('appearance.localization.heading')],
+          },
+          { id: 'general.timeFormat', label: i18n.t('appearance.timeFormat.label') },
+          {
+            id: 'general.activeTurnSendMode',
+            label: i18n.t('appearance.activeTurnSendMode.label'),
+            keywords: [
+              i18n.t('chat.composer.queueMode.steer'),
+              i18n.t('chat.composer.queueMode.queue'),
+            ],
+          },
+          {
+            id: 'general.followStreaming',
+            label: i18n.t('appearance.followStreaming.label'),
+            keywords: [i18n.t('appearance.reading.heading')],
+          },
+          {
+            id: 'general.collapseLongUserMessages',
+            label: i18n.t('appearance.collapseLongUserMessages.label'),
+          },
+          { id: 'general.stickyUserHeader', label: i18n.t('appearance.stickyUserHeader.label') },
+          { id: 'general.promptNavigator', label: i18n.t('appearance.promptNavigator.label') },
+          {
+            id: 'general.inlineAssistantActions',
+            label: i18n.t('appearance.inlineAssistantActions.label'),
+          },
+          { id: 'general.visualResponses', label: i18n.t('appearance.visualResponses.label') },
+        ];
+      },
+    },
+    {
       id: 'keybindings',
       get label() {
         return i18n.t('shell.settings.keybindings');
@@ -2268,7 +2318,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get description() {
         return i18n.t('settings.description.keybindings');
       },
-      icon: () => <Settings class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      icon: () => <Keyboard class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.app,
       component: () => <KeybindingsSettingsPanel store={hotkeySettings} locale={i18n.locale()} />,
       get entries() {
@@ -2302,26 +2352,25 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ),
       get entries() {
         return [
-          // Mode, slot pickers and theme files live on the Color Themes sub-page; search lands on the
-          // main Theme row, whose Browse Themes button opens it.
+          { id: 'appearance.mode', label: i18n.t('appearance.mode.label') },
+          // Slot pickers and theme files live on the Browse themes sub-page; search lands on the row that opens it.
           {
             id: 'appearance.theme',
-            label: i18n.t('appearance.themeHeading'),
+            label: i18n.t('appearance.theme.label'),
             keywords: [
               'theme',
-              i18n.t('appearance.mode.label'),
               i18n.t('appearance.lightSlot.label'),
               i18n.t('appearance.darkSlot.label'),
               i18n.t('appearance.themeFiles'),
               i18n.t('appearance.importFile'),
-              i18n.t('appearance.importVscodeTheme'),
               i18n.t('appearance.rescan'),
+              'VS Code',
             ],
           },
           {
             id: 'appearance.interfaceFont',
             label: i18n.t('appearance.interfaceFont.label'),
-            keywords: [i18n.t('appearance.density.heading')],
+            keywords: ['Allo', i18n.t('appearance.allo.roundness.label')],
           },
           { id: 'appearance.codeFont', label: i18n.t('appearance.codeFont.label') },
           {
@@ -2336,34 +2385,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
           { id: 'appearance.terminalFontSize', label: i18n.t('appearance.terminalFontSize.label') },
           { id: 'appearance.spacingDensity', label: i18n.t('appearance.spacingDensity.label') },
           {
-            id: 'appearance.language',
-            label: i18n.t('appearance.language.label'),
-            keywords: [i18n.t('appearance.localization.heading')],
-          },
-          { id: 'appearance.timeFormat', label: i18n.t('appearance.timeFormat.label') },
-          {
             id: 'appearance.chatWidth',
             label: i18n.t('appearance.chatWidth.label'),
-            keywords: [i18n.t('appearance.reading.heading')],
-          },
-          { id: 'appearance.followStreaming', label: i18n.t('appearance.followStreaming.label') },
-          {
-            id: 'appearance.collapseLongUserMessages',
-            label: i18n.t('appearance.collapseLongUserMessages.label'),
-          },
-          { id: 'appearance.stickyUserHeader', label: i18n.t('appearance.stickyUserHeader.label') },
-          { id: 'appearance.promptNavigator', label: i18n.t('appearance.promptNavigator.label') },
-          {
-            id: 'appearance.inlineAssistantActions',
-            label: i18n.t('appearance.inlineAssistantActions.label'),
-          },
-          {
-            id: 'appearance.visualResponses',
-            label: i18n.t('appearance.visualResponses.label'),
-          },
-          {
-            id: 'appearance.activeTurnSendMode',
-            label: i18n.t('appearance.activeTurnSendMode.label'),
+            keywords: [i18n.t('appearance.layout.heading')],
           },
           { id: 'appearance.reduceMotion', label: i18n.t('appearance.reduceMotion.label') },
           { id: 'appearance.buttonRipple', label: i18n.t('appearance.buttonRipple.label') },

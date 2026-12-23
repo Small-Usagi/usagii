@@ -216,6 +216,32 @@ export const APP_HOTKEY_I18N: Readonly<Record<UsagiiHotkeyId, CatalogKey>> = {
   'detached.closeTab': 'hotkeys.action.detachedCloseTab',
 };
 
+/** Locale-reactive i18n message key for each hotkey's one-line description. */
+export const APP_HOTKEY_DESCRIPTION_I18N: Readonly<Record<UsagiiHotkeyId, CatalogKey>> = {
+  'palette.toggle': 'hotkeys.description.paletteToggle',
+  'settings.open': 'hotkeys.description.settingsOpen',
+  'layout.toggleSidebar': 'hotkeys.description.toggleSidebar',
+  'layout.toggleTerminal': 'hotkeys.description.toggleTerminal',
+  'layout.toggleInspector': 'hotkeys.description.toggleInspector',
+  'layout.toggleSplit': 'hotkeys.description.toggleSplit',
+  'layout.toggleSplitExpand': 'hotkeys.description.toggleSplitExpand',
+  'thread.new': 'hotkeys.description.newThread',
+  'composer.effort': 'hotkeys.description.composerEffort',
+  'browser.newTab': 'hotkeys.description.browserNewTab',
+  'browser.reopenTab': 'hotkeys.description.browserReopenTab',
+  'browser.closeTab': 'hotkeys.description.browserCloseTab',
+  'browser.focusAddress': 'hotkeys.description.browserFocusAddress',
+  'browser.find': 'hotkeys.description.browserFind',
+  'browser.reload': 'hotkeys.description.browserReload',
+  'browser.hardReload': 'hotkeys.description.browserHardReload',
+  'browser.nextTab': 'hotkeys.description.browserNextTab',
+  'browser.prevTab': 'hotkeys.description.browserPrevTab',
+  'browser.back': 'hotkeys.description.browserBack',
+  'browser.forward': 'hotkeys.description.browserForward',
+  'browser.stopOrCloseFind': 'hotkeys.description.browserStopOrCloseFind',
+  'detached.closeTab': 'hotkeys.description.detachedCloseTab',
+};
+
 /**
  * Manifest IDs that should pass through a focused `@xterm/xterm` terminal so app chrome
  * shortcuts work while shell keys (`Ctrl+C`, `Ctrl+D`, `Ctrl+L`, `Ctrl+R`, etc.) stay PTY-owned.

@@ -337,8 +337,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     // Open Settings dialog (Appearance + Diagnostics tabs) and close without losing draft.
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
-    // Appearance's main page: the Theme row's Browse Themes button (Color mode lives on its sub-page).
-    expect(view.getByRole('button', { name: 'Browse Themes ›' })).toBeTruthy();
+    // Appearance's main page: the App theme row's button to the theme gallery.
+    expect(view.getByRole('button', { name: 'Browse themes' })).toBeTruthy();
 
     fireEvent.click(view.getByRole('button', { name: 'Diagnostics' }));
     await flush();
