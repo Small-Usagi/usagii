@@ -300,6 +300,40 @@ describe('per-turn model / effort / permission', () => {
     expect(launches[1]?.approval?.reason).toBe('policy_allow');
   });
 
+  test('retry with controls uses those instead of the stored ones', async () => {
+    const { chat, threadId, launches } = await setup(['fail', 'ok']);
+    const failed = accepted(
+      await chat.handleCommand(
+        cmd('thread.send', {
+          threadId,
+          prompt: 'go',
+          presetId: 'builder',
+          route: 'acp',
+          harnessId: 'gemini-cli',
+          modelId: 'gemini-2.5-pro',
+          effort: 'max',
+          permission: 'full',
+        }),
+      ),
+    );
+    await waitIdle(chat);
+    const retried = accepted(
+      await chat.handleCommand(
+        cmd('turn.retry', {
+          threadId,
+          turnId: failed.turnId,
+          controls: { modelId: 'gemini-2.5-flash', effort: 'high' },
+        }),
+      ),
+    );
+    await waitIdle(chat);
+    const agent = await startedAgent(chat, threadId, retried.turnId ?? '');
+    expect(agent?.model).toBe('gemini-2.5-flash');
+    expect(agent?.effort).toBe('high');
+    expect(agent).not.toHaveProperty('permission');
+    expect(launches[1]?.args).toContain('gemini-2.5-flash');
+  });
+
   test('harness.list exposes supportsModel / supportsEffort and the built-in catalog', async () => {
     const { chat } = await setup(['ok']);
     const listed = (await chat.handleCommand(cmd('harness.list', {}))) as unknown as {
@@ -369,9 +403,9 @@ describe('turn control helpers', () => {
     // codex-acp ignores CLI flags, so nothing goes on argv.
     expect(out.args).toEqual([]);
     expect(out.sessionConfig).toEqual([
+      { configId: 'mode', value: 'read-only' },
       { configId: 'model', value: 'gpt-5' },
       { configId: 'reasoning_effort', value: 'high' },
-      { configId: 'mode', value: 'read-only' },
     ]);
     // Unmapped effort levels and non-read-only permissions add nothing.
     const bare = withTurnArgs(launch, { modelId: null, effort: 'max', permission: 'full' });
@@ -390,9 +424,9 @@ describe('turn control helpers', () => {
       permission: 'read_only',
     });
     expect(out.sessionConfig).toEqual([
+      { configId: 'mode', value: 'plan' },
       { configId: 'model', value: 'claude-sonnet-4-5' },
       { configId: 'effort', value: 'max' },
-      { configId: 'mode', value: 'plan' },
     ]);
     expect(
       withTurnArgs(launch, { modelId: null, effort: 'default', permission: 'full' }).sessionConfig,

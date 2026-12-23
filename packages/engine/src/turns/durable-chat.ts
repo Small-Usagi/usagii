@@ -5273,7 +5273,7 @@ export class DurableChatService implements ContextChatDelegate {
       }
 
       case 'turn.retry': {
-        const { threadId, turnId } = msg.payload;
+        const { threadId, turnId, controls: chosen } = msg.payload;
         if (this.activeTurns.has(threadId)) {
           throw new DurableChatError('thread_busy');
         }
@@ -5287,19 +5287,26 @@ export class DurableChatService implements ContextChatDelegate {
         const retryHarnessId = meta.route === 'acp' ? meta.harnessId : null;
         // Policy may have changed since the original send: hooks re-run on retry too.
         const retryHooked = await this.applyPromptHooks(meta.prompt);
-        const retryControls: TurnControls = {
-          modelId: meta.modelId,
-          providerId: meta.providerId,
-          effort: meta.effort,
-          permission: meta.permission,
-        };
+        const retryControls: TurnControls = chosen
+          ? {
+              modelId: chosen.modelId ?? null,
+              providerId: chosen.providerId ?? null,
+              effort: chosen.effort ?? null,
+              permission: chosen.permission ?? null,
+            }
+          : {
+              modelId: meta.modelId,
+              providerId: meta.providerId,
+              effort: meta.effort,
+              permission: meta.permission,
+            };
         const prepared = await this.prepareTurnLaunch({
           threadId,
           presetId: meta.presetId,
           route: meta.route,
           harnessId: retryHarnessId,
-          providerId: meta.providerId,
-          modelId: meta.modelId,
+          providerId: retryControls.providerId ?? null,
+          modelId: retryControls.modelId,
           activeSkillPaths: meta.activeSkillPaths,
         });
         const retryRoot = prepared.worktreeRoot ?? this.defaultWorktreeRoot;

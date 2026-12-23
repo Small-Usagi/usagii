@@ -40,6 +40,7 @@ export {
 } from './Collapse';
 export { createFlipList, FLIP_ITEM_ATTR, type FlipListOptions } from './flip';
 export { OrbitalIconSpinner, type OrbitalIconSpinnerProps } from './OrbitalIconSpinner';
+export { createPacedText } from './paced-text';
 export {
   anchorContent,
   createDeferredAfterLayoutMotion,

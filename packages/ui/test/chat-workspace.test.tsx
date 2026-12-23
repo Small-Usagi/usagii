@@ -535,7 +535,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
       if (!(footer instanceof HTMLElement)) throw new Error('expected assistant footer');
       expect(footer.querySelector('.ura-chat-status-dot') === null).toBe(true);
       expect(footer.querySelector('[data-turn-meta]')?.textContent).toBe(
-        'flint-v1.0:freeOpenCodexhigh',
+        'flint-v1.0:freeOpenCodeXHigh',
       );
       expect(footer.querySelector('.ura-chat-rail .ura-chat-time')?.textContent).toBe('2.1s');
       const actions = footer.querySelector('.ura-chat-hover-actions');

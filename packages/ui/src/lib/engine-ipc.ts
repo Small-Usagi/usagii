@@ -102,7 +102,12 @@ export interface ChatSessionIpc {
     readonly renderMode?: 'auto' | 'cards' | 'text-only';
   }): Promise<PayloadOf<'thread.accepted'>>;
   stopTurn(threadId: string, turnId: string): Promise<PayloadOf<'thread.accepted'>>;
-  retryTurn(threadId: string, turnId: string): Promise<PayloadOf<'thread.accepted'>>;
+  /** `controls` replaces the settings the turn was sent with. */
+  retryTurn(
+    threadId: string,
+    turnId: string,
+    controls?: PayloadOf<'turn.retry'>['controls'],
+  ): Promise<PayloadOf<'thread.accepted'>>;
   getTurnDisplay(
     threadId: string,
     turnId: string,
@@ -652,8 +657,12 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
       return request('turn.stop', { threadId, turnId }, 'thread.accepted');
     },
 
-    retryTurn(threadId: string, turnId: string): Promise<PayloadOf<'thread.accepted'>> {
-      return request('turn.retry', { threadId, turnId }, 'thread.accepted');
+    retryTurn(threadId, turnId, controls): Promise<PayloadOf<'thread.accepted'>> {
+      return request(
+        'turn.retry',
+        { threadId, turnId, ...(controls ? { controls } : {}) },
+        'thread.accepted',
+      );
     },
 
     getTurnDisplay(

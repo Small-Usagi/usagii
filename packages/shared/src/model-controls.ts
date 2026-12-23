@@ -207,17 +207,18 @@ export function buildHarnessSessionConfig(
 ): HarnessSessionConfigEntry[] {
   if (!sessionConfig) return [];
   const out: HarnessSessionConfigEntry[] = [];
+  // The mode goes first: Claude Code answers a model that can't run the user's own default mode with a notice.
+  if (sessionConfig.readOnly) {
+    const { configId, value, normalValue } = sessionConfig.readOnly;
+    const mode = input.readOnly ? value : normalValue;
+    if (mode) out.push({ configId, value: mode });
+  }
   if (input.modelId && sessionConfig.model && modelIdSchema.safeParse(input.modelId).success) {
     out.push({ configId: sessionConfig.model, value: input.modelId });
   }
   if (input.effort && input.effort !== 'default' && sessionConfig.effort) {
     const value = sessionConfig.effort.values[input.effort];
     if (value) out.push({ configId: sessionConfig.effort.configId, value });
-  }
-  if (sessionConfig.readOnly) {
-    const { configId, value, normalValue } = sessionConfig.readOnly;
-    const mode = input.readOnly ? value : normalValue;
-    if (mode) out.push({ configId, value: mode });
   }
   return out;
 }

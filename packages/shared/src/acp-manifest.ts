@@ -173,6 +173,8 @@ export const harnessManifestSchema = z.strictObject({
    */
   acpArgs: z.array(z.string().min(1).max(128)).max(16),
   envAllowlist: z.array(envAllowlistEntrySchema).max(16),
+  /** Environment the harness starts with; the user's own value for the same name wins. */
+  defaultEnv: z.record(envAllowlistEntrySchema, z.string().max(256)).optional(),
   authOwner: z.literal('officialBinary'),
   /**
    * Set for ACP adapters that drive a vendor CLI which owns the subscription login
@@ -353,6 +355,8 @@ export const BUILTIN_HARNESS_MANIFESTS: readonly HarnessManifest[] = [
     },
     acpArgs: [],
     envAllowlist: [],
+    // Recent Claude models stream empty thinking unless a client asks for the summary (verified: 0.119.2 source).
+    defaultEnv: { CLAUDE_CODE_THINKING_DISPLAY: 'summarized' },
     authOwner: 'officialBinary',
     requiresVendorLogin: true,
     capabilities: {

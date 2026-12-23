@@ -66,6 +66,7 @@ import {
   inlineBlockRegistry,
 } from '../../registries/inlineBlockRegistry';
 import { usePrimitiveTranslate } from '../primitives/shared';
+import { effortMeta } from './composer/effort-levels';
 import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
 import {
@@ -221,6 +222,12 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const harnessName = (turn: HydratedTurn) =>
     props.session.harnesses().find((entry) => entry.harnessId === turn.harnessId)?.displayName ??
     turn.harnessId;
+  /** The model's name as the picker shows it; an unknown model keeps its id. */
+  const modelName = (turn: HydratedTurn): string =>
+    props.session
+      .harnesses()
+      .find((entry) => entry.harnessId === turn.harnessId)
+      ?.models?.find((model) => model.modelId === turn.model)?.displayName ?? turn.model;
   const harnessLabel = (id: string): string =>
     props.session.harnesses().find((entry) => entry.harnessId === id)?.displayName ?? id;
   const duration = (elapsed: number) =>
@@ -1091,7 +1098,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   <div class="ura-chat-meta" data-turn-meta={currentTurn.turnId}>
                                     <span class="ura-chat-meta-stack">
                                       <span class="ura-chat-meta-field ura-chat-model">
-                                        {currentTurn.model}
+                                        {modelName(currentTurn)}
                                       </span>
                                       <span class="ura-chat-meta-line">
                                         <Show when={harnessName(currentTurn)}>
@@ -1107,7 +1114,11 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                             currentTurn.effort && currentTurn.effort !== 'default'
                                           }
                                         >
-                                          <span class="ura-chat-effort">{currentTurn.effort}</span>
+                                          <span class="ura-chat-effort">
+                                            {t(
+                                              effortMeta(currentTurn.effort ?? 'default').labelKey,
+                                            )}
+                                          </span>
                                         </Show>
                                         <Show
                                           when={Boolean(

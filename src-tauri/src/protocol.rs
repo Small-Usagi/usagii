@@ -532,6 +532,29 @@ fn is_bounded_base64_image(s: &str) -> bool {
     decoded > 0 && decoded <= MAX_BYTES
 }
 
+fn validate_turn_controls(obj: &serde_json::Map<String, Value>) -> Result<(), ProtocolError> {
+    let ok = obj
+        .get("modelId")
+        .is_none_or(|v| v.as_str().is_some_and(is_model_id))
+        && obj
+            .get("providerId")
+            .is_none_or(|v| v.as_str().is_some_and(is_identifier))
+        && obj.get("effort").is_none_or(|v| {
+            matches!(
+                v.as_str(),
+                Some("default" | "low" | "medium" | "high" | "xhigh" | "max")
+            )
+        })
+        && obj
+            .get("permission")
+            .is_none_or(|v| matches!(v.as_str(), Some("full" | "ask" | "read_only")));
+    if ok {
+        Ok(())
+    } else {
+        Err(durable_rejected())
+    }
+}
+
 fn validate_send_part(part: &Value) -> Result<(), ProtocolError> {
     let obj = part.as_object().ok_or_else(durable_rejected)?;
     match require_str(obj, "kind")? {
@@ -808,29 +831,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     validate_send_part(item)?;
                 }
             }
-            if let Some(model) = obj.get("modelId") {
-                if !model.as_str().is_some_and(is_model_id) {
-                    return Err(durable_rejected());
-                }
-            }
-            if let Some(provider) = obj.get("providerId") {
-                if !provider.as_str().is_some_and(is_identifier) {
-                    return Err(durable_rejected());
-                }
-            }
-            if let Some(effort) = obj.get("effort") {
-                if !matches!(
-                    effort.as_str(),
-                    Some("default" | "low" | "medium" | "high" | "xhigh" | "max")
-                ) {
-                    return Err(durable_rejected());
-                }
-            }
-            if let Some(permission) = obj.get("permission") {
-                if !matches!(permission.as_str(), Some("full" | "ask" | "read_only")) {
-                    return Err(durable_rejected());
-                }
-            }
+            validate_turn_controls(obj)?;
             if let Some(render_mode) = obj.get("renderMode") {
                 if !matches!(render_mode.as_str(), Some("auto" | "cards" | "text-only")) {
                     return Err(durable_rejected());
@@ -1011,9 +1012,22 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         "hotkeys.settings.set" => validate_hotkeys_settings_set(obj),
         "turn.stop" | "turn.retry" | "turn.display.get" => {
             if kind == "turn.display.get" {
-                require_only(obj, &["threadId", "turnId", "afterByte"])?;
-                if as_nonnegative_int(obj.get("afterByte")).is_none() {
+                require_only(
+                    obj,
+                    &["threadId", "turnId", "afterByte", "afterThoughtByte"],
+                )?;
+                if as_nonnegative_int(obj.get("afterByte")).is_none()
+                    || (obj.contains_key("afterThoughtByte")
+                        && as_nonnegative_int(obj.get("afterThoughtByte")).is_none())
+                {
                     return Err(durable_rejected());
+                }
+            } else if kind == "turn.retry" {
+                require_only(obj, &["threadId", "turnId", "controls"])?;
+                if let Some(controls) = obj.get("controls") {
+                    let controls = controls.as_object().ok_or_else(durable_rejected)?;
+                    require_only(controls, &["modelId", "providerId", "effort", "permission"])?;
+                    validate_turn_controls(controls)?;
                 }
             } else {
                 require_only(obj, &["threadId", "turnId"])?;
@@ -1609,7 +1623,16 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         "harness.switch" => {
             require_only(
                 obj,
-                &["threadId", "targetRoute", "targetHarnessId", "budgetBytes"],
+                &[
+                    "threadId",
+                    "targetRoute",
+                    "targetHarnessId",
+                    "budgetBytes",
+                    "replayMode",
+                    "budgetTokens",
+                    "targetModelId",
+                    "targetProviderId",
+                ],
             )?;
             require_uuid(obj, "threadId")?;
             match require_str(obj, "targetRoute")? {
@@ -3575,6 +3598,22 @@ mod tests {
         accepts(
             "harness.switch",
             r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","targetRoute":"acp","targetHarnessId":"opencode","budgetBytes":16000}"#,
+        );
+        accepts(
+            "harness.switch",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","targetRoute":"acp","targetHarnessId":"codex","replayMode":"lean","targetModelId":"gpt-5"}"#,
+        );
+        accepts(
+            "turn.display.get",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","turnId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","afterByte":0,"afterThoughtByte":4}"#,
+        );
+        accepts(
+            "turn.retry",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","turnId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","controls":{"modelId":"haiku","effort":"high","permission":"ask"}}"#,
+        );
+        rejects(
+            "turn.retry",
+            r#"{"threadId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","turnId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","controls":{"effort":"extreme"}}"#,
         );
         accepts(
             "thread.worktree.set",

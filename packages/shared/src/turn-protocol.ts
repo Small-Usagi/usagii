@@ -230,7 +230,22 @@ const threadSend = durableEnvelope(
   }),
 );
 const turnStop = durableEnvelope('turn.stop', z.strictObject({ threadId, turnId }));
-const turnRetry = durableEnvelope('turn.retry', z.strictObject({ threadId, turnId }));
+/** `controls` replaces the settings the turn was sent with; without it the retry repeats them. */
+const turnRetry = durableEnvelope(
+  'turn.retry',
+  z.strictObject({
+    threadId,
+    turnId,
+    controls: z
+      .strictObject({
+        modelId: modelIdSchema.optional(),
+        providerId: providerIdOpt,
+        effort: reasoningEffortSchema.optional(),
+        permission: permissionLevelSchema.optional(),
+      })
+      .optional(),
+  }),
+);
 const checklistToggle = durableEnvelope(
   'checklist.toggle',
   z.strictObject({ threadId, turnId, itemId, expectedRevision: safeNonnegative, checked }),

@@ -268,8 +268,11 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                   data-capped={canCapTrail() && !showFullTrail() ? 'true' : 'false'}
                 >
                   <ol class="ura-thinking-steps">
-                    <For each={thoughtChapters()}>
-                      {(chapter) => <ThinkingChapterRow chapter={chapter} live={thoughtActive()} />}
+                    {/* By position: chapters only grow, and a new row would replay its text from the start. */}
+                    <For keyed={false} each={thoughtChapters()}>
+                      {(chapter) => (
+                        <ThinkingChapterRow chapter={chapter()} live={thoughtActive()} />
+                      )}
                     </For>
                   </ol>
                 </div>
@@ -1090,17 +1093,21 @@ function ThinkingChapterRow(props: {
             </span>
           )}
         </Show>
-        <For each={props.chapter.steps}>
+        <For keyed={false} each={props.chapter.steps}>
           {(step) => {
-            const body = () => (step.kind === 'thought' && step.detail ? step.detail : step.text);
-            const chips = () => visibleThinkingChips(step.chips, false);
-            const status = () => planStatus(step);
+            const body = () =>
+              step().kind === 'thought' && step().detail ? step().detail : step().text;
+            const chips = () => visibleThinkingChips(step().chips, false);
+            const status = () => planStatus(step());
             return (
               <div class="ura-thinking-chapter-item">
                 <Show when={body()}>
                   {(text) => (
                     <div class="ura-thinking-thought-body">
-                      <StreamingText text={text()} live={props.live && step.state === 'current'} />
+                      <StreamingText
+                        text={text()}
+                        live={props.live && step().state === 'current'}
+                      />
                     </div>
                   )}
                 </Show>

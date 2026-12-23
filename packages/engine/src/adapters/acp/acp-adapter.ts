@@ -1038,10 +1038,11 @@ export class AcpAdapter implements AdapterContract {
     queue: AsyncEventQueue<AdapterEvent>,
     systemPrompt?: string,
   ): Promise<void> {
+    const defaultEnv = this.options.launch.manifest.defaultEnv ?? {};
     const env = sanitizeChildEnv({
       route: 'OfficialBinaryRoute',
-      baseEnv: this.options.baseEnv ?? {},
-      allowlist: this.options.launch.envAllowlist,
+      baseEnv: { ...defaultEnv, ...this.options.baseEnv },
+      allowlist: [...this.options.launch.envAllowlist, ...Object.keys(defaultEnv)],
       endpointEnv: this.options.endpointEnv,
       allowEndpointOverlay: Boolean(this.options.endpointEnv),
       profileIsolation: this.options.profileIsolation,

@@ -2644,7 +2644,27 @@ export function createChatSession(
     if (!threadId) return;
     try {
       setErrorCode(null);
-      const res = await ipc.retryTurn(threadId, turnId);
+      // A retry runs with what the composer shows now, unless that is for another harness.
+      const turn = activeThread()?.turns.find((entry) => entry.turnId === turnId);
+      const {
+        harnessId,
+        modelId: model,
+        providerId: provider,
+        effort: level,
+        permission: access,
+      } = turnSelection();
+      const res = await ipc.retryTurn(
+        threadId,
+        turnId,
+        turn?.route === 'acp' && turn.harnessId === harnessId
+          ? {
+              ...(model ? { modelId: model } : {}),
+              ...(provider ? { providerId: provider } : {}),
+              ...(level ? { effort: level } : {}),
+              ...(access ? { permission: access } : {}),
+            }
+          : undefined,
+      );
       if (res.turnId) {
         displayBytes.set(res.turnId, 0);
         thoughtDisplayBytes.set(res.turnId, 0);
