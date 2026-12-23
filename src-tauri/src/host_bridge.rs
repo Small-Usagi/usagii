@@ -119,6 +119,7 @@ fn next_id() -> u64 {
 async fn run(_app: &tauri::AppHandle, kind: &str, _args: Value) -> Result<Value, String> {
     match kind {
         "host.ping" => Ok(json!({ "pong": true })),
+        "fonts.list" => Ok(json!(crate::fonts::installed_families())),
         _ => Err("unknown_request".to_string()),
     }
 }

@@ -820,7 +820,16 @@
 /* Terminal (xterm.js) palette. Read once per theme change by features/terminal/xtermTheme.ts; background and
    foreground follow the drawer surface so the terminal reads as one docked panel with its header. */
 :root,
-[data-mode="light"] {
+[data-mode="light"],
+:root[data-code-polarity="light"]
+  :is(
+    .ura-code-scope,
+    .ura-code-block,
+    .ura-pierre-file-view,
+    .ura-explorer-code,
+    .ura-git-code-well,
+    .ura-terminal-screen
+  ) {
   --ura-term-bg: var(--ura-bg-surface);
   --ura-term-fg: var(--ura-fg-primary);
   --ura-term-cursor: var(--ura-safety-focus-ring);
@@ -845,7 +854,16 @@
   --ura-term-ansi-15: #1f1c18;
 }
 
-[data-mode="dark"] {
+[data-mode="dark"],
+:root[data-code-polarity="dark"]
+  :is(
+    .ura-code-scope,
+    .ura-code-block,
+    .ura-pierre-file-view,
+    .ura-explorer-code,
+    .ura-git-code-well,
+    .ura-terminal-screen
+  ) {
   --ura-term-bg: var(--ura-bg-surface);
   --ura-term-fg: var(--ura-fg-primary);
   --ura-term-cursor: var(--ura-accent-solid);
@@ -1099,4 +1117,11 @@
   .ura-frosted-safety {
     backdrop-filter: none;
   }
+}
+
+/* Increased contrast (Settings, "More contrast"): firmer edges and one step stronger secondary text, same theme hues. */
+:root[data-increased-contrast="true"] {
+  --ura-border-subtle: color-mix(in oklab, var(--ura-fg-primary) 26%, var(--ura-bg-canvas));
+  --ura-fg-muted: color-mix(in oklab, var(--ura-fg-primary) 78%, var(--ura-bg-canvas));
+  --ura-fg-secondary: color-mix(in oklab, var(--ura-fg-primary) 88%, var(--ura-bg-canvas));
 }

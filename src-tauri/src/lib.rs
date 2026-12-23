@@ -5,6 +5,7 @@ pub mod attachment_picker;
 pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
+pub mod fonts;
 pub mod host_bridge;
 pub mod hotkey;
 pub mod desktop_settings;

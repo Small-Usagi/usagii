@@ -20,6 +20,7 @@ import {
   usePrimitiveTranslate,
 } from '../components/primitives';
 import type { CatalogKey } from '../i18n/types';
+import { useAppRpc } from '../lib/app-rpc';
 import type { AppearanceSession, SlotTarget, ThemeScanEntry } from '../lib/appearance-session';
 import type { FilePickerFn } from '../lib/file-picker';
 import { ChoiceCardGrid, type ChoiceCardItem, NumberStepper } from '../primitives/controls';
@@ -38,8 +39,10 @@ import {
   ExpandParagraph,
   Eye,
   FitToScreen,
+  LaptopProgramming,
   Moon,
   Palette,
+  SlidersHorizontal,
   SquareTerminal,
   Sun,
   TextBold,
@@ -110,7 +113,14 @@ const DISCOVERY_KINDS: Record<ThemeScanEntry['uiTheme'], ThemeSlotKind> = {
 // Keeps discovery option values disjoint from durable slot theme IDs.
 const DISCOVERY_PREFIX = 'discovery:';
 
-const SLOT_KEYS = { light: 'lightSlot', dark: 'darkSlot' } as const;
+const SLOT_KEYS = {
+  app: { light: 'lightSlot', dark: 'darkSlot' },
+  code: { light: 'codeLightSlot', dark: 'codeDarkSlot' },
+} as const;
+type GalleryTarget = keyof typeof SLOT_KEYS;
+
+/** The bundled fonts, for telling them from the ones on this computer. */
+const isDeviceFont = (font: string): boolean => font.startsWith('device:');
 
 /**
  * Settings › Appearance: theme, text, code, layout and accessibility on one page beside a live preview, with the theme
@@ -120,15 +130,33 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const fields = createAppearanceFields(props.session);
   const { settings, ready, errorFor, save } = fields;
-  const [browsing, setBrowsing] = createSignal(false);
+  const rpc = useAppRpc();
+  const [browsing, setBrowsing] = createSignal<GalleryTarget | null>(null);
+  const [deviceFonts, setDeviceFonts] = createSignal<readonly string[]>([]);
+  let closed = false;
+  onCleanup(() => {
+    closed = true;
+  });
+  // Without the desktop app there is no list; the bundled fonts are always there.
+  void rpc.call('appearance.deviceFonts').then(
+    ({ fonts }) => {
+      if (!closed) setDeviceFonts(fonts);
+    },
+    () => undefined,
+  );
   const announceSubpage = useIndexSubpage();
   createEffect(
     () =>
-      browsing()
-        ? { title: t('appearance.themes.title'), description: t('appearance.themes.description') }
-        : null,
+      browsing() === 'code'
+        ? {
+            title: t('appearance.codeThemes.title'),
+            description: t('appearance.codeThemes.description'),
+          }
+        : browsing() === 'app'
+          ? { title: t('appearance.themes.title'), description: t('appearance.themes.description') }
+          : null,
     (subpage) => {
-      announceSubpage(subpage ? { ...subpage, onBack: () => setBrowsing(false) } : null);
+      announceSubpage(subpage ? { ...subpage, onBack: () => setBrowsing(null) } : null);
     },
   );
   onCleanup(() => announceSubpage(null));
@@ -140,6 +168,20 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
     props.resolved.activeTheme?.label ?? t(BUILTIN_KEYS[activeBuiltin()]);
   const activePalette = (): SwatchPalette =>
     themePalette(props.resolved.activeTheme?.tokens ?? BUILTIN_THEMES[activeBuiltin()]);
+  /** The theme code is shown in; the app's own until another one is picked. */
+  const code = () => props.resolved.code;
+  const codeName = (): string => {
+    const own = code();
+    if (!own) return activeName();
+    return own.activeTheme?.label ?? t(BUILTIN_KEYS[builtinThemeForSlot(own.underlyingPolarity)]);
+  };
+  const codePalette = (): SwatchPalette => {
+    const own = code();
+    if (!own) return activePalette();
+    return themePalette(
+      own.activeTheme?.tokens ?? BUILTIN_THEMES[builtinThemeForSlot(own.underlyingPolarity)],
+    );
+  };
   const themeCount = (): number =>
     2 +
     props.session
@@ -147,10 +189,24 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
       .themes.filter((theme) => theme.slotKind === 'light' || theme.slotKind === 'dark').length;
 
   const interfaceFonts = createMemo(() => [
-    { value: 'allo' as const, label: t('appearance.interfaceFont.allo') },
-    { value: 'inter' as const, label: t('appearance.interfaceFont.inter') },
-    { value: 'system' as const, label: t('appearance.interfaceFont.system') },
-    { value: 'segoe' as const, label: t('appearance.interfaceFont.segoe') },
+    ...(['allo', 'inter', 'system', 'segoe'] as const).map((font) => ({
+      value: font as AppearanceSettings['interfaceFont'],
+      label: t(`appearance.interfaceFont.${font}`),
+      group: t('appearance.interfaceFont.bundled'),
+    })),
+    // The chosen one stays listed even when it was removed from this computer.
+    ...[
+      ...new Set([
+        ...(isDeviceFont(settings().interfaceFont) ? [settings().interfaceFont.slice(7)] : []),
+        ...deviceFonts(),
+      ]),
+    ]
+      .sort((a, b) => a.localeCompare(b))
+      .map((family) => ({
+        value: `device:${family}` as AppearanceSettings['interfaceFont'],
+        label: family,
+        group: t('appearance.interfaceFont.device'),
+      })),
   ]);
   const codeFonts = createMemo(() => [
     { value: 'jetbrains-mono' as const, label: t('appearance.codeFont.jetbrainsMono') },
@@ -210,6 +266,7 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
               <AppearancePreview
                 settings={settings()}
                 themeName={activeName()}
+                codeThemeName={codeName()}
                 highContrast={locked()}
                 interfaceFont={labelOf(interfaceFonts(), settings().interfaceFont)}
                 codeFont={labelOf(codeFonts(), settings().codeFont)}
@@ -272,29 +329,33 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                   leading={<PropertyIcon glyph={Palette} />}
                   disabled={locked()}
                 >
-                  <span class="ura-appearance-active">
-                    <span
-                      class="ura-appearance-active-swatch"
-                      aria-hidden="true"
-                      style={{
-                        '--ura-swatch-a': activePalette().canvas,
-                        '--ura-swatch-b': activePalette().accent,
-                      }}
-                    />
-                    <span class="ura-appearance-active-name">{activeName()}</span>
-                    <Show when={locked()}>
-                      <span class="ura-appearance-active-locked">{t('appearance.locked')}</span>
-                    </Show>
-                  </span>
+                  <ActiveTheme name={activeName()} palette={activePalette()} locked={locked()} />
                   <Button
                     variant="secondary"
                     disabled={locked()}
                     trailingIcon={<ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
                     ariaLabel={t('appearance.browseThemes')}
-                    onClick={() => setBrowsing(true)}
+                    onClick={() => setBrowsing('app')}
                   >
                     {t('appearance.browse')}
                   </Button>
+                </PropertyRow>
+                <PropertyRow
+                  label={t('appearance.increasedContrast.label')}
+                  description={t(
+                    locked() ? 'appearance.locked.info' : 'appearance.increasedContrast.info',
+                  )}
+                  settingId="appearance.increasedContrast"
+                  leading={<PropertyIcon glyph={SlidersHorizontal} />}
+                  disabled={locked()}
+                >
+                  <Switch
+                    ariaLabel={t('appearance.increasedContrast.label')}
+                    checked={settings().increasedContrast && !locked()}
+                    disabled={!ready() || locked()}
+                    error={errorFor('increasedContrast')}
+                    onChange={(on) => save('increasedContrast', on)}
+                  />
                 </PropertyRow>
                 <PropertyRow
                   label={t('appearance.highContrast.label')}
@@ -330,6 +391,11 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
                     hideLabel
                     value={settings().interfaceFont}
                     options={interfaceFonts()}
+                    menuMinWidth={220}
+                    search={{
+                      placeholder: t('appearance.interfaceFont.search'),
+                      emptyLabel: t('appearance.interfaceFont.noMatch'),
+                    }}
                     disabled={!ready()}
                     error={errorFor('interfaceFont')}
                     onChange={(font) => save('interfaceFont', font)}
@@ -409,6 +475,24 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
 
             <PropertySection id="code" title={t('appearance.code.heading')}>
               <PropertyGroup label={t('appearance.code.heading')}>
+                <PropertyRow
+                  label={t('appearance.codeTheme.label')}
+                  description={t(locked() ? 'appearance.locked.info' : 'appearance.codeTheme.info')}
+                  settingId="appearance.codeTheme"
+                  leading={<PropertyIcon glyph={LaptopProgramming} />}
+                  disabled={locked()}
+                >
+                  <ActiveTheme name={codeName()} palette={codePalette()} locked={locked()} />
+                  <Button
+                    variant="secondary"
+                    disabled={locked()}
+                    trailingIcon={<ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
+                    ariaLabel={t('appearance.browseCodeThemes')}
+                    onClick={() => setBrowsing('code')}
+                  >
+                    {t('appearance.browse')}
+                  </Button>
+                </PropertyRow>
                 <PropertyRow
                   label={t('appearance.codeFont.label')}
                   description={t('appearance.codeFont.info')}
@@ -506,11 +590,12 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
         }
       >
         <ThemeGallery
+          target={browsing() ?? 'app'}
           session={props.session}
           fields={fields}
           polarity={props.resolved.underlyingPolarity}
           locked={locked()}
-          activeName={activeName()}
+          activeName={browsing() === 'code' ? codeName() : activeName()}
           pickFile={props.pickFile}
         />
       </Show>
@@ -518,8 +603,31 @@ export function AppearancePanel(props: AppearancePanelProps): JSX.Element {
   );
 }
 
-/** Browse themes sub-page: the light and dark lists, with rescan and import. */
+/** The theme on screen now: swatch and name. */
+function ActiveTheme(props: {
+  readonly name: string;
+  readonly palette: SwatchPalette;
+  readonly locked: boolean;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  return (
+    <span class="ura-appearance-active">
+      <span
+        class="ura-appearance-active-swatch"
+        aria-hidden="true"
+        style={{ '--ura-swatch-a': props.palette.canvas, '--ura-swatch-b': props.palette.accent }}
+      />
+      <span class="ura-appearance-active-name">{props.name}</span>
+      <Show when={props.locked}>
+        <span class="ura-appearance-active-locked">{t('appearance.locked')}</span>
+      </Show>
+    </span>
+  );
+}
+
+/** Browse themes sub-page, for the app or for code: the light and dark lists, with rescan and import. */
 function ThemeGallery(props: {
+  readonly target: GalleryTarget;
   readonly session: AppearanceSession;
   readonly fields: AppearanceFields;
   readonly polarity: SlotTarget;
@@ -530,6 +638,7 @@ function ThemeGallery(props: {
   const t = usePrimitiveTranslate();
   // Opens on the list that is on screen now.
   const [slot, setSlot] = createSignal<SlotTarget>(untrack(() => props.polarity));
+  const slotKey = () => SLOT_KEYS[props.target][slot()];
   const [picking, setPicking] = createSignal(false);
   const [pickerFailed, setPickerFailed] = createSignal(false);
   // The card whose save is in flight, so its spinner shows instead of the still-checked one.
@@ -571,7 +680,9 @@ function ThemeGallery(props: {
   });
   // Shows the effective fallback without overwriting the persisted ID.
   const value = (): string => {
-    const persisted = props.fields.settings()[SLOT_KEYS[slot()]];
+    // Code without a theme of its own shows the app's.
+    const persisted =
+      props.fields.settings()[slotKey()] ?? props.fields.settings()[SLOT_KEYS.app[slot()]];
     return options().some((option) => option.id === persisted)
       ? persisted
       : (options()[0]?.id ?? persisted);
@@ -586,16 +697,17 @@ function ThemeGallery(props: {
   const choose = (id: string): void => {
     setPendingId(id);
     const target = slot();
+    const key = slotKey();
     if (id.startsWith(DISCOVERY_PREFIX)) {
       const entry = props.session
         .discoveries()
         .find((candidate) => `${DISCOVERY_PREFIX}${candidate.id}` === id);
       if (entry === undefined) return;
-      props.fields.setField(SLOT_KEYS[target]);
-      void props.session.selectDiscovery(entry, target);
+      props.fields.setField(key);
+      void props.session.selectDiscovery(entry, target, key);
       return;
     }
-    props.fields.save(SLOT_KEYS[target], id as AppearanceSettings['lightSlot']);
+    props.fields.save(key, id as AppearanceSettings['lightSlot']);
   };
 
   const importFile = async (): Promise<void> => {
@@ -667,7 +779,10 @@ function ThemeGallery(props: {
           </Button>
         </div>
       </div>
-      <Show when={slot() !== props.polarity}>
+      <Show when={props.target === 'code'}>
+        <p class="ura-appearance-note">{t('appearance.codeThemes.note')}</p>
+      </Show>
+      <Show when={props.target === 'app' && slot() !== props.polarity}>
         <p class="ura-appearance-note">
           {t(slot() === 'light' ? 'appearance.themes.otherLight' : 'appearance.themes.otherDark')}
         </p>
@@ -679,10 +794,10 @@ function ThemeGallery(props: {
         value={value()}
         items={items()}
         disabled={!ready() || props.locked}
-        busyId={props.fields.busyFor(SLOT_KEYS[slot()]) ? (pendingId() ?? value()) : null}
+        busyId={props.fields.busyFor(slotKey()) ? (pendingId() ?? value()) : null}
         onChange={choose}
       />
-      <Show when={props.fields.errorFor(SLOT_KEYS[slot()])}>
+      <Show when={props.fields.errorFor(slotKey())}>
         {(message) => (
           <p role="alert" class="ura-appearance-slot-error">
             {message()}

@@ -11,6 +11,7 @@ import { createSignal } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { CATALOGS, createI18n, translate } from '../src/i18n/catalog';
 import type { CatalogKey, SupportedLocale } from '../src/i18n/types';
+import { AppRpcContext, createAppRpc } from '../src/lib/app-rpc';
 import {
   type AppearanceSession,
   type AppearanceSessionIpc,
@@ -378,26 +379,37 @@ async function mount(options: MountOptions = {}): Promise<Mounted> {
   const media: MediaPreferences = { ...NO_MEDIA, ...options.media };
   const [mediaSignal] = createSignal(media);
   const i18n = createI18n(locale);
+  const rpc = createAppRpc(async (_command, args) => {
+    const { id, payload } = JSON.parse((args as { rawJson: string }).rawJson);
+    return JSON.stringify({
+      v: 1,
+      id,
+      type: 'app.result',
+      payload: { method: payload.method, result: { fonts: ['Aptos', 'Georgia'] } },
+    });
+  });
   const view = render(() => (
-    <PrimitiveI18nProvider i18n={i18n}>
-      {/* The real settings host, so the Browse themes sub-page gets its "Appearance /" back link. */}
-      <IndexTabsHost
-        ariaLabel="Settings"
-        tabs={[{ id: 'appearance', label: tr(locale, 'shell.view.appearance') }]}
-        value="appearance"
-        onChange={() => {}}
-      >
-        {options.page === 'general' ? (
-          <GeneralPanel session={session} />
-        ) : (
-          <panelMod.AppearancePanel
-            session={session}
-            resolved={resolveEffectiveAppearance(session.state(), mediaSignal())}
-            pickFile={picker.fn}
-          />
-        )}
-      </IndexTabsHost>
-    </PrimitiveI18nProvider>
+    <AppRpcContext value={rpc}>
+      <PrimitiveI18nProvider i18n={i18n}>
+        {/* The real settings host, so the Browse themes sub-page gets its "Appearance /" back link. */}
+        <IndexTabsHost
+          ariaLabel="Settings"
+          tabs={[{ id: 'appearance', label: tr(locale, 'shell.view.appearance') }]}
+          value="appearance"
+          onChange={() => {}}
+        >
+          {options.page === 'general' ? (
+            <GeneralPanel session={session} />
+          ) : (
+            <panelMod.AppearancePanel
+              session={session}
+              resolved={resolveEffectiveAppearance(session.state(), mediaSignal())}
+              pickFile={picker.fn}
+            />
+          )}
+        </IndexTabsHost>
+      </PrimitiveI18nProvider>
+    </AppRpcContext>
   ));
   return {
     container: view.container,
@@ -1093,5 +1105,69 @@ describe('GeneralPanel', () => {
       tr('en', 'appearance.error.operationFailed'),
     );
     expect(view.queryAllByRole('alert')).toHaveLength(1);
+  });
+});
+
+describe('AppearancePanel code theme, contrast and device fonts', () => {
+  test('a code theme is picked in its own gallery and leaves the app theme alone', async () => {
+    const view = await mount({ settings: { mode: 'light' } });
+    fireEvent.click(view.getByRole('button', { name: 'Browse code themes' }));
+    const group = view.getByRole('radiogroup', { name: slotLabel(view, 'light') });
+    // Nothing picked yet: the app's own theme is the one in use.
+    expect(group.querySelector('[aria-checked="true"]')?.textContent).toContain('Warm Light');
+    fireEvent.click(
+      must(
+        [...group.querySelectorAll<HTMLElement>('[role="radio"]')].find((card) =>
+          card.textContent?.includes('Ayu Light'),
+        ),
+        'no Ayu card',
+      ),
+    );
+    await settle();
+    const saved = view.ipc.last('updateSettings') as AppearanceSettings;
+    expect(saved.codeLightSlot).toBe(idOf('ayu'));
+    expect(saved.lightSlot).toBe('usagii-warm-light');
+    expect(saved.codeDarkSlot).toBeNull();
+  });
+
+  test('high contrast locks the code theme and more contrast', async () => {
+    const view = await mount({ settings: { highContrast: 'on', increasedContrast: true } });
+    const contrast = view.getByRole('switch', { name: 'More contrast' });
+    expect(contrast.getAttribute('aria-checked')).toBe('false');
+    expect((contrast as HTMLButtonElement).disabled).toBe(true);
+    const browse = view.getByRole('button', { name: 'Browse code themes' });
+    expect((browse as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('more contrast saves its own field', async () => {
+    const view = await mount({ settings: { mode: 'light' } });
+    fireEvent.click(view.getByRole('switch', { name: 'More contrast' }));
+    await settle();
+    expect((view.ipc.last('updateSettings') as AppearanceSettings).increasedContrast).toBe(true);
+  });
+
+  test('a font of this computer can be chosen, and one that is gone stays listed', async () => {
+    const view = await mount({ settings: { interfaceFont: 'device:Old Font' } });
+    await settle();
+    const trigger = must(
+      view.container.querySelector<HTMLElement>(
+        '[data-setting-id="appearance.interfaceFont"] button',
+      ),
+      'no font select',
+    );
+    expect(trigger.textContent).toContain('Old Font');
+    fireEvent.click(trigger);
+    await settle();
+    const georgia = must(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) =>
+        option.textContent?.includes('Georgia'),
+      ),
+      'Georgia is not listed',
+    );
+    fireEvent.click(georgia);
+    await settle();
+    expect((view.ipc.last('updateSettings') as AppearanceSettings).interfaceFont).toBe(
+      'device:Georgia',
+    );
   });
 });

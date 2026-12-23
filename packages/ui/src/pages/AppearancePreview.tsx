@@ -9,6 +9,7 @@ import { usePrimitiveTranslate } from '../components/primitives';
 export function AppearancePreview(props: {
   readonly settings: AppearanceSettings;
   readonly themeName: string;
+  readonly codeThemeName: string;
   readonly highContrast: boolean;
   readonly interfaceFont: string;
   readonly codeFont: string;
@@ -38,12 +39,12 @@ export function AppearancePreview(props: {
               <span class="ura-preview-inline-code">bun test</span>
               {reply()[1]}
             </div>
-            <pre class="ura-preview-code">
+            <pre class="ura-preview-code ura-code-scope">
               <span class="ura-preview-accent">it</span>
               {'("empty", () => {\n  parse("")\n}) '}
               <span class="ura-preview-muted">{'// ok'}</span>
             </pre>
-            <pre class="ura-preview-code" data-terminal="true">
+            <pre class="ura-preview-code ura-code-scope" data-terminal="true">
               {'$ bun test\n'}
               <span class="ura-preview-accent">✓</span>
               {' parser › empty\n'}
@@ -56,6 +57,8 @@ export function AppearancePreview(props: {
       <dl class="ura-appearance-summary">
         <dt>{t('appearance.themeHeading')}</dt>
         <dd>{props.themeName}</dd>
+        <dt>{t('appearance.codeTheme.label')}</dt>
+        <dd>{props.codeThemeName}</dd>
         <dt>{t('appearance.mode.label')}</dt>
         <dd>
           {props.highContrast
@@ -67,7 +70,9 @@ export function AppearancePreview(props: {
           {t(
             props.highContrast
               ? 'appearance.preview.contrast.high'
-              : 'appearance.preview.contrast.standard',
+              : props.settings.increasedContrast
+                ? 'appearance.preview.contrast.more'
+                : 'appearance.preview.contrast.standard',
           )}
         </dd>
         <dt>{t('appearance.preview.fonts')}</dt>

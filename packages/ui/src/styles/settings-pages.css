@@ -14,13 +14,6 @@
   inset-inline-start: var(--ura-space-4);
 }
 
-/* Increased contrast (mock-only setting): firmer edges and one step stronger secondary text, same theme hues. */
-:root[data-increased-contrast="true"] {
-  --ura-border-subtle: color-mix(in oklab, var(--ura-fg-primary) 26%, var(--ura-bg-canvas));
-  --ura-fg-muted: color-mix(in oklab, var(--ura-fg-primary) 78%, var(--ura-bg-canvas));
-  --ura-fg-secondary: color-mix(in oklab, var(--ura-fg-primary) 88%, var(--ura-bg-canvas));
-}
-
 /* ---------- Page frame: anchor tabs + two columns ---------- */
 
 .ura-set-appearance {

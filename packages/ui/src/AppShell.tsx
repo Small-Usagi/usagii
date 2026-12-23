@@ -2433,6 +2433,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
             label: i18n.t('appearance.interfaceFont.label'),
             keywords: ['Allo', i18n.t('appearance.allo.roundness.label')],
           },
+          {
+            id: 'appearance.increasedContrast',
+            label: i18n.t('appearance.increasedContrast.label'),
+          },
+          { id: 'appearance.codeTheme', label: i18n.t('appearance.codeTheme.label') },
           { id: 'appearance.codeFont', label: i18n.t('appearance.codeFont.label') },
           {
             id: 'appearance.interfaceFontSize',
