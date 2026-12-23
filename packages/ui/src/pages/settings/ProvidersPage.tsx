@@ -37,7 +37,7 @@ import { Copy, Globe, Lock, Pencil, Plus, RefreshCw, Trash2, Wrench } from '../.
 import { Collapse } from '../../primitives/motion';
 import { SectionTabs } from '../../primitives/tabs';
 import { useSubpage } from './shared/ItemList';
-import { FieldRow, ResetSection, rowIcon, SearchField } from './shared/SettingsRows';
+import { FieldRow, ResetSection, rowIcon, SearchField, SignedIn } from './shared/SettingsRows';
 
 const ADDED_KEY = 'usagii.providers.added.v1';
 const REMOVED_KEY = 'usagii.providers.removed.v1';
@@ -750,6 +750,26 @@ function ProviderDetail(props: {
   };
   const subscriptionHarness = () =>
     session.harnesses().find((h) => h.manifest.harnessId === subHarness());
+  const harnessName = (): string => subscriptionHarness()?.manifest.displayName ?? subHarness();
+  const vendorName = (): string => p().displayName.replace(/\s+API$/i, '');
+  const planHarnesses = createMemo(() => {
+    const record = subscription();
+    if (!record) return [];
+    const allowed = new Set(allowedHarnessesForSubscription(record.providerId));
+    return session.harnesses().filter((entry) => allowed.has(entry.manifest.harnessId));
+  });
+  const planLine = (): string => {
+    const record = subscription();
+    if (!record) return '';
+    const allowed = allowedHarnessesForSubscription(record.providerId);
+    if (allowed.length <= 1) {
+      return t('providersPage.subscription.onlyHarness', {
+        provider: vendorName(),
+        harness: harnessName(),
+      });
+    }
+    return t('providersPage.subscription.usesPlan');
+  };
   const harnessInstalled = (): boolean => {
     const entry = subscriptionHarness();
     if (!entry) return false;
@@ -904,44 +924,92 @@ function ProviderDetail(props: {
             </PropertyRow>
             <Show when={subscription()}>
               {(record) => (
-                <PropertyRow
-                  label={t('providersPage.subscription.label')}
-                  description={
-                    <span role="status">
-                      {subscriptionSignedIn()
-                        ? t('providersPage.subscription.signedIn')
-                        : harnessInstalled()
-                          ? t('providersPage.subscription.signInInfo', { name: subHarness() })
-                          : t('providersPage.subscription.notInstalled', { name: subHarness() })}
-                    </span>
-                  }
-                  settingId="providers.subscription"
-                  leading={<HarnessLogo harnessId={subHarness()} compact />}
-                >
-                  <Show
-                    when={subscriptionSignedIn()}
-                    fallback={
-                      <Button
-                        variant="secondary"
-                        loading={busy()}
-                        onClick={() => (harnessInstalled() ? signIn() : install())}
-                      >
-                        {harnessInstalled()
-                          ? t('providersPage.signIn')
-                          : t('providersPage.installHarness', { name: subHarness() })}
-                      </Button>
+                <>
+                  <PropertyRow
+                    label={t('providersPage.subscription.label')}
+                    description={
+                      <span role="status">
+                        {subscriptionSignedIn() ? (
+                          <span class="ura-set-status-line">
+                            <SignedIn />
+                            <span>{planLine()}</span>
+                          </span>
+                        ) : harnessInstalled() ? (
+                          t('providersPage.subscription.signInInfo', { name: harnessName() })
+                        ) : (
+                          t('providersPage.subscription.notInstalled', { name: harnessName() })
+                        )}
+                      </span>
+                    }
+                    settingId="providers.subscription"
+                    leading={
+                      <span class="ura-set-row-icon">
+                        <HarnessLogo harnessId={subHarness()} compact />
+                      </span>
                     }
                   >
-                    <Button
-                      variant="secondary"
-                      disabled={session.busy()}
-                      onClick={() => void session.probeHarnesses()}
+                    <Show
+                      when={subscriptionSignedIn()}
+                      fallback={
+                        <Button
+                          variant="secondary"
+                          loading={busy()}
+                          onClick={() => (harnessInstalled() ? signIn() : install())}
+                        >
+                          {harnessInstalled()
+                            ? t('providersPage.signIn')
+                            : t('providersPage.installHarness', { name: harnessName() })}
+                        </Button>
+                      }
                     >
-                      {t('providersPage.recheck')}
-                    </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={session.busy()}
+                        onClick={() => void session.probeHarnesses()}
+                      >
+                        {t('providersPage.recheck')}
+                      </Button>
+                    </Show>
+                    <span class="hidden" data-provider={record().providerId} />
+                  </PropertyRow>
+                  <Show when={subscriptionSignedIn()}>
+                    <div class="ura-set-key-harnesses">
+                      <p class="ura-set-key-harnesses-label">
+                        {t('providersPage.subscription.useIn')}
+                      </p>
+                      <fieldset
+                        class="ura-set-key-harnesses-options border-0 p-0 m-0"
+                        aria-label={t('providersPage.subscription.useIn')}
+                      >
+                        <For each={planHarnesses()}>
+                          {(entry) => {
+                            const id = entry.manifest.harnessId;
+                            const locked =
+                              allowedHarnessesForSubscription(record().providerId).length <= 1;
+                            const bound = (): boolean => providerBindingsOf(record()).includes(id);
+                            return (
+                              <button
+                                type="button"
+                                class="ura-harness-select-card"
+                                aria-pressed={bound() ? 'true' : 'false'}
+                                aria-label={entry.manifest.displayName}
+                                data-selected={bound() ? 'true' : undefined}
+                                data-locked={locked ? 'true' : undefined}
+                                disabled={busy() || locked}
+                                onClick={() => void toggleBinding(record(), id)}
+                              >
+                                <HarnessLogo harnessId={id} compact />
+                                <span class="ura-harness-select-label">
+                                  {entry.manifest.displayName}
+                                </span>
+                              </button>
+                            );
+                          }}
+                        </For>
+                      </fieldset>
+                    </div>
                   </Show>
-                  <span class="hidden" data-provider={record().providerId} />
-                </PropertyRow>
+                </>
               )}
             </Show>
             <Show
@@ -1015,49 +1083,51 @@ function ProviderDetail(props: {
                 <span class="ura-set-harness-note">{p().apiStyle}</span>
               </PropertyRow>
             </Show>
-            <PropertyRow
-              label={t('providersPage.bindings.label')}
-              description={t('providersPage.bindings.info')}
-              settingId="providers.bindings"
-              leading={rowIcon(RefreshCw)}
-            >
-              <span class="ura-set-harness-note">
-                {providerBindingsOf(subscription() ?? p())
-                  .map(
-                    (id) =>
-                      session.harnesses().find((h) => h.manifest.harnessId === id)?.manifest
-                        .displayName ?? id,
-                  )
-                  .join(', ') || t('providersPage.bindings.none')}
-              </span>
-            </PropertyRow>
-            <div class="ura-set-repo-body">
-              <fieldset
-                class="ura-set-key-harnesses-options border-0 p-0 m-0"
-                aria-label={t('providersPage.bindings.label')}
+            <Show when={!subscription()}>
+              <PropertyRow
+                label={t('providersPage.bindings.label')}
+                description={t('providersPage.bindings.info')}
+                settingId="providers.bindings"
+                leading={rowIcon(RefreshCw)}
               >
-                <For each={bindableHarnesses()}>
-                  {(entry) => {
-                    const id = entry.manifest.harnessId;
-                    const bound = (): boolean =>
-                      providerBindingsOf(subscription() ?? p()).includes(id);
-                    return (
-                      <button
-                        type="button"
-                        class="ura-harness-select-card"
-                        aria-pressed={bound() ? 'true' : 'false'}
-                        data-selected={bound() ? 'true' : undefined}
-                        disabled={busy()}
-                        onClick={() => void toggleBinding(subscription() ?? p(), id)}
-                      >
-                        <HarnessLogo harnessId={id} compact />
-                        <span class="ura-harness-select-label">{entry.manifest.displayName}</span>
-                      </button>
-                    );
-                  }}
-                </For>
-              </fieldset>
-            </div>
+                <span class="ura-set-harness-note">
+                  {providerBindingsOf(subscription() ?? p())
+                    .map(
+                      (id) =>
+                        session.harnesses().find((h) => h.manifest.harnessId === id)?.manifest
+                          .displayName ?? id,
+                    )
+                    .join(', ') || t('providersPage.bindings.none')}
+                </span>
+              </PropertyRow>
+              <div class="ura-set-repo-body">
+                <fieldset
+                  class="ura-set-key-harnesses-options border-0 p-0 m-0"
+                  aria-label={t('providersPage.bindings.label')}
+                >
+                  <For each={bindableHarnesses()}>
+                    {(entry) => {
+                      const id = entry.manifest.harnessId;
+                      const bound = (): boolean =>
+                        providerBindingsOf(subscription() ?? p()).includes(id);
+                      return (
+                        <button
+                          type="button"
+                          class="ura-harness-select-card"
+                          aria-pressed={bound() ? 'true' : 'false'}
+                          data-selected={bound() ? 'true' : undefined}
+                          disabled={busy()}
+                          onClick={() => void toggleBinding(subscription() ?? p(), id)}
+                        >
+                          <HarnessLogo harnessId={id} compact />
+                          <span class="ura-harness-select-label">{entry.manifest.displayName}</span>
+                        </button>
+                      );
+                    }}
+                  </For>
+                </fieldset>
+              </div>
+            </Show>
           </PropertyGroup>
           <Show when={error()}>
             {(message) => (
