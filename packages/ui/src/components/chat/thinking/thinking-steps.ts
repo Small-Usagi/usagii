@@ -22,6 +22,8 @@ export interface ThinkingStep {
   readonly count?: number;
   readonly toolCallCount?: number;
   readonly durationMs?: number;
+  /** When the first tool of the step began. */
+  readonly startedAt?: number;
   readonly durationTier?: 1 | 2 | 3 | 4 | 5;
   readonly chips: readonly ThinkingChip[];
   readonly summary?: string;
@@ -345,6 +347,7 @@ export function mapThinkingSteps(
       count: kind === 'read' ? paths.length || undefined : undefined,
       toolCallCount: tools.length,
       durationMs,
+      startedAt: firstTs,
       chips,
       summary: summary || undefined,
       ...(fullOutput ? { fullOutput } : {}),

@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { cleanup, fireEvent, render } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { PendingApprovalItem, ToolOutputRef } from '@usagii/shared';
 import { ThinkingBlock } from '../src/components/chat/thinking/ThinkingBlock';
 import { ReasoningPillBlock } from '../src/features/chat/ChatInlineBlocks';
@@ -859,4 +859,40 @@ test('ReasoningPillPayload onFetchToolOutput reaches the tool row', async () => 
   await flushMicrotasks();
   expect(fetchCalls).toBe(1);
   expect(view.getByText('PAYLOAD FULL TEXT')).toBeTruthy();
+});
+
+test('a running tool counts whole seconds and a finished one shows its exact time', async () => {
+  const tool = (
+    id: string,
+    status: 'in_progress' | 'completed',
+    createdAt: number,
+    updatedAt: number,
+  ) => ({
+    kind: 'tool' as const,
+    id,
+    toolCallId: id,
+    title: `run ${id}`,
+    toolKind: 'execute' as const,
+    status,
+    command: `run ${id}`,
+    createdAt,
+    updatedAt,
+  });
+  const started = Date.now() - 7300;
+  const view = render(() => (
+    <ThinkingBlock
+      live={true}
+      activity={[
+        tool('a', 'completed', started - 316, started),
+        tool('b', 'in_progress', started, started + 316),
+      ]}
+      plan={[]}
+      thoughtText=""
+      startedAt={started - 316}
+    />
+  ));
+  const labels = () =>
+    [...view.container.querySelectorAll('.ura-tool-dur-label')].map((el) => el.textContent);
+  expect(labels()).toEqual(['0.3s', '7s']);
+  await waitFor(() => expect(labels()).toEqual(['0.3s', '8s']), { timeout: 2500 });
 });

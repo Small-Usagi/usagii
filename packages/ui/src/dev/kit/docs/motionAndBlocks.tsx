@@ -3,6 +3,7 @@ import { createSignal } from 'solid-js';
 import { MarkdownReplyBody } from '../../../components/chat/timeline/MarkdownReplyBody';
 import {
   ApprovalGateBlock,
+  type ApprovalGateDecision,
   AutoVerifyReceiptBlock,
   GitGraphBlock,
   InlineDiffBlock,
@@ -205,7 +206,7 @@ export const motionAndBlockDocs: readonly ComponentDocEntry[] = [
       },
     ],
     playground: () => {
-      const [decision, setDecision] = createSignal<string | null>(null);
+      const [decision, setDecision] = createSignal<ApprovalGateDecision | null>(null);
       return (
         <div class="flex flex-col gap-3">
           <ApprovalGateBlock

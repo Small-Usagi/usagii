@@ -839,9 +839,10 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   </div>
                                 </Show>
 
-                                <Show when={currentTurn.approvals.length > 0}>
+                                {/* An open request has its buttons in the tool card; only the answer is recorded here. */}
+                                <Show when={currentTurn.approvals.some((ap) => ap.decision)}>
                                   <div class="flex flex-col gap-1">
-                                    <For each={currentTurn.approvals}>
+                                    <For each={currentTurn.approvals.filter((ap) => ap.decision)}>
                                       {(ap) => (
                                         <InlineBlockHost<ApprovalGatePayload>
                                           id={`approval-${currentTurn.turnId}-${ap.requestId}`}

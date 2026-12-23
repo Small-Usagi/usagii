@@ -1532,7 +1532,7 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     });
     await flush();
     expect(view.queryByRole('region', { name: 'Pending tool approvals' })).toBeNull();
-    expect(view.getByText('Approval: allow_once')).toBeTruthy();
+    expect(view.getByText('Approval: Allow once')).toBeTruthy();
 
     // Manual worktree settings popover is removed; instead the Threads sidebar creates worktree threads directly.
     expect(view.queryByRole('button', { name: 'Project settings' })).toBeNull();

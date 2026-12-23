@@ -576,12 +576,15 @@ export const harnessSummarySchema = z.strictObject({
 });
 export type HarnessSummary = z.infer<typeof harnessSummarySchema>;
 
+/** Long enough for real commands: the user has to see all of what they approve. */
+export const APPROVAL_TITLE_MAX_BYTES = 8_192;
+
 export const pendingApprovalItemSchema = z.strictObject({
   requestId: itemId,
   turnId,
   toolCallId: z.string().min(1).max(128),
   toolKey: z.string().min(1).max(128),
-  title: utf8Bytes(1, 256),
+  title: utf8Bytes(1, APPROVAL_TITLE_MAX_BYTES),
   toolKind: z.string().min(1).max(64),
 });
 export type PendingApprovalItem = z.infer<typeof pendingApprovalItemSchema>;

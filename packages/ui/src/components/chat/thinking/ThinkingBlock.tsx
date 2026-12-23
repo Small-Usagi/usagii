@@ -11,6 +11,7 @@ import {
   Switch,
 } from 'solid-js';
 import type { HydratedActivity, HydratedPlanEntry } from '../../../lib/chat-session';
+import { cn } from '../../../lib/cn';
 import {
   BrainIcon,
   Check,
@@ -57,8 +58,7 @@ interface ThinkingBlockProps {
 }
 
 function formatStepDuration(ms: number): string {
-  if (ms < 1000) return `${Math.max(1, Math.round(ms))}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
+  return `${Math.max(0.1, ms / 1000).toFixed(1)}s`;
 }
 
 export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
@@ -334,6 +334,7 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                           <BorderlessToolRow
                             step={step()}
                             live={props.live}
+                            now={now()}
                             onOpenParallel={props.onOpenParallel}
                             onOpenFile={props.onOpenFile}
                             onFetchToolOutput={props.onFetchToolOutput}
@@ -355,16 +356,14 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                             class="size-4 shrink-0 text-safety-warning-fg"
                             aria-hidden="true"
                           />
-                          <div class="min-w-0 flex flex-col gap-1">
-                            <span class="text-caption font-label text-fg-primary truncate">
-                              {item.title}
-                            </span>
-                            <Show when={item.toolKey}>
-                              <span class="text-caption font-code text-fg-muted truncate">
-                                {item.toolKey}
-                              </span>
-                            </Show>
-                          </div>
+                          <span
+                            class={cn(
+                              'ura-tool-approval-title smart-scroll',
+                              item.toolKind === 'execute' && 'font-code',
+                            )}
+                          >
+                            {item.title}
+                          </span>
                         </div>
                         <div class="ura-tool-approval-actions">
                           <Button
@@ -637,6 +636,8 @@ function FullOutputBlock(props: {
 function BorderlessToolRow(props: {
   readonly step: ThinkingStep;
   readonly live: boolean;
+  /** Ticks once a second while the turn is live. */
+  readonly now: number;
   readonly onOpenParallel?: () => void;
   readonly onOpenFile?: (path: string) => void;
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
@@ -725,6 +726,15 @@ function BorderlessToolRow(props: {
     ((props.step.kind === 'search' || props.step.kind === 'read') &&
       props.step.text !== heading() &&
       Boolean(props.step.text));
+
+  // Whole seconds while it runs; the exact time, with a decimal, once it is done.
+  const durationLabel = () => {
+    const { startedAt, durationMs, state } = props.step;
+    if (props.live && state === 'current' && startedAt !== undefined) {
+      return `${Math.max(0, Math.floor((props.now - startedAt) / 1000))}s`;
+    }
+    return durationMs === undefined ? undefined : formatStepDuration(durationMs);
+  };
 
   const openFileTarget = (path: string, event: MouseEvent | KeyboardEvent) => {
     event.stopPropagation();
@@ -823,10 +833,8 @@ function BorderlessToolRow(props: {
               {t('chat.thinking.exitChip', { code: props.step.exitCode ?? 0 })}
             </span>
           </Show>
-          <Show when={props.step.durationMs !== undefined}>
-            <span class="ura-tool-dur-label font-code">
-              {formatStepDuration(props.step.durationMs ?? 0)}
-            </span>
+          <Show when={durationLabel()}>
+            {(label) => <span class="ura-tool-dur-label font-code">{label()}</span>}
           </Show>
           <Show
             when={props.live && props.step.state === 'current'}

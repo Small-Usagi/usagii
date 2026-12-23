@@ -10,7 +10,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ApprovalPolicyEngine } from '../src/acp/approvals';
+import { pendingApprovalItemSchema } from '@usagii/shared';
+import { ApprovalPolicyEngine, approvalToolKey, toPendingApprovalItem } from '../src/acp/approvals';
 import {
   isAmbiguousTerminalArgv,
   resolveContainedPath,
@@ -813,5 +814,46 @@ describe('isAmbiguousTerminalArgv', () => {
     expect(isAmbiguousTerminalArgv('wsl', ['-d', 'Ubuntu', '--', 'npm', 'test'])).toBe(false);
     expect(isAmbiguousTerminalArgv('wsl', ['-e', 'sh', '-c', 'ls'])).toBe(false);
     expect(isAmbiguousTerminalArgv('wsl', ['--unknown', 'x'])).toBe(true);
+  });
+});
+
+describe('approval list items and thread grants', () => {
+  const record = {
+    requestId: 'apr-0fa71f82-1b0a-4ea8-a779-c6451b95dac8',
+    threadId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    turnId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    sessionId: 's',
+    toolCallId: 'toolu_1',
+    toolKey: 'execute:x',
+    toolKind: 'execute',
+  };
+
+  test('a long command stays complete, and nothing can exceed the list limits', () => {
+    const command = `echo "${'long '.repeat(200)}"`;
+    const item = toPendingApprovalItem({ ...record, title: command });
+    expect(item.title).toBe(command);
+    expect(pendingApprovalItemSchema.safeParse(item).success).toBe(true);
+    const huge = toPendingApprovalItem({
+      ...record,
+      title: 'é'.repeat(9000),
+      toolKey: 'k'.repeat(500),
+      toolCallId: 'c'.repeat(500),
+    });
+    expect(pendingApprovalItemSchema.safeParse(huge).success).toBe(true);
+    expect(huge.title.endsWith('é…')).toBe(true);
+  });
+
+  test('allowing a command in the thread covers that exact command only', () => {
+    const key = (command: string, title = command) =>
+      approvalToolKey({ title, rawInput: { command } }, 'execute', title);
+    const start = 'cd "C:/a rather long project folder/app" && echo ';
+    expect(key(`${start}hi`)).not.toBe(key(`${start}hi && rm -rf .`));
+    expect(key(`${start}hi`)).toBe(key(`${start}hi`));
+    // Same readable text once the paths are hidden, different folders.
+    expect(key('rm -rf C:/one', 'rm -rf C:[path]')).not.toBe(
+      key('rm -rf C:/two', 'rm -rf C:[path]'),
+    );
+    expect(key('git push')).toBe('execute:git push');
+    expect(approvalToolKey(undefined, 'edit', 'Edit file')).toBe('edit:Edit file');
   });
 });

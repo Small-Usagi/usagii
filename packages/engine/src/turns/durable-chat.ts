@@ -76,6 +76,7 @@ import {
   type ApprovalRequestInput,
   type ApprovalResolution,
   type PendingApprovalRecord,
+  toPendingApprovalItem,
 } from '../acp/approvals';
 import { dialectForHarness } from '../acp/dialects';
 import { type HandoffSourceRow, hydrateStoredHandoffPacket } from '../acp/handoff';
@@ -6235,14 +6236,7 @@ export class DurableChatService implements ContextChatDelegate {
           ...(active?.approvals?.listPending(threadId) ?? []),
           // User `/spawn:` dispatches have no parent turn; their prompts live in per-mode thread engines.
           ...dispatchPending,
-        ].map((item) => ({
-          requestId: item.requestId,
-          turnId: item.turnId,
-          toolCallId: item.toolCallId,
-          toolKey: item.toolKey,
-          title: item.title,
-          toolKind: item.toolKind,
-        }));
+        ].map(toPendingApprovalItem);
         return {
           v: PROTOCOL_VERSION,
           id: msg.id,

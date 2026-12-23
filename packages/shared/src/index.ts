@@ -775,6 +775,7 @@ export {
   optionalToolsMessageSchema,
 } from './tools';
 export {
+  APPROVAL_TITLE_MAX_BYTES,
   type BlobMediaType,
   blobMediaTypeSchema,
   CHECKPOINT_TURN_LIST_CAP,

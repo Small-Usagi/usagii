@@ -7170,6 +7170,16 @@ aside[data-dragging] * {
   flex: 1;
 }
 
+.ura-tool-approval-title {
+  min-width: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  font-size: var(--ura-chat-detail-size);
+  color: var(--ura-fg-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .ura-tool-approval-actions {
   display: flex;
   flex-wrap: wrap;
@@ -16920,7 +16930,6 @@ span.ura-thinking-detail {
 
 .ura-approval-recorded {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

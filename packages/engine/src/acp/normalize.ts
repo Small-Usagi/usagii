@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AdapterEvent, UsageReport } from '../adapters/contract';
 
-const MAX_TOOL_SUMMARY_BYTES = 4096;
+export const MAX_TOOL_SUMMARY_BYTES = 4096;
 /** Cap for the full tool output carried next to the compact summary (head + tail kept beyond it). */
 export const MAX_TOOL_OUTPUT_BYTES = 256 * 1024;
 

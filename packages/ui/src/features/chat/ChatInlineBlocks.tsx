@@ -99,7 +99,7 @@ export type ApprovalGatePayload =
       readonly requestId: string;
       readonly title: string;
       readonly toolKey: string;
-      readonly decision?: string;
+      readonly decision?: ApprovalGateDecision;
     };
 
 export interface InlineDiffHunkItem {
@@ -228,6 +228,12 @@ function countDiffStats(hunks: readonly InlineDiffHunkItem[] | undefined): {
   return { additions, deletions };
 }
 
+const DECISION_LABEL = {
+  allow_once: 'chat.timeline.approvalAllowOnce',
+  allow_tool_in_thread: 'chat.timeline.approvalAllowThread',
+  reject_once: 'chat.timeline.approvalReject',
+} as const;
+
 export function ApprovalGateBlock(
   props: InlineBlockComponentProps<ApprovalGatePayload>,
 ): JSX.Element {
@@ -246,15 +252,14 @@ export function ApprovalGateBlock(
                   class="stroke-icon w-4 h-4 shrink-0 text-fg-muted"
                   aria-hidden="true"
                 />
-                <span class="text-caption font-label text-fg-primary truncate">{ap.title}</span>
-                <Show when={ap.toolKey.length > 0}>
-                  <span class="text-caption font-code text-fg-muted">{ap.toolKey}</span>
-                </Show>
+                <span class="text-caption text-fg-muted truncate" title={ap.title}>
+                  {ap.title}
+                </span>
               </div>
               <Show when={ap.decision}>
                 {(dec) => (
                   <Badge size="xs" tone={dec() === 'reject_once' ? 'warning' : 'success'}>
-                    {t('chat.timeline.approvalResolved', { decision: dec() })}
+                    {t('chat.timeline.approvalResolved', { decision: t(DECISION_LABEL[dec()]) })}
                   </Badge>
                 )}
               </Show>

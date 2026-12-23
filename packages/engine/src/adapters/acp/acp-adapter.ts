@@ -1,8 +1,13 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { z } from 'zod';
-import type { ApprovalPolicyEngine } from '../../acp/approvals';
+import { type ApprovalPolicyEngine, approvalToolKey } from '../../acp/approvals';
 import type { AcpDialect } from '../../acp/dialects';
-import { extractUsageReport, normalizeSessionUpdate, sanitizeToolText } from '../../acp/normalize';
+import {
+  extractUsageReport,
+  MAX_TOOL_SUMMARY_BYTES,
+  normalizeSessionUpdate,
+  sanitizeToolText,
+} from '../../acp/normalize';
 import type { LaunchResolution } from '../../acp/registry';
 import { AcpAgentError, AcpAuthRequiredError, AcpRpcError } from '../../acp/transport/errors';
 import { AcpJsonRpcPeer } from '../../acp/transport/json-rpc-peer';
@@ -1397,9 +1402,11 @@ export class AcpAdapter implements AdapterContract {
         throw new AcpRpcError(-32602, 'Invalid permission request parameters');
       }
       const toolCallId = parsed.data.toolCall?.toolCallId ?? 'unknown-tool';
-      const title = sanitizeToolText(parsed.data.toolCall?.title ?? toolCallId);
+      const text = sanitizeToolText(parsed.data.toolCall?.title ?? toolCallId);
+      // Say so when the command was cut: the user decides on what they can see.
+      const title = Buffer.byteLength(text) >= MAX_TOOL_SUMMARY_BYTES ? `${text}…` : text;
       const toolKind = parsed.data.toolCall?.kind ?? 'other';
-      const toolKey = `${toolKind}:${title.slice(0, 48)}`;
+      const toolKey = approvalToolKey(parsed.data.toolCall, toolKind, title);
 
       // Harness-gated question paths over `session/request_permission`. Each parser accepts only
       // an unmistakable user question (Qwen `qwenInteractionKind: user_question`; pi-acp
