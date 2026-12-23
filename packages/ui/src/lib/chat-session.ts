@@ -202,7 +202,7 @@ export interface HydratedAutoVerifyReceipt {
 
 export interface HydratedTurn {
   readonly turnId: string;
-  readonly presetId: 'builder' | 'reviewer';
+  readonly presetId: string;
   readonly presetVersion: number;
   readonly route: 'fake' | 'openrouter' | 'acp';
   readonly harnessId: string | null;
@@ -602,7 +602,7 @@ export function parseRowsIntoTurns(
 ): HydratedTurn[] {
   interface MutableTurn {
     turnId: string;
-    presetId: 'builder' | 'reviewer';
+    presetId: string;
     presetVersion: number;
     route: 'fake' | 'openrouter' | 'acp';
     harnessId: string | null;
@@ -1037,8 +1037,8 @@ export interface ChatSession {
   readonly streamingReasoningByTurn?: Accessor<Readonly<Record<string, string>>>;
   readonly searchQuery: Accessor<string>;
   readonly searchHits: Accessor<readonly SearchHitItem[]>;
-  readonly preset: Accessor<'builder' | 'reviewer'>;
-  readonly setPreset: (preset: 'builder' | 'reviewer') => void;
+  readonly preset: Accessor<string>;
+  readonly setPreset: (preset: string) => void;
   readonly route: Accessor<ComposerRoute>;
   readonly setRoute: (route: ComposerRoute) => void;
   readonly harnesses: Accessor<readonly HarnessSummary[]>;
@@ -1388,7 +1388,7 @@ export function createChatSession(
   let genUiActionSeq = 0;
   const [searchQuery, setSearchQuery] = createSyncedSignal('');
   const [searchHits, setSearchHits] = createSyncedSignal<readonly SearchHitItem[]>([]);
-  const [preset, setPreset] = createSyncedSignal<'builder' | 'reviewer'>('builder');
+  const [preset, setPreset] = createSyncedSignal<string>('builder');
   const composerStorage = options.composerStorage ?? createLocalStorageComposerPort();
   const initialComposer = readComposerPreferences(composerStorage);
   const [composer, setComposer] = createSyncedSignal(initialComposer);

@@ -28,7 +28,7 @@ export interface SideThreadAttachedSession {
 
 /** The send-side fields a side pane passes to `thread.send`. */
 export interface SideThreadSendSelection {
-  readonly presetId?: 'builder' | 'reviewer';
+  readonly presetId?: string;
   readonly route?: 'fake' | 'openrouter' | 'acp';
   readonly harnessId?: string | null;
   readonly modelId?: string;
@@ -56,7 +56,7 @@ export interface SideModelSelection {
   readonly setEffort: (effort: ReasoningEffort) => void;
   readonly setPermission: (permission: PermissionLevel) => void;
   readonly toSendSelection: (defaults?: {
-    readonly presetId?: 'builder' | 'reviewer';
+    readonly presetId?: string;
     readonly permission?: PermissionLevel | null;
     readonly parts?: readonly MessagePartDescriptor[];
     readonly attachedSessions?: readonly SideThreadAttachedSession[];

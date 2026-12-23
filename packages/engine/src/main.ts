@@ -53,6 +53,7 @@ import { createAppearanceService } from './theme/appearance-service';
 import { prepareProfilePath, resolveProfilePath } from './theme/profile-path';
 import { OptionalToolsService } from './tools/service';
 import { DurableChatService } from './turns/durable-chat';
+import { builtinAgent } from './turns/presets';
 import { WorkspaceService } from './workspace/service';
 
 /** Exit code returned when another engine already holds the per-user lock (R3). */
@@ -253,6 +254,12 @@ async function main(): Promise<void> {
     const browser = browserAgent;
     chat = new DurableChatService({
       browserAgent,
+      agent: async (id) => {
+        const { agents, defaultId } = await appSettings.get('agents');
+        // A chat whose agent was deleted goes on with the one new sessions start with.
+        const find = (wanted: string) => agents.find((agent) => agent.id === wanted);
+        return find(id) ?? find(defaultId) ?? builtinAgent(id);
+      },
       processRunner,
       // Children get only the sanitized subset (PATH, SystemRoot, ...) of the daemon env.
       acpBaseEnv: process.env,

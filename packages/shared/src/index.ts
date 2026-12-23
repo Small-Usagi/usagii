@@ -87,6 +87,18 @@ export {
   type StoredAppSetting,
 } from './app';
 export {
+  AGENT_NOTE_MAX,
+  AGENTS_MAX,
+  type Agent,
+  type AgentsSettings,
+  agentMenu,
+  agentSchema,
+  agentsSettingsSchema,
+  BUILTIN_AGENTS,
+  newAgent,
+  startAgent,
+} from './app/agents';
+export {
   BACKUP_REASONS,
   BACKUP_SETTINGS_DEFAULTS,
   type BackupEntry,

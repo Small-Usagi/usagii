@@ -500,6 +500,15 @@ fn is_identifier(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'+' | b'-'))
 }
 
+/// Mirrors `agentIdSchema` in `packages/shared`.
+fn is_agent_id(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && !s.starts_with('-')
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 /// Longest user message in UTF-8 bytes (mirrors `USER_TURN_PROMPT_MAX_BYTES` in `packages/shared`).
 const USER_TURN_PROMPT_MAX_BYTES: usize = 131_072;
 
@@ -810,9 +819,8 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     return Err(durable_rejected());
                 }
             }
-            match require_str(obj, "presetId")? {
-                "builder" | "reviewer" => {}
-                _ => return Err(durable_rejected()),
+            if !is_agent_id(require_str(obj, "presetId")?) {
+                return Err(durable_rejected());
             }
             match require_str(obj, "route")? {
                 "fake" | "openrouter" | "acp" => {}

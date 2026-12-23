@@ -3,6 +3,7 @@ import {
   APPROVAL_TITLE_MAX_BYTES,
   type ApprovalDecision,
   type PendingApprovalItem,
+  type SubagentToolPolicy,
   type ToolPermissionRule,
 } from '@usagii/shared';
 import {
@@ -114,6 +115,8 @@ export interface ApprovalPolicyOptions {
   readonly observer?: ApprovalObserver;
   /** Declarative user/project tool rules evaluated ahead of the mode/grant policy. */
   readonly rules?: readonly ToolPermissionRule[];
+  /** What the chat's agent says about a tool. The stricter of it and `rules` counts. */
+  readonly toolPolicy?: (call: PermissionToolCall) => SubagentToolPolicy;
 }
 
 /**
@@ -144,10 +147,12 @@ export class ApprovalPolicyEngine {
   private readonly retiredIds = new Set<string>();
   private readonly observer: ApprovalObserver | undefined;
   private readonly rules: readonly ToolPermissionRule[];
+  private readonly toolPolicy: ApprovalPolicyOptions['toolPolicy'];
 
   constructor(options: ApprovalPolicyOptions = {}) {
     this.observer = options.observer;
     this.rules = options.rules ?? [];
+    this.toolPolicy = options.toolPolicy;
     this.defaultMode = options.defaultMode ?? 'ask';
     this.timeoutMs = options.timeoutMs ?? 120_000;
     this.threadToolGrants = new Set(options.initialThreadGrants ?? []);
@@ -170,7 +175,13 @@ export class ApprovalPolicyEngine {
 
   /** Evaluates the declarative rules only (no mode/grant policy). */
   evaluateRules(call: PermissionToolCall): PermissionRuleVerdict {
-    return evaluatePermissionRules(this.rules, call);
+    const verdict = evaluatePermissionRules(this.rules, call);
+    const policy = this.toolPolicy?.(call) ?? 'inherit';
+    if (policy === 'inherit' || verdict.decision === policy) return verdict;
+    const stricter = (['deny', 'ask', 'allow'] as const).find(
+      (decision) => decision === policy || decision === verdict.decision,
+    );
+    return stricter === policy ? { decision: policy, rule: null } : verdict;
   }
 
   listPending(threadId?: string): PendingApprovalRecord[] {

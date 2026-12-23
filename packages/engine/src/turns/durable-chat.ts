@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath } from 'node:path';
 import {
   AGENT_EVENT_VERSION,
+  type Agent,
   type AgentEvent,
   type ApprovalDecision,
   AUTO_VERIFY_ROW_KIND,
@@ -199,6 +200,7 @@ import {
 } from '../git/worktree-key';
 import type { McpAsk, McpService, McpTurn, McpTurnServer } from '../mcp/service';
 import { extractTier2MockSubPath, MockPreviewServer } from '../mocks/mock-preview-server';
+import { toolPolicyLookup } from '../orchestrator/agent-hook-runner';
 import { AutoVerifyRunner, createProcessRunnerExec } from '../orchestrator/auto-verify';
 import {
   GENUI_BRIDGE_MCP_TOOL_NAMES,
@@ -274,7 +276,7 @@ import {
 } from '../tools/recall-history';
 import { classifyPath, toWslUnc } from '../wsl/paths';
 import { DisplayController } from './display';
-import { modelForRoute, type PresetId, presetSnapshot, type Route } from './presets';
+import { builtinAgent, modelForRoute, type PresetId, type Route } from './presets';
 import { ThinkTagSplitter } from './think-splitter';
 import { serializeQueuedFollowUps, TurnQueueController } from './turn-queue';
 
@@ -517,6 +519,8 @@ export interface DurableChatOptions {
     ProjectOverridesService,
     'get' | 'env' | 'contextSettings' | 'owner'
   >;
+  /** The agent `id` as it is set up now, for a chat in `root`. Omitted: the ones Usagii comes with. */
+  readonly agent?: (id: string) => Promise<Agent>;
   /** Test seam: the `Stop` Auto-Verify runner (defaults to a `ProcessRunner`-backed runner). */
   readonly autoVerifyRunner?: AutoVerifyRunner;
   /** Test seam: loads declarative tool permission rules for a turn (defaults to `loadPermissionRules`). */
@@ -1516,6 +1520,7 @@ export class DurableChatService implements ContextChatDelegate {
     tokensPerSec: number;
   }>;
   private readonly projectOverrides: DurableChatOptions['projectOverrides'];
+  private readonly agentById: (id: string) => Promise<Agent>;
   private readonly fetchImpl: (
     url: string,
     init?: Record<string, unknown>,
@@ -1707,6 +1712,8 @@ export class DurableChatService implements ContextChatDelegate {
       readonly approvals: ApprovalPolicyEngine;
       /** False when the token was minted only for GenUI tools: `subagent.spawn` is refused. */
       readonly subagentsEnabled: boolean;
+      /** Roles the chat's agent may not spawn. */
+      readonly blockedRoles: readonly string[];
       readonly genUi?: GenUiBridgeScope;
       readonly sideChatTools?: ReadonlySet<SideChatBridgeToolName>;
       readonly browser?: {
@@ -1830,6 +1837,8 @@ export class DurableChatService implements ContextChatDelegate {
       },
     });
     this.projectOverrides = options.projectOverrides;
+    this.agentById =
+      options.agent ?? ((id: string): Promise<Agent> => Promise.resolve(builtinAgent(id)));
     this.fetchImpl = options.fetchImpl ?? defaultFetchImpl;
     this.compactor = new BackgroundCompactor({
       projectSettings: async (app, threadId) =>
@@ -6999,6 +7008,15 @@ export class DurableChatService implements ContextChatDelegate {
       };
     }
 
+    if (session.blockedRoles.includes(input.profileId)) {
+      return {
+        ok: false,
+        status: 'refused',
+        errorCode: 'profile_disabled',
+        summary: `The agent of this chat may not use the subagent "${input.profileId}".`,
+      };
+    }
+
     return await this.runSubagentForParent(
       { ...session, isActive: () => this.subagentBridgeSessions.has(input.token) },
       input,
@@ -7043,7 +7061,7 @@ export class DurableChatService implements ContextChatDelegate {
         turnId: session.turnId,
         ownerLabel: session.parentHarnessId,
         worktreePath: session.worktreeRoot,
-        readOnly: session.permission === 'read_only' || session.presetId === 'reviewer',
+        readOnly: session.permission === 'read_only',
         isSubagent: false,
       },
       input.tool,
@@ -7767,7 +7785,7 @@ export class DurableChatService implements ContextChatDelegate {
 
     // R8: enforce parent turn permission level before acquiring claims or spawning.
     if (isWriteRole) {
-      if (bridge.permission === 'read_only' || bridge.presetId === 'reviewer') {
+      if (bridge.permission === 'read_only') {
         return {
           ok: false,
           status: 'refused',
@@ -8574,7 +8592,7 @@ export class DurableChatService implements ContextChatDelegate {
       worktreeRoot,
       harnessId: target.harnessId,
       activeSkillPaths,
-      presetInstructions: (await presetSnapshot(presetId)).instructions,
+      presetInstructions: (await this.agentById(presetId)).instructions,
       bundle: resolveTurnGenUiRouting({
         // Targets are ACP or fake only; 'openrouter' is refused before a prefix is compiled.
         providerId: target.providerId ?? target.route,
@@ -8820,8 +8838,10 @@ export class DurableChatService implements ContextChatDelegate {
     readonly browserTools?: readonly BrowserBridgeToolName[];
     /** The settings in effect for the chat's project, and its environment variables. */
     readonly project?: ProjectLaunch;
+    readonly agent: Agent;
   }> {
     const { threadId, presetId, route, harnessId, providerId } = input;
+    const agent = await this.agentById(presetId);
     if (
       this.switchingThreads.has(threadId) ||
       this.activeTurns.has(threadId) ||
@@ -8880,7 +8900,7 @@ export class DurableChatService implements ContextChatDelegate {
         if (distro) throw new DurableChatError('harness_unavailable');
         launch = withPlanModelOption(launch);
       }
-      if (presetId === 'reviewer' && !launch.manifest.capabilities.enforceableReadOnly) {
+      if (agent.readOnly && !launch.manifest.capabilities.enforceableReadOnly) {
         throw new DurableChatError('read_only_unenforceable');
       }
       if (endpoint && !launch.manifest.customEndpoint?.styles.includes(endpoint.apiStyle)) {
@@ -9013,6 +9033,8 @@ export class DurableChatService implements ContextChatDelegate {
         ? await this.resolveSubagentGate('exposure', worktreeRoot)
         : undefined;
     const browserTools = subagentGate ? await this.availableBrowserTools() : [];
+    const allowedGate =
+      subagentGate && !agent.subagents ? { ...subagentGate, enabled: false } : subagentGate;
     const projectRoot = worktreeRoot ?? this.defaultWorktreeRoot;
     const project: ProjectLaunch | undefined =
       route === 'acp'
@@ -9038,7 +9060,8 @@ export class DurableChatService implements ContextChatDelegate {
       mcpServers,
       contextCheckpoint,
       ...(project ? { project } : {}),
-      ...(subagentGate ? { subagentGate, browserTools } : {}),
+      agent,
+      ...(allowedGate ? { subagentGate: allowedGate, browserTools } : {}),
     };
   }
 
@@ -9316,6 +9339,7 @@ export class DurableChatService implements ContextChatDelegate {
     readonly browserTools?: readonly BrowserBridgeToolName[];
     /** The settings in effect for the chat's project, and its environment variables. */
     readonly project?: ProjectLaunch;
+    readonly agent: Agent;
     /**
      * `Stop` Auto-Verify context: the 1-based verification attempt this turn will run (1 = user
      * turn, `n + 1` = self-heal turn `n`) and the original `thread.send` payload a self-heal turn
@@ -9356,7 +9380,12 @@ export class DurableChatService implements ContextChatDelegate {
     let subagentBridgeToken: string | null = null;
     let effectiveMcpServers: readonly AcpMcpServerEntry[] | undefined = input.mcpServers;
     let mcpTurn: McpTurn | undefined;
-    const controls = input.controls;
+    const { agent } = input;
+    // A read-only agent holds whatever the chat's own permissions are.
+    const controls: TurnControls | undefined = agent.readOnly
+      ? { modelId: null, effort: null, ...input.controls, permission: 'read_only' }
+      : input.controls;
+    const agentPolicy = toolPolicyLookup(agent.toolPolicies);
     const endpoint = input.endpoint;
     /** Turn-scoped abort: stop/switch/shutdown and turn end cancel GenUI MCP calls and cards. */
     const turnAbort = new AbortController();
@@ -9408,6 +9437,7 @@ export class DurableChatService implements ContextChatDelegate {
         timeoutMs: this.approvalTimeoutMs,
         initialThreadGrants: new Set(input.grants ?? []),
         rules: this.loadTurnPermissionRules(input.worktreeRoot ?? this.defaultWorktreeRoot ?? null),
+        toolPolicy: (call) => agentPolicy(subagentPolicyNamesForCall(call)),
         observer: {
           onPending: (record) =>
             this.notifyLifecycle((l) =>
@@ -9430,9 +9460,7 @@ export class DurableChatService implements ContextChatDelegate {
         genUiTools: genUiRouting.bridgeTools,
         sideChatTools: SIDECHAT_BRIDGE_MCP_TOOL_NAMES,
         browserTools: (input.browserTools ?? []).filter(
-          (name) =>
-            !isParentOnlyBrowserTool(name) ||
-            (controls?.permission !== 'read_only' && input.presetId !== 'reviewer'),
+          (name) => !isParentOnlyBrowserTool(name) || controls?.permission !== 'read_only',
         ),
         pipeName: this.subagentBridgePipeName,
         distro: input.distro,
@@ -9461,6 +9489,7 @@ export class DurableChatService implements ContextChatDelegate {
           activeSkillPaths: input.activeSkillPaths,
           approvals,
           subagentsEnabled,
+          blockedRoles: agent.blockedRoles,
           ...(genUiTools.length > 0
             ? { genUi: { tools: new Set(genUiTools), signal: turnAbort.signal, sink: genUiSink } }
             : {}),
@@ -9476,7 +9505,7 @@ export class DurableChatService implements ContextChatDelegate {
         const policy = approvals;
         mcpTurn = this.mcp.openTurn(turnServers, {
           root,
-          readOnly: policy.isReadOnly || input.presetId === 'reviewer',
+          readOnly: policy.isReadOnly,
           ask: (call, signal) => this.askForMcpCall(input, policy, call, signal),
           refuses: async (toolKey, args) =>
             policy.evaluateRules({ toolName: toolKey, argument: null, worktreeRoot: root })
@@ -9871,7 +9900,6 @@ export class DurableChatService implements ContextChatDelegate {
       let abandonOpenGenUiEdit: (() => void) | undefined;
 
       try {
-        const snapshot = await presetSnapshot(input.presetId);
         const checkpoint = input.contextCheckpoint;
         const pins = await this.worker.contextOp<ContextPin[]>('listContextPins', {
           threadId: input.threadId,
@@ -9984,7 +10012,7 @@ export class DurableChatService implements ContextChatDelegate {
         const staticPrefix = await this.compileTurnPrefix({
           worktreeRoot: input.worktreeRoot,
           harnessId: input.harnessId,
-          presetInstructions: snapshot.instructions,
+          presetInstructions: agent.instructions,
           activeSkillPaths: input.activeSkillPaths,
           bundle: genUiBundle,
         });
@@ -10219,7 +10247,7 @@ export class DurableChatService implements ContextChatDelegate {
             ...(images.length > 0 ? { images } : {}),
           },
           {
-            mode: snapshot.mode,
+            mode: agent.readOnly ? 'review' : 'build',
             instructions: staticPrefix.instructions,
             context,
             uiAnswerDelta,
@@ -10696,7 +10724,7 @@ export class DurableChatService implements ContextChatDelegate {
               sourceId: `a:${input.turnId.slice(0, 36)}`,
               kind: 'turn',
               threadId: input.threadId,
-              title: `${input.presetId === 'reviewer' ? 'Reviewer' : 'Builder'} (${controls?.modelId ?? modelForRoute(input.route, input.harnessId)})`,
+              title: `${agent.name} (${controls?.modelId ?? modelForRoute(input.route, input.harnessId)})`,
               body: fullText,
             })
             .catch(() => undefined);

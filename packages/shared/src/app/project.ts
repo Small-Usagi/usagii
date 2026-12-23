@@ -5,7 +5,7 @@ import {
   compactionModelSchema,
   switchReplayModeSchema,
 } from '../context-protocol';
-import { permissionLevelSchema, sendQueueModeSchema } from '../model-controls';
+import { agentIdSchema, permissionLevelSchema, sendQueueModeSchema } from '../model-controls';
 import {
   type AppEventMap,
   type AppMethodMap,
@@ -41,6 +41,10 @@ export function projectEnvNameProblem(name: string): 'name' | 'provider' | 'rese
  * computer use and the browser permissions are project fields of their own settings instead.
  */
 export const projectOverridesSchema = z.strictObject({
+  /** The agent new sessions start with. */
+  agent: agentIdSchema.nullable().default(null),
+  /** Which agents its menu shows. */
+  agents: switches.default({}),
   /** Harness, model and effort new sessions start with. */
   model: harnessModelChoiceSchema.nullable().default(null),
   permission: permissionLevelSchema.nullable().default(null),

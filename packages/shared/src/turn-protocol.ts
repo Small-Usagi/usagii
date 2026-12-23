@@ -19,6 +19,7 @@ import {
 } from './generative-ui';
 import { hotkeySettingsSchema } from './hotkeys';
 import {
+  agentIdSchema,
   approvalModeSchema,
   harnessModelSchema,
   MAX_HARNESS_MODELS,
@@ -79,7 +80,7 @@ const turnId = z.string().regex(UUID_RE);
 const itemId = z.string().regex(IDENT_RE);
 const safeNonnegative = z.int().nonnegative();
 const checked = z.boolean();
-const presetId = z.enum(['builder', 'reviewer']);
+const presetId = agentIdSchema;
 const route = z.enum(['fake', 'openrouter', 'acp']);
 const harnessIdOpt = z.string().regex(IDENT_RE).nullable().optional();
 const providerIdOpt = z.string().regex(IDENT_RE).optional();

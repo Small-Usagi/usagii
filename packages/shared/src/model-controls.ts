@@ -24,6 +24,9 @@ export const PERMISSION_LEVELS = ['full', 'ask', 'read_only'] as const;
 export const permissionLevelSchema = z.enum(PERMISSION_LEVELS);
 export type PermissionLevel = z.infer<typeof permissionLevelSchema>;
 
+/** Who answers in a chat: `builder`, `reviewer`, or an agent the user made. */
+export const agentIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
+
 /** Sandbox policies for turn & subagent execution. */
 export const SANDBOX_POLICIES = ['read-only', 'workspace', 'full-access'] as const;
 export const sandboxPolicySchema = z.enum(SANDBOX_POLICIES);

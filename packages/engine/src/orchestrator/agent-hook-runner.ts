@@ -313,6 +313,40 @@ export const defaultHookCommandExecutor: HookCommandExecutor = async (input) => 
 };
 
 /**
+ * @primitive toolPolicyLookup
+ * @invariants Answers for a call's candidate names (raw, lowercased and canonical id): `deny` > `ask` > `allow` >
+ * `inherit` (also for unlisted). An entry with `*` covers every tool that matches it (`mcp__notes__*`). Pure.
+ * @consumers `AgentHookRunner` (subagent roles), `DurableChatService` (the agent of a turn)
+ */
+export function toolPolicyLookup(
+  policies: Readonly<Record<string, SubagentToolPolicy>> | undefined,
+): (names: readonly string[]) => SubagentToolPolicy {
+  const exact = new Map<SubagentToolPolicy, Set<string>>();
+  const globs: { readonly glob: string; readonly policy: SubagentToolPolicy }[] = [];
+  for (const [rawName, policy] of Object.entries(policies ?? {})) {
+    if (rawName.includes('*')) globs.push({ glob: rawName, policy });
+    const set = exact.get(policy) ?? new Set<string>();
+    exact.set(policy, set);
+    set.add(rawName.toLowerCase());
+    const canonical = canonicalizeToolName(rawName);
+    if (canonical) set.add(canonical);
+  }
+  return (names) => {
+    const has = (policy: SubagentToolPolicy): boolean =>
+      names.some((name) => {
+        const canonical = canonicalizeToolName(name);
+        const set = exact.get(policy);
+        return (
+          set?.has(name.toLowerCase()) === true ||
+          (canonical !== null && set?.has(canonical) === true) ||
+          globs.some((entry) => entry.policy === policy && globMatch(entry.glob, name))
+        );
+      });
+    return (['deny', 'ask', 'allow'] as const).find(has) ?? 'inherit';
+  };
+}
+
+/**
  * @primitive AgentHookRunner
  * @invariants
  * - Deterministic: rules of one event run sequentially in declared order; the same profile, tool
@@ -344,9 +378,7 @@ export class AgentHookRunner {
   private readonly readOnly: boolean;
   private readonly executor: HookCommandExecutor;
   private readonly signal?: AbortSignal;
-  private readonly denied: ReadonlySet<string>;
-  private readonly askTools: ReadonlySet<string>;
-  private readonly allowTools: ReadonlySet<string>;
+  private readonly policyFor: ReturnType<typeof toolPolicyLookup>;
   private readonly pending: string[] = [];
   private readonly pendingSet = new Set<string>();
   private readonly allChanged = new Set<string>();
@@ -361,23 +393,7 @@ export class AgentHookRunner {
     this.executor = options.executor ?? defaultHookCommandExecutor;
     this.signal = options.signal;
 
-    const denied = new Set<string>();
-    const ask = new Set<string>();
-    const allow = new Set<string>();
-    const policies = options.profile.toolPolicies;
-    if (policies) {
-      for (const [rawName, policy] of Object.entries(policies)) {
-        const target =
-          policy === 'deny' ? denied : policy === 'ask' ? ask : policy === 'allow' ? allow : null;
-        if (!target) continue;
-        target.add(rawName.toLowerCase());
-        const canonical = canonicalizeToolName(rawName);
-        if (canonical) target.add(canonical);
-      }
-    }
-    this.denied = denied;
-    this.askTools = ask;
-    this.allowTools = allow;
+    this.policyFor = toolPolicyLookup(options.profile.toolPolicies);
   }
 
   /**
@@ -387,15 +403,7 @@ export class AgentHookRunner {
    * a read-only child) see the same explicit-vs-inherited answer as `beforeToolCall`.
    */
   toolPolicyFor(names: readonly string[]): SubagentToolPolicy {
-    const has = (set: ReadonlySet<string>): boolean =>
-      names.some((name) => {
-        const canonical = canonicalizeToolName(name);
-        return set.has(name.toLowerCase()) || (canonical !== null && set.has(canonical));
-      });
-    if (has(this.denied)) return 'deny';
-    if (has(this.askTools)) return 'ask';
-    if (has(this.allowTools)) return 'allow';
-    return 'inherit';
+    return this.policyFor(names);
   }
 
   /** True when the built-in read-only block applies to this profile. */

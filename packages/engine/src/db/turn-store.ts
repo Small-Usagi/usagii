@@ -27,7 +27,7 @@ export interface CommentRow {
   threadId: string;
   turnId: string | null;
   actorId: string;
-  presetId: 'builder' | 'reviewer';
+  presetId: string;
   presetVersion: 1;
   kind: string;
   payload: Record<string, unknown>;
@@ -68,7 +68,7 @@ export interface TurnStorePort {
      * matched on that digest instead of on the (possibly differently) rewritten `prompt`.
      */
     rawPrompt?: string | null;
-    presetId: 'builder' | 'reviewer';
+    presetId: string;
     route: 'fake' | 'openrouter' | 'acp';
     harnessId?: string | null;
     retryOf?: string | null;
@@ -506,7 +506,7 @@ export function createTurnStore(
     principal: string,
     commandId: string,
     threadId: string,
-    preset: { id: 'builder' | 'reviewer'; version: 1 },
+    preset: { id: string; version: 1 },
     entries: readonly Entry[],
     title?: string,
     failAfterWrite = false,
@@ -524,7 +524,7 @@ export function createTurnStore(
     principal: string,
     commandId: string,
     threadId: string,
-    preset: { id: 'builder' | 'reviewer'; version: 1 },
+    preset: { id: string; version: 1 },
     entries: readonly Entry[],
     title?: string,
     failAfterWrite = false,
@@ -762,12 +762,10 @@ export function createTurnStore(
         ...(inputSha256 ? { inputSha256 } : {}),
         retryOf: retryOf ?? null,
         agent: {
-          instructions:
-            presetId === 'builder'
-              ? 'Answer as Builder. Provide practical implementation guidance in chat only.'
-              : 'Answer as Reviewer. Review for defects and risks in chat only.',
+          // The turn's own agent settings are applied at launch; this names the agent for the record.
+          instructions: `Agent: ${presetId}`,
           instructionsSha256: await digest([presetId]),
-          mode: presetId === 'builder' ? 'build' : 'review',
+          mode: presetId === 'reviewer' ? 'review' : 'build',
           route,
           model:
             modelId ??

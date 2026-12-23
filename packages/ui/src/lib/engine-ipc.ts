@@ -89,7 +89,7 @@ export interface ChatSessionIpc {
   sendTurn(input: {
     readonly threadId: string;
     readonly prompt: string;
-    readonly presetId: 'builder' | 'reviewer';
+    readonly presetId: string;
     readonly route: 'fake' | 'openrouter' | 'acp';
     readonly harnessId?: string | null;
     readonly parts?: readonly MessagePartDescriptor[];
