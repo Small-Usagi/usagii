@@ -1,0 +1,765 @@
+/**
+ * Settings → Harnesses: installed harnesses in the model picker's order (drag to reorder, switch to hide),
+ * installed ones that are switched off, an install browser for the rest, and a custom ACP harness form.
+ * Uses the existing ProviderSession / ChatSession data and commands.
+ */
+import type { JSX } from '@solidjs/web';
+import {
+  type CustomAcpHarness,
+  customAcpHarnessSchema,
+  type HarnessRosterEntry,
+  type ProviderRecord,
+  providerBindingsOf,
+} from '@usagii/shared';
+import { createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
+import { Button, Switch, usePrimitiveTranslate } from '../../components/primitives';
+import type { CatalogKey } from '../../i18n/types';
+import type { ChatSession } from '../../lib/chat-session';
+import { HarnessLogo } from '../../lib/HarnessLogo';
+import { getHarnessCliCommands } from '../../lib/harness-icon-catalog';
+import type { ProviderSession } from '../../lib/provider-session';
+import { ProviderLogo } from '../../pages/ProvidersPanel';
+import { PropertyGroup, PropertyRow } from '../../primitives/form';
+import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  GripVertical,
+  Pencil,
+  RefreshCw,
+  SlidersHorizontal,
+  SquareTerminal,
+  Terminal,
+} from '../../primitives/icon';
+import { Collapse } from '../../primitives/motion';
+import { useSubpage } from './shared/ItemList';
+import { createListDrag } from './shared/list-drag';
+import { FieldRow, rowIcon, SearchField } from './shared/SettingsRows';
+
+type View = 'list' | 'install' | 'custom';
+
+const PAGES: Record<Exclude<View, 'list'>, { title: CatalogKey; description: CatalogKey }> = {
+  install: {
+    title: 'harnessesPage.install.title',
+    description: 'harnessesPage.install.description',
+  },
+  custom: { title: 'harnessesPage.custom.title', description: 'harnessesPage.custom.description' },
+};
+
+interface HarnessRow {
+  readonly id: string;
+  readonly name: string;
+  readonly installed: boolean;
+  readonly command: string;
+  readonly args: string;
+  readonly version: string;
+  readonly custom: boolean;
+  readonly usesKeys: boolean;
+  readonly website?: string;
+  readonly statusKind: 'ready' | 'sign_in' | 'blocked' | 'not_installed';
+}
+
+function entryInstalled(entry: HarnessRosterEntry): boolean {
+  if (entry.manifest.certification.blocker === 'binary_not_found') return false;
+  return (
+    entry.manifest.certification.state === 'available' ||
+    Boolean(entry.binaryPath) ||
+    Boolean(entry.manifest.certification.verifiedVersion)
+  );
+}
+
+function statusKindFor(entry: HarnessRosterEntry): HarnessRow['statusKind'] {
+  if (entry.manifest.certification.state === 'available') return 'ready';
+  if (entry.manifest.certification.blocker === 'auth_required') return 'sign_in';
+  if (entry.manifest.certification.blocker === 'binary_not_found' || !entryInstalled(entry)) {
+    return 'not_installed';
+  }
+  return 'blocked';
+}
+
+function toRow(entry: HarnessRosterEntry): HarnessRow {
+  const manifest = entry.manifest;
+  const custom = manifest.harnessId.startsWith('custom:');
+  const usesKeys = manifest.customEndpoint !== undefined && !manifest.models?.length;
+  return {
+    id: manifest.harnessId,
+    name: manifest.displayName,
+    installed: entryInstalled(entry),
+    command: entry.binaryPath ?? manifest.executableCandidates.win32[0] ?? '—',
+    args: manifest.acpArgs.join(' ') || '—',
+    version: manifest.certification.verifiedVersion ?? '—',
+    custom,
+    usesKeys,
+    ...(manifest.vendorDocsUrl ? { website: manifest.vendorDocsUrl } : {}),
+    statusKind: statusKindFor(entry),
+  };
+}
+
+export interface HarnessesPageProps {
+  readonly session: ProviderSession;
+  readonly chat: ChatSession;
+  readonly onOpenProvider?: (providerId: string) => void;
+  readonly onRunCommand?: (command: string) => void;
+  readonly onAddCustomHarness?: (harness: CustomAcpHarness) => Promise<void>;
+}
+
+/** Settings → Harnesses. */
+export function HarnessesPage(props: HarnessesPageProps): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const [view, setView] = createSignal<View>('list');
+  const back = (): void => {
+    setView('list');
+  };
+  useSubpage(
+    () => {
+      const current = view();
+      return current === 'list'
+        ? null
+        : { title: t(PAGES[current].title), description: t(PAGES[current].description) };
+    },
+    () => back(),
+  );
+
+  const rows = createMemo((): HarnessRow[] => {
+    const entries = props.session.harnesses();
+    const byId = new Map(entries.map((entry) => [entry.manifest.harnessId, entry]));
+    const ordered: string[] = [];
+    for (const id of props.chat.harnessPicker().order) {
+      if (byId.has(id) && !ordered.includes(id)) ordered.push(id);
+    }
+    for (const entry of entries) {
+      const id = entry.manifest.harnessId;
+      if (id !== 'fake' && !ordered.includes(id)) ordered.push(id);
+    }
+    const list: HarnessRow[] = [];
+    for (const id of ordered) {
+      const entry = byId.get(id);
+      if (entry) list.push(toRow(entry));
+    }
+    for (const harness of props.chat.harnesses()) {
+      if (harness.harnessId === 'fake' || list.some((row) => row.id === harness.harnessId))
+        continue;
+      list.push({
+        id: harness.harnessId,
+        name: harness.displayName,
+        installed: harness.availability === 'available',
+        command: harness.harnessId,
+        args: '—',
+        version: '—',
+        custom: harness.harnessId.startsWith('custom:'),
+        usesKeys: false,
+        statusKind: harness.availability === 'available' ? 'ready' : 'sign_in',
+      });
+    }
+    return list;
+  });
+
+  const activeIds = createMemo(() => {
+    const hidden = new Set(props.chat.harnessPicker().hidden);
+    return rows()
+      .filter((row) => row.installed && !hidden.has(row.id))
+      .map((row) => row.id);
+  });
+  const inactiveIds = createMemo(() => {
+    const hidden = new Set(props.chat.harnessPicker().hidden);
+    return rows()
+      .filter((row) => row.installed && hidden.has(row.id))
+      .map((row) => row.id);
+  });
+  const rowById = createMemo(() => new Map(rows().map((row) => [row.id, row])));
+  const missing = (): number => rows().filter((row) => !row.installed).length;
+
+  const moveRow = (id: string, target: string): void => {
+    const next = reorderTo(props.chat, rows(), id, target);
+    props.chat.setHarnessPicker(next);
+  };
+  const drag = createListDrag(activeIds, moveRow);
+
+  const setShown = (id: string, shown: boolean): void => {
+    const current = props.chat.harnessPicker();
+    const hidden = new Set(current.hidden);
+    if (shown) hidden.delete(id);
+    else hidden.add(id);
+    props.chat.setHarnessPicker({ ...current, hidden: [...hidden] });
+  };
+
+  return (
+    <Show
+      when={view() === 'list'}
+      fallback={
+        <Show
+          when={view() === 'install'}
+          fallback={
+            <CustomForm
+              rows={rows()}
+              onAdd={props.onAddCustomHarness}
+              onDone={back}
+              onCancel={back}
+            />
+          }
+        >
+          <InstallPage
+            rows={rows()}
+            onRunCommand={props.onRunCommand}
+            recheck={async () => {
+              await props.session.probeHarnesses();
+              await props.chat.refreshHarnesses();
+            }}
+          />
+        </Show>
+      }
+    >
+      <div class="ura-set-sections ura-set-sections-single">
+        <section class="ura-set-section" aria-labelledby="ura-set-h-harness-active">
+          <div class="ura-set-section-head">
+            <h3 id="ura-set-h-harness-active" class="ura-set-section-title">
+              {t('harnessesPage.active.title')}
+            </h3>
+            <p class="ura-set-section-note">{t('harnessesPage.active.note')}</p>
+          </div>
+          <Show
+            when={activeIds().length > 0}
+            fallback={<p class="ura-set-gallery-note">{t('harnessesPage.active.empty')}</p>}
+          >
+            <ol
+              ref={drag.ref}
+              class="ura-harness-list ura-set-harness-list"
+              aria-label={t('harnessesPage.active.label')}
+            >
+              <For each={activeIds()} keyed={(id) => id}>
+                {(id) => (
+                  <HarnessItem
+                    row={rowById().get(id()) as HarnessRow}
+                    draggable
+                    dragging={drag.dragging() === id()}
+                    onDrag={() => drag.start(id())}
+                    onStep={(by) => {
+                      const order = activeIds();
+                      const target = order[order.indexOf(id()) + by];
+                      if (target) moveRow(id(), target);
+                    }}
+                    providers={providersOf(props.session.providers(), id())}
+                    onOpenProvider={props.onOpenProvider}
+                    onRecheck={() => {
+                      void props.session.probeHarnesses().then(() => props.chat.refreshHarnesses());
+                    }}
+                    rechecking={props.session.busy()}
+                    shown
+                    onShown={(shown) => setShown(id(), shown)}
+                    commands={getHarnessCliCommands(id())}
+                    onRunCommand={props.onRunCommand}
+                  />
+                )}
+              </For>
+            </ol>
+          </Show>
+        </section>
+
+        <Show when={inactiveIds().length > 0}>
+          <section class="ura-set-section" aria-labelledby="ura-set-h-harness-inactive">
+            <div class="ura-set-section-head">
+              <h3 id="ura-set-h-harness-inactive" class="ura-set-section-title">
+                {t('harnessesPage.inactive.title')}
+              </h3>
+              <p class="ura-set-section-note">{t('harnessesPage.inactive.note')}</p>
+            </div>
+            <ul
+              class="ura-harness-list ura-set-harness-list"
+              aria-label={t('harnessesPage.inactive.title')}
+            >
+              <For each={inactiveIds()} keyed={(id) => id}>
+                {(id) => (
+                  <HarnessItem
+                    row={rowById().get(id()) as HarnessRow}
+                    draggable={false}
+                    dragging={false}
+                    providers={providersOf(props.session.providers(), id())}
+                    onOpenProvider={props.onOpenProvider}
+                    onRecheck={() => {
+                      void props.session.probeHarnesses().then(() => props.chat.refreshHarnesses());
+                    }}
+                    rechecking={props.session.busy()}
+                    shown={false}
+                    onShown={(shown) => setShown(id(), shown)}
+                    commands={getHarnessCliCommands(id())}
+                    onRunCommand={props.onRunCommand}
+                  />
+                )}
+              </For>
+            </ul>
+          </section>
+        </Show>
+
+        <section class="ura-set-section" aria-labelledby="ura-set-h-harness-more">
+          <h3 id="ura-set-h-harness-more" class="ura-set-section-title">
+            {t('harnessesPage.addMore')}
+          </h3>
+          <PropertyGroup label={t('harnessesPage.addMore')}>
+            <PropertyRow
+              label={t('harnessesPage.install.label')}
+              description={t('harnessesPage.install.count', { count: missing() })}
+              settingId="harnesses.install"
+              leading={rowIcon(Download)}
+            >
+              <Button
+                variant="secondary"
+                ariaLabel={t('harnessesPage.install.aria')}
+                trailingIcon={<ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
+                onClick={() => setView('install')}
+              >
+                {t('harnessesPage.browse')}
+              </Button>
+            </PropertyRow>
+            <PropertyRow
+              label={t('harnessesPage.custom.label')}
+              description={t('harnessesPage.custom.info')}
+              settingId="harnesses.custom"
+              leading={rowIcon(SquareTerminal)}
+            >
+              <Button
+                variant="secondary"
+                ariaLabel={t('harnessesPage.custom.aria')}
+                trailingIcon={<ChevronRight class="stroke-icon w-4 h-4" aria-hidden="true" />}
+                disabled={!props.onAddCustomHarness}
+                onClick={() => setView('custom')}
+              >
+                {t('harnessesPage.setUp')}
+              </Button>
+            </PropertyRow>
+          </PropertyGroup>
+        </section>
+      </div>
+    </Show>
+  );
+}
+
+function reorderTo(
+  chat: ChatSession,
+  rows: readonly HarnessRow[],
+  id: string,
+  target: string,
+): ReturnType<ChatSession['harnessPicker']> {
+  const current = chat.harnessPicker();
+  const ids = rows.map((row) => row.id);
+  const from = ids.indexOf(id);
+  const to = ids.indexOf(target);
+  if (from < 0 || to < 0) return current;
+  const [moved] = ids.splice(from, 1);
+  if (!moved) return current;
+  ids.splice(to, 0, moved);
+  const extras = current.order.filter((saved) => !ids.includes(saved));
+  return { ...current, order: [...ids, ...extras] };
+}
+
+function providersOf(all: readonly ProviderRecord[], harnessId: string): ProviderRecord[] {
+  return all.filter(
+    (provider) => provider.enabled && providerBindingsOf(provider).includes(harnessId),
+  );
+}
+
+function HarnessItem(props: {
+  readonly row: HarnessRow;
+  readonly draggable: boolean;
+  readonly dragging: boolean;
+  readonly providers: readonly ProviderRecord[];
+  readonly onOpenProvider?: (id: string) => void;
+  readonly onRecheck: () => void;
+  readonly rechecking: boolean;
+  readonly shown: boolean;
+  readonly onShown: (shown: boolean) => void;
+  readonly commands: ReturnType<typeof getHarnessCliCommands>;
+  readonly onRunCommand?: (command: string) => void;
+  readonly onDrag?: () => void;
+  readonly onStep?: (by: -1 | 1) => void;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const [open, setOpen] = createSignal(false);
+  const row = (): HarnessRow => props.row;
+  const needsSignIn = (): boolean =>
+    row().installed && !row().usesKeys && row().statusKind === 'sign_in';
+  const signInCommand = (): string | undefined => props.commands.connect;
+  return (
+    <li
+      class="ura-harness-item"
+      data-flip-item={props.draggable ? '' : undefined}
+      data-dragging={props.dragging ? 'true' : undefined}
+    >
+      <div class="ura-harness-card">
+        <div class="ura-harness-row-head">
+          <Show when={props.draggable}>
+            <button
+              type="button"
+              class="ura-harness-drag-handle"
+              aria-label={t('harnessesPage.move', { name: row().name })}
+              data-tooltip={t('harnessesPage.dragTip')}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                props.onDrag?.();
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                event.preventDefault();
+                props.onStep?.(event.key === 'ArrowUp' ? -1 : 1);
+              }}
+            >
+              <GripVertical class="stroke-icon w-4 h-4" aria-hidden="true" />
+            </button>
+          </Show>
+          <span class="ura-set-row-icon">
+            <HarnessLogo harnessId={row().id} compact />
+          </span>
+          <div class="ura-set-harness-copy">
+            <button
+              type="button"
+              class="ura-set-harness-name"
+              aria-expanded={open() ? 'true' : 'false'}
+              onClick={() => setOpen(!open())}
+            >
+              {row().name}
+              <ChevronDown
+                class="ura-harness-chevron stroke-icon w-3 h-3"
+                data-open={open() ? 'true' : undefined}
+                aria-hidden="true"
+              />
+            </button>
+            <span class="ura-set-harness-note">
+              <span role="status">
+                <Show
+                  when={!row().custom && !row().usesKeys && needsSignIn()}
+                  fallback={
+                    <Show
+                      when={!row().custom && !row().usesKeys}
+                      fallback={
+                        <span>
+                          {row().custom
+                            ? t('harnessesPage.state.custom')
+                            : t('harnessesPage.state.noSignIn')}
+                        </span>
+                      }
+                    >
+                      <span class="ura-set-signed-in">
+                        {t(
+                          row().statusKind === 'blocked'
+                            ? 'harnessesPage.state.blocked'
+                            : 'harnessesPage.state.ready',
+                        )}
+                      </span>
+                    </Show>
+                  }
+                >
+                  <span class="ura-set-error-text">{t('harnessesPage.state.signedOut')}</span>
+                </Show>
+              </span>
+            </span>
+          </div>
+          <div class="ura-harness-row-controls">
+            <Show when={needsSignIn()}>
+              <Show when={signInCommand()}>
+                {(command) => (
+                  <Button
+                    variant="ghost"
+                    ariaLabel={t('harnessesPage.signInAria', { name: row().name })}
+                    disabled={!props.onRunCommand}
+                    onClick={() => props.onRunCommand?.(command())}
+                  >
+                    {t('harnessesPage.signIn')}
+                  </Button>
+                )}
+              </Show>
+            </Show>
+            <Switch
+              ariaLabel={t('harnessesPage.showAria', { name: row().name })}
+              checked={row().installed && props.shown}
+              disabled={!row().installed}
+              onChange={(on) => props.onShown(on)}
+            />
+          </div>
+        </div>
+        <Collapse open={open()} lazy class="ura-divider-t">
+          <div class="ura-set-harness-detail" data-indent={props.draggable ? 'wide' : undefined}>
+            <dl class="ura-set-harness-facts">
+              <Show when={!row().custom}>
+                <dt>{t('harnessesPage.facts.providers')}</dt>
+                <dd class="ura-set-harness-providers">
+                  <For
+                    each={props.providers}
+                    keyed={(provider) => provider.providerId}
+                    fallback={t('harnessesPage.facts.noProviders')}
+                  >
+                    {(provider) => (
+                      <button
+                        type="button"
+                        class="ura-set-text-link"
+                        onClick={() => props.onOpenProvider?.(provider().providerId)}
+                      >
+                        <ProviderLogo record={provider()} compact />
+                        {provider().displayName}
+                      </button>
+                    )}
+                  </For>
+                </dd>
+              </Show>
+              <dt>{t('harnessesPage.facts.command')}</dt>
+              <dd>
+                <code>
+                  {[row().command, row().args].filter((part) => part && part !== '—').join(' ')}
+                </code>
+              </dd>
+              <Show when={row().version && row().version !== '—'}>
+                <dt>{t('harnessesPage.facts.version')}</dt>
+                <dd class="ura-set-key-line" role="status">
+                  {row().version}
+                  <button
+                    type="button"
+                    class="ura-set-key-test"
+                    aria-label={t('harnessesPage.recheckAria', { name: row().name })}
+                    data-tooltip={t('harnessesPage.recheckTip')}
+                    data-icon-only=""
+                    data-busy={props.rechecking ? 'true' : undefined}
+                    disabled={props.rechecking}
+                    onClick={() => props.onRecheck()}
+                  >
+                    <RefreshCw class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </dd>
+              </Show>
+              <Show when={row().website}>
+                {(url) => (
+                  <>
+                    <dt>{t('harnessesPage.facts.website')}</dt>
+                    <dd>
+                      <a
+                        class="ura-set-text-link"
+                        href={url()}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={t('harnessesPage.websiteAria', { name: row().name })}
+                      >
+                        {new URL(url()).host.replace(/^www\./, '')}
+                        <ExternalLink class="stroke-icon w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    </dd>
+                  </>
+                )}
+              </Show>
+            </dl>
+          </div>
+        </Collapse>
+      </div>
+    </li>
+  );
+}
+
+function InstallPage(props: {
+  readonly rows: readonly HarnessRow[];
+  readonly onRunCommand?: (command: string) => void;
+  readonly recheck: () => Promise<void>;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const [query, setQuery] = createSignal('');
+  const [installing, setInstalling] = createSignal<ReadonlySet<string>>(new Set());
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  onCleanup(() => {
+    for (const timer of timers) clearTimeout(timer);
+  });
+  const listed = untrack(
+    () => new Set(props.rows.filter((row) => !row.installed).map((row) => row.id)),
+  );
+  const hits = createMemo(() => {
+    const text = query().trim().toLowerCase();
+    return props.rows
+      .filter((row) => listed.has(row.id) && row.name.toLowerCase().includes(text))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+  const install = (id: string, command: string): void => {
+    if (installing().has(id)) return;
+    setInstalling((prev) => new Set(prev).add(id));
+    props.onRunCommand?.(command);
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      setInstalling((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      void props.recheck();
+    }, 1500);
+    timers.add(timer);
+  };
+  return (
+    <div class="ura-set-gallery ura-set-sections-single">
+      <div class="ura-set-toolbar">
+        <p class="ura-set-gallery-note">
+          {t('harnessesPage.install.count', { count: listed.size })}
+        </p>
+        <SearchField label={t('harnessesPage.install.search')} value={query()} onInput={setQuery} />
+      </div>
+      <Show
+        when={hits().length > 0}
+        fallback={<p class="ura-set-kb-empty">{t('harnessesPage.install.none')}</p>}
+      >
+        <div class="ura-set-form ura-set-install-list">
+          <PropertyGroup label={t('harnessesPage.install.title')}>
+            <For each={hits()} keyed={(row) => row.id}>
+              {(row) => {
+                const command = (): string | undefined => getHarnessCliCommands(row().id).install;
+                return (
+                  <PropertyRow
+                    label={row().name}
+                    settingId={`harnesses.install.${row().id}`}
+                    leading={
+                      <span class="ura-set-row-icon">
+                        <HarnessLogo harnessId={row().id} compact />
+                      </span>
+                    }
+                  >
+                    <Show when={row().website}>
+                      {(url) => (
+                        <a
+                          class="ura-set-website"
+                          data-tooltip={t('harnessesPage.facts.website')}
+                          href={url()}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={t('harnessesPage.websiteAria', { name: row().name })}
+                        >
+                          <ExternalLink class="stroke-icon w-4 h-4" aria-hidden="true" />
+                        </a>
+                      )}
+                    </Show>
+                    <Button
+                      variant="ghost"
+                      ariaLabel={t('harnessesPage.install.ariaRow', { name: row().name })}
+                      loading={installing().has(row().id)}
+                      loadingLabel={t('harnessesPage.installing')}
+                      disabled={!command() || !props.onRunCommand}
+                      onClick={() => {
+                        const cmd = command();
+                        if (cmd) install(row().id, cmd);
+                      }}
+                    >
+                      {t('harnessesPage.install.button')}
+                    </Button>
+                  </PropertyRow>
+                );
+              }}
+            </For>
+          </PropertyGroup>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+function CustomForm(props: {
+  readonly rows: readonly HarnessRow[];
+  readonly onAdd?: (harness: CustomAcpHarness) => Promise<void>;
+  readonly onDone: () => void;
+  readonly onCancel: () => void;
+}): JSX.Element {
+  const t = usePrimitiveTranslate();
+  const [name, setName] = createSignal('');
+  const [command, setCommand] = createSignal('');
+  const [args, setArgs] = createSignal('');
+  const [tried, setTried] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<CatalogKey | null>(null);
+  const submit = async (): Promise<void> => {
+    setTried(true);
+    if (name().trim() === '' || command().trim() === '' || busy()) return;
+    const slug =
+      name()
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'agent';
+    let id = `custom:${slug}`;
+    let seq = 2;
+    while (props.rows.some((row) => row.id === id)) {
+      id = `custom:${slug}-${seq}`;
+      seq += 1;
+    }
+    const parsed = customAcpHarnessSchema.safeParse({
+      harnessId: id,
+      displayName: name().trim(),
+      command: command().trim(),
+      args: args().trim().split(/\s+/).filter(Boolean),
+      envAllowlist: [],
+    });
+    if (!parsed.success) {
+      setError('harnessesPage.custom.invalid');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await props.onAdd?.(parsed.data);
+      props.onDone();
+    } catch {
+      setError('harnessesPage.custom.failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="ura-set-gallery ura-set-sections-single ura-set-form">
+      <PropertyGroup label={t('harnessesPage.custom.title')}>
+        <FieldRow
+          label={t('harnessesPage.custom.name.label')}
+          description={t('harnessesPage.custom.name.info')}
+          settingId="harnesses.custom.name"
+          glyph={Pencil}
+          value=""
+          placeholder={t('harnessesPage.custom.name.placeholder')}
+          error={
+            tried() && name().trim() === '' ? t('harnessesPage.custom.name.missing') : undefined
+          }
+          onSave={() => undefined}
+          onDraft={setName}
+        />
+        <FieldRow
+          label={t('harnessesPage.custom.command.label')}
+          description={t('harnessesPage.custom.command.info')}
+          settingId="harnesses.custom.command"
+          glyph={Terminal}
+          monospace
+          value=""
+          placeholder={t('harnessesPage.custom.command.placeholder')}
+          error={
+            tried() && command().trim() === ''
+              ? t('harnessesPage.custom.command.missing')
+              : undefined
+          }
+          onSave={() => undefined}
+          onDraft={setCommand}
+        />
+        <FieldRow
+          label={t('harnessesPage.custom.args.label')}
+          description={t('harnessesPage.custom.args.info')}
+          settingId="harnesses.custom.args"
+          glyph={SlidersHorizontal}
+          monospace
+          value=""
+          placeholder={t('harnessesPage.custom.args.placeholder')}
+          onSave={() => undefined}
+          onDraft={setArgs}
+        />
+      </PropertyGroup>
+      <Show when={error()}>
+        {(key) => (
+          <p class="ura-set-error-text" role="status">
+            {t(key())}
+          </p>
+        )}
+      </Show>
+      <footer class="ura-set-kb-footer">
+        <p class="ura-set-kb-footer-status" role="status" />
+        <Button variant="primary" loading={busy()} onClick={() => void submit()}>
+          {t('harnessesPage.custom.add')}
+        </Button>
+      </footer>
+    </div>
+  );
+}

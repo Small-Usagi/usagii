@@ -6,6 +6,7 @@ import { browserText } from './browser';
 import { commandsText } from './commands';
 import { compactionText } from './compaction';
 import { computerText } from './computer';
+import { harnessesPageText } from './harnesses';
 import { integrationsText } from './integrations';
 import { mcpText } from './mcp';
 import { notificationsText } from './notifications';
@@ -26,6 +27,7 @@ export const SETTINGS_TEXT_EN = {
   ...commandsText.en,
   ...compactionText.en,
   ...computerText.en,
+  ...harnessesPageText.en,
   ...integrationsText.en,
   ...mcpText.en,
   ...notificationsText.en,
@@ -47,6 +49,7 @@ export const SETTINGS_TEXT_JA = {
   ...commandsText.ja,
   ...compactionText.ja,
   ...computerText.ja,
+  ...harnessesPageText.ja,
   ...integrationsText.ja,
   ...mcpText.ja,
   ...notificationsText.ja,
@@ -68,6 +71,7 @@ export const SETTINGS_TEXT_ZH_HANS = {
   ...commandsText['zh-Hans'],
   ...compactionText['zh-Hans'],
   ...computerText['zh-Hans'],
+  ...harnessesPageText['zh-Hans'],
   ...integrationsText['zh-Hans'],
   ...mcpText['zh-Hans'],
   ...notificationsText['zh-Hans'],
@@ -89,6 +93,7 @@ export const SETTINGS_TEXT_ZH_HANT = {
   ...commandsText['zh-Hant'],
   ...compactionText['zh-Hant'],
   ...computerText['zh-Hant'],
+  ...harnessesPageText['zh-Hant'],
   ...integrationsText['zh-Hant'],
   ...mcpText['zh-Hant'],
   ...notificationsText['zh-Hant'],

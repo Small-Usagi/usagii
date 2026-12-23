@@ -158,7 +158,6 @@ import { ContextCachePanel } from './pages/ContextCachePanel';
 import { Diagnostics } from './pages/Diagnostics';
 import { ExtensionsPanel } from './pages/ExtensionsPanel';
 import { GeneralPanel } from './pages/GeneralPanel';
-import { HarnessesPanel } from './pages/HarnessesPanel';
 import { ProvidersPanel } from './pages/ProvidersPanel';
 import { QualificationPanel } from './pages/QualificationPanel';
 import { RepoAgentImportPreview } from './pages/RepoAgentImportPreview';
@@ -166,6 +165,7 @@ import { AgentsPage } from './pages/settings/AgentsPage';
 import { BrowserPage } from './pages/settings/BrowserPage';
 import { CommandsPage } from './pages/settings/CommandsPage';
 import { ComputerPage } from './pages/settings/ComputerPage';
+import { HarnessesPage } from './pages/settings/HarnessesPage';
 import { IntegrationsPage } from './pages/settings/IntegrationsPage';
 import { McpPage } from './pages/settings/McpPage';
 import { NotificationsPage } from './pages/settings/NotificationsPage';
@@ -2637,10 +2637,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
       icon: () => <Terminal class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
-        <HarnessesPanel
+        <HarnessesPage
           session={providerSession}
           chat={chatSession}
-          locale={i18n.locale()}
           onOpenProvider={openProviderFromHarnesses}
           onRunCommand={runHarnessCommandInTerminal}
           onAddCustomHarness={async (custom) => {
