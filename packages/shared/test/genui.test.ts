@@ -394,7 +394,7 @@ describe('GenUI v1 IPC envelopes and normalized AgentEvent variants', () => {
     expect(MESSAGE_TYPES).toContain('open_mock_preview');
     expect(MESSAGE_TYPES).toContain('mock_preview.server.get');
     expect(MESSAGE_TYPES).toContain('mock_preview.server.ready');
-    expect(MESSAGE_TYPES.length).toBe(333);
+    expect(MESSAGE_TYPES.length).toBe(335);
   });
 
   test('open_mock_preview and mock_preview.server.* round-trip and reject non-loopback URLs', () => {

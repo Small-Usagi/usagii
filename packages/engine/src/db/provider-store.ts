@@ -182,6 +182,11 @@ export interface ProviderStore {
     readonly providerId: string;
     readonly enabled: boolean;
   }): ProviderRecord | null;
+  /** Changes only `display_name` and `updated_at`; null when no record has the id. */
+  renameProvider(input: {
+    readonly providerId: string;
+    readonly displayName: string;
+  }): ProviderRecord | null;
   /** Updates assigned harnesses (`use_with` + `use_withs_json`) on any built-in or custom record. */
   setProviderBindings(input: {
     readonly providerId: string;
@@ -398,6 +403,20 @@ export function createProviderStore(db: Database, now: () => number): ProviderSt
       const changed = db
         .query('UPDATE provider_config SET enabled = ?2, updated_at = ?3 WHERE provider_id = ?1')
         .run(input.providerId, input.enabled ? 1 : 0, now());
+      if (changed.changes === 0) return null;
+      const row = db
+        .query<ProviderRow, [string]>(`${PROVIDER_SELECT} WHERE provider_id = ?1`)
+        .get(input.providerId);
+      return row ? toProviderRecord(row) : null;
+    },
+
+    renameProvider(input) {
+      this.seedDefaults();
+      const changed = db
+        .query(
+          'UPDATE provider_config SET display_name = ?2, updated_at = ?3 WHERE provider_id = ?1',
+        )
+        .run(input.providerId, input.displayName, now());
       if (changed.changes === 0) return null;
       const row = db
         .query<ProviderRow, [string]>(`${PROVIDER_SELECT} WHERE provider_id = ?1`)

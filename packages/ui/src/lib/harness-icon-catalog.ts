@@ -79,16 +79,20 @@ export function harnessIconTint(spec: HarnessIconSpec): string {
 export interface HarnessCliCommands {
   readonly install?: string;
   readonly connect?: string;
+  /** Signs the harness out; only for CLIs that document it. */
+  readonly disconnect?: string;
 }
 
 const HARNESS_CLI_COMMANDS: Readonly<Record<string, HarnessCliCommands>> = {
   'claude-code': {
     install: 'npm install -g @agentclientprotocol/claude-agent-acp @anthropic-ai/claude-code',
     connect: 'claude auth login',
+    disconnect: 'claude auth logout',
   },
   codex: {
     install: 'npm install -g @agentclientprotocol/codex-acp @openai/codex',
     connect: 'codex login',
+    disconnect: 'codex logout',
   },
   'gemini-cli': {
     install: 'npm install -g @google/gemini-cli',

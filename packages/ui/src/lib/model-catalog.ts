@@ -174,6 +174,8 @@ function endpointModels(
       seenIds.add(dedupeKey(model.modelId));
       // An OpenRouter model stored as `vendor/model` matches its catalog route by slug (case-insensitively).
       if (routerSlug) seenIds.add(routerSlug.toLowerCase());
+      // Switched off in Settings: known, but not pickable.
+      if (route?.hidden) continue;
       rows.push({
         modelId: model.modelId,
         displayName: model.displayName ?? model.modelId,

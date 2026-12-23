@@ -18,7 +18,6 @@ import {
   Keyboard,
   Layers,
   LayoutGrid,
-  Lock,
   Monitor,
   Palette,
   Plug,

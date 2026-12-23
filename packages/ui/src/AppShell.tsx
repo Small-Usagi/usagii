@@ -2615,7 +2615,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
           initialProviderId={pendingProviderId() ?? undefined}
           onConsumedInitialProvider={() => setPendingProviderId(null)}
           onRunCommand={runHarnessCommandInTerminal}
-          onOpenHarnesses={() => setSettingsTab('harnesses')}
         />
       ),
       get entries() {

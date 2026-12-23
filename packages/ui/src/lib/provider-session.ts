@@ -74,6 +74,8 @@ export interface ProviderSession {
    * code set. A failed call leaves the roster as it was.
    */
   setProviderEnabled(providerId: string, enabled: boolean): Promise<ProviderRecord | null>;
+  /** Persists only the nickname of a built-in or custom record; null with the error code set on failure. */
+  renameProvider(providerId: string, displayName: string): Promise<ProviderRecord | null>;
   /** Updates assigned harnesses (`useWiths`) on any built-in or custom provider. */
   setProviderBindings(
     providerId: string,
@@ -217,6 +219,20 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
       return null;
     } finally {
       if (!disposed) setBusy(false);
+    }
+  }
+
+  async function rename(providerId: string, displayName: string): Promise<ProviderRecord | null> {
+    if (!ipc.renameProvider) return null;
+    setErrorCode(null);
+    try {
+      const saved = await ipc.renameProvider(providerId, displayName);
+      if (disposed) return null;
+      upsertLocal(saved);
+      return saved;
+    } catch (error) {
+      if (!disposed) setErrorCode(errorCodeOf(error));
+      return null;
     }
   }
 
@@ -531,6 +547,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     },
     saveEndpoint: upsertEndpoint,
     setProviderEnabled: setEnabled,
+    renameProvider: rename,
     setProviderBindings: setBindings,
     refreshPlanAccess: () => loadPlanAccess(true),
     startPlanSignIn: (providerId, harnessId) =>

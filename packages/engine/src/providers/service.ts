@@ -50,6 +50,7 @@ export type ProviderInboundMessage = Extract<
       | 'provider.roster.get'
       | 'provider.upsert'
       | 'provider.enable'
+      | 'provider.rename'
       | 'provider.bindings.set'
       | 'provider.plan.access.get'
       | 'provider.plan.signin.start'
@@ -68,6 +69,7 @@ export const PROVIDER_INBOUND_TYPES = new Set<string>([
   'provider.roster.get',
   'provider.upsert',
   'provider.enable',
+  'provider.rename',
   'provider.bindings.set',
   'provider.plan.access.get',
   'provider.plan.signin.start',
@@ -218,6 +220,7 @@ function toRosterEntry(manifest: HarnessManifest, binaryPath: string | null): Ha
  * model discovery, and 29-target official harness binary certification probing.
  *
  * `provider.enable` is the only path that changes `enabled` on a seeded built-in record;
+ * `provider.rename` is the only path that changes a built-in's nickname (`displayName`);
  * `provider.upsert` ignores `enabled` for built-ins and never changes their identity or base URL.
  * A failed write leaves the stored record untouched.
  *
@@ -443,7 +446,11 @@ export class ProviderRegistryService {
     }
 
     // Built-in API-key & local providers validate credentials + reachability via a zero-token GET to their real vendor models endpoint.
-    if (target.kind === 'builtin' && !isOpenRouter) {
+    // A custom endpoint without a model yet has nothing to send a prompt to, so its model list is asked instead.
+    if (
+      (target.kind === 'builtin' && !isOpenRouter) ||
+      (target.kind === 'custom' && !requestedModel && target.models.length === 0)
+    ) {
       const endpointErr = validateProviderEndpoint(target);
       if (endpointErr) return testFailure(id, 'invalid_endpoint', null);
       const key = this.keyStore?.get(id);
@@ -587,6 +594,20 @@ export class ProviderRegistryService {
           v: PROTOCOL_VERSION,
           id: msg.id,
           type: 'provider.enable.result',
+          payload: { provider: this.withHasKey(saved) },
+        };
+      }
+
+      case 'provider.rename': {
+        const saved = await this.worker.providerOp<ProviderRecord | null>('renameProvider', {
+          providerId: msg.payload.providerId,
+          displayName: msg.payload.displayName,
+        });
+        if (!saved) throw new ProviderServiceError('unknown_provider');
+        return {
+          v: PROTOCOL_VERSION,
+          id: msg.id,
+          type: 'provider.rename.result',
           payload: { provider: this.withHasKey(saved) },
         };
       }
@@ -771,7 +792,7 @@ export class ProviderRegistryService {
         if (!target) {
           throw new ProviderServiceError('unknown_provider');
         }
-        const cacheKey = `models:${target.providerId}:${target.baseUrl}`;
+        const cacheKey = `models:${target.providerId}:${target.baseUrl}:${target.modelsEndpoint}`;
         const computeFetch = () =>
           fetchProviderModels(target, {
             fetchFn: this.fetchFn,
@@ -786,6 +807,8 @@ export class ProviderRegistryService {
                 namespace: 'models_catalog',
                 ttlMs: 15 * 60 * 1000,
                 estimateTokensSaved: (res) => (res.diff.ok ? res.models.length * 18 : 0),
+                // A rejected key or a stopped server must be asked again, not remembered.
+                shouldCache: (res) => res.diff.ok,
                 compute: computeFetch,
               })
             ).value

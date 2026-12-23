@@ -424,6 +424,9 @@ export function createNoopProviderIpc(): ProviderSessionIpc {
     async setProviderEnabled(providerId) {
       throw Object.assign(new Error('unknown_provider'), { code: 'unknown_provider', providerId });
     },
+    async renameProvider(providerId) {
+      throw Object.assign(new Error('unknown_provider'), { code: 'unknown_provider', providerId });
+    },
     async setProviderBindings(providerId) {
       throw Object.assign(new Error('unknown_provider'), { code: 'unknown_provider', providerId });
     },

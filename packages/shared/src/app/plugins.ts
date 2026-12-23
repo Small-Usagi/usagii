@@ -48,7 +48,10 @@ export const PLUGINS_METHODS = {
     z.strictObject({ lookupId }),
   ),
   /** Installs what a look-up found, replacing an installed plugin with the same id. */
-  'plugins.install': appMethod(z.strictObject({ lookupId }), z.strictObject({ id: pluginIdSchema })),
+  'plugins.install': appMethod(
+    z.strictObject({ lookupId }),
+    z.strictObject({ id: pluginIdSchema }),
+  ),
   'plugins.remove': appMethod(z.strictObject({ id: pluginIdSchema }), z.strictObject({})),
   /** Shows the plugins folder in Explorer. */
   'plugins.openFolder': appMethod(z.strictObject({}), z.strictObject({})),

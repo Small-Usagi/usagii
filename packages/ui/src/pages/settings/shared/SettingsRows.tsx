@@ -9,7 +9,7 @@ import {
   PropertyRow,
   PropertySection,
 } from '../../../primitives/form';
-import { CircleCheck, RotateCcw, Search, type Sun, Trash2 } from '../../../primitives/icon';
+import { CircleCheck, RotateCcw, type Sun, Trash2 } from '../../../primitives/icon';
 
 export type RowGlyph = typeof Sun;
 

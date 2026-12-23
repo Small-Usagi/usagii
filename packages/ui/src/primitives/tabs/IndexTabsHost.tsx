@@ -240,6 +240,10 @@ export function IndexTabsHost<TId extends string = string>(
 
   // Cross-component channel: child sections write it through IndexSubpageContext, including on unmount.
   const [subpage, setSubpage] = createSignal<IndexSubpage | null>(null, EXTERNAL_STORE_SIGNAL);
+  // Returns nothing: an effect that hands back the page would have it taken for a cleanup.
+  const announceSubpage = (page: IndexSubpage | null): void => {
+    setSubpage(page);
+  };
   const [headerSearch, setHeaderSearch] = createSignal<IndexHeaderSearch | null>(
     null,
     EXTERNAL_STORE_SIGNAL,
@@ -587,7 +591,7 @@ export function IndexTabsHost<TId extends string = string>(
               onScroll();
             }}
           >
-            <IndexSubpageContext value={setSubpage}>
+            <IndexSubpageContext value={announceSubpage}>
               <IndexHeaderSearchContext value={setHeaderSearch}>
                 <IndexLeaveGuardContext value={registerGuard}>
                   {props.children}

@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 333] = [
+pub const MESSAGE_TYPES: [&str; 335] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -129,6 +129,8 @@ pub const MESSAGE_TYPES: [&str; 333] = [
     "provider.upsert.result",
     "provider.enable",
     "provider.enable.result",
+    "provider.rename",
+    "provider.rename.result",
     "provider.bindings.set",
     "provider.bindings.set.result",
     "provider.plan.access.get",
@@ -1865,11 +1867,9 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                     "enabled",
                 ],
             )?;
-            let mut openrouter = false;
             if let Some(pid) = obj.get("providerId") {
                 let pid = pid.as_str().ok_or_else(durable_rejected)?;
-                openrouter = pid == "openrouter";
-                if !openrouter && (!pid.starts_with("custom:") || !is_identifier(pid)) {
+                if pid != "openrouter" && (!pid.starts_with("custom:") || !is_identifier(pid)) {
                     return Err(durable_rejected());
                 }
             }
@@ -1903,7 +1903,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
                 .get("models")
                 .and_then(Value::as_array)
                 .ok_or_else(durable_rejected)?;
-            if (!openrouter && models.is_empty()) || models.len() > 256 {
+            if models.len() > 256 {
                 return Err(durable_rejected());
             }
             for model in models {
@@ -1938,6 +1938,15 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
             require_only(obj, &["providerId", "enabled"])?;
             if !bounded_text(obj.get("providerId"), 1, 64)
                 || !matches!(obj.get("enabled"), Some(Value::Bool(_)))
+            {
+                return Err(durable_rejected());
+            }
+            Ok(())
+        }
+        "provider.rename" => {
+            require_only(obj, &["providerId", "displayName"])?;
+            if !bounded_text(obj.get("providerId"), 1, 64)
+                || !bounded_text(obj.get("displayName"), 1, 80)
             {
                 return Err(durable_rejected());
             }
@@ -2142,6 +2151,7 @@ pub fn validate_durable_request(kind: &str, payload: &Value) -> Result<(), Proto
         | "provider.roster"
         | "provider.upsert.result"
         | "provider.enable.result"
+        | "provider.rename.result"
         | "provider.bindings.set.result"
         | "provider.plan.access"
         | "provider.delete.result"
@@ -3124,11 +3134,13 @@ mod tests {
             "models": [],
         });
         assert!(validate_durable_request("provider.upsert", &draft).is_ok());
-        for id in ["openai", "custom:example"] {
-            let mut invalid = draft.clone();
-            invalid["providerId"] = serde_json::json!(id);
-            assert!(validate_durable_request("provider.upsert", &invalid).is_err());
-        }
+        let mut invalid = draft.clone();
+        invalid["providerId"] = serde_json::json!("openai");
+        assert!(validate_durable_request("provider.upsert", &invalid).is_err());
+        // A custom endpoint may be saved before its models are known.
+        let mut custom = draft.clone();
+        custom["providerId"] = serde_json::json!("custom:example");
+        assert!(validate_durable_request("provider.upsert", &custom).is_ok());
     }
 
     #[test]
@@ -4273,7 +4285,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 333);
+        assert_eq!(MESSAGE_TYPES.len(), 335);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

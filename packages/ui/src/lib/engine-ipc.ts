@@ -288,6 +288,11 @@ export interface ProviderSessionIpc {
     providerId: string,
     enabled: boolean,
   ): Promise<PayloadOf<'provider.enable.result'>['provider']>;
+  /** Persists only the nickname of a built-in or custom record; resolves to the saved record. */
+  renameProvider?(
+    providerId: string,
+    displayName: string,
+  ): Promise<PayloadOf<'provider.rename.result'>['provider']>;
   /** Updates assigned harnesses (`useWiths`) on any built-in or custom provider. */
   setProviderBindings?(
     providerId: string,
@@ -1399,6 +1404,15 @@ export function createEngineIpc(invoke: InvokeFn, listen?: ListenFn): EngineIpc 
         'provider.enable',
         { providerId, enabled },
         'provider.enable.result',
+      );
+      return reply.provider;
+    },
+
+    async renameProvider(providerId: string, displayName: string) {
+      const reply = await request(
+        'provider.rename',
+        { providerId, displayName },
+        'provider.rename.result',
       );
       return reply.provider;
     },

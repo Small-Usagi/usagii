@@ -217,27 +217,23 @@ export type NormalizedUsage = z.infer<typeof normalizedUsageSchema>;
  * Create (no `providerId`; the engine derives `custom:<slug>`) or update a custom endpoint.
  * Never carries a key: keys travel only over the native private channel (D5).
  */
-export const customProviderUpsertSchema = z
-  .strictObject({
-    providerId: z
-      .union([z.literal('openrouter'), z.string().regex(CUSTOM_PROVIDER_ID_RE)])
-      .optional(),
-    displayName: safeStr(80),
-    apiStyle: providerApiStyleSchema,
-    useWith: providerUseWithSchema,
-    useWiths: z.array(providerUseWithSchema).min(1).max(32).optional(),
-    baseUrl: z.string().url().max(256),
-    models: z.array(endpointModelSchema).max(256),
-    modelsEndpoint: safeStr(128).optional(),
-    compatibility: z.enum(['openai-compatible', 'anthropic-compatible']).optional(),
-    accessMode: z.enum(['api_key', 'local']).optional(),
-    accountAlias: safeStr(80).optional(),
-    enabled: z.boolean().optional(),
-  })
-  .refine(({ providerId, models }) => providerId === 'openrouter' || models.length > 0, {
-    path: ['models'],
-    message: 'Custom endpoints require at least one model',
-  });
+export const customProviderUpsertSchema = z.strictObject({
+  providerId: z
+    .union([z.literal('openrouter'), z.string().regex(CUSTOM_PROVIDER_ID_RE)])
+    .optional(),
+  displayName: safeStr(80),
+  apiStyle: providerApiStyleSchema,
+  useWith: providerUseWithSchema,
+  useWiths: z.array(providerUseWithSchema).min(1).max(32).optional(),
+  baseUrl: z.string().url().max(256),
+  /** May be empty: a server that needs a key can only list its models once the key is saved. */
+  models: z.array(endpointModelSchema).max(256),
+  modelsEndpoint: safeStr(128).optional(),
+  compatibility: z.enum(['openai-compatible', 'anthropic-compatible']).optional(),
+  accessMode: z.enum(['api_key', 'local']).optional(),
+  accountAlias: safeStr(80).optional(),
+  enabled: z.boolean().optional(),
+});
 export type CustomProviderUpsert = z.infer<typeof customProviderUpsertSchema>;
 
 /**
@@ -249,6 +245,13 @@ export const providerEnableSchema = z.strictObject({
   enabled: z.boolean(),
 });
 export type ProviderEnable = z.infer<typeof providerEnableSchema>;
+
+/** Sets only the nickname (`displayName`) of a built-in or custom record. */
+export const providerRenameSchema = z.strictObject({
+  providerId: safeStr(64),
+  displayName: safeStr(80),
+});
+export type ProviderRename = z.infer<typeof providerRenameSchema>;
 
 /** Sets the assigned real harness ids on any built-in or custom provider. */
 export const providerBindingsSetSchema = z.strictObject({
@@ -791,6 +794,8 @@ export const M6_MESSAGE_TYPES = [
   'provider.upsert.result',
   'provider.enable',
   'provider.enable.result',
+  'provider.rename',
+  'provider.rename.result',
   'provider.bindings.set',
   'provider.bindings.set.result',
   'provider.plan.access.get',
@@ -828,6 +833,8 @@ export const m6MessageSchema = z.discriminatedUnion('type', [
   envelope('provider.upsert.result', z.strictObject({ provider: providerRecordSchema })),
   envelope('provider.enable', providerEnableSchema),
   envelope('provider.enable.result', z.strictObject({ provider: providerRecordSchema })),
+  envelope('provider.rename', providerRenameSchema),
+  envelope('provider.rename.result', z.strictObject({ provider: providerRecordSchema })),
   envelope('provider.bindings.set', providerBindingsSetSchema),
   envelope('provider.bindings.set.result', z.strictObject({ provider: providerRecordSchema })),
   // `refresh` re-runs the harness sign-in checks; without it the last known states are returned.

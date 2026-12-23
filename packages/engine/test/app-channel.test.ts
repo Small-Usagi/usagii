@@ -92,7 +92,8 @@ describe('app settings', () => {
       const def = appSettingDef(name as AppSettingKey);
       const parsed = def.schema.safeParse(def.defaults);
       expect({ name, ok: parsed.success }).toEqual({ name, ok: true });
-      for (const field of def.projectFields) expect(Object.keys(def.defaults as object)).toContain(field);
+      for (const field of def.projectFields)
+        expect(Object.keys(def.defaults as object)).toContain(field);
     }
   });
 

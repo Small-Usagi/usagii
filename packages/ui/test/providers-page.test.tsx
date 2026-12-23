@@ -1,11 +1,12 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { fireEvent, render } from '@solidjs/testing-library';
-import type { CustomProviderUpsert, ProviderRecord } from '@usagii/shared';
+import type { CustomProviderUpsert, EndpointModel, ProviderRecord } from '@usagii/shared';
 import { createSignal } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
 import type { ProviderSession } from '../src/lib/provider-session';
 import { ProvidersPage } from '../src/pages/settings/ProvidersPage';
+import { IndexTabsHost } from '../src/primitives/tabs';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(2);
@@ -30,9 +31,21 @@ const RECORD: ProviderRecord = {
   hasKey: true,
 };
 
-function mount() {
-  const [providers, setProviders] = createSignal<ProviderRecord[]>([RECORD]);
-  const calls: Array<{ readonly method: string; readonly args: unknown[] }> = [];
+const record = (change: Partial<ProviderRecord>): ProviderRecord => ({ ...RECORD, ...change });
+const OPENAI = record({
+  providerId: 'openai',
+  displayName: 'OpenAI',
+  baseUrl: 'https://api.openai.com',
+  hasKey: false,
+});
+
+function mount(initial: readonly ProviderRecord[] = [RECORD]) {
+  const [providers, setProviders] = createSignal<ProviderRecord[]>([...initial]);
+  const calls: [string, ...unknown[]][] = [];
+  const patch = (id: string, change: Partial<ProviderRecord>): ProviderRecord => {
+    setProviders((prev) => prev.map((p) => (p.providerId === id ? { ...p, ...change } : p)));
+    return record({ ...change, providerId: id });
+  };
   const session = {
     providers,
     models: () => [],
@@ -40,99 +53,232 @@ function mount() {
     planAccess: () => [],
     busy: () => false,
     errorCode: () => null,
+    testResults: () => ({}),
+    testingProviderId: () => null,
+    bindingTargets: () => [
+      { id: 'opencode', label: 'OpenCode' },
+      { id: 'pi', label: 'Pi' },
+    ],
     setProviderEnabled: async (id: string, enabled: boolean) => {
-      calls.push({ method: 'setProviderEnabled', args: [id, enabled] });
-      setProviders((prev) => prev.map((p) => (p.providerId === id ? { ...p, enabled } : p)));
-      return { ...RECORD, enabled };
+      calls.push(['setProviderEnabled', id, enabled]);
+      return patch(id, { enabled });
+    },
+    renameProvider: async (id: string, displayName: string) => {
+      calls.push(['renameProvider', id, displayName]);
+      return patch(id, { displayName });
     },
     setKey: async (id: string, key: string) => {
-      calls.push({ method: 'setKey', args: [id, key] });
-      setProviders((prev) => prev.map((p) => (p.providerId === id ? { ...p, hasKey: true } : p)));
+      calls.push(['setKey', id, key]);
+      patch(id, { hasKey: true });
       return true;
     },
     testProvider: async () => ({ ok: true }),
     removeKey: async (id: string) => {
-      calls.push({ method: 'removeKey', args: [id] });
+      calls.push(['removeKey', id]);
+      patch(id, { hasKey: false });
       return true;
     },
-    setProviderBindings: async () => RECORD,
+    setProviderBindings: async (id: string, useWiths: string[]) => {
+      calls.push(['setProviderBindings', id, useWiths]);
+      return patch(id, { useWiths });
+    },
     setModelHidden: async () => true,
-    addProviderModel: async () => RECORD,
+    addProviderModel: async (input: EndpointModel & { providerId: string }) => {
+      calls.push(['addProviderModel', input]);
+      const { providerId, ...model } = input;
+      const old = providers().find((p) => p.providerId === providerId)?.models ?? [];
+      return patch(providerId, {
+        models: [...old.filter((m) => m.modelId !== model.modelId), model],
+      });
+    },
+    removeProviderModel: async (id: string, modelId: string) => {
+      calls.push(['removeProviderModel', id, modelId]);
+      const old = providers().find((p) => p.providerId === id)?.models ?? [];
+      return patch(id, { models: old.filter((m) => m.modelId !== modelId) });
+    },
     fetchModels: async () => null,
     startPlanSignIn: async () => undefined,
     probeHarnesses: async () => undefined,
     refreshPlanAccess: async () => undefined,
     addCustomProvider: async (input: CustomProviderUpsert) => {
-      calls.push({ method: 'addCustomProvider', args: [input] });
-      const record: ProviderRecord = {
-        ...RECORD,
+      calls.push(['addCustomProvider', input]);
+      const saved = record({
         providerId: 'custom:work',
         displayName: input.displayName,
         kind: 'custom',
         baseUrl: input.baseUrl,
         apiStyle: input.apiStyle,
         models: input.models,
-      };
-      setProviders((prev) => [...prev, record]);
-      return record;
+        hasKey: false,
+      });
+      setProviders((prev) => [...prev, saved]);
+      return saved;
     },
     deleteEndpoint: async () => undefined,
   } as unknown as ProviderSession;
   const i18n = createI18n('en');
   const view = render(() => (
     <PrimitiveI18nProvider i18n={i18n}>
-      <ProvidersPage session={session} />
+      <IndexTabsHost
+        ariaLabel="Settings"
+        tabs={[{ id: 'providers', label: 'Model providers' }]}
+        value="providers"
+        onChange={() => {}}
+      >
+        <ProvidersPage session={session} />
+      </IndexTabsHost>
     </PrimitiveI18nProvider>
   ));
-  return { view, calls, providers };
+  const click = async (role: 'button' | 'switch', name: string | RegExp): Promise<void> => {
+    fireEvent.click(view.getByRole(role, { name }));
+    await settle();
+  };
+  const type = async (label: string, value: string, commit = false): Promise<void> => {
+    const input = view.getByLabelText(label);
+    fireEvent.input(input, { target: { value } });
+    if (commit) fireEvent.keyDown(input, { key: 'Enter' });
+    await settle();
+  };
+  const text = () => view.container.textContent ?? '';
+  return { view, calls, click, type, text };
 }
 
+beforeEach(() => window.localStorage.clear());
+
 describe('ProvidersPage', () => {
-  test('lists connected providers, switches one off and opens its details', async () => {
-    const page = mount();
+  test('a provider that is switched off moves to Inactive and says where it works', async () => {
+    const page = mount([record({ models: [{ modelId: 'acme/coder' }] })]);
     await settle();
-    expect(page.view.container.textContent).toContain('OpenRouter');
-    expect(page.view.container.textContent).toContain('API key');
-    fireEvent.click(page.view.getByRole('switch', { name: 'Use OpenRouter' }));
-    await settle();
-    expect(page.calls).toContainEqual({
-      method: 'setProviderEnabled',
-      args: ['openrouter', false],
-    });
-    fireEvent.click(page.view.getByRole('button', { name: /OpenRouter/ }));
-    await settle();
-    expect(page.view.container.textContent).toContain('Connection');
-    expect(page.view.container.textContent).toContain('Models');
-    expect(page.view.container.textContent).toContain('Saved. You pay for what you use.');
+    expect(page.text()).toContain('API key \u00B7 1 model');
+    expect(page.view.getByLabelText('Works in opencode')).toBeTruthy();
+    expect(page.text()).not.toContain('Inactive');
+    await page.click('switch', 'Use OpenRouter');
+    expect(page.calls).toEqual([['setProviderEnabled', 'openrouter', false]]);
+    expect(page.text()).toContain('Inactive');
   });
 
-  test('browses the catalogue and adds a custom endpoint with models', async () => {
+  test('the Add card stays while a search finds nothing', async () => {
     const page = mount();
     await settle();
-    fireEvent.click(page.view.getByRole('button', { name: 'Add provider' }));
+    await page.type('Search providers', 'zzz');
+    expect(page.text()).toContain('None of your providers match.');
+    expect(page.view.getByRole('button', { name: 'Add provider' })).toBeTruthy();
+  });
+
+  test('opening a provider from the catalogue does not add it', async () => {
+    const page = mount([RECORD, OPENAI]);
     await settle();
-    expect(page.view.container.textContent).toContain('Popular');
-    expect(page.view.container.textContent).toContain('Anthropic');
-    fireEvent.click(page.view.getByRole('button', { name: 'Custom endpoint' }));
+    await page.click('button', 'Add provider');
+    expect(page.text()).toContain('Popular');
+    await page.click('button', /^OpenAI/);
+    expect(page.text()).toContain('Connect first to see its models.');
+    expect(page.view.queryByRole('switch', { name: 'Use OpenAI' })).toBeNull();
+    expect(window.localStorage.getItem('usagii.providers.added.v1')).toBeNull();
+    await page.type('API key', 'sk-test', true);
+    expect(page.calls).toContainEqual(['setKey', 'openai', 'sk-test']);
+    expect(page.view.getByRole('switch', { name: 'Use OpenAI' })).toBeTruthy();
+  });
+
+  test('replacing a key keeps the old one until the new one is saved', async () => {
+    const page = mount();
     await settle();
-    fireEvent.input(page.view.getByLabelText('Nickname'), { target: { value: 'Work gateway' } });
-    fireEvent.input(page.view.getByLabelText('Address'), {
-      target: { value: 'https://gateway.example.com/v1' },
+    await page.click('button', /^OpenRouter/);
+    expect(page.text()).toContain('Saved. You pay for what you use.');
+    await page.click('button', 'Replace API key');
+    await page.click('button', 'Cancel');
+    expect(page.calls).toEqual([]);
+    await page.click('button', 'Replace API key');
+    await page.type('API key', 'sk-new', true);
+    expect(page.calls).toEqual([['setKey', 'openrouter', 'sk-new']]);
+  });
+
+  test('a nickname is saved, and the last harness stays on', async () => {
+    const page = mount();
+    await settle();
+    await page.click('button', /^OpenRouter/);
+    await page.type('Nickname', 'Work router', true);
+    expect(page.calls).toEqual([['renameProvider', 'openrouter', 'Work router']]);
+    await page.click('button', 'OpenCode');
+    expect(page.calls).toHaveLength(1);
+    await page.click('button', 'Pi');
+    expect(page.calls[1]).toEqual(['setProviderBindings', 'openrouter', ['opencode', 'pi']]);
+  });
+
+  test('one switch covers the plan and the API key', async () => {
+    const page = mount([
+      { ...OPENAI, hasKey: true },
+      record({
+        providerId: 'chatgpt-subscription',
+        displayName: 'OpenAI (ChatGPT)',
+        accessMode: 'subscription',
+        hasKey: false,
+      }),
+    ]);
+    await settle();
+    await page.click('switch', 'Use OpenAI');
+    expect(page.calls).toEqual([
+      ['setProviderEnabled', 'openai', false],
+      ['setProviderEnabled', 'chatgpt-subscription', false],
+    ]);
+  });
+
+  test('models can be added, edited and removed', async () => {
+    const page = mount();
+    await settle();
+    await page.click('button', /^OpenRouter/);
+    await page.click('button', 'Add model');
+    await page.type('Model ID', 'acme/coder');
+    await page.type('Context window', '200K');
+    fireEvent.submit(page.view.container.querySelector('.ura-set-model-form') as HTMLFormElement);
+    await settle();
+    expect(page.calls[0]?.[1]).toMatchObject({
+      providerId: 'openrouter',
+      modelId: 'acme/coder',
+      contextWindow: 200_000,
     });
-    fireEvent.input(page.view.getByLabelText('Models'), {
-      target: { value: 'company-coder, company-large' },
-    });
+    expect(page.text()).toContain('1 of 1 on');
+    expect(page.text()).toContain('200K context');
+    await page.click('button', 'Edit acme/coder');
+    await page.click('button', 'Remove');
+    expect(page.calls.at(-1)).toEqual(['removeProviderModel', 'openrouter', 'acme/coder']);
+    expect(page.text()).toContain('No models yet.');
+  });
+
+  test('a custom endpoint is checked and can be added without naming its models', async () => {
+    const page = mount();
     await settle();
-    fireEvent.click(page.view.getByRole('button', { name: 'Add endpoint' }));
-    await settle();
-    const added = page.calls.find((call) => call.method === 'addCustomProvider');
-    expect(added).toBeTruthy();
-    expect(added?.args[0]).toMatchObject({
+    await page.click('button', 'Add provider');
+    await page.click('button', 'Custom endpoint');
+    await page.type('Nickname', 'openrouter');
+    await page.type('Address', 'http://example.com');
+    await page.click('button', 'Add endpoint');
+    expect(page.text()).toContain('Another provider has this nickname.');
+    expect(page.text()).toContain('Use https, or http for localhost only.');
+    expect(page.calls).toEqual([]);
+    await page.type('Nickname', 'Work gateway');
+    await page.type('Address', 'https://gateway.example.com/v1');
+    await page.type('Model list path', '/models');
+    await page.click('button', 'Add endpoint');
+    expect(page.calls[0]?.[1]).toMatchObject({
       displayName: 'Work gateway',
       baseUrl: 'https://gateway.example.com/v1',
       apiStyle: 'openai',
-      models: [{ modelId: 'company-coder' }, { modelId: 'company-large' }],
+      models: [],
+      modelsEndpoint: '/models',
     });
-    expect(page.view.container.textContent).toContain('Work gateway');
+    expect(page.view.getByRole('switch', { name: 'Use Work gateway' })).toBeTruthy();
+  });
+
+  test('duplicating keeps everything but the key', async () => {
+    const page = mount();
+    await settle();
+    await page.click('button', /^OpenRouter/);
+    await page.click('button', 'Duplicate OpenRouter');
+    await page.click('button', 'Add endpoint');
+    expect(page.calls).toHaveLength(1);
+    expect(page.calls[0]?.[1]).toMatchObject({
+      baseUrl: 'https://openrouter.ai/api/v1',
+      useWiths: ['opencode'],
+    });
   });
 });

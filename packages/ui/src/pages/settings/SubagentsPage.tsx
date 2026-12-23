@@ -544,14 +544,13 @@ function RoleModelNote(props: {
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const source = useHarnessModels();
-  if (isSubagentInheritHarnessId(props.profile.harnessId)) {
-    return <span class="ura-set-role-model">{props.same}</span>;
-  }
-  const label = harnessModelLabel(source, modelChoiceOf(props.profile));
+  const inherits = () => isSubagentInheritHarnessId(props.profile.harnessId);
+  const label = () =>
+    inherits() ? props.same : harnessModelLabel(source, modelChoiceOf(props.profile));
   return (
     <span class="ura-set-role-model">
       <Show
-        when={label}
+        when={label()}
         fallback={<span class="ura-set-error-text">{t('subagentsPage.role.modelGone')}</span>}
       >
         {(text) => text().replace('Default model, ', '')}
