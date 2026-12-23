@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import {
   type AhpEnvelope,
@@ -55,6 +55,14 @@ afterEach(() => {
   for (const r of roots.splice(0)) {
     r.remove();
   }
+});
+
+// Settings pages load on demand; loaded up front, they draw in the same step as in a warmed-up app.
+beforeAll(async () => {
+  const pages = await import('../src/pages/settings/lazy-pages');
+  await Promise.all(
+    Object.values(pages).map((page) => ('preload' in page ? page.preload() : undefined)),
+  );
 });
 
 describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
@@ -337,8 +345,8 @@ describe('Step 5 ChatWorkspace & AppShell M2 Phase 4 UI', () => {
     // Open Settings dialog (Appearance + Diagnostics tabs) and close without losing draft.
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
-    // Appearance's main page: the App theme row's button to the theme gallery.
-    expect(view.getByRole('button', { name: 'Browse themes' })).toBeTruthy();
+    // Settings opens on General.
+    expect(view.getByRole('switch', { name: 'Jump to messages' })).toBeTruthy();
 
     fireEvent.click(view.getByRole('button', { name: 'Diagnostics' }));
     await flush();

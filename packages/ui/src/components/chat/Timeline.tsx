@@ -66,6 +66,7 @@ import {
   inlineBlockRegistry,
 } from '../../registries/inlineBlockRegistry';
 import { usePrimitiveTranslate } from '../primitives/shared';
+import { useChatDetail } from './chat-detail';
 import { effortMeta } from './composer/effort-levels';
 import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
@@ -218,6 +219,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const isStickyUserHeader = (): boolean => Boolean(props.stickyUserHeader);
   const showPromptNavigator = (): boolean => props.promptNavigator !== false;
   const showInlineAssistantActions = (): boolean => props.inlineAssistantActions !== false;
+  const chatDetail = useChatDetail();
   const is12HourTime = (): boolean => props.timeFormat === '12h';
 
   const harnessName = (turn: HydratedTurn) =>
@@ -848,7 +850,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                   isStreaming={currentTurn.status === 'open' || replyWaiting()}
                                   codeBlockAddon={codeRunAddonFor(currentTurn.turnId)}
                                 />
-                                <Show when={live() && throughput()}>
+                                <Show when={chatDetail().showReplySpeed && live() && throughput()}>
                                   {(tps) => (
                                     <span class="ura-chat-tps">
                                       {t('chat.timeline.tps', { tps: tps() })}
@@ -1079,11 +1081,17 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                 <footer class="ura-chat-footer">
                                   <div class="ura-chat-meta" data-turn-meta={currentTurn.turnId}>
                                     <span class="ura-chat-meta-stack">
-                                      <span class="ura-chat-meta-field ura-chat-model">
-                                        {modelName(currentTurn)}
-                                      </span>
+                                      <Show when={chatDetail().showReplyModel}>
+                                        <span class="ura-chat-meta-field ura-chat-model">
+                                          {modelName(currentTurn)}
+                                        </span>
+                                      </Show>
                                       <span class="ura-chat-meta-line">
-                                        <Show when={harnessName(currentTurn)}>
+                                        <Show
+                                          when={
+                                            chatDetail().showReplyModel && harnessName(currentTurn)
+                                          }
+                                        >
                                           {(name) => (
                                             <span class="ura-chat-harness">
                                               <HarnessIcon id={currentTurn.harnessId ?? ''} />
@@ -1093,7 +1101,9 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         </Show>
                                         <Show
                                           when={
-                                            currentTurn.effort && currentTurn.effort !== 'default'
+                                            chatDetail().showReplyModel &&
+                                            currentTurn.effort &&
+                                            currentTurn.effort !== 'default'
                                           }
                                         >
                                           <span class="ura-chat-effort">
@@ -1134,7 +1144,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
 
                                   <div class="ura-chat-footer-controls">
                                     <div class="ura-chat-rail">
-                                      <Show when={elapsed()}>
+                                      <Show when={chatDetail().showReplyTime && elapsed()}>
                                         {(time) => (
                                           <span class="ura-chat-meta-field ura-chat-time">
                                             {time()}

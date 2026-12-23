@@ -133,6 +133,9 @@ export const failingContrastPairSchema = z.strictObject({
   requiredRatio: z.union([z.literal(3), z.literal(4.5)]),
 });
 
+/** How much of a reply's thoughts and tool calls the chat opens by itself. */
+export const chatDetailSchema = z.enum(['compact', 'normal', 'verbose']);
+
 /** Profile appearance settings persisted and synchronized over the wire. */
 export const appearanceSettingsSchema = z.strictObject({
   mode: appearanceModeSchema,
@@ -172,6 +175,11 @@ export const appearanceSettingsSchema = z.strictObject({
   promptNavigator: z.boolean().default(true),
   inlineAssistantActions: z.boolean().default(true),
   visualResponses: z.boolean().default(true),
+  chatDetail: chatDetailSchema.default('normal'),
+  showReplyModel: z.boolean().default(true),
+  showReplyTime: z.boolean().default(true),
+  /** Tokens per second under a running reply. */
+  showReplySpeed: z.boolean().default(false),
   activeTurnSendMode: sendQueueModeSchema.default('queue'),
   buttonRipple: z.boolean().default(false),
 });
@@ -241,6 +249,9 @@ export type WeekStartsOn = z.infer<typeof weekStartsOnSchema>;
 /** Chat column width preset. */
 export type ChatWidth = z.infer<typeof chatWidthSchema>;
 
+/** How much of a reply's thoughts and tool calls the chat opens by itself. */
+export type ChatDetail = z.infer<typeof chatDetailSchema>;
+
 /** Validated imported theme snapshot. */
 export type ThemeSnapshot = z.infer<typeof themeSnapshotSchema>;
 
@@ -278,6 +289,10 @@ export const DEFAULT_APPEARANCE_SETTINGS: Readonly<AppearanceSettings> = Object.
   promptNavigator: true,
   inlineAssistantActions: true,
   visualResponses: true,
+  chatDetail: 'normal',
+  showReplyModel: true,
+  showReplyTime: true,
+  showReplySpeed: false,
   activeTurnSendMode: 'queue',
   buttonRipple: false,
 });

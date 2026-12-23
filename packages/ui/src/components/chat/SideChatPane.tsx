@@ -47,6 +47,7 @@ import {
 import { Button } from '../primitives';
 import { spawnToast, usePrimitiveTranslate } from '../primitives/shared';
 import type { ComposerModelSource } from './Composer';
+import { useChatDetail } from './chat-detail';
 import { ComposerAttachMenu } from './composer/ComposerAttachMenu';
 import { ComposerContextRing } from './composer/ComposerContextRing';
 import { ComposerPopover } from './composer/ComposerPopover';
@@ -1039,6 +1040,7 @@ function SideChatTurnView(props: {
     }
   };
 
+  const chatDetail = useChatDetail();
   const copyKey = (): string => `reply:${props.turn.turnId}`;
 
   return (
@@ -1092,9 +1094,13 @@ function SideChatTurnView(props: {
         <footer class="ura-chat-footer">
           <div class="ura-chat-meta">
             <span class="ura-chat-meta-stack">
-              <span class="ura-chat-meta-field ura-chat-model">{props.modelName(props.turn)}</span>
+              <Show when={chatDetail().showReplyModel}>
+                <span class="ura-chat-meta-field ura-chat-model">
+                  {props.modelName(props.turn)}
+                </span>
+              </Show>
               <span class="ura-chat-meta-line">
-                <Show when={props.harnessName(props.turn.harnessId)}>
+                <Show when={chatDetail().showReplyModel && props.harnessName(props.turn.harnessId)}>
                   {(name) => (
                     <span class="ura-chat-harness">
                       <HarnessIcon id={props.turn.harnessId ?? ''} />
@@ -1112,7 +1118,7 @@ function SideChatTurnView(props: {
           </div>
           <div class="ura-chat-footer-controls">
             <div class="ura-chat-rail">
-              <Show when={startedTime()}>
+              <Show when={chatDetail().showReplyTime && startedTime()}>
                 {(time) => <span class="ura-chat-meta-field ura-chat-time">{time()}</span>}
               </Show>
               <div class="ura-chat-hover-actions">

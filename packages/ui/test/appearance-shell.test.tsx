@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import type { JSX } from '@solidjs/web';
@@ -30,6 +30,7 @@ import { translate } from '../src/i18n/catalog';
 import type { AppearanceSessionIpc } from '../src/lib/appearance-session';
 import { createNoopWorkspaceIpc } from '../src/lib/noop-ipc';
 import type { PreviewIpcPort } from '../src/lib/preview-ipc';
+import * as settingsPages from '../src/pages/settings/lazy-pages';
 import {
   type MediaQueryListLike,
   type MediaQueryPort,
@@ -53,6 +54,13 @@ type MediaQueryString =
   | typeof QUERY_CONTRAST_MORE
   | typeof QUERY_REDUCED_TRANSPARENCY
   | typeof QUERY_FORCED_COLORS;
+
+// Settings pages load on demand; loaded up front, they draw in the same step as in a warmed-up app.
+beforeAll(async () => {
+  await Promise.all(
+    Object.values(settingsPages).map((page) => ('preload' in page ? page.preload() : undefined)),
+  );
+});
 
 const ALL_MEDIA_QUERIES: readonly MediaQueryString[] = [
   QUERY_DARK,
@@ -333,6 +341,8 @@ async function mountAppearance(
   const mounted = await mountShell(options);
   fireEvent.click(mounted.view.getByRole('button', { name: 'Settings' }));
   await flush();
+  fireEvent.click(mounted.view.getByRole('tab', { name: 'Appearance' }));
+  await flush();
   return mounted;
 }
 
@@ -589,9 +599,7 @@ describe('AppShell views', () => {
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Settings' }))).toBe(true);
-    expect(
-      view.getByRole('button', { name: translate('en', 'appearance.browseThemes') }),
-    ).toBeTruthy();
+    expect(view.getByLabelText('Time format')).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: 'Providers' }));
     await flush();
     expect(view.getByLabelText('Search providers')).toBeTruthy();
@@ -633,9 +641,7 @@ describe('AppShell views', () => {
     fireEvent.click(view.getByRole('button', { name: 'Settings' }));
     await flush();
     expect(isPressed(view.getByRole('button', { name: 'Settings' }))).toBe(true);
-    expect(
-      view.getByRole('button', { name: translate('en', 'appearance.browseThemes') }),
-    ).toBeTruthy();
+    expect(view.getByLabelText('Time format')).toBeTruthy();
     fireEvent.click(view.getByRole('tab', { name: 'Providers' }));
     await flush();
     expect(view.getByLabelText('Search providers')).toBeTruthy();
@@ -997,9 +1003,7 @@ describe('AppShell settings hub integration', () => {
     );
   });
   test('Escape on a sub-page steps back to the section without closing Settings', async () => {
-    const { view } = await mountShell();
-    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
-    await flush();
+    const { view } = await mountAppearance();
     fireEvent.click(view.getByRole('button', { name: translate('en', 'appearance.browseThemes') }));
     await flush();
     const host = settingsHub();
@@ -1022,9 +1026,7 @@ describe('AppShell settings hub integration', () => {
   }, 20_000);
 
   test('a search hit in the open section leaves its sub-page and reveals the row', async () => {
-    const { view } = await mountShell();
-    fireEvent.click(view.getByRole('button', { name: 'Settings' }));
-    await flush();
+    const { view } = await mountAppearance();
     fireEvent.click(view.getByRole('button', { name: translate('en', 'appearance.browseThemes') }));
     await flush();
     const search = view.getByRole('searchbox', { name: translate('en', 'settings.search.label') });
@@ -1110,10 +1112,10 @@ describe('AppShell settings hub integration', () => {
     ).toBe(true);
     expect(within(settingsDialog()).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
     expect(textOf(host, '.ura-index-nav-toggle-name')).toBe('Settings sections');
-    expect(textOf(host, '.ura-index-nav-toggle-value')).toBe('Appearance');
-    expect(textOf(host, '.ura-index-sheet-title')).toBe('Appearance');
+    expect(textOf(host, '.ura-index-nav-toggle-value')).toBe('General');
+    expect(textOf(host, '.ura-index-sheet-title')).toBe('General');
     expect(textOf(host, '.ura-index-sheet-description')).toBe(
-      translate('en', 'settings.description.appearance'),
+      translate('en', 'settings.description.general'),
     );
   });
 
@@ -1255,7 +1257,7 @@ describe('AppShell settings hub integration', () => {
         translate(locale, 'shell.view.settings'),
       );
       expect(textOf(host, '.ura-index-sheet-title')).toBe(
-        translate(locale, 'shell.view.appearance'),
+        translate(locale, 'shell.settings.general'),
       );
     });
   }

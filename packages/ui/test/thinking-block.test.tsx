@@ -1,6 +1,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { PendingApprovalItem, ToolOutputRef } from '@usagii/shared';
+import { ChatDetailContext } from '../src/components/chat/chat-detail';
 import { ThinkingBlock } from '../src/components/chat/thinking/ThinkingBlock';
 import { ReasoningPillBlock } from '../src/features/chat/ChatInlineBlocks';
 import type { HydratedActivity } from '../src/lib/chat-session';
@@ -897,4 +898,58 @@ test('a running tool counts whole seconds and a finished one shows its exact tim
     [...view.container.querySelectorAll('.ura-tool-dur-label')].map((el) => el.textContent);
   expect(labels()).toEqual(['0.3s', '7s']);
   await waitFor(() => expect(labels()).toEqual(['0.3s', '8s']), { timeout: 2500 });
+});
+
+test('compact keeps cards closed while they run, verbose keeps cards and rows open, an approval always shows', () => {
+  const [level, setLevel] = createSignal<'compact' | 'normal' | 'verbose'>('compact');
+  const [live, setLive] = createSignal(true);
+  const [approvals, setApprovals] = createSignal<readonly PendingApprovalItem[]>([]);
+  const view = render(() => (
+    <ChatDetailContext
+      value={() => ({
+        chatDetail: level(),
+        showReplyModel: true,
+        showReplyTime: true,
+        showReplySpeed: false,
+      })}
+    >
+      <ThinkingBlock
+        live={live()}
+        activity={[
+          {
+            kind: 'tool',
+            id: 't-1',
+            toolCallId: 'c1',
+            title: 'bun test',
+            toolKind: 'execute',
+            command: 'bun test',
+            summary: '3 pass',
+            status: live() ? 'in_progress' : 'completed',
+            createdAt: 1000,
+          },
+        ]}
+        plan={[]}
+        thoughtText=""
+        pendingApprovals={approvals()}
+      />
+    </ChatDetailContext>
+  ));
+  const card = () => view.container.querySelector('.ura-tools-card')?.getAttribute('data-expanded');
+  const row = () =>
+    view.container.querySelector('.ura-tool-row-btn')?.getAttribute('aria-expanded');
+  expect(card()).toBe('false');
+  setLevel('normal');
+  expect([card(), row()]).toEqual(['true', 'false']);
+  setLive(false);
+  expect(card()).toBe('false');
+  setLevel('verbose');
+  expect([card(), row()]).toEqual(['true', 'true']);
+  // A row the reader closed stays closed.
+  fireEvent.click(view.container.querySelector('.ura-tool-row-btn') as HTMLElement);
+  expect(row()).toBe('false');
+  setLevel('compact');
+  setApprovals([
+    { requestId: 'r1', turnId: 't', title: 'bun test', toolKind: 'execute' } as PendingApprovalItem,
+  ]);
+  expect(card()).toBe('true');
 });

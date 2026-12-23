@@ -11,15 +11,19 @@ import {
   PropertySection,
 } from '../primitives/form';
 import {
+  Brain,
   ChatDownload,
   ChatQuestion,
   Clock,
+  ClockFading,
+  Gauge,
   Languages,
   LayoutGrid,
   ListCollapse,
   ListTriangle,
   Pin,
   QueueList,
+  Sparkles,
 } from '../primitives/icon';
 import { AppearanceLoadError, AppearanceToggle } from './AppearanceControls';
 import { createAppearanceFields } from './appearance-fields';
@@ -138,6 +142,51 @@ export function GeneralPanel(props: {
               settingId="general.stickyUserHeader"
               label={t('appearance.stickyUserHeader.label')}
               description={t('appearance.stickyUserHeader.info')}
+            />
+          </PropertyGroup>
+          <PropertyGroup label={t('appearance.reading.replies')}>
+            <PropertyRow
+              label={t('appearance.chatDetail.label')}
+              description={t(`appearance.chatDetail.info.${settings().chatDetail}`)}
+              settingId="general.chatDetail"
+              leading={<PropertyIcon glyph={Brain} />}
+            >
+              <SegmentedControl
+                ariaLabel={t('appearance.chatDetail.label')}
+                value={settings().chatDetail}
+                options={[
+                  { value: 'compact', label: t('appearance.chatDetail.compact') },
+                  { value: 'normal', label: t('appearance.chatDetail.normal') },
+                  { value: 'verbose', label: t('appearance.chatDetail.verbose') },
+                ]}
+                disabled={!ready()}
+                error={errorFor('chatDetail')}
+                onChange={(chatDetail) => save('chatDetail', chatDetail)}
+              />
+            </PropertyRow>
+            <AppearanceToggle
+              fields={fields}
+              name="showReplyModel"
+              glyph={Sparkles}
+              settingId="general.showReplyModel"
+              label={t('appearance.showReplyModel.label')}
+              description={t('appearance.showReplyModel.info')}
+            />
+            <AppearanceToggle
+              fields={fields}
+              name="showReplyTime"
+              glyph={ClockFading}
+              settingId="general.showReplyTime"
+              label={t('appearance.showReplyTime.label')}
+              description={t('appearance.showReplyTime.info')}
+            />
+            <AppearanceToggle
+              fields={fields}
+              name="showReplySpeed"
+              glyph={Gauge}
+              settingId="general.showReplySpeed"
+              label={t('appearance.showReplySpeed.label')}
+              description={t('appearance.showReplySpeed.info')}
             />
           </PropertyGroup>
           <PropertyGroup label={t('appearance.reading.extras')}>

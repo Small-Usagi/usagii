@@ -1084,6 +1084,9 @@ describe('GeneralPanel', () => {
       'stickyUserHeader',
       'promptNavigator',
       'inlineAssistantActions',
+      'showReplyModel',
+      'showReplyTime',
+      'showReplySpeed',
       'visualResponses',
     ] as const) {
       fireEvent.click(view.getByRole('switch', { name: t(`appearance.${name}.label`) }));

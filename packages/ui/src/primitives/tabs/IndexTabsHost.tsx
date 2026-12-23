@@ -159,6 +159,8 @@ export interface IndexLeaveGuardApi {
 }
 
 const FLASH_MS = 1600;
+/** How long a search hit waits for its row to appear (~1s). */
+const REVEAL_FRAMES = 60;
 
 /**
  * @primitive IndexTabsHost
@@ -303,13 +305,18 @@ export function IndexTabsHost<TId extends string = string>(
   };
 
   const revealEntry = (entryId: string): void => {
+    let framesLeft = REVEAL_FRAMES;
     const run = (): void => {
       const row = Array.from(bodyEl?.querySelectorAll<HTMLElement>('[data-setting-id]') ?? []).find(
         (node) => node.getAttribute('data-setting-id') === entryId,
       );
       // The results list that held focus is gone; never leave focus on <body>.
       if (!row) {
-        headingEl?.focus();
+        if (framesLeft === REVEAL_FRAMES) headingEl?.focus();
+        // The section may still be loading its page.
+        framesLeft -= 1;
+        if (framesLeft > 0 && typeof requestAnimationFrame === 'function')
+          requestAnimationFrame(run);
         return;
       }
       row.scrollIntoView?.({ block: 'center' });

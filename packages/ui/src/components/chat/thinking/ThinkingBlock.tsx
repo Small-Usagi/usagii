@@ -32,6 +32,7 @@ import {
 } from '../../../primitives/motion';
 import { Button } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
+import { useChatDetail } from '../chat-detail';
 import {
   groupThoughtChapters,
   mapThinkingSteps,
@@ -64,6 +65,12 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
   const t = usePrimitiveTranslate();
   const id = createUniqueId();
   const toolsId = createUniqueId();
+  const detail = useChatDetail();
+  /** What a card does by itself: closed (compact), open while it works (normal), open (verbose). */
+  const opensWhen = (active: boolean): boolean => {
+    const level = detail().chatDetail;
+    return level === 'verbose' || (level === 'normal' && active);
+  };
   const [override, setOverride] = createSignal<boolean>();
   const [toolsOverride, setToolsOverride] = createSignal<boolean>();
   const [showFullTrail, setShowFullTrail] = createSignal(false);
@@ -110,9 +117,12 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
       !anyToolActive() &&
       (thoughtSteps().some((step) => step.state === 'current') || (!hasTools() && !hasThought())),
   );
-  const canCapTrail = createMemo(() => !thoughtActive() && thoughtSteps().length > 4);
-  const expanded = () => override() ?? thoughtActive();
-  const toolsExpanded = () => toolsOverride() ?? anyToolActive();
+  const canCapTrail = createMemo(
+    () => !thoughtActive() && detail().chatDetail !== 'verbose' && thoughtSteps().length > 4,
+  );
+  const expanded = () => override() ?? opensWhen(thoughtActive());
+  const toolsExpanded = () =>
+    toolsOverride() ?? (pendingApprovals().length > 0 || opensWhen(anyToolActive()));
 
   // A brand-new pending approval must reveal the approval controls even when the
   // user had manually collapsed the tool card. Remember which approvals we have
@@ -649,7 +659,9 @@ function BorderlessToolRow(props: {
   readonly onFetchToolOutput?: (ref: ToolOutputRef) => Promise<string | undefined>;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
-  const [open, setOpen] = createSignal(false);
+  const detail = useChatDetail();
+  const [openOverride, setOpenOverride] = createSignal<boolean>();
+  const open = () => openOverride() ?? detail().chatDetail === 'verbose';
   const [allChips, setAllChips] = createSignal(false);
   const chips = createMemo(() => visibleThinkingChips(props.step.chips, allChips()));
   const isSingleFileRead = () =>
@@ -755,7 +767,7 @@ function BorderlessToolRow(props: {
         data-expandable={hasDetail() ? 'true' : 'false'}
         aria-expanded={hasDetail() ? (open() ? 'true' : 'false') : undefined}
         onClick={() => {
-          if (hasDetail()) setOpen((prev) => !prev);
+          if (hasDetail()) setOpenOverride(!open());
         }}
       >
         <span class="ura-tool-row-left">
