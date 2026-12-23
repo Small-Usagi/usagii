@@ -172,6 +172,7 @@ import { McpPage } from './pages/settings/McpPage';
 import { NotificationsPage } from './pages/settings/NotificationsPage';
 import { PluginsPage } from './pages/settings/PluginsPage';
 import { SkillsPage } from './pages/settings/SkillsPage';
+import { UpdatesPage } from './pages/settings/UpdatesPage';
 import { UsagePage } from './pages/settings/UsagePage';
 
 const loadFileExplorerPane = () => import('./features/explorer/FileExplorerPane');
@@ -359,6 +360,7 @@ type SettingsTab =
   | 'subagents'
   | 'usage'
   | 'extensions'
+  | 'recovery'
   | 'qualification';
 
 export {
@@ -2867,6 +2869,32 @@ export function AppShell(props: AppShellProps): JSX.Element {
       icon: () => <Puzzle class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
       component: () => <ExtensionsPanel session={extensibilitySession} locale={i18n.locale()} />,
+    },
+    {
+      id: 'recovery',
+      get label() {
+        return i18n.t('updates.page.title');
+      },
+      get description() {
+        return i18n.t('updates.page.description');
+      },
+      icon: () => <ShieldCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
+      group: settingsGroups.system,
+      component: () => <UpdatesPage pickDirectory={props.pickDirectory} locale={i18n.locale()} />,
+      get entries() {
+        return [
+          { id: 'updates.check', label: i18n.t('updates.check') },
+          { id: 'updates.automatic', label: i18n.t('updates.automatic.label') },
+          { id: 'updates.channel', label: i18n.t('updates.channel.label') },
+          { id: 'backups.create', label: i18n.t('backups.now.label') },
+          { id: 'backups.every', label: i18n.t('backups.every.label') },
+          { id: 'backups.keep', label: i18n.t('backups.keep.label') },
+          { id: 'backups.folder', label: i18n.t('backups.folder.label') },
+          { id: 'recovery.report', label: i18n.t('recovery.report.label') },
+          { id: 'recovery.speed', label: i18n.t('recovery.speed.label') },
+          { id: 'recovery.reset', label: i18n.t('recovery.reset.label') },
+        ];
+      },
     },
     {
       id: 'qualification',

@@ -87,6 +87,17 @@ export {
   type StoredAppSetting,
 } from './app';
 export {
+  BACKUP_REASONS,
+  BACKUP_SETTINGS_DEFAULTS,
+  type BackupEntry,
+  type BackupReason,
+  type BackupSchedule,
+  type BackupSettings,
+  backupEntrySchema,
+  backupScheduleSchema,
+  backupSettingsSchema,
+} from './app/backup';
+export {
   type AppCommand,
   appCommandSchema,
   COMMAND_DESCRIPTION_MAX,
@@ -128,6 +139,18 @@ export {
   skillTextSchema,
 } from './app/skills';
 export { isSwitchedOn, type SwitchList, switchListSchema } from './app/switches';
+export {
+  RELEASE_LOG,
+  UPDATE_CHANNELS,
+  UPDATE_SETTINGS_DEFAULTS,
+  type UpdateChannel,
+  type UpdateRelease,
+  type UpdateSettings,
+  type UpdatesCheckStatus,
+  updateReleaseSchema,
+  updateSettingsSchema,
+  updatesCheckStatusSchema,
+} from './app/updates';
 export {
   type AlloStylisticSet,
   type AppearanceSettings,

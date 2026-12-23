@@ -122,6 +122,8 @@ async fn run(_app: &tauri::AppHandle, kind: &str, args: Value) -> Result<Value, 
         "fonts.list" => Ok(json!(crate::fonts::installed_families())),
         "folder.open" => open_folder(&args),
         "windows.list" => Ok(json!(list_open_windows())),
+        "url.open" => open_url(&args),
+        "app.restart" => _app.restart(),
         _ => Err("unknown_request".to_string()),
     }
 }
@@ -227,6 +229,51 @@ fn list_open_windows() -> Vec<Value> {
 #[cfg(not(windows))]
 fn list_open_windows() -> Vec<Value> {
     Vec::new()
+}
+
+/// Opens an https link in the user's browser. Only http(s) URLs are accepted.
+fn open_url(args: &Value) -> Result<Value, String> {
+    let url = args
+        .get("url")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "invalid_args".to_string())?;
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("invalid_url".to_string());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let wide = |text: &str| -> Vec<u16> {
+            std::ffi::OsStr::new(text)
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect()
+        };
+        let operation = wide("open");
+        let target = wide(url);
+        // SAFETY: both wide strings are NUL-terminated and outlive the call.
+        let result = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                operation.as_ptr(),
+                target.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if result as isize <= 32 {
+            return Err("open_failed".to_string());
+        }
+        Ok(json!({}))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = url;
+        Err("unsupported".to_string())
+    }
 }
 
 #[cfg(test)]

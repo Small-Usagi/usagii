@@ -6,6 +6,7 @@ import { readEnv, readEnvWithLegacy } from './adapters/env-access';
 import type { ActionArbitrator } from './ahp/arbitrator';
 import { arbitratorLifecycle } from './ahp/engine-runtime';
 import { type AhpService, startAhpService } from './ahp/service';
+import { applyPendingRestore } from './app/backup';
 import { registerAppFeatures } from './app/features';
 import { HostBridge } from './app/host';
 import { AppRouter } from './app/router';
@@ -141,6 +142,7 @@ async function main(): Promise<void> {
   try {
     const path = resolveProfilePath(args.profileDb);
     prepareProfilePath(path);
+    applyPendingRestore(path);
     worker = new SqliteWorkerClient();
     const opened = await worker.open(path);
     if (shutdown) return;
