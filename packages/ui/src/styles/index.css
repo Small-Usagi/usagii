@@ -14165,10 +14165,110 @@ span.ura-thinking-detail {
   min-width: 0;
 }
 
-.ura-harness-select-sub {
-  font-family: var(--ura-font-code);
+/* "Use your plan in": a harness card with its sign-in state, and a mark that turns from plus to check. */
+.ura-plan-harness-card[data-locked="true"] {
+  cursor: default;
+}
+
+.ura-plan-harness-card[data-locked="true"]:hover {
+  border-color: var(--ura-border-subtle);
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-plan-harness-card[data-selected="true"] {
+  color: var(--ura-fg-primary);
+}
+
+/* Stays accented under the pointer, so a harness just clicked reads as chosen. */
+.ura-plan-harness-card[data-selected="true"]:hover:not(:disabled) {
+  border-color: var(--ura-accent-solid);
+  background: var(--ura-accent-subtle);
+}
+
+.ura-plan-harness-card[aria-disabled="true"] {
+  cursor: default;
+}
+
+.ura-plan-harness-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
   color: var(--ura-fg-muted);
+}
+
+.ura-plan-harness-caption {
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-plan-harness-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-2);
+}
+
+.ura-plan-harness-notes:empty {
+  display: none;
+}
+
+.ura-plan-harness-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2) var(--ura-space-3);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-secondary);
+}
+
+.ura-plan-harness-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.ura-plan-harness-card[data-selected="true"] .ura-plan-harness-mark {
+  color: var(--ura-accent-fg);
+}
+
+.ura-plan-harness-mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ura-plan-harness-mark > [data-for] {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.3) rotate(-90deg);
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-ease-expo-out),
+    transform 320ms var(--ura-ease-spring-tactile);
+}
+
+.ura-plan-harness-mark[data-mark="off"] > [data-for="off"],
+.ura-plan-harness-mark[data-mark="on"] > [data-for="on"],
+.ura-plan-harness-mark[data-mark="install"] > [data-for="install"],
+.ura-plan-harness-mark[data-mark="locked"] > [data-for="locked"],
+.ura-plan-harness-mark[data-mark="busy"] > [data-for="busy"] {
+  opacity: 1;
+  transform: none;
+}
+
+[data-reduced-motion="true"] .ura-plan-harness-mark > [data-for] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-plan-harness-mark > [data-for] {
+    transition: none;
+  }
 }
 
 .ura-models-search .ura-input-field {

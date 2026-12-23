@@ -1,6 +1,5 @@
 import type { JSX } from '@solidjs/web';
 import {
-  allowedHarnessesForSubscription,
   type CustomProviderUpsert,
   type EndpointModel,
   type HarnessRosterEntry,
@@ -60,6 +59,7 @@ import {
   type UnifiedModelItem,
   validateBaseUrl,
 } from './CustomEndpoints';
+import { PlanHarnessPicker } from './PlanHarnessPicker';
 
 export interface ProvidersPanelProps {
   readonly session: ProviderSession;
@@ -201,16 +201,25 @@ function isHarnessInstalledEntry(entry: HarnessRosterEntry | undefined): boolean
  */
 function subscriptionIssueFor(
   provider: ProviderRecord,
-  harnesses: readonly HarnessRosterEntry[],
+  session: ProviderSession,
   t: Translate,
 ): SubscriptionIssue | null {
+  const harnesses = session.harnesses();
   if (provider.accessMode !== 'subscription') return null;
   // Dual-auth providers (e.g. OpenCode Go) can authenticate via API key without requiring the CLI binary.
   if (isDualAuthProvider(provider.providerId)) return null;
   // When no harnesses have been loaded yet (e.g. initial load or minimal test fixtures), don't falsely lock.
   if (harnesses.length === 0) return null;
-  const allowed = allowedHarnessesForSubscription(provider.providerId);
-  const officialId = allowed[0] ?? providerBindingsOf(provider)[0] ?? provider.useWith;
+  // A chosen partner harness that is signed in can carry the plan without the vendor's own CLI.
+  const partnerReady = session
+    .planAccess()
+    .find((plan) => plan.providerId === provider.providerId)
+    ?.harnesses.some((h) => h.relation === 'partner' && h.chosen && h.signIn === 'signed_in');
+  if (partnerReady) return null;
+  const officialId =
+    ownHarnessForSubscription(provider.providerId) ??
+    providerBindingsOf(provider)[0] ??
+    provider.useWith;
   if (!officialId) return null;
   const entry = harnesses.find((h) => h.manifest.harnessId === officialId);
   const harnessName = entry?.manifest.displayName ?? officialId;
@@ -484,9 +493,7 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
         : t('providers.grid.empty');
 
   const isSingleRecordActive = (rec: ProviderRecord): boolean =>
-    rec.enabled &&
-    rec.available &&
-    subscriptionIssueFor(rec, props.session.harnesses(), t) === null;
+    rec.enabled && rec.available && subscriptionIssueFor(rec, props.session, t) === null;
 
   const providerFooter =
     (
@@ -588,7 +595,7 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
   ) => {
     markAdded(provider.providerId);
     if (!(await enable.set(provider.providerId, next))) return;
-    if (peer && (!next || subscriptionIssueFor(peer, props.session.harnesses(), t) === null)) {
+    if (peer && (!next || subscriptionIssueFor(peer, props.session, t) === null)) {
       await enable.set(peer.providerId, next);
     }
   };
@@ -597,7 +604,7 @@ export function ProvidersPanel(props: ProvidersPanelProps): JSX.Element {
       .filter((provider) => isSavedEnabled(provider) === active)
       .map((provider) => {
         const peer = oauthPeerOf(provider);
-        const issue = peer ? null : subscriptionIssueFor(provider, props.session.harnesses(), t);
+        const issue = peer ? null : subscriptionIssueFor(provider, props.session, t);
         const failure =
           enable.failure(provider.providerId) ?? (peer && enable.failure(peer.providerId));
         const checked = isSavedEnabled(provider);
@@ -1074,9 +1081,9 @@ function ProviderDetail(
     const byId = new Map<string, UnifiedModelItem>();
 
     if (rec.accessMode === 'subscription') {
-      const assigned = new Set(bindingsDraft());
+      const own = ownHarnessForSubscription(rec.providerId);
       for (const h of props.session.harnesses()) {
-        if (!assigned.has(h.manifest.harnessId)) continue;
+        if (h.manifest.harnessId !== own || !providerBindingsOf(rec).includes(own)) continue;
         for (const m of h.manifest.models ?? []) {
           if (byId.has(m.modelId)) continue;
           byId.set(m.modelId, {
@@ -1089,6 +1096,20 @@ function ProviderDetail(
             enabled: true,
           });
         }
+      }
+      const plan = props.session.planAccess().find((p) => p.providerId === rec.providerId);
+      for (const m of plan?.harnesses.flatMap((h) => h.models) ?? []) {
+        // Partners list the same model with the plan's prefix ("openai/…"); show it once.
+        if (byId.has(m.modelId) || byId.has(m.displayName)) continue;
+        byId.set(m.modelId, {
+          modelId: m.modelId,
+          displayName: m.displayName,
+          contextWindow: null,
+          inputModalities: ['text'],
+          outputModalities: ['text'],
+          toolCalls: true,
+          enabled: true,
+        });
       }
       if (!isDualAuthProvider(rec.providerId)) return [...byId.values()];
     }
@@ -1170,16 +1191,19 @@ function ProviderDetail(
     return [...byId.values()];
   });
 
+  /** A plan's harnesses are saved by `PlanHarnessPicker` right away, so they are never a staged edit. */
+  const bindingsStaged = (rec: ProviderRecord): boolean =>
+    rec.accessMode !== 'subscription' &&
+    [...providerBindingsOf(rec)].sort().join(',') !== [...bindingsDraft()].sort().join(',');
+
   const isDirty = createMemo((): boolean => {
     const rec = provider();
     if (!rec) return false;
-    const savedBindings = [...providerBindingsOf(rec)].sort().join(',');
-    const draftBindings = [...bindingsDraft()].sort().join(',');
     const nameChanged = isCustom() && nameDraft() !== rec.displayName;
     const urlChanged = isCustom() && urlDraft() !== rec.baseUrl;
     const styleChanged = isEditableProvider(rec) && styleDraft() !== rec.apiStyle;
     const keyChanged = keyDraft().trim().length > 0 || removeKeyPending();
-    const bindingsChanged = draftBindings !== savedBindings;
+    const bindingsChanged = bindingsStaged(rec);
     const modelsChanged =
       addedModels().length > 0 ||
       removedModelIds().length > 0 ||
@@ -1228,9 +1252,7 @@ function ProviderDetail(
 
     setSaving(true);
     try {
-      const savedBindings = [...providerBindingsOf(rec)].sort().join(',');
-      const draftBindings = [...bindingsDraft()].sort().join(',');
-      const bindingsChanged = draftBindings !== savedBindings;
+      const bindingsChanged = bindingsStaged(rec);
 
       // 1. Custom endpoint or OpenRouter structural updates via upsertProvider
       const needsUpsert =
@@ -1397,7 +1419,7 @@ function ProviderDetail(
 
   const subIssue = createMemo(() => {
     const rec = provider();
-    return rec ? subscriptionIssueFor(rec, props.session.harnesses(), t) : null;
+    return rec ? subscriptionIssueFor(rec, props.session, t) : null;
   });
 
   const canTestConnection = (rec: ProviderRecord): boolean =>
@@ -1428,15 +1450,13 @@ function ProviderDetail(
         const headerRecord = () => canonicalDisplayRecord() ?? record();
         const isRecordActive = (rec: ProviderRecord | undefined): boolean =>
           Boolean(
-            rec?.enabled &&
-              rec.available &&
-              subscriptionIssueFor(rec, props.session.harnesses(), t) === null,
+            rec?.enabled && rec.available && subscriptionIssueFor(rec, props.session, t) === null,
           );
         const oauthTabState = (): 'on' | 'error' | 'off' => {
           const rec = oauthPeerRecord();
           if (!rec) return 'off';
           if (isRecordActive(rec)) return 'on';
-          if (rec.enabled && subscriptionIssueFor(rec, props.session.harnesses(), t) !== null) {
+          if (rec.enabled && subscriptionIssueFor(rec, props.session, t) !== null) {
             return 'error';
           }
           return 'off';
@@ -1640,9 +1660,10 @@ function ProviderDetail(
             >
               <Show when={showingOAuthView()}>
                 {(() => {
-                  const officialIds = () => allowedHarnessesForSubscription(record().providerId);
                   const boundHarnessId = (): string =>
-                    officialIds()[0] ?? providerBindingsOf(record())[0] ?? record().useWith;
+                    ownHarnessForSubscription(record().providerId) ??
+                    providerBindingsOf(record())[0] ??
+                    record().useWith;
                   const boundHarness = () =>
                     props.session
                       .harnesses()
@@ -1929,20 +1950,31 @@ function ProviderDetail(
             <PropertyGroup
               label={
                 showingOAuthView()
-                  ? t('providers.subscription.officialHarness')
+                  ? t('providers.plan.useIn')
                   : t('providers.endpoint.assignedHarnesses')
               }
               inset
             >
-              <AssignedHarnessesGrid
-                {...props}
-                providerId={record().providerId}
-                style={styleDraft()}
-                selected={bindingsDraft()}
-                forSubscription={showingOAuthView()}
-                disabled={busy()}
-                onChange={setBindingsDraft}
-              />
+              <Show
+                when={showingOAuthView()}
+                fallback={
+                  <AssignedHarnessesGrid
+                    {...props}
+                    style={styleDraft()}
+                    selected={bindingsDraft()}
+                    disabled={busy()}
+                    onChange={setBindingsDraft}
+                  />
+                }
+              >
+                <PlanHarnessPicker
+                  session={props.session}
+                  providerId={record().providerId}
+                  locale={props.locale}
+                  disabled={busy()}
+                  onRunCommand={props.onRunCommand}
+                />
+              </Show>
             </PropertyGroup>
 
             <Show when={!isDualAuth() || showingOAuthView()}>

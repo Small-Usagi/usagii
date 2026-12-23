@@ -37,6 +37,8 @@ export interface ProviderSession {
    * plan models, and why a plan or harness is locked. Empty until the first answer.
    */
   readonly planAccess: Accessor<readonly PlanAccess[]>;
+  /** A plan access read is running, so `planAccess()` may be about to change. */
+  readonly planAccessLoading: Accessor<boolean>;
   readonly axisTab: Accessor<string>;
   readonly filterTab: Accessor<ProviderFilterTab>;
   readonly searchQuery: Accessor<string>;
@@ -152,6 +154,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
   >({});
   const [testingProviderId, setTestingProviderId] = createSyncedSignal<string | null>(null);
   const [planAccess, setPlanAccess] = createSyncedSignal<readonly PlanAccess[]>([]);
+  const [planAccessLoading, setPlanAccessLoading] = createSyncedSignal(false);
   let disposed = false;
   let planRequest = 0;
   let planTimer: ReturnType<typeof setTimeout> | undefined;
@@ -163,6 +166,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     if (!read) return;
     clearTimeout(planTimer);
     const request = ++planRequest;
+    setPlanAccessLoading(true);
     let pending: boolean;
     try {
       const { access } = await read();
@@ -173,6 +177,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
       if (disposed || request !== planRequest) return;
       pending = planAccess().some((plan) => plan.harnesses.some((h) => h.signIn === 'signing_in'));
     }
+    setPlanAccessLoading(false);
     if (pending) planTimer = setTimeout(() => void loadPlanAccess(false), PLAN_SIGN_IN_POLL_MS);
   }
 
@@ -481,6 +486,7 @@ export function createProviderSession(ipc: ProviderSessionIpc): ProviderSession 
     models,
     harnesses,
     planAccess,
+    planAccessLoading,
     axisTab,
     filterTab,
     searchQuery,

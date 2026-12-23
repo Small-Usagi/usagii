@@ -28,6 +28,7 @@ A subscription runs in its vendor's own harness, plus the harnesses the vendor o
 
 OpenAI also allows Hermes, Amp, Devin and Kilo, but Usagii can't check those sign-ins yet, so they stay locked.
 
+- **Choose harnesses in Settings → Providers**, under **Use your plan in** on the plan's page. The choice saves right away, and a harness that isn't signed in opens its own sign-in in the terminal.
 - **Each harness signs in separately**, with its own official command. Being signed in to Codex doesn't sign you in to OpenCode. Usagii only asks the harness whether it is signed in.
 - **A plan turn starts only when** the harness is on the list, you gave the plan to it, and it is signed in. Its plan models appear under that harness only then.
 - **After upgrading**, every plan stays with its own harness until you choose another. A plan always keeps at least one harness, and taking it away from its own harness stops plan turns there.
