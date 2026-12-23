@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { delimiter, dirname, join } from 'node:path';
+import { HarnessModels } from './acp/harness-models';
 import { probeInstalledHarnesses, rememberAcpAnswers } from './acp/probe';
 import { HarnessRegistry } from './acp/registry';
 import { readEnv, readEnvWithLegacy } from './adapters/env-access';
@@ -163,6 +164,12 @@ async function main(): Promise<void> {
     process.env.PATH = `${harnessInstaller.binDir}${delimiter}${process.env.PATH ?? ''}`;
     rememberAcpAnswers(join(dirname(path), 'harness-checks.json'));
     await probeInstalledHarnesses(registry);
+    const harnessModels = new HarnessModels({
+      registry,
+      file: join(dirname(path), 'harness-models.json'),
+      cwd: join(dirname(path), 'harness-models'),
+    });
+    harnessModels.refresh();
 
     // One supervisor for every harness child; reap children orphaned by a previous crash first.
     const processRunner = new ProcessRunner({
@@ -252,6 +259,7 @@ async function main(): Promise<void> {
       keyStore,
       localCache,
       planAccess,
+      harnessModels,
     });
     const context = new ContextService({ worker, localCache, chatDelegate: chat });
     const parallel = new ParallelFusionService({ worker });
@@ -346,6 +354,7 @@ async function main(): Promise<void> {
       providers,
       registry,
       harnessInstaller,
+      harnessModels,
       keyStore,
       processRunner,
       browserAgent,

@@ -1153,6 +1153,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
     void recheckHarnesses().then(() => providerSession.refreshPlanAccess());
   });
   onCleanup(() => harnessInstalls.dispose());
+  // The engine asks each harness for its models in the background.
+  const stopModelEvents = appRpc.on('harnesses.modelsChanged', () => {
+    void providerSession.load();
+    void chatSession.refreshHarnesses();
+  });
+  onCleanup(stopModelEvents);
   createEffect(settingsOpen, (open) => {
     if (open) void harnessInstalls.load();
   });

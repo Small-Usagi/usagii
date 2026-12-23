@@ -427,6 +427,28 @@ function hasRequestedElicitationFields(
   return Object.keys(schema).length > 0;
 }
 
+/** `levels`: lowest first. Without a list from the agent, the wanted level is sent as it is. */
+export function supportedEffort(
+  wanted: string,
+  levels: readonly (string | undefined)[],
+  offered: unknown,
+  configId: string,
+): string | null {
+  if (!Array.isArray(offered)) return wanted;
+  const option = (offered as { id?: unknown; options?: unknown }[]).find(
+    (entry) => entry?.id === configId,
+  );
+  if (!option) return null;
+  if (!Array.isArray(option.options)) return wanted;
+  const values = new Set((option.options as { value?: unknown }[]).map((entry) => entry?.value));
+  return (
+    levels
+      .slice(0, levels.indexOf(wanted) + 1)
+      .reverse()
+      .find((level) => level !== undefined && values.has(level)) ?? null
+  );
+}
+
 export class AcpAdapter implements AdapterContract {
   private readonly spawnImpl: typeof spawn;
   private readonly broker: WorktreeBroker;
@@ -978,25 +1000,34 @@ export class AcpAdapter implements AdapterContract {
   /**
    * Sends the turn's composer controls as ACP session config options (`launch.sessionConfig`) on a
    * new, loaded or resumed session. A refused option fails the turn: running on the agent's default
-   * model while the turn records the chosen one would misreport what ran.
+   * model while the turn records the chosen one would misreport what ran. Effort alone follows what the chosen
+   * model offers: the closest lower level, or nothing when the model has no effort setting.
    */
   private async applySessionConfig(sessionId: string): Promise<void> {
     const peer = this.peer;
     if (!peer) return;
+    const effort = this.options.launch.manifest.sessionConfig?.effort;
+    // What the agent last said it offers; every change answers with the whole list.
+    let offered: unknown;
     for (const entry of this.options.launch.sessionConfig ?? []) {
       if (this.stopRequested) return;
+      const value =
+        entry.configId === effort?.configId
+          ? supportedEffort(entry.value, Object.values(effort.values), offered, entry.configId)
+          : entry.value;
+      if (value === null) continue;
       try {
-        await peer.request('session/set_config_option', {
-          sessionId,
-          configId: entry.configId,
-          value: entry.value,
-        });
+        const reply = await peer.request<{ configOptions?: unknown } | null>(
+          'session/set_config_option',
+          { sessionId, configId: entry.configId, value },
+        );
+        offered = reply?.configOptions ?? offered;
       } catch (err) {
         const code = err instanceof AcpRpcError ? err.code : -32603;
         const reason = err instanceof Error ? err.message : String(err);
         throw new AcpRpcError(
           code,
-          `ACP agent refused session config ${entry.configId}=${entry.value}: ${reason}`,
+          `ACP agent refused session config ${entry.configId}=${value}: ${reason}`,
         );
       }
     }

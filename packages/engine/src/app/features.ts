@@ -1,3 +1,4 @@
+import type { HarnessModels } from '../acp/harness-models';
 import type { HarnessRegistry } from '../acp/registry';
 import type { SqliteWorkerClient } from '../db/worker-client';
 import type { HarnessInstaller } from '../harness-install/installer';
@@ -45,6 +46,7 @@ export interface AppFeatureContext {
   readonly providers: ProviderRegistryService;
   readonly registry: HarnessRegistry;
   readonly harnessInstaller: HarnessInstaller;
+  readonly harnessModels: HarnessModels;
   readonly keyStore: ProviderKeyStore;
   readonly processRunner: ProcessRunner;
   readonly browserAgent: BrowserAgentService;

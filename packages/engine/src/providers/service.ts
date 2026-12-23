@@ -14,6 +14,7 @@ import {
   type ProviderRecord,
   type ProviderTestResult,
 } from '@usagii/shared';
+import type { HarnessModels } from '../acp/harness-models';
 import {
   type ProbeHarnessesOptions,
   type ProbeOutcome,
@@ -240,6 +241,7 @@ export class ProviderRegistryService {
   private readonly now: () => number;
   private readonly localCache?: LocalCache;
   private readonly planAccess: PlanAccessService;
+  private readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
 
   constructor(options: {
     readonly worker: SqliteWorkerClient;
@@ -255,6 +257,7 @@ export class ProviderRegistryService {
     readonly localCache?: LocalCache;
     /** Shared with `DurableChatService` so Settings and the launch gate read the same state. */
     readonly planAccess?: PlanAccessService;
+    readonly harnessModels?: Pick<HarnessModels, 'refresh'>;
   }) {
     this.worker = options.worker;
     this.registry = options.registry;
@@ -267,6 +270,7 @@ export class ProviderRegistryService {
     this.probeOptions = options.probeOptions;
     this.now = options.now ?? Date.now;
     this.localCache = options.localCache;
+    this.harnessModels = options.harnessModels;
     this.planAccess = options.planAccess ?? new PlanAccessService({ registry: options.registry });
   }
 
@@ -291,6 +295,8 @@ export class ProviderRegistryService {
         updatedAt: this.now(),
       });
     }
+    // Not awaited: new models arrive as an event.
+    this.harnessModels?.refresh();
     return this.buildHarnessRoster(outcomes.map((o) => o.harnessId));
   }
 

@@ -5,6 +5,7 @@ import {
   type HarnessBlockerCode,
   type HarnessCertification,
   type HarnessManifest,
+  type HarnessModel,
   type HarnessSessionConfigEntry,
   harnessCertificationSchema,
 } from '@usagii/shared';
@@ -53,6 +54,7 @@ export class HarnessRegistry {
   private readonly resolvedBinaries = new Map<string, string>();
   private readonly customs = new Map<string, CustomAcpHarness>();
   private readonly installedCopies = new Map<string, InstalledCopy>();
+  private readonly models = new Map<string, readonly HarnessModel[]>();
 
   constructor(initialManifests: readonly HarnessManifest[] = BUILTIN_HARNESS_MANIFESTS) {
     for (const m of initialManifests) {
@@ -88,6 +90,16 @@ export class HarnessRegistry {
     return this.installedCopies.get(harnessId);
   }
 
+  /** Replaces the manifest's models with what the harness itself reported. */
+  setModels(harnessId: string, models: readonly HarnessModel[]): void {
+    this.models.set(harnessId, models);
+  }
+
+  /** The manifest's own models, whatever the harness reported. */
+  builtInModels(harnessId: string): readonly HarnessModel[] {
+    return this.builtins.get(harnessId)?.models ?? [];
+  }
+
   /** The manifest's own ACP arguments, whatever copy is installed. */
   builtInArgs(harnessId: string): readonly string[] {
     return this.builtins.get(harnessId)?.acpArgs ?? [];
@@ -95,9 +107,11 @@ export class HarnessRegistry {
 
   private currentBuiltin(base: HarnessManifest): HarnessManifest {
     const args = this.installedCopies.get(base.harnessId)?.args;
+    const models = this.models.get(base.harnessId);
     return {
       ...base,
       ...(args ? { acpArgs: [...args] } : {}),
+      ...(models ? { models: [...models] } : {}),
       certification: this.certifications.get(base.harnessId) ?? base.certification,
     };
   }
