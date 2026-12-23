@@ -1,8 +1,8 @@
 /**
- * Service logos for the Integrations mock. One-color shapes from simple-icons 11.14.0, color ones from gilbarbara/logos
+ * Service logos for the Integrations page. One-color shapes from simple-icons 11.14.0, color ones from gilbarbara/logos
  * (both CC0); the marks belong to their owners.
  */
-import type { RowGlyph } from './row-icon';
+import type { RowGlyph } from '../shared/SettingsRows';
 
 const mark =
   (d: string, fill = 'currentColor'): RowGlyph =>

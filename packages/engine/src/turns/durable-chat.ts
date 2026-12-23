@@ -84,6 +84,7 @@ import {
 } from '../acp/approvals';
 import { dialectForHarness } from '../acp/dialects';
 import { type HandoffSourceRow, hydrateStoredHandoffPacket } from '../acp/handoff';
+import { toolTitle } from '../acp/normalize';
 import { HarnessRegistry, type LaunchResolution } from '../acp/registry';
 import {
   AcpAuthRequiredError,
@@ -196,6 +197,7 @@ import {
   worktreeKeyContains,
   worktreeKeysOverlap,
 } from '../git/worktree-key';
+import type { McpAsk, McpService, McpTurn, McpTurnServer } from '../mcp/service';
 import { extractTier2MockSubPath, MockPreviewServer } from '../mocks/mock-preview-server';
 import { AutoVerifyRunner, createProcessRunnerExec } from '../orchestrator/auto-verify';
 import {
@@ -316,6 +318,8 @@ async function readBoundedText(
 }
 
 interface ProjectLaunch {
+  /** The user's MCP servers and integrations the chat can use. */
+  readonly mcp: readonly McpTurnServer[];
   readonly settings: ContextSettings;
   readonly env: Readonly<Record<string, string>>;
 }
@@ -446,6 +450,8 @@ export interface DurableChatOptions {
   readonly readHashTracker?: SessionReadHashTracker;
   readonly lifecycle?: DurableChatLifecycle;
   readonly blobStore: DiskBlobStore;
+  /** The user's MCP servers and integrations. */
+  readonly mcp?: Pick<McpService, 'serversFor' | 'openTurn'>;
   /** Live browser control; without it no browser tool is offered. */
   readonly browserAgent?: BrowserAgentService;
   readonly principalId: string;
@@ -1685,6 +1691,7 @@ export class DurableChatService implements ContextChatDelegate {
   >();
   private readonly subagentWorktreeLifecycle: DurableChatOptions['subagentWorktreeLifecycle'];
   private readonly browserAgent: BrowserAgentService | undefined;
+  private readonly mcp: DurableChatOptions['mcp'];
   private readonly subagentBridgeSessions = new Map<
     string,
     {
@@ -1744,6 +1751,7 @@ export class DurableChatService implements ContextChatDelegate {
     this.lifecycle = options.lifecycle;
     this.blobStore = options.blobStore;
     this.browserAgent = options.browserAgent;
+    this.mcp = options.mcp;
     this.principalId = options.principalId;
     this.profileId = options.profileId;
     this.registry = options.registry ?? new HarnessRegistry();
@@ -9013,6 +9021,10 @@ export class DurableChatService implements ContextChatDelegate {
               () => DEFAULT_CONTEXT_SETTINGS,
             ),
             env: await this.projectEnv(projectRoot),
+            // Harnesses inside WSL can't start the relay. Servers never keep a chat from starting.
+            mcp: distro
+              ? []
+              : ((await this.mcp?.serversFor(projectRoot ?? null).catch(() => [])) ?? []),
           }
         : undefined;
 
@@ -9190,6 +9202,97 @@ export class DurableChatService implements ContextChatDelegate {
     });
   }
 
+  private async recordApprovalRequested(
+    turn: { readonly threadId: string; readonly turnId: string; readonly presetId: PresetId },
+    record: Omit<PendingApprovalRecord, 'threadId' | 'turnId'>,
+  ): Promise<void> {
+    const idKey = `aprq:${record.requestId.slice(0, 48)}`;
+    await this.worker.acpOp('appendAcpEvent', {
+      principalId: this.principalId,
+      threadId: turn.threadId,
+      turnId: turn.turnId,
+      presetId: turn.presetId,
+      kind: 'approval.requested',
+      eventId: `ev-${idKey}`,
+      idempotencyKey: idKey,
+      payload: {
+        requestId: record.requestId,
+        sessionId: record.sessionId,
+        toolCallId: record.toolCallId,
+        toolKey: record.toolKey,
+        title: record.title,
+        toolKind: record.toolKind,
+      },
+    });
+  }
+
+  private async recordApprovalResolved(
+    turn: { readonly threadId: string; readonly turnId: string; readonly presetId: PresetId },
+    resolved: {
+      readonly requestId: string;
+      readonly decision: ApprovalDecision;
+      readonly reason: string;
+    },
+  ): Promise<void> {
+    const idKey = `aprs:${resolved.requestId.slice(0, 48)}`;
+    await this.worker.acpOp('appendAcpEvent', {
+      principalId: this.principalId,
+      threadId: turn.threadId,
+      turnId: turn.turnId,
+      presetId: turn.presetId,
+      kind: 'approval.resolved',
+      eventId: `ev-${idKey}`,
+      idempotencyKey: idKey,
+      payload: {
+        requestId: resolved.requestId,
+        decision: resolved.decision,
+        reason: resolved.reason,
+      },
+    });
+  }
+
+  /** Lets the chat's permissions, or the user, decide on one call of an MCP tool. */
+  private async askForMcpCall(
+    turn: { readonly threadId: string; readonly turnId: string; readonly presetId: PresetId },
+    approvals: ApprovalPolicyEngine,
+    call: McpAsk,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    if (signal.aborted) return false;
+    const requestId = `apr-mcp-${randomUUID()}`;
+    const cancel = () => approvals.cancelRequest(requestId, 'stop');
+    signal.addEventListener('abort', cancel, { once: true });
+    let shown: Promise<void> | undefined;
+    try {
+      const { decision, reason } = await approvals.requestApproval(
+        {
+          requestId,
+          threadId: turn.threadId,
+          turnId: turn.turnId,
+          sessionId: 'mcp',
+          toolCallId: requestId,
+          toolKey: call.toolKey,
+          title: toolTitle(call.title),
+          toolKind: 'other',
+          permissionCall: { toolName: call.toolKey, argument: null },
+          ...(call.force ? { forceAsk: true } : {}),
+        },
+        {
+          onRequested: (record) => {
+            shown = this.recordApprovalRequested(turn, record);
+          },
+        },
+      );
+      if (shown) {
+        await shown;
+        await this.recordApprovalResolved(turn, { requestId, decision, reason });
+      }
+      return decision !== 'reject_once';
+    } finally {
+      signal.removeEventListener('abort', cancel);
+    }
+  }
+
   private launchTurnExecution(input: {
     readonly threadId: string;
     readonly turnId: string;
@@ -9252,6 +9355,7 @@ export class DurableChatService implements ContextChatDelegate {
     let turnOrdinal: number | null = null;
     let subagentBridgeToken: string | null = null;
     let effectiveMcpServers: readonly AcpMcpServerEntry[] | undefined = input.mcpServers;
+    let mcpTurn: McpTurn | undefined;
     const controls = input.controls;
     const endpoint = input.endpoint;
     /** Turn-scoped abort: stop/switch/shutdown and turn end cancel GenUI MCP calls and cards. */
@@ -9366,6 +9470,26 @@ export class DurableChatService implements ContextChatDelegate {
             : {}),
         });
         effectiveMcpServers = [...withBridge.servers];
+      }
+      const turnServers = input.project?.mcp ?? [];
+      if (this.mcp && turnServers.length > 0) {
+        const policy = approvals;
+        mcpTurn = this.mcp.openTurn(turnServers, {
+          root,
+          readOnly: policy.isReadOnly || input.presetId === 'reviewer',
+          ask: (call, signal) => this.askForMcpCall(input, policy, call, signal),
+          refuses: async (toolKey, args) =>
+            policy.evaluateRules({ toolName: toolKey, argument: null, worktreeRoot: root })
+              .decision === 'deny' ||
+            (
+              await this.applyToolCallHooks({
+                callId: `mcp-${randomUUID()}`,
+                name: toolKey,
+                arguments: args,
+              })
+            ).blocked,
+        });
+        effectiveMcpServers = [...(effectiveMcpServers ?? []), ...mcpTurn.entries];
       }
       const onElicitation: NonNullable<AcpAdapterOptions['onElicitation']> = (request, signal) =>
         this.handleTurnElicitation(
@@ -9530,6 +9654,7 @@ export class DurableChatService implements ContextChatDelegate {
         settings: DEFAULT_CONTEXT_SETTINGS,
         env: {},
       };
+      const asksItself = mcpTurn?.asksItself;
       adapter = this.acpAdapterFactory
         ? this.acpAdapterFactory({
             launch,
@@ -9548,6 +9673,7 @@ export class DurableChatService implements ContextChatDelegate {
             preparePrompt,
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
+            ...(asksItself ? { asksItself } : {}),
           })
         : new AcpAdapter({
             launch,
@@ -9581,6 +9707,7 @@ export class DurableChatService implements ContextChatDelegate {
             },
             onElicitation,
             ...(effectiveMcpServers ? { mcpServers: effectiveMcpServers } : {}),
+            ...(asksItself ? { asksItself } : {}),
           });
     } else {
       adapter = createFakeAdapter({
@@ -10356,40 +10483,9 @@ export class DurableChatService implements ContextChatDelegate {
               },
             });
           } else if (ev.kind === 'approval_requested') {
-            const idKey = `aprq:${ev.requestId.slice(0, 48)}`;
-            await this.worker.acpOp('appendAcpEvent', {
-              principalId: this.principalId,
-              threadId: input.threadId,
-              turnId: input.turnId,
-              presetId: input.presetId,
-              kind: 'approval.requested',
-              eventId: `ev-${idKey}`,
-              idempotencyKey: idKey,
-              payload: {
-                requestId: ev.requestId,
-                sessionId: ev.sessionId,
-                toolCallId: ev.toolCallId,
-                toolKey: ev.toolKey,
-                title: ev.title,
-                toolKind: ev.toolKind,
-              },
-            });
+            await this.recordApprovalRequested(input, ev);
           } else if (ev.kind === 'approval_resolved') {
-            const idKey = `aprs:${ev.requestId.slice(0, 48)}`;
-            await this.worker.acpOp('appendAcpEvent', {
-              principalId: this.principalId,
-              threadId: input.threadId,
-              turnId: input.turnId,
-              presetId: input.presetId,
-              kind: 'approval.resolved',
-              eventId: `ev-${idKey}`,
-              idempotencyKey: idKey,
-              payload: {
-                requestId: ev.requestId,
-                decision: ev.decision,
-                reason: ev.reason,
-              },
-            });
+            await this.recordApprovalResolved(input, ev);
           } else if (ev.kind === 'unknown_update') {
             const idKey = `unk:${input.turnId.slice(0, 24)}:${ev.ordinal}`;
             await this.worker.acpOp('appendAcpEvent', {
@@ -10533,6 +10629,7 @@ export class DurableChatService implements ContextChatDelegate {
         // Session end: no more cards; pending GenUI MCP calls / elicitations resolve cancelled.
         genUiSink.emit = undefined;
         turnAbort.abort();
+        mcpTurn?.close();
         if (subagentBridgeToken) {
           this.subagentBridgeSessions.delete(subagentBridgeToken);
           await this.subagentOrchestrator

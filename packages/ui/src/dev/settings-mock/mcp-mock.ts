@@ -3,7 +3,6 @@
  * tool lists are faked with timers. An address containing "bad" fails. Starts empty; `&servers=sample` fills it.
  */
 import { createStore, onCleanup } from 'solid-js';
-import { CursorPointer, SquareTerminal, Workflow } from '../../primitives/icon';
 import {
   AtlassianMark,
   CloudflareMark,
@@ -18,7 +17,8 @@ import {
   StripeMark,
   SupabaseMark,
   VercelMark,
-} from './brand-marks';
+} from '../../pages/settings/mcp/brand-marks';
+import { CursorPointer, SquareTerminal, Workflow } from '../../primitives/icon';
 import { MOCK_PARAMS } from './mock-state';
 import type { EnvVariable } from './ProjectRepo';
 import type { RowGlyph } from './row-icon';

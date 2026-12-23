@@ -2380,6 +2380,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
     },
   } as const;
+  const openInBrowser = (url: string): void => {
+    if (/^https?:\/\//i.test(url)) void previewIpc.openExternal?.(url);
+  };
   const settingsRegistry = createSettingsRegistry<SettingsTab>([
     {
       id: 'general',
@@ -2909,7 +2912,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <LayoutGrid class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
-      component: () => <IntegrationsPage />,
+      component: () => <IntegrationsPage openLink={openInBrowser} />,
     },
     {
       id: 'mcp',
@@ -2921,7 +2924,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <Wrench class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
-      component: () => <McpPage />,
+      component: () => <McpPage openLink={openInBrowser} />,
     },
     {
       id: 'skills',

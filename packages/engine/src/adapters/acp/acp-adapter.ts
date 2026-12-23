@@ -1,7 +1,11 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { z } from 'zod';
-import { type ApprovalPolicyEngine, approvalToolKey } from '../../acp/approvals';
+import {
+  type ApprovalPolicyEngine,
+  type ApprovalResolution,
+  approvalToolKey,
+} from '../../acp/approvals';
 import type { AcpDialect } from '../../acp/dialects';
 import {
   extractUsageReport,
@@ -218,6 +222,8 @@ export interface AcpAdapterOptions {
     commandLine: string,
     turnId: string,
   ) => WritePreparation | undefined | void | Promise<WritePreparation | undefined> | Promise<void>;
+  /** A tool that asks the user by itself, inside Usagii: the harness's own question about it is answered with yes. */
+  readonly asksItself?: (title: string) => boolean;
   readonly interceptToolCall?: (input: {
     readonly callId: string;
     readonly name: string;
@@ -1527,42 +1533,52 @@ export class AcpAdapter implements AdapterContract {
         }
       }
 
-      const resolution = await this.options.approvals.requestApproval(
-        {
-          threadId: this.options.threadId,
-          turnId: this.activeTurnId || 'turn-init',
-          sessionId: parsed.data.sessionId ?? this.activeSessionId ?? 'acp-session',
-          toolCallId,
-          toolKey,
-          title,
-          toolKind,
-          permissionCall: permissionCallFromAcpToolCall(
-            parsed.data.toolCall as Parameters<typeof permissionCallFromAcpToolCall>[0],
-            this.options.worktreeRoot,
-          ),
-        },
-        {
-          onRequested: (rec) => {
-            this.eventQueue?.push({
-              kind: 'approval_requested',
-              requestId: rec.requestId,
-              sessionId: rec.sessionId,
-              toolCallId: rec.toolCallId,
-              toolKey: rec.toolKey,
-              title: rec.title,
-              toolKind: rec.toolKind,
-            });
-          },
-          onResolved: (requestId, res) => {
-            this.eventQueue?.push({
-              kind: 'approval_resolved',
-              requestId,
-              decision: res.decision,
-              reason: res.reason,
-            });
-          },
-        },
-      );
+      const asksItself =
+        toolKind !== 'execute' && toolKind !== 'edit' && this.options.asksItself?.(title) === true;
+      const asked = asksItself
+        ? undefined
+        : this.options.approvals.requestApproval(
+            {
+              threadId: this.options.threadId,
+              turnId: this.activeTurnId || 'turn-init',
+              sessionId: parsed.data.sessionId ?? this.activeSessionId ?? 'acp-session',
+              toolCallId,
+              toolKey,
+              title,
+              toolKind,
+              permissionCall: permissionCallFromAcpToolCall(
+                parsed.data.toolCall as Parameters<typeof permissionCallFromAcpToolCall>[0],
+                this.options.worktreeRoot,
+              ),
+            },
+            {
+              onRequested: (rec) => {
+                this.eventQueue?.push({
+                  kind: 'approval_requested',
+                  requestId: rec.requestId,
+                  sessionId: rec.sessionId,
+                  toolCallId: rec.toolCallId,
+                  toolKey: rec.toolKey,
+                  title: rec.title,
+                  toolKind: rec.toolKind,
+                });
+              },
+              onResolved: (requestId, res) => {
+                this.eventQueue?.push({
+                  kind: 'approval_resolved',
+                  requestId,
+                  decision: res.decision,
+                  reason: res.reason,
+                });
+              },
+            },
+          );
+
+      const resolution: ApprovalResolution = (await asked) ?? {
+        decision: 'allow_once',
+        optionId: 'allow_once',
+        reason: 'asks_itself',
+      };
 
       if (resolution.decision === 'reject_once') {
         const rejectOpt = parsed.data.options?.find((o) => o.kind === 'reject_once');

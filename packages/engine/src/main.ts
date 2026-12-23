@@ -32,6 +32,8 @@ import { acquireEngineLock, EngineLockError } from './lock';
 import { ExtensibilityService } from './m8/service';
 import { AutomationService } from './m9/service';
 import { QualificationService } from './m10/service';
+import { MCP_RELAY_PIPE_SUFFIX, McpRelayServer, runMcpRelay } from './mcp/relay';
+import { McpService } from './mcp/service';
 import { runMcpSpawnBridge } from './orchestrator/mcp-spawn-bridge';
 import { SUBAGENTS_ENV_OVERRIDE_VAR } from './orchestrator/subagent-gate';
 import { SubagentOrchestrator } from './orchestrator/subagent-orchestrator';
@@ -68,6 +70,11 @@ async function main(): Promise<void> {
   }
   if (args.mcpSpawnBridge) {
     await runMcpSpawnBridge();
+    return;
+  }
+
+  if (args.mcpRelay) {
+    await runMcpRelay();
     return;
   }
 
@@ -206,6 +213,15 @@ async function main(): Promise<void> {
       secrets,
       projects: () => catalog.projectOp<ProjectRecord[]>('listProjects', undefined),
     });
+    const mcp = new McpService({
+      worker,
+      settings: appSettings,
+      secrets,
+      overrides: projectOverrides,
+      runner: processRunner,
+      relay: new McpRelayServer(`${pipeName}${MCP_RELAY_PIPE_SUFFIX}`),
+      onChange: () => appRouter.emit('mcp.changed', {}),
+    });
     const pty = new PtyTerminalManager();
     devServer = new DevServerManager({ pty, projectEnv: (root) => projectOverrides.env(root) });
     const devServers = devServer;
@@ -251,6 +267,7 @@ async function main(): Promise<void> {
       planAccess,
       localCache,
       projectOverrides,
+      mcp,
       subagentOrchestrator,
       subagentBridgePipeName: pipeName,
       // The persisted `enableSubagents` setting gates subagents per turn; USAGII_SUBAGENTS=1 is a dev-only
@@ -374,6 +391,7 @@ async function main(): Promise<void> {
       processRunner,
       browserAgent,
       subagents: subagentOrchestrator,
+      mcp,
     });
 
     server = new EnginePipeServer({

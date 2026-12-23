@@ -15,8 +15,8 @@ import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import type { ContextSession } from '../src/lib/context-session';
 import { createProjectSettings } from '../src/lib/project-settings';
 import { ProjectPage } from '../src/pages/settings/ProjectPage';
-import { parseEnvLines } from '../src/pages/settings/project/ProjectRepo';
 import { HarnessModelsContext } from '../src/pages/settings/shared/HarnessModelField';
+import { parseEnvLines } from '../src/pages/settings/shared/VariableList';
 import { flushMacrotasks } from './helpers/timing';
 
 const settle = (): Promise<void> => flushMacrotasks(3);

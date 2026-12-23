@@ -2,6 +2,7 @@ import type { HarnessModels } from '../acp/harness-models';
 import type { HarnessRegistry } from '../acp/registry';
 import type { SqliteWorkerClient } from '../db/worker-client';
 import type { HarnessInstaller } from '../harness-install/installer';
+import type { McpService } from '../mcp/service';
 import type { SubagentOrchestrator } from '../orchestrator/subagent-orchestrator';
 import type { BrowserAgentService } from '../preview/browser-agent-service';
 import type { ProcessRunner } from '../process/process-runner';
@@ -53,6 +54,7 @@ export interface AppFeatureContext {
   readonly processRunner: ProcessRunner;
   readonly browserAgent: BrowserAgentService;
   readonly subagents: SubagentOrchestrator;
+  readonly mcp: McpService;
 }
 
 export interface AppFeatureHandle {

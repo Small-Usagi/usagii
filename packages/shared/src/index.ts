@@ -115,6 +115,24 @@ export {
   computerSettingsSchema,
 } from './app/computer';
 export { type ChatPlace, chatPlaceSchema } from './app/contract';
+export {
+  isWebAddress,
+  MCP_INTEGRATIONS,
+  MCP_MAX_SERVERS,
+  type McpAccount,
+  type McpApproval,
+  type McpConfigServer,
+  type McpServer,
+  type McpState,
+  type McpStoredServer,
+  type McpTool,
+  type McpVendor,
+  mcpServersFrom,
+  mcpSlug,
+  mcpStoredServerSchema,
+  parseMcpConfig,
+  splitCommandLine,
+} from './app/mcp';
 export { type HarnessModelChoice, harnessModelChoiceSchema } from './app/model-choice';
 export {
   NOTIFICATION_CONTENT,
