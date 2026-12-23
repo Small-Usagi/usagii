@@ -5,7 +5,7 @@
 //! - The engine decides who may use which app (`packages/engine/src/computer-use/service.ts`). This side checks again
 //!   right before every input that the window still belongs to that program, is in front, and isn't covered.
 //! - A program is known by its file, never by its title. Usagii's own windows are always refused.
-//! - Every press is sent together with its release, so stopping halfway leaves no key or button down.
+//! - A press always runs through to its release, so stopping halfway leaves no key or button down.
 //! - Input that isn't ours (`MARK`) counts as the user stepping in. The hooks only note that it happened, never what
 //!   was typed, and exist only while an agent is in control.
 //! - Values of password fields are never read, and the fields are painted over in pictures.
@@ -147,6 +147,7 @@ mod native {
         GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, OpenProcess, OpenProcessToken,
         QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
     };
+    use windows_sys::Win32::UI::Input::Ime::ImmGetDefaultIMEWnd;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -156,6 +157,9 @@ mod native {
     const MOVED_PIXELS: i32 = 24;
     const MAX_PICTURE: usize = 1366;
     const REFUSE_AFTER_STOP_MS: u64 = 2_000;
+    /// Between two key events, and around a letter that has no key.
+    const KEY_MS: u64 = 15;
+    const LETTER_MS: u64 = 60;
     const PRINT_FULL_CONTENT: u32 = 2;
 
     static STOPS: AtomicU64 = AtomicU64::new(0);
@@ -539,8 +543,9 @@ mod native {
             return Err("stopped".to_string());
         }
         let _one = ACTING.lock().map_err(|_| "failed".to_string())?;
+        let watched = watch();
         if guard.pause {
-            watch()?;
+            watched?;
             if args.get("resume").and_then(Value::as_bool) == Some(true) {
                 MOVED.store(0, SeqCst);
                 USER_ACTIVE.store(false, SeqCst);
@@ -604,6 +609,8 @@ mod native {
             "type" => {
                 target.bring_to_front()?;
                 let text = text("text").unwrap_or_default().replace("\r\n", "\n");
+                let field = text_field_in_focus(target.hwnd);
+                let keyboard = usable_keyboard(target.hwnd);
                 for (typed, letter) in text.chars().enumerate() {
                     let step = guard.check().and_then(|()| {
                         hands_off()?;
@@ -612,8 +619,10 @@ mod native {
                     if let Err(code) = step {
                         return Err(format!("{code}:{typed}"));
                     }
-                    type_letter(letter);
-                    std::thread::sleep(Duration::from_millis(6));
+                    match field {
+                        Some(field) => write_letter(field, letter)?,
+                        None => type_letter(letter, keyboard),
+                    }
                 }
             }
             "keys" => {
@@ -622,12 +631,7 @@ mod native {
                 target.bring_to_front()?;
                 hands_off()?;
                 guard.check()?;
-                let inputs: Vec<INPUT> = codes
-                    .iter()
-                    .map(|code| key(*code, 0))
-                    .chain(codes.iter().rev().map(|code| key(*code, KEYEVENTF_KEYUP)))
-                    .collect();
-                send(&inputs);
+                press(&codes);
             }
             _ => return Err("invalid_args".to_string()),
         }
@@ -743,42 +747,139 @@ mod native {
         }
     }
 
-    fn type_letter(letter: char) {
-        let special = match letter {
-            '\n' => Some(VK_RETURN),
-            '\t' => Some(VK_TAB),
-            _ => None,
-        };
-        if let Some(code) = special {
-            send(&[key(code, 0), key(code, KEYEVENTF_KEYUP)]);
-            return;
+    /// Presses keys together and lets go of all of them. Many apps check late whether Ctrl or Shift is down, so there
+    /// is a moment between the steps; nothing can end this halfway.
+    fn press(codes: &[u16]) {
+        let down = codes.iter().map(|code| key(*code, 0));
+        let up = codes.iter().rev().map(|code| key(*code, KEYEVENTF_KEYUP));
+        for input in down.chain(up) {
+            send(&[input]);
+            std::thread::sleep(Duration::from_millis(KEY_MS));
         }
-        let mut units = [0u16; 2];
-        let mut inputs = Vec::with_capacity(4);
-        for unit in letter.encode_utf16(&mut units) {
-            for flags in [KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP] {
-                inputs.push(INPUT {
-                    r#type: INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: 0,
-                            wScan: *unit,
-                            dwFlags: flags,
-                            time: 0,
-                            dwExtraInfo: MARK,
-                        },
-                    },
-                });
+    }
+
+    /// The classic text field that has the cursor. These take whole letters as messages, exactly and at once.
+    fn text_field_in_focus(hwnd: HWND) -> Option<HWND> {
+        let mut info: GUITHREADINFO = unsafe { std::mem::zeroed() };
+        info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+        let mut pid = 0;
+        let mut class = [0u16; 64];
+        let length = unsafe {
+            let thread = GetWindowThreadProcessId(hwnd, &mut pid);
+            if GetGUIThreadInfo(thread, &mut info) == 0 || pid_of(info.hwndFocus) != pid {
+                return None;
+            }
+            GetClassNameW(info.hwndFocus, class.as_mut_ptr(), class.len() as i32)
+        };
+        let class = String::from_utf16_lossy(&class[..length.max(0) as usize]).to_lowercase();
+        (class.contains("edit") || class.contains("scintilla")).then_some(info.hwndFocus)
+    }
+
+    fn write_letter(field: HWND, letter: char) -> Result<(), String> {
+        if letter == '\n' {
+            press(&[VK_RETURN]);
+            // Messages overtake keys, so the next letter waits until Enter has arrived.
+            std::thread::sleep(Duration::from_millis(3 * LETTER_MS));
+            return Ok(());
+        }
+        let mut answer = 0;
+        for unit in letter.encode_utf16(&mut [0u16; 2]) {
+            let taken = unsafe {
+                SendMessageTimeoutW(
+                    field,
+                    WM_CHAR,
+                    usize::from(*unit),
+                    1,
+                    SMTO_ABORTIFHUNG,
+                    2_000,
+                    &mut answer,
+                )
+            };
+            if taken == 0 {
+                return Err("timeout".to_string());
             }
         }
-        send(&inputs);
+        Ok(())
+    }
+
+    /// The keyboard layout of the window, or `None` while Caps Lock or an input method would change what a key writes.
+    fn usable_keyboard(hwnd: HWND) -> Option<HKL> {
+        const IMC_GETOPENSTATUS: usize = 5;
+        unsafe {
+            if GetKeyState(i32::from(VK_CAPITAL)) & 1 != 0 {
+                return None;
+            }
+            let helper = ImmGetDefaultIMEWnd(hwnd);
+            let mut open = 0usize;
+            if !helper.is_null() {
+                let sent = SendMessageTimeoutW(
+                    helper,
+                    WM_IME_CONTROL,
+                    IMC_GETOPENSTATUS,
+                    0,
+                    SMTO_ABORTIFHUNG,
+                    300,
+                    &mut open,
+                );
+                if sent == 0 || open != 0 {
+                    return None;
+                }
+            }
+            Some(GetKeyboardLayout(GetWindowThreadProcessId(hwnd, std::ptr::null_mut())))
+        }
+    }
+
+    /// Presses the letter's own key where the keyboard has one. Apps often read a letter without a key late and then
+    /// see a later one instead, so those are sent slowly.
+    fn type_letter(letter: char, keyboard: Option<HKL>) {
+        let mut units = [0u16; 2];
+        let units = letter.encode_utf16(&mut units);
+        let known = match (letter, keyboard, &*units) {
+            ('\n', ..) => Some((VK_RETURN, false)),
+            ('\t', ..) => Some((VK_TAB, false)),
+            (_, Some(layout), [unit]) => {
+                let found = unsafe { VkKeyScanExW(*unit, layout) };
+                // Alone or with Shift; not with Ctrl or Alt, which apps take as shortcuts.
+                matches!(found >> 8, 0 | 1).then_some(((found & 0xff) as u16, found >> 8 == 1))
+            }
+            _ => None,
+        };
+        if let Some((code, shift)) = known {
+            press(&[VK_SHIFT, code][usize::from(!shift)..]);
+            std::thread::sleep(Duration::from_millis(KEY_MS));
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(LETTER_MS));
+        for unit in units {
+            send(&[KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP].map(|flags| INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: 0,
+                        wScan: *unit,
+                        dwFlags: flags,
+                        time: 0,
+                        dwExtraInfo: MARK,
+                    },
+                },
+            }));
+            std::thread::sleep(Duration::from_millis(LETTER_MS));
+        }
     }
 
     // ---- Noticing the user -----------------------------------------------------------------------------------------
 
     unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-        if code >= 0 && (*(lparam as *const KBDLLHOOKSTRUCT)).dwExtraInfo != MARK {
-            USER_ACTIVE.store(true, SeqCst);
+        if code >= 0 {
+            let event = &*(lparam as *const KBDLLHOOKSTRUCT);
+            if event.dwExtraInfo != MARK {
+                USER_ACTIVE.store(true, SeqCst);
+                let held = |key: u16| GetAsyncKeyState(i32::from(key)) < 0;
+                // Usagii's shortcut does this too, unless another program took it first.
+                if event.vkCode == u32::from(VK_ESCAPE) && held(VK_CONTROL) && held(VK_MENU) {
+                    stop_everything();
+                }
+            }
         }
         CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
     }
@@ -881,4 +982,5 @@ mod tests {
         assert_eq!(run("computer.look", &serde_json::json!({})), Err("invalid_args".to_string()));
         assert_eq!(run("computer.nope", &serde_json::json!({})), Err("unknown_request".to_string()));
     }
+
 }

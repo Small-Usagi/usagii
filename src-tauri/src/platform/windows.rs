@@ -149,6 +149,26 @@ fn shorten(text: String, max: usize) -> String {
     text.chars().take(max).chain(['…']).collect()
 }
 
+/// Whether a box is ticked, or an entry is the chosen one.
+fn read_state(el: &IUIAutomationElement, control_type: &str) -> Option<String> {
+    let state = match control_type {
+        "CheckBox" => {
+            let toggle: IUIAutomationTogglePattern = pattern(el, UIA_TogglePatternId)?;
+            match unsafe { toggle.CurrentToggleState() }.ok()?.0 {
+                0 => "off",
+                1 => "on",
+                _ => "partly on",
+            }
+        }
+        "RadioButton" | "TabItem" | "ListItem" | "TreeItem" => {
+            let item: IUIAutomationSelectionItemPattern = pattern(el, UIA_SelectionItemPatternId)?;
+            unsafe { item.CurrentIsSelected() }.ok()?.as_bool().then_some("selected")?
+        }
+        _ => return None,
+    };
+    Some(state.to_string())
+}
+
 /// What is in a field, or the text of a document. Never called for a password field.
 fn read_value(el: &IUIAutomationElement, control_type: &str) -> Option<String> {
     let value = pattern::<IUIAutomationValuePattern>(el, UIA_ValuePatternId)
@@ -238,7 +258,7 @@ fn walk_element(ctx: &mut WalkContext<'_>, el: &IUIAutomationElement, depth: usi
     let (control_type, interactive) = control_type_info(ct_id);
     // Unknown counts as a password.
     let password = unsafe { el.CurrentIsPassword() }.map_or(true, |is| is.as_bool());
-    let value = if password { None } else { read_value(el, control_type) };
+    let value = if password { None } else { read_state(el, control_type).or_else(|| read_value(el, control_type)) };
     let rect = unsafe { el.CurrentBoundingRectangle() }.unwrap_or(RECT {
         left: 0,
         top: 0,

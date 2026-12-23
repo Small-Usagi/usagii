@@ -180,7 +180,7 @@ export interface ComputerUseDeps {
  * - The tools for other apps' windows, and the only thing that calls the host's `computer.*` requests. Settings are
  *   read again for every call, so switching computer use off, to "Only look", or an app to "Never" works at once.
  * - An app is its program file as the host reports it, never a window title. An app without a rule, or on "Ask
- *   first", asks once per chat; looking and controlling are asked for separately. "Full access" doesn't skip that.
+ *   first", asks once per chat, and again when it may control what it could only look at. "Full access" doesn't skip that.
  * - Blocked apps are not even listed. Usagii itself never is: the host leaves it out and refuses it.
  * - One chat controls the computer at a time, until its turn ends.
  * - When the user steps in, the next action waits until they let the agent go on.
@@ -332,12 +332,18 @@ class ComputerTurn {
     signal: AbortSignal,
   ): Promise<void> {
     if (policyFor(settings, app) === 'allow') return;
-    const look = `look:${app}`;
     const control = `control:${app}`;
+    const look = `look:${app}`;
     if (this.shared.isAllowed(control) || (!acts && this.shared.isAllowed(look))) return;
-    const key = acts ? control : look;
+    // One question covers everything the chat may do, so it isn't asked again for the first click.
+    const both = settings.control && !this.input.readOnly;
+    const key = both ? control : look;
     await this.ask(
-      { toolKey: key, title: `${acts ? 'Control' : 'Look at'} ${name}`, reads: !acts },
+      {
+        toolKey: key,
+        title: both ? `Look at and control ${name}` : `Look at ${name}`,
+        reads: !both,
+      },
       signal,
     );
     this.shared.allow(key);

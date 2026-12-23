@@ -137,7 +137,7 @@ test('"Only look" and a read-only chat can read, but not change anything', async
 });
 
 test('Allow, Ask first and Never go by the program, not by what a window calls itself', async () => {
-  const { turn, asked, say, acts } = setup({
+  const { turn, asked, say, acts, set } = setup({
     rest: 'ask',
     apps: [{ id: 'Bank', name: 'Notepad', policy: 'deny' }],
   });
@@ -153,22 +153,32 @@ test('Allow, Ask first and Never go by the program, not by what a window calls i
   say(true);
   await chat.call('look', { window: '0x1' });
   await chat.call('look', { window: '0x1' });
-  expect(asked.map(({ title, force }) => [title, force])).toEqual([
-    ['Look at Notepad', true],
-    ['Look at Notepad', true],
-  ]);
-  // Looking doesn't include controlling; controlling is asked for once, also in the chat's next turn.
+  // Asked once for looking and controlling, also in the chat's next turn.
   await chat.call('type', { window: '0x1', text: 'x' });
   await chat.call('type', { window: '0x1', text: 'y' });
   chat.close();
   const later = turn('a');
   await later.call('type', { window: '0x1', text: 'z' });
   later.close();
-  expect(asked.map(({ title }) => title).slice(2)).toEqual(['Control Notepad']);
+  expect(asked.map(({ title, force }) => [title, force])).toEqual([
+    ['Look at and control Notepad', true],
+    ['Look at and control Notepad', true],
+  ]);
   expect(acts()).toHaveLength(3);
   // Another chat asks for itself.
   await turn('b').call('look', { window: '0x1' });
-  expect(asked).toHaveLength(4);
+  expect(asked).toHaveLength(3);
+  // A yes to looking is no yes to controlling.
+  set({ control: false });
+  const watcher = turn('c');
+  await watcher.call('look', { window: '0x1' });
+  set({ control: true });
+  await watcher.call('look', { window: '0x1' });
+  await watcher.call('type', { window: '0x1', text: 'x' });
+  expect(asked.slice(3).map(({ title }) => title)).toEqual([
+    'Look at Notepad',
+    'Look at and control Notepad',
+  ]);
 });
 
 test('a window is read as content, passwords stay hidden, and only fresh ids and points work', async () => {
