@@ -2,11 +2,11 @@ import type { JSX } from '@solidjs/web';
 import type { PendingApprovalItem, ToolOutputRef } from '@usagii/shared';
 import { createMemo, For, Show } from 'solid-js';
 import { ThinkingBlock } from '../../components/chat/thinking/ThinkingBlock';
-import { Badge, Button } from '../../components/primitives';
+import { Button } from '../../components/primitives';
 import { usePrimitiveTranslate } from '../../components/primitives/shared';
 import type { HydratedActivity, HydratedPlanEntry } from '../../lib/chat-session';
 import { CommitGraph, type CommitGraphItem } from '../../primitives/display';
-import { FileTypeIcon, GitCommitHorizontal, ShieldAlert } from '../../primitives/icon';
+import { Check, FileTypeIcon, GitCommitHorizontal, ShieldAlert, X } from '../../primitives/icon';
 import type {
   InlineBlockComponentProps,
   InlineBlockRegistry,
@@ -228,10 +228,11 @@ function countDiffStats(hunks: readonly InlineDiffHunkItem[] | undefined): {
   return { additions, deletions };
 }
 
-const DECISION_LABEL = {
-  allow_once: 'chat.timeline.approvalAllowOnce',
-  allow_tool_in_thread: 'chat.timeline.approvalAllowThread',
-  reject_once: 'chat.timeline.approvalReject',
+/** What the person answered, in the past tense. */
+const ANSWER_LABEL = {
+  allow_once: 'chat.timeline.approvalAllowedOnce',
+  allow_tool_in_thread: 'chat.timeline.approvalAllowedThread',
+  reject_once: 'chat.timeline.approvalRejected',
 } as const;
 
 export function ApprovalGateBlock(
@@ -246,21 +247,30 @@ export function ApprovalGateBlock(
       fallback={
         <Show when={props.payload.mode === 'recorded' ? props.payload : undefined} keyed>
           {(ap) => (
-            <div data-recorded-approval={ap.requestId} class="ura-approval-recorded">
-              <div class="inline-flex items-center gap-2 min-w-0">
-                <ShieldAlert
-                  class="stroke-icon w-4 h-4 shrink-0 text-fg-muted"
-                  aria-hidden="true"
-                />
-                <span class="text-caption text-fg-muted truncate" title={ap.title}>
-                  {ap.title}
-                </span>
-              </div>
+            <div
+              data-recorded-approval={ap.requestId}
+              data-decision={ap.decision}
+              class="ura-approval-recorded"
+            >
+              <span class="ura-approval-recorded-icon">
+                <ShieldAlert class="stroke-icon size-4 shrink-0" aria-hidden="true" />
+              </span>
+              <span class="ura-approval-recorded-title" title={ap.title}>
+                {ap.title}
+              </span>
               <Show when={ap.decision}>
                 {(dec) => (
-                  <Badge size="xs" tone={dec() === 'reject_once' ? 'warning' : 'success'}>
-                    {t('chat.timeline.approvalResolved', { decision: t(DECISION_LABEL[dec()]) })}
-                  </Badge>
+                  <span class="ura-approval-recorded-answer">
+                    {t(ANSWER_LABEL[dec()])}
+                    <span class="ura-tool-status-slot">
+                      <Show
+                        when={dec() === 'reject_once'}
+                        fallback={<Check class="size-3 shrink-0" aria-hidden="true" />}
+                      >
+                        <X class="size-3 shrink-0" aria-hidden="true" />
+                      </Show>
+                    </span>
+                  </span>
                 )}
               </Show>
             </div>

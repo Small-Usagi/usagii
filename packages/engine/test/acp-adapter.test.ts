@@ -13,7 +13,12 @@ import {
   isGeminiSignInLine,
   OPENCODE_ACP_DIALECT,
 } from '../src/acp/dialects';
-import { extractUsageReport, normalizeSessionUpdate, sanitizeToolText } from '../src/acp/normalize';
+import {
+  extractUsageReport,
+  normalizeSessionUpdate,
+  sanitizeToolText,
+  toolTitle,
+} from '../src/acp/normalize';
 import { HarnessRegistry, type LaunchResolution } from '../src/acp/registry';
 import {
   AcpAgentError,
@@ -369,7 +374,11 @@ describe('ACP dialects, normalization, errors, and JSON-RPC peer edge paths', ()
         },
         counters,
       ),
-    ).toMatchObject({ kind: 'tool_call', title: 'Read [path]' });
+    ).toMatchObject({ kind: 'tool_call', title: 'Read file.ts' });
+    // Two paths, or a command, never shrink to one name.
+    expect(toolTitle('Delete C:\\a\\b.txt and /home/x')).toBe('Delete [path] and [path]');
+    expect(toolTitle('rm -rf /home/alice/x')).toBe('rm -rf [path]');
+    expect(toolTitle('Read `C:\\My Work\\my notes.txt`')).toBe('Read my notes.txt');
     expect(
       normalizeSessionUpdate(
         {

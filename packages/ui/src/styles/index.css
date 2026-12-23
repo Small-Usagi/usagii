@@ -2431,6 +2431,35 @@ body,
   overflow-wrap: anywhere;
 }
 
+/* An attached file, chat or picture inside a sent message: a tag no taller than its line of text. */
+.ura-chat-ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  max-inline-size: min(100%, 32ch);
+  block-size: 20px;
+  margin-inline-end: var(--ura-space-1);
+  padding-inline: 6px;
+  border-radius: 6px;
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.ura-chat-ref-chip > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 20px;
+}
+
+.ura-chat-ref-chip .ura-file-icon {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
 .ura-chat-user-image {
   max-width: min(100%, 280px);
   max-height: 200px;
@@ -8873,22 +8902,26 @@ button.ura-cg-row:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--ura-space-1) * 1.5);
-  margin-block-start: var(--ura-space-2);
+  gap: var(--ura-space-1);
+  margin-block-start: var(--ura-space-1);
 }
 
 .ura-thinking-chip {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--ura-space-1) * 1.5);
+  gap: var(--ura-space-1);
   max-inline-size: min(100%, 36ch);
-  min-block-size: calc(var(--ura-space-6) + var(--ura-space-1));
-  padding-inline: var(--ura-space-2);
-  border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
-  border-radius: var(--ura-thinking-chip-radius);
-  background: var(--ura-element-fill-rest);
-  color: var(--ura-fg-primary);
+  block-size: 22px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  background: var(--ura-element-fill-selected);
+  color: var(--ura-fg-secondary);
   font-size: var(--ura-chat-meta-size);
+}
+
+.ura-thinking-chip .ura-file-icon {
+  inline-size: 12px;
+  block-size: 12px;
 }
 
 .ura-thinking-quiet,
@@ -17035,15 +17068,49 @@ span.ura-thinking-detail {
   gap: 8px;
 }
 
+/* A quiet line on the tool card's columns: 22px icon, 8px gap, text; then the answer over the 12px status column. */
 .ura-approval-recorded {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: var(--ura-radius-control);
-  background: var(--ura-element-fill-rest);
+  gap: var(--ura-space-2);
+  min-block-size: 28px;
+  padding-inline: 17px;
   font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-caption);
+  color: var(--ura-fg-muted);
+}
+
+.ura-approval-recorded-icon {
+  display: inline-flex;
+  justify-content: center;
+  flex-shrink: 0;
+  inline-size: 22px;
+}
+
+.ura-approval-recorded-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ura-fg-secondary);
+}
+
+.ura-approval-recorded-answer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  flex-shrink: 0;
+  /* The card's rows end in a 16px chevron after an 8px gap. */
+  padding-inline-end: 24px;
+}
+
+.ura-approval-recorded .ura-tool-status-slot {
+  color: var(--ura-status-success-fg);
+}
+
+.ura-approval-recorded[data-decision="reject_once"] .ura-tool-status-slot {
+  color: var(--ura-safety-warning-fg);
 }
 
 /* InlineDiffBlock — Recessed IDE Code-Diff Surface */

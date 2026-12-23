@@ -996,65 +996,6 @@ function BorderlessToolRow(props: {
           </div>
         </Collapse>
       </Show>
-      <Show when={!open() && showChips()}>
-        <div class="ura-tool-row-detail">
-          <div class="ura-thinking-chips">
-            <For each={chips().chips}>
-              {(chip) => (
-                // biome-ignore lint/a11y/noStaticElementInteractions: the chip takes role="link" and tabindex whenever it opens a file
-                <span
-                  class={
-                    props.step.kind !== 'search' && props.onOpenFile
-                      ? 'ura-thinking-chip ura-tool-row-file-link'
-                      : 'ura-thinking-chip'
-                  }
-                  role={props.step.kind !== 'search' && props.onOpenFile ? 'link' : undefined}
-                  tabindex={props.step.kind !== 'search' && props.onOpenFile ? 0 : undefined}
-                  title={chip.detail}
-                  onClick={(e) => {
-                    if (props.step.kind !== 'search' && props.onOpenFile && chip.detail) {
-                      openFileTarget(chip.detail, e);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (
-                      props.step.kind !== 'search' &&
-                      props.onOpenFile &&
-                      chip.detail &&
-                      (e.key === 'Enter' || e.key === ' ')
-                    ) {
-                      e.preventDefault();
-                      openFileTarget(chip.detail, e);
-                    }
-                  }}
-                >
-                  <Show
-                    when={props.step.kind === 'search'}
-                    fallback={
-                      <FileTypeIcon path={chip.detail || chip.label} class="size-3 shrink-0" />
-                    }
-                  >
-                    <Globe class="size-3 shrink-0" aria-hidden="true" />
-                  </Show>
-                  <span class="truncate">{chip.label}</span>
-                </span>
-              )}
-            </For>
-            <Show when={allChips() || chips().more > 0}>
-              <button
-                type="button"
-                class="ura-thinking-quiet"
-                aria-expanded={allChips() ? 'true' : 'false'}
-                onClick={() => setAllChips(!allChips())}
-              >
-                {allChips()
-                  ? t('chat.thinking.fewer')
-                  : t('chat.thinking.more', { count: chips().more })}
-              </button>
-            </Show>
-          </div>
-        </div>
-      </Show>
     </li>
   );
 }

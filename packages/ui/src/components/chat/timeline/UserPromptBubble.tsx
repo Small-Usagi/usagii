@@ -26,8 +26,7 @@ export interface UserPromptBubbleProps {
 
 /** How the composer writes an attached file or session, and a `!file:` mention, into the text. */
 const REFERENCE = /\[(file|session) (?:file|session):(.+?): (.*?)\]|(?<!\S)!(file|folder):(\S+)/g;
-const CHIP =
-  'inline-flex items-center gap-1 rounded-pill border border-solid border-border-subtle bg-element-fill-rest px-2 py-1 text-caption text-fg-secondary';
+const CHIP = 'ura-chat-ref-chip';
 
 /** Message text with each attached file or session shown as a chip instead of its raw reference. */
 export function MessageText(props: { readonly text: string }): JSX.Element {
@@ -86,7 +85,14 @@ export function MessageImage(props: {
     },
   );
   return (
-    <Show when={src()} fallback={<span class={CHIP}>{props.label}</span>}>
+    <Show
+      when={src()}
+      fallback={
+        <span class={CHIP}>
+          <span>{props.label}</span>
+        </span>
+      }
+    >
       {(url) => (
         <img class="ura-chat-user-image" src={url()} alt={props.label} title={props.label} />
       )}

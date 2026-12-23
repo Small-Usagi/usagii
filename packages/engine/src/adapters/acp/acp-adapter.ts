@@ -7,6 +7,7 @@ import {
   MAX_TOOL_SUMMARY_BYTES,
   normalizeSessionUpdate,
   sanitizeToolText,
+  toolTitle,
 } from '../../acp/normalize';
 import type { LaunchResolution } from '../../acp/registry';
 import { AcpAgentError, AcpAuthRequiredError, AcpRpcError } from '../../acp/transport/errors';
@@ -1334,7 +1335,7 @@ export class AcpAdapter implements AdapterContract {
       const request = parseCursorAskQuestion(params);
       if (!request) throw new AcpRpcError(-32602, 'Invalid cursor/ask_question parameters');
       const answers = await this.askNativeQuestions(
-        sanitizeToolText(request.title),
+        toolTitle(request.title),
         request.questions,
         params,
         signal,
@@ -1430,7 +1431,7 @@ export class AcpAdapter implements AdapterContract {
         throw new AcpRpcError(-32602, 'Invalid permission request parameters');
       }
       const toolCallId = parsed.data.toolCall?.toolCallId ?? 'unknown-tool';
-      const text = sanitizeToolText(parsed.data.toolCall?.title ?? toolCallId);
+      const text = toolTitle(parsed.data.toolCall?.title ?? toolCallId);
       // Say so when the command was cut: the user decides on what they can see.
       const title = Buffer.byteLength(text) >= MAX_TOOL_SUMMARY_BYTES ? `${text}…` : text;
       const toolKind = parsed.data.toolCall?.kind ?? 'other';
