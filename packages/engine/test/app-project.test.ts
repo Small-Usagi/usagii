@@ -32,11 +32,11 @@ function setup() {
       switch (method) {
         case 'listSetting':
           return [...settings]
-            .filter(([id]) => id.startsWith(`${arg.key}|`))
+            .filter(([id]) => id.startsWith(`${String(arg.key)}|`))
             .map(([id, json]) => ({ scope: id.split('|')[1] ?? '', json })) as T;
         case 'putSetting':
-          if (arg.json === null) settings.delete(`${arg.key}|${arg.scope}`);
-          else settings.set(`${arg.key}|${arg.scope}`, String(arg.json));
+          if (arg.json === null) settings.delete(`${String(arg.key)}|${String(arg.scope)}`);
+          else settings.set(`${String(arg.key)}|${String(arg.scope)}`, String(arg.json));
           return undefined as T;
         case 'putSecret':
           blobs.set(String(arg.id), arg.blob as Uint8Array);
@@ -136,17 +136,19 @@ describe('project environment variables', () => {
   test('refuses names that would redirect sign-ins, keys or programs, and unknown projects', async () => {
     const { call, root } = setup();
     for (const name of ['Path', 'openai_api_key', 'USERPROFILE', 'USAGII_X']) {
-      expect(call('project.setEnv', { project: root, name, value: 'x' })).rejects.toThrow(
+      await expect(call('project.setEnv', { project: root, name, value: 'x' })).rejects.toThrow(
         'invalid_name',
       );
     }
     await call('project.setEnv', { project: root, name: 'A', value: '1' });
     await call('project.setEnv', { project: root, name: 'B', value: '2' });
-    expect(call('project.setEnv', { project: root, from: 'A', name: 'b' })).rejects.toThrow(
+    await expect(call('project.setEnv', { project: root, from: 'A', name: 'b' })).rejects.toThrow(
       'name_taken',
     );
-    expect(call('project.setEnv', { project: root, name: 'C' })).rejects.toThrow('missing_value');
-    expect(call('project.env', { project: dir })).rejects.toThrow('unknown_project');
+    await expect(call('project.setEnv', { project: root, name: 'C' })).rejects.toThrow(
+      'missing_value',
+    );
+    await expect(call('project.env', { project: dir })).rejects.toThrow('unknown_project');
   });
 
   test('replace an inherited name that differs only in case and are forwarded into WSL', () => {
@@ -169,7 +171,7 @@ describe('project rules', () => {
     });
     expect(readFileSync(file, 'utf8')).toBe('# Rules\n');
     writeFileSync(file, '# Rules\r\n- One\r\n');
-    expect(
+    await expect(
       call('project.saveRules', { project: root, text: 'mine', revision: first.revision }),
     ).rejects.toThrow('changed_on_disk');
     const read = await call('project.rules', { project: root });

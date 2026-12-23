@@ -8,11 +8,7 @@ import {
 } from '@usagii/shared';
 import { AppShell, createNoopQualificationIpc } from '../src/AppShell';
 import { createI18n } from '../src/i18n/catalog';
-import {
-  createEngineIpc,
-  type PayloadOf,
-  type QualificationSessionIpc,
-} from '../src/lib/engine-ipc';
+import { createEngineIpc } from '../src/lib/engine-ipc';
 import { startThemeController } from '../src/theme/apply-theme';
 import type { MediaQueryPort } from '../src/theme/media-queries';
 import { createFakeAppearanceIpc } from './helpers/appearance-ipc';
