@@ -7,6 +7,7 @@
 //! - Every request is answered with `host.reply` over the supervisor's host-only path. The webview can't send
 //!   `host.*` methods (`is_webview_forbidden_app_call`), so it can't fake an answer.
 //! - Handlers return a stable error code, never a path, a title or a value that belongs to the user.
+//!
 //! @consumers `lib.rs` (push sink), `packages/engine/src/app/host.ts`
 
 use std::collections::VecDeque;
