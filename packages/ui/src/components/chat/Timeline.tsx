@@ -69,6 +69,7 @@ import { usePrimitiveTranslate } from '../primitives/shared';
 import { effortMeta } from './composer/effort-levels';
 import { HarnessIcon } from './composer/harness-icons';
 import { PassageToolbar } from './PassageToolbar';
+import { createTurnPacing } from './thinking/turn-pacing';
 import {
   CompactingBlock,
   CompactionDivider,
@@ -628,8 +629,19 @@ export function Timeline(props: TimelineProps): JSX.Element {
                           currentTurn.activity.some(
                             (item) => item.kind === 'tool' && item.status === 'in_progress',
                           );
+                        const paced = createTurnPacing({
+                          activity: () => currentTurn.activity,
+                          thoughtText: () => effectiveThoughtText(currentTurn),
+                          replyText,
+                          open: () => currentTurn.status === 'open',
+                          instant: () =>
+                            awaitingApproval() ||
+                            (currentTurn.status !== 'open' && currentTurn.status !== 'completed'),
+                        });
+                        const replyWaiting = () => Boolean(replyText()) && !paced.replyText();
                         const thinkingLive = () =>
-                          currentTurn.status === 'open' && (!replyText() || hasInProgressTool());
+                          replyWaiting() ||
+                          (currentTurn.status === 'open' && (!replyText() || hasInProgressTool()));
                         const outputTools = () =>
                           currentTurn.tools.filter(
                             (tool) =>
@@ -754,9 +766,9 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                         registry={activeRegistry()}
                                         payload={{
                                           live: thinkingLive(),
-                                          activity: currentTurn.activity,
+                                          activity: paced.activity(),
                                           plan: inlinePlan(currentTurn),
-                                          thoughtText: effectiveThoughtText(currentTurn),
+                                          thoughtText: paced.thoughtText(),
                                           startedAt: currentTurn.startedAt,
                                           duration: currentTurn.reasoningDuration,
                                           pendingApprovals: turnPendingApprovals(),
@@ -869,8 +881,8 @@ export function Timeline(props: TimelineProps): JSX.Element {
                                     assistantBody = el;
                                   }}
                                   turnId={currentTurn.turnId}
-                                  text={replyText()}
-                                  isStreaming={currentTurn.status === 'open'}
+                                  text={paced.replyText()}
+                                  isStreaming={currentTurn.status === 'open' || replyWaiting()}
                                   codeBlockAddon={codeRunAddonFor(currentTurn.turnId)}
                                 />
 

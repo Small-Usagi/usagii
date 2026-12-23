@@ -34,6 +34,7 @@ import { usePrimitiveTranslate } from '../../primitives/shared';
 import {
   groupThoughtChapters,
   mapThinkingSteps,
+  mergeLiveThought,
   type ThinkingChapter,
   type ThinkingStep,
   visibleThinkingChips,
@@ -70,30 +71,7 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
   const [now, setNow] = createSignal(Date.now());
   const [frozenElapsed, setFrozenElapsed] = createSignal<number>();
 
-  const effectiveActivity = createMemo((): readonly HydratedActivity[] => {
-    const liveThought = props.thoughtText;
-    if (props.activity.length === 0) {
-      return liveThought.trim()
-        ? ([{ kind: 'thought', id: 'thought-fallback', text: liveThought }] as const)
-        : props.activity;
-    }
-    if (!liveThought) return props.activity;
-    let hydratedThought = '';
-    for (const item of props.activity) {
-      if (item.kind === 'thought') hydratedThought += item.text;
-    }
-    if (hydratedThought.length === 0) {
-      return liveThought.trim()
-        ? [...props.activity, { kind: 'thought', id: 'thought-live', text: liveThought } as const]
-        : props.activity;
-    }
-    if (liveThought.length <= hydratedThought.length || !liveThought.startsWith(hydratedThought)) {
-      return props.activity;
-    }
-    const trailing = liveThought.slice(hydratedThought.length);
-    if (!trailing.trim()) return props.activity;
-    return [...props.activity, { kind: 'thought', id: 'thought-live', text: trailing } as const];
-  });
+  const effectiveActivity = createMemo(() => mergeLiveThought(props.activity, props.thoughtText));
 
   const steps = createMemo(() => mapThinkingSteps(effectiveActivity(), props.plan, props.live));
   const thoughtSteps = createMemo(() =>
