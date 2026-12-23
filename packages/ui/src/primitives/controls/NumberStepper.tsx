@@ -42,8 +42,10 @@ function decimalPlaces(value: number | undefined): number {
  * @primitive NumberStepper
  * @invariants
  * - Pill-shaped `- [input] +` stepper (`rounded-pill`, `36px` height, `tabular-nums` editable numeric
- *   input) with directional `snappy`-spring roll animation on increment/decrement, optional trailing
- *   `unit` label, and circular reset button when `defaultValue` is supplied.
+ *   input) with directional `snappy`-spring roll animation on increment/decrement. The optional `unit`
+ *   sits inside the pill right after the number; clicking it focuses the input.
+ * - With `defaultValue`, a circular reset button leads the pill. It is hidden (its space kept) while the
+ *   value is the default, so the pill never moves. In grid rows it stays at the trailing edge.
  * - Clamps updates to `[min, max]` and suppresses changes while `disabled` or `loading`.
  * - Zero `features/*`, `adapters/*`, or domain-schema imports; zero raw CSS literals.
  * @consumers `AppearancePanel` (`Interface/Chat/Terminal/Editor font size`, `Spacing density`), future Terminal & Agent settings
@@ -68,6 +70,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
   const canIncrement = (): boolean => !isBlocked() && props.value < props.max;
   const isDefault = (): boolean =>
     props.defaultValue !== undefined && props.value === props.defaultValue;
+  const shownText = (): string => (editing() ? draft() : String(props.value));
   const hasError = (): boolean => props.error !== undefined && props.error.length > 0;
 
   createEffect(
@@ -143,6 +146,22 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
         aria-describedby={hasError() ? errorId : undefined}
         class="ura-stepper-wrap"
       >
+        <Show when={props.defaultValue !== undefined}>
+          <button
+            type="button"
+            class="ura-prop-reset-btn"
+            aria-label={props.resetLabel ?? `Reset ${props.ariaLabel}`}
+            data-tooltip={props.resetLabel ?? `Reset ${props.ariaLabel}`}
+            disabled={isBlocked() || isDefault()}
+            onClick={() => {
+              if (props.defaultValue !== undefined) {
+                commit(props.defaultValue);
+              }
+            }}
+          >
+            <RotateCcw class="ura-prop-reset-icon stroke-icon" aria-hidden="true" />
+          </button>
+        </Show>
         <div class="ura-stepper-track" data-error={hasError() ? 'true' : undefined}>
           <button
             type="button"
@@ -154,7 +173,7 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
           >
             <Minus class="ura-stepper-icon stroke-icon" aria-hidden="true" />
           </button>
-          <span class="ura-stepper-value-wrap">
+          <label class="ura-stepper-value-wrap">
             <input
               ref={(el) => {
                 inputEl = el;
@@ -164,7 +183,9 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
               aria-label={props.ariaLabel}
               class="ura-stepper-value font-code"
               // Outside editing, show the accepted value so a rejected change doesn't linger.
-              value={editing() ? draft() : String(props.value)}
+              value={shownText()}
+              // Hug the digits so the unit reads as part of the number.
+              style={{ '--ura-stepper-chars': String(Math.max(1, shownText().length)) }}
               disabled={isBlocked()}
               onFocus={(event) => {
                 setDraft(String(props.value));
@@ -187,7 +208,10 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
               }}
               onKeyDown={handleInputKeyDown}
             />
-          </span>
+            <Show when={props.unit}>
+              {(unit) => <span class="ura-stepper-unit">{unit()}</span>}
+            </Show>
+          </label>
           <button
             type="button"
             class="ura-stepper-btn"
@@ -199,23 +223,6 @@ export function NumberStepper(props: NumberStepperProps): JSX.Element {
             <Plus class="ura-stepper-icon stroke-icon" aria-hidden="true" />
           </button>
         </div>
-        <Show when={props.unit}>{(unit) => <span class="ura-stepper-unit">{unit()}</span>}</Show>
-        <Show when={props.defaultValue !== undefined}>
-          <button
-            type="button"
-            class="ura-prop-reset-btn"
-            aria-label={props.resetLabel ?? `Reset ${props.ariaLabel}`}
-            data-tooltip={props.resetLabel ?? `Reset ${props.ariaLabel}`}
-            disabled={isBlocked() || isDefault()}
-            onClick={() => {
-              if (props.defaultValue !== undefined) {
-                commit(props.defaultValue);
-              }
-            }}
-          >
-            <RotateCcw class="ura-prop-reset-icon stroke-icon" aria-hidden="true" />
-          </button>
-        </Show>
       </fieldset>
       <Show when={props.loading}>
         <PrimitiveStatusNote loading text={props.loadingText} locale={props.locale} />

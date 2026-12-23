@@ -156,6 +156,8 @@ export const EN_CATALOG = {
   'primitive.required': 'Required',
   'primitive.selected': 'Selected',
   'primitive.emptyList': 'No items',
+  'primitive.search': 'Search',
+  'primitive.noMatches': 'No matches',
 
   'badge.warningLabel': 'Warning',
   'badge.errorLabel': 'Error',

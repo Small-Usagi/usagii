@@ -161,6 +161,8 @@ export const JA_CATALOG = {
   'primitive.required': '必須',
   'primitive.selected': '選択済み',
   'primitive.emptyList': '項目がありません',
+  'primitive.search': '検索',
+  'primitive.noMatches': '一致する項目がありません',
 
   'badge.warningLabel': '警告',
   'badge.errorLabel': 'エラー',

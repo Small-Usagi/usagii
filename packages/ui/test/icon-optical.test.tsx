@@ -270,7 +270,7 @@ describe('Hugeicons 4-layer optical centering system', () => {
     );
   });
 
-  test('press modes are mutually exclusive, disabled/loading suppress scale, and static icons have no translate3d promotion', () => {
+  test('every press shrinks surface and content together, disabled/loading suppress scale, and static icons have no translate3d promotion', () => {
     const indexCss = readFileSync(resolve(import.meta.dir, '../src/styles/index.css'), 'utf8');
 
     // Persistent translate3d promotion is scoped strictly to interactive buttons, not bare .ura-icon-glyph
@@ -281,7 +281,11 @@ describe('Hugeicons 4-layer optical centering system', () => {
       /\[data-press-mode="glyph"\]:not\(:disabled\):not\(\s*\[aria-disabled="true"\]\s*\):not\(\s*\[data-loading="true"\]\s*\):hover/,
     );
     expect(indexCss).toContain('--ura-glyph-hover-scale: 1.1111;');
-    expect(indexCss).toContain('--ura-glyph-active-scale: 0.8889;');
+    // One press for labeled and icon-only buttons; no separate icon shrink.
+    expect(indexCss).toMatch(
+      /:is\(\[data-press-mode="surface"\], \[data-press-mode="glyph"\]\)[^{]*:active\s*> :is\(\.ura-btn-visual, \.ura-btn-content\) \{\s*transform: translate3d\(0, 0, 0\) scale\(0\.95\)/,
+    );
+    expect(indexCss).not.toContain('--ura-glyph-active-scale');
 
     const view = render(() => (
       <div>

@@ -195,8 +195,11 @@
   background-color: var(--ura-element-fill-rest);
 }
 
-/* Mutually exclusive press mode: surface shrink on .ura-btn-visual only. */
-[data-press-mode="surface"] > .ura-btn-visual {
+/*
+ * Press: every button gives as a whole. Its surface and its content shrink together to 0.95 and spring back; the
+ * button itself keeps its size, so the hit area and focus ring stay put.
+ */
+:is([data-press-mode="surface"], [data-press-mode="glyph"]) > .ura-btn-visual {
   transform: translate3d(0, 0, 0) scale(1);
   backface-visibility: hidden;
   transition:
@@ -206,12 +209,43 @@
     box-shadow 180ms var(--ura-ease-expo-out);
 }
 
-[data-press-mode="surface"]:not(:disabled):not([aria-disabled="true"]):not(
-    [data-loading="true"]
-  ):active
-  > .ura-btn-visual {
+:is([data-press-mode="surface"], [data-press-mode="glyph"]) > .ura-btn-content {
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+:is([data-press-mode="surface"], [data-press-mode="glyph"]):not(:disabled):not(
+    [aria-disabled="true"]
+  ):not([data-loading="true"]):active
+  > :is(.ura-btn-visual, .ura-btn-content) {
   transform: translate3d(0, 0, 0) scale(0.95);
   transition: transform 90ms var(--ura-ease-snap-in);
+}
+
+/* Split pill: the shared surface shrinks above, and what sits in both halves shrinks with it. */
+.ura-split-menu > button > * {
+  transition:
+    scale var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-split-menu[data-press-mode="surface"]:active > button > * {
+  scale: 0.95;
+  transition: scale 90ms var(--ura-ease-snap-in);
+}
+
+/* Tab-bar buttons paint their own surface, so the button itself shrinks. */
+[data-press-mode="glyph"]:not(:has(> .ura-btn-visual)):not(.ura-split-menu > *) {
+  transition:
+    scale var(--ura-spring-snappy-duration) var(--ura-spring-snappy),
+    background-color 150ms var(--ura-ease-expo-out),
+    color 150ms var(--ura-ease-expo-out);
+}
+
+[data-press-mode="glyph"]:not(:has(> .ura-btn-visual)):not(.ura-split-menu > *):not(
+  :disabled
+):active {
+  scale: 0.95;
+  transition: scale 90ms var(--ura-ease-snap-in);
 }
 
 /* Persistent compositor promotion strictly on interactive button glyphs (never on static feed/virtual icons). */
@@ -221,40 +255,33 @@
   backface-visibility: hidden;
 }
 
-/* Mutually exclusive press mode: glyph hover/press scale on .ura-icon-glyph only. */
+/* Icon-only buttons also grow their icon on hover. */
 [data-press-mode="glyph"] {
   --ura-glyph-hover-scale: 1.125;
-  --ura-glyph-active-scale: 0.9375;
 }
 
 [data-press-mode="glyph"][data-icon-size="12"] {
   --ura-glyph-hover-scale: 1.1667;
-  --ura-glyph-active-scale: 0.8333;
 }
 
 [data-press-mode="glyph"][data-icon-size="14"] {
   --ura-glyph-hover-scale: 1.1428;
-  --ura-glyph-active-scale: 0.857;
 }
 
 [data-press-mode="glyph"][data-icon-size="16"] {
   --ura-glyph-hover-scale: 1.125;
-  --ura-glyph-active-scale: 0.9375;
 }
 
 [data-press-mode="glyph"][data-icon-size="18"] {
   --ura-glyph-hover-scale: 1.1111;
-  --ura-glyph-active-scale: 0.8889;
 }
 
 [data-press-mode="glyph"][data-icon-size="20"] {
   --ura-glyph-hover-scale: 1.1;
-  --ura-glyph-active-scale: 0.9;
 }
 
 [data-press-mode="glyph"][data-icon-size="24"] {
   --ura-glyph-hover-scale: 1.0833;
-  --ura-glyph-active-scale: 0.9167;
 }
 
 [data-press-mode="glyph"] .ura-icon-glyph {
@@ -274,7 +301,7 @@
     [data-loading="true"]
   ):active
   .ura-icon-glyph {
-  transform: translate3d(0, 0, 0) scale(var(--ura-glyph-active-scale));
+  transform: translate3d(0, 0, 0) scale(1);
   transition: transform 90ms var(--ura-ease-snap-in);
 }
 
@@ -381,6 +408,69 @@
   border-color: var(--ura-border-subtle);
   font-size: var(--ura-type-caption);
   line-height: 1;
+}
+
+/*
+ * Select search: the field heads the surface and only the options scroll under it, so nothing slides behind the
+ * (translucent) field and the scrollbar stays beside the options.
+ */
+.ura-popover-portal-surface[data-searchable="true"] {
+  overflow: hidden;
+  gap: 0;
+  padding: 0;
+}
+
+.ura-select-search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--ura-space-2);
+  height: 36px;
+  padding: 0 var(--ura-space-3);
+  border-bottom: 1px solid var(--ura-border-subtle);
+  color: var(--ura-fg-muted);
+}
+
+.ura-select-search-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.ura-select-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ura-fg-primary);
+  font: inherit;
+  font-size: var(--ura-type-caption);
+}
+
+.ura-select-search-input::placeholder {
+  color: var(--ura-fg-muted);
+}
+
+.ura-select-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.ura-select-search:focus-within {
+  color: var(--ura-fg-secondary);
+}
+
+.ura-select-search-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  min-height: 0;
+  max-height: 320px;
+  padding: var(--ura-space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .ura-select-chevron svg {
@@ -1277,8 +1367,9 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-press-mode="surface"] > .ura-btn-visual,
-  [data-press-mode="surface"]:active > .ura-btn-visual,
+  [data-press-mode] > :is(.ura-btn-visual, .ura-btn-content),
+  [data-press-mode]:not(:disabled):not([aria-disabled="true"]):not([data-loading="true"]):active
+    > :is(.ura-btn-visual, .ura-btn-content),
   [data-press-mode="glyph"] .ura-icon-glyph,
   [data-press-mode="glyph"]:hover .ura-icon-glyph,
   [data-press-mode="glyph"]:active .ura-icon-glyph,
@@ -1295,8 +1386,9 @@ body,
 
 :is([data-reduced-motion="true"], [data-instant-motion="true"])
   :is(
-    [data-press-mode="surface"] > .ura-btn-visual,
-    [data-press-mode="surface"]:active > .ura-btn-visual,
+    [data-press-mode] > :is(.ura-btn-visual, .ura-btn-content),
+    [data-press-mode]:not(:disabled):not([aria-disabled="true"]):not([data-loading="true"]):active
+      > :is(.ura-btn-visual, .ura-btn-content),
     [data-press-mode="glyph"] .ura-icon-glyph,
     [data-press-mode="glyph"]:hover .ura-icon-glyph,
     [data-press-mode="glyph"]:active .ura-icon-glyph,
@@ -1309,6 +1401,18 @@ body,
   ) {
   transform: none;
   transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-press-mode]:not(:disabled):active,
+  .ura-split-menu[data-press-mode]:active > button > * {
+    scale: none !important;
+  }
+}
+
+:is([data-reduced-motion="true"], [data-instant-motion="true"])
+  :is([data-press-mode]:active, .ura-split-menu[data-press-mode]:active > button > *) {
+  scale: none !important;
 }
 
 @keyframes uraKineticBurst {
@@ -3980,6 +4084,34 @@ body,
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
+}
+
+/* The same menu as a settings field, sized like <Select />. */
+.ura-cmp-menu-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1_5);
+  height: 32px;
+  padding: 0 var(--ura-space-2_5);
+  border: 1px solid var(--ura-border-subtle);
+  border-radius: var(--ura-radius-control);
+  background: var(--ura-bg-canvas);
+  color: var(--ura-fg-primary);
+  font-family: var(--ura-font-ui);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ura-cmp-menu-field:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--ura-border-strong);
+}
+
+.ura-cmp-menu-field:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-safety-focus-ring);
+  outline-offset: var(--ura-focus-ring-offset);
 }
 
 .ura-cmp-agent-pill:hover:not(:disabled, .ura-cmp-pill-tinted),
@@ -11331,6 +11463,8 @@ span.ura-thinking-detail {
 }
 
 .ura-index-sheet-body {
+  /* Settings pages read as one dense list: 32px controls (2026-12-22 redesign) instead of the 40px app default. */
+  --ura-control-height: 32px;
   padding: var(--ura-space-5) var(--ura-index-sheet-pad-x) var(--ura-space-8);
 }
 
@@ -11528,7 +11662,9 @@ span.ura-thinking-detail {
   min-width: 0;
 }
 
+/* Grid controls start at the left edge, so the reset stays trailing there, in line with the selects' resets. */
 .ura-prop-rows[data-layout="grid"] .ura-stepper-wrap > .ura-prop-reset-btn {
+  order: 1;
   margin-inline-start: auto;
 }
 
@@ -11684,11 +11820,24 @@ span.ura-thinking-detail {
   height: 14px;
 }
 
-/* NumberStepper: pill - [value] + track with unit and optional reset trigger. */
+/* NumberStepper: optional leading reset, then a pill - [value unit] + track. */
 .ura-stepper-wrap {
   display: inline-flex;
   align-items: center;
   gap: var(--ura-space-2);
+}
+
+/* Nothing to reset: leave the space, drop the ghost icon. */
+.ura-stepper-wrap > .ura-prop-reset-btn {
+  transition:
+    opacity var(--ura-motion-fast) var(--ura-motion-ease),
+    background-color var(--ura-motion-fast) var(--ura-motion-ease),
+    color var(--ura-motion-fast) var(--ura-motion-ease);
+}
+
+.ura-stepper-wrap > .ura-prop-reset-btn:disabled {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .ura-stepper-track {
@@ -11762,18 +11911,24 @@ span.ura-thinking-detail {
   height: 13px;
 }
 
+/* Wide enough for "100 %", so the buttons stay put as digits come and go. */
 .ura-stepper-value-wrap {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 2px;
+  min-width: 56px;
   height: 28px;
   overflow: hidden;
+  cursor: text;
 }
 
 .ura-stepper-value {
-  width: 48px;
+  box-sizing: content-box;
+  width: calc(var(--ura-stepper-chars, 3) * 1ch);
+  max-width: 12ch;
   height: 100%;
-  padding-inline: var(--ura-space-1_5);
+  padding: 0 1px;
   border: 0;
   background: transparent;
   outline: none;
@@ -11793,7 +11948,7 @@ span.ura-thinking-detail {
   font-family: var(--ura-font-code);
   font-size: var(--ura-type-caption);
   color: var(--ura-fg-muted);
-  min-width: 18px;
+  user-select: none;
 }
 
 .ura-prop-row-description {
@@ -19747,14 +19902,13 @@ span.ura-thinking-detail {
 }
 
 .ura-subagent-appearance-pop {
-  width: 316px;
+  width: 284px;
 }
 
 .ura-subagent-appearance-body {
-  padding: 14px 16px 16px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--ura-space-3);
 }
 
 /* Shared <DashedAddButton /> primitive (packages/ui/src/primitives/controls/DashedAddButton.tsx) */
@@ -19920,10 +20074,6 @@ span.ura-thinking-detail {
 .ura-subagent-desc-textarea .ura-textarea-field {
   min-height: 76px;
   max-height: 180px;
-}
-
-[data-subagents-settings="true"] {
-  --ura-control-height: 36px;
 }
 
 .ura-subagent-fallback-row {

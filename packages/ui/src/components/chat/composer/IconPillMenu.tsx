@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import { createSignal, createUniqueId, For, Show } from 'solid-js';
 import { cn } from '../../../lib/cn';
-import { Check } from '../../../primitives/icon';
+import { Check, ChevronDown } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
 
@@ -27,10 +27,11 @@ export interface IconPillMenuGroup<T extends string> {
 export type IconPillMenuProps<T extends string> = {
   icon: JSX.Element | ((value: T) => JSX.Element);
   iconTone?: ComposerTone | ((value: T) => ComposerTone | undefined);
-  triggerMode?: 'icon' | 'text';
+  /** `field` is a form control for settings rows: icon, chosen option and chevron. */
+  triggerMode?: 'icon' | 'text' | 'field';
   tintedTrigger?: boolean;
   label: string;
-  placement: 'up';
+  placement: 'up' | 'down';
   align: 'start' | 'end';
 } & (IconPillMenuGroup<T> | { groups: readonly IconPillMenuGroup<T>[] });
 
@@ -94,17 +95,21 @@ export function IconPillMenu<T extends string>(props: IconPillMenuProps<T>): JSX
       <button
         type="button"
         ref={trigger}
-        class={cn(props.triggerMode === 'text' ? 'ura-pressable' : 'ura-icon-pressable', {
-          'ura-cmp-pill': props.triggerMode !== 'text',
-          'ura-cmp-agent-pill': props.triggerMode === 'text',
-          'ura-cmp-pill-tinted': Boolean(props.tintedTrigger && tone()),
-          'ura-cmp-pill-tone-amber': tone() === 'amber',
-          'ura-cmp-pill-tone-sky': tone() === 'sky',
-          'ura-cmp-pill-tone-emerald': tone() === 'emerald',
-          'ura-cmp-pill-tone-violet': tone() === 'violet',
-          'ura-cmp-pill-tone-accent': tone() === 'accent',
-          'ura-cmp-pill-tone-muted': tone() === 'muted',
-        })}
+        class={cn(
+          (props.triggerMode ?? 'icon') === 'icon' ? 'ura-icon-pressable' : 'ura-pressable',
+          {
+            'ura-cmp-pill': (props.triggerMode ?? 'icon') === 'icon',
+            'ura-cmp-menu-field': props.triggerMode === 'field',
+            'ura-cmp-agent-pill': props.triggerMode === 'text',
+            'ura-cmp-pill-tinted': Boolean(props.tintedTrigger && tone()),
+            'ura-cmp-pill-tone-amber': tone() === 'amber',
+            'ura-cmp-pill-tone-sky': tone() === 'sky',
+            'ura-cmp-pill-tone-emerald': tone() === 'emerald',
+            'ura-cmp-pill-tone-violet': tone() === 'violet',
+            'ura-cmp-pill-tone-accent': tone() === 'accent',
+            'ura-cmp-pill-tone-muted': tone() === 'muted',
+          },
+        )}
         aria-label={props.label}
         title={tooltip()}
         aria-haspopup="menu"
@@ -149,6 +154,14 @@ export function IconPillMenu<T extends string>(props: IconPillMenuProps<T>): JSX
             {active()?.label ?? props.label}
           </span>
         </Show>
+        <Show when={props.triggerMode === 'field'}>
+          <span>{active()?.label ?? props.label}</span>
+          <ChevronDown
+            class="ura-cmp-field-chevron stroke-icon"
+            data-open={open() ? 'true' : undefined}
+            aria-hidden="true"
+          />
+        </Show>
       </button>
       <ComposerPopover
         id={id}
@@ -158,6 +171,7 @@ export function IconPillMenu<T extends string>(props: IconPillMenuProps<T>): JSX
         open={open()}
         onClose={() => setOpen(false)}
         align={props.align}
+        placement={props.placement}
         anchor={() => trigger}
         focusFirst={(surface) => {
           const rows = options(surface);

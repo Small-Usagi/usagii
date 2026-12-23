@@ -152,6 +152,8 @@ export const ZH_HANT_CATALOG = {
   'primitive.required': '必填',
   'primitive.selected': '已選取',
   'primitive.emptyList': '沒有項目',
+  'primitive.search': '搜尋',
+  'primitive.noMatches': '沒有相符項目',
 
   'badge.warningLabel': '警告',
   'badge.errorLabel': '錯誤',

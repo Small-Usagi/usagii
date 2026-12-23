@@ -152,6 +152,8 @@ export const ZH_HANS_CATALOG = {
   'primitive.required': '必填',
   'primitive.selected': '已选择',
   'primitive.emptyList': '无项目',
+  'primitive.search': '搜索',
+  'primitive.noMatches': '没有匹配项',
 
   'badge.warningLabel': '警告',
   'badge.errorLabel': '错误',

@@ -393,7 +393,7 @@ function modalityIcon(mod: ModelModality): JSX.Element {
  * Tag / Chip multi-input for reasoning levels with a preset dropdown (`none` → `max`)
  * plus free-form custom level entry via Enter or comma.
  */
-function ReasoningChipInput(props: {
+export function ReasoningChipInput(props: {
   readonly label: string;
   readonly values: readonly string[];
   readonly disabled: boolean;
