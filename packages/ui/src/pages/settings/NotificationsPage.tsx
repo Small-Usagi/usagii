@@ -1,6 +1,7 @@
 /**
  * Settings → Notifications: when to notify, about what, taskbar alerts, and the sounds that play. Every choice is
- * saved in the `notifications` app setting; "Send test" shows a sample notification and plays its sound.
+ * saved in the `notifications` app setting; "Send test" sends a real
+ * notification with sample text and plays its sound.
  */
 import type { JSX } from '@solidjs/web';
 import {
@@ -13,7 +14,7 @@ import {
   type NotificationSound,
   type NotificationWhen,
 } from '@usagii/shared';
-import { createSignal, For, onCleanup, Show } from 'solid-js';
+import { For, Show, useContext } from 'solid-js';
 import {
   Button,
   SegmentedControl,
@@ -21,8 +22,11 @@ import {
   Switch,
   usePrimitiveTranslate,
 } from '../../components/primitives';
+import { spawnToast } from '../../components/primitives/shared';
 import type { CatalogKey } from '../../i18n/types';
+import { AppRpcContext } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
+import { playSound } from '../../lib/notification-sounds';
 import { IconButton, RangeSlider } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
@@ -33,11 +37,11 @@ import {
   Eye,
   Gauge,
   Hand,
+  Laptop,
   ListChecks,
   Monitor,
   ShieldAlert,
   Volume2,
-  X,
   Zap,
 } from '../../primitives/icon';
 import { SectionTabs } from '../../primitives/tabs';
@@ -65,50 +69,6 @@ const EVENT_ROWS: ReadonlyArray<{
   { id: 'update', glyph: Download },
 ];
 
-/** Notes as [frequency, start in seconds, length in seconds]. */
-const SOUNDS: Readonly<Record<string, readonly (readonly [number, number, number])[]>> = {
-  chime: [
-    [784, 0, 0.5],
-    [1175, 0.12, 0.7],
-  ],
-  bell: [
-    [1319, 0, 1],
-    [2637, 0, 0.5],
-  ],
-  pop: [[523, 0, 0.12]],
-  knock: [
-    [196, 0, 0.1],
-    [196, 0.16, 0.1],
-  ],
-  rise: [
-    [523, 0, 0.18],
-    [659, 0.1, 0.18],
-    [784, 0.2, 0.45],
-  ],
-};
-
-let audio: AudioContext | undefined;
-
-function playSound(sound: string, volume: number): void {
-  const notes = SOUNDS[sound];
-  if (!notes || volume === 0) return;
-  const Ctor = (globalThis as { AudioContext?: typeof AudioContext }).AudioContext;
-  if (!Ctor) return;
-  audio ??= new Ctor();
-  for (const [frequency, start, length] of notes) {
-    const at = audio.currentTime + start;
-    const tone = audio.createOscillator();
-    const gain = audio.createGain();
-    tone.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.25 * (volume / 100), at + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
-    tone.connect(gain).connect(audio.destination);
-    tone.start(at);
-    tone.stop(at + length);
-  }
-}
-
 function soundOptions(t: Translate): { value: NotificationSound; label: string }[] {
   return NOTIFICATION_SOUNDS.map((sound) => ({
     value: sound,
@@ -121,9 +81,7 @@ export function NotificationsPage(): JSX.Element {
   const t = usePrimitiveTranslate();
   const setting = useAppSetting('notifications');
   const s = (): NotificationSettings => setting.value();
-  const [toast, setToast] = createSignal(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(timer));
+  const rpc = useContext(AppRpcContext);
 
   const set = <K extends keyof NotificationSettings>(
     key: K,
@@ -138,10 +96,12 @@ export function NotificationsPage(): JSX.Element {
   const off = (): boolean => s().when === 'never';
 
   const test = (): void => {
-    clearTimeout(timer);
-    setToast(true);
+    const title = t(`notifications.test.sample.${s().content}Title` as CatalogKey);
+    const body = t(`notifications.test.sample.${s().content}Body` as CatalogKey);
     playSound(s().doneSound, s().volume);
-    timer = setTimeout(() => setToast(false), 6000);
+    rpc?.call('notifications.test', { title, body }).catch(() => {
+      spawnToast('error', t('notifications.test.failed'));
+    });
   };
 
   return (
@@ -172,6 +132,22 @@ export function NotificationsPage(): JSX.Element {
                   label: t(`notifications.when.${value}` as CatalogKey),
                 }))}
                 onChange={(next) => set('when', next)}
+              />
+            </PropertyRow>
+            <PropertyRow
+              label={t('notifications.system.label')}
+              description={t(
+                s().system ? 'notifications.system.info' : 'notifications.system.off.info',
+              )}
+              settingId="notifications.system"
+              leading={rowIcon(Laptop)}
+              disabled={off()}
+            >
+              <Switch
+                ariaLabel={t('notifications.system.label')}
+                checked={s().system}
+                disabled={!setting.ready() || off()}
+                onChange={(on) => set('system', on)}
               />
             </PropertyRow>
             <PropertyRow
@@ -366,23 +342,6 @@ export function NotificationsPage(): JSX.Element {
           onConfirm={() => void setting.reset()}
         />
       </div>
-      <Show when={toast()}>
-        <div class="ura-set-toast" role="status">
-          <span class="ura-set-row-icon">
-            <CircleCheck class="stroke-icon w-4 h-4" aria-hidden="true" />
-          </span>
-          <div class="ura-set-toast-copy">
-            <strong>{t(`notifications.test.sample.${s().content}Title` as CatalogKey)}</strong>
-            <span>{t(`notifications.test.sample.${s().content}Body` as CatalogKey)}</span>
-            <small>Usagii</small>
-          </div>
-          <IconButton
-            ariaLabel={t('notifications.test.close')}
-            icon={<X class="stroke-icon w-4 h-4" aria-hidden="true" />}
-            onClick={() => setToast(false)}
-          />
-        </div>
-      </Show>
     </div>
   );
 }

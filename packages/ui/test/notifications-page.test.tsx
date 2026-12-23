@@ -4,6 +4,7 @@ import { NOTIFICATION_SETTINGS_DEFAULTS, type NotificationSettings } from '@usag
 import { createSignal } from 'solid-js';
 import { PrimitiveI18nProvider } from '../src/components/primitives/shared';
 import { createI18n } from '../src/i18n/catalog';
+import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { NotificationsPage } from '../src/pages/settings/NotificationsPage';
 import { flushMacrotasks } from './helpers/timing';
@@ -30,15 +31,24 @@ function mount() {
       },
     }),
   } as unknown as AppSettings;
+  const calls: unknown[] = [];
+  const rpc = {
+    call: async (method: string, params: unknown) => {
+      calls.push([method, params]);
+      return { shown: 'system' };
+    },
+  } as unknown as AppRpc;
   const i18n = createI18n('en');
   const view = render(() => (
-    <AppSettingsContext value={settings}>
-      <PrimitiveI18nProvider i18n={i18n}>
-        <NotificationsPage />
-      </PrimitiveI18nProvider>
-    </AppSettingsContext>
+    <AppRpcContext value={rpc}>
+      <AppSettingsContext value={settings}>
+        <PrimitiveI18nProvider i18n={i18n}>
+          <NotificationsPage />
+        </PrimitiveI18nProvider>
+      </AppSettingsContext>
+    </AppRpcContext>
   ));
-  return { view, saves };
+  return { view, saves, calls };
 }
 
 describe('NotificationsPage', () => {
@@ -82,12 +92,18 @@ describe('NotificationsPage', () => {
 
     fireEvent.click(page.view.getByRole('button', { name: 'Send test' }));
     await settle();
-    expect(page.view.container.textContent).toContain('Fix the login redirect');
-    expect(page.view.container.textContent).toContain(
-      'Done. The redirect works and all 14 tests pass.',
-    );
-    fireEvent.click(page.view.getByRole('button', { name: 'Close notification' }));
+    expect(page.calls).toEqual([
+      [
+        'notifications.test',
+        {
+          title: 'Fix the login redirect',
+          body: 'Done. The redirect works and all 14 tests pass.',
+        },
+      ],
+    ]);
+    fireEvent.click(page.view.getByRole('switch', { name: 'System notifications' }));
     await settle();
-    expect(page.view.queryByRole('button', { name: 'Close notification' })).toBeNull();
+    expect(page.saves[2]).toEqual({ system: false });
+    expect(page.view.container.textContent).toContain('Only inside Usagii.');
   });
 });

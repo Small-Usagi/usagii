@@ -410,8 +410,13 @@ export interface DurableChatLifecycle {
     status: 'completed' | 'stopped',
     reason: 'completed' | 'requested' | 'interrupted' | 'adapter_failed',
   ): void;
-  onApprovalPending?(threadId: string, requestId: string): void;
+  /** `title` is what the harness asks to do. */
+  onApprovalPending?(threadId: string, requestId: string, title: string): void;
   onApprovalSettled?(threadId: string, requestId: string, decision: ApprovalDecision): void;
+  /** The agent asked the user something and waits for the answer. */
+  onQuestionPending?(threadId: string, question: string): void;
+  /** The project's checks failed after this turn and no automatic retry follows. */
+  onChecksFailed?(threadId: string, turnId: string): void;
 }
 
 export interface DurableChatOptions {
@@ -1698,7 +1703,11 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly acpAdapterFactory: DurableChatOptions['acpAdapterFactory'];
   private readonly planAccess: DurableChatOptions['planAccess'];
   private readonly lifecycle: DurableChatLifecycle | undefined;
-  private readonly genUiCoordinator = new GenUiInteractionCoordinator();
+  private readonly lifecycleObservers = new Set<DurableChatLifecycle>();
+  private readonly genUiCoordinator = new GenUiInteractionCoordinator({
+    onPending: (threadId, question) =>
+      this.notifyLifecycle((l) => l.onQuestionPending?.(threadId, question)),
+  });
   private readonly genUiListeners = new Set<(msg: Message) => void>();
   private readonly turnGenUiMeta = new Map<
     string,
@@ -2241,6 +2250,9 @@ export class DurableChatService implements ContextChatDelegate {
         healPrompt: null,
         ...(gate.unconfirmedExit ? { unconfirmedExit: gate.unconfirmedExit } : {}),
       };
+    }
+    if (gate.needsReview) {
+      this.notifyLifecycle((l) => l.onChecksFailed?.(input.threadId, input.turnId));
     }
     return { stopped: false, ...gate };
   }
@@ -4860,13 +4872,50 @@ export class DurableChatService implements ContextChatDelegate {
     throw new DurableChatError('checklist_contended');
   }
 
+  /** Adds a lifecycle listener next to the arbitrator's. Returns its remove function. */
+  observeLifecycle(observer: DurableChatLifecycle): () => void {
+    this.lifecycleObservers.add(observer);
+    return () => this.lifecycleObservers.delete(observer);
+  }
+
   private notifyLifecycle(fn: (lifecycle: DurableChatLifecycle) => void): void {
-    if (!this.lifecycle) return;
-    try {
-      fn(this.lifecycle);
-    } catch {
-      // Lifecycle mirrors are best-effort and must never break a turn.
+    for (const lifecycle of [this.lifecycle, ...this.lifecycleObservers]) {
+      if (!lifecycle) continue;
+      try {
+        fn(lifecycle);
+      } catch {
+        // Lifecycle mirrors are best-effort and must never break a turn.
+      }
     }
+  }
+
+  /** What a notification says about a chat: its title, its project folder and one reply. */
+  async describeThread(
+    threadId: string,
+    turnId?: string,
+  ): Promise<{ readonly title: string; readonly project: string | null; readonly reply: string }> {
+    const [thread, binding, reply] = await Promise.all([
+      this.worker.threadOp<{ readonly title: string }>('openThreadFull', {
+        principalId: this.principalId,
+        threadId,
+        afterSeq: null,
+        limit: 1,
+      }),
+      this.worker.acpOp<WorktreeBinding | null>('getThreadWorktree', { threadId }),
+      turnId
+        ? this.worker.threadOp<string>('getTurnCommittedText', {
+            principalId: this.principalId,
+            threadId,
+            turnId,
+          })
+        : '',
+    ]);
+    const root = binding?.rootPath ?? null;
+    return {
+      title: thread.title,
+      project: root ? (root.split(/[\\/]/).filter(Boolean).at(-1) ?? null) : null,
+      reply,
+    };
   }
 
   /**
@@ -7506,7 +7555,9 @@ export class DurableChatService implements ContextChatDelegate {
       timeoutMs: this.approvalTimeoutMs,
       observer: {
         onPending: (record) =>
-          this.notifyLifecycle((l) => l.onApprovalPending?.(record.threadId, record.requestId)),
+          this.notifyLifecycle((l) =>
+            l.onApprovalPending?.(record.threadId, record.requestId, record.title),
+          ),
         onSettled: (record, resolution) => {
           this.notifyLifecycle((l) =>
             l.onApprovalSettled?.(record.threadId, record.requestId, resolution.decision),
@@ -9161,7 +9212,9 @@ export class DurableChatService implements ContextChatDelegate {
         rules: this.loadTurnPermissionRules(input.worktreeRoot ?? this.defaultWorktreeRoot ?? null),
         observer: {
           onPending: (record) =>
-            this.notifyLifecycle((l) => l.onApprovalPending?.(record.threadId, record.requestId)),
+            this.notifyLifecycle((l) =>
+              l.onApprovalPending?.(record.threadId, record.requestId, record.title),
+            ),
           onSettled: (record, resolution) =>
             this.notifyLifecycle((l) =>
               l.onApprovalSettled?.(record.threadId, record.requestId, resolution.decision),

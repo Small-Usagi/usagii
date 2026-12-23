@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { type AppEventMap, type AppMethodMap, type AppSettingMap, appSetting } from './contract';
+import {
+  type AppEventMap,
+  type AppMethodMap,
+  type AppSettingMap,
+  appMethod,
+  appSetting,
+} from './contract';
 
 export const NOTIFICATION_WHEN = ['always', 'away', 'never'] as const;
 export const NOTIFICATION_CONTENT = ['message', 'chat', 'project'] as const;
@@ -21,6 +27,8 @@ const soundSchema = z.enum(NOTIFICATION_SOUNDS);
 /** Notifications: when to show one, about what, and which sounds play. */
 export const notificationSettingsSchema = z.strictObject({
   when: whenSchema.default('away'),
+  /** Uses the computer's own notifications while Usagii is minimized or behind another window. */
+  system: z.boolean().default(true),
   content: contentSchema.default('message'),
   badge: z.boolean().default(true),
   flash: z.boolean().default(true),
@@ -62,9 +70,35 @@ export const NOTIFICATION_SETTINGS_DEFAULTS: NotificationSettings =
   notificationSettingsSchema.parse({});
 
 /** Notifications: methods, events and settings on the app channel. */
-export const NOTIFICATIONS_METHODS = {} as const satisfies AppMethodMap;
+export const NOTIFICATIONS_METHODS = {
+  /** The chats on screen and the app's language; sent whenever either changes. */
+  'notifications.viewing': appMethod(
+    z.strictObject({
+      threadIds: z.array(z.uuid()).max(16),
+      locale: z.enum(['en', 'ja', 'zh-Hans', 'zh-Hant']),
+    }),
+    z.strictObject({}),
+  ),
+  /** Sends the text as a real notification, the way the current settings would. */
+  'notifications.test': appMethod(
+    z.strictObject({ title: z.string().min(1).max(200), body: z.string().max(500) }),
+    z.strictObject({ shown: z.enum(['system', 'app']) }),
+  ),
+} as const satisfies AppMethodMap;
 
-export const NOTIFICATIONS_EVENTS = {} as const satisfies AppEventMap;
+export const NOTIFICATIONS_EVENTS = {
+  /** One thing that happened: `toast` shows it inside the app, `sound` says which sound to play. */
+  'notifications.show': z.strictObject({
+    kind: z.enum(NOTIFICATION_EVENT_IDS),
+    threadId: z.uuid().optional(),
+    title: z.string().max(200),
+    body: z.string().max(500),
+    toast: z.boolean(),
+    sound: z.enum(['done', 'waiting']).optional(),
+  }),
+  /** The user clicked a system notification about this chat. */
+  'notifications.open': z.strictObject({ threadId: z.uuid() }),
+} as const satisfies AppEventMap;
 
 export const NOTIFICATIONS_SETTINGS = {
   notifications: appSetting(notificationSettingsSchema, NOTIFICATION_SETTINGS_DEFAULTS),

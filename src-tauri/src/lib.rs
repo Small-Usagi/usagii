@@ -6,6 +6,7 @@ pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
 pub mod fonts;
+pub mod attention;
 pub mod host_bridge;
 pub mod hotkey;
 pub mod desktop_settings;
@@ -2486,6 +2487,7 @@ pub fn run() {
             }
             app.manage(win_state);
             build_tray(app, tray_supervisor.clone())?;
+            attention::setup(app.handle());
             let genui_app = app.handle().clone();
             setup_supervisor.set_push_sink(std::sync::Arc::new(move |line: String| {
                 if host_bridge::intercept(&genui_app, &line) {
@@ -2711,6 +2713,7 @@ pub fn run() {
                     }
                 }
                 WindowEvent::Focused(focused) => {
+                    attention::note_focus(window.app_handle(), *focused);
                     if let Some(gov) = window
                         .app_handle()
                         .try_state::<memory_governance::MemoryGovernanceState>()

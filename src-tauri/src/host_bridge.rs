@@ -124,6 +124,11 @@ async fn run(_app: &tauri::AppHandle, kind: &str, args: Value) -> Result<Value, 
         "windows.list" => Ok(json!(list_open_windows())),
         "url.open" => open_url(&args),
         "app.restart" => _app.restart(),
+        "attention.state" => Ok(crate::attention::state(_app)),
+        "notify.show" => crate::attention::show(_app, &args),
+        "notify.clear" => crate::attention::clear(_app, &args),
+        "taskbar.flash" => crate::attention::flash(_app, &args),
+        "taskbar.badge" => crate::attention::badge(_app, &args),
         _ => Err("unknown_request".to_string()),
     }
 }

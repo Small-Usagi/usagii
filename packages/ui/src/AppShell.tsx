@@ -106,6 +106,7 @@ import {
   resolveWorkspaceIpc,
   type ShellIpcInput,
 } from './lib/noop-ipc';
+import { playSound } from './lib/notification-sounds';
 import { createOrderedDraft, insertTextAt, updateDiffComment } from './lib/ordered-draft';
 import { createParallelSession } from './lib/parallel-session';
 import { createPreviewHistory } from './lib/preview-history';
@@ -991,12 +992,14 @@ export function AppShell(props: AppShellProps): JSX.Element {
   }
   // Every Side chat tab lives on its own engine thread in this session, with an optional quoted passage.
   // Lifecycle, promotion draft preservation, tab-move store transfer, and cleanup live in side-chat-lifecycle.ts.
+  const [sideThreadIds, setSideThreadIds] = createSignal<readonly string[]>([]);
   const sideChatLifecycle = createSideChatLifecycle({
     ipc: chatIpc,
     chatSession,
     closeSideChatTab,
     openSideChatTab: (existingTabId) => openSideChatTab(existingTabId),
     onThreadCreated: async (threadId) => {
+      setSideThreadIds((prev) => [...prev.slice(-14), threadId]);
       const rootPath = workspaceSession.activeWorktreePath();
       if (!rootPath) return;
       await chatIpc.setThreadWorktree(threadId, rootPath);
@@ -2439,6 +2442,11 @@ export function AppShell(props: AppShellProps): JSX.Element {
       get entries() {
         return [
           { id: 'notifications.when', label: i18n.t('notifications.when.label') },
+          {
+            id: 'notifications.system',
+            label: i18n.t('notifications.system.label'),
+            keywords: ['Windows', 'macOS'],
+          },
           { id: 'notifications.content', label: i18n.t('notifications.content.label') },
           { id: 'notifications.test', label: i18n.t('notifications.test.label') },
           { id: 'notifications.badge', label: i18n.t('notifications.badge.label') },
@@ -4199,6 +4207,50 @@ export function AppShell(props: AppShellProps): JSX.Element {
     void chatSession.selectThread(threadId);
   };
   const handleSidebarSessionClick = (sessionId: string): void => selectThreadInMain(sessionId);
+
+  // Notifications: the engine decides, this tells it which chats are on screen, plays the sound and shows the
+  // notices that belong inside the app.
+  const reportViewing = (threadIds: readonly string[], locale: ReturnType<typeof i18n.locale>) => {
+    void appRpc
+      .call('notifications.viewing', { threadIds: [...threadIds], locale })
+      .catch(() => undefined);
+  };
+  const viewing = createMemo(() => {
+    const active = chatSession.activeThreadId();
+    return { ids: active ? [active, ...sideThreadIds()] : sideThreadIds(), locale: i18n.locale() };
+  });
+  createEffect(viewing, ({ ids, locale }) => reportViewing(ids, locale));
+  onCleanup(
+    appRpc.onReconnect(() => {
+      const { ids, locale } = untrack(viewing);
+      reportViewing(ids, locale);
+    }),
+  );
+  const openNotifiedChat = (threadId: string): void => {
+    // A side chat is already on screen in its own pane.
+    if (sideThreadIds().includes(threadId)) return;
+    leaveSettings(() => {
+      setSettingsOpen(false);
+      selectThreadInMain(threadId);
+    });
+  };
+  const notificationSettings = appSettings.setting('notifications');
+  onCleanup(
+    appRpc.on('notifications.show', ({ kind, threadId, title, body, toast, sound }) => {
+      const { doneSound, waitingSound, volume } = notificationSettings.value();
+      if (sound) playSound(sound === 'done' ? doneSound : waitingSound, volume);
+      if (!toast) return;
+      const tone =
+        kind === 'problem' || kind === 'checks' ? 'error' : kind === 'done' ? 'success' : 'info';
+      const shown = threadId !== undefined && threadId === chatSession.activeThreadId();
+      if (threadId && !shown) {
+        spawnToast(tone, `${title}: ${body}`, i18n.t('notifications.openChat'), () =>
+          openNotifiedChat(threadId),
+        );
+      } else spawnToast(tone, `${title}: ${body}`);
+    }),
+  );
+  onCleanup(appRpc.on('notifications.open', ({ threadId }) => openNotifiedChat(threadId)));
 
   const workspaceDrag = createWorkspaceDragController({
     dockedRightPaneCount: () => visibleRightPanes().length,
