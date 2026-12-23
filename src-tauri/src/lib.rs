@@ -5,6 +5,7 @@ pub mod attachment_picker;
 pub mod detached_pane;
 pub mod engine_link;
 pub mod env_compat;
+pub mod host_bridge;
 pub mod hotkey;
 pub mod desktop_settings;
 pub mod legacy_migration;
@@ -2486,6 +2487,9 @@ pub fn run() {
             build_tray(app, tray_supervisor.clone())?;
             let genui_app = app.handle().clone();
             setup_supervisor.set_push_sink(std::sync::Arc::new(move |line: String| {
+                if host_bridge::intercept(&genui_app, &line) {
+                    return;
+                }
                 let _ = tauri::Emitter::emit_to(
                     &genui_app,
                     "main",
@@ -2559,6 +2563,7 @@ pub fn run() {
             ..ShellGate::default()
         })
         .manage(EngineStatusState::default())
+        .manage(host_bridge::HostBridgeState::default())
         .manage(relay)
         .manage(provider_keys::SystemKeyVault::default())
         .manage(PreviewRuntimeState::new())

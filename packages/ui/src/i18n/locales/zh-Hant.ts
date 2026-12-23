@@ -1,6 +1,8 @@
 import type { CatalogKey } from '../types';
+import { SETTINGS_TEXT_ZH_HANT } from './settings';
 
 export const ZH_HANT_CATALOG = {
+  ...SETTINGS_TEXT_ZH_HANT,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': '主導覽',
   'shell.engine.reconnectingTitle': '正在重新連線引擎…',

@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { AppearanceStoreError, SqliteAppearanceStore } from '../theme/store';
 import { type AcpStore, createAcpStore } from './acp-store';
+import { type AppStore, createAppStore } from './app-store';
 import { type AutomationStore, createAutomationStore } from './automation-store';
 import { type BrowserTabsStore, createBrowserTabsStore } from './browser-tabs-store';
 import {
@@ -53,6 +54,7 @@ let usageRailOps: UsageRailStore | undefined;
 let hotkeySettingsOps: HotkeySettingsStore | undefined;
 let projectSettingsOps: ProjectSettingsStore | undefined;
 let checkpointOps: CheckpointStore | undefined;
+let appOps: AppStore | undefined;
 
 function closeProfile(): void {
   const current = db;
@@ -75,6 +77,7 @@ function closeProfile(): void {
   hotkeySettingsOps = undefined;
   projectSettingsOps = undefined;
   checkpointOps = undefined;
+  appOps = undefined;
   current?.close();
 }
 
@@ -102,6 +105,7 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
     hotkeySettingsOps = createHotkeySettingsStore(db, Date.now);
     projectSettingsOps = createProjectSettingsStore(db, Date.now);
     checkpointOps = createCheckpointStore(db, Date.now);
+    appOps = createAppStore(db, Date.now);
     return { ok: true, op, journalMode: opened.journalMode, schemaVersion: opened.schemaVersion };
   }
   if (op === 'close') {
@@ -126,7 +130,8 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
     !usageRailOps ||
     !hotkeySettingsOps ||
     !projectSettingsOps ||
-    !checkpointOps
+    !checkpointOps ||
+    !appOps
   ) {
     return { ok: false, op, code: 'worker_failed', message: 'SQLite worker has no open profile' };
   }
@@ -370,6 +375,8 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
           throw new DbError('malformed', `Unsupported projectSettingsOp method: ${request.method}`);
       }
     }
+    case 'appOp':
+      return { ok: true, op, result: callStoreMethod(appOps, request.method, request.input, op) };
     case 'checkpointOp': {
       if (!isCheckpointStoreMethod(request.method)) {
         throw new DbError('malformed', `Unsupported checkpointOp method: ${request.method}`);
@@ -428,7 +435,8 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       op === 'usageRailOp' ||
       op === 'hotkeySettingsOp' ||
       op === 'projectSettingsOp' ||
-      op === 'checkpointOp'
+      op === 'checkpointOp' ||
+      op === 'appOp'
     ) {
       reply =
         error instanceof DbError

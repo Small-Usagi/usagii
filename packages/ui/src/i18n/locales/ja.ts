@@ -1,6 +1,8 @@
 import type { CatalogKey } from '../types';
+import { SETTINGS_TEXT_JA } from './settings';
 
 export const JA_CATALOG = {
+  ...SETTINGS_TEXT_JA,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': 'メインナビゲーション',
   'shell.engine.reconnectingTitle': 'エンジンに再接続しています…',

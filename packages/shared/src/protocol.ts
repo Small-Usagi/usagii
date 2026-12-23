@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APP_MESSAGE_TYPES, appMessageSchema } from './app/contract';
 import {
   appearanceSettingsSchema,
   appearanceStateSchema,
@@ -190,6 +191,7 @@ export const messageSchema = z.discriminatedUnion('type', [
   ...scriptMessageSchema.options,
   ...devServerMessageSchema.options,
   ...browserControlMessageSchema.options,
+  ...appMessageSchema.options,
 ]);
 
 /** A validated v1 message. */
@@ -236,6 +238,7 @@ export const MESSAGE_TYPES: readonly MessageType[] = [
   ...SCRIPT_MESSAGE_TYPES,
   ...DEVSERVER_MESSAGE_TYPES,
   ...BROWSER_CONTROL_MESSAGE_TYPES,
+  ...APP_MESSAGE_TYPES,
 ];
 
 /** Parses (if a string) and validates one wire message. Throws ProtocolError on rejection. */

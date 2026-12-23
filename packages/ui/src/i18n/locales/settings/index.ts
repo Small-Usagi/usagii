@@ -1,0 +1,93 @@
+/** Text of the Settings features, one file per feature with all four languages side by side. */
+import { agentsText } from './agents';
+import { appearanceText } from './appearance';
+import { backupText } from './backup';
+import { commandsText } from './commands';
+import { compactionText } from './compaction';
+import { computerText } from './computer';
+import { integrationsText } from './integrations';
+import { mcpText } from './mcp';
+import { notificationsText } from './notifications';
+import { passwordsText } from './passwords';
+import { pluginsText } from './plugins';
+import { projectText } from './project';
+import { providersText } from './providers';
+import { skillsText } from './skills';
+import { updatesText } from './updates';
+import { usageText } from './usage';
+
+export const SETTINGS_TEXT_EN = {
+  ...agentsText.en,
+  ...appearanceText.en,
+  ...backupText.en,
+  ...commandsText.en,
+  ...compactionText.en,
+  ...computerText.en,
+  ...integrationsText.en,
+  ...mcpText.en,
+  ...notificationsText.en,
+  ...passwordsText.en,
+  ...pluginsText.en,
+  ...projectText.en,
+  ...providersText.en,
+  ...skillsText.en,
+  ...updatesText.en,
+  ...usageText.en,
+} as const;
+
+export const SETTINGS_TEXT_JA = {
+  ...agentsText.ja,
+  ...appearanceText.ja,
+  ...backupText.ja,
+  ...commandsText.ja,
+  ...compactionText.ja,
+  ...computerText.ja,
+  ...integrationsText.ja,
+  ...mcpText.ja,
+  ...notificationsText.ja,
+  ...passwordsText.ja,
+  ...pluginsText.ja,
+  ...projectText.ja,
+  ...providersText.ja,
+  ...skillsText.ja,
+  ...updatesText.ja,
+  ...usageText.ja,
+} as const;
+
+export const SETTINGS_TEXT_ZH_HANS = {
+  ...agentsText['zh-Hans'],
+  ...appearanceText['zh-Hans'],
+  ...backupText['zh-Hans'],
+  ...commandsText['zh-Hans'],
+  ...compactionText['zh-Hans'],
+  ...computerText['zh-Hans'],
+  ...integrationsText['zh-Hans'],
+  ...mcpText['zh-Hans'],
+  ...notificationsText['zh-Hans'],
+  ...passwordsText['zh-Hans'],
+  ...pluginsText['zh-Hans'],
+  ...projectText['zh-Hans'],
+  ...providersText['zh-Hans'],
+  ...skillsText['zh-Hans'],
+  ...updatesText['zh-Hans'],
+  ...usageText['zh-Hans'],
+} as const;
+
+export const SETTINGS_TEXT_ZH_HANT = {
+  ...agentsText['zh-Hant'],
+  ...appearanceText['zh-Hant'],
+  ...backupText['zh-Hant'],
+  ...commandsText['zh-Hant'],
+  ...compactionText['zh-Hant'],
+  ...computerText['zh-Hant'],
+  ...integrationsText['zh-Hant'],
+  ...mcpText['zh-Hant'],
+  ...notificationsText['zh-Hant'],
+  ...passwordsText['zh-Hant'],
+  ...pluginsText['zh-Hant'],
+  ...projectText['zh-Hant'],
+  ...providersText['zh-Hant'],
+  ...skillsText['zh-Hant'],
+  ...updatesText['zh-Hant'],
+  ...usageText['zh-Hant'],
+} as const;

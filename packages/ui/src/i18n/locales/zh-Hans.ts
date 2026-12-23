@@ -1,6 +1,8 @@
 import type { CatalogKey } from '../types';
+import { SETTINGS_TEXT_ZH_HANS } from './settings';
 
 export const ZH_HANS_CATALOG = {
+  ...SETTINGS_TEXT_ZH_HANS,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': '主导航',
   'shell.engine.reconnectingTitle': '正在重新连接引擎…',

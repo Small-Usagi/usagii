@@ -12,7 +12,7 @@ use std::fmt;
 pub const PROTOCOL_VERSION: i64 = 1;
 
 /// Every v1 message type; must equal `MESSAGE_TYPES` in `packages/shared/src/protocol.ts`.
-pub const MESSAGE_TYPES: [&str; 330] = [
+pub const MESSAGE_TYPES: [&str; 333] = [
     "hello",
     "hello.ack",
     "engine.status.get",
@@ -343,6 +343,9 @@ pub const MESSAGE_TYPES: [&str; 330] = [
     "browser.credential.request",
     "browser.credential.cancel",
     "browser.credential.receipt",
+    "app.call",
+    "app.result",
+    "app.event",
 ];
 
 const MAX_ID_CHARS: usize = 64;
@@ -650,6 +653,15 @@ pub const WEBVIEW_FORBIDDEN_REQUEST_TYPES: [&str; 5] = [
 /// `WEBVIEW_FORBIDDEN_REQUEST_TYPES`).
 pub fn is_webview_forbidden_request(kind: &str) -> bool {
     WEBVIEW_FORBIDDEN_REQUEST_TYPES.contains(&kind)
+}
+
+/// True for an `app.call` the webview must not send: `host.*` methods are the shell's own answers.
+pub fn is_webview_forbidden_app_call(kind: &str, payload: &Value) -> bool {
+    kind == "app.call"
+        && !payload
+            .get("method")
+            .and_then(Value::as_str)
+            .is_some_and(|method| !method.starts_with("host."))
 }
 
 /// Payload contract of `subagent.spawn` (mirror of the TS schema). Not reachable through
@@ -4261,7 +4273,7 @@ mod tests {
         // Wire parity is unchanged: the type remains known at the envelope level, and the
         // engine's reply stays accepted.
         assert!(MESSAGE_TYPES.contains(&"subagent.spawn"));
-        assert_eq!(MESSAGE_TYPES.len(), 330);
+        assert_eq!(MESSAGE_TYPES.len(), 333);
         accepts("subagent.spawn.result", r#"{}"#);
         assert!(!is_webview_forbidden_request("subagent.spawn.result"));
         for kind in WEBVIEW_FORBIDDEN_REQUEST_TYPES {

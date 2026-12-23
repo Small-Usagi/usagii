@@ -71,6 +71,22 @@ export {
   AhpTurnStatusPayloadSchema,
 } from './ahp/envelope';
 export {
+  APP_EVENTS,
+  APP_METHODS,
+  APP_SETTINGS,
+  type AppEventData,
+  type AppEventTopic,
+  type AppMethodArgs,
+  type AppMethodName,
+  type AppMethodParams,
+  type AppMethodResult,
+  type AppSettingKey,
+  type AppSettingValue,
+  appSettingDef,
+  resolveAppSetting,
+  type StoredAppSetting,
+} from './app';
+export {
   type AlloStylisticSet,
   type AppearanceSettings,
   type AppearanceSettingsInput,

@@ -1,4 +1,7 @@
+import { SETTINGS_TEXT_EN } from './settings';
+
 export const EN_CATALOG = {
+  ...SETTINGS_TEXT_EN,
   'shell.appTitle': 'Usagii',
   'shell.navLabel': 'Primary navigation',
   'shell.engine.reconnectingTitle': 'Reconnecting to the engine…',

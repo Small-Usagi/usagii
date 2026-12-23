@@ -15,6 +15,7 @@ import { AppShell } from './AppShell';
 import { DetachedPaneShell } from './DetachedPaneShell';
 import { resolveLocale } from './i18n/catalog';
 import { createAppCloseBridge } from './lib/app-close';
+import { createAppRpc } from './lib/app-rpc';
 import { createDesktopSettingsPort } from './lib/desktop-settings';
 import { createTauriDetachedPaneIpc, type DetachedWindowPayload } from './lib/detached-pane';
 import { shouldShowDiagnostics } from './lib/diagnostics-gate';
@@ -171,6 +172,12 @@ async function bootstrap(): Promise<() => void> {
           }
           previewIpc={createTauriPreviewIpc((cmd, args) => invoke(cmd, args))}
           detachedPaneIpc={DETACHED_PANES_ENABLED ? detachedPaneIpc : undefined}
+          appRpc={createAppRpc(
+            (cmd, args) => invoke(cmd, args),
+            inTauri
+              ? (event, handler) => listen<unknown>(event, (e) => handler(e.payload))
+              : undefined,
+          )}
           appClose={appClose}
           desktopSettings={
             inTauri ? createDesktopSettingsPort((cmd, args) => invoke(cmd, args)) : undefined

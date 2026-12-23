@@ -12,6 +12,7 @@ import {
 } from '@usagii/shared';
 import type { AdapterContract } from './adapters/contract';
 import { createFakeAdapter } from './adapters/fake/adapter';
+import type { AppRouter } from './app/router';
 import { CONTEXT_INBOUND_TYPES, type ContextInboundMessage } from './context/service';
 import {
   DEVSERVER_INBOUND_TYPES,
@@ -189,6 +190,8 @@ export interface EnginePipeServerOptions {
   readonly shell?: EnginePipeShellPort;
   /** Optional project-aware dev-server manager. */
   readonly devServer?: EnginePipeDevServerPort;
+  /** Optional app channel (`app.call` / `app.event`). */
+  readonly app?: AppRouter;
 }
 
 interface ActiveStream {
@@ -227,6 +230,7 @@ export class EnginePipeServer {
   private readonly skillsImport?: EnginePipeSkillsImportPort;
   private readonly shell?: EnginePipeShellPort;
   private readonly devServer?: EnginePipeDevServerPort;
+  private readonly app?: AppRouter;
   private readonly server: net.Server;
   private readonly sockets = new Set<net.Socket>();
   /** Per-connection close signal (aborted on `close`/`error`); weakly held, no cleanup needed. */
@@ -240,6 +244,7 @@ export class EnginePipeServer {
   private unsubscribeShellPush?: () => void;
   private unsubscribeDevServer?: () => void;
   private unsubscribeBrowserAgent?: () => void;
+  private unsubscribeApp?: () => void;
 
   constructor(options: EnginePipeServerOptions) {
     this.pipeName = options.pipeName;
@@ -259,6 +264,7 @@ export class EnginePipeServer {
     this.skillsImport = options.skillsImport;
     this.shell = options.shell;
     this.devServer = options.devServer;
+    this.app = options.app;
     this.server = net.createServer((socket) => this.handleConnection(socket));
   }
 
@@ -281,6 +287,7 @@ export class EnginePipeServer {
           this.unsubscribeBrowserAgent = this.browserAgent?.subscribePush((msg) =>
             this.broadcast(msg),
           );
+          this.unsubscribeApp = this.app?.subscribe((msg) => this.broadcast(msg));
           this.unsubscribeDevServer = this.devServer?.subscribe?.((event) => {
             const { v: _v, kind, ...payload } = event;
             const id = `ds-${++this.seqCounter}`;
@@ -316,6 +323,8 @@ export class EnginePipeServer {
     this.unsubscribeDevServer = undefined;
     this.unsubscribeBrowserAgent?.();
     this.unsubscribeBrowserAgent = undefined;
+    this.unsubscribeApp?.();
+    this.unsubscribeApp = undefined;
     await this.abortAll();
     for (const sock of this.sockets) {
       sock.end();
@@ -485,6 +494,20 @@ export class EnginePipeServer {
 
       case 'engine.quit':
         await this.handleQuit(socket, msg.id, msg.payload.drainTimeoutMs);
+        return;
+
+      case 'app.call':
+        this.send(
+          socket,
+          this.app
+            ? await this.app.handleMessage(msg)
+            : {
+                v: PROTOCOL_VERSION,
+                id: msg.id,
+                type: 'error',
+                payload: { code: 'app_unavailable', message: '' },
+              },
+        );
         return;
 
       case 'appearance.state.get':

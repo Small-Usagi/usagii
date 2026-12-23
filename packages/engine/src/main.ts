@@ -6,6 +6,11 @@ import { readEnv, readEnvWithLegacy } from './adapters/env-access';
 import type { ActionArbitrator } from './ahp/arbitrator';
 import { arbitratorLifecycle } from './ahp/engine-runtime';
 import { type AhpService, startAhpService } from './ahp/service';
+import { registerAppFeatures } from './app/features';
+import { HostBridge } from './app/host';
+import { AppRouter } from './app/router';
+import { EngineSecretStore } from './app/secrets';
+import { AppSettingsService } from './app/settings';
 import { DiskBlobStore } from './blobs/disk-store';
 import { AgentBrowserFallback } from './browser/agent-browser-fallback';
 import { createWorkerCacheBackend, LocalCache } from './cache/local-cache';
@@ -94,6 +99,7 @@ async function main(): Promise<void> {
   let browserAgent: BrowserAgentService | undefined;
   let extensibility: ExtensibilityService | undefined;
   let inlineShell: InlineShellRunner | undefined;
+  let appFeatures: ReturnType<typeof registerAppFeatures> | undefined;
   let shutdown: Promise<never> | undefined;
   const closeAndExit = async (code: number): Promise<never> => {
     try {
@@ -102,6 +108,7 @@ async function main(): Promise<void> {
         await ahp?.close();
         await server?.close();
         await subagentOrchestrator?.abortAll();
+        await appFeatures?.dispose();
         await chat?.abortAll();
         await chat?.disposeMockPreviewServer();
         await extensibility?.abortAll('shutdown');
@@ -299,6 +306,26 @@ async function main(): Promise<void> {
     ahp = await startAhpService({ dbPath: path, sessionId: profileId, pipeName, chat });
     arbitrator = ahp.arbitrator;
 
+    const appRouter = new AppRouter();
+    appFeatures = registerAppFeatures({
+      router: appRouter,
+      settings: new AppSettingsService(worker, appRouter),
+      secrets: new EngineSecretStore(worker),
+      host: new HostBridge(appRouter),
+      worker,
+      dbPath: path,
+      schemaVersion: opened.schemaVersion,
+      pipeName,
+      chat,
+      workspace,
+      providers,
+      registry,
+      keyStore,
+      processRunner,
+      browserAgent,
+      subagents: subagentOrchestrator,
+    });
+
     server = new EnginePipeServer({
       pipeName,
       appearance: createAppearanceService({ store: worker }),
@@ -316,6 +343,7 @@ async function main(): Promise<void> {
       skillsImport,
       shell: shellService,
       devServer,
+      app: appRouter,
       onQuit: () => {
         void stop(0);
       },

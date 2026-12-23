@@ -38,6 +38,7 @@ import { m0036EphemeralToolArtifacts } from './0036-ephemeral-tool-artifacts';
 import { m0037HotkeySettings } from './0037-hotkey-settings';
 import { m0038ThreadSideKind } from './0038-thread-side-kind';
 import { m0039PlanHarnessBindings } from './0039-plan-harness-bindings';
+import { m0040AppSettings } from './0040-app-settings';
 
 /** Every migration, in order. Append only; never edit a shipped migration. */
 export const MIGRATIONS: readonly Migration[] = [
@@ -80,4 +81,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m0037HotkeySettings,
   m0038ThreadSideKind,
   m0039PlanHarnessBindings,
+  m0040AppSettings,
 ];

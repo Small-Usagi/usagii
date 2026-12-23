@@ -330,7 +330,10 @@
     "browser.control.state",
     "browser.credential.request",
     "browser.credential.cancel",
-    "browser.credential.receipt"
+    "browser.credential.receipt",
+    "app.call",
+    "app.result",
+    "app.event"
   ],
   "cases": [
     {
