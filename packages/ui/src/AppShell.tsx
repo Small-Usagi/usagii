@@ -172,7 +172,7 @@ import { McpPage } from './pages/settings/McpPage';
 import { NotificationsPage } from './pages/settings/NotificationsPage';
 import { PluginsPage } from './pages/settings/PluginsPage';
 import { SkillsPage } from './pages/settings/SkillsPage';
-import { UsageSettingsPanel } from './pages/UsageSettingsPanel';
+import { UsagePage } from './pages/settings/UsagePage';
 
 const loadFileExplorerPane = () => import('./features/explorer/FileExplorerPane');
 const loadTerminalView = () => import('./features/terminal/TerminalView');
@@ -2759,20 +2759,22 @@ export function AppShell(props: AppShellProps): JSX.Element {
       icon: () => <Gauge class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
-        <UsageSettingsPanel
+        <UsagePage
           store={usageRailSettings}
           sources={() => usageMeterRegistry.list()}
           tokensSaved={() => contextSession.stats().totalTokensSaved}
           locale={i18n.locale()}
+          onOpenProviders={() => openSettingsOn('providers')}
+          onOpenContext={() => openSettingsOn('context')}
         />
       ),
       get entries() {
         return [
           {
-            id: 'usage.meters',
-            label: i18n.t('settings.usage.meters.label'),
+            id: 'usage.accounts',
+            label: i18n.t('usage.accounts.title'),
             keywords: [
-              i18n.t('settings.usage.meters.heading'),
+              i18n.t('usage.accounts.note'),
               'usage',
               'quota',
               'limit',
@@ -2783,8 +2785,8 @@ export function AppShell(props: AppShellProps): JSX.Element {
           },
           {
             id: 'usage.cacheSavings',
-            label: i18n.t('settings.usage.cache.label'),
-            keywords: [i18n.t('settings.usage.cache.heading'), 'cache', 'tokens', 'savings'],
+            label: i18n.t('usage.savings.label'),
+            keywords: [i18n.t('usage.savings.title'), 'cache', 'tokens', 'savings'],
           },
           ...usageMeterRegistry.list().map((source) => ({
             id: `usage.meter.${source.id}`,
