@@ -157,7 +157,6 @@ import { ChatWorkspace } from './pages/ChatWorkspace';
 import { Diagnostics } from './pages/Diagnostics';
 import { ExtensionsPanel } from './pages/ExtensionsPanel';
 import { GeneralPanel } from './pages/GeneralPanel';
-import { ProvidersPanel } from './pages/ProvidersPanel';
 import { QualificationPanel } from './pages/QualificationPanel';
 import { RepoAgentImportPreview } from './pages/RepoAgentImportPreview';
 import { AgentsPage } from './pages/settings/AgentsPage';
@@ -170,6 +169,7 @@ import { IntegrationsPage } from './pages/settings/IntegrationsPage';
 import { McpPage } from './pages/settings/McpPage';
 import { NotificationsPage } from './pages/settings/NotificationsPage';
 import { PluginsPage } from './pages/settings/PluginsPage';
+import { ProvidersPage } from './pages/settings/ProvidersPage';
 import { SkillsPage } from './pages/settings/SkillsPage';
 import { SubagentsPage } from './pages/settings/SubagentsPage';
 import { HarnessModelsContext } from './pages/settings/shared/HarnessModelField';
@@ -2609,11 +2609,10 @@ export function AppShell(props: AppShellProps): JSX.Element {
       icon: () => <Plug class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
       component: () => (
-        <ProvidersPanel
-          requestLeave={leaveSettings}
+        <ProvidersPage
           session={providerSession}
-          locale={i18n.locale()}
-          initialProviderId={pendingProviderId()}
+          chat={chatSession}
+          initialProviderId={pendingProviderId() ?? undefined}
           onConsumedInitialProvider={() => setPendingProviderId(null)}
           onRunCommand={runHarnessCommandInTerminal}
           onOpenHarnesses={() => setSettingsTab('harnesses')}
