@@ -65,6 +65,7 @@ import {
 import { syncFlush, withoutSyncFlush } from '../../lib/sync-signal';
 import type { WorkspaceSession } from '../../lib/workspace-session';
 import { InlineAlert } from '../../primitives/controls';
+import { createFileDropTarget, FileDropHint } from '../../primitives/controls/file-drop';
 import { createHotkey } from '../../primitives/hotkeys';
 import { Ellipsis, ShieldCheck } from '../../primitives/icon';
 import { ShimmerText } from '../../primitives/motion';
@@ -1220,7 +1221,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   };
 
   /**
-   * Attach file: the native picker (any file) when the host passes one, else the hidden input.
+   * Attaches chosen files (picked or dropped) by path.
    * A picked png / jpeg / webp / gif becomes the same image part a paste makes when the picker can
    * read its bytes (`pickFile.readBytes`); every other file, or an image it cannot read, is a
    * `file:<path>` reference.
@@ -1230,12 +1231,9 @@ export function Composer(props: ComposerProps): JSX.Element {
    * sessions meanwhile. When that draft is gone, or the session cannot address it by key (a
    * test double) and another draft is showing, nothing is attached.
    */
-  const handleAttachFileClick = async (): Promise<void> => {
+  const attachPathsFrom = async (choose: () => Promise<readonly string[]>): Promise<void> => {
     const pickFile = props.pickFile;
-    if (!pickFile) {
-      fileInputRef?.click();
-      return;
-    }
+    if (!pickFile) return;
     const session = props.session;
     const targetKey = session.currentDraftKey?.();
     const targetThreadId = session.activeThreadId();
@@ -1255,41 +1253,65 @@ export function Composer(props: ComposerProps): JSX.Element {
       }
     };
 
-    // No extension filter: Attach file takes any file (the picker's default is theme JSON).
-    const picked = await pickFile(t('chat.composer.attachFile'), '*', { extensions: [] });
-    if (!picked) return;
-    const base = picked.split(/[\\/]/).pop() || picked;
-    const mediaType = imageMediaTypeForPath(picked);
-    if (mediaType && pickFile.readBytes) {
-      let bytes: Uint8Array | null = null;
-      try {
-        bytes = await pickFile.readBytes(picked);
-      } catch {
-        bytes = null;
+    const attachPath = async (picked: string): Promise<void> => {
+      const base = picked.split(/[\\/]/).pop() || picked;
+      const mediaType = imageMediaTypeForPath(picked);
+      if (mediaType && pickFile.readBytes) {
+        let bytes: Uint8Array | null = null;
+        try {
+          bytes = await pickFile.readBytes(picked);
+        } catch {
+          bytes = null;
+        }
+        if (bytes && bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
+          spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
+          return;
+        }
+        if (bytes && bytes.byteLength > 0) {
+          if (targetKey === undefined && !targetIsShowing()) return;
+          void session.attachImageAsync({
+            mediaType,
+            width: 1,
+            height: 1,
+            contentBase64: bytesToBase64(bytes),
+            label: base,
+            pos: targetCaret(),
+            ...(targetKey !== undefined ? { draftKey: targetKey } : {}),
+          });
+          return;
+        }
       }
-      if (bytes && bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
-        spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
-        return;
-      }
-      if (bytes && bytes.byteLength > 0) {
-        if (targetKey === undefined && !targetIsShowing()) return;
-        void session.attachImageAsync({
-          mediaType,
-          width: 1,
-          height: 1,
-          contentBase64: bytesToBase64(bytes),
-          label: base,
-          pos: targetCaret(),
-          ...(targetKey !== undefined ? { draftKey: targetKey } : {}),
-        });
-        return;
-      }
-    }
-    const pos = targetCaret();
-    updateTarget((prev) =>
-      attachForgeRef(prev, { refId: `file:${picked}`, label: base, kindTag: 'file' }, pos),
-    );
+      const pos = targetCaret();
+      updateTarget((prev) =>
+        attachForgeRef(prev, { refId: `file:${picked}`, label: base, kindTag: 'file' }, pos),
+      );
+    };
+    // One after the other, so they land in the order they were chosen.
+    for (const path of await choose()) await attachPath(path);
   };
+
+  const handleAttachFileClick = async (): Promise<void> => {
+    const pickFile = props.pickFile;
+    if (!pickFile) {
+      fileInputRef?.click();
+      return;
+    }
+    await attachPathsFrom(async () => {
+      // No extension filter: Attach file takes any file (the picker's default is theme JSON).
+      const picked = await pickFile(t('chat.composer.attachFile'), '*', { extensions: [] });
+      return picked ? [picked] : [];
+    });
+  };
+
+  /** Files dropped anywhere on the main chat go into its draft, at the caret. */
+  const draggingFiles = createFileDropTarget({
+    source: () => props.pickFile?.fileDrags,
+    zone: () => composerShell?.closest('[data-chat-main]') ?? composerShell,
+    onDrop: (paths) => {
+      void attachPathsFrom(async () => paths);
+      composerShell?.querySelector<HTMLElement>('[contenteditable="true"], textarea')?.focus();
+    },
+  });
 
   /** The dock's input: the caller's, else the latest turn's plan while it runs or has steps left. */
   const planDock = createMemo((): ComposerPlanDockProps | null => {
@@ -1393,6 +1415,7 @@ export function Composer(props: ComposerProps): JSX.Element {
 
       {/* Floating composer (design guide 4.3): textarea on top, icon-pill toolbar below. */}
       <div class="ura-chat-column ura-chat-composer-shell" ref={(el) => (composerShell = el)}>
+        <FileDropHint show={draggingFiles()} label={t('chat.composer.dropFiles')} />
         <ComposerTriggerPopover
           open={triggers.open()}
           prefix={triggers.active()?.prefix ?? null}

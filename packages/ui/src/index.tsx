@@ -20,7 +20,7 @@ import { createDesktopSettingsPort } from './lib/desktop-settings';
 import { createTauriDetachedPaneIpc, type DetachedWindowPayload } from './lib/detached-pane';
 import { shouldShowDiagnostics } from './lib/diagnostics-gate';
 import { createEngineIpc } from './lib/engine-ipc';
-import { createDirectoryPicker, createFilePicker } from './lib/file-picker';
+import { createDirectoryPicker, createFilePicker, createTauriFileDrags } from './lib/file-picker';
 import { migrateLegacyLocalStorageKeys } from './lib/legacy-storage-migration';
 import { createTauriPreviewIpc } from './lib/preview-ipc';
 import { createStoragePendingDeleteStore } from './lib/undoable-thread-delete';
@@ -186,6 +186,11 @@ async function bootstrap(): Promise<() => void> {
           pickFile={createFilePicker(
             undefined,
             inTauri ? (cmd, args) => invoke(cmd, args) : undefined,
+            inTauri
+              ? createTauriFileDrags((event, handler) =>
+                  listen<unknown>(event, (e) => handler(e.payload)),
+                )
+              : undefined,
           )}
           pickDirectory={createDirectoryPicker()}
           mediaPort={window}

@@ -327,6 +327,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
         </header>
       </Show>
       <div
+        data-chat-main="true"
         data-chat-blank={isBlankSession() ? 'true' : undefined}
         class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden"
       >

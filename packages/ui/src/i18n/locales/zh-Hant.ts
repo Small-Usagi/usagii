@@ -624,6 +624,7 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.addSection.context': '內容',
   'chat.composer.addSection.git': 'Git',
   'chat.composer.attachFile': '附加檔案',
+  'chat.composer.dropFiles': '放開即可附加',
   'chat.composer.attachSession': '工作階段',
   'chat.composer.attachPr': 'Pull Request',
   'chat.composer.attachIssue': 'Git Issue',

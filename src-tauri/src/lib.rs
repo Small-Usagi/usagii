@@ -2658,6 +2658,19 @@ pub fn run() {
             uia_snapshot,
             uia_invoke_element
         ])
+        // Dropped files reach the page as `tauri://drag-drop` paths; their images become readable here.
+        .on_webview_event(|webview, event| {
+            if webview.label() != "main" {
+                return;
+            }
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if let Some(picks) =
+                    webview.try_state::<attachment_picker::AttachmentPickState>()
+                {
+                    picks.record_drop(paths);
+                }
+            }
+        })
         .on_window_event(move |window, event| {
             if detached_pane::is_detached_window_label(window.label()) {
                 // Focus moving from the main window to a detached pane keeps the app in the
@@ -2690,6 +2703,13 @@ pub fn run() {
                 return;
             }
             match event {
+                WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                    if let Some(picks) =
+                        window.try_state::<attachment_picker::AttachmentPickState>()
+                    {
+                        picks.record_drop(paths);
+                    }
+                }
                 WindowEvent::Focused(focused) => {
                     if let Some(gov) = window
                         .app_handle()

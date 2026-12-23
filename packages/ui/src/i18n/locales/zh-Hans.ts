@@ -624,6 +624,7 @@ export const ZH_HANS_CATALOG = {
   'chat.composer.addSection.context': '上下文',
   'chat.composer.addSection.git': 'Git',
   'chat.composer.attachFile': '附加文件',
+  'chat.composer.dropFiles': '松开即可添加',
   'chat.composer.attachSession': '会话',
   'chat.composer.attachPr': 'Pull Request',
   'chat.composer.attachIssue': 'Git Issue',

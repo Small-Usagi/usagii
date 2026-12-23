@@ -650,6 +650,7 @@ export const JA_CATALOG = {
   'chat.composer.addSection.context': 'コンテキスト',
   'chat.composer.addSection.git': 'Git',
   'chat.composer.attachFile': 'ファイルを添付',
+  'chat.composer.dropFiles': 'ドロップして添付',
   'chat.composer.attachSession': 'セッション',
   'chat.composer.attachPr': 'Pull Request',
   'chat.composer.attachIssue': 'Git Issue',

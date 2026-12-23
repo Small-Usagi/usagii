@@ -23,6 +23,7 @@ import {
   type SideThreadStore,
 } from '../../lib/side-thread';
 import type { WorkspaceSession } from '../../lib/workspace-session';
+import { createFileDropTarget } from '../../primitives/controls/file-drop';
 import { IconButton } from '../../primitives/controls/IconButton';
 import { InlineAlert } from '../../primitives/controls/InlineAlert';
 import { SmartScrollArea } from '../../primitives/controls/SmartScrollArea';
@@ -351,30 +352,44 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
     addRefAttachment(`file:${file.name}`, file.name, 'file');
   };
 
+  const attachPath = async (pickedPath: string): Promise<void> => {
+    const label = pickedPath.split(/[\\/]/).pop() || pickedPath;
+    const mediaType = imageMediaTypeForPath(pickedPath);
+    if (mediaType && props.pickFile?.readBytes) {
+      try {
+        const bytes = await props.pickFile.readBytes(pickedPath);
+        if (bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
+          spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
+          return;
+        }
+        attachImageBase64(mediaType, bytesToBase64(bytes), label);
+        return;
+      } catch {
+        // Fall through to attaching as a file reference if image bytes cannot be read.
+      }
+    }
+    addRefAttachment(`file:${pickedPath}`, label, 'file');
+  };
+
   const handleAttachFileClick = async (): Promise<void> => {
     if (props.pickFile) {
-      const pickedPath = await props.pickFile(t('sideChat.attach'), t('sideChat.attach'));
-      if (!pickedPath) return;
-      const label = pickedPath.split(/[\\/]/).pop() || pickedPath;
-      const mediaType = imageMediaTypeForPath(pickedPath);
-      if (mediaType && props.pickFile.readBytes) {
-        try {
-          const bytes = await props.pickFile.readBytes(pickedPath);
-          if (bytes.byteLength > MAX_LOCAL_IMAGE_BYTES) {
-            spawnToast('error', t('chat.composer.partFailed', { code: 'too_large' }));
-            return;
-          }
-          attachImageBase64(mediaType, bytesToBase64(bytes), label);
-          return;
-        } catch {
-          // Fall through to attaching as a file reference if image bytes cannot be read.
-        }
-      }
-      addRefAttachment(`file:${pickedPath}`, label, 'file');
+      const pickedPath = await props.pickFile(t('sideChat.attach'), '*', { extensions: [] });
+      if (pickedPath) await attachPath(pickedPath);
       return;
     }
     fileInputRef?.click();
   };
+
+  let paneEl: HTMLElement | undefined;
+  const draggingFiles = createFileDropTarget({
+    source: () => props.pickFile?.fileDrags,
+    zone: () => paneEl,
+    onDrop: (paths) => {
+      void (async () => {
+        for (const path of paths) await attachPath(path);
+      })();
+    },
+  });
 
   const handlePaste = (event: ClipboardEvent): void => {
     const items = event.clipboardData?.items;
@@ -623,6 +638,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
 
   return (
     <section
+      ref={(el) => (paneEl = el)}
       class="ura-sidechat"
       data-sidechat-quote={props.anchor ? 'true' : undefined}
       aria-label={t('chat.sideChat.title')}
@@ -787,6 +803,7 @@ export function SideChatPane(props: SideChatPaneProps): JSX.Element {
           void props.store.stop();
         }}
         note={t('sideChat.quoteNote')}
+        dropLabel={draggingFiles() ? t('chat.composer.dropFiles') : undefined}
         attachments={
           attachments().length > 0 ? (
             <For keyed={false} each={attachments()}>

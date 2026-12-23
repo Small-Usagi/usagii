@@ -636,6 +636,7 @@ export const EN_CATALOG = {
   'chat.composer.addSection.context': 'Context',
   'chat.composer.addSection.git': 'Git',
   'chat.composer.attachFile': 'Attach file',
+  'chat.composer.dropFiles': 'Drop to attach',
   'chat.composer.attachSession': 'Session',
   'chat.composer.attachPr': 'Pull Request',
   'chat.composer.attachIssue': 'Git Issue',

@@ -3453,7 +3453,37 @@ body,
   padding-block: var(--ura-space-2) var(--ura-space-5);
 }
 
+.ura-file-drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--ura-hairline) dashed var(--ura-accent-solid);
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--ura-accent-solid) 8%, var(--ura-bg-elevated));
+  color: var(--ura-fg-primary);
+  font-size: var(--ura-type-body);
+  font-weight: var(--ura-label-weight);
+  pointer-events: none;
+  animation: ura-file-drop-in var(--ura-motion-fast) var(--ura-ease-expo-out);
+}
+
+@keyframes ura-file-drop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-file-drop-hint {
+    animation: none;
+  }
+}
+
 .ura-chat-composer-shell {
+  position: relative;
   container: chat-composer / inline-size;
   border: var(--ura-cmp-hairline) solid var(--ura-border-subtle);
   border-radius: var(--ura-radius-panel);
