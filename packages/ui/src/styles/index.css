@@ -19619,6 +19619,11 @@ span.ura-thinking-detail {
   background: color-mix(in srgb, var(--ura-status-info-fg) 15%, transparent);
 }
 
+/* The button's label starts where the rows above do. */
+.ura-usage-pop-foot > button {
+  margin-inline-start: calc(-1 * 14px);
+}
+
 .ura-usage-row-head {
   display: grid;
   grid-template-columns: 1fr auto auto;

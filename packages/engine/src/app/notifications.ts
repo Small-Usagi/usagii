@@ -1,4 +1,4 @@
-import type { NotificationEventId, NotificationSettings } from '@usagii/shared';
+import type { AccountUsage, NotificationEventId, NotificationSettings } from '@usagii/shared';
 import type { DurableChatLifecycle } from '../turns/durable-chat';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import type { HostBridge } from './host';
@@ -46,6 +46,16 @@ const TEXT: Readonly<Record<Locale, Readonly<Record<NotificationEventId, string>
     limits: '方案餘量不足',
     update: '有可用更新',
   },
+};
+
+/** Words for a plan's limits. */
+const LIMIT_TEXT: Readonly<
+  Record<Locale, Readonly<Record<'short' | 'weekly' | 'left' | 'reset', string>>>
+> = {
+  en: { short: '5-hour limit', weekly: 'Weekly limit', left: '{pct}% left', reset: 'full again' },
+  ja: { short: '5時間の上限', weekly: '週の上限', left: '残り{pct}%', reset: 'リセットされました' },
+  'zh-Hans': { short: '5 小时限额', weekly: '每周限额', left: '剩余 {pct}%', reset: '已重置' },
+  'zh-Hant': { short: '5 小時限額', weekly: '每週限額', left: '剩餘 {pct}%', reset: '已重設' },
 };
 
 export interface NotificationPlan {
@@ -147,6 +157,8 @@ interface NotifyInput {
  */
 export function attachNotifications(deps: AttachNotificationsDeps): {
   notify(input: NotifyInput): Promise<void>;
+  /** Says once that a limit runs low, and once that it started over. */
+  watchLimits(accounts: readonly AccountUsage[]): Promise<void>;
   dispose(): void;
 } {
   const { router, host, settings, chat } = deps;
@@ -313,8 +325,30 @@ export function attachNotifications(deps: AttachNotificationsDeps): {
     return { shown: 'app' as const };
   });
 
+  /** Limits that were announced as low, until they start over. */
+  const low = new Set<string>();
+  const watchLimits = async (accounts: readonly AccountUsage[]): Promise<void> => {
+    const lowAt = Number((await settings.get('notifications')).lowAt);
+    const words = LIMIT_TEXT[locale];
+    for (const account of accounts) {
+      for (const name of ['short', 'weekly'] as const) {
+        const window = account[name];
+        if (!window) continue;
+        const key = `${account.id}:${name}`;
+        const left = Math.round(100 - window.usedPct);
+        const isLow = left <= lowAt;
+        if (isLow === low.has(key)) continue;
+        if (isLow) low.add(key);
+        else low.delete(key);
+        const state = isLow ? words.left.replace('{pct}', String(left)) : words.reset;
+        report({ kind: 'limits', title: account.label, text: `${words[name]}: ${state}` });
+      }
+    }
+  };
+
   return {
     notify,
+    watchLimits,
     dispose() {
       for (const stop of stops) stop();
       for (const timer of timers) clearTimeout(timer);
@@ -324,11 +358,16 @@ export function attachNotifications(deps: AttachNotificationsDeps): {
 
 /** Notifications, sounds and taskbar alerts. */
 export function registerNotificationsFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
-  const { notify, dispose } = attachNotifications(ctx);
+  const { notify, watchLimits, dispose } = attachNotifications(ctx);
   // One notice per version, however often the check runs.
   let announced: string | undefined;
   const stop = ctx.router.subscribe((msg) => {
-    if (msg.type !== 'app.event' || msg.payload.topic !== 'updates.checked') return;
+    if (msg.type !== 'app.event') return;
+    if (msg.payload.topic === 'usage.changed') {
+      const { accounts } = msg.payload.data as { accounts: readonly AccountUsage[] };
+      void watchLimits(accounts).catch(() => undefined);
+    }
+    if (msg.payload.topic !== 'updates.checked') return;
     const { status, version } = msg.payload.data as { status?: string; version?: string };
     if (status !== 'available' || !version || version === announced) return;
     announced = version;

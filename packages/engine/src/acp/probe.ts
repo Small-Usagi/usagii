@@ -71,6 +71,7 @@ export async function runCliCommand(
   cliArgs: readonly string[],
   safeEnv: Readonly<Record<string, string>>,
   timeoutMs: number = VERSION_TIMEOUT_MS,
+  cwd?: string,
 ): Promise<CliCommandResult | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -79,6 +80,7 @@ export async function runCliCommand(
     const args = isCmdShim ? ['/d', '/c', binaryPath, ...cliArgs] : [...cliArgs];
     const proc = Bun.spawn([cmd, ...args], {
       env: safeEnv as Record<string, string>,
+      ...(cwd ? { cwd } : {}),
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',

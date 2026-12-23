@@ -94,7 +94,7 @@ function service(options: { focused?: boolean; hostFails?: boolean } = {}) {
   router.subscribe((msg: Message) => {
     if (msg.type === 'app.event') events.push([msg.payload.topic, msg.payload.data]);
   });
-  attachNotifications({
+  const service = attachNotifications({
     router,
     host: {
       async request<T>(kind: string, args: Readonly<Record<string, unknown>> = {}): Promise<T> {
@@ -130,6 +130,7 @@ function service(options: { focused?: boolean; hostFails?: boolean } = {}) {
     settleMs: 0,
   });
   return {
+    watchLimits: service.watchLimits,
     router,
     asked,
     events,
@@ -256,6 +257,28 @@ describe('attachNotifications', () => {
     expect(shown.map((e) => [e.kind, e.toast])).toEqual([
       ['problem', true],
       ['checks', true],
+    ]);
+  });
+
+  test('a low plan is announced once, and again when it starts over', async () => {
+    const s = service();
+    s.set({ events: { ...NOTIFICATION_SETTINGS_DEFAULTS.events, limits: true }, lowAt: '10' });
+    const plan = (usedPct: number) => [
+      {
+        id: 'claude:plan',
+        providerId: 'claude-subscription',
+        label: 'Claude',
+        weekly: { usedPct },
+        readAt: 1,
+      },
+    ];
+    for (const used of [85, 91, 95, 2, 3]) {
+      await s.watchLimits(plan(used));
+      await s.settle();
+    }
+    expect(s.asked.filter(([kind]) => kind === 'notify.show').map(([, args]) => args)).toEqual([
+      { title: 'Claude', body: 'Weekly limit: 9% left' },
+      { title: 'Claude', body: 'Weekly limit: full again' },
     ]);
   });
 

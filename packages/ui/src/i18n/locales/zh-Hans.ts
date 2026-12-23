@@ -123,7 +123,6 @@ export const ZH_HANS_CATALOG = {
   'shell.usage.cacheSavedTokens': '{count} tokens',
   'shell.usage.customize': '自定义用量表…',
   'shell.settings.usage': '用量',
-  'settings.description.usage': '选择活动栏显示哪些用量表，并查看本地缓存节省量。',
   'settings.usage.loading': '正在加载已保存的偏好…',
   'settings.usage.error.writeFailed': '无法保存用量表偏好，当前显示的是上次保存的设置。',
   'settings.usage.error.notReady': '已保存的偏好尚未加载，因此更改未生效。请稍后重试。',

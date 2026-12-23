@@ -127,8 +127,6 @@ export const JA_CATALOG = {
   'shell.usage.cacheSavedTokens': '{count} トークン',
   'shell.usage.customize': 'メーターをカスタマイズ…',
   'shell.settings.usage': '使用量',
-  'settings.description.usage':
-    'アクティビティレールに表示する使用量メーターを選び、ローカルキャッシュの節約量を確認します。',
   'settings.usage.loading': '保存済みの設定を読み込み中…',
   'settings.usage.error.writeFailed':
     'メーターの設定を保存できませんでした。最後に保存した設定を表示しています。',

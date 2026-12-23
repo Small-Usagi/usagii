@@ -123,7 +123,6 @@ export const ZH_HANT_CATALOG = {
   'shell.usage.cacheSavedTokens': '{count} tokens',
   'shell.usage.customize': '自訂用量表…',
   'shell.settings.usage': '用量',
-  'settings.description.usage': '選擇活動列顯示哪些用量表，並查看本機快取節省量。',
   'settings.usage.loading': '正在載入已儲存的偏好…',
   'settings.usage.error.writeFailed': '無法儲存用量表偏好，目前顯示的是上次儲存的設定。',
   'settings.usage.error.notReady': '已儲存的偏好尚未載入，因此變更未套用。請稍後再試。',

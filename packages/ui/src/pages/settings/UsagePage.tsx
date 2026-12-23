@@ -25,6 +25,8 @@ import { rowIcon } from './shared/SettingsRows';
 export interface UsagePageProps {
   readonly store: UsageRailSettingsStore;
   readonly sources: () => readonly UsageMeterRegistration[];
+  /** Asks the accounts for their usage again. */
+  readonly onRefresh?: () => Promise<void>;
   readonly tokensSaved: () => number;
   readonly locale: SupportedLocale;
   readonly onOpenProviders?: () => void;
@@ -68,7 +70,7 @@ export function UsagePage(props: UsagePageProps): JSX.Element {
     if (refreshing()) return;
     setRefreshing(true);
     try {
-      await props.store.syncFromEngine();
+      await Promise.all([props.store.syncFromEngine(), props.onRefresh?.()]);
     } finally {
       if (alive) setRefreshing(false);
     }

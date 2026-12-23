@@ -124,8 +124,6 @@ export const EN_CATALOG = {
   'shell.usage.cacheSavedTokens': '{count} tokens',
   'shell.usage.customize': 'Customize meters…',
   'shell.settings.usage': 'Usage',
-  'settings.description.usage':
-    'Choose which usage meters the activity rail shows, and see local cache savings.',
   'settings.usage.loading': 'Loading saved preferences…',
   'settings.usage.error.writeFailed':
     'Couldn’t save your meter preferences. Showing the last saved ones.',

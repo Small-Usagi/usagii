@@ -44,6 +44,7 @@ import { resolveRailUsageMeters } from './features/usage/railMeters';
 import { UsageLimitRings } from './features/usage/UsageLimitRings';
 import { createI18n } from './i18n/catalog';
 import type { SupportedLocale } from './i18n/types';
+import { connectAccountUsage } from './lib/account-usage';
 import { type AhpClientPort, createAhpClient } from './lib/ahp-client';
 import type { AppCloseHooks } from './lib/app-close';
 import { type AppRpc, AppRpcContext, createAppRpc } from './lib/app-rpc';
@@ -612,7 +613,12 @@ export function AppShell(props: AppShellProps): JSX.Element {
     workspaceSession.activeWorktreePath,
     projectSettingsIpc,
   );
-  // Real sources only: `usageMeterRegistry` ships empty, so the rail tracker stays hidden until one registers.
+  const accountUsage = connectAccountUsage(appRpc, usageMeterRegistry, {
+    i18n,
+    timeFormat: () => appearanceSession.state().settings.timeFormat,
+  });
+  onCleanup(() => accountUsage.dispose());
+  // Real sources only: the rail tracker stays hidden until an account reports its usage.
   const railUsageMeters = createMemo(() =>
     resolveRailUsageMeters(
       usageMeterRegistry.list(),
@@ -2799,7 +2805,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         return i18n.t('shell.settings.usage');
       },
       get description() {
-        return i18n.t('settings.description.usage');
+        return i18n.t('usage.description');
       },
       icon: () => <Gauge class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.ai,
@@ -2807,6 +2813,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
         <UsagePage
           store={usageRailSettings}
           sources={() => usageMeterRegistry.list()}
+          onRefresh={accountUsage.refresh}
           tokensSaved={() => contextSession.stats().totalTokensSaved}
           locale={i18n.locale()}
           onOpenProviders={() => openSettingsOn('providers')}
