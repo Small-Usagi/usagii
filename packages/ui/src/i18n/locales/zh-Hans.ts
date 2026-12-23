@@ -540,6 +540,7 @@ export const ZH_HANS_CATALOG = {
   'chat.divider.compacted.docTitle': '压缩后的上下文',
   'chat.divider.compacted.source.model': '由 {model} 摘要',
   'chat.divider.compacted.source.snapshot': '未使用模型，直接从对话生成',
+  'chat.divider.compacted.source.failed': '{model} 未能生成，已直接根据对话生成',
   'chat.divider.compacted.byYou': '由你发起',
   'chat.divider.compacted.copied': '摘要已复制',
   'chat.divider.compacted.copy': '复制摘要',

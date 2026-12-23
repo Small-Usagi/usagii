@@ -552,6 +552,8 @@ export const EN_CATALOG = {
   'chat.divider.compacted.docTitle': 'Compacted context',
   'chat.divider.compacted.source.model': 'Summarised by {model}',
   'chat.divider.compacted.source.snapshot': 'Built from the chat without a model',
+  'chat.divider.compacted.source.failed':
+    "{model} couldn't write it, so it was built from the chat",
   'chat.divider.compacted.byYou': 'You started it',
   'chat.divider.compacted.copied': 'Summary copied',
   'chat.divider.compacted.copy': 'Copy summary',

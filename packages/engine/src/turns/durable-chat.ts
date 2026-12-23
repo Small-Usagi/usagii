@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { readdir, realpath } from 'node:fs/promises';
+import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath } from 'node:path';
 import {
@@ -118,6 +118,7 @@ import {
 import { AstWorkingSetLedger } from '../context/ast-ledger';
 import {
   BackgroundCompactor,
+  type CompactionHarnessChoice,
   type CompactionOutcome,
   capCompactionSummary,
 } from '../context/background-compactor';
@@ -634,6 +635,9 @@ export function withTurnArgs(
  * launch only. The adapter fails the turn when the harness refuses it, so a plan turn never falls
  * back to a model that is billed elsewhere.
  */
+/** A harness starts up first and reads a lot, so a summary gets more time than an API call. */
+const HARNESS_SUMMARY_TIMEOUT_MS = 180_000;
+
 function withPlanModelOption(launch: LaunchResolution): LaunchResolution {
   return {
     ...launch,
@@ -1886,6 +1890,9 @@ export class DurableChatService implements ContextChatDelegate {
               ? {
                   stage: details.stage,
                   ...(details.modelUsed ? { modelUsed: details.modelUsed.slice(0, 256) } : {}),
+                  ...(details.failedModel
+                    ? { failedModel: details.failedModel.slice(0, 256) }
+                    : {}),
                   manual: details.manual,
                 }
               : {}),
@@ -1902,6 +1909,8 @@ export class DurableChatService implements ContextChatDelegate {
         return binding?.rootPath ?? this.defaultWorktreeRoot;
       },
       fetchImpl: this.fetchImpl,
+      writeWithHarness: (choice, input, onPartial) =>
+        this.writeWithHarness(choice, input, onPartial),
     });
     this.acpAdapterFactory = options.acpAdapterFactory;
     this.flushIntervalMs = options.flushIntervalMs ?? DEFAULT_FLUSH_INTERVAL_MS;
@@ -7732,6 +7741,92 @@ export class DurableChatService implements ContextChatDelegate {
       ? DEFAULT_SUBAGENT_PROFILES.find((p) => p.id === profileId)
       : undefined;
     return builtIn && inProject(builtIn, own);
+  }
+
+  /**
+   * One text from the harness a user picked for summaries: a session of its own in an empty folder, with every tool,
+   * question and MCP server refused, gone afterwards. The chat text in the prompt is untrusted, so a harness that
+   * reaches for a tool is stopped and its answer thrown away. Same gates as a chat turn (installed, signed in, plan on).
+   */
+  private async writeWithHarness(
+    choice: CompactionHarnessChoice,
+    input: { readonly instructions: string; readonly prompt: string },
+    onPartial?: (textSoFar: string) => void,
+  ): Promise<string> {
+    const { harnessId } = choice;
+    const providerId = choice.providerId === 'default' ? null : choice.providerId;
+    const modelId = choice.modelId === 'default' ? null : choice.modelId;
+    await this.ensureRegistryHydrated();
+    const plan = await this.resolvePlanPartner(harnessId, providerId, modelId);
+    const endpoint = plan ? undefined : await this.resolveEndpoint('acp', harnessId, providerId);
+    if (!plan && !endpoint) await this.assertSubscriptionHarnessEnabled(harnessId);
+    const resolved = this.registry.resolveLaunchable(harnessId, undefined, endpoint?.apiStyle);
+    const effort = choice.effort && choice.effort !== 'default' ? choice.effort : null;
+    const controls: TurnControls = { modelId, effort, permission: 'read_only' };
+    let launch = withTurnArgs(plan ? withPlanModelOption(resolved) : resolved, controls);
+    let endpointEnv: Readonly<Record<string, string>> | undefined;
+    if (endpoint) {
+      const built = buildEndpointLaunch(
+        launch.manifest,
+        endpoint,
+        this.keyStore.get(endpoint.providerId),
+        modelId ?? endpoint.models[0]?.modelId ?? null,
+        effort,
+      );
+      if (built) {
+        endpointEnv = built.env;
+        launch = { ...launch, args: [...launch.args, ...built.args] };
+      }
+    }
+    const folder = await mkdtemp(join(tmpdir(), 'usagii-summary-'));
+    const options = {
+      launch,
+      threadId: `summary-${randomUUID()}`,
+      worktreeRoot: folder,
+      approvals: new ApprovalPolicyEngine({ defaultMode: 'deny', toolPolicy: () => 'deny' }),
+      mcpServers: [],
+      denyNativeQuestions: true,
+      ...(endpointEnv ? { endpointEnv } : {}),
+      // Claude Code: no tools at all, and none of the user's own hooks or rules in a summary.
+      ...(harnessId === 'claude-code'
+        ? { sessionMeta: { claudeCode: { options: { tools: [], settingSources: [] } } } }
+        : {}),
+    };
+    const adapter: AdapterContract = this.acpAdapterFactory
+      ? this.acpAdapterFactory(options)
+      : new AcpAdapter({
+          ...options,
+          dialect: dialectForHarness(harnessId),
+          baseEnv: this.acpBaseEnv,
+          ...(this.processRunner ? { processRunner: this.processRunner } : {}),
+        });
+    let stopped = false;
+    const stop = (): void => {
+      stopped = true;
+      void adapter.requestStop().catch(() => undefined);
+    };
+    const timer = setTimeout(stop, HARNESS_SUMMARY_TIMEOUT_MS);
+    try {
+      let text = '';
+      for await (const event of adapter.start(
+        { turnId: randomUUID(), prompt: input.prompt },
+        { mode: 'plan', instructions: input.instructions },
+      )) {
+        if (event.kind === 'text') {
+          text += event.text;
+          onPartial?.(text);
+        } else if (event.kind === 'tool_call') {
+          stop();
+        }
+      }
+      const { outcome } = await adapter.settle();
+      if (stopped || outcome !== 'completed' || !text.trim()) throw new Error('summary_failed');
+      return text.trim();
+    } finally {
+      clearTimeout(timer);
+      if (adapter instanceof AcpAdapter) await adapter.dispose().catch(() => undefined);
+      await rm(folder, { recursive: true, force: true, maxRetries: 5 }).catch(() => undefined);
+    }
   }
 
   /**

@@ -540,6 +540,7 @@ export const ZH_HANT_CATALOG = {
   'chat.divider.compacted.docTitle': '壓縮後的上下文',
   'chat.divider.compacted.source.model': '由 {model} 摘要',
   'chat.divider.compacted.source.snapshot': '未使用模型，直接從對話產生',
+  'chat.divider.compacted.source.failed': '{model} 未能產生，已直接依對話產生',
   'chat.divider.compacted.byYou': '由你發起',
   'chat.divider.compacted.copied': '摘要已複製',
   'chat.divider.compacted.copy': '複製摘要',

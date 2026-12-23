@@ -23,6 +23,7 @@ import type { OpenRouterFetchResponse } from '../src/adapters/openrouter/adapter
 import { NoopTxcriptCodec } from '../src/adapters/txcript-codec';
 import { DiskBlobStore } from '../src/blobs/disk-store';
 import { createWorkerCacheBackend, LocalCache } from '../src/cache/local-cache';
+import { splitTranscript } from '../src/context/background-compactor';
 import { gateMcpServersForTurn } from '../src/context/mcp-gate';
 import { ContextService } from '../src/context/service';
 import { SqliteWorkerClient } from '../src/db/worker-client';
@@ -510,6 +511,70 @@ describe('Phase 3 & 4: HandoffCompiler 3-way routing, MCP Gate, BackgroundCompac
     expect(partialMd?.length ?? 0).toBeGreaterThan(0);
     expect('### Checkpoint\n- Core architecture stabilized'.startsWith(partialMd ?? '')).toBe(true);
   }, 15_000);
+
+  test('a picked harness writes the summary outside the chat, and the row says when it could not', async () => {
+    const { chat, context, worker, threadId, acpAdapters } = await setup();
+    const say = async (prompt: string) => {
+      await chat.handleCommand(
+        cmd('thread.send', { threadId, prompt, presetId: 'builder', route: 'fake' }),
+      );
+      await waitIdle(chat);
+    };
+    const compactWith = async (harnessId: string) => {
+      await context.handleCommand(
+        cmd('context.settings.update', {
+          settings: {
+            ...DEFAULT_CONTEXT_SETTINGS,
+            compactionModel: { providerId: 'default', modelId: 'default', harnessId },
+          },
+        }),
+      );
+      await context.handleCommand(cmd('context.compact.run', { threadId }));
+      const checkpoint = await worker.contextOp<{ summaryMd: string; modelUsed: string }>(
+        'getLatestCompactionCheckpoint',
+        { threadId },
+      );
+      return checkpoint;
+    };
+    for (let i = 1; i <= 6; i += 1) await say(`Step ${i} ${'long context text '.repeat(45)}`);
+    const written = await compactWith('gemini-cli');
+    expect(written.summaryMd).toStartWith('ACK:gemini-cli');
+    expect(written.modelUsed).toBe('gemini-cli:gemini-cli');
+    expect(acpAdapters).toHaveLength(1);
+    expect(acpAdapters[0]?.policies[0]?.instructions).toContain('checkpoint');
+
+    for (let i = 7; i <= 12; i += 1) await say(`Step ${i} ${'more context text '.repeat(45)}`);
+    // Not installed: the chat is compacted anyway, without a model.
+    const fallback = await compactWith('opencode');
+    expect(fallback.modelUsed).toBe('deterministic-snapshot');
+    const rows: { kind?: string; payloadJson?: string }[] = [];
+    for (let afterSeq: string | null = null; ; ) {
+      const page: { rows: typeof rows; nextAfterSeq?: string | null } = await worker.threadOp(
+        'openThreadFull',
+        { principalId: 'principal-ctx', threadId, afterSeq, limit: 16 },
+      );
+      rows.push(...page.rows);
+      if (!page.nextAfterSeq) break;
+      afterSeq = page.nextAfterSeq;
+    }
+    const payloads = rows
+      .filter((row) => row.kind === 'context_compacted')
+      .map((row) => JSON.parse(row.payloadJson ?? '{}') as Record<string, unknown>);
+    expect(payloads.map((payload) => payload.failedModel)).toEqual([
+      undefined,
+      'opencode:opencode',
+    ]);
+    for (const payload of payloads) expect(agentEventSchema.safeParse(payload).success).toBe(true);
+  });
+
+  test('a long range is split so that none of it is lost', () => {
+    const text = Array.from({ length: 5_000 }, (_, i) => `- line ${i}`).join('\n');
+    const parts = splitTranscript(text, 10_000);
+    expect(parts.length).toBeGreaterThan(4);
+    expect(parts.every((part) => part.length <= 10_000)).toBe(true);
+    expect(parts.join('')).toBe(text);
+    expect(splitTranscript('x'.repeat(25), 10)).toEqual(['x'.repeat(10), 'x'.repeat(10), 'xxxxx']);
+  });
 
   test('NoopTxcriptCodec reports clean unsupported seam without bundling WASM', async () => {
     const codec = new NoopTxcriptCodec();

@@ -37,7 +37,8 @@ export const contextPageText = {
     'contextPage.summaryModel.gone':
       "That model isn't available, so summaries are made without one.",
     'contextPage.model.label': 'Model',
-    'contextPage.model.info': "Any harness works, even one this chat doesn't use.",
+    'contextPage.model.info':
+      "Any harness works, even one this chat doesn't use. It counts toward that harness's plan or key.",
     'contextPage.switchMode.label': 'Chat handoff',
     'contextPage.switchMode.lean': 'Lean summary',
     'contextPage.switchMode.full': 'Full history',
@@ -106,7 +107,8 @@ export const contextPageText = {
     'contextPage.summaryModel.model.info': 'このモデルが要約を書きます。',
     'contextPage.summaryModel.gone': 'そのモデルは利用できないため、モデルなしで要約します。',
     'contextPage.model.label': 'モデル',
-    'contextPage.model.info': 'このチャットが使っていないハーネスでも選べます。',
+    'contextPage.model.info':
+      'このチャットが使っていないハーネスでも選べます。そのハーネスのプランまたはキーを使います。',
     'contextPage.switchMode.label': 'チャットの引き継ぎ',
     'contextPage.switchMode.lean': '簡潔な要約',
     'contextPage.switchMode.full': '全履歴',
@@ -172,7 +174,8 @@ export const contextPageText = {
     'contextPage.summaryModel.model.info': '由此模型生成摘要。',
     'contextPage.summaryModel.gone': '该模型不可用，因此不依赖模型生成摘要。',
     'contextPage.model.label': '模型',
-    'contextPage.model.info': '任何 harness 都可以，即使当前聊天不使用它。',
+    'contextPage.model.info':
+      '任何 harness 都可以，即使当前聊天不使用它。会使用该运行框架的套餐或密钥。',
     'contextPage.switchMode.label': '聊天交接',
     'contextPage.switchMode.lean': '精简摘要',
     'contextPage.switchMode.full': '完整历史',
@@ -233,7 +236,8 @@ export const contextPageText = {
     'contextPage.summaryModel.model.info': '由此模型撰寫摘要。',
     'contextPage.summaryModel.gone': '該模型無法使用，因此不依賴模型產生摘要。',
     'contextPage.model.label': '模型',
-    'contextPage.model.info': '任何 harness 都可以，即使目前聊天不使用它。',
+    'contextPage.model.info':
+      '任何 harness 都可以，即使目前聊天不使用它。會使用該執行框架的方案或金鑰。',
     'contextPage.switchMode.label': '聊天交接',
     'contextPage.switchMode.lean': '精簡摘要',
     'contextPage.switchMode.full': '完整歷史',

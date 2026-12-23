@@ -404,6 +404,8 @@ export const agentEventSchema = z.discriminatedUnion('kind', [
     stage: z.enum(['stage1', 'stage2']).optional(),
     /** `provider:model` of the utility model, or `deterministic-snapshot`. */
     modelUsed: z.string().max(256).optional(),
+    /** The picked summary model that couldn't write this one, as `provider:model`. */
+    failedModel: z.string().max(256).optional(),
     /** True when the user started it with Compact; absent or false for background compaction. */
     manual: z.boolean().optional(),
   }),

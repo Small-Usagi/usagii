@@ -178,6 +178,7 @@ export interface HydratedCompaction {
   readonly stage?: 'stage1' | 'stage2';
   /** `provider:model`, or `deterministic-snapshot`. */
   readonly modelUsed?: string;
+  readonly failedModel?: string;
   /** True when the user started it with Compact. */
   readonly manual?: boolean;
 }
@@ -594,6 +595,9 @@ function readCompaction(payload: Record<string, unknown>): HydratedCompaction | 
     ...(payload.stage === 'stage1' || payload.stage === 'stage2' ? { stage: payload.stage } : {}),
     ...(typeof payload.modelUsed === 'string' && payload.modelUsed.length > 0
       ? { modelUsed: payload.modelUsed.slice(0, 256) }
+      : {}),
+    ...(typeof payload.failedModel === 'string' && payload.failedModel.length > 0
+      ? { failedModel: payload.failedModel.slice(0, 256) }
       : {}),
     ...(typeof payload.manual === 'boolean' ? { manual: payload.manual } : {}),
   };

@@ -565,6 +565,7 @@ export const JA_CATALOG = {
   'chat.divider.compacted.docTitle': '圧縮されたコンテキスト',
   'chat.divider.compacted.source.model': '{model} が要約',
   'chat.divider.compacted.source.snapshot': 'モデルを使わずにチャットから作成',
+  'chat.divider.compacted.source.failed': '{model}では作れなかったため、チャットから作成しました',
   'chat.divider.compacted.byYou': '手動で開始',
   'chat.divider.compacted.copied': '要約をコピーしました',
   'chat.divider.compacted.copy': '要約をコピー',
