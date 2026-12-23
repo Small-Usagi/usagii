@@ -6,10 +6,12 @@ import {
   COMMAND_DESCRIPTION_MAX,
   COMMAND_NAME_PATTERN,
   COMMAND_PROMPT_MAX,
+  isSwitchedOn,
   RESERVED_COMMAND_NAMES,
 } from '@usagii/shared';
 import { loadSlashCommands, parseCommandFrontmatter } from '../composer/command-loader';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
+import { type PluginCommandContribution, readPluginContributions } from './plugins';
 import { AppError, type AppRouter } from './router';
 
 /** SHA-256 of the file text, which is what a save is checked against. */
@@ -155,23 +157,36 @@ export class CommandFileStore {
  * - Every change is announced as `commands.changed`.
  * @consumers `features.ts`, `packages/ui/src/pages/settings/CommandsPage.tsx`, `custom-slash-commands.ts`
  */
-export function attachCommands(router: AppRouter, store: CommandFileStore): void {
+export function attachCommands(
+  router: AppRouter,
+  store: CommandFileStore,
+  pluginCommands: (
+    project?: string,
+  ) => Promise<PluginCommandContribution[]> | PluginCommandContribution[] = () => [],
+): void {
   const changed = (): void => router.emit('commands.changed', {});
 
-  router.handle('commands.list', ({ project }) => {
+  router.handle('commands.list', async ({ project }) => {
     const own = store.list();
-    if (!project) return { commands: own };
-    const projectCommands: AppCommand[] = loadSlashCommands({
-      worktreeRoot: project,
-      includeUserRoots: false,
-    }).map((def) => ({ ...def, origin: 'project' as const }));
+    const projectCommands: AppCommand[] = project
+      ? loadSlashCommands({
+          worktreeRoot: project,
+          includeUserRoots: false,
+        }).map((def) => ({ ...def, origin: 'project' as const }))
+      : [];
     const taken = new Set(projectCommands.map((command) => command.name.toLowerCase()));
-    return {
-      commands: [
-        ...projectCommands,
-        ...own.filter((command) => !taken.has(command.name.toLowerCase())),
-      ],
-    };
+    const ownCommands = own.filter((command) => !taken.has(command.name.toLowerCase()));
+    for (const command of ownCommands) taken.add(command.name.toLowerCase());
+    const fromPlugins: AppCommand[] = (await pluginCommands(project))
+      .filter((command) => !taken.has(command.name.toLowerCase()))
+      .map((command) => ({
+        name: command.name,
+        source: 'custom' as const,
+        description: command.description.slice(0, COMMAND_DESCRIPTION_MAX),
+        template: command.prompt,
+        origin: 'plugin' as const,
+      }));
+    return { commands: [...projectCommands, ...ownCommands, ...fromPlugins] };
   });
 
   router.handle('commands.create', (fields) => {
@@ -195,6 +210,10 @@ export function attachCommands(router: AppRouter, store: CommandFileStore): void
 
 /** Registers the user's own slash commands, stored in `~/.usagii/commands`. */
 export function registerCommandsFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
-  attachCommands(ctx.router, new CommandFileStore(homedir()));
+  const home = homedir();
+  attachCommands(ctx.router, new CommandFileStore(home), async (project) => {
+    const plugins = await ctx.settings.get('plugins', project ?? null);
+    return readPluginContributions(home, (id) => isSwitchedOn(plugins, id)).commands;
+  });
   return undefined;
 }

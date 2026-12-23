@@ -59,8 +59,9 @@ const errorKey = (code: string): CatalogKey => ERROR_KEYS[code] ?? 'skills.error
 const codeOf = (error: unknown): string => (error instanceof AppCallError ? error.code : 'failed');
 
 /** "Claude Code and Codex" from the folders a skill was found in. */
-function fromLabel(t: Translate, origins: readonly SkillOrigin[]): string {
-  const names = origins.map((origin) => t(ORIGIN_KEYS[origin]));
+function fromLabel(t: Translate, skill: Pick<SkillItem, 'origins' | 'pluginName'>): string {
+  if (skill.pluginName) return t('skills.from.plugin', { name: skill.pluginName });
+  const names = skill.origins.map((origin) => t(ORIGIN_KEYS[origin]));
   return names.reduce((acc, name) => (acc ? t('skills.from.two', { a: acc, b: name }) : name), '');
 }
 
@@ -153,7 +154,7 @@ export function SkillsPage(): JSX.Element {
       if (!skill) return null;
       return {
         title: skill.name,
-        description: t('skills.from.one', { from: fromLabel(t, skill.origins) }),
+        description: t('skills.from.one', { from: fromLabel(t, skill) }),
       };
     },
     () => {
@@ -282,21 +283,22 @@ export function SkillsPage(): JSX.Element {
                   const draft = drafts()[skill.id];
                   const unsaved = draft !== undefined && isDirty(draft);
                   const description = (draft?.description ?? skill.description).trim();
+                  const pluginSkill = skill.scope === 'plugin';
                   return {
                     id: skill.id,
                     name: skill.name,
                     note: `${unsaved ? t('skills.item.unsavedPrefix') : ''}${t('skills.item.note', {
                       description: description || t('skills.item.noDescription'),
-                      from: fromLabel(t, skill.origins),
+                      from: fromLabel(t, skill),
                     })}`,
                     glyph: Sparkles,
-                    on: isOn(skill.key),
+                    ...(pluginSkill ? { open: false } : { on: isOn(skill.key) }),
                   };
                 })}
                 onOpen={openSkill}
                 onSwitch={(id, on) => {
                   const skill = skills().find((entry) => entry.id === id);
-                  if (skill) setOn(skill.key, on);
+                  if (skill && skill.scope !== 'plugin') setOn(skill.key, on);
                 }}
               />
             </Show>

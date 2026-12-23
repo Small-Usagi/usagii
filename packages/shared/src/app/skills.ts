@@ -27,6 +27,8 @@ export const skillItemSchema = z.strictObject({
   scope: z.enum(['user', 'project', 'plugin']),
   /** Whose folders hold a copy. */
   origins: z.array(skillHarnessOriginSchema).max(6),
+  /** Name of the plugin that brings a `plugin` skill. */
+  pluginName: z.string().min(1).max(80).optional(),
 });
 export type SkillItem = z.infer<typeof skillItemSchema>;
 

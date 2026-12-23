@@ -2816,7 +2816,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <Puzzle class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.extensions,
-      component: () => <PluginsPage />,
+      component: () => <PluginsPage pickDirectory={props.pickDirectory} />,
     },
     {
       id: 'extensions',

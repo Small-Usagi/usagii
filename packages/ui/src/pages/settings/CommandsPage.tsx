@@ -102,10 +102,11 @@ export function CommandsPage(): JSX.Element {
   const back = (): void => {
     setView({ kind: 'list' });
   };
+  const ownCommands = createMemo(() => commands().filter((command) => command.origin === 'own'));
   const open = createMemo(() => {
     const current = view();
     return current.kind === 'edit'
-      ? commands().find((command) => command.name === current.name)
+      ? ownCommands().find((command) => command.name === current.name)
       : undefined;
   });
 
@@ -143,10 +144,10 @@ export function CommandsPage(): JSX.Element {
                     </p>
                   )}
                 </Show>
-                <Show when={commands().length > 0}>
+                <Show when={ownCommands().length > 0}>
                   <ItemList
                     label={t('commands.list.title')}
-                    items={commands().map((command) => ({
+                    items={ownCommands().map((command) => ({
                       id: command.name,
                       name: `/${command.name}`,
                       note: command.description || command.template || '',
@@ -158,7 +159,7 @@ export function CommandsPage(): JSX.Element {
                 <DashedAddButton
                   bare
                   label={t('commands.add.label')}
-                  empty={commands().length === 0}
+                  empty={ownCommands().length === 0}
                   emptyTitle={t('commands.empty.title')}
                   emptyDescription={t('commands.empty.description')}
                   onClick={() => setView({ kind: 'add' })}
@@ -170,7 +171,7 @@ export function CommandsPage(): JSX.Element {
           {(command) => (
             <EditCommand
               command={command()}
-              commands={commands()}
+              commands={ownCommands()}
               rpc={rpc}
               onRenamed={(name) => setView({ kind: 'edit', name })}
               onChanged={reload}
@@ -182,7 +183,7 @@ export function CommandsPage(): JSX.Element {
     >
       <AddCommand
         rpc={rpc}
-        commands={commands()}
+        commands={ownCommands()}
         disabled={!ready()}
         onCreated={() => {
           reload();

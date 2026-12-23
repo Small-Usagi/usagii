@@ -11,6 +11,7 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
+  isSwitchedOn,
   SKILL_NAME_MAX,
   SKILL_NAME_PATTERN,
   type SkillItem,
@@ -19,6 +20,7 @@ import {
 } from '@usagii/shared';
 import { type AggregatedSkill, aggregateSkills } from '../skills/skill-aggregator';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
+import { type PluginSkillContribution, readPluginContributions } from './plugins';
 import { AppError, type AppRouter } from './router';
 
 const DESCRIPTION_MAX = 4096;
@@ -244,11 +246,32 @@ export function attachSkills(deps: {
   readonly router: AppRouter;
   readonly store: SkillFileStore;
   readonly openFolder: () => Promise<void>;
+  readonly pluginSkills?: (
+    project?: string,
+  ) => Promise<PluginSkillContribution[]> | PluginSkillContribution[];
 }): void {
   const { router, store } = deps;
   const changed = (): void => router.emit('skills.changed', {});
 
-  router.handle('skills.list', ({ project }) => ({ skills: store.list(project) }));
+  router.handle('skills.list', async ({ project }) => {
+    const own = store.list(project);
+    const taken = new Set(own.map((skill) => skill.name.toLowerCase()));
+    const fromPlugins: SkillItem[] = [];
+    for (const skill of (await deps.pluginSkills?.(project)) ?? []) {
+      if (taken.has(skill.name.toLowerCase())) continue;
+      taken.add(skill.name.toLowerCase());
+      fromPlugins.push({
+        id: sha256(`plugin:${skill.pluginId}:${skill.name}`).slice(0, 24),
+        key: `plugin:${skill.pluginId}`,
+        name: skill.name,
+        description: skill.description,
+        scope: 'plugin',
+        origins: ['usagii'],
+        pluginName: skill.pluginName,
+      });
+    }
+    return { skills: [...own, ...fromPlugins] };
+  });
   router.handle('skills.read', ({ id, project }) => store.read(id, project));
   router.handle('skills.save', (fields) => {
     const saved = store.save(fields);
@@ -273,7 +296,8 @@ export function attachSkills(deps: {
 
 /** The user's skills: listed from disk, switched on/off here, edited and saved back to their files. */
 export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
-  const store = new SkillFileStore(homedir());
+  const home = homedir();
+  const store = new SkillFileStore(home);
   attachSkills({
     router: ctx.router,
     store,
@@ -281,6 +305,10 @@ export function registerSkillsFeature(ctx: AppFeatureContext): AppFeatureHandle 
       const dir = store.userSkillsDir();
       mkdirSync(dir, { recursive: true });
       await ctx.host.request('folder.open', { path: dir });
+    },
+    pluginSkills: async (project) => {
+      const plugins = await ctx.settings.get('plugins', project ?? null);
+      return readPluginContributions(home, (id) => isSwitchedOn(plugins, id)).skills;
     },
   });
   return undefined;

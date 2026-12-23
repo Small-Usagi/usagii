@@ -31,6 +31,8 @@ export interface ListItem {
   readonly glyph: RowGlyph;
   /** Leave out for items that can't be switched off. */
   readonly on?: boolean;
+  /** False for items with nothing to edit when a page is open; default true. */
+  readonly open?: boolean;
 }
 
 export function ItemList(props: {
@@ -51,7 +53,7 @@ export function ItemList(props: {
                 {rowIcon(item().glyph)}
                 <div class="ura-set-harness-copy">
                   <Show
-                    when={props.onOpen}
+                    when={props.onOpen && item().open !== false}
                     fallback={<span class="ura-set-harness-name">{item().name}</span>}
                   >
                     <button
