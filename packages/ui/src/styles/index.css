@@ -7430,6 +7430,48 @@ aside[data-dragging] * {
   border-inline-start: 0;
 }
 
+/* Rows share the card header's columns: 22px icon, 8px gap, text; then time, 12px status, 16px chevron. */
+.ura-tools-body .ura-tool-row-left {
+  gap: var(--ura-space-2);
+}
+
+.ura-tool-row-icon,
+.ura-tool-status-slot,
+.ura-tool-chevron-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ura-tools-body .ura-tool-row-icon {
+  inline-size: 22px;
+}
+
+.ura-tool-status-slot {
+  inline-size: 12px;
+}
+
+.ura-tool-chevron-slot {
+  inline-size: 16px;
+}
+
+.ura-tools-body .ura-tool-row-btn {
+  font-size: var(--ura-type-caption);
+}
+
+.ura-tools-body .ura-tool-row-verb {
+  font-weight: var(--ura-label-weight);
+}
+
+.ura-tools-body .ura-tool-row-detail {
+  padding-inline-start: 46px;
+}
+
+.ura-tools-hdr-right .ura-thinking-time {
+  font-size: var(--ura-chat-detail-size);
+}
+
 .ura-tool-row-btn[data-expandable="false"] {
   cursor: default;
 }

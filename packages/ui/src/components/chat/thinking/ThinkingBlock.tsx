@@ -311,14 +311,16 @@ export function ThinkingBlock(props: ThinkingBlockProps): JSX.Element {
                   {t('chat.thinking.seconds', { seconds: seconds() ?? 0 })}
                 </span>
               </Show>
-              <Show
-                when={anyToolActive()}
-                fallback={
-                  <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
-                }
-              >
-                <span class="ura-tool-spinner" aria-hidden="true" />
-              </Show>
+              <span class="ura-tool-status-slot">
+                <Show
+                  when={anyToolActive()}
+                  fallback={
+                    <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
+                  }
+                >
+                  <span class="ura-tool-spinner" aria-hidden="true" />
+                </Show>
+              </span>
               <ChevronRight class="ura-thinking-chevron size-4 shrink-0" aria-hidden="true" />
             </span>
           </button>
@@ -753,7 +755,9 @@ function BorderlessToolRow(props: {
         }}
       >
         <span class="ura-tool-row-left">
-          <ToolKindIcon kind={props.step.kind} class="size-4 shrink-0 text-fg-muted" />
+          <span class="ura-tool-row-icon">
+            <ToolKindIcon kind={props.step.kind} class="size-4 shrink-0 text-fg-muted" />
+          </span>
           <Show
             when={showInlineCommand()}
             fallback={
@@ -836,33 +840,41 @@ function BorderlessToolRow(props: {
           <Show when={durationLabel()}>
             {(label) => <span class="ura-tool-dur-label font-code">{label()}</span>}
           </Show>
-          <Show
-            when={props.live && props.step.state === 'current'}
-            fallback={
-              <Show
-                when={props.step.failed}
-                fallback={
-                  <>
-                    <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
-                    <span class="sr-only">{t('chat.thinking.planCompleted')}</span>
-                  </>
-                }
-              >
-                <Show when={props.step.exitCode === undefined || props.step.exitCode === 0}>
-                  <ShieldAlert class="size-3 text-safety-warning-fg shrink-0" aria-hidden="true" />
+          <span class="ura-tool-status-slot">
+            <Show
+              when={props.live && props.step.state === 'current'}
+              fallback={
+                <Show
+                  when={props.step.failed}
+                  fallback={
+                    <>
+                      <Check class="size-3 text-status-success-fg shrink-0" aria-hidden="true" />
+                      <span class="sr-only">{t('chat.thinking.planCompleted')}</span>
+                    </>
+                  }
+                >
+                  <Show when={props.step.exitCode === undefined || props.step.exitCode === 0}>
+                    <ShieldAlert
+                      class="size-3 text-safety-warning-fg shrink-0"
+                      aria-hidden="true"
+                    />
+                  </Show>
+                  <span class="sr-only">{t('chat.thinking.failed')}</span>
                 </Show>
-                <span class="sr-only">{t('chat.thinking.failed')}</span>
-              </Show>
-            }
-          >
-            <span class="ura-tool-spinner" aria-hidden="true" />
-          </Show>
-          <Show when={hasDetail()}>
-            <ChevronRight
-              class="ura-tool-row-chevron size-3 shrink-0 text-fg-muted"
-              aria-hidden="true"
-            />
-          </Show>
+              }
+            >
+              <span class="ura-tool-spinner" aria-hidden="true" />
+            </Show>
+          </span>
+          {/* Kept when the row cannot open, so times and ticks line up. */}
+          <span class="ura-tool-chevron-slot">
+            <Show when={hasDetail()}>
+              <ChevronRight
+                class="ura-tool-row-chevron size-3 shrink-0 text-fg-muted"
+                aria-hidden="true"
+              />
+            </Show>
+          </span>
         </span>
       </button>
       <Show when={props.step.kind === 'edit' && props.onOpenParallel}>
