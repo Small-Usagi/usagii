@@ -140,10 +140,10 @@ export {
 } from './app/skills';
 export { isSwitchedOn, type SwitchList, switchListSchema } from './app/switches';
 export {
-  RELEASE_LOG,
   UPDATE_CHANNELS,
   UPDATE_SETTINGS_DEFAULTS,
   type UpdateChannel,
+  type UpdateCheck,
   type UpdateRelease,
   type UpdateSettings,
   type UpdatesCheckStatus,

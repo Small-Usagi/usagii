@@ -12,13 +12,27 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { BACKUP_REASONS, type BackupEntry, type BackupReason, RELEASE_LOG } from '@usagii/shared';
+import {
+  BACKUP_REASONS,
+  type BackupEntry,
+  type BackupReason,
+  type BackupSchedule,
+} from '@usagii/shared';
+import { readEngineLog } from './engine-log';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { AppError, type AppRouter } from './router';
 import type { AppSettingsService } from './settings';
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const PENDING_FILE = 'restore-pending.json';
+const HOUR = 3_600_000;
+const PERIOD: Readonly<Record<Exclude<BackupSchedule, 'off'>, number>> = {
+  daily: 24 * HOUR,
+  weekly: 7 * 24 * HOUR,
+};
+
+/** Set by `applyPendingRestore` at start, cleared when the user closes the message. */
+let restoredAtStart = false;
 
 function verifySqlite(filePath: string): boolean {
   try {
@@ -31,6 +45,26 @@ function verifySqlite(filePath: string): boolean {
     }
   } catch {
     return false;
+  }
+}
+
+/** Schema version of a Usagii database, or undefined when the file is something else. */
+function schemaVersionOf(filePath: string): number | undefined {
+  try {
+    const db = new Database(filePath, { readonly: true });
+    try {
+      return (
+        db
+          .query<{ version: number | null }, []>(
+            'SELECT max(version) AS version FROM schema_version',
+          )
+          .get()?.version ?? undefined
+      );
+    } finally {
+      db.close();
+    }
+  } catch {
+    return undefined;
   }
 }
 
@@ -56,7 +90,8 @@ function readMeta(folder: string, id: string): MetaFile | undefined {
       typeof parsed.createdAt !== 'number' ||
       typeof parsed.byteLength !== 'number' ||
       typeof parsed.sha256 !== 'string' ||
-      typeof parsed.fileName !== 'string' ||
+      parsed.fileName !== `${id}.sqlite` ||
+      typeof parsed.schemaVersion !== 'number' ||
       !(BACKUP_REASONS as readonly string[]).includes(String(parsed.reason))
     ) {
       return undefined;
@@ -74,6 +109,7 @@ function readMeta(folder: string, id: string): MetaFile | undefined {
  *   `<id>.meta.json` (reason, size, timestamp, SHA-256, schema version) in the backup folder.
  * - Every snapshot is integrity-checked before it is listed or restored; a corrupt or mismatched file is refused.
  * - Manual backups are never pruned by `keep`; automatic and pre-change backups beyond `keep` are removed oldest first.
+ * - A backup from a newer Usagii is refused, because this version could not open it.
  * - Restore never writes over the live database: it saves a pre-restore backup and writes `restore-pending.json`
  *   next to the database, which `applyPendingRestore` swaps in at the next engine start.
  * @consumers `attachBackup`, `registerBackupFeature`, `applyPendingRestore`, `packages/engine/test/app-backup.test.ts`
@@ -122,7 +158,8 @@ export class BackupFileStore {
     return backups.sort((a, b) => b.createdAt - a.createdAt);
   }
 
-  create(folder: string, reason: BackupReason, keep: number): BackupEntry {
+  /** `protect` survives pruning: the backup that is about to be restored. */
+  create(folder: string, reason: BackupReason, keep: number, protect?: string): BackupEntry {
     mkdirSync(folder, { recursive: true });
     const createdAt = Date.now();
     const id = `b-${createdAt}-${crypto.randomUUID().slice(0, 8)}`;
@@ -153,16 +190,27 @@ export class BackupFileStore {
       fileName,
     };
     writeFileSync(join(folder, `${id}.meta.json`), JSON.stringify(meta, null, 2), 'utf8');
-    this.prune(folder, keep);
+    this.prune(folder, keep, protect);
     return { id, createdAt, reason, byteLength: meta.byteLength };
   }
 
-  private prune(folder: string, keep: number): void {
+  private prune(folder: string, keep: number, protect?: string): void {
     const all = this.list(folder);
     const auto = all.filter((entry) => entry.reason !== 'manual');
     for (const old of auto.slice(Math.max(1, keep))) {
-      this.delete(folder, old.id);
+      if (old.id !== protect) this.delete(folder, old.id);
     }
+  }
+
+  /** Whether the schedule asks for a backup now, counted from the newest automatic one. */
+  automaticDue(folder: string, every: BackupSchedule, now: number): boolean {
+    if (every === 'off') return false;
+    const last = this.list(folder).find((entry) => entry.reason === 'automatic');
+    return last === undefined || now - last.createdAt >= PERIOD[every];
+  }
+
+  logsFolder(): string {
+    return join(dirname(this.dbPath), 'logs');
   }
 
   delete(folder: string, id: string): void {
@@ -175,7 +223,8 @@ export class BackupFileStore {
     rmSync(join(folder, `${id}.meta.json`), { force: true });
   }
 
-  restore(folder: string, id: string): void {
+  /** The backup's file once it is known to be whole and readable by this version. */
+  verified(folder: string, id: string): string {
     if (!ID_RE.test(id)) throw new AppError('invalid_id');
     const meta = readMeta(folder, id);
     if (!meta) throw new AppError('not_found');
@@ -184,10 +233,26 @@ export class BackupFileStore {
     if (sha256File(file) !== meta.sha256 || !verifySqlite(file)) {
       throw new AppError('backup_integrity_failed');
     }
+    if (meta.schemaVersion > this.schemaVersion) throw new AppError('backup_too_new');
+    return file;
+  }
+
+  /** The same check for a file from anywhere: it has to be a Usagii database. */
+  verifiedFile(path: string): string {
+    const version = verifySqlite(path) ? schemaVersionOf(path) : undefined;
+    if (version === undefined || resolve(path) === resolve(this.dbPath)) {
+      throw new AppError('not_a_backup');
+    }
+    if (version > this.schemaVersion) throw new AppError('backup_too_new');
+    return path;
+  }
+
+  /** Queues a verified file for the next start. */
+  queueRestore(file: string): void {
     mkdirSync(dirname(this.dbPath), { recursive: true });
     writeFileSync(
       this.pendingPath(),
-      JSON.stringify({ backupPath: resolve(file), backupId: id }, null, 2),
+      JSON.stringify({ backupPath: resolve(file) }, null, 2),
       'utf8',
     );
   }
@@ -202,8 +267,8 @@ export class BackupFileStore {
       schemaVersion: this.schemaVersion,
       platform: process.platform,
       arch: process.arch,
-      releases: RELEASE_LOG.map((entry) => entry.version),
       createdAt: new Date().toISOString(),
+      log: readEngineLog(this.logsFolder(), 300),
     };
     try {
       writeFileSync(join(targetDir, fileName), JSON.stringify(report, null, 2), 'utf8');
@@ -236,7 +301,20 @@ export function applyPendingRestore(dbPath: string): boolean {
       rmSync(pending, { force: true });
       return false;
     }
+    // Changes the old database had not merged yet live beside it. They are merged first, so a failed swap loses
+    // nothing, and removed, so they are never replayed onto the restored one.
+    if (existsSync(dbPath)) {
+      const old = new Database(dbPath);
+      try {
+        old.run('PRAGMA wal_checkpoint(TRUNCATE)');
+      } finally {
+        old.close();
+      }
+    }
+    rmSync(`${dbPath}-wal`, { force: true });
+    rmSync(`${dbPath}-shm`, { force: true });
     renameSync(tmp, dbPath);
+    restoredAtStart = true;
     rmSync(pending, { force: true });
     return true;
   } catch {
@@ -253,7 +331,8 @@ function folderFor(store: BackupFileStore, folder: string): string {
 /**
  * @primitive attachBackup
  * @invariants Registers `backups.*`; lists/creates/deletes snapshots in the configured folder, queues restores for
- * the next start (`backups.restore` also asks the host to restart), backs up before Reset all settings, writes a
+ * the next start (`backups.restore` also asks the host to restart), backs up before Reset all settings, makes the
+ * automatic backup when `runSchedule` finds it due, writes a
  * key-free report, and emits `backups.changed` after every create/delete.
  * @consumers `registerBackupFeature`, `packages/engine/test/app-backup.test.ts`
  */
@@ -264,7 +343,9 @@ export function attachBackup(deps: {
   readonly openFolder: (folder: string) => Promise<void>;
   readonly restartApp: () => Promise<void>;
   readonly speedTest: () => Promise<void>;
-}): void {
+  /** Chats with an agent at work. */
+  readonly working: () => number;
+}): { runSchedule(now: number): Promise<void> } {
   const { router, store, settings } = deps;
   const changed = (): void => router.emit('backups.changed', {});
   const config = async (): Promise<{ folder: string; keep: number }> => {
@@ -274,8 +355,38 @@ export function attachBackup(deps: {
 
   router.handle('backups.list', async () => {
     const { folder } = await config();
-    return { folder, backups: store.list(folder) };
+    return {
+      folder,
+      backups: store.list(folder).slice(0, 128),
+      working: deps.working(),
+      restored: restoredAtStart,
+    };
   });
+
+  router.handle('backups.dismissRestored', () => {
+    restoredAtStart = false;
+    return {};
+  });
+
+  router.handle('backups.openLogs', async () => {
+    mkdirSync(store.logsFolder(), { recursive: true });
+    await deps.openFolder(store.logsFolder());
+    return {};
+  });
+
+  /** Checks the chosen backup before anything changes, then saves the present, then queues the swap. */
+  const restore = async (file: string, protect?: string): Promise<{ restarting: boolean }> => {
+    const { folder, keep } = await config();
+    store.create(folder, 'before_restore', keep, protect);
+    store.queueRestore(file);
+    changed();
+    try {
+      await deps.restartApp();
+      return { restarting: true };
+    } catch {
+      return { restarting: false };
+    }
+  };
 
   router.handle('backups.create', async () => {
     const { folder, keep } = await config();
@@ -292,17 +403,11 @@ export function attachBackup(deps: {
   });
 
   router.handle('backups.restore', async ({ id }) => {
-    const { folder, keep } = await config();
-    store.create(folder, 'before_restore', keep);
-    store.restore(folder, id);
-    changed();
-    try {
-      await deps.restartApp();
-      return { restarting: true };
-    } catch {
-      return { restarting: false };
-    }
+    const { folder } = await config();
+    return restore(store.verified(folder, id), id);
   });
+
+  router.handle('backups.restoreFile', ({ path }) => restore(store.verifiedFile(path)));
 
   router.handle('backups.openFolder', async () => {
     const { folder } = await config();
@@ -327,12 +432,22 @@ export function attachBackup(deps: {
     const ms = Math.round((performance.now() - start) * 100) / 100;
     return { ms, ok: ms < 500 };
   });
+
+  return {
+    async runSchedule(now) {
+      const { every, keep, folder } = await settings.get('backup');
+      const target = folderFor(store, folder);
+      if (!store.automaticDue(target, every, now)) return;
+      store.create(target, 'automatic', keep);
+      changed();
+    },
+  };
 }
 
 /** Backups, problem reports and Reset all settings. */
 export function registerBackupFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
   const store = new BackupFileStore(homedir(), ctx.dbPath, ctx.schemaVersion);
-  attachBackup({
+  const { runSchedule } = attachBackup({
     router: ctx.router,
     store,
     settings: ctx.settings,
@@ -345,6 +460,20 @@ export function registerBackupFeature(ctx: AppFeatureContext): AppFeatureHandle 
     speedTest: async () => {
       await ctx.worker.contextOp('getContextSettings');
     },
+    working: () => ctx.chat.activeTurnCount(),
   });
-  return undefined;
+  // Looked at every hour, so a computer that was asleep at the due time still gets its backup.
+  const run = (): void => {
+    runSchedule(Date.now()).catch((error) =>
+      console.warn('[backup] automatic backup failed', error),
+    );
+  };
+  const first = setTimeout(run, 5 * 60_000);
+  const hourly = setInterval(run, HOUR);
+  return {
+    dispose() {
+      clearTimeout(first);
+      clearInterval(hourly);
+    },
+  };
 }

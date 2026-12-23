@@ -1995,6 +1995,11 @@ export class DurableChatService implements ContextChatDelegate {
   }
 
   /** Returns true while a turn is actively executing on `threadId`. */
+  /** Chats with an agent at work right now. */
+  activeTurnCount(): number {
+    return this.activeTurns.size;
+  }
+
   isTurnActive(threadId: string): boolean {
     const active = this.activeTurns.get(threadId);
     return Boolean(active && !active.finished);

@@ -2871,7 +2871,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
       },
       icon: () => <ShieldCheck class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />,
       group: settingsGroups.system,
-      component: () => <UpdatesPage pickDirectory={props.pickDirectory} locale={i18n.locale()} />,
+      component: () => (
+        <UpdatesPage
+          pickDirectory={props.pickDirectory}
+          pickFile={props.pickFile}
+          locale={i18n.locale()}
+        />
+      ),
       get entries() {
         return [
           { id: 'updates.check', label: i18n.t('updates.check') },
@@ -2881,7 +2887,9 @@ export function AppShell(props: AppShellProps): JSX.Element {
           { id: 'backups.every', label: i18n.t('backups.every.label') },
           { id: 'backups.keep', label: i18n.t('backups.keep.label') },
           { id: 'backups.folder', label: i18n.t('backups.folder.label') },
+          { id: 'backups.file', label: i18n.t('backups.file.label') },
           { id: 'recovery.report', label: i18n.t('recovery.report.label') },
+          { id: 'recovery.logs', label: i18n.t('recovery.logs.label') },
           { id: 'recovery.speed', label: i18n.t('recovery.speed.label') },
           { id: 'recovery.reset', label: i18n.t('recovery.reset.label') },
         ];

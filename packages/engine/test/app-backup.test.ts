@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Message } from '@usagii/shared';
@@ -64,7 +64,7 @@ describe('BackupFileStore', () => {
     const db = new Database(dbPath);
     db.run("UPDATE marker SET value = 'second'");
     db.close();
-    store.restore(folder, first.id);
+    store.queueRestore(store.verified(folder, first.id));
     expect(applyPendingRestore(dbPath)).toBe(true);
     expect(marker(dbPath)).toBe('first');
     expect(applyPendingRestore(dbPath)).toBe(false);
@@ -78,6 +78,80 @@ describe('BackupFileStore', () => {
     expect(reasons.filter((reason) => reason === 'automatic')).toHaveLength(2);
     store.delete(folder, first.id);
     expect(store.list(folder).some((entry) => entry.id === first.id)).toBe(false);
+  });
+});
+
+/** A database of the given schema version, like the ones Usagii writes. */
+function usagiiDb(path: string, version: number): string {
+  const db = new Database(path, { create: true });
+  db.run('CREATE TABLE marker (value TEXT)');
+  db.run("INSERT INTO marker (value) VALUES ('file')");
+  db.run('CREATE TABLE schema_version (version INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+  db.run("INSERT INTO schema_version (version, name) VALUES (?, 'x')", [version]);
+  db.close();
+  return path;
+}
+
+describe('restoring safely', () => {
+  test('changes the old database had not merged are not replayed onto the restored one', () => {
+    const dir = tempDir('usagii-backup-wal-');
+    const dbPath = profileDb(dir, 'saved');
+    const folder = join(dir, 'backups');
+    const store = new BackupFileStore(dir, dbPath, 40);
+    const saved = store.create(folder, 'manual', 7);
+    // A killed engine leaves its unmerged changes in the -wal file next to the database.
+    const live = new Database(dbPath);
+    live.run('PRAGMA journal_mode = WAL');
+    live.run("UPDATE marker SET value = 'later'");
+    copyFileSync(`${dbPath}-wal`, join(dir, 'left.wal'));
+    copyFileSync(dbPath, join(dir, 'left.db'));
+    live.close();
+    copyFileSync(join(dir, 'left.db'), dbPath);
+    copyFileSync(join(dir, 'left.wal'), `${dbPath}-wal`);
+
+    store.queueRestore(store.verified(folder, saved.id));
+    expect(applyPendingRestore(dbPath)).toBe(true);
+    expect(existsSync(`${dbPath}-wal`)).toBe(false);
+    expect(marker(dbPath)).toBe('saved');
+  });
+
+  test('backing up first never prunes the backup being restored', () => {
+    const dir = tempDir('usagii-backup-prune-');
+    const folder = join(dir, 'backups');
+    const store = new BackupFileStore(dir, profileDb(dir, 'x'), 40);
+    const chosen = store.create(folder, 'automatic', 1);
+    store.create(folder, 'before_restore', 1, chosen.id);
+    expect(store.list(folder).some((entry) => entry.id === chosen.id)).toBe(true);
+  });
+
+  test('a file has to be a Usagii database this version can open', () => {
+    const dir = tempDir('usagii-backup-file-');
+    const dbPath = usagiiDb(join(dir, 'profile.db'), 40);
+    const store = new BackupFileStore(dir, dbPath, 40);
+    const good = usagiiDb(join(dir, 'good.sqlite'), 39);
+    expect(store.verifiedFile(good)).toBe(good);
+    expect(() => store.verifiedFile(usagiiDb(join(dir, 'new.sqlite'), 41))).toThrow(
+      'backup_too_new',
+    );
+    expect(() => store.verifiedFile(profileDb(tempDir('usagii-other-'), 'x'))).toThrow(
+      'not_a_backup',
+    );
+    expect(() => store.verifiedFile(join(dir, 'missing.sqlite'))).toThrow('not_a_backup');
+    expect(() => store.verifiedFile(dbPath)).toThrow('not_a_backup');
+  });
+
+  test('automatic backups follow the schedule', () => {
+    const dir = tempDir('usagii-backup-due-');
+    const folder = join(dir, 'backups');
+    const store = new BackupFileStore(dir, profileDb(dir, 'x'), 40);
+    const day = 24 * 3_600_000;
+    store.create(folder, 'manual', 7);
+    expect(store.automaticDue(folder, 'daily', Date.now())).toBe(true);
+    expect(store.automaticDue(folder, 'off', Date.now())).toBe(false);
+    store.create(folder, 'automatic', 7);
+    expect(store.automaticDue(folder, 'daily', Date.now())).toBe(false);
+    expect(store.automaticDue(folder, 'daily', Date.now() + day)).toBe(true);
+    expect(store.automaticDue(folder, 'weekly', Date.now() + day)).toBe(false);
   });
 });
 
@@ -102,6 +176,7 @@ describe('backups on the app channel', () => {
         restarted += 1;
       },
       speedTest: async () => undefined,
+      working: () => 2,
     });
     const events: string[] = [];
     router.subscribe((message: Message) => {
@@ -109,7 +184,9 @@ describe('backups on the app channel', () => {
     });
 
     const { backup } = await router.call('backups.create', {});
-    expect((await router.call('backups.list', {})).backups).toHaveLength(1);
+    const listed = await router.call('backups.list', {});
+    expect(listed.backups).toHaveLength(1);
+    expect(listed.working).toBe(2);
     await router.call('backups.openFolder', {});
     expect(opened).toBe(1);
 

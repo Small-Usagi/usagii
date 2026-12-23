@@ -54,6 +54,10 @@ export const BACKUP_METHODS = {
     z.strictObject({
       folder: z.string().min(1).max(1024),
       backups: z.array(backupEntrySchema).max(128),
+      /** Chats with an agent at work, which a restore would stop. */
+      working: z.int().nonnegative(),
+      /** The engine started from a restored backup and the user hasn't closed the message yet. */
+      restored: z.boolean(),
     }),
   ),
   /** Saves a backup now; returns the new entry. */
@@ -67,6 +71,14 @@ export const BACKUP_METHODS = {
     z.strictObject({ id: z.string().min(1).max(128) }),
     z.strictObject({ restarting: z.boolean() }),
   ),
+  /** Like `backups.restore`, from a backup file the user picked. */
+  'backups.restoreFile': appMethod(
+    z.strictObject({ path: z.string().min(1).max(1024) }),
+    z.strictObject({ restarting: z.boolean() }),
+  ),
+  /** Closes the "Backup restored" message. */
+  'backups.dismissRestored': appMethod(z.strictObject({}), z.strictObject({})),
+  'backups.openLogs': appMethod(z.strictObject({}), z.strictObject({})),
   'backups.openFolder': appMethod(z.strictObject({}), z.strictObject({})),
   /** Makes a backup, then resets every app setting to its default. */
   'backups.resetSettings': appMethod(

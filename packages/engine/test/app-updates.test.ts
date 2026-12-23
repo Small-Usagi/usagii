@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Message } from '@usagii/shared';
 import { AppError, AppRouter } from '../src/app/router';
-import { attachUpdates, isNewerVersion } from '../src/app/updates';
+import { attachUpdates, isNewerVersion, parseReleaseNotes } from '../src/app/updates';
 
 function eventOf(
   router: AppRouter,
@@ -19,6 +19,22 @@ function eventOf(
   });
 }
 
+test('release notes keep one plain line per bullet, sorted by heading', () => {
+  expect(
+    parseReleaseNotes(
+      [
+        "## What's Changed",
+        '* Faster **chats** by @someone in https://github.com/a/b/pull/1',
+        '## Bug fixes',
+        '- Fixed [the terminal](https://example.com)',
+        '## New Contributors',
+        '* @someone made their first contribution',
+        '**Full Changelog**: https://github.com/a/b/compare/1...2',
+      ].join('\n'),
+    ),
+  ).toEqual({ improved: ['Faster chats'], fixed: ['Fixed the terminal'] });
+});
+
 describe('updates', () => {
   test('compares versions and reports available or offline checks', async () => {
     expect(isNewerVersion('0.2.0', '0.1.0')).toBe(true);
@@ -35,7 +51,12 @@ describe('updates', () => {
       fetchLatest: async (channel) => {
         channelSeen = channel;
         if (fail) throw new Error('offline');
-        return { status: 'available', version: '0.2.0', url: 'https://example.com/release' };
+        return {
+          status: 'available',
+          version: '0.2.0',
+          url: 'https://example.com/release',
+          releases: [{ version: '0.2.0', date: '2026-12-22T00:00:00Z', added: ['Backups'] }],
+        };
       },
       openUrl: async (url) => {
         opened.push(url);
@@ -44,7 +65,8 @@ describe('updates', () => {
 
     const info = await router.call('updates.info', {});
     expect(info.version).toBe('0.1.0');
-    expect(info.releases.length).toBeGreaterThan(0);
+    expect(info.releases).toEqual([]);
+    expect(info.last).toBeUndefined();
 
     const found = eventOf(router, 'updates.checked');
     const { checkId } = await router.call('updates.check', {});
@@ -55,6 +77,9 @@ describe('updates', () => {
       url: 'https://example.com/release',
     });
     expect(channelSeen).toBe('stable');
+    const after = await router.call('updates.info', {});
+    expect(after.releases.map((entry) => entry.version)).toEqual(['0.2.0']);
+    expect(after.last).toMatchObject({ status: 'available', version: '0.2.0' });
 
     await router.call('updates.open', { url: 'https://example.com/release' });
     expect(opened).toEqual(['https://example.com/release']);

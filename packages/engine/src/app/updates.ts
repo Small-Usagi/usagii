@@ -1,4 +1,4 @@
-import { RELEASE_LOG, type UpdatesCheckStatus } from '@usagii/shared';
+import type { UpdateCheck, UpdateRelease, UpdatesCheckStatus } from '@usagii/shared';
 import type { AppFeatureContext, AppFeatureHandle } from './features';
 import { AppError, type AppRouter } from './router';
 import type { AppSettingsService } from './settings';
@@ -7,6 +7,8 @@ export interface UpdateCheckResult {
   readonly status: UpdatesCheckStatus;
   readonly version?: string;
   readonly url?: string;
+  /** Published release notes for the channel, newest first. */
+  readonly releases?: readonly UpdateRelease[];
 }
 
 export interface AttachUpdatesDeps {
@@ -35,6 +37,38 @@ export function isNewerVersion(candidate: string, current: string): boolean {
   return false;
 }
 
+type NoteKind = 'added' | 'improved' | 'fixed';
+
+/** Which list a heading's notes belong to; `null` for sections that aren't notes. */
+function kindOf(heading: string): NoteKind | null {
+  if (/contributor|full changelog/i.test(heading)) return null;
+  if (/fix|bug/i.test(heading)) return 'fixed';
+  if (/new|add|feature/i.test(heading)) return 'added';
+  return 'improved';
+}
+
+/** Turns a GitHub release body into the notes the update log shows: one line per bullet, without links or authors. */
+export function parseReleaseNotes(body: string): Pick<UpdateRelease, NoteKind> {
+  const notes: Record<NoteKind, string[]> = { added: [], improved: [], fixed: [] };
+  let kind: NoteKind | null = 'improved';
+  for (const line of body.split(/\r?\n/)) {
+    const heading = /^#{1,6}\s+(.+)$/.exec(line);
+    if (heading) {
+      kind = kindOf(heading[1] ?? '');
+      continue;
+    }
+    const bullet = /^\s*[-*]\s+(.+)$/.exec(line);
+    if (!bullet || kind === null) continue;
+    const text = (bullet[1] ?? '')
+      .replace(/\s+by @\S+ in https?:\/\/\S+$/, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[*`_]{1,2}([^*`_]+)[*`_]{1,2}/g, '$1')
+      .trim();
+    if (text && notes[kind].length < 32) notes[kind].push(text.slice(0, 280));
+  }
+  return Object.fromEntries(Object.entries(notes).filter(([, list]) => list.length > 0));
+}
+
 const RELEASES_URL = 'https://api.github.com/repos/Small-Usagi/usagii/releases?per_page=20';
 
 /** Reads GitHub releases and picks the newest release for the channel. */
@@ -50,6 +84,8 @@ export async function fetchLatestRelease(
     if (!response.ok) return { status: 'offline' };
     const list = (await response.json()) as unknown;
     if (!Array.isArray(list)) return { status: 'offline' };
+    const releases: UpdateRelease[] = [];
+    let newest: { version: string; url: string } | undefined;
     for (const item of list) {
       if (typeof item !== 'object' || item === null) continue;
       const release = item as {
@@ -57,16 +93,26 @@ export async function fetchLatestRelease(
         html_url?: unknown;
         draft?: unknown;
         prerelease?: unknown;
+        published_at?: unknown;
+        body?: unknown;
       };
       if (release.draft === true) continue;
       if (release.prerelease === true && channel !== 'beta') continue;
       if (typeof release.tag_name !== 'string') continue;
       const version = release.tag_name.replace(/^v/, '');
-      if (!isNewerVersion(version, currentVersion)) return { status: 'current' };
-      if (typeof release.html_url !== 'string') continue;
-      return { status: 'available', version, url: release.html_url };
+      if (version === '' || version.length > 32) continue;
+      releases.push({
+        version,
+        date: typeof release.published_at === 'string' ? release.published_at : 'unknown',
+        ...parseReleaseNotes(typeof release.body === 'string' ? release.body : ''),
+      });
+      if (
+        typeof release.html_url === 'string' &&
+        isNewerVersion(version, newest?.version ?? currentVersion)
+      )
+        newest = { version, url: release.html_url };
     }
-    return { status: 'current' };
+    return newest ? { status: 'available', ...newest, releases } : { status: 'current', releases };
   } catch {
     return { status: 'offline' };
   }
@@ -75,14 +121,21 @@ export async function fetchLatestRelease(
 /**
  * @primitive attachUpdates
  * @invariants `updates.check` answers at once and reports through `updates.checked`; a failed or offline check is
- * `offline`; `updates.info` returns the installed version and in-app release log; `updates.open` only opens https
+ * `offline` and keeps the notes from the last one that worked; `updates.info` returns the installed version, those
+ * notes and what the newest check found; `updates.open` only opens https
  * links through the host.
  * @consumers `registerUpdatesFeature`, `packages/engine/test/app-updates.test.ts`
  */
-export function attachUpdates(deps: AttachUpdatesDeps): void {
+export function attachUpdates(deps: AttachUpdatesDeps): { check(): { checkId: string } } {
   const { router } = deps;
-  router.handle('updates.info', () => ({ version: deps.version, releases: [...RELEASE_LOG] }));
-  router.handle('updates.check', () => {
+  let releases: readonly UpdateRelease[] = [];
+  let last: UpdateCheck | undefined;
+  router.handle('updates.info', () => ({
+    version: deps.version,
+    releases: [...releases],
+    ...(last ? { last } : {}),
+  }));
+  const check = () => {
     const checkId = crypto.randomUUID();
     void (async () => {
       await Promise.resolve();
@@ -93,16 +146,18 @@ export function attachUpdates(deps: AttachUpdatesDeps): void {
       } catch {
         result = { status: 'offline' };
       }
-      router.emit('updates.checked', {
-        checkId,
+      if (result.releases) releases = result.releases;
+      last = {
         status: result.status,
         ...(result.version ? { version: result.version } : {}),
         ...(result.url ? { url: result.url } : {}),
         checkedAt: Date.now(),
-      });
+      };
+      router.emit('updates.checked', { checkId, ...last });
     })();
     return { checkId };
-  });
+  };
+  router.handle('updates.check', check);
   router.handle('updates.open', async ({ url }) => {
     let parsed: URL;
     try {
@@ -118,12 +173,13 @@ export function attachUpdates(deps: AttachUpdatesDeps): void {
     }
     return {};
   });
+  return { check };
 }
 
 /** In-app updates: version, release log and an on-demand check for a newer release. */
 export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle | undefined {
   const version = process.env.USAGII_VERSION ?? '0.1.0';
-  attachUpdates({
+  const { check } = attachUpdates({
     router: ctx.router,
     version,
     fetchLatest: (channel) => fetchLatestRelease(channel, version),
@@ -132,5 +188,17 @@ export function registerUpdatesFeature(ctx: AppFeatureContext): AppFeatureHandle
     },
     settings: ctx.settings,
   });
-  return undefined;
+  const run = (): void => {
+    void ctx.settings.get('updates').then(({ automatic }) => {
+      if (automatic) check();
+    });
+  };
+  const first = setTimeout(run, 30_000);
+  const daily = setInterval(run, 24 * 3_600_000);
+  return {
+    dispose() {
+      clearTimeout(first);
+      clearInterval(daily);
+    },
+  };
 }

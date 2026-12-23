@@ -3,7 +3,6 @@ import { fireEvent, render } from '@solidjs/testing-library';
 import {
   BACKUP_SETTINGS_DEFAULTS,
   type BackupSettings,
-  RELEASE_LOG,
   UPDATE_SETTINGS_DEFAULTS,
   type UpdateSettings,
 } from '@usagii/shared';
@@ -14,6 +13,11 @@ import { type AppRpc, AppRpcContext } from '../src/lib/app-rpc';
 import { type AppSettings, AppSettingsContext } from '../src/lib/app-settings';
 import { UpdatesPage } from '../src/pages/settings/UpdatesPage';
 import { flushMacrotasks } from './helpers/timing';
+
+const RELEASES = [
+  { version: '0.2.0', date: '2026-12-22T00:00:00Z', added: ['Backups you can go back to.'] },
+  { version: '0.1.0', date: '2026-12-04T00:00:00Z', improved: ['Long chats open faster.'] },
+];
 
 const settle = (): Promise<void> => flushMacrotasks(2);
 
@@ -31,14 +35,27 @@ function mount() {
       byteLength: 48 * 1024 * 1024,
     },
   ];
+  let restored = true;
   const rpc = {
     call: async (method: string, params: Record<string, unknown> = {}) => {
       calls.push({ method, params });
-      if (method === 'updates.info') return { version: '0.1.0', releases: RELEASE_LOG };
+      if (method === 'updates.info') return { version: '0.1.0', releases: RELEASES };
       if (method === 'updates.check') return { checkId: 'check-1' };
       if (method === 'updates.open') return {};
       if (method === 'backups.list')
-        return { folder: 'C:\\Users\\you\\Documents\\Usagii backups', backups };
+        return {
+          folder: 'C:\\Users\\you\\Documents\\Usagii backups',
+          backups,
+          working: 2,
+          restored,
+        };
+      if (method === 'backups.dismissRestored') {
+        restored = false;
+        return {};
+      }
+      if (method === 'backups.openLogs') return {};
+      if (method === 'backups.restoreFile')
+        throw Object.assign(new Error('backup_too_new'), { code: 'backup_too_new' });
       if (method === 'backups.create') {
         const entry = {
           id: 'b2',
@@ -98,7 +115,11 @@ function mount() {
     <AppRpcContext value={rpc}>
       <AppSettingsContext value={settings}>
         <PrimitiveI18nProvider i18n={i18n}>
-          <UpdatesPage pickDirectory={async () => null} locale="en" />
+          <UpdatesPage
+            pickDirectory={async () => null}
+            pickFile={async () => 'D:\\old.sqlite'}
+            locale="en"
+          />
         </PrimitiveI18nProvider>
       </AppSettingsContext>
     </AppRpcContext>
@@ -112,6 +133,8 @@ describe('UpdatesPage', () => {
     await settle();
     expect(page.view.container.textContent).toContain('Usagii 0.1.0');
     expect(page.view.container.textContent).toContain('Your version');
+    expect(page.view.container.textContent).toContain('Not checked yet.');
+    expect(page.view.container.textContent).toContain('December 4, 2026');
     fireEvent.click(page.view.getByRole('button', { name: 'Check for updates' }));
     await settle();
     expect(page.calls.some((call) => call.method === 'updates.check')).toBe(true);
@@ -159,8 +182,27 @@ describe('UpdatesPage', () => {
     );
     fireEvent.click(page.view.getByRole('button', { name: 'Run test' }));
     await settle();
-    expect(page.view.container.textContent).toContain(
-      'Chat search took 4 ms and streaming kept up. All good.',
-    );
+    expect(page.view.container.textContent).toContain('Reading your data took 4 ms. All good.');
+    fireEvent.click(page.view.getByRole('button', { name: 'Open folder' }));
+    await settle();
+    expect(page.calls.at(-1)?.method).toBe('backups.openLogs');
+  });
+
+  test('restores from a file, says what stops, and why a file is refused', async () => {
+    const page = mount();
+    await settle();
+    const text = () => page.view.container.textContent ?? '';
+    expect(text()).toContain('Backup restored');
+    fireEvent.click(page.view.getByRole('button', { name: 'Close message' }));
+    await settle();
+    expect(text()).not.toContain('Backup restored');
+    fireEvent.click(page.view.getByRole('button', { name: 'Choose file' }));
+    await settle();
+    expect(text()).toContain('D:\\old.sqlite');
+    expect(text()).toContain('stops 2 agents');
+    fireEvent.click(page.view.getByRole('button', { name: 'Restore and restart' }));
+    await settle();
+    expect(text()).toContain('That backup is from a newer Usagii.');
+    expect(page.view.getByRole('button', { name: 'Choose file' })).toBeTruthy();
   });
 });

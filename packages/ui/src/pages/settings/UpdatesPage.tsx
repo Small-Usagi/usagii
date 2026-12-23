@@ -8,10 +8,11 @@ import type {
   BackupEntry,
   BackupReason,
   BackupSettings,
+  UpdateCheck,
   UpdateRelease,
   UpdateSettings,
 } from '@usagii/shared';
-import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js';
 import {
   Button,
   SegmentedControl,
@@ -21,16 +22,18 @@ import {
 import type { CatalogKey, SupportedLocale } from '../../i18n/types';
 import { useAppRpc } from '../../lib/app-rpc';
 import { useAppSetting } from '../../lib/app-settings';
-import type { DirectoryPickerFn } from '../../lib/file-picker';
+import type { DirectoryPickerFn, FilePickerFn } from '../../lib/file-picker';
 import { IconButton, NumberStepper } from '../../primitives/controls';
 import { PropertyGroup, PropertyRow } from '../../primitives/form';
 import {
   Archive,
   ChevronDown,
   Download,
+  File,
   FileText,
   FlaskConical,
   Folder,
+  FolderOpen,
   Gauge,
   History,
   Layers,
@@ -51,7 +54,7 @@ const TABS = [
 const sectionId = (id: string): string => `ura-set-updates-${id}`;
 const RECENT = 3;
 
-type UpdatePhase = 'idle' | 'checking' | 'current' | 'offline' | 'available';
+type UpdatePhase = 'idle' | 'checking' | UpdateCheck['status'];
 type ReportState = 'idle' | 'busy' | 'done' | 'error';
 type SpeedState = {
   readonly kind: 'idle' | 'busy' | 'done' | 'slow' | 'error';
@@ -59,15 +62,19 @@ type SpeedState = {
 };
 type Asking = { readonly id: string; readonly what: 'restore' | 'delete' };
 
-interface CheckedEvent {
-  readonly checkId: string;
-  readonly status: 'current' | 'available' | 'offline';
-  readonly version?: string;
-  readonly url?: string;
+type CheckedEvent = UpdateCheck & { readonly checkId: string };
+
+/** Why a restore was refused, when there is something the user can do about it. */
+function restoreError(error: unknown): CatalogKey {
+  const code = (error as { readonly code?: unknown } | null)?.code;
+  if (code === 'backup_too_new') return 'backups.error.tooNew';
+  if (code === 'not_a_backup') return 'backups.error.notBackup';
+  return 'backups.error.restore';
 }
 
 export interface UpdatesPageProps {
   readonly pickDirectory?: DirectoryPickerFn;
+  readonly pickFile?: FilePickerFn;
   readonly locale?: SupportedLocale;
 }
 
@@ -101,6 +108,7 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
   const [infoError, setInfoError] = createSignal<string | null>(null);
   const [phase, setPhase] = createSignal<UpdatePhase>('idle');
   const [latest, setLatest] = createSignal<{ version: string; url?: string }>();
+  const [checkedAt, setCheckedAt] = createSignal<number>();
   const [checkId, setCheckId] = createSignal<string | null>(null);
   const [earlyCheck, setEarlyCheck] = createSignal<CheckedEvent>();
   const [folder, setFolder] = createSignal('');
@@ -108,7 +116,11 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
   const [backupsError, setBackupsError] = createSignal<CatalogKey | null>(null);
   const [making, setMaking] = createSignal(false);
   const [asking, setAsking] = createSignal<Asking | null>(null);
+  const [file, setFile] = createSignal<string | null>(null);
+  const [working, setWorking] = createSignal(0);
+  const [restored, setRestored] = createSignal(false);
   const [restoreNote, setRestoreNote] = createSignal(false);
+  const [logsFailed, setLogsFailed] = createSignal(false);
   const [report, setReport] = createSignal<ReportState>('idle');
   const [speed, setSpeed] = createSignal<SpeedState>({ kind: 'idle' });
   let alive = true;
@@ -123,10 +135,11 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
         setVersion(result.version);
         setReleases(result.releases);
         setInfoError(null);
+        if (result.last && phase() !== 'checking') applyChecked(result.last);
       },
       () => {
         if (!alive || seq !== infoSeq) return;
-        setInfoError('updates.status.offline');
+        setInfoError('updates.status.unknown');
       },
     );
   };
@@ -138,6 +151,8 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
         if (!alive || seq !== backupsSeq) return;
         setFolder(result.folder);
         setBackups(result.backups);
+        setWorking(result.working);
+        setRestored(result.restored);
         setBackupsError(null);
       },
       () => {
@@ -147,7 +162,8 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
     );
   };
 
-  const applyChecked = (event: CheckedEvent): void => {
+  const applyChecked = (event: UpdateCheck): void => {
+    setCheckedAt(event.checkedAt);
     if (event.status === 'available' && event.version) {
       setLatest({ version: event.version, ...(event.url ? { url: event.url } : {}) });
       setPhase('available');
@@ -162,8 +178,10 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
 
   const stopChecked = rpc.on('updates.checked', (event) => {
     const active = checkId();
-    if (active === event.checkId) applyChecked(event);
-    else if (active === null) setEarlyCheck(event);
+    if (phase() !== 'checking' || active === event.checkId) {
+      applyChecked(event);
+      loadInfo();
+    } else if (active === null) setEarlyCheck(event);
   });
   const stopBackups = rpc.on('backups.changed', () => loadBackups());
   const stopReconnect = rpc.onReconnect(() => {
@@ -201,6 +219,7 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
       if (early && early.checkId === result.checkId) {
         setEarlyCheck(undefined);
         applyChecked(early);
+        loadInfo();
       }
     } catch {
       if (alive) setPhase('offline');
@@ -251,19 +270,57 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
     }
   };
 
-  const restoreBackup = async (id: string): Promise<void> => {
+  /** The counts and the list may be minutes old, so they are read again before asking. */
+  const ask = (what: Asking | null): void => {
+    setAsking(what);
+    setFile(null);
+    if (what?.what === 'restore') loadBackups();
+  };
+
+  const chooseFile = async (): Promise<void> => {
+    if (!props.pickFile) return;
+    setBackupsError(null);
+    try {
+      const chosen = await props.pickFile(t('backups.file.choose'), t('backups.file.kind'), {
+        extensions: ['sqlite'],
+      });
+      if (!chosen || !alive) return;
+      setAsking(null);
+      loadBackups();
+      setFile(chosen);
+    } catch {
+      if (alive) setBackupsError('backups.error.restore');
+    }
+  };
+
+  const closeRestored = (): void => {
+    setRestored(false);
+    void rpc.call('backups.dismissRestored', {}).catch(() => undefined);
+  };
+
+  const openLogs = async (): Promise<void> => {
+    try {
+      await rpc.call('backups.openLogs', {});
+    } catch {
+      if (alive) setLogsFailed(true);
+    }
+  };
+
+  const restore = async (call: () => Promise<{ readonly restarting: boolean }>): Promise<void> => {
     setBackupsError(null);
     setRestoreNote(false);
     try {
-      const result = await rpc.call('backups.restore', { id });
+      const result = await call();
       if (!alive) return;
       setAsking(null);
+      setFile(null);
       if (!result.restarting) setRestoreNote(true);
       loadBackups();
-    } catch {
+    } catch (error) {
       if (!alive) return;
       setAsking(null);
-      setBackupsError('backups.error.restore');
+      setFile(null);
+      setBackupsError(restoreError(error));
     }
   };
 
@@ -322,9 +379,19 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
       case 'available':
         return t('updates.status.available', { version: latest()?.version ?? '' });
       case 'current':
+        return t('updates.status.current', {
+          when: formatWhen(checkedAt() ?? Date.now(), locale()),
+        });
       case 'idle':
-        return t('updates.status.current');
+        return t('updates.status.idle');
     }
+  };
+
+  const restoreInfo = (): string => {
+    if (working() === 0) return t('backups.restoreConfirmInfo');
+    return working() === 1
+      ? t('backups.restoreConfirmInfo.one')
+      : t('backups.restoreConfirmInfo.many', { count: working() });
   };
 
   const reportText = (): string => {
@@ -444,6 +511,7 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
             releases={releases()}
             installed={version()}
             newer={phase() === 'available' ? (latest()?.version ?? null) : null}
+            locale={locale()}
           />
         </section>
 
@@ -541,6 +609,20 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
             </p>
           </Show>
           <PropertyGroup label={t('backups.goBack.title')}>
+            <Show when={restored()}>
+              <PropertyRow
+                label={t('backups.restored.label')}
+                description={t('backups.restored.info')}
+                settingId="backups.restored"
+                leading={rowIcon(RefreshCw)}
+              >
+                <IconButton
+                  ariaLabel={t('backups.restored.close')}
+                  icon={<X class="stroke-icon w-4 h-4" aria-hidden="true" />}
+                  onClick={closeRestored}
+                />
+              </PropertyRow>
+            </Show>
             <Show
               when={backups().length > 0}
               fallback={<p class="ura-set-usage-empty">{t('backups.empty')}</p>}
@@ -551,13 +633,61 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
                     entry={entry()}
                     locale={locale()}
                     asking={asking()?.id === entry().id ? asking()?.what : undefined}
-                    onAsk={(what) => setAsking(what ? { id: entry().id, what } : null)}
-                    onRestore={() => void restoreBackup(entry().id)}
+                    restoreInfo={restoreInfo()}
+                    onAsk={(what) => ask(what ? { id: entry().id, what } : null)}
+                    onRestore={() =>
+                      void restore(() => rpc.call('backups.restore', { id: entry().id }))
+                    }
                     onDelete={() => void deleteBackup(entry().id)}
                   />
                 )}
               </For>
             </Show>
+            <PropertyRow
+              label={t('backups.file.label')}
+              description={
+                <span role="status">
+                  <Show when={file()} fallback={t('backups.file.info')}>
+                    {(path) => (
+                      <>
+                        <span class="ura-set-path">{path()}</span> {restoreInfo()}
+                      </>
+                    )}
+                  </Show>
+                </span>
+              }
+              settingId="backups.file"
+              leading={rowIcon(File)}
+            >
+              <Show
+                when={file()}
+                fallback={
+                  <Button
+                    variant="secondary"
+                    disabled={!props.pickFile}
+                    onClick={() => void chooseFile()}
+                  >
+                    {t('backups.file.button')}
+                  </Button>
+                }
+              >
+                {(path) => (
+                  <>
+                    <Button variant="ghost" onClick={() => setFile(null)}>
+                      {t('backups.cancel')}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={() =>
+                        void restore(() => rpc.call('backups.restoreFile', { path: path() }))
+                      }
+                    >
+                      {t('backups.restoreConfirm')}
+                    </Button>
+                  </>
+                )}
+              </Show>
+            </PropertyRow>
           </PropertyGroup>
         </section>
 
@@ -582,6 +712,20 @@ export function UpdatesPage(props: UpdatesPageProps): JSX.Element {
                 onClick={() => void saveReport()}
               >
                 {t('recovery.report.button')}
+              </Button>
+            </PropertyRow>
+            <PropertyRow
+              label={t('recovery.logs.label')}
+              description={
+                <span role="status" class={logsFailed() ? 'ura-set-error-text' : undefined}>
+                  {logsFailed() ? t('backups.error.folder') : t('recovery.logs.info')}
+                </span>
+              }
+              settingId="recovery.logs"
+              leading={rowIcon(FolderOpen)}
+            >
+              <Button variant="secondary" onClick={() => void openLogs()}>
+                {t('recovery.logs.button')}
               </Button>
             </PropertyRow>
             <PropertyRow
@@ -625,6 +769,7 @@ function UpdateLog(props: {
   readonly releases: readonly UpdateRelease[];
   readonly installed: string;
   readonly newer: string | null;
+  readonly locale: SupportedLocale;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const [older, setOlder] = createSignal(false);
@@ -645,6 +790,7 @@ function UpdateLog(props: {
           {(entry) => (
             <ReleaseRow
               release={entry}
+              locale={props.locale}
               status={
                 entry.version === props.newer
                   ? t('updates.log.notInstalled')
@@ -669,10 +815,18 @@ function UpdateLog(props: {
 
 function ReleaseRow(props: {
   readonly release: UpdateRelease;
+  readonly locale: SupportedLocale;
   readonly status: string | undefined;
 }): JSX.Element {
   const t = usePrimitiveTranslate();
   const [open, setOpen] = createSignal(props.status === t('updates.log.notInstalled'));
+  const id = createUniqueId();
+  const date = (): string => {
+    const at = Date.parse(props.release.date);
+    return Number.isNaN(at)
+      ? ''
+      : new Intl.DateTimeFormat(props.locale, { dateStyle: 'long' }).format(at);
+  };
   const kinds = [
     ['added', 'updates.log.new'],
     ['improved', 'updates.log.better'],
@@ -684,16 +838,17 @@ function ReleaseRow(props: {
         type="button"
         class="ura-set-log-head"
         aria-expanded={open() ? 'true' : 'false'}
+        aria-controls={id}
         onClick={() => setOpen(!open())}
       >
         <span class="ura-set-log-version">{props.release.version}</span>
-        <span class="ura-set-log-date">{props.release.date}</span>
+        <span class="ura-set-log-date">{date()}</span>
         <Show when={props.status}>
           <span class="ura-set-log-status">{props.status}</span>
         </Show>
         <ChevronDown class="stroke-icon w-4 h-4 ura-set-log-chevron" aria-hidden="true" />
       </button>
-      <Collapse open={open()} fade>
+      <Collapse id={id} open={open()} fade>
         <div class="ura-set-log-notes">
           <For each={kinds}>
             {([kind, label]) => (
@@ -719,6 +874,7 @@ function BackupRow(props: {
   readonly entry: BackupEntry;
   readonly locale: SupportedLocale;
   readonly asking: 'restore' | 'delete' | undefined;
+  readonly restoreInfo: string;
   readonly onAsk: (what: 'restore' | 'delete' | undefined) => void;
   readonly onRestore: () => void;
   readonly onDelete: () => void;
@@ -738,7 +894,7 @@ function BackupRow(props: {
           {props.asking === 'delete'
             ? t('backups.deleteConfirmInfo')
             : props.asking === 'restore'
-              ? t('backups.restoreConfirmInfo')
+              ? props.restoreInfo
               : info()}
         </span>
       }
