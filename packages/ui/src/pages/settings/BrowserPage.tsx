@@ -13,7 +13,7 @@ import {
   type OptionalToolStatus,
   RESPONSIVE_DEVICE_ID,
 } from '@usagii/shared';
-import { createSignal, onCleanup, Show, untrack } from 'solid-js';
+import { createEffect, createSignal, onCleanup, Show, untrack } from 'solid-js';
 import {
   Badge,
   Button,
@@ -115,8 +115,15 @@ export function BrowserPage(props: BrowserPageProps): JSX.Element {
       if (alive) setInstalling((prev) => ({ ...prev, [id]: false }));
     }
   };
-  void probe('playwright-core');
-  void probe('agent-browser');
+  // Read the tools once the component is set up, so no signal is written in the component body.
+  createEffect(
+    () => props.optionalTools,
+    (tools) => {
+      if (!tools) return;
+      void probe('playwright-core');
+      void probe('agent-browser');
+    },
+  );
 
   const statusOf = (id: BuiltinOptionalToolId): OptionalToolStatus => {
     if (installing()[id]) return 'installing';
