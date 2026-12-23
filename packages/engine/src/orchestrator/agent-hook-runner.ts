@@ -7,6 +7,7 @@ import {
   type SubagentToolPolicy,
 } from '@usagii/shared';
 import { buildSafeChildEnv, terminateProcessTree } from '../acp/transport/process-tree';
+import { windowsCmdExe } from '../process/windows-cmd';
 import {
   canonicalizeToolName,
   isGenUiOrUserPromptTool,
@@ -261,7 +262,8 @@ export function withLegacyHookEnv(env: Record<string, string>): Record<string, s
 
 /**
  * @primitive defaultHookCommandExecutor
- * @invariants Runs a hook command in the platform shell (`cmd.exe /d /s /c` on Windows,
+ * @invariants Runs a hook command in the platform shell (`windowsCmdExe() /d /s /c` on
+ * Windows: the system-directory `cmd.exe`, never one found in the worktree cwd, window hidden;
  * `/bin/sh -c` elsewhere) with a minimal environment (`buildSafeChildEnv`: OS runtime keys such as
  * `PATH`, `TEMP`, `HOME` only — never provider keys, tokens or cookies) plus the hook's own
  * `USAGII_HOOK_*` variables (also mirrored as pre-rename `URAURA_HOOK_*`). The process tree is killed at `timeoutMs` or on abort; an
@@ -273,7 +275,7 @@ export const defaultHookCommandExecutor: HookCommandExecutor = async (input) => 
   if (input.signal?.aborted) return { exitCode: null, timedOut: false, output: '' };
   const argv =
     process.platform === 'win32'
-      ? ['cmd.exe', '/d', '/s', '/c', input.command]
+      ? [windowsCmdExe(), '/d', '/s', '/c', input.command]
       : ['/bin/sh', '-c', input.command];
   const proc = Bun.spawn(argv, {
     cwd: input.cwd,
@@ -281,6 +283,7 @@ export const defaultHookCommandExecutor: HookCommandExecutor = async (input) => 
     stdin: 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',
+    windowsHide: true,
   });
   let timedOut = false;
   // Tree kill: the shell's own children (e.g. `bun test` under `cmd /c`) must die with it.

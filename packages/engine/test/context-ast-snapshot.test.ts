@@ -466,3 +466,40 @@ describe('extractOutlineFallback span safety and language heuristics', () => {
     expect(extractOutlineFallback('x.ts', ended)[0]?.extentUnknown).toBeUndefined();
   });
 });
+
+describe('AstWorkingSetLedger bare names with glob characters', () => {
+  test('locates [id].tsx literally instead of as a character class', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'usagii-ast-glob-'));
+    try {
+      mkdirSync(join(dir, 'routes', 'users'), { recursive: true });
+      mkdirSync(join(dir, 'other'));
+      const source = 'export function Page(): null {\n  return null;\n}\n';
+      for (const file of ['routes/users/[id].tsx', 'routes/{slug}.tsx', 'routes/!raw.tsx']) {
+        writeFileSync(join(dir, file), source);
+      }
+      // What the unescaped class `[id].tsx` would match.
+      writeFileSync(join(dir, 'other', 'i.tsx'), source);
+
+      const ledger = new AstWorkingSetLedger({ tokenCounter: new TokenCounter() });
+      await ledger.recordToolEvent({
+        threadId: 't',
+        worktreeRoot: dir,
+        paths: ['[id].tsx', '{slug}.tsx', '!raw.tsx'],
+      });
+      const working = ledger.formatWorkingSet('t', 300, dir);
+      expect(working).toContain('routes/users/[id].tsx');
+      expect(working).toContain('routes/{slug}.tsx');
+      expect(working).toContain('routes/!raw.tsx');
+      expect(working).not.toContain('i.tsx:');
+
+      await ledger.recordToolEvent({
+        threadId: 'full-path',
+        worktreeRoot: dir,
+        paths: ['routes/users/[id].tsx'],
+      });
+      expect(ledger.formatWorkingSet('full-path', 300, dir)).toContain('routes/users/[id].tsx');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

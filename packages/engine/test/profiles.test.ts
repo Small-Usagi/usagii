@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -17,6 +17,7 @@ import { buildHarnessKey, HarnessPool } from '../src/context/harness-pool';
 import { TokenCounter } from '../src/context/tokenizer';
 import { ThreadPromotionBlockedError } from '../src/db/event-store-router';
 import { buildCliProfileEnv, parseDotEnv, resolveWslCliHomeDir } from '../src/process/cli-env';
+import { MachineStore } from '../src/profiles/machine-store';
 import { ProfileManager } from '../src/profiles/profile-manager';
 
 const tempDirs: string[] = [];
@@ -651,5 +652,30 @@ describe('3-Tier Workspace Profiles, Dual-Store Router & CLI Env Isolation', () 
     });
     expect(homeHijack.HOME).toBe('/home/realuser');
     expect(homeHijack.USERPROFILE).toBe(baseEnv.USERPROFILE);
+  });
+});
+
+describe('MachineStore.persist temp files', () => {
+  const orphans = (root: string): string[] => readdirSync(root).filter((f) => f.endsWith('.tmp'));
+
+  test('temp names do not depend on the clock, so same-millisecond writers never collide', () => {
+    const root = createTempRoot('machine-unique');
+    // Occupies the old `<file>.<pid>.<now>.tmp` name another writer could hold at that instant.
+    mkdirSync(join(root, `machine.json.${process.pid}.42.tmp`));
+    const a = new MachineStore(root, { now: () => 42 });
+    const b = new MachineStore(root, { now: () => 42 });
+    a.setWslDistros(['A']);
+    b.setWslDistros(['B']);
+    expect(new MachineStore(root).listWslDistros()).toEqual(['B']);
+    expect(orphans(root)).toHaveLength(1);
+  });
+
+  test('a failed rename surfaces the error and leaves no temp file', () => {
+    const root = createTempRoot('machine-orphan');
+    const store = new MachineStore(root);
+    rmSync(store.filePath);
+    mkdirSync(join(store.filePath, 'blocker'), { recursive: true });
+    expect(() => store.setWslDistros(['Ubuntu'])).toThrow();
+    expect(orphans(root)).toEqual([]);
   });
 });

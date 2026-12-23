@@ -7,11 +7,13 @@ import {
   browserTestSuiteRequestSchema,
   browserTestSuiteResultSchema,
 } from '@usagii/shared';
+import { buildSafeChildEnv } from '../acp/transport/process-tree';
 import {
   isAllowedPreviewOrigin,
   PreviewRegistryError,
   type PreviewTargetRegistry,
 } from '../preview/target-registry';
+import { runBoundedCommand } from '../process/bounded-output';
 import { assertIsolatedPreviewCdpPort } from './cdp-client';
 
 /**
@@ -19,6 +21,7 @@ import { assertIsolatedPreviewCdpPort } from './cdp-client';
  * @invariants
  * - Typed strictly against `@usagii/shared` schemas with zero `playwright-core` type or runtime imports leaked into core modules.
  * - `AgentBrowserDriver` is the default interactive AI agent driver routing commands via `agent-browser --cdp <port> --pin-tab` after R10 port/origin validation and `--` positional separation.
+ * - The default CLI runner is `runBoundedCommand` with `buildSafeChildEnv(process.env, [])`: no provider keys or tokens reach the CLI, and more than 2 MiB of output kills it.
  * @consumers Agent turns (`agent-browser`), `PlaywrightCdpDriver`, `ToolManager` schema gating
  */
 
@@ -64,32 +67,11 @@ async function defaultRunCommand(
   cmd: readonly string[],
   options?: { timeoutMs?: number },
 ): Promise<AgentBrowserCommandOutput> {
-  const proc = Bun.spawn([...cmd], { stdout: 'pipe', stderr: 'pipe' });
-  // Drain streams concurrently with process exit so large output cannot deadlock the 64 KB pipe buffer.
-  const stdoutPromise = new Response(proc.stdout).text();
-  const stderrPromise = new Response(proc.stderr).text();
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_AGENT_BROWSER_TIMEOUT_MS;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let timedOut = false;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      proc.kill();
-      reject(new Error(`agent-browser timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
+  return runBoundedCommand(cmd, {
+    env: buildSafeChildEnv(process.env, []),
+    timeoutMs: options?.timeoutMs ?? DEFAULT_AGENT_BROWSER_TIMEOUT_MS,
+    label: 'agent-browser',
   });
-  try {
-    const [exitCode, stdout, stderr] = await Promise.race([
-      Promise.all([proc.exited, stdoutPromise, stderrPromise]),
-      timeoutPromise,
-    ]);
-    return { exitCode, stdout, stderr };
-  } finally {
-    if (timer) clearTimeout(timer);
-    if (!timedOut) {
-      await Promise.allSettled([stdoutPromise, stderrPromise]);
-    }
-  }
 }
 
 /** Primary AI agent browser driver routing interactive steps via `agent-browser --cdp <port> --pin-tab`. */
