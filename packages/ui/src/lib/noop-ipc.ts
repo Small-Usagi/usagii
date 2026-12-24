@@ -741,14 +741,6 @@ export function createNoopExtensibilityIpc(): ExtensibilitySessionIpc {
     async upsertMcpServer(input) {
       return { server: { ...input, updatedAt: 0 } };
     },
-    async invokeMcpTool() {
-      return {
-        allowed: false,
-        blocker: 'server_not_found',
-        outputSummary: null,
-        envKeysPassed: [],
-      };
-    },
     async registerPlugin(input) {
       return {
         plugin: {

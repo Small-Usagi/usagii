@@ -89,14 +89,6 @@ export function ExtensionsPanel(props: ExtensionsPanelProps): JSX.Element {
     });
   };
 
-  const invokeMcpTool = (): void => {
-    void props.session.invokeMcpTool({
-      serverId: mcpServerId().trim(),
-      toolName: 'inspect_workspace',
-      targetPath: mcpRoot().trim(),
-    });
-  };
-
   const registerPluginBlock = (): void => {
     void props.session.registerPlugin({
       pluginId: pluginId().trim(),
@@ -368,9 +360,6 @@ export function ExtensionsPanel(props: ExtensionsPanelProps): JSX.Element {
           <Button type="button" variant="primary" locale={props.locale} onClick={registerMcpServer}>
             {t('ext.mcp.upsertAction')}
           </Button>
-          <Button type="button" variant="secondary" locale={props.locale} onClick={invokeMcpTool}>
-            {t('ext.mcp.invokeAction')}
-          </Button>
         </div>
         <Show
           when={props.session.mcpServers().length > 0}
@@ -385,16 +374,6 @@ export function ExtensionsPanel(props: ExtensionsPanelProps): JSX.Element {
               )}
             </For>
           </div>
-        </Show>
-        <Show when={props.session.lastMcpResult()}>
-          {(res) => (
-            <p class="m-0 text-caption text-fg-secondary">
-              {t('ext.mcp.lastResult', {
-                result: res().outputSummary ?? res().blocker ?? 'denied',
-                envKeys: res().envKeysPassed.join(', '),
-              })}
-            </p>
-          )}
         </Show>
       </section>
 

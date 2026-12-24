@@ -168,8 +168,6 @@
     "vault.request.result",
     "mcp.server.upsert",
     "mcp.server.result",
-    "mcp.tool.invoke",
-    "mcp.tool.result",
     "plugin.register",
     "plugin.block.action",
     "plugin.result",

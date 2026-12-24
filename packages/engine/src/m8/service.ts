@@ -2,7 +2,6 @@ import { type M8Message, type Message, PROTOCOL_VERSION } from '@usagii/shared';
 import type { ExtensibilityListSnapshot } from '../db/extensibility-store';
 import type { SqliteWorkerClient } from '../db/worker-client';
 import { ComputerUseBroker } from './computer-use';
-import { buildMinimalStdioEnv, isPathWithinAllowedRoots } from './mcp';
 import { evaluateBlockAction, PluginBlockError, validateAndNormalizeBlock } from './plugins';
 import { VaultBroker, VaultError } from './vault';
 
@@ -17,7 +16,6 @@ export type ExtensibilityInboundMessage = Extract<
       | 'vault.request.create'
       | 'vault.request.revoke'
       | 'mcp.server.upsert'
-      | 'mcp.tool.invoke'
       | 'plugin.register'
       | 'plugin.block.action';
   }
@@ -31,28 +29,24 @@ export const EXTENSIBILITY_INBOUND_TYPES: ReadonlySet<string> = new Set([
   'vault.request.create',
   'vault.request.revoke',
   'mcp.server.upsert',
-  'mcp.tool.invoke',
   'plugin.register',
   'plugin.block.action',
 ]);
 
 export interface ExtensibilityServiceOptions {
   readonly worker: SqliteWorkerClient;
-  readonly hostEnv?: Readonly<Record<string, string | undefined>>;
   readonly now?: () => number;
 }
 
-/** Coordinates M8 computer-use leases, memory-only zeroed vault handles, minimal-env MCP, and plugin blocks. */
+/** Coordinates M8 computer-use leases, memory-only zeroed vault handles, and plugin blocks. */
 export class ExtensibilityService {
   private readonly worker: SqliteWorkerClient;
-  private readonly hostEnv: Readonly<Record<string, string | undefined>>;
   private readonly now: () => number;
   readonly computerUse = new ComputerUseBroker();
   readonly vault = new VaultBroker();
 
   constructor(options: ExtensibilityServiceOptions) {
     this.worker = options.worker;
-    this.hostEnv = options.hostEnv ?? process.env;
     this.now = options.now ?? Date.now;
   }
 
@@ -196,85 +190,6 @@ export class ExtensibilityService {
             id: msg.id,
             type: 'mcp.server.result',
             payload: { server },
-          };
-        }
-
-        case 'mcp.tool.invoke': {
-          const server = await this.worker.extensibilityOp<
-            ReturnType<import('../db/extensibility-store').ExtensibilityStore['getMcpServer']>
-          >('getMcpServer', msg.payload.serverId);
-          if (!server) {
-            return {
-              v: PROTOCOL_VERSION,
-              id: msg.id,
-              type: 'mcp.tool.result',
-              payload: {
-                allowed: false,
-                blocker: 'server_not_found',
-                outputSummary: null,
-                envKeysPassed: [],
-              },
-            };
-          }
-          if (!server.enabled) {
-            return {
-              v: PROTOCOL_VERSION,
-              id: msg.id,
-              type: 'mcp.tool.result',
-              payload: {
-                allowed: false,
-                blocker: 'server_disabled',
-                outputSummary: null,
-                envKeysPassed: [],
-              },
-            };
-          }
-          if (
-            msg.payload.targetPath !== undefined &&
-            !isPathWithinAllowedRoots(msg.payload.targetPath, server.allowedRoots)
-          ) {
-            return {
-              v: PROTOCOL_VERSION,
-              id: msg.id,
-              type: 'mcp.tool.result',
-              payload: {
-                allowed: false,
-                blocker: 'root_scope_denied',
-                outputSummary: null,
-                envKeysPassed: [],
-              },
-            };
-          }
-
-          let vaultEnv: Record<string, string> = {};
-          if (server.vaultHandleId !== null) {
-            const handle = await this.worker.extensibilityOp<
-              ReturnType<import('../db/extensibility-store').ExtensibilityStore['getVaultHandle']>
-            >('getVaultHandle', server.vaultHandleId);
-            const consumed = this.vault.consumeOnceForChildLaunch(
-              handle,
-              server.serverId,
-              this.now(),
-            );
-            vaultEnv = consumed.env;
-            await this.worker.extensibilityOp('upsertVaultHandle', consumed.updatedHandle);
-          }
-
-          const env =
-            server.transport === 'stdio'
-              ? buildMinimalStdioEnv(server, this.hostEnv, vaultEnv)
-              : { ...vaultEnv };
-          const envKeysPassed = Object.keys(env).sort();
-          return {
-            v: PROTOCOL_VERSION,
-            id: msg.id,
-            type: 'mcp.tool.result',
-            payload: {
-              allowed: true,
-              blocker: null,
-              outputSummary: this.vault.scrubText(`${server.transport}:${msg.payload.toolName}:ok`),
-              envKeysPassed,
-            },
           };
         }
 
