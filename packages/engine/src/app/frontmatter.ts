@@ -5,7 +5,15 @@ const PLAIN_VALUE = /^[A-Za-z0-9][^\r\n]*$/;
 /** The lines of one text field: `key: value`, or a `|` block when the value needs one. */
 export function textField(key: string, value: string): string[] {
   const clean = value.replace(/\r\n/g, '\n');
-  if (PLAIN_VALUE.test(clean) && !clean.endsWith(' ')) return [`${key}: ${clean}`];
+  if (
+    PLAIN_VALUE.test(clean) &&
+    !clean.endsWith(' ') &&
+    !clean.endsWith(':') &&
+    !clean.includes(': ') &&
+    !clean.includes(' #')
+  ) {
+    return [`${key}: ${clean}`];
+  }
   return [`${key}: |`, ...clean.split('\n').map((line) => (line === '' ? '' : `  ${line}`))];
 }
 

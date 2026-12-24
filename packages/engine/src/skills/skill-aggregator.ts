@@ -91,7 +91,7 @@ function parseFrontmatter(
   readonly description: string;
   readonly manualOnly: boolean;
 } {
-  const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(content);
+  const match = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/.exec(content);
   if (!match?.[1]) {
     return { name: fallbackName, description: '', manualOnly: false };
   }

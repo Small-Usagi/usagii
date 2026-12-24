@@ -339,10 +339,10 @@ export function SkillsPage(): JSX.Element {
           }),
     ].join('');
   };
-  const list = (label: string, items: readonly SkillItem[]): JSX.Element => (
+  const SkillList = (props: { label: string; items: readonly SkillItem[] }): JSX.Element => (
     <ItemList
-      label={label}
-      items={items.map((skill) => ({
+      label={props.label}
+      items={props.items.map((skill) => ({
         id: skill.id,
         name: skill.name,
         note: noteOf(skill),
@@ -385,14 +385,14 @@ export function SkillsPage(): JSX.Element {
                   title={t('slash.group.usagii')}
                   note={t('settingsShared.group.builtIn')}
                 />
-                {list(t('slash.group.usagii'), builtIn())}
+                <SkillList label={t('slash.group.usagii')} items={builtIn()} />
               </section>
             </Show>
             <For each={sorted().groups} keyed={(group) => group.name}>
               {(group) => (
                 <section class="ura-set-section" aria-label={group().name}>
                   <h3 class="ura-set-section-title">{group().name}</h3>
-                  {list(group().name, group().items)}
+                  <SkillList label={group().name} items={group().items} />
                 </section>
               )}
             </For>
@@ -423,7 +423,7 @@ export function SkillsPage(): JSX.Element {
                 </p>
               </Show>
               <Show when={sorted().rest.length > 0}>
-                {list(t('skills.list.title'), sorted().rest)}
+                <SkillList label={t('skills.list.title')} items={sorted().rest} />
               </Show>
               <Show when={ready()}>
                 <DashedAddButton

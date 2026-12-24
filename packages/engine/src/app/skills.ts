@@ -33,7 +33,7 @@ import { watchFolder } from './watch-folder';
 
 const DESCRIPTION_MAX = 4096;
 const INSTRUCTIONS_MAX = 262_144;
-const FRONTMATTER = /^---\n([\s\S]*?)\n---(?:\n|$)/;
+const FRONTMATTER = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/;
 /** Skills from Usagii's own folders an agent is told about at most, so the list can't fill its context. */
 const AGENT_LIST_MAX = 60;
 const AGENT_DESCRIPTION_MAX = 400;
@@ -203,7 +203,15 @@ export class SkillFileStore {
     const dir = join(this.userSkillsDir(), name);
     mkdirSync(dir, { recursive: true });
     const path = join(dir, 'SKILL.md');
-    writeFileSync(path, serializeSkill(name, description, fields.instructions), 'utf8');
+    try {
+      writeFileSync(path, serializeSkill(name, description, fields.instructions), {
+        encoding: 'utf8',
+        flag: 'wx',
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new AppError('already_exists');
+      throw error;
+    }
     const created = this.list().find((skill) => skill.name.toLowerCase() === name.toLowerCase());
     return created?.id ?? skillId(realpathSync(path));
   }

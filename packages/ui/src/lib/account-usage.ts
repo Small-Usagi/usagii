@@ -97,7 +97,7 @@ export function connectAccountUsage(
             ? {
                 creditBalance: {
                   label: i18n.t('usage.keyLimit'),
-                  pctLeft: Math.round(Math.min(1, balance.amount / balance.of) * 100),
+                  pctLeft: Math.round(Math.max(0, Math.min(1, balance.amount / balance.of)) * 100),
                   resetLabel: i18n.t('usage.amountOf', {
                     left: money(balance, balance.amount),
                     total: money(balance, balance.of),

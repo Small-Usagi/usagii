@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { textField } from '../app/frontmatter';
 
 export interface BuiltInSkill {
   readonly name: string;
@@ -132,7 +133,8 @@ Not possible from here: API keys, sign-ins, passwords, adding MCP servers or plu
 
 /** The skill as a `SKILL.md` file. */
 export function builtInSkillFile(skill: BuiltInSkill): string {
-  return `---\nname: ${skill.name}\ndescription: ${skill.description}\n---\n${skill.instructions}\n`;
+  const front = [...textField('name', skill.name), ...textField('description', skill.description)];
+  return `---\n${front.join('\n')}\n---\n${skill.instructions}\n`;
 }
 
 /** Writes the built-in skills below `dir`, where agents read them, and returns each one's file by name. */

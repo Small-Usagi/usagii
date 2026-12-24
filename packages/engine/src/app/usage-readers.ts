@@ -57,7 +57,10 @@ export function parseCodexUsage(answer: unknown): UsageAnswer {
   const main = Object.fromEntries(read(rateLimits).map(({ kind, ...window }) => [kind, window]));
   const models = Object.entries(rateLimitsByLimitId ?? {}).flatMap(([id, limits]) =>
     limits?.limitName && id !== rateLimits.limitId
-      ? read(limits).map((window) => ({ name: limits.limitName as string, ...window }))
+      ? read(limits).map((window) => ({
+          name: (limits.limitName as string).slice(0, 128),
+          ...window,
+        }))
       : [],
   );
   if (Object.keys(main).length === 0 && models.length === 0) return null;
@@ -107,9 +110,9 @@ export function parseAntigravityUsage(stdout: string): UsageAnswer {
     ...Object.fromEntries(main.windows.map(({ kind, ...window }) => [kind, window])),
     ...(others.length > 0
       ? {
-          covers: main.name,
+          covers: main.name.slice(0, 128),
           models: others.flatMap(({ name, windows }) =>
-            windows.map((window) => ({ name, ...window })),
+            windows.map((window) => ({ name: name.slice(0, 128), ...window })),
           ),
         }
       : {}),

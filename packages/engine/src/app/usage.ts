@@ -86,7 +86,7 @@ export function parseClaudeUsage(text: string, now: number): UsageAnswer {
   const models = lines.flatMap((line) => {
     const name = /^Current week \(([^)]+)\):/.exec(line)?.[1];
     const window = name && name !== 'all models' ? read(`Current week (${name})`) : undefined;
-    return name && window ? [{ name, kind: 'weekly' as const, ...window }] : [];
+    return name && window ? [{ name: name.slice(0, 128), kind: 'weekly' as const, ...window }] : [];
   });
   if (!short && !weekly && models.length === 0) return null;
   return {
@@ -237,6 +237,7 @@ export function attachUsage(deps: AttachUsageDeps): AppFeatureHandle {
   const stop = deps.chat.observeLifecycle({
     onTurnFinished: () => {
       for (const { id, afterReplyMs } of sources) {
+        if (failures.has(id)) continue;
         const usage = known.get(id);
         if (usage) {
           nextAt.set(

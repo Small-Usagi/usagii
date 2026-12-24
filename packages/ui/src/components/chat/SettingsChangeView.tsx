@@ -119,6 +119,7 @@ const CHOICE_NAMES: Readonly<Record<string, string>> = {
   'project.permission.read_only': 'readOnly',
   'subagents.sandboxPolicy.read-only': 'readOnly',
   'subagents.sandboxPolicy.full-access': 'full',
+  'subagents.workspaceMode.read_only': 'readOnly',
 };
 
 /** The text a chosen value has in Settings, when it has one. */

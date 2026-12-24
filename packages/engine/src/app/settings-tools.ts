@@ -66,14 +66,23 @@ const AREAS: Readonly<Record<AgentSettingsArea, AreaDef>> = {
   subagents: {
     about:
       'Subagents on or off, how many run at once, and each role: when to use it, model, instructions, workspace, tools, hooks.',
-    access: ['toolPolicies', 'hooks', 'workspaceMode', 'sandboxPolicy', 'approvalMode', 'roleKind'],
+    access: [
+      'enableSubagents',
+      'enabled',
+      'toolPolicies',
+      'hooks',
+      'workspaceMode',
+      'sandboxPolicy',
+      'approvalMode',
+      'roleKind',
+    ],
     entries: ['toolPolicies'],
     list: 'profiles',
   },
   project: {
     about:
       "What this chat's project does differently from the app: agent, model, permission, sending, context, subagents. null follows the app.",
-    access: ['permission'],
+    access: ['permission', 'subagents', 'roles'],
     entries: ['agents', 'roles'],
   },
   skills: {
@@ -83,7 +92,10 @@ const AREAS: Readonly<Record<AgentSettingsArea, AreaDef>> = {
     hidden: ['instructed'],
   },
   updates: { about: 'Whether Usagii looks for updates, and the channel.', access: [] },
-  backup: { about: 'How often backups run, how many are kept, and their folder.', access: [] },
+  backup: {
+    about: 'How often backups run, how many are kept, and their folder.',
+    access: ['folder'],
+  },
   computer: { about: "Whether agents may use other apps' windows, and which.", access: 'all' },
   mcp: {
     about: 'Which MCP servers and integrations are on (by id).',

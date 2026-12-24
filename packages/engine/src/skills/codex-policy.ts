@@ -39,5 +39,9 @@ export function writeCodexPolicy(skillFile: string, manualOnly: boolean): void {
     return;
   }
   rmSync(file, { force: true });
-  if (readdirSync(folder).length === 0) rmdirSync(folder);
+  try {
+    if (readdirSync(folder).length === 0) rmdirSync(folder);
+  } catch {
+    // The folder is gone, busy, or still holds other files.
+  }
 }

@@ -33,6 +33,7 @@ const cleanName = (value: string): string => value.trim().replace(/^\//, '').toL
 const ERROR_KEYS: Record<string, CatalogKey> = {
   invalid_name: 'commands.error.invalid_name',
   reserved_name: 'commands.error.reserved_name',
+  reserved_group: 'commands.error.reserved_group',
   already_exists: 'commands.error.already_exists',
   empty_prompt: 'commands.error.empty_prompt',
   prompt_too_long: 'commands.error.prompt_too_long',
@@ -114,10 +115,10 @@ export function CommandsPage(): JSX.Element {
 
   const sorted = createMemo(() => groupItems(ownCommands(), (command) => command.group));
   const groupNames = () => sorted().groups.map((group) => group.name);
-  const list = (label: string, items: readonly AppCommand[]): JSX.Element => (
+  const CommandList = (props: { label: string; items: readonly AppCommand[] }): JSX.Element => (
     <ItemList
-      label={label}
-      items={items.map((command) => ({
+      label={props.label}
+      items={props.items.map((command) => ({
         id: command.name,
         name: `/${command.name}`,
         note: command.description || command.template || '',
@@ -168,7 +169,7 @@ export function CommandsPage(): JSX.Element {
                 {(group) => (
                   <section class="ura-set-section" aria-label={group().name}>
                     <h3 class="ura-set-section-title">{group().name}</h3>
-                    {list(group().name, group().items)}
+                    <CommandList label={group().name} items={group().items} />
                   </section>
                 )}
               </For>
@@ -186,7 +187,7 @@ export function CommandsPage(): JSX.Element {
                   )}
                 </Show>
                 <Show when={sorted().rest.length > 0}>
-                  {list(t('commands.list.title'), sorted().rest)}
+                  <CommandList label={t('commands.list.title')} items={sorted().rest} />
                 </Show>
                 <DashedAddButton
                   bare
