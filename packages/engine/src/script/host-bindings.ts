@@ -397,8 +397,12 @@ async function runRipgrepParameterized(
   rgArgs.push('--', pattern, searchTarget);
 
   try {
+    const rg = Bun.which('rg');
+    if (!rg) {
+      throw new Error('Executable not found: rg');
+    }
     const res = await runManagedProcess(runner, {
-      command: 'rg',
+      command: rg,
       args: rgArgs,
       cwd: worktreePath,
       signal,
@@ -803,15 +807,22 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
     },
   };
 
-  const buildGitCmd = (gitArgs: readonly string[]): string[] => {
-    if (process.platform === 'win32') {
-      try {
-        return [...toProcessArgv(resolveGit(ctx.worktreePath)), ...gitArgs];
-      } catch {
-        return ['git', ...gitArgs];
-      }
+  const buildGitCmd = (gitArgs: readonly string[]): [string, ...string[]] => {
+    let argv: string[];
+    try {
+      argv = process.platform === 'win32' ? toProcessArgv(resolveGit(ctx.worktreePath)) : ['git'];
+    } catch (error) {
+      throw new ScriptHostError(
+        'git_failed',
+        `Unable to resolve git: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
-    return ['git', ...gitArgs];
+    const executable = argv[0];
+    const resolvedExecutable = executable ? Bun.which(executable) : null;
+    if (!resolvedExecutable) {
+      throw new ScriptHostError('git_failed', `Unable to find ${executable ?? 'git'}.`);
+    }
+    return [resolvedExecutable, ...argv.slice(1), ...gitArgs];
   };
 
   const gitStatusBinding: ScriptHostBindingSpec = {
@@ -827,7 +838,7 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
         '-b',
       ]);
       const res = await runManagedProcess(processRunner, {
-        command: command ?? 'git',
+        command,
         args: cmdArgs,
         cwd: ctx.worktreePath,
         signal,
@@ -870,7 +881,7 @@ export function createScriptHostBindings(ctx: ScriptHostBindingsContext): Script
       }
       const [command, ...cmdArgs] = buildGitCmd(gitArgs);
       const res = await runManagedProcess(processRunner, {
-        command: command ?? 'git',
+        command,
         args: cmdArgs,
         cwd: ctx.worktreePath,
         signal,
