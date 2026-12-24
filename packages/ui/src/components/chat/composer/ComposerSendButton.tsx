@@ -1,7 +1,7 @@
 import type { JSX } from '@solidjs/web';
 import type { SendQueueMode } from '@usagii/shared';
 import { Show } from 'solid-js';
-import { ArrowUp, CornerDownLeft, Square } from '../../../primitives/icon';
+import { ArrowRight, ArrowUp, Queue, Square } from '../../../primitives/icon';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 
 export interface ComposerSendButtonProps {
@@ -78,9 +78,9 @@ export function ComposerSendButton(props: ComposerSendButtonProps): JSX.Element 
           >
             <Show
               when={props.effectiveMidStreamMode === 'steer'}
-              fallback={<CornerDownLeft class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
+              fallback={<Queue class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />}
             >
-              <ArrowUp class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
+              <ArrowRight class="stroke-icon w-4 h-4 shrink-0" aria-hidden="true" />
             </Show>
           </button>
         </Show>

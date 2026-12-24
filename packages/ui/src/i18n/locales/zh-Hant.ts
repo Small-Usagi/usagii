@@ -305,6 +305,7 @@ export const ZH_HANT_CATALOG = {
 
   'chat.threads.heading': '工作階段',
   'chat.threads.projectGroup': '工作區',
+  'chat.threads.chatGroup': '對話',
   'chat.threads.new': '新增工作階段',
   'chat.threads.newWorktree': '新增工作樹工作階段',
   'chat.draftTarget.label': '新工作階段的執行位置',
@@ -668,6 +669,8 @@ export const ZH_HANT_CATALOG = {
   'chat.composer.annotation.save': '儲存',
   'chat.composer.annotation.imageAlt': '帶有標記的頁面截圖',
   'chat.composer.annotation.imageMissing': '無法載入截圖。',
+  'chat.composer.annotation.wholePage': '整個頁面',
+  'chat.composer.annotation.closeUp': '放大顯示',
   'chat.composer.annotation.element': '元素',
   'chat.composer.annotation.area': '區域',
   'chat.composer.annotation.draw': '手繪',

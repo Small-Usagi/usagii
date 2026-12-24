@@ -42,6 +42,7 @@ import {
   Clock01Icon,
   ClockFadingIcon,
   CodeIcon,
+  CollapseIcon,
   CommandLineIcon,
   Comment02Icon,
   CompassIcon,
@@ -58,6 +59,7 @@ import {
   DragDropVerticalIcon,
   Edit02Icon,
   Eraser01Icon,
+  ExpandIcon,
   ExpandParagraphIcon,
   File01Icon,
   File02Icon,
@@ -72,7 +74,6 @@ import {
   FolderRemoveIcon,
   FoldersIcon,
   FolderTreeIcon,
-  FullScreenIcon,
   GitBranchIcon,
   GitCommitIcon,
   GitCompareIcon,
@@ -109,7 +110,6 @@ import {
   MessageAdd01Icon,
   Mic01Icon,
   Minimize01Icon,
-  MinimizeScreenIcon,
   MinusSignIcon,
   Moon02Icon,
   MoreHorizontalIcon,
@@ -122,11 +122,13 @@ import {
   PencilEdit01Icon,
   PencilEdit02Icon,
   PencilLineIcon,
+  PenTool01Icon,
   PinIcon,
   Plug01Icon,
   PowerIcon,
   Pulse01Icon,
   PuzzleIcon,
+  Queue01Icon,
   Queue02Icon,
   QuoteDownIcon,
   RefreshCwIcon,
@@ -273,10 +275,14 @@ export const EyeOff = makeIcon(ViewOffSlashIcon);
 export const Lock = makeIcon(LockIcon);
 export const LockOpen = makeIcon(SquareUnlock01Icon);
 export const Maximize = makeIcon(Maximize01Icon);
-/** Expand a pane to fill the window; pairs with `MinimizeScreen`. */
-export const FullScreen = makeIcon(FullScreenIcon);
-/** Restore a pane that `FullScreen` expanded. */
-export const MinimizeScreen = makeIcon(MinimizeScreenIcon);
+/** @primitive ExpandPane @invariants Thin-stroke semantic Hugeicons glyph wrapper; pairs with `CollapsePane`. @consumers `AppShell` (expand panel), `KeybindingsSettingsPanel`. */
+export const ExpandPane = makeIcon(ExpandIcon);
+/** @primitive CollapsePane @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `AppShell` (restore a panel that `ExpandPane` enlarged). */
+export const CollapsePane = makeIcon(CollapseIcon);
+/** @primitive PenTool @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `BrowserPreviewPanel` (annotate page). */
+export const PenTool = makeIcon(PenTool01Icon);
+/** @primitive Queue @invariants Thin-stroke semantic Hugeicons glyph wrapper. @consumers `ComposerSendButton` (queue follow-up), `QueuedFollowUpStrip`. */
+export const Queue = makeIcon(Queue01Icon);
 export const Maximize2 = makeIcon(Maximize02Icon);
 export const MessageSquare = makeIcon(BubbleChatIcon);
 export const MessageSquarePlus = makeIcon(MessageAdd01Icon);

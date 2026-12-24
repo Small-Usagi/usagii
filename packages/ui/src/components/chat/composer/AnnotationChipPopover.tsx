@@ -1,9 +1,17 @@
 import type { JSX } from '@solidjs/web';
-import { ANNOTATION_COMMENT_MAX_CHARS, type BrowserAnnotationAttachment } from '@usagii/shared';
+import {
+  ANNOTATION_COMMENT_MAX_CHARS,
+  annotationLabel,
+  type BrowserAnnotationAttachment,
+} from '@usagii/shared';
 import { createEffect, createSignal, Show, untrack } from 'solid-js';
+import { annotationCloseUp } from '../../../lib/annotation-close-up';
 import { Button, Textarea } from '../../primitives';
 import { usePrimitiveTranslate } from '../../primitives/shared';
 import { ComposerPopover } from './ComposerPopover';
+
+/** Frame of the close-up, as in `.ura-annotation-popover-shot`. */
+const CLOSE_UP_ASPECT = 320 / 168;
 
 /** Props for {@link AnnotationChipPopover}. */
 export interface AnnotationChipPopoverProps {
@@ -18,7 +26,8 @@ export interface AnnotationChipPopoverProps {
 /**
  * @feature AnnotationChipPopover
  * @invariants
- * - Shows the marked screenshot, what it points at, and the comment, which can be changed.
+ * - Shows a close-up of the mark (a click shows the whole page), what it points at, and the comment.
+ * - Save appears once the comment differs.
  * - Save, Enter and a click outside keep the edited comment; Escape drops the edit. Shift+Enter is
  *   a line break, and Enter that ends an IME composition is not a save.
  * @consumers `<Composer />`
@@ -29,6 +38,7 @@ export function AnnotationChipPopover(props: AnnotationChipPopoverProps): JSX.El
   const [shown, setShown] = createSignal<BrowserAnnotationAttachment>();
   const [comment, setComment] = createSignal('');
   const [image, setImage] = createSignal<{ id: string; url: string | undefined }>();
+  const [wholePage, setWholePage] = createSignal(false);
   let dropEdit = false;
 
   createEffect(
@@ -38,6 +48,7 @@ export function AnnotationChipPopover(props: AnnotationChipPopoverProps): JSX.El
       dropEdit = false;
       setShown(annotation);
       setComment(annotation.comment);
+      setWholePage(false);
       let current = true;
       const settle = (url?: string): void => {
         if (current) setImage({ id: annotation.id, url });
@@ -58,11 +69,25 @@ export function AnnotationChipPopover(props: AnnotationChipPopoverProps): JSX.El
     }
     props.onClose();
   };
-  const place = (annotation: BrowserAnnotationAttachment): string => {
-    const [target] = annotation.targets;
-    if (!target) return annotation.url;
-    if (!target.sourceFile) return target.selector;
-    return target.line ? `${target.sourceFile}:${target.line}` : target.sourceFile;
+  const subject = (annotation: BrowserAnnotationAttachment): string =>
+    annotationLabel(
+      { ...annotation, comment: '' },
+      {
+        element: t('chat.composer.annotation.element'),
+        area: t('chat.composer.annotation.area'),
+        draw: t('chat.composer.annotation.draw'),
+      },
+    );
+  /** The source file when it is known, else the site; `full` is the whole path or address. */
+  const place = ({
+    targets: [target],
+    url,
+  }: BrowserAnnotationAttachment): { readonly short: string; readonly full: string } => {
+    if (!target?.sourceFile) {
+      return { short: URL.canParse(url) ? new URL(url).host : url, full: url };
+    }
+    const full = target.line ? `${target.sourceFile}:${target.line}` : target.sourceFile;
+    return { short: full.split(/[\\/]/).at(-1) ?? full, full };
   };
 
   return (
@@ -79,54 +104,76 @@ export function AnnotationChipPopover(props: AnnotationChipPopoverProps): JSX.El
       <Show when={shown()} keyed>
         {(annotation) => (
           <>
-            <div
-              class="ura-annotation-popover-shot"
-              style={{
-                'aspect-ratio': `${annotation.screenshot.width} / ${annotation.screenshot.height}`,
-              }}
+            <Show
+              when={image()?.id !== annotation.id || image()?.url}
+              fallback={
+                <p class="ura-annotation-popover-missing">
+                  {t('chat.composer.annotation.imageMissing')}
+                </p>
+              }
             >
-              <Show when={image()?.id === annotation.id}>
-                <Show
-                  when={image()?.url}
-                  fallback={
-                    <p class="m-0 text-caption text-fg-muted">
-                      {t('chat.composer.annotation.imageMissing')}
-                    </p>
-                  }
-                >
-                  {(url) => <img src={url()} alt={t('chat.composer.annotation.imageAlt')} />}
+              <button
+                type="button"
+                class="ura-annotation-popover-shot"
+                aria-pressed={wholePage() ? 'true' : 'false'}
+                aria-label={t('chat.composer.annotation.wholePage')}
+                style={{
+                  '--ura-annotation-aspect': `${annotation.viewport.width / annotation.viewport.height}`,
+                }}
+                onClick={() => setWholePage((whole) => !whole)}
+              >
+                <Show when={image()?.id === annotation.id && image()?.url}>
+                  {(url) => (
+                    <img
+                      src={url()}
+                      alt={t('chat.composer.annotation.imageAlt')}
+                      style={{
+                        'object-view-box': wholePage()
+                          ? 'inset(0%)'
+                          : annotationCloseUp(annotation, CLOSE_UP_ASPECT),
+                      }}
+                    />
+                  )}
                 </Show>
-              </Show>
-            </div>
-            <p class="ura-annotation-popover-place" title={annotation.url}>
-              {place(annotation)}
+                <span class="ura-annotation-popover-hint" aria-hidden="true">
+                  {wholePage()
+                    ? t('chat.composer.annotation.closeUp')
+                    : t('chat.composer.annotation.wholePage')}
+                </span>
+              </button>
+            </Show>
+            <p class="ura-annotation-popover-place" title={annotation.targets[0]?.selector}>
+              <strong>{subject(annotation)}</strong>
+              <span title={place(annotation).full}>{place(annotation).short}</span>
             </p>
-            <Textarea
-              label={t('chat.composer.annotation.comment')}
-              hideLabel
-              value={comment()}
-              maxLength={ANNOTATION_COMMENT_MAX_CHARS}
-              showCountFrom={ANNOTATION_COMMENT_MAX_CHARS - 200}
-              placeholder={t('preview.annotate.placeholder')}
-              onInput={setComment}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') dropEdit = true;
-                if (
-                  event.key !== 'Enter' ||
-                  event.shiftKey ||
-                  event.isComposing ||
-                  event.keyCode === 229
-                ) {
-                  return;
-                }
-                event.preventDefault();
-                close();
-              }}
-            />
-            <div class="flex justify-end">
-              <Button variant="primary" size="sm" onClick={close}>
-                {t('chat.composer.annotation.save')}
-              </Button>
+            <div class="ura-annotation-popover-edit">
+              <Textarea
+                label={t('chat.composer.annotation.comment')}
+                hideLabel
+                value={comment()}
+                maxLength={ANNOTATION_COMMENT_MAX_CHARS}
+                showCountFrom={ANNOTATION_COMMENT_MAX_CHARS - 200}
+                placeholder={t('preview.annotate.placeholder')}
+                onInput={setComment}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') dropEdit = true;
+                  if (
+                    event.key !== 'Enter' ||
+                    event.shiftKey ||
+                    event.isComposing ||
+                    event.keyCode === 229
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  close();
+                }}
+              />
+              <Show when={comment().trim() !== annotation.comment}>
+                <Button variant="primary" size="sm" onClick={close}>
+                  {t('chat.composer.annotation.save')}
+                </Button>
+              </Show>
             </div>
           </>
         )}

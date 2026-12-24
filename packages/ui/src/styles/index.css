@@ -3692,46 +3692,138 @@ button.ura-chat-ref-chip-label {
   cursor: pointer;
 }
 
-/* An annotation chip's preview: the marked screenshot, where it points, and its comment. */
-.ura-annotation-popover {
+/* An annotation chip's preview: a close-up of the mark, what it is, and its comment. */
+.ura-annotation-popover.ura-cmp-glass.rounded-floating[data-popover-surface="true"] {
   display: flex;
   flex-direction: column;
-  gap: var(--ura-space-2);
   width: min(320px, calc(100vw - var(--ura-space-8)));
-  padding: var(--ura-space-3);
-  --ura-r-pad: var(--ura-space-3);
+  padding: 0;
+  overflow: hidden;
 }
 
-.ura-annotation-popover-shot {
-  display: grid;
-  place-items: center;
-  max-height: 220px;
+/* In a short window only the picture gives way. */
+.ura-annotation-popover > * {
+  flex: none;
+}
+
+.ura-annotation-popover > .ura-annotation-popover-shot {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
   overflow: hidden;
-  border-radius: var(--ura-radius-row);
-  background: var(--ura-element-fill-rest);
+  width: 100%;
+  height: 168px;
+  padding: 0;
+  border: 0;
+  background: var(--ura-bg-surface);
+  cursor: zoom-in;
+  transition: height var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-annotation-popover > .ura-annotation-popover-shot[aria-pressed="true"] {
+  height: clamp(168px, calc(320px / var(--ura-annotation-aspect)), 300px);
+  cursor: zoom-out;
+}
+
+.ura-annotation-popover-shot:focus-visible {
+  outline: 2px solid var(--ura-safety-focus-ring);
+  outline-offset: -2px;
 }
 
 .ura-annotation-popover-shot > img {
+  display: block;
   width: 100%;
   height: 100%;
-  min-height: 0;
+  object-fit: cover;
+  transition: object-view-box var(--ura-motion-base) var(--ura-ease-expo-out);
+}
+
+.ura-annotation-popover-shot[aria-pressed="true"] > img {
   object-fit: contain;
 }
 
-.ura-annotation-popover-place {
-  margin: 0;
-  overflow: hidden;
-  color: var(--ura-fg-muted);
-  font-family: var(--ura-font-code);
+.ura-annotation-popover-hint {
+  position: absolute;
+  right: var(--ura-space-2);
+  bottom: var(--ura-space-2);
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border-radius: var(--ura-radius-pill);
+  background: var(--ura-bg-elevated);
+  color: var(--ura-fg-primary);
   font-size: var(--ura-type-caption);
+  line-height: 16px;
+}
+
+.ura-annotation-popover-missing {
+  margin: 0;
+  padding: var(--ura-space-3) 14px 0;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-annotation-popover-place {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ura-space-2);
+  margin: 0;
+  padding: 10px 14px 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.ura-annotation-popover-place > strong {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--ura-fg-primary);
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ura-annotation-popover .ura-textarea-field {
-  min-height: 0;
-  max-height: 160px;
+.ura-annotation-popover-place > span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ura-fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The same shape as the comment bar on the page. */
+.ura-annotation-popover-edit {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ura-space-1);
+  margin: var(--ura-space-2);
+  padding: 3px 3px 3px 12px;
+  border: var(--ura-cmp-hairline) solid transparent;
+  border-radius: 18px;
+  background: var(--ura-element-fill-rest);
+}
+
+.ura-annotation-popover-edit:focus-within {
+  border-color: var(--ura-accent-solid);
+}
+
+.ura-annotation-popover-edit > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.ura-annotation-popover-edit .ura-textarea-field,
+.ura-annotation-popover-edit .ura-textarea-field:focus-visible {
+  field-sizing: content;
+  min-height: 28px;
+  max-height: 118px;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 13px;
+  line-height: 18px;
   resize: none;
+  scrollbar-width: none;
 }
 
 .ura-chat-inline-chip[data-part-status="error"] {

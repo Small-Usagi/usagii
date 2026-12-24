@@ -314,6 +314,7 @@ export const EN_CATALOG = {
 
   'chat.threads.heading': 'Sessions',
   'chat.threads.projectGroup': 'Workspace',
+  'chat.threads.chatGroup': 'Chat',
   'chat.threads.new': 'New session',
   'chat.threads.newWorktree': 'New worktree session',
   'chat.draftTarget.label': 'Where the new session runs',
@@ -681,6 +682,8 @@ export const EN_CATALOG = {
   'chat.composer.annotation.save': 'Save',
   'chat.composer.annotation.imageAlt': 'Page screenshot with your mark',
   'chat.composer.annotation.imageMissing': 'The screenshot could not be loaded.',
+  'chat.composer.annotation.wholePage': 'Whole page',
+  'chat.composer.annotation.closeUp': 'Close-up',
   'chat.composer.annotation.element': 'Element',
   'chat.composer.annotation.area': 'Area',
   'chat.composer.annotation.draw': 'Drawing',

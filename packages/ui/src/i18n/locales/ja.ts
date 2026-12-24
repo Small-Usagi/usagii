@@ -320,6 +320,7 @@ export const JA_CATALOG = {
 
   'chat.threads.heading': 'セッション',
   'chat.threads.projectGroup': 'ワークスペース',
+  'chat.threads.chatGroup': 'チャット',
   'chat.threads.new': '新しいセッション',
   'chat.threads.newWorktree': '新しいワークツリーセッション',
   'chat.draftTarget.label': '新しいセッションの実行先',
@@ -693,6 +694,8 @@ export const JA_CATALOG = {
   'chat.composer.annotation.save': '保存',
   'chat.composer.annotation.imageAlt': '印を付けたページのスクリーンショット',
   'chat.composer.annotation.imageMissing': 'スクリーンショットを読み込めませんでした。',
+  'chat.composer.annotation.wholePage': 'ページ全体',
+  'chat.composer.annotation.closeUp': '拡大表示',
   'chat.composer.annotation.element': '要素',
   'chat.composer.annotation.area': '範囲',
   'chat.composer.annotation.draw': '手描き',

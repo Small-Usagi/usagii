@@ -12,6 +12,7 @@ import { AnnotationChipPopover } from '../src/components/chat/composer/Annotatio
 import { ComposerInlineEditor } from '../src/components/chat/composer/ComposerInlineEditor';
 import { MessageText } from '../src/components/chat/timeline/UserPromptBubble';
 import { queuedPromptDisplay } from '../src/features/composer/QueuedFollowUpStrip';
+import { annotationCloseUp } from '../src/lib/annotation-close-up';
 import {
   type BrowserAnnotatorPort,
   createBrowserAnnotator,
@@ -174,11 +175,28 @@ describe('the chip', () => {
     await waitFor(() => expect(ui.getByAltText('Page screenshot with your mark')).toBeTruthy());
     const field = ui.getByLabelText('Comment') as HTMLTextAreaElement;
     expect(field.value).toBe('Fix padding');
+    expect(ui.queryByRole('button', { name: 'Save' })).toBeNull();
+    const picture = ui.getByRole('button', { name: 'Whole page' });
+    expect(picture.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(picture);
+    expect(picture.getAttribute('aria-pressed')).toBe('true');
     fireEvent.input(field, { target: { value: 'Fix margin' } });
+    expect(ui.getByRole('button', { name: 'Save' })).toBeTruthy();
     fireEvent.keyDown(field, { key: 'Enter' });
     flush();
     expect(draftAnnotations(draft())[0]?.annotation.comment).toBe('Fix margin');
     expect(chip('Fix margin')).toBeTruthy();
+  });
+
+  test('the close-up holds the mark and stays inside the page', () => {
+    const viewport = { width: 800, height: 600, dpr: 1 };
+    const crop = (x: number, y: number, width: number, height: number) =>
+      annotationCloseUp({ viewport, region: { x, y, width, height } }, 2);
+    expect(crop(380, 280, 40, 40)).toBe('inset(36.67% 30.00% 36.67% 30.00%)');
+    expect(crop(790, 0, 10, 10)).toBe('inset(0.00% 0.00% 73.33% 60.00%)');
+    // Taller than the slice: starts just above the mark.
+    expect(crop(0, 100, 800, 500)).toBe('inset(12.67% 0.00% 20.67% 0.00%)');
+    expect(crop(0, 0, 800, 600)).toBe('inset(0.00% 0.00% 33.33% 0.00%)');
   });
 
   test('Escape drops the edit', () => {

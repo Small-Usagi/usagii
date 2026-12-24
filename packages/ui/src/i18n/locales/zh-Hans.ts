@@ -305,6 +305,7 @@ export const ZH_HANS_CATALOG = {
 
   'chat.threads.heading': '会话',
   'chat.threads.projectGroup': '工作区',
+  'chat.threads.chatGroup': '对话',
   'chat.threads.new': '新建会话',
   'chat.threads.newWorktree': '新建工作树会话',
   'chat.draftTarget.label': '新会话的运行位置',
@@ -668,6 +669,8 @@ export const ZH_HANS_CATALOG = {
   'chat.composer.annotation.save': '保存',
   'chat.composer.annotation.imageAlt': '带有标记的页面截图',
   'chat.composer.annotation.imageMissing': '无法加载截图。',
+  'chat.composer.annotation.wholePage': '整个页面',
+  'chat.composer.annotation.closeUp': '放大显示',
   'chat.composer.annotation.element': '元素',
   'chat.composer.annotation.area': '区域',
   'chat.composer.annotation.draw': '手绘',

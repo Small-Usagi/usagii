@@ -24,7 +24,7 @@ import {
 import { shownDevice } from '../lib/preview-tab-devices';
 import type { createPreviewTabSession } from '../lib/preview-tab-session';
 import { withoutSyncFlush } from '../lib/sync-signal';
-import { PenLine, ShieldAlert, Smartphone } from '../primitives/icon';
+import { PenTool, ShieldAlert, Smartphone } from '../primitives/icon';
 import {
   hasUntrackedPopoverOverlay,
   isModalOverlayActive,
@@ -554,7 +554,7 @@ export function BrowserPreviewPanel(props: BrowserPreviewPanelProps): JSX.Elemen
                         }}
                         class={CHROME_ICON_BUTTON}
                       >
-                        <PenLine aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
+                        <PenTool aria-hidden="true" class="size-4 shrink-0 stroke-icon" />
                       </button>
                     )}
                   </Show>

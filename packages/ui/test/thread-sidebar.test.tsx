@@ -1030,8 +1030,8 @@ describe('sidebar display mode', () => {
     expect(view.getByRole('button', { name: 'New group' }).hasAttribute('disabled')).toBe(true);
 
     fireEvent.click(picker);
-    fireEvent.click(await waitFor(() => view.getByRole('menuitemradio', { name: 'Workspace' })));
-    await waitFor(() => view.getByRole('button', { name: 'Project to show: Workspace' }));
+    fireEvent.click(await waitFor(() => view.getByRole('menuitemradio', { name: 'Chat' })));
+    await waitFor(() => view.getByRole('button', { name: 'Project to show: Chat' }));
     expect(view.container.textContent).toContain('Loose session');
     expect(view.container.textContent).not.toContain('Main folder session');
   });

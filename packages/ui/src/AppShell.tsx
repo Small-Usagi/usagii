@@ -259,10 +259,11 @@ import {
   Archive,
   Bell,
   Bot,
+  CollapsePane,
   Columns2,
   Comment,
+  ExpandPane,
   FolderTree,
-  FullScreen,
   Gauge,
   GitBranch,
   GitCompare,
@@ -274,7 +275,6 @@ import {
   LayoutGrid,
   ListCollapse,
   MessageSquare,
-  MinimizeScreen,
   Monitor,
   Palette,
   PanelLeft,
@@ -5006,13 +5006,13 @@ export function AppShell(props: AppShellProps): JSX.Element {
                               <Show
                                 when={splitExpanded()}
                                 fallback={
-                                  <FullScreen
+                                  <ExpandPane
                                     class="stroke-icon w-4 h-4 shrink-0"
                                     aria-hidden="true"
                                   />
                                 }
                               >
-                                <MinimizeScreen
+                                <CollapsePane
                                   class="stroke-icon w-4 h-4 shrink-0"
                                   aria-hidden="true"
                                 />
