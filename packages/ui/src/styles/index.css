@@ -3036,25 +3036,131 @@ body,
   gap: var(--ura-space-2);
 }
 
-/* Compaction marker: the line, then its Summary pill centred under the title. */
+/* Compaction marker: the line, and the summary opened in place under it. The label is the toggle, with a small
+   chevron like the thinking block's header; the summary reads as muted text in the line's centred column, in a
+   short area that follows the text while it streams. */
 .ura-timeline-compaction {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   width: 100%;
 }
 
-.ura-timeline-compaction-action {
-  display: flex;
-  justify-content: center;
-  margin-top: calc(var(--ura-space-1) * -1);
-  padding-bottom: var(--ura-space-1);
+.ura-timeline-divider-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-2);
+  min-width: 0;
+  margin: calc(var(--ura-space-1) * -1) calc(var(--ura-space-2) * -1);
+  padding: var(--ura-space-1) var(--ura-space-2);
+  border: 0;
+  border-radius: var(--ura-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--ura-motion-fast) var(--ura-ease-expo-out),
+    color var(--ura-motion-fast) var(--ura-ease-expo-out);
 }
 
-.ura-timeline-compaction-action-icon {
+.ura-timeline-divider-toggle:hover {
+  background: var(--ura-element-fill-hover);
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-divider-toggle:focus-visible {
+  outline: var(--ura-focus-ring-width) solid var(--ura-border-strong);
+  outline-offset: 0;
+}
+
+.ura-timeline-divider-chevron {
   flex: none;
   width: var(--ura-space-3);
   height: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+  transition: transform var(--ura-spring-snappy-duration) var(--ura-spring-snappy);
+}
+
+.ura-timeline-divider-toggle[aria-expanded="true"] .ura-timeline-divider-chevron {
+  transform: rotate(90deg);
+}
+
+.ura-timeline-compaction-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-1);
+  width: min(36rem, 88%);
+  margin: 0 auto var(--ura-space-2);
+}
+
+.ura-timeline-compaction-scroll {
+  max-height: min(16rem, 40vh);
+  overflow-y: auto;
+  padding-inline: var(--ura-space-3);
+  border-inline-start: var(--ura-hairline) dashed var(--ura-border-strong);
+  color: var(--ura-fg-secondary);
+  font-size: var(--ura-type-caption);
+  line-height: 1.55;
+}
+
+/* While it streams, the oldest lines fade out at the top, the way the thinking trail does. */
+.ura-timeline-compaction-text[data-streaming="true"] .ura-timeline-compaction-scroll {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ura-space-6));
+}
+
+.ura-timeline-compaction-md {
+  font-size: inherit;
+  color: inherit;
+}
+
+.ura-timeline-compaction-md :is(h1, h2, h3, h4) {
+  margin-block: var(--ura-space-2) var(--ura-space-1);
+  font-size: var(--ura-type-caption);
+  font-weight: var(--ura-label-weight);
+  color: var(--ura-fg-primary);
+}
+
+.ura-timeline-compaction-wait {
+  margin: 0;
+  color: var(--ura-fg-muted);
+}
+
+.ura-timeline-compaction-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ura-space-2);
+  min-height: var(--ura-space-6);
+  padding-inline-start: var(--ura-space-3);
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+.ura-timeline-compaction-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ura-space-2);
+  min-width: 0;
+}
+
+.ura-timeline-compaction-meta > * + *::before {
+  content: "·";
+  margin-inline-end: var(--ura-space-2);
+}
+
+.ura-timeline-compaction-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ura-space-1);
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ura-timeline-divider-toggle,
+  .ura-timeline-divider-chevron {
+    transition: none;
+  }
 }
 
 .ura-compaction-summary-copy:focus-visible {
