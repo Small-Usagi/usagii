@@ -2,11 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { annotationLabel } from '@usagii/shared';
 import { createEffect, onCleanup, untrack } from 'solid-js';
 import type { DraftPart, DraftPosition, OrderedDraftState } from '../../../lib/ordered-draft';
-import {
-  isGithubMention,
-  removePart,
-  replaceDraftParts,
-} from '../../../lib/ordered-draft';
+import { isGithubMention, removePart, replaceDraftParts } from '../../../lib/ordered-draft';
 import {
   FileText,
   GitPullRequest,
