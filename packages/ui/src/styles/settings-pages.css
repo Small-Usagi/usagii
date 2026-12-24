@@ -558,6 +558,15 @@
     calc(var(--ura-space-3) + 32px + var(--ura-space-4));
 }
 
+/* The space above the editor belongs to it, so a repo without the file leaves no gap. */
+.ura-set-rules-editor {
+  margin-block-start: calc(-1 * var(--ura-space-3));
+}
+
+.ura-set-rules-editor .ura-md-editor-wrap {
+  padding-block-start: var(--ura-space-3);
+}
+
 .ura-set-repo-actions {
   display: flex;
   align-items: center;
