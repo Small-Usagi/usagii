@@ -82,7 +82,7 @@ export function StickyActionBar(props: StickyActionBarProps): JSX.Element {
             props.compact ? 'ura-sticky-save-bar ura-sticky-action-compact' : 'ura-sticky-save-bar'
           }
         >
-          <span class="ura-sticky-save-status">
+          <span class="ura-sticky-save-status" role="status">
             <Show when={showDot()}>
               <span class="ura-sticky-save-dot" aria-hidden="true" />
             </Show>

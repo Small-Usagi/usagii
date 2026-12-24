@@ -26,7 +26,7 @@ export const EN_CATALOG = {
   'shell.view.preview': 'Preview',
   'shell.view.browser': 'Browser',
   'settings.unsaved.title': 'Discard unsaved changes?',
-  'settings.unsaved.providerTitle': 'Unsaved provider changes',
+  'settings.unsaved.providerTitle': 'Unsaved changes',
   'settings.unsaved.description':
     'You have unsaved changes on this page. Would you like to save them before leaving or discard them?',
   'settings.unsaved.keep': 'Keep editing',
