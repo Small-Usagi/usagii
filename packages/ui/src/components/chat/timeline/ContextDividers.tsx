@@ -555,9 +555,17 @@ export function CompactingBlock(props: CompactingBlockProps): JSX.Element {
   const [now, setNow] = createSignal(clock());
   const timer = setInterval(() => setNow(clock()), 1000);
   onCleanup(() => clearInterval(timer));
-  const [choice, setChoice] = createSignal<boolean | null>(null);
+  // The reader's open or closed choice holds for one compaction only, keyed by when it started,
+  // so another thread's compaction (or the next one) starts from the default again.
+  const [choice, setChoice] = createSignal<{
+    readonly startedAt: number;
+    readonly open: boolean;
+  } | null>(null);
   const summary = () => props.compaction.summaryMd ?? '';
-  const open = () => choice() ?? summary().length > 0;
+  const open = () => {
+    const c = choice();
+    return c !== null && c.startedAt === props.compaction.startedAt ? c.open : summary().length > 0;
+  };
   const elapsed = () => formatCompactingElapsed(now() - props.compaction.startedAt);
   const reason = () =>
     props.compaction.manual ? t('chat.compacting.reason.manual') : t('chat.compacting.reason.auto');
@@ -577,7 +585,11 @@ export function CompactingBlock(props: CompactingBlockProps): JSX.Element {
           data-live="true"
         />
         <div class="ura-timeline-divider-body" data-layout="row">
-          <CompactionToggle controls={id} open={open()} onToggle={() => setChoice(!open())}>
+          <CompactionToggle
+            controls={id}
+            open={open()}
+            onToggle={() => setChoice({ startedAt: props.compaction.startedAt, open: !open() })}
+          >
             <span class="ura-timeline-divider-route">
               <ListCollapse
                 class="ura-timeline-divider-glyph ura-timeline-compacting-glyph"

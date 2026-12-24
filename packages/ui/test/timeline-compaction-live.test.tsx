@@ -291,6 +291,22 @@ describe('CompactingBlock streaming summary', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
   });
 
+  test('a closed choice holds for one compaction only', () => {
+    const [live, setLive] = createSignal<{
+      manual: boolean;
+      startedAt: number;
+      summaryMd?: string;
+    }>({ manual: false, startedAt: 1, summaryMd: 'First' });
+    const { getByRole } = withI18n(() => <CompactingBlock compaction={live()} now={() => 0} />);
+    const toggle = getByRole('button', { name: /Compacting context/ });
+    fireEvent.click(toggle);
+    flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    setLive({ manual: false, startedAt: 2, summaryMd: 'Another thread' });
+    flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });
+
   test('the side panel is an icon button under the live text', () => {
     let opened = 0;
     const { getByRole } = withI18n(() => (

@@ -1090,7 +1090,7 @@ export const chatDocs: readonly ComponentDocEntry[] = [
     section: 'timeline',
     status: 'canonical',
     summary:
-      'A live row at the end of the chat while the context is being compacted. The dashed lines move, the title shimmers and the time it has taken counts up; screen readers also hear why it is running. When the first summary text arrives the row opens by itself and streams it under the line, following the newest lines like the thinking block; the label folds it again. When compaction finishes it goes away and the CompactionDivider appears in its place.',
+      'A live row at the end of the chat while the context is being compacted. The dashed lines move, the title shimmers and the time it has taken counts up; screen readers also hear why it is running. When the first summary text arrives the row opens by itself, unless you have already opened or closed it for this compaction, and streams it under the line, following the newest lines like the thinking block; the label folds it again. When compaction finishes it goes away and the CompactionDivider appears in its place.',
     guidelines: {
       doUse: [
         'Drive it from the chat session (compactionInProgress), which follows the engine for both kinds of compaction.',
