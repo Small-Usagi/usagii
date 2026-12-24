@@ -16,6 +16,7 @@ import { registerBackupFeature } from './backup';
 import { registerCommandsFeature } from './commands';
 import { registerCompactionFeature } from './compaction';
 import { registerComputerFeature } from './computer';
+import { registerGithubFeature } from './github';
 import type { HostBridge } from './host';
 import { registerImportFeature } from './import';
 import { registerIntegrationsFeature } from './integrations';
@@ -71,6 +72,7 @@ const FEATURES: readonly ((ctx: AppFeatureContext) => AppFeatureHandle | undefin
   registerCommandsFeature,
   registerCompactionFeature,
   registerComputerFeature,
+  registerGithubFeature,
   registerImportFeature,
   registerIntegrationsFeature,
   registerMcpFeature,

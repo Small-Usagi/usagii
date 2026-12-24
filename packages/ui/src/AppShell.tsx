@@ -96,6 +96,7 @@ import {
 } from './lib/engine-ipc';
 import { createExtensibilitySession } from './lib/extensibility-session';
 import type { DirectoryPickerFn, FilePickerFn } from './lib/file-picker';
+import { closeGithubAttach, githubAttachRequest } from './lib/github-attach';
 import { createHarnessInstalls } from './lib/harness-installs';
 import { createHotkeySettings, type HotkeySettingsIpcPort } from './lib/hotkey-settings';
 import { createImportSession, importHeading } from './lib/import-session';
@@ -207,6 +208,9 @@ const LazyBrowserPreviewPanel = lazy(() =>
   loadBrowserPreviewPanel().then((m) => ({ default: m.BrowserPreviewPanel })),
 );
 const LazyGitWorkspace = lazy(() => loadGitWorkspace().then((m) => ({ default: m.GitWorkspace })));
+const LazyGithubAttach = lazy(() =>
+  import('./features/github/GithubAttachWindow').then((m) => ({ default: m.GithubAttachWindow })),
+);
 const LazyImportDialog = lazy(() =>
   import('./features/import/ImportDialog').then((m) => ({ default: m.ImportDialog })),
 );
@@ -1375,6 +1379,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
   } as const;
   const SETTINGS_MODAL_ENTRY = { instanceId: 'settings', modalId: 'settings-hub' } as const;
   const IMPORT_ENTRY = { instanceId: 'import-chats', modalId: 'import-chats' } as const;
+  const GITHUB_ENTRY = { instanceId: 'github-attach', modalId: 'github-attach' } as const;
   const CONFIRM_LEAVE_ENTRY = { instanceId: 'confirm-leave', modalId: 'confirm-gate' } as const;
   // Rewind overwrites files, so every entry point (Timeline pill, Composer `/rewind`) confirms
   // through ModalHost first; ModalHost also parks native WebView2 panes under the backdrop.
@@ -3384,6 +3389,30 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ),
     },
     {
+      id: 'github-attach',
+      get title() {
+        return i18n.t('github.title');
+      },
+      size: 'palette',
+      layout: 'bare',
+      dismissible: true,
+      component: (modalProps) => (
+        <Show when={githubAttachRequest()} keyed>
+          {(request) => (
+            <Loading fallback={<div class="ura-gh" />}>
+              <LazyGithubAttach
+                chat={request.chat ?? chatPlace()}
+                first={request.first}
+                onAttach={request.onAttach}
+                onClose={modalProps.onClose}
+                openUrl={(url) => void previewIpc.openExternal?.(url)}
+              />
+            </Loading>
+          )}
+        </Show>
+      ),
+    },
+    {
       id: 'import-chats',
       get title() {
         return i18n.t(importHeading(importSession.state()).title);
@@ -5042,6 +5071,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                         ...(commandPaletteOpen() ? [COMMAND_PALETTE_ENTRY] : []),
                         ...(settingsOpen() ? [SETTINGS_MODAL_ENTRY] : []),
                         ...(importOpen() ? [IMPORT_ENTRY] : []),
+                        ...(githubAttachRequest() ? [GITHUB_ENTRY] : []),
                         ...(settingsOpen() && pendingLeave() !== null ? [CONFIRM_LEAVE_ENTRY] : []),
                         ...(pendingRewind() !== null ? [CONFIRM_REWIND_ENTRY] : []),
                         ...(engineReconnecting() ? [ENGINE_RECONNECTING_ENTRY] : []),
@@ -5051,6 +5081,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
                       onClose={(instanceId) => {
                         if (instanceId === 'command-palette') setCommandPaletteOpen(false);
                         else if (instanceId === 'import-chats') setImportOpen(false);
+                        else if (instanceId === 'github-attach') closeGithubAttach();
                         else if (instanceId === 'confirm-rewind') settleRewindConfirm(false);
                         else if (instanceId === 'confirm-leave') setPendingLeave(null);
                         else leaveSettings(() => setSettingsOpen(false));

@@ -48,6 +48,8 @@ export const COMPOSER_TRIGGER_KINDS = {
     'staged',
     'commit',
     'branch',
+    'pr',
+    'issue',
     'errors',
     'terminal',
     'runtime',

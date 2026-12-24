@@ -104,6 +104,8 @@ const ALWAYS_MASKED_KINDS: ReadonlySet<string> = new Set([
   'staged',
   'commit',
   'branch',
+  'pr',
+  'issue',
 ]);
 
 function fuzzyScore(label: string, query: string): number {
