@@ -115,6 +115,8 @@ export interface TimelineProps {
   readonly inlineShell?: InlineShellSession;
   /** Opens or focuses the terminal (code fence "Open in Terminal"). */
   readonly onOpenTerminal?: () => void;
+  /** Last block of the conversation; followed while it grows if the reader is at the end. */
+  readonly tail?: JSX.Element;
 }
 
 const VIRTUAL_VIEWPORT_FALLBACK_WIDTH = 800;
@@ -353,7 +355,16 @@ export function Timeline(props: TimelineProps): JSX.Element {
         })
       : null;
 
+  // The tail block sits outside the virtual track, so its growth is followed on its own.
+  const tailResizeObserver =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => {
+          if (wasAtTail) scrollToTail();
+        })
+      : null;
+
   onCleanup(() => {
+    tailResizeObserver?.disconnect();
     rowResizeObserver?.disconnect();
     cancelSmoothScroll?.();
     cancelSmoothScroll = undefined;
@@ -1365,6 +1376,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
               onEditSteer={props.onEditSteer}
               onCancelSteer={props.onCancelSteer}
             />
+            <div ref={(el) => tailResizeObserver?.observe(el)}>{props.tail}</div>
           </Show>
         </div>
       </SmartScrollArea>

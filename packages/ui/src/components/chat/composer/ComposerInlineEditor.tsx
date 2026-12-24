@@ -132,7 +132,7 @@ export function ComposerInlineEditor(props: ComposerInlineEditorProps): JSX.Elem
         ? `${part.label} · ${t('chat.composer.partDecoding')}`
         : part.kind === 'image' && part.status === 'error'
           ? `${part.label} · ${t('chat.composer.partFailed', { code: part.errorCode ?? 'error' })}`
-          : part.kind === 'mention'
+          : part.kind === 'mention' && part.mentionKind !== 'errors'
             ? part.ref
             : part.label;
     el.title = `${kind}: ${label}`;

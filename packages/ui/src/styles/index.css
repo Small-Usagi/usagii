@@ -17504,14 +17504,76 @@ span.ura-thinking-detail {
   background: var(--ura-safety-warning-fg);
 }
 
-/* Clipboard error offer above the composer: one pill plus its dismiss button. */
+/* Clipboard error offer inside the message box: dashed until it is attached. */
 .ura-clipboard-error-chip {
   display: flex;
   align-items: center;
   gap: var(--ura-space-1);
   min-width: 0;
-  padding-bottom: var(--ura-space-2);
+  padding: var(--ura-space-2) var(--ura-space-3) 0;
   animation: uraChipPop var(--ura-motion-base) var(--ura-ease-expo-out) backwards;
+}
+
+.ura-clipboard-error-chip > :first-child {
+  flex: 0 1 auto;
+}
+
+.ura-clipboard-error-chip > :last-child,
+.ura-clipboard-error-chip > :nth-child(2) {
+  flex: none;
+}
+
+.ura-clipboard-error-chip > :first-child .ura-btn {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ura-safety-error-fg);
+}
+
+.ura-clipboard-error-chip > :first-child .ura-btn-content {
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.ura-clipboard-error-chip > :first-child .ura-btn-visual {
+  border: var(--ura-hairline) dashed var(--ura-safety-error-fg);
+}
+
+.ura-clipboard-error-hint {
+  flex: none;
+  color: var(--ura-fg-muted);
+  font-size: var(--ura-type-caption);
+}
+
+@container chat-composer (max-width: 420px) {
+  .ura-clipboard-error-hint {
+    display: none;
+  }
+}
+
+/* "Where you left off": the last block of the conversation. */
+.ura-recap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ura-space-3);
+}
+
+.ura-recap-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--ura-space-1) var(--ura-space-4);
+  margin: 0;
+  font-size: var(--ura-type-caption);
+  line-height: 1.5;
+}
+
+.ura-recap-facts dt {
+  color: var(--ura-fg-muted);
+}
+
+.ura-recap-facts dd {
+  margin: 0;
+  color: var(--ura-fg-primary);
+  overflow-wrap: anywhere;
 }
 
 .ura-queued-followup-strip {

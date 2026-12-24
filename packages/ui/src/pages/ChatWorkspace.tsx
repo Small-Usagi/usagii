@@ -36,7 +36,7 @@ export interface ChatWorkspaceProps {
   readonly hideHeader?: boolean;
   readonly headerTrailing?: JSX.Element;
   readonly inspectorOpen: boolean;
-  /** Clipboard error offered above the composer. */
+  /** Clipboard error offered inside the message box. */
   readonly clipboardError?: ClipboardErrorWatcher;
   /** "Where you left off" facts for the open session. */
   readonly recap?: SessionRecapStore;
@@ -395,6 +395,21 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             mockPreviewBaseUrl={props.mockPreviewBaseUrl}
             mockPreviewReceiptsForTurn={props.mockPreviewReceiptsForTurn}
             onOpenMockPreview={props.onOpenMockPreview}
+            tail={
+              <Show when={props.recap}>
+                {(store) => (
+                  <WhereYouLeftOffBanner
+                    recap={store().recap()}
+                    onResume={(prompt) => {
+                      fillComposer(prompt);
+                      store().hide();
+                    }}
+                    onReviewDiff={props.onOpenGit}
+                    onDismiss={() => store().dismiss()}
+                  />
+                )}
+              </Show>
+            }
           />
           <QueuedFollowUpStrip
             items={displayedQueued()}
@@ -403,19 +418,6 @@ export function ChatWorkspace(props: ChatWorkspaceProps): JSX.Element {
             onEdit={handleEditBuffered}
             onCancel={deleteQueued}
           />
-        </Show>
-        <Show when={props.recap}>
-          {(store) => (
-            <WhereYouLeftOffBanner
-              recap={store().recap()}
-              onResume={(prompt) => {
-                fillComposer(prompt);
-                store().hide();
-              }}
-              onReviewDiff={props.onOpenGit}
-              onDismiss={() => store().dismiss()}
-            />
-          )}
         </Show>
         <div class="relative" data-chat-composer-slot="true">
           <Composer

@@ -1422,16 +1422,6 @@ export function Composer(props: ComposerProps): JSX.Element {
         </div>
       </Show>
 
-      <Show when={props.clipboardError}>
-        {(watcher) => (
-          <ClipboardErrorChip
-            candidate={watcher().candidate()}
-            onAttach={attachClipboardError}
-            onDismiss={() => watcher().dismiss()}
-          />
-        )}
-      </Show>
-
       {/* The plan: a docked tab on the shell's top edge, collapsed to the step in progress. */}
       <Show when={planDock()}>
         {(plan) => (
@@ -1475,6 +1465,16 @@ export function Composer(props: ComposerProps): JSX.Element {
           onPick={pickSlashCommand}
           onClose={() => setSlashDismissedFor(rawDraftText())}
         />
+        {/* A copied error, offered where it would land; dashed until it is attached. */}
+        <Show when={props.clipboardError}>
+          {(watcher) => (
+            <ClipboardErrorChip
+              candidate={watcher().candidate()}
+              onAttach={attachClipboardError}
+              onDismiss={() => watcher().dismiss()}
+            />
+          )}
+        </Show>
         {/* Quoted GenUI blocks: inline chips at the start of the draft, hover/focus shows the comment. */}
         <GenUiReferenceChips
           references={props.quotedReferences ?? []}

@@ -189,9 +189,10 @@ describe('clipboard error chip', () => {
       <ChatWorkspace session={chat} inspectorOpen={false} clipboardError={clip.watcher} />
     ));
     await clip.focus();
-    const attach = await view.findByText(
+    const attach = await view.findByLabelText(
       'Attach error: TypeError in auth.ts:42 (+2 files · 310 tok)',
     );
+    expect(attach.closest('.ura-chat-composer-shell')).not.toBeNull();
     expect(chat.currentDraft().parts.some((p) => p.kind === 'mention')).toBe(false);
     fireEvent.click(attach);
     const pill = chat.currentDraft().parts.find((p) => p.kind === 'mention');
@@ -200,6 +201,9 @@ describe('clipboard error chip', () => {
       mentionKind: 'errors',
       label: 'TypeError in auth.ts:42',
     });
+    flush();
+    const shown = view.container.querySelector('[data-ref-kind="errors"]');
+    expect(shown?.textContent).toContain('TypeError in auth.ts:42');
     const prompt = toPlainPrompt(chat.currentDraft());
     expect(prompt).toContain('<attached_context');
     expect(prompt).toContain('{{API_KEY_1}}');
@@ -243,20 +247,21 @@ describe('Where You Left Off', () => {
     setRecap(recapFacts());
     flush();
     const banner = view.container.querySelector<HTMLElement>('[data-recap-banner]');
-    expect(banner?.querySelectorAll('li')).toHaveLength(3);
+    expect(banner?.querySelectorAll('dd')).toHaveLength(3);
+    expect(banner?.closest('.ura-chat-log')).not.toBeNull();
     expect(banner?.textContent).toContain('Fix the login redirect');
     expect(banner?.textContent).toContain('feat/login, 2 changed: src/auth.ts, src/session.ts');
     expect(banner?.textContent).toContain('Add a regression test');
     setRecap(recapFacts({ nextStep: null }));
     flush();
-    expect(banner?.querySelectorAll('li')).toHaveLength(2);
-    expect(banner?.textContent).not.toContain('Next step');
+    expect(banner?.querySelectorAll('dd')).toHaveLength(2);
+    expect(banner?.textContent).not.toContain('Next');
     setRecap(recapFacts());
     flush();
-    fireEvent.click(view.getByText('Review Diff'));
+    fireEvent.click(view.getByText('Review changes'));
     fireEvent.click(view.getByLabelText('Dismiss'));
     expect([reviewed, dismissed]).toEqual([1, 1]);
-    fireEvent.click(view.getByText('Resume Next Step'));
+    fireEvent.click(view.getByText('Resume'));
     const box = view.container.querySelector<HTMLElement>(
       '[data-draft-text-part], [role="textbox"]',
     );
@@ -459,9 +464,9 @@ describe('app shell wiring', () => {
     ));
     await waitFor(() => expect(calls).toContain(`recap:${THREAD}`));
     expect(calls).toContain('titles');
-    await view.findByText('Resume Next Step');
+    await view.findByText('Resume');
     window.dispatchEvent(new Event('focus'));
-    await view.findByText('Attach error: TypeError in auth.ts:42 (+2 files · 310 tok)');
+    await view.findByLabelText('Attach error: TypeError in auth.ts:42 (+2 files · 310 tok)');
     themeRoot.remove();
   });
 });

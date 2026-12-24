@@ -20,6 +20,8 @@ export interface WhereYouLeftOffBannerProps {
  * - Facts the engine read from the journal and Git (no model call): last activity, working tree and,
  *   when the last turn left one open, the next step.
  * - Resume only fills the composer. Dismiss hides the recap until those facts change.
+ * - The last block of the conversation, under the final reply: it scrolls with the chat and takes no
+ *   space from the composer.
  * - Opens and closes through the shared `<Collapse />` accordion; the last recap stays rendered while
  *   it closes.
  * @consumers `pages/ChatWorkspace.tsx`
@@ -57,57 +59,50 @@ export function WhereYouLeftOffBanner(props: WhereYouLeftOffBannerProps): JSX.El
     <Collapse open={props.recap !== null} data-recap-banner="true">
       <Show when={shown()}>
         {(recap) => (
-          <div class="ura-chat-composer-card pb-2">
-            <section
-              class="ura-chat-column box-border rounded-panel bg-bg-elevated border border-solid border-border-subtle px-4 py-3 flex flex-col gap-2"
-              aria-label={t('recap.title')}
-            >
-              <div class="flex items-center gap-2 text-fg-primary">
-                <History class="stroke-icon w-4 h-4 shrink-0 text-fg-muted" aria-hidden="true" />
-                <span class="flex-1 min-w-0 truncate text-caption font-heading">
-                  {t('recap.title')}
-                </span>
-                <PillButton
-                  variant="ghost"
-                  size="xs"
-                  iconOnly
-                  ariaLabel={t('recap.dismiss')}
-                  title={t('recap.dismiss')}
-                  onClick={() => props.onDismiss()}
-                >
-                  <X class="stroke-icon w-3 h-3" aria-hidden="true" />
+          <section class="ura-recap" aria-label={t('recap.title')}>
+            <div class="ura-timeline-divider" aria-hidden="true">
+              <span class="ura-timeline-divider-rule" data-side="start" />
+              <span class="ura-timeline-divider-route">
+                <History class="ura-timeline-divider-glyph stroke-icon" />
+                {t('recap.title')}
+              </span>
+              <span class="ura-timeline-divider-rule" data-side="end" />
+            </div>
+            <dl class="ura-recap-facts">
+              <Show when={recap().nextStep}>
+                {(step) => (
+                  <>
+                    <dt>{t('recap.next.label')}</dt>
+                    <dd>{step()}</dd>
+                  </>
+                )}
+              </Show>
+              <dt>{t('recap.activity.label')}</dt>
+              <dd>{lastActivity(recap())}</dd>
+              <dt>{t('recap.tree.label')}</dt>
+              <dd>{workingTree(recap())}</dd>
+            </dl>
+            <div class="flex flex-wrap items-center gap-2">
+              <PillButton variant="secondary" size="sm" onClick={() => resume(recap())}>
+                {t('recap.resume')}
+              </PillButton>
+              <Show when={props.onReviewDiff && recap().workingTree.changedFiles > 0}>
+                <PillButton variant="secondary" size="sm" onClick={() => props.onReviewDiff?.()}>
+                  {t('recap.reviewDiff')}
                 </PillButton>
-              </div>
-              <ul class="m-0 p-0 list-none flex flex-col gap-1 text-caption text-fg-secondary">
-                <li class="truncate" title={recap().lastActivity}>
-                  <span class="text-fg-muted">{t('recap.activity.label')} </span>
-                  {lastActivity(recap())}
-                </li>
-                <li class="truncate" title={workingTree(recap())}>
-                  <span class="text-fg-muted">{t('recap.tree.label')} </span>
-                  {workingTree(recap())}
-                </li>
-                <Show when={recap().nextStep}>
-                  {(step) => (
-                    <li class="truncate" title={step()}>
-                      <span class="text-fg-muted">{t('recap.next.label')} </span>
-                      {step()}
-                    </li>
-                  )}
-                </Show>
-              </ul>
-              <div class="flex flex-wrap items-center gap-2">
-                <PillButton variant="secondary" size="sm" onClick={() => resume(recap())}>
-                  {t('recap.resume')}
-                </PillButton>
-                <Show when={props.onReviewDiff && recap().workingTree.changedFiles > 0}>
-                  <PillButton variant="ghost" size="sm" onClick={() => props.onReviewDiff?.()}>
-                    {t('recap.reviewDiff')}
-                  </PillButton>
-                </Show>
-              </div>
-            </section>
-          </div>
+              </Show>
+              <PillButton
+                variant="ghost"
+                size="sm"
+                iconOnly
+                ariaLabel={t('recap.dismiss')}
+                title={t('recap.dismiss')}
+                onClick={() => props.onDismiss()}
+              >
+                <X class="stroke-icon w-3 h-3" aria-hidden="true" />
+              </PillButton>
+            </div>
+          </section>
         )}
       </Show>
     </Collapse>
