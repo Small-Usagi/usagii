@@ -150,19 +150,20 @@ describe('SkillsPage', () => {
     await settle();
     fireEvent.click(page.view.getByRole('combobox', { name: /^Group/ }));
     await settle();
-    fireEvent.click(page.view.getByRole('option', { name: 'New group…' }));
-    await settle();
-    const name = page.view.getByLabelText('Name of the group') as HTMLInputElement;
+    const name = page.view.getByLabelText('Find or create a group') as HTMLInputElement;
     fireEvent.input(name, { target: { value: 'usagii' } });
+    await settle();
     fireEvent.keyDown(name, { key: 'Enter' });
     await settle();
     expect(page.view.container.textContent).toContain("Usagii's own group can't be added to.");
     expect(page.settingSaves).toEqual([]);
-    fireEvent.input(name, { target: { value: 'Git' } });
+    fireEvent.input(name, { target: { value: ' Git ' } });
+    await settle();
+    expect(page.view.getByRole('option', { name: 'Create "Git"' })).toBeTruthy();
     fireEvent.keyDown(name, { key: 'Enter' });
     await settle();
     expect(page.settingSaves).toEqual([{ groups: { 'code-review': 'Git' } }]);
-    expect(page.view.queryByLabelText('Name of the group')).toBeNull();
+    expect(page.view.getByRole('combobox', { name: /^Group/ }).textContent).toContain('Git');
   });
 
   test('built-in skills stand in their own group and can only be read', async () => {
@@ -173,6 +174,10 @@ describe('SkillsPage', () => {
     expect(page.view.container.textContent).toContain('Looks over your uncommitted changes');
     expect(page.view.container.textContent).toContain('No skills yet.');
     fireEvent.click(page.view.getByRole('button', { name: /review-changes/ }));
+    await settle();
+    // It opens on the preview; the text behind it can only be read.
+    expect(page.view.getByRole('heading', { name: 'Code review' })).toBeTruthy();
+    fireEvent.click(page.view.getByRole('button', { name: 'Text' }));
     await settle();
     expect((page.view.getByLabelText('Instructions') as HTMLTextAreaElement).readOnly).toBe(true);
     expect(page.view.queryByLabelText('Name')).toBeNull();

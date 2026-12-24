@@ -17,3 +17,4 @@ export {
   type PropertyRowProps,
 } from './PropertyRow';
 export { StickyActionBar, type StickyActionBarProps } from './StickyActionBar';
+export { TitleInput, type TitleInputProps } from './TitleInput';
