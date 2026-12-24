@@ -195,6 +195,7 @@ describe('title_source guard', () => {
 
   test('automatic phases skip later turns and side chats', () => {
     expect(setup('session', 2).set('Draft', 'auto_draft').changed).toBe(false);
+    expect(setup('session', 2).set('Agent name', 'acp_native').changed).toBe(false);
     expect(setup('side').set('Draft', 'auto_draft').changed).toBe(false);
   });
 

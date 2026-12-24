@@ -153,12 +153,13 @@ export function classifyClipboardError(text: string): ClassifiedError | null {
 /** Lists worktree files with one of `names` (honouring ignore files) within the time budget. */
 export type FindFilesFn = (root: string, names: readonly string[]) => Promise<readonly string[]>;
 
-const findFilesWithRipgrep: FindFilesFn = async (root, names) => {
+/** Filters by name here: ripgrep's `--glob` would override the ignore files. */
+export const findFilesWithRipgrep: FindFilesFn = async (root, names) => {
   const rg = ToolManager.resolveRipgrep();
   if (!rg) return [];
   try {
-    const globs = names.flatMap((name) => ['--glob', `**/${name}`]);
-    const child = Bun.spawn([rg, '--no-config', '--files', ...globs], {
+    const wanted = new Set(names.map((name) => name.toLowerCase()));
+    const child = Bun.spawn([rg, '--no-config', '--files'], {
       cwd: root,
       stdout: 'pipe',
       stderr: 'ignore',
@@ -167,7 +168,10 @@ const findFilesWithRipgrep: FindFilesFn = async (root, names) => {
     });
     const out = await new Response(child.stdout).text();
     if ((await child.exited) !== 0) return [];
-    return out.split(/\r?\n/).filter(Boolean).slice(0, 2_000);
+    return out
+      .split(/\r?\n/)
+      .filter((path) => wanted.has(basename(slashes(path)).toLowerCase()))
+      .slice(0, 2_000);
   } catch {
     return [];
   }

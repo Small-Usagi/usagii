@@ -1794,6 +1794,8 @@ export class DurableChatService implements ContextChatDelegate {
   private readonly worktreeStatus: WorktreeStatusReader;
   /** Renames an ACP agent has not heard yet (its process only lives during a turn). */
   private readonly pendingAgentTitles = new Map<string, string>();
+  /** The last title each live agent was offered, so a refusal is not repeated on every event. */
+  private readonly offeredAgentTitles = new WeakMap<AdapterContract, string>();
   /** Turn id → whether its low-confidence draft title was stored. */
   private readonly lowConfidenceTitles = new Map<string, Promise<boolean>>();
   private readonly planAccess: DurableChatOptions['planAccess'];
@@ -4820,13 +4822,15 @@ export class DurableChatService implements ContextChatDelegate {
     if (title) await this.applyAutoTitle(input.threadId, title, 'auto_refined');
   }
 
-  /** Hands a pending rename to a live agent session; it stays pending until one accepts it. */
+  /** Offers a pending rename to a live agent once; it stays pending until an agent accepts it. */
   private async forwardTitleToAgent(
     threadId: string,
     adapter: AdapterContract | undefined,
   ): Promise<void> {
     const title = this.pendingAgentTitles.get(threadId);
     if (title === undefined || !adapter?.setSessionTitle) return;
+    if (this.offeredAgentTitles.get(adapter) === title) return;
+    this.offeredAgentTitles.set(adapter, title);
     const sent = await adapter.setSessionTitle(title).catch(() => false);
     if (sent && this.pendingAgentTitles.get(threadId) === title) {
       this.pendingAgentTitles.delete(threadId);

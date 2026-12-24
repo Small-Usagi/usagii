@@ -17,6 +17,7 @@ import { DiskBlobStore } from '../src/blobs/disk-store';
 import {
   ClipboardErrorDetector,
   classifyClipboardError,
+  findFilesWithRipgrep,
 } from '../src/context/clipboard-error-detector';
 import {
   buildSessionRecap,
@@ -170,6 +171,18 @@ describe('ClipboardErrorDetector', () => {
       rootPath,
     });
     expect(two?.files).toEqual([]);
+  });
+
+  test.skipIf(!Bun.which('rg'))('the name search skips ignored folders', async () => {
+    const root = tree({
+      '.git/HEAD': 'ref: refs/heads/main',
+      '.gitignore': 'dist/',
+      'src/auth.ts': source,
+      'src/other.ts': source,
+      'dist/auth.ts': source,
+    });
+    const found = await findFilesWithRipgrep(root, ['auth.ts']);
+    expect(found.map((path) => path.replaceAll('\\', '/'))).toEqual(['src/auth.ts']);
   });
 
   test('never reads outside the worktree', async () => {
@@ -493,6 +506,30 @@ describe('DurableChatService daily-driver frames', () => {
     expect(sent).toEqual(['Mine']);
     expect(t.titles).toEqual([]);
     expect(await t.title()).toBe('Mine');
+  });
+
+  test('an agent title on a later turn does not rename the session', async () => {
+    const events: AdapterEvent[] = [text('hi'), done];
+    const t = await setup(events);
+    await t.turn('Fix the parser in `lexer.ts`');
+    events.unshift({ kind: 'session_info', sessionId: 's2', title: 'Only the last part' });
+    await t.turn('and now the docs');
+    expect(await t.title()).toBe('Fix the parser in lexer.ts');
+  });
+
+  test('an agent that refuses a rename is asked once, not on every event', async () => {
+    let asked = 0;
+    const t = await setup([text('a'), text('b'), text('c'), done], async () => {
+      asked += 1;
+      return false;
+    });
+    await t.call(
+      'thread.title.set',
+      { threadId: t.threadId, title: 'Mine' },
+      'thread.title.result',
+    );
+    await t.turn('Fix the parser');
+    expect(asked).toBe(1);
   });
 
   test('turning the setting off stops every automatic title', async () => {

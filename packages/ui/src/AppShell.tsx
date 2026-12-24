@@ -666,7 +666,6 @@ export function AppShell(props: AppShellProps): JSX.Element {
       ? createThreadTitleSettings(ipc as unknown as ThreadTitleSettingsIpc)
       : undefined;
   });
-  void threadTitleSettings?.load();
   // Clipboard error chip, "Where you left off" and `/sync-checklist`: present only with an engine
   // that answers them.
   const dailyDriverIpc: DailyDriverIpc | undefined = untrack(() => {
@@ -3979,6 +3978,7 @@ export function AppShell(props: AppShellProps): JSX.Element {
           i18n.setLocale(appearanceSession.state().settings.locale);
         }
         void chatSession.load();
+        void threadTitleSettings?.load();
         void workspaceSession.load();
         void parallelSession.load();
         void providerSession.load();

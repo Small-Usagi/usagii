@@ -1032,11 +1032,12 @@ export function createThreadOpsStore(db: Database, now: () => number): ThreadOps
             )
             .get(threadId);
           if (!row) throw new DbError('not_found', 'thread not found');
-          const isPhase = source === 'auto_draft' || source === 'auto_refined';
+          // Later turns may run on a fresh agent session, whose title describes only that part.
+          const firstTurnOnly = source !== 'user';
           const allowed =
             canReplaceThreadTitle(row.source, source) &&
             (source === 'user' || row.kind === 'session') &&
-            (!isPhase || row.turns === 1);
+            (!firstTurnOnly || row.turns === 1);
           if (!allowed || (row.title === clean && row.source === source)) {
             return { changed: false, title: row.title, titleSource: row.source };
           }

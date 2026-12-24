@@ -34,7 +34,7 @@ export function createThreadTitleSettings(ipc: ThreadTitleSettingsIpc): ThreadTi
         if (saves === 0) setLocal(saved.autoGenerateThreadTitles);
         setReady(true);
       } catch {
-        // Stays disabled; opening Settings again retries.
+        // Stays disabled until the next load.
       }
     },
     async setAutoGenerate(enabled) {
