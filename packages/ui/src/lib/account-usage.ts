@@ -65,7 +65,7 @@ export function connectAccountUsage(
       remove();
       registered.delete(id);
     }
-    for (const { id, providerId, label, balance } of next) {
+    for (const { id, providerId, label, ...limits } of next) {
       if (registered.has(id)) continue;
       const meter = () => {
         const account = accounts().find((other) => other.id === id);
@@ -115,7 +115,7 @@ export function connectAccountUsage(
           id,
           providerId,
           label,
-          sourceKind: balance ? 'credit' : 'quota',
+          sourceKind: limits.balance ? 'credit' : 'quota',
           meter,
         }),
       );

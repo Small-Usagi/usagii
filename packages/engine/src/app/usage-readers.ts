@@ -310,7 +310,7 @@ export async function askProgram(input: AskProgramInput): Promise<unknown> {
     let last: { result?: unknown; error?: unknown } = {};
     for (const message of input.messages) {
       const text = JSON.stringify({ jsonrpc: '2.0', ...message });
-      program.stdin.write(
+      await program.stdin.write(
         framing === 'lines'
           ? `${text}\n`
           : `Content-Length: ${Buffer.byteLength(text)}\r\n\r\n${text}`,
